@@ -4,7 +4,7 @@ import { DeclarationName, OriginPath } from "@destack/package";
 import { type PackageFile, VERSION_PARAMETER } from "@destack/package/file";
 import { InstallationName } from "@destack/object";
 import { Catalog, LocaleTag } from "@destack/locale";
-import { Digest, type DigestCrypto, schema, TimeZone } from "@destack/schema";
+import { Digest, type DigestCrypto, schema, TimeZone, Version } from "@destack/schema";
 import { Subject } from "@destack/sync";
 import { ViewError } from "../error/error.ts";
 
@@ -69,6 +69,16 @@ export const HOSTED_PARAMETERS: ReadonlySet<string> = new Set([
 
 /** The event a reload stream sends once its origin serves another build than the page's. */
 export const RELOAD_EVENT = "change";
+
+/** The data of the reload event: the versions the origin serves now. */
+export const ReloadVersions = schema.looseObject({
+    /** The version of the page's package. */
+    version: Version,
+    /** The version of Destack. */
+    destack: Version,
+});
+/** The data of the reload event: the versions the origin serves now. */
+export type ReloadVersions = schema.Infer<typeof ReloadVersions>;
 
 /** The scopes a host opens for a view, by their key in its context. */
 export const CONTEXT_SCOPES = ["space", "account", "home"] as const;

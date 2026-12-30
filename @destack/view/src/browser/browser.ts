@@ -475,7 +475,12 @@ async function attach(
     );
 
     // follow the attached view's own build
-    reload.follow(`${root}${OriginPath.reload}`, context.link, view.package.version, signal);
+    reload.follow(
+        `${root}${OriginPath.reload}`,
+        context,
+        { package: declared.package, version: view.package.version },
+        signal,
+    );
     signal.addEventListener(
         "abort",
         () => {
@@ -496,7 +501,7 @@ async function attach(
     );
     const attaching = opened.follow(actions, signal);
     const telemetry = TelemetryScope.of(view.package, environment.telemetry);
-    const record = ViewState.recorder(telemetry, () => untrack(reload.isOutdated));
+    const record = ViewState.recorder(telemetry, () => untrack(reload.releases).length > 0);
 
     // load the view's other pages once its objects are ready, so each opens at once
     attaching
@@ -536,11 +541,11 @@ async function attach(
                 environment,
                 theme: loaded.theme,
                 sprite: new IconSprite(loaded.icons, new IconSpriteDocument(document)),
-                isOutdated: reload.isOutdated,
+                releases: reload.releases,
                 ...(inheritedStyle === undefined ? {} : { personStyle: inheritedStyle }),
             }),
         host.element,
-        { package: view.package, environment, isOutdated: reload.isOutdated },
+        { package: view.package, environment, releases: reload.releases },
     );
     signal.addEventListener("abort", dispose, { once: true });
     for (const action of module.actions()) {
@@ -623,7 +628,10 @@ export async function mount(
             const root = `${address.origin}${context.base}`;
             const stopping = new AbortController();
             const reload = new Reload(environment);
-            const record = ViewState.recorder(instruments, () => untrack(reload.isOutdated));
+            const record = ViewState.recorder(
+                instruments,
+                () => untrack(reload.releases).length > 0,
+            );
             const catalogs = new CatalogCache(environment);
 
             // answer files through the device's cache
@@ -671,7 +679,12 @@ export async function mount(
 
             // count the page as open and follow the build the origin serves
             reload.stand(stopping.signal).catch(reportError);
-            reload.follow(`${root}${OriginPath.reload}`, context.link, release, stopping.signal);
+            reload.follow(
+                `${root}${OriginPath.reload}`,
+                context,
+                { package: declared.package, version: release },
+                stopping.signal,
+            );
 
             // read the language beside the view's code, loading only its root component before rendering
             //  report a failed load to the view's boundary
@@ -724,7 +737,7 @@ export async function mount(
                             value: palette,
                             get children() {
                                 return page.content(opened.mount, {
-                                    isOutdated: reload.isOutdated,
+                                    releases: reload.releases,
                                     actions,
                                     localization,
                                     environment,
@@ -737,7 +750,7 @@ export async function mount(
                             },
                         }),
                     document.body,
-                    { package: view.package, environment, isOutdated: reload.isOutdated },
+                    { package: view.package, environment, releases: reload.releases },
                 ),
             );
             performance.mark(INTERACTIVE_MARK);

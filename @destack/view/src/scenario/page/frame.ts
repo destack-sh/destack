@@ -342,7 +342,7 @@ export function renderScenario<Of, Step, Observation, Scope, Instance>(
                 value: palette,
                 get children() {
                     return createComponent(ViewRoot, {
-                        isOutdated: () => false,
+                        releases: () => [],
                         package: frame.scenario.package,
                         environment,
                         actions,

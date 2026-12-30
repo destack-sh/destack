@@ -10,21 +10,23 @@ import { createMemo, flush } from "../solid/reactive.ts";
 import { testWorld } from "../test/browser.ts";
 import { render } from "../test/index.ts";
 import { Boundary } from "./boundary.ts";
-import { OutdatedContext } from "./context.ts";
+import { ReloadReleasesContext } from "./context.ts";
 
 /** Render a failing child under a boundary, answering the state it shows. */
 function shownState(failure: Error, isOutdated: boolean): string {
     // throw the failure in place, showing the state its boundary reads
     vi.spyOn(globalThis, "reportError").mockImplementation(() => undefined);
     const { container } = render(() => (
-        <OutdatedContext value={() => isOutdated}>
+        <ReloadReleasesContext
+            value={() => (isOutdated ? [{ package: null, version: "2026.12.2" }] : [])}
+        >
             <Boundary
                 ungranted="show"
                 fallback={(properties) => <p>{ViewState.of(properties.failure)}</p>}
             >
                 <Failing failure={failure} />
             </Boundary>
-        </OutdatedContext>
+        </ReloadReleasesContext>
     ));
 
     return container.textContent ?? "";

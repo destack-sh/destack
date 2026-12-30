@@ -12,7 +12,7 @@ import {
     createSignal,
     Errored,
     flush,
-    OutdatedContext,
+    ReloadReleasesContext,
     ViewMountContext,
     type ViewMount,
     PageWindow,
@@ -165,7 +165,9 @@ function showBoard(
                         )
                     }
                 >
-                    <OutdatedContext value={() => isOutdated}>
+                    <ReloadReleasesContext
+                        value={() => (isOutdated ? [{ package: null, version: "2026.12.2" }] : [])}
+                    >
                         <FramePane
                             address={BOARD}
                             category="main"
@@ -174,7 +176,7 @@ function showBoard(
                             frame={frame}
                             {...(panel === undefined ? {} : { panel })}
                         />
-                    </OutdatedContext>
+                    </ReloadReleasesContext>
                 </FrameContext>
             </ViewMountContext>
         </Errored>

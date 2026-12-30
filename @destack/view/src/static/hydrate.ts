@@ -92,7 +92,7 @@ export class PageIslands implements IslandHydrator {
             modules,
             {
                 // TODO #Incomplete: follow the site's build for its islands
-                isOutdated: () => false,
+                releases: () => [],
                 package: view.package,
                 environment: rendered,
                 actions,
@@ -229,7 +229,7 @@ export function hydrateIsland<Properties extends IslandProperties<Properties>>(
         root,
         {
             renderId: islandId(root),
-            onError: ViewState.recorder(telemetry, () => untrack(page.isOutdated)),
+            onError: ViewState.recorder(telemetry, () => untrack(page.releases).length > 0),
         },
     );
 }

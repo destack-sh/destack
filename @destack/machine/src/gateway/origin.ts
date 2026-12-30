@@ -49,6 +49,7 @@ import installationPackage from "@destack/installation/package";
 import { Scope, Subject } from "@destack/sync";
 import accountPackage from "@destack/account/package";
 import {
+    BuildManifest,
     type BuildReader,
     ImportMap,
     MODULE_TYPE,
@@ -67,6 +68,7 @@ import {
     HOST_PARAMETER,
     LINK_PARAMETER,
     RELOAD_EVENT,
+    type ReloadVersions,
     TOKEN_PARAMETER,
     ViewAddress,
     PageHead,
@@ -88,9 +90,6 @@ export const SESSION_COOKIE = "destack-session";
 
 /** How long a browser caches a preflight: two hours, the most Chromium keeps. */
 const PREFLIGHT_SECONDS = 2 * 60 * 60;
-
-/** The server-sent event a reload stream ends with. */
-const RELOAD_FRAME = `event: ${RELOAD_EVENT}\ndata:\n\n`;
 
 /** The comment a reload stream sends to keep its idle connection open. */
 const KEEPALIVE_FRAME = ":\n\n";
@@ -1630,18 +1629,25 @@ export class Origin {
         });
     }
 
-    /** Stream a change once the origin serves another build or platform than the page's. */
+    /** Stream the versions once the origin serves another build or platform than the page's. */
     async #reload(request: Request, url: URL, page: Page): Promise<Response> {
-        // compare the build the origin serves with the page's, at once and after each change of its installation
+        // follow the changes of the page's installation
         const loaded = Digest.parse(url.searchParams.get(BUILD_PARAMETER));
         const { database } = this.#space;
         const { sequence } = await database.log.position();
         const target = { spaceId: this.#space.id, installation: page.installation.id };
-        const isLoaded = async () => {
+        const compare = async (): Promise<ReloadVersions | undefined> => {
+            // read the served build, none while the page runs it
             const current = await Installation.requireServed(database, target);
-            const { image } = await this.#image(current);
+            const { image, reader } = await this.#image(current);
+            if ((await this.#space.link(image)) === loaded) {
+                return undefined;
+            }
 
-            return (await this.#space.link(image)) === loaded;
+            return {
+                version: BuildManifest.package(reader.manifest).version,
+                destack: this.#space.machine.destack,
+            };
         };
 
         // send one change event once the served build differs, ending with the page's request
@@ -1659,14 +1665,24 @@ export class Origin {
                 keeping = clock.setInterval(keep, KEEPALIVE_MILLISECONDS);
                 try {
                     // wait while the page's build is still the served one
-                    if (await isLoaded()) {
-                        for await (const changed of changes) {
-                            if (changed.changes.length > 0 && !(await isLoaded())) {
+                    let versions = await compare();
+                    if (versions === undefined) {
+                        for await (const { changes: rows } of changes) {
+                            versions = rows.length > 0 ? await compare() : undefined;
+                            if (versions !== undefined) {
                                 break;
                             }
                         }
                     }
-                    controller.enqueue(encoder.encode(RELOAD_FRAME));
+
+                    // send the versions, none once the page left
+                    if (versions !== undefined) {
+                        controller.enqueue(
+                            encoder.encode(
+                                `event: ${RELOAD_EVENT}\ndata: ${JSON.stringify(versions)}\n\n`,
+                            ),
+                        );
+                    }
                     controller.close();
                 } catch (error) {
                     // end quietly once the page leaves, failing the stream otherwise

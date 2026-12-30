@@ -129,7 +129,7 @@ export class ViewPage {
     ): ViewPageRoot {
         // follow no build on a server render
         return {
-            isOutdated: () => false,
+            releases: () => [],
             actions: new ActionRegistry({
                 keys: this.view.keys,
                 errors: this.view.errors,
@@ -153,7 +153,7 @@ export type ViewPageRoot = Pick<
     | "sprite"
     | "personStyle"
     | "onPersonStyle"
-    | "isOutdated"
+    | "releases"
 >;
 
 /** Store a theme's variables in the browser, which styles the page's next load before it paints. */

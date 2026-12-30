@@ -1,12 +1,19 @@
 import { type Environment, waitAborted } from "@destack/environment";
-import { Version } from "@destack/schema";
+import { HOME_INSTALLATION } from "@destack/account/object";
+import { JsonValue, Version } from "@destack/schema";
 import { type Accessor, createSignal } from "solid-js";
 import { TelemetryScope } from "@destack/telemetry";
 import type { BrowserCapability } from "@destack/environment/browser";
-import { BUILD_PARAMETER, RELOAD_EVENT } from "../declare/context.ts";
+import {
+    BUILD_PARAMETER,
+    RELOAD_EVENT,
+    ReloadVersions,
+    type ViewContext,
+} from "../declare/context.ts";
 import { ViewError } from "../error/error.ts";
 import { isPageLeaveBlocked } from "../location/leave.ts";
 import { isTextField } from "../page/action.ts";
+import type { ReloadRelease } from "../page/context.ts";
 import { isEscapeTaken } from "../primitives/escape.ts";
 
 /**
@@ -19,11 +26,20 @@ const RECONNECT_MILLISECONDS = 3_000;
 /** The status of a briefly unavailable origin (RFC 9110). */
 const UNAVAILABLE_STATUS = 503;
 
+/** The field of a server-sent event with its data. */
+const DATA_FIELD = "data:";
+
 /** The lock each open page of an origin shares while it lives. */
 const PAGE_LOCK = "destack:page";
 
 /** How a reload stream ends: a change of build, or the page's stop. */
-export type ReloadEnd = "change" | "stop";
+export type ReloadEnd =
+    | {
+          readonly kind: "change";
+          /** The versions the origin serves now, null where it does not send them. */
+          readonly versions: ReloadVersions | null;
+      }
+    | { readonly kind: "stop" };
 
 /** A page's reload stream, ending once its origin serves another build. */
 export class ReloadStream {
@@ -62,7 +78,7 @@ export class ReloadStream {
             .catch((error: unknown) => {
                 // stop waiting once the page stops
                 if (signal.aborted) {
-                    return "stop";
+                    return { kind: "stop" };
                 }
                 throw error;
             });
@@ -102,13 +118,14 @@ export class ReloadStream {
             );
 
             // end on a change
-            if (ReloadStream.isChanged(text)) {
+            const versions = ReloadStream.versions(text);
+            if (versions !== undefined) {
                 TelemetryScope.of(import.meta.destack.package, telemetry).log.info(
                     "destack.view.outdated",
                     { "url.full": navigation.currentEntry.url, "destack.link": this.#link },
                 );
 
-                return "change";
+                return { kind: "change", versions };
             }
 
             // wait before reopening, and stop once the page stops the stream
@@ -119,23 +136,33 @@ export class ReloadStream {
             });
         }
 
-        return "stop";
+        return { kind: "stop" };
     }
 
-    /** Check whether the text of a stream has a frame of the reload event. */
-    static isChanged(text: string): boolean {
-        return text
-            .split("\n\n")
-            .some((frame) => frame.split("\n").includes(`event: ${RELOAD_EVENT}`));
+    /** Read the versions of a stream's reload event, null without data, undefined without one. */
+    static versions(text: string): ReloadVersions | null | undefined {
+        // find the event
+        const frames = text.split("\n\n").map((frame) => frame.split("\n"));
+        const event = frames.find((lines) => lines.includes(`event: ${RELOAD_EVENT}`));
+        if (event === undefined) {
+            return undefined;
+        }
+
+        // read its data
+        const data = event.find((line) => line.startsWith(DATA_FIELD))?.slice(DATA_FIELD.length);
+
+        return data === undefined || data.trim() === ""
+            ? null
+            : ReloadVersions.parse(JsonValue.parse(data));
     }
 }
 
-/** The reload of a page to the later build that its origin serves. */
+/** The reload of a page to the later releases that its origin serves. */
 export class Reload {
-    /** Whether the origin serves another build than one on the page. */
-    readonly isOutdated: Accessor<boolean>;
-    /** Mark the page outdated. */
-    readonly #outdate: () => void;
+    /** The releases the origin serves in place of those on the page, the first change first. */
+    readonly releases: Accessor<readonly ReloadRelease[]>;
+    /** Add a release. */
+    readonly #add: (release: ReloadRelease) => void;
     /** The page's environment. */
     readonly #environment: Pick<
         Environment<BrowserCapability>,
@@ -150,29 +177,44 @@ export class Reload {
         >,
     ) {
         // start every build current
-        const [isOutdated, setOutdated] = createSignal(false, { ownedWrite: true });
-        this.isOutdated = isOutdated;
-        this.#outdate = () => setOutdated(true);
+        const [releases, setReleases] = createSignal<readonly ReloadRelease[]>([], {
+            ownedWrite: true,
+        });
+        this.releases = releases;
+
+        // replace an earlier release of the same package
+        this.#add = (release) =>
+            setReleases((added) => [
+                ...added.filter((each) => each.package !== release.package),
+                release,
+            ]);
         this.#environment = environment;
     }
 
-    /** Follow the link of a build at its origin's reload path until the signal aborts. */
-    follow(path: string, link: string, release: string, signal: AbortSignal): void {
+    /** Follow a view's build at its origin's reload path until the signal aborts. */
+    follow(
+        path: string,
+        { link, installation }: Pick<ViewContext, "link" | "installation">,
+        current: ReloadRelease & { readonly version: Version },
+        signal: AbortSignal,
+    ): void {
         // mark or reload the page once its build changes
         new ReloadStream(path, link, this.#environment)
             .follow(signal)
             .then(async (ending) => {
                 // leave a stopped page
-                if (ending === "stop") {
+                if (ending.kind === "stop") {
                     return;
                 }
                 // reload a development page at once
-                else if (!Version.isRelease(release)) {
+                else if (!Version.isRelease(current.version)) {
                     this.#environment.navigation.reload();
                 }
                 // renew a release page
                 else {
-                    await this.#renew(signal);
+                    const isHome = installation.name === HOME_INSTALLATION;
+                    const release = Reload.#release(current, ending.versions, isHome);
+                    await this.#renew(release, signal);
                 }
             })
             .catch((error: unknown) => {
@@ -180,6 +222,23 @@ export class Reload {
                     reportError(error);
                 }
             });
+    }
+
+    /** Read which release replaced one on the page: its app's, or Destack's own. */
+    static #release(
+        current: ReloadRelease,
+        versions: ReloadVersions | null,
+        isHome: boolean,
+    ): ReloadRelease {
+        // read the app's release without versions
+        const version = versions?.version ?? null;
+        const isChanged = version !== current.version;
+        if (!isHome && isChanged) {
+            return { package: current.package, version };
+        }
+
+        // read Home's version, or the engine's while Home stays the same
+        return { package: null, version: isChanged ? version : (versions?.destack ?? null) };
     }
 
     /** Count the page among its origin's open pages until the signal aborts. */
@@ -204,11 +263,11 @@ export class Reload {
     }
 
     /** Offer the reload, and reload the page itself once it is hidden with nothing to lose. */
-    async #renew(signal: AbortSignal): Promise<void> {
+    async #renew(release: ReloadRelease, signal: AbortSignal): Promise<void> {
         // leave a page in a frame to the shell around it
         const { display, navigation } = this.#environment;
         if (window.parent !== window) {
-            this.#outdate();
+            this.#add(release);
 
             return;
         }
@@ -224,7 +283,7 @@ export class Reload {
         if (signal.aborted) {
             return;
         }
-        this.#outdate();
+        this.#add(release);
         while (!signal.aborted) {
             await display.until("visible", signal);
             await display.until("hidden", signal);

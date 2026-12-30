@@ -1,14 +1,44 @@
 import { BrowserSimulation } from "@destack/environment/browser/simulation";
+import { t } from "@destack/locale";
+import { Digest, schema } from "@destack/schema";
 import { expect, onTestFinished, test, vi } from "@destack/test";
 import { testSimulation } from "@destack/test/world";
 import { makePageLeave } from "../location/leave.ts";
 import { Reload, ReloadStream } from "./reload.ts";
 
+/** The schema of an installation's identifier. */
+const installationId = schema.identifier("installation");
+
 /** A reload stream's idle frame, as the origin sends it. */
 const KEEPALIVE = ":\n\n";
 
 /** A reload stream's change frame, as the origin sends it. */
-const CHANGE = "event: change\ndata:\n\n";
+const CHANGE = 'event: change\ndata: {"version":"2026.12.2","destack":"2026.12.3"}\n\n';
+
+/** How the stream ends once the origin sends the change. */
+const CHANGED = {
+    kind: "change",
+    versions: { version: "2026.12.2", destack: "2026.12.3" },
+} as const;
+
+/** The link of the page's build. */
+const LINK = Digest.parse("1".repeat(64));
+
+/** The installation the page shows. */
+const CANVAS = {
+    id: installationId.parse("installation-01a2c87c-cfe3-70f0-a87e-d1bdcc1527b8"),
+    name: "canvas",
+};
+
+/** The release the page runs. */
+const CURRENT = {
+    package: {
+        title: t.context("title")`Canvas`,
+        icon: "palette",
+        color: "purple",
+    },
+    version: "2026.12.1",
+} as const;
 
 test("end once the stream sends a change, reopening it when lost or unavailable", async () => {
     // end, lose, then find the origin unavailable
@@ -47,7 +77,7 @@ test("end once the stream sends a change, reopening it when lost or unavailable"
     expect({ requested, waited, end, loads: browser.navigation.loads }).toEqual({
         requested: [stream.url, stream.url, stream.url, stream.url],
         waited: 9_000,
-        end: "change",
+        end: CHANGED,
         loads: [],
     });
 });
@@ -97,28 +127,29 @@ test("read one stream among a browser's tabs", async () => {
     const third = follow("third", new AbortController().signal);
     await simulation.wait(simulation.clock.sleep(1));
     secondStop.abort();
-    expect([[...opened], await simulation.wait(second)]).toEqual([["first"], "stop"]);
+    expect([[...opened], await simulation.wait(second)]).toEqual([["first"], { kind: "stop" }]);
 
     // hand the stream to the next tab once the first closes
     const fourth = follow("fourth", new AbortController().signal);
     firstStop.abort();
-    expect(await simulation.wait(first)).toBe("stop");
+    expect(await simulation.wait(first)).toEqual({ kind: "stop" });
     await simulation.wait(simulation.clock.sleep(1));
     expect(opened).toEqual(["first", "third"]);
 
     // tell each tab of the change, the waiting one from a stream of its own
     changing.abort();
-    expect(await simulation.wait(Promise.all([third, fourth]))).toEqual(["change", "change"]);
+    expect(await simulation.wait(Promise.all([third, fourth]))).toEqual([CHANGED, CHANGED]);
     expect(opened).toEqual(["first", "third", "fourth"]);
 });
 
 test("read a change among a stream's frames", () => {
     expect([
-        ReloadStream.isChanged(""),
-        ReloadStream.isChanged(KEEPALIVE),
-        ReloadStream.isChanged(`${KEEPALIVE}${KEEPALIVE}`),
-        ReloadStream.isChanged(`${KEEPALIVE}${CHANGE}`),
-    ]).toEqual([false, false, false, true]);
+        ReloadStream.versions(""),
+        ReloadStream.versions(KEEPALIVE),
+        ReloadStream.versions(`${KEEPALIVE}${KEEPALIVE}`),
+        ReloadStream.versions(`${KEEPALIVE}event: change\ndata:\n\n`),
+        ReloadStream.versions(`${KEEPALIVE}${CHANGE}`),
+    ]).toEqual([undefined, undefined, undefined, null, CHANGED.versions]);
 });
 
 /** A page as a person left it when its origin serves another build. */
@@ -194,10 +225,10 @@ async function outdate({
     const reload = new Reload({ ...browser, network });
     const { signal } = new AbortController();
     void reload.stand(signal);
-    reload.follow("https://app.test/reload", "build-1", "2026.12.1", signal);
+    reload.follow("https://app.test/reload", { link: LINK, installation: CANVAS }, CURRENT, signal);
     await simulation.wait(simulation.clock.sleep(1));
     const atOnce = navigation.loads.length;
-    const isOffered = reload.isOutdated();
+    const isOffered = reload.releases().length > 0;
 
     // clear the page, close the other one and hide it
     remove?.();
@@ -252,13 +283,18 @@ test("leave a page that stops while it looks for other pages", async () => {
     };
     const network = { ...browser.network, fetch: async () => new Response(CHANGE) };
     const reload = new Reload({ ...browser, network, locks: { ...browser.locks, query } });
-    reload.follow("https://app.test/reload", "build-1", "2026.12.1", stopping.signal);
+    reload.follow(
+        "https://app.test/reload",
+        { link: LINK, installation: CANVAS },
+        CURRENT,
+        stopping.signal,
+    );
     await simulation.wait(simulation.clock.sleep(1));
 
     expect({
         isStopped: stopping.signal.aborted,
         loads: browser.navigation.loads,
-        isOffered: reload.isOutdated(),
+        isOffered: reload.releases().length > 0,
     }).toEqual({ isStopped: true, loads: [], isOffered: false });
 });
 
@@ -273,18 +309,56 @@ test("offer the reload for an app opened again", async () => {
     };
     const reload = new Reload({ ...browser, network });
     const closing = new AbortController();
-    reload.follow("https://app.test/reload", "build-1", "2026.12.1", closing.signal);
+    reload.follow(
+        "https://app.test/reload",
+        { link: LINK, installation: CANVAS },
+        CURRENT,
+        closing.signal,
+    );
     await simulation.wait(simulation.clock.sleep(1));
     closing.abort();
-    const isOfferedClosed = reload.isOutdated();
+    const isOfferedClosed = reload.releases().length > 0;
 
     // open the same build again, which the origin replaced since
     const { signal } = new AbortController();
-    reload.follow("https://app.test/reload", "build-1", "2026.12.1", signal);
+    reload.follow("https://app.test/reload", { link: LINK, installation: CANVAS }, CURRENT, signal);
     await simulation.wait(simulation.clock.sleep(1));
 
-    expect({ isOfferedClosed, isOffered: reload.isOutdated() }).toEqual({
+    expect({ isOfferedClosed, isOffered: reload.releases().length > 0 }).toEqual({
         isOfferedClosed: false,
         isOffered: true,
     });
+});
+
+test("read which release replaced a page's", async () => {
+    // follow a page's build at an origin that sends an event, to its first release
+    await using simulation = testSimulation();
+    const browser = new BrowserSimulation(simulation).environment("page");
+    const replace = async (name: string, data: string) => {
+        const text = `event: change\ndata: ${data}\n\n`;
+        const network = { ...browser.network, fetch: async () => new Response(text) };
+        const reload = new Reload({ ...browser, network });
+        const view = { link: LINK, installation: { ...CANVAS, name } };
+        reload.follow("https://app.test/reload", view, CURRENT, new AbortController().signal);
+        await simulation.wait(simulation.clock.sleep(1));
+
+        return reload.releases();
+    };
+    const later = '{"version":"2026.12.2","destack":"2026.12.3"}';
+    const same = '{"version":"2026.12.1","destack":"2026.12.3"}';
+
+    // read an app's release, Destack's for Home or the same app, and one without versions
+    expect([
+        await replace("canvas", later),
+        await replace("canvas", same),
+        await replace("home", later),
+        await replace("home", same),
+        await replace("canvas", ""),
+    ]).toEqual([
+        [{ package: CURRENT.package, version: "2026.12.2" }],
+        [{ package: null, version: "2026.12.3" }],
+        [{ package: null, version: "2026.12.2" }],
+        [{ package: null, version: "2026.12.3" }],
+        [{ package: CURRENT.package, version: null }],
+    ]);
 });

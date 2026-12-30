@@ -1,7 +1,14 @@
 import { Failure } from "@destack/error";
 import { ObjectError } from "@destack/object";
 import { expect, test, vi } from "@destack/test";
-import { createSignal, flush, type JSX, OutdatedContext, ViewMountContext } from "@destack/view";
+import {
+    createSignal,
+    flush,
+    type JSX,
+    type ReloadRelease,
+    ReloadReleasesContext,
+    ViewMountContext,
+} from "@destack/view";
 import { ViewState } from "@destack/view/declare";
 import { ViewError } from "@destack/view/error";
 import { framedMount, render, testBrowser, testMount } from "@destack/view/test";
@@ -116,21 +123,21 @@ test("load a page a new version broke again, and leave a view in a shell", () =>
     const browser = testBrowser();
     const reloaded = vi.spyOn(browser.navigation, "reload").mockImplementation(() => undefined);
     const reloads = [framedMount(null), testMount(null)].map((mount) => {
-        const [isOutdated, setOutdated] = createSignal(false);
+        const [releases, setReleases] = createSignal<readonly ReloadRelease[]>([]);
         render(
             () => (
                 <ViewMountContext value={() => mount}>
-                    <OutdatedContext value={isOutdated}>
+                    <ReloadReleasesContext value={releases}>
                         <ViewStateRoot>
                             <Replaced />
                         </ViewStateRoot>
-                    </OutdatedContext>
+                    </ReloadReleasesContext>
                 </ViewMountContext>
             ),
             { environment: browser },
         );
         const before = reloaded.mock.calls.length;
-        setOutdated(true);
+        setReleases([{ package: null, version: "2026.12.2" }]);
         flush();
 
         return [before, reloaded.mock.calls.length];

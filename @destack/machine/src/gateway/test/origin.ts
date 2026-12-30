@@ -1104,6 +1104,14 @@ export function eventsOf(stream: string): string[] {
         .map((line) => line.slice("event: ".length));
 }
 
+/** Read the data of each event of a stream. */
+export function dataOf(stream: string): string[] {
+    return stream
+        .split("\n")
+        .filter((line) => line.startsWith("data: "))
+        .map((line) => line.slice("data: ".length));
+}
+
 /** Read the context in a view's document, else the body of a response without one. */
 export async function contextOf(document: Response): Promise<unknown> {
     const text = await document.text();

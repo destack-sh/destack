@@ -44,7 +44,7 @@ test("hydrate an island alone", async () => {
         Counter,
         { start: 3 },
         {
-            isOutdated: () => false,
+            releases: () => [],
             package: PAGE_PACKAGE,
             environment: testBrowser(),
             actions: new ActionRegistry(),
@@ -99,7 +99,7 @@ test("hydrate around server children", async () => {
         Disclosure,
         { label: "More", children: islandSlot(root) },
         {
-            isOutdated: () => false,
+            releases: () => [],
             package: PAGE_PACKAGE,
             environment: testBrowser(),
             actions: new ActionRegistry(),
@@ -140,7 +140,7 @@ test("hydrate an island after another", async () => {
     document.body.append(container);
     const uninstall = installHydration(container);
     const page = {
-        isOutdated: () => false,
+        releases: () => [],
         package: PAGE_PACKAGE,
         environment: testBrowser(),
         actions: new ActionRegistry(),
@@ -212,7 +212,7 @@ test("hydrate a select's option past the browser's copy of it", async () => {
         Choice,
         {},
         {
-            isOutdated: () => false,
+            releases: () => [],
             package: PAGE_PACKAGE,
             environment: testBrowser(),
             actions: new ActionRegistry(),

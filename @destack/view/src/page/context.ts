@@ -27,7 +27,8 @@ import type { PageAuthorization } from "../browser/authorization.ts";
 import type { ActionRegistry } from "./action.ts";
 import type { Action } from "@destack/object";
 import type { SwatchName } from "@destack/style";
-import type { PageDeclarations } from "./view.ts";
+import type { Version } from "@destack/schema";
+import type { PageDeclarations, PagePackage } from "./view.ts";
 import { ViewError } from "../error/error.ts";
 
 /** A mounted view. */
@@ -226,8 +227,16 @@ export const ViewMountContext = createContext<Accessor<ViewMount>>(unmounted);
 /** The color of the page's package, null for a library. */
 export const PackageColorContext = createContext<SwatchName | null>(null);
 
-/** Whether the origin serves a newer build than the page. */
-export const OutdatedContext = createContext<Accessor<boolean>>(() => false);
+/** A release the origin serves in place of one on the page. */
+export interface ReloadRelease {
+    /** The app, null for Destack itself. */
+    readonly package: PagePackage | null;
+    /** The version, null where the origin does not send it. */
+    readonly version: Version | null;
+}
+
+/** The releases the origin serves in place of those on the page. */
+export const ReloadReleasesContext = createContext<Accessor<readonly ReloadRelease[]>>(() => []);
 
 /** The environment views and components run in, which every render provides. */
 export const EnvironmentContext = createContext<BrowserEnvironment>();
@@ -251,9 +260,16 @@ export function useTelemetry(): TelemetryScope {
     return useContext(TelemetryContext);
 }
 
+/** Follow the releases the origin serves in place of those on the page. */
+export function useReloadReleases(): Accessor<readonly ReloadRelease[]> {
+    return useContext(ReloadReleasesContext);
+}
+
 /** Follow whether the origin serves a newer build than the page. */
 export function useOutdated(): Accessor<boolean> {
-    return useContext(OutdatedContext);
+    const releases = useReloadReleases();
+
+    return () => releases().length > 0;
 }
 
 /** Read the color of the page's package, null for a library. */

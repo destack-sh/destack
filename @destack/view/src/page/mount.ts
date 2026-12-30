@@ -45,7 +45,8 @@ import { ObjectLookup } from "../scope/lookup.ts";
 import { StatusContext, StatusRegistry } from "../status/status.ts";
 import {
     ObjectLookupContext,
-    OutdatedContext,
+    type ReloadRelease,
+    ReloadReleasesContext,
     useEnvironment,
     useView,
     ViewErroredContext,
@@ -80,8 +81,8 @@ export interface ViewRootProperties {
     readonly sprite: IconSprite;
     /** The mounted view, absent on a static page. */
     readonly mount?: ViewMount;
-    /** Whether the origin serves a newer build than the page. */
-    readonly isOutdated: Accessor<boolean>;
+    /** The releases the origin serves in place of those on the page. */
+    readonly releases: Accessor<readonly ReloadRelease[]>;
     /** The parent window's person style, reused by mounted child views. */
     readonly personStyle?: PersonStyle;
     /** Receive the top-level window's resolved person style for child views to reuse. */
@@ -171,9 +172,9 @@ export function ViewRoot(properties: ViewRootProperties): JSX.Element {
                       return localized();
                   },
               });
-    const outdated = () =>
-        createComponent(OutdatedContext, {
-            value: properties.isOutdated,
+    const updated = () =>
+        createComponent(ReloadReleasesContext, {
+            value: properties.releases,
             get children() {
                 return mounted();
             },
@@ -185,7 +186,7 @@ export function ViewRoot(properties: ViewRootProperties): JSX.Element {
         actions: properties.actions,
         sprite: properties.sprite,
         get children() {
-            return outdated();
+            return updated();
         },
     });
 }
@@ -419,12 +420,12 @@ export function MountRoot(properties: {
 export function renderRoot(
     content: () => JSX.Element,
     element: HTMLElement,
-    root: Pick<ViewRootProperties, "package" | "environment" | "isOutdated">,
+    root: Pick<ViewRootProperties, "package" | "environment" | "releases">,
 ): () => void {
     const telemetry = TelemetryScope.of(root.package, root.environment.telemetry);
 
     return render(content, element, undefined, {
-        onError: ViewState.recorder(telemetry, () => untrack(root.isOutdated)),
+        onError: ViewState.recorder(telemetry, () => untrack(root.releases).length > 0),
     });
 }
 
@@ -432,7 +433,7 @@ export function renderRoot(
 export function renderView(
     component: Component,
     element: HTMLElement,
-    root: Omit<ViewRootProperties, "children" | "isOutdated">,
+    root: Omit<ViewRootProperties, "children" | "releases">,
 ): () => void {
     return renderRoot(
         () =>
@@ -441,7 +442,7 @@ export function renderView(
                 get children() {
                     // follow no build
                     return createComponent(ViewRoot, {
-                        isOutdated: () => false,
+                        releases: () => [],
                         ...root,
                         get children() {
                             return createComponent(component, {});
@@ -450,6 +451,6 @@ export function renderView(
                 },
             }),
         element,
-        { ...root, isOutdated: () => false },
+        { ...root, releases: () => [] },
     );
 }

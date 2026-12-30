@@ -1063,6 +1063,12 @@
             "locations": ["src/event-calendar/repeat-dialog.tsx"],
             "translation": "¿Mover «{$p0}»?"
         },
+        "1eg4zmcmvcn63": {
+            "source": "Tasks",
+            "context": "title",
+            "locations": ["src/toast/toast.scenario.tsx"],
+            "translation": "Tareas"
+        },
         "1eh77j0y75ycs": {
             "source": "Heading 2",
             "context": "option",
@@ -2975,6 +2981,11 @@
             "context": "action",
             "locations": ["src/cropper/cropper.tsx"],
             "translation": "Girar a la izquierda"
+        },
+        "23xsutnfj6ko7": {
+            "source": "{$others} more",
+            "locations": ["src/toast/toast.tsx"],
+            "translation": "{$others} más"
         },
         "249n8oj8g2561": {
             "source": "shelf",
@@ -6754,7 +6765,7 @@
         "3efeq8upt7sp3": {
             "source": "Canvas",
             "context": "title",
-            "locations": ["src/canvas/action.ts"],
+            "locations": ["src/canvas/action.ts", "src/toast/toast.scenario.tsx"],
             "translation": "Lienzo"
         },
         "3egci7mfmsiw": {
@@ -7281,6 +7292,12 @@
             "context": "label",
             "locations": ["src/object-properties/object-properties.scenario.tsx"],
             "translation": "autor"
+        },
+        "3khh33pmh1a95": {
+            "source": "Pages",
+            "context": "title",
+            "locations": ["src/toast/toast.scenario.tsx"],
+            "translation": "Páginas"
         },
         "3kiijedcapitw": {
             "source": "Animations",
@@ -9699,6 +9716,21 @@
                 "src/object-list/object-list.scenario.tsx"
             ],
             "translation": "Tareas"
+        },
+        "mva7vanr8fjv": {
+            "source": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{{$names} updated}}",
+                "* {{{$names} updated}}"
+            ],
+            "locations": ["src/toast/toast.tsx"],
+            "translation": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{Se actualizó {$names}}}",
+                "* {{Se actualizaron {$names}}}"
+            ]
         },
         "mx0r1uhtkpn5": {
             "source": "Copy code",

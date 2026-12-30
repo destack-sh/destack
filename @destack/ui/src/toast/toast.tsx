@@ -1,9 +1,10 @@
 import type { IconName } from "@destack/icon";
 import { Icon } from "@destack/ui/icon";
 import { Role } from "@destack/access";
-import { t } from "@destack/locale";
+import { argument, type Localization, plural, t } from "@destack/locale";
 import { isSameList, JsonValue } from "@destack/schema";
 import * as style from "@destack/style";
+import type { SwatchName } from "@destack/style";
 import { media } from "@destack/style/media.stylex";
 import { MOTION_SCALE } from "@destack/theme";
 import { transitionProperty } from "@destack/theme/motion.stylex";
@@ -39,10 +40,10 @@ import {
     ActionRegistry,
     useActions,
     useLocale,
-    useOutdated,
+    type ReloadRelease,
+    useReloadReleases,
 } from "@destack/view";
 import { createMediaQuery } from "@destack/view/primitives/media";
-import { ViewState } from "@destack/view/declare";
 import { type ToastType, useShell } from "@destack/view/frame";
 import { ListTransition } from "@destack/view/motion";
 import { usePageVisibility } from "@destack/view/primitives/page-visibility";
@@ -51,6 +52,7 @@ import { Timeout } from "@destack/view/primitives/timer";
 import { icons } from "../icon/icons.stylex.ts";
 import { anchor } from "../shell/bands.stylex.ts";
 import { Button } from "../button/index.ts";
+import { Emblem } from "../emblem/index.ts";
 import { ObjectNavigationContext } from "../object-chip/index.ts";
 import { Spinner } from "../spinner/index.ts";
 import { Hover, Swipe, TOUCH } from "../interaction/index.ts";
@@ -271,6 +273,13 @@ const styles = style.create({
         transitionDuration: motion.durationLong,
         transitionTimingFunction: motion.easingSpring,
     },
+    // stand beside both lines of the text
+    emblem: {
+        flexShrink: 0,
+        inlineSize: size[2],
+        blockSize: size[2],
+        borderRadius: radius[3],
+    },
     body: {
         flexGrow: 1,
         minWidth: 0,
@@ -444,6 +453,45 @@ class ToastStack {
 /** The id of the reload toast. */
 export const OUTDATED_TOAST = "outdated";
 
+/** The most releases a toast lists by name. */
+const LISTED_RELEASES = 3;
+
+/** Describe the releases a reload brings, undefined without one. */
+function describeReleases(
+    releases: readonly ReloadRelease[],
+    locale: Localization,
+): (Pick<ToastOptions, "icon" | "color" | "description"> & { readonly title: string }) | undefined {
+    // wait for the first release
+    const [first] = releases;
+    if (first === undefined) {
+        return undefined;
+    }
+
+    // list up to three by name, else two and the number of the others
+    const count = releases.length;
+    const names = releases.map((release) =>
+        release.package === null ? "Destack" : locale.render(release.package.title),
+    );
+    const listed = count > LISTED_RELEASES ? names.slice(0, LISTED_RELEASES - 1) : names;
+    const others = count - listed.length;
+    const more = others === 0 ? [] : [locale.render(t`${argument("others")} more`, { others })];
+    const title = locale.render(
+        t`${argument("names")} ${plural(argument("count"), { one: "updated", other: "updated" })}`,
+        { names: locale.list([...listed, ...more]), count },
+    );
+
+    // show the emblem of a single app, and the version of a single release
+    const app = count === 1 ? first.package : null;
+    const version = count === 1 ? first.version : null;
+
+    return {
+        title,
+        icon: app?.icon ?? reload.icon,
+        color: app?.color,
+        ...(version === null ? {} : { description: version }),
+    };
+}
+
 /** Report whether a toast offers to undo an action, while other changes show themselves. */
 function isOffered({ call, origin }: Action, isTouch: boolean): boolean {
     return call !== undefined && (call.isRemoval || (isTouch && origin === "app"));
@@ -535,24 +583,26 @@ export const Toaster = defineComponent({
         onCleanup(reporting);
 
         // offer a reload where the page shows, unless muted
-        const isOutdated = useOutdated();
+        const releases = useReloadReleases();
+        const isOffering = createMemo(
+            () => !manager.isMuted(OUTDATED_TOAST) && shell?.lifecycle() !== "hidden",
+        );
         createEffect(
-            () =>
-                isOutdated() && !manager.isMuted(OUTDATED_TOAST) && shell?.lifecycle() !== "hidden",
-            (isOffering) => {
+            () => (isOffering() ? describeReleases(releases(), locale()) : undefined),
+            (described) => {
                 // wait for the change, and leave it to a shell in the same page
                 const isInShell = shell !== null && window.parent === window;
-                if (!isOffering || isInShell) {
+                if (described === undefined || isInShell) {
                     manager.dismiss(OUTDATED_TOAST);
 
                     return;
                 }
 
                 // show one toast with a reload action
-                const described = ViewState.describe("outdated");
-                manager.show(described.title, {
+                const { title, ...options } = described;
+                manager.show(title, {
+                    ...options,
                     id: OUTDATED_TOAST,
-                    icon: reload.icon,
                     isLasting: true,
                     action: {
                         label: t.context("action")`Reload`,
@@ -938,7 +988,9 @@ function ToastItem(properties: {
             >
                 <div {...style.attrs(styles.message)}>
                     <Show when={entry().type} keyed>
-                        {(type) => <ToastMark type={type} icon={entry().icon} />}
+                        {(type) => (
+                            <ToastMark type={type} icon={entry().icon} color={entry().color} />
+                        )}
                     </Show>
                     <div
                         role={entry().type === "error" ? "alert" : undefined}
@@ -971,6 +1023,8 @@ function ToastMark(properties: {
     readonly type: ToastType;
     /** The icon by default. */
     readonly icon: IconName | undefined;
+    /** The color of the app it is about, none for another toast. */
+    readonly color: SwatchName | undefined;
 }): JSX.Element {
     const { type } = properties;
     const mark = (glyph: JSX.Element) => (
@@ -980,7 +1034,17 @@ function ToastMark(properties: {
     );
 
     return type === "default" ? (
-        <Show when={properties.icon}>{(icon) => mark(<Icon icon={icon()} />)}</Show>
+        <Show when={properties.icon}>
+            {(icon) => (
+                <Show when={properties.color} fallback={mark(<Icon icon={icon()} />)}>
+                    {(hue) => (
+                        <span data-slot="toast-emblem" {...style.attrs(styles.emblem)}>
+                            <Emblem icon={icon()} color={hue()} />
+                        </span>
+                    )}
+                </Show>
+            )}
+        </Show>
     ) : (
         mark(GLYPHS[type]())
     );

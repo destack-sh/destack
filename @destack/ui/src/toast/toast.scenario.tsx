@@ -1,5 +1,13 @@
 import { defineScenario } from "@destack/scenario";
-import { createSignal, For, type JSX, onSettled } from "@destack/view";
+import {
+    createSignal,
+    For,
+    type JSX,
+    onSettled,
+    type ReloadRelease,
+    ReloadReleasesContext,
+} from "@destack/view";
+import { t } from "@destack/locale";
 import { Button } from "../button/index.ts";
 import { Cluster } from "../cluster/index.ts";
 import {
@@ -15,6 +23,25 @@ import { viewInteraction } from "@destack/view/scenario";
 
 /** The members of the workspace the members dialog lists. */
 const MEMBERS = ["Ada Lovelace", "Jonas Weber", "Mia Sørensen"] as const;
+
+/** A release of an app. */
+const CANVAS: ReloadRelease = {
+    package: { title: t.context("title")`Canvas`, icon: "palette", color: "purple" },
+    version: "2026.12.14",
+};
+
+/** Releases of three apps. */
+const APPS: readonly ReloadRelease[] = [
+    CANVAS,
+    {
+        package: { title: t.context("title")`Pages`, icon: "file-text", color: "blue" },
+        version: "2026.12.9",
+    },
+    {
+        package: { title: t.context("title")`Tasks`, icon: "circle-check", color: "green" },
+        version: "2026.12.21",
+    },
+];
 
 /** A button that archives a note with an undo action. */
 export const toasterDefault = defineScenario({
@@ -287,4 +314,37 @@ export const toasterUndoInDialog = defineScenario({
             ],
         },
     ],
+});
+
+/** The release of an app, which a reload brings. */
+export const toasterRelease = defineScenario({
+    of: Toaster,
+    name: "release",
+    render: (properties) => (
+        <ReloadReleasesContext value={() => [CANVAS]}>
+            <Toaster {...properties} />
+        </ReloadReleasesContext>
+    ),
+});
+
+/** The releases of three apps in one toast. */
+export const toasterReleases = defineScenario({
+    of: Toaster,
+    name: "releases",
+    render: (properties) => (
+        <ReloadReleasesContext value={() => APPS}>
+            <Toaster {...properties} />
+        </ReloadReleasesContext>
+    ),
+});
+
+/** The release of Destack, which a reload brings. */
+export const toasterDestack = defineScenario({
+    of: Toaster,
+    name: "destack",
+    render: (properties) => (
+        <ReloadReleasesContext value={() => [{ package: null, version: "2026.12.30" }]}>
+            <Toaster {...properties} />
+        </ReloadReleasesContext>
+    ),
 });

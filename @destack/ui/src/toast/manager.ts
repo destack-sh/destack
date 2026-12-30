@@ -1,6 +1,7 @@
 import { Uuid } from "@destack/schema";
 import type { Environment } from "@destack/environment";
 import type { IconName } from "@destack/icon";
+import type { SwatchName } from "@destack/style";
 import { type Accessor, createSignal, type Setter, untrack } from "@destack/view";
 import type { FrameToast, Shell, ToastOutcome, ToastText, ToastType } from "@destack/view/frame";
 
@@ -18,6 +19,8 @@ export interface ToastOptions {
     readonly id?: string;
     /** The icon of a toast of the default kind, such as its action's. */
     readonly icon?: IconName | undefined;
+    /** The color of the app the toast is about, which draws its icon as an emblem. */
+    readonly color?: SwatchName | undefined;
     /** The text under the title. */
     readonly description?: ToastText;
     /** Whether the toast stays until dismissed, as an error or loading work does. */

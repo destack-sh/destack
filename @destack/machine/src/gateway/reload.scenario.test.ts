@@ -26,6 +26,7 @@ import {
     install,
     installTasks,
     header,
+    dataOf,
     eventsOf,
     contextOf,
     notesLabel,
@@ -61,9 +62,11 @@ test("reload pages on a new build", async () => {
         await contextOf(await listener.fetch(new Request(`${origin}/home`))),
     );
 
-    // end the stream with one change event, the page loading the next release's build after it
-    expect([eventsOf(event), reloaded.build]).toEqual([
+    // end the stream with one change event of the versions, the page loading the next build after it
+    const versions = { version: "2026.9.1", destack: listener.machine.destack };
+    expect([eventsOf(event), dataOf(event), reloaded.build]).toEqual([
         [RELOAD_EVENT],
+        [JSON.stringify(versions)],
         await world.distribution.image(next),
     ]);
 });

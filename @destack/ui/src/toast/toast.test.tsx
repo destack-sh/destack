@@ -1,16 +1,18 @@
-import { argument, Catalog, Locale, Localization, plural, t } from "@destack/locale";
+import { argument, Catalog, Locale, Localization, type Message, plural, t } from "@destack/locale";
 import { defineObject, field, type MethodMessage, trashable } from "@destack/object";
 import { none } from "@destack/access";
 import { present, TimeZone } from "@destack/schema";
 import { expect, onTestFinished, test, vi } from "@destack/test";
 import {
+    type Accessor,
     type ActionReport,
     ActionRegistry,
     type ActionRun,
     createSignal,
     flush,
     LocaleContext,
-    OutdatedContext,
+    type ReloadRelease,
+    ReloadReleasesContext,
     PageUndo,
 } from "@destack/view";
 import { OUTDATED_TOAST, Toaster, ToastManager, useToast } from "./index.ts";
@@ -41,8 +43,19 @@ function refuse(): never {
     throw new TypeError("the test makes no such call");
 }
 
+/** The title of an app. */
+const CANVAS = t.context("title")`Canvas`;
+
+/** Write the release of an app. */
+function release(title: Message, version: string | null = "2026.12.2"): ReloadRelease {
+    return { package: { title, icon: "palette", color: "purple" }, version };
+}
+
+/** Destack's own release. */
+const DESTACK: ReloadRelease = { package: null, version: "2026.12.3" };
+
 /** Render a toaster, answering its element and its toasts. */
-function drawToaster(isOutdated = false): {
+function drawToaster(releases: Accessor<readonly ReloadRelease[]> = () => []): {
     readonly container: HTMLElement;
     readonly toast: ToastManager;
 } {
@@ -55,11 +68,11 @@ function drawToaster(isOutdated = false): {
         return null;
     };
     const { container } = render(() => (
-        <OutdatedContext value={() => isOutdated}>
+        <ReloadReleasesContext value={releases}>
             <Toaster>
                 <Page />
             </Toaster>
-        </OutdatedContext>
+        </ReloadReleasesContext>
     ));
 
     return { container, toast: present(toast, "the toaster's toasts") };
@@ -507,31 +520,74 @@ test("keep the reason of a refused deletion after another change", () => {
 
 test("offer a reload once the page is outdated", () => {
     // render on a page whose origin serves another build
-    const { container } = drawToaster(true);
+    const { container } = drawToaster(() => [DESTACK]);
     flush();
 
     // expect one reload toast
     const button = container.querySelector("[data-slot=toast] button:not([aria-label])");
     expect({ shown: shown(container), button: button?.textContent }).toEqual({
-        shown: ["default: New version"],
+        shown: ["default: ⁨Destack⁩ updated"],
         button: "Reload",
     });
 });
 
+test("list the releases in one toast", () => {
+    // render before any release
+    const [releases, setReleases] = createSignal<readonly ReloadRelease[]>([]);
+    const { container } = drawToaster(releases);
+    const read = (next: readonly ReloadRelease[]) => {
+        setReleases(next);
+        flush();
+
+        return {
+            shown: shown(container),
+            version: container.querySelector("[data-slot=toast-description]")?.textContent,
+            hasEmblem: container.querySelector("[data-slot=toast-emblem]") !== null,
+        };
+    };
+
+    // show the version and the emblem of a single app
+    const [canvas, pages, tasks] = [
+        release(CANVAS),
+        release(t.context("title")`Pages`),
+        release(t.context("title")`Tasks`),
+    ];
+    expect([read([release(CANVAS, null)]), read([canvas]), read([DESTACK])]).toEqual([
+        { shown: ["default: ⁨Canvas⁩ updated"], version: undefined, hasEmblem: true },
+        { shown: ["default: ⁨Canvas⁩ updated"], version: "2026.12.2", hasEmblem: true },
+        { shown: ["default: ⁨Destack⁩ updated"], version: "2026.12.3", hasEmblem: false },
+    ]);
+
+    // show several by name, and count those after the second from four on
+    const several = { version: undefined, hasEmblem: false };
+    expect([
+        read([canvas, pages]),
+        read([canvas, pages, tasks]),
+        read([canvas, pages, tasks, DESTACK]),
+    ]).toEqual([
+        { shown: ["default: ⁨Canvas and Pages⁩ updated"], ...several },
+        { shown: ["default: ⁨Canvas, Pages, and Tasks⁩ updated"], ...several },
+        { shown: ["default: ⁨Canvas, Pages, and 2 more⁩ updated"], ...several },
+    ]);
+});
+
 test("leave the reload to a part of the page that offers it", () => {
     // render two outdated parts
-    const { container, toast } = drawToaster(true);
+    const { container, toast } = drawToaster(() => [DESTACK]);
     flush();
-    const releases = [toast.mute(OUTDATED_TOAST), toast.mute(OUTDATED_TOAST)];
+    const unmutes = [toast.mute(OUTDATED_TOAST), toast.mute(OUTDATED_TOAST)];
     flush();
     const list = () => toast.toasts().map(({ id }) => id);
     const seen = [list()];
 
     // expect the toast after both unmount
-    for (const release of releases) {
-        release();
+    for (const unmute of unmutes) {
+        unmute();
         flush();
         seen.push(list());
     }
-    expect([seen, shown(container)]).toEqual([[[], [], ["outdated"]], ["default: New version"]]);
+    expect([seen, shown(container)]).toEqual([
+        [[], [], ["outdated"]],
+        ["default: ⁨Destack⁩ updated"],
+    ]);
 });
