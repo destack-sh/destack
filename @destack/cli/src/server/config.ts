@@ -124,7 +124,7 @@ const COMMON_CONFIGURATION_FIELDS = {
                 certificate: nonEmpty(),
                 /** Path to the client CA PEM file for mTLS. */
                 authority: nonEmpty().exactOptional(),
-                /** Loopback plain HTTP port serving `/livez` and `/readyz`. */
+                /** Loopback plain HTTP port for probes, local clients and workload egress. */
                 probePort: schema.number().int().positive().max(65_535),
             })
             .strict(),

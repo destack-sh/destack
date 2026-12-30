@@ -1,23 +1,40 @@
 import { basename, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { MachineKey } from "@destack/account/client";
 import { CLIENT_KEYS, SESSIONS } from "@destack/account/native";
 import { endpoint } from "@destack/account/object";
-import { present, schema } from "@destack/schema";
-import { expect, onTestFinished, refusal, test, vi } from "@destack/test";
-import { OriginPath } from "@destack/package";
+import accountPackage from "@destack/account/package";
+import { PrintTransport } from "@destack/email/print";
+import { mailConnector } from "@destack/email/transport";
+import type { Clock } from "@destack/environment";
+import { MemoryKeychain } from "@destack/identity";
+import { Identifier, present, schema } from "@destack/schema";
+import { expect, inject, onTestFinished, refusal, test, vi } from "@destack/test";
+import { testHost, testTls } from "@destack/test/host";
+import {
+    DISTRIBUTION_LAYER,
+    DISTRIBUTION_MANIFEST,
+    DistributionPlatform,
+    OriginPath,
+    type PackageId,
+} from "@destack/package";
+import { OtlpLogsRequest } from "@destack/telemetry/otlp";
+import { TEST_UNIVERSE } from "@destack/universe/test";
 import machinePackage from "../package.ts";
 import { Computer, MACHINE_KEYS, ROOT_KEYS } from "./computer.ts";
-import { OWNER_EMAIL, TestComputer } from "./test/index.ts";
+import { ENDPOINT_FILE, LoopbackEndpoint } from "./process/index.ts";
+import { OWNER_EMAIL, TestComputer, TestDistribution } from "./test/index.ts";
 import { installation } from "@destack/installation/object";
 import installationPackage from "@destack/installation/package";
 import { ObjectCollection } from "@destack/object/client";
 import { Refusal } from "../test/refusal.ts";
-import { SpaceMount } from "@destack/object";
-import { UniverseOrigin } from "@destack/account/address";
+import { PackageMount, SpaceMount } from "@destack/object";
+import { LOOPBACK_DOMAIN, UniverseOrigin } from "@destack/account/address";
 import { journalHome } from "../scenario/index.ts";
 import { HOME, TestWorld } from "../test/world.ts";
 import * as scenarios from "../scenario/home.ts";
 import { Recording } from "@destack/test/scenario";
+import boardPackage from "../../tests/fixture/board/src/package.ts";
 
 /** The fixture stack package, used as a registered checkout. */
 const startFixture = fileURLToPath(new URL("../../tests/fixture/start/", import.meta.url));
@@ -472,4 +489,297 @@ test("unfollow every replica on a stop during the start", async () => {
         isFollowed: followed > 0,
         open: [...counts].filter(([, open]) => open !== 0),
     }).toEqual({ isFollowed: true, open: [] });
+});
+
+/** Report whether a URL or request targets IPv4 loopback. */
+function isLoopbackUrl(input: string | Request): boolean {
+    return new URL(typeof input === "string" ? input : input.url).hostname === "127.0.0.1";
+}
+
+/** Wait until a condition holds on the host clock, failing after a timeout. */
+async function waitFor(
+    clock: Clock,
+    condition: () => Promise<boolean> | boolean,
+    timeout = 30_000,
+): Promise<void> {
+    const deadline = clock.now() + timeout;
+    while (clock.now() < deadline) {
+        if (await condition()) {
+            return;
+        }
+        await clock.sleep(50);
+    }
+    throw new Error("timed out waiting for condition");
+}
+
+test("call a handler beside TLS", async () => {
+    // open a world, publish the board app with its sandboxed handler, and generate a real TLS certificate
+    const world = await TestWorld.open(scenarios.home);
+    const home = await world.computer(HOME);
+    await home.publish(TestDistribution.imageOf("board"));
+    const host = testHost();
+    const temporary = await host.files.makeTemporaryDirectory("destack-computer-tls-");
+    onTestFinished(() => host.files.remove(temporary, { recursive: true, force: true }));
+    const { cert, key, ca } = await testTls(host, temporary);
+
+    // reserve two ephemeral loopback ports for the TLS listener and the plain HTTP listener
+    const reserve = async () => {
+        const listener = host.server.http({
+            hostname: "127.0.0.1",
+            port: 0,
+            fetch: () => new Response(),
+        });
+        const port = Number(listener.url.port);
+        await listener.stop(true);
+
+        return port;
+    };
+    const [tlsPort, loopbackPort] = [await reserve(), await reserve()];
+
+    // stage the distribution manifest for this host platform beside a link to the run's prebuilt layer
+    const resources = join(temporary, "resources");
+    await host.files.mkdir(resources, { recursive: true });
+    const platform = DistributionPlatform.of(host.host);
+    const manifest = {
+        ...world.distribution.manifest,
+        releases: world.distribution.manifest.releases.map((entry) => {
+            const image = Object.values(entry.images)[0];
+
+            return image === undefined
+                ? entry
+                : { ...entry, images: { ...entry.images, [platform]: image } };
+        }),
+    };
+    await host.files.writeTextFile(
+        join(resources, DISTRIBUTION_MANIFEST),
+        JSON.stringify(manifest),
+    );
+    const layer = present(
+        host.process.variables["DESTACK_MACHINE_LAYER"] ?? inject("layer"),
+        "the run's layer",
+    );
+    await host.files.symlink(layer, join(resources, DISTRIBUTION_LAYER));
+
+    // align the host clock's epoch with the world's clock while keeping real timers for OS processes
+    const clockOffset = world.simulation.clock.now() - host.clock.now();
+    const clock: Clock = {
+        ...host.clock,
+        now: () => host.clock.now() + clockOffset,
+    };
+
+    // route loopback traffic over real TCP and universe/forge traffic to the world's network
+    const variables = {
+        ...host.process.variables,
+        OTEL_BSP_SCHEDULE_DELAY: "50",
+        OTEL_TRACES_SAMPLER_ARG: "1",
+    };
+    const process = new Proxy(host.process, {
+        get: (target, property): unknown =>
+            property === "variables" ? variables : Reflect.get(target, property, target),
+    });
+    const environment = {
+        ...host,
+        clock,
+        process,
+        network: {
+            ...host.network,
+            fetch: (request: Request, options?: Parameters<typeof host.network.fetch>[1]) =>
+                options?.unix !== undefined || isLoopbackUrl(request)
+                    ? host.network.fetch(request, options)
+                    : home.environment.network.fetch(request, options),
+            websocket: (
+                url: string,
+                protocols?: string | readonly string[],
+                options?: Parameters<typeof host.network.websocket>[2],
+            ) =>
+                isLoopbackUrl(url)
+                    ? host.network.websocket(url, protocols, options)
+                    : home.environment.network.websocket(url, protocols, options),
+        },
+    };
+
+    // enroll a dedicated machine in the owner's account before starting Computer.run
+    const machineId = Identifier.create("machine", world.universe.environment);
+    const machineKeychain = new MemoryKeychain();
+    await world.simulation.wait(
+        new MachineKey(machineId, machineKeychain, environment).enroll(
+            world.owner.client(accountPackage),
+            {
+                accountId: world.owner.account,
+                name: "tls-server",
+                version: machinePackage.version,
+                platform: "macOS",
+                architecture: "arm64",
+                model: "test",
+                roles: ["host", "runner"],
+                kind: "self",
+            },
+        ),
+    );
+    const machinePrivateKey = present(
+        machineKeychain.secrets.get(machineId),
+        "the machine's signing key",
+    );
+
+    // run a real Computer with a TLS listener beside a plain HTTP loopback listener
+    const state = join(temporary, "state");
+    const keychainStore = vi
+        .spyOn(Computer, "keychainStore")
+        .mockReturnValue({ kind: "file", directory: join(state, "keychain") });
+    onTestFinished(() => keychainStore.mockRestore());
+    const stopping = new AbortController();
+    const ready = Promise.withResolvers<Computer>();
+    const running = Computer.run({ localObjects: {} }, environment, {
+        directory: state,
+        resources,
+        universe: world.universe.origin,
+        port: tlsPort,
+        hostname: "127.0.0.1",
+        probePort: loopbackPort,
+        tls: { cert, key, ca },
+        databases: "files",
+        roles: ["host", "runner"],
+        isPublicOnly: false,
+        mail: mailConnector("print", new PrintTransport(() => {})),
+        publishers: [],
+        entitlements: "ignore",
+        domain: LOOPBACK_DOMAIN,
+        machine: {
+            id: machineId,
+            enrollment: {
+                kind: "self",
+                accountId: world.owner.account,
+                universe: TEST_UNIVERSE.toJSON(),
+                status: "enrolled",
+            },
+            key: machinePrivateKey,
+        },
+        signal: stopping.signal,
+        onReady: (started) => {
+            ready.resolve(started);
+        },
+    });
+    running.catch((error: unknown) => ready.reject(error));
+    onTestFinished(async () => {
+        stopping.abort();
+        await running.catch(() => undefined);
+    });
+    const computer = await ready.promise;
+
+    // verify the published local endpoint points to the plain HTTP loopback port
+    const published = LoopbackEndpoint.parse(
+        JSON.parse(await host.files.readTextFile(join(state, ENDPOINT_FILE))),
+    );
+    const plainToTls = await host.network
+        .fetch(new Request(`http://127.0.0.1:${tlsPort}/livez`))
+        .then(() => "ok")
+        .catch(() => "failed");
+    const loopbackLive = await host.network.fetch(
+        new Request(`http://127.0.0.1:${loopbackPort}/livez`),
+    );
+    const rootTelemetry = await host.network.fetch(
+        new Request(`http://127.0.0.1:${loopbackPort}${OriginPath.telemetry}/v1/traces`, {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({ resourceSpans: [] }),
+        }),
+    );
+
+    // create a space placed on this machine
+    const createdSpace = await world.simulation.wait(
+        world.owner.client(accountPackage).space.create({
+            accountId: world.owner.account,
+            name: "tls-handler",
+            title: "tls-handler",
+            machine: machineId,
+        }),
+    );
+
+    // wait until the machine replicates its status and the new space's placement from the universe
+    await computer.machine.health.waitUp(host.clock.timeout(10_000));
+    let space: Awaited<ReturnType<Computer["machine"]["space"]>> | undefined;
+    await waitFor(host.clock, async () => {
+        try {
+            space = await computer.machine.space(createdSpace.id);
+
+            return true;
+        } catch {
+            return false;
+        }
+    });
+    const opened = present(space, "the opened space");
+
+    // collect the events that the space's workloads export
+    const observedEvents: string[] = [];
+    const observe = vi.spyOn(opened, "observe").mockImplementation(async (signal, body) => {
+        // read the event of each log record
+        if (signal === "logs") {
+            const records = OtlpLogsRequest.parse(body)
+                .resourceLogs.flatMap(({ scopeLogs }) => scopeLogs)
+                .flatMap(({ logRecords }) => logRecords);
+            observedEvents.push(...records.flatMap(({ eventName }) => eventName ?? []));
+        }
+    });
+    onTestFinished(() => observe.mockRestore());
+
+    // install the board app in the space over the published loopback port and call its sandboxed handler
+    const spaceEndpoint = (packageId: PackageId) => ({
+        url: `${SpaceMount.url(`http://127.0.0.1:${published.port}`, createdSpace.id)}${PackageMount.path(packageId)}`,
+        fetch: async (request: Request) =>
+            host.network.fetch(
+                await world.owner.authorize(request, packageId, { partition: createdSpace.id }),
+            ),
+    });
+    const installer = ObjectCollection.http(
+        installationPackage,
+        spaceEndpoint(installationPackage.id),
+        computer.device.environment,
+    );
+    const installed = await installer.installation.create({
+        scope: createdSpace.id,
+        packageId: boardPackage.id,
+        name: "board",
+        source: { kind: "channel", channel: "latest" },
+        trust: "untrusted",
+    });
+    await waitFor(host.clock, async () => {
+        const row = await installer.installation.get({
+            scope: createdSpace.id,
+            id: installed.id,
+        });
+
+        return installation.progress(row) === "current";
+    });
+    const boardClient = ObjectCollection.http(
+        boardPackage,
+        spaceEndpoint(boardPackage.id),
+        computer.device.environment,
+    );
+    const createdCard = await boardClient.card.create({
+        spaceId: createdSpace.id,
+        title: "over loopback",
+    });
+    const pinned = await boardClient.card.pin({
+        spaceId: createdSpace.id,
+        id: createdCard.id,
+    });
+
+    // wait for the sandboxed workload's telemetry export to arrive over the plain HTTP loopback listener
+    await waitFor(host.clock, () => observedEvents.includes("destack.workload.started"));
+
+    expect({
+        publishedPort: published.port,
+        plainToTls,
+        loopbackLive: loopbackLive.status,
+        rootTelemetry: rootTelemetry.status,
+        pinnedId: pinned.id,
+        hasWorkloadTelemetry: observedEvents.includes("destack.workload.started"),
+    }).toEqual({
+        publishedPort: loopbackPort,
+        plainToTls: "failed",
+        loopbackLive: 200,
+        rootTelemetry: 404,
+        pinnedId: createdCard.id,
+        hasWorkloadTelemetry: true,
+    });
 });

@@ -1,6 +1,6 @@
 import { join } from "node:path";
 import { afterAll, beforeAll, expect, onTestFinished, test } from "@destack/test";
-import { testHost } from "@destack/test/host";
+import { testHost, testTls } from "@destack/test/host";
 import { COMMIT, createRootKey, TestUpdate } from "@destack/update/test";
 import { ReleaseRepository, type SigningKey } from "@destack/update/publish";
 import { Release, Updater } from "@destack/update";
@@ -305,58 +305,7 @@ test("start, skip unchanged, restart on config change, and roll back broken conf
     const host = testHost();
     const temporary = await host.files.makeTemporaryDirectory("destack-deploy-lifecycle-");
     onTestFinished(() => host.files.remove(temporary, { recursive: true, force: true }));
-    const openssl = async (...arguments_: string[]) => {
-        const child = host.process.spawn(["openssl", ...arguments_], {
-            workingDirectory: temporary,
-            stdout: "pipe",
-            stderr: "pipe",
-        });
-        const output = await child.output();
-        if (output.code !== 0) {
-            throw new Error(new TextDecoder().decode(output.stderr));
-        }
-    };
-    await openssl(
-        "req",
-        "-x509",
-        "-newkey",
-        "ec",
-        "-pkeyopt",
-        "ec_paramgen_curve:prime256v1",
-        "-keyout",
-        "server.key",
-        "-out",
-        "server.crt",
-        "-days",
-        "1",
-        "-nodes",
-        "-subj",
-        "/CN=127.0.0.1",
-    );
-    await openssl(
-        "req",
-        "-x509",
-        "-newkey",
-        "ec",
-        "-pkeyopt",
-        "ec_paramgen_curve:prime256v1",
-        "-keyout",
-        "ca.key",
-        "-out",
-        "ca.crt",
-        "-days",
-        "1",
-        "-nodes",
-        "-subj",
-        "/CN=origin-pull-ca",
-    );
-    const certPath = join(temporary, "server.crt");
-    const caPath = join(temporary, "ca.crt");
-    const [cert, key, ca] = await Promise.all([
-        host.files.readTextFile(certPath),
-        host.files.readTextFile(join(temporary, "server.key")),
-        host.files.readTextFile(caPath),
-    ]);
+    const { cert, key, ca, certPath, caPath } = await testTls(host, temporary);
     const tlsListener = host.server.http({
         hostname: "127.0.0.1",
         port: 0,

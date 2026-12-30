@@ -1325,7 +1325,7 @@ export class Computer implements AsyncDisposable {
         configuration: ReturnType<typeof Computer.configure> & {
             /** Interface to listen on, `127.0.0.1` by default. */
             readonly hostname?: string;
-            /** Optional loopback-only plain HTTP port serving `/livez` and `/readyz`. */
+            /** Optional loopback plain HTTP port for probes, local clients and workload egress. */
             readonly probePort?: number;
             /** Optional cgroups v2 resource ceiling for Linux sandboxes. */
             readonly sandboxLimits?: SandboxLimits;
@@ -1342,6 +1342,8 @@ export class Computer implements AsyncDisposable {
             };
             /** Optional hook called once the listener is ready, returning a stop callback. */
             readonly onReady?: (computer: Computer) => (() => void) | void;
+            /** The signal that stops the machine, beside the system's. */
+            readonly signal?: AbortSignal;
         } = Computer.configure(base),
     ): Promise<void> {
         // take the directory exclusively, so clients find no machine until this one publishes
@@ -1364,6 +1366,8 @@ export class Computer implements AsyncDisposable {
 
         // compose the machine with the system's keychains, this channel's distribution and its toolchain
         const stopping = new AbortController();
+        const signals = configuration.signal === undefined ? [] : [configuration.signal];
+        const signal = AbortSignal.any([stopping.signal, ...signals]);
         const home = MachineHome.current(environment);
         const installed = home.distribution(environment);
         const { isStandalone } = environment.process.runtime;
@@ -1374,6 +1378,8 @@ export class Computer implements AsyncDisposable {
         if (configuration.machine !== undefined) {
             await keychain(MACHINE_KEYS).save(configuration.machine.id, configuration.machine.key);
         }
+        // choose the plain HTTP loopback port for internal callers
+        const originPort = configuration.probePort ?? port;
         const started = await Computer.start({
             isolation: "sandbox",
             isPublicOnly: configuration.isPublicOnly,
@@ -1387,7 +1393,7 @@ export class Computer implements AsyncDisposable {
             directory,
             environment,
             universe: configuration.universe,
-            port,
+            port: originPort,
             ...(configuration.machine === undefined
                 ? {}
                 : {
@@ -1420,7 +1426,7 @@ export class Computer implements AsyncDisposable {
         cleanup.use(started);
 
         // deliver the stored telemetry until the machine stops
-        const delivering = started.deliver(stopping.signal);
+        const delivering = started.deliver(signal);
         cleanup.defer(() => delivering);
         cleanup.defer(() => {
             running = undefined;
@@ -1448,23 +1454,30 @@ export class Computer implements AsyncDisposable {
                           {
                               hostname: "127.0.0.1",
                               port: configuration.probePort,
-                              fetch: async (request: Request) =>
-                                  (await started.machine.probe(request)) ??
-                                  new Response(null, { status: 404 }),
+                              // refuse telemetry without a workload's token
+                              fetch: (request: Request) =>
+                                  new URL(request.url).pathname.startsWith(
+                                      `${OriginPath.telemetry}/`,
+                                  )
+                                      ? new Response(null, { status: 404 })
+                                      : started.fetch(request),
+                              sockets: started.sockets,
+                              isDirect: true,
                           },
                       ]),
             ],
             environment,
-            signal: stopping.signal,
+            signal,
             shutdown: () => stopping.abort(),
             close: async () => {
                 // note the stop while the machine's telemetry still runs, then close everything
                 note("destack.machine.stopped");
                 await cleanup.disposeAsync();
             },
-            ready: async ([address]) => {
-                // require the listener's address
-                if (address === undefined) {
+            ready: async ([address, loopback]) => {
+                // require the plain HTTP loopback listener's address
+                const local = loopback ?? address;
+                if (local === undefined) {
                     throw MachineError.of(
                         "LISTENER_BROKEN",
                         "the machine does not listen on any address",
@@ -1472,7 +1485,7 @@ export class Computer implements AsyncDisposable {
                 }
 
                 // publish it to local clients
-                const listening = Number(address.port);
+                const listening = Number(local.port);
                 await machineProcess.publish(cleanup, {
                     format: ENDPOINT_FORMAT.tag,
                     port: listening,
@@ -1486,7 +1499,7 @@ export class Computer implements AsyncDisposable {
                 }
                 note("destack.machine.started", {
                     "process.pid": environment.process.id,
-                    "server.port": listening,
+                    "server.port": Number(address?.port ?? listening),
                 });
             },
         });
