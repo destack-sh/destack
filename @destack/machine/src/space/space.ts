@@ -2059,7 +2059,11 @@ export class Space {
         rows: readonly Installation[],
         started: ReadonlySet<Identifier<"installation">>,
     ): ReadonlyMap<Identifier<"installation">, PackageId> {
-        const live = rows.filter((row) => row.deletedAt === null && row.desired !== null);
+        const live = rows.filter(
+            (row) =>
+                row.deletedAt === null &&
+                (row.desired !== null || installation.progress(row) === "waiting"),
+        );
         const waiting = live.filter((row) => !started.has(row.id));
 
         return new Map(waiting.map((row) => [row.id, row.packageId]));
