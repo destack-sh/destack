@@ -101,6 +101,14 @@ export const Placement = Object.assign(PlacementSchema, {
         }));
     },
 
+    /** Report whether a placed space has never served yet. */
+    isUnserved(row: {
+        readonly servedAt: number | null;
+        readonly status: PlacementStatus;
+    }): boolean {
+        return row.servedAt === null && row.status !== "serving";
+    },
+
     /** Report whether a space is on a machine: it runs there, or moves there now. */
     async isOn(
         reader: Pick<Snapshot, "read">,
