@@ -259,6 +259,9 @@ export const backup = defineObject(
                     [READY_CONDITION]: {
                         controller: CREATE_CONTROLLER,
                         title: t.context("label")`Backup`,
+                        reasons: {
+                            REGISTRY_UNAVAILABLE: t`The registry cannot be reached.`,
+                        },
                     },
                 },
             }),

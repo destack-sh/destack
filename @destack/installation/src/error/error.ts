@@ -113,6 +113,7 @@ export const InstallationError = defineErrorFamily({
         FOLLOW_UNAVAILABLE: {},
         INSTALLATION_UNAVAILABLE: { description: t`The app is starting.` },
         INSTANCE_UNAVAILABLE: {},
+        REGISTRY_UNAVAILABLE: {},
         RELEASE_UNAVAILABLE: { description: t`The app has no release yet.` },
         RESOURCE_UNAVAILABLE: {},
         SERVING_UNAVAILABLE: {

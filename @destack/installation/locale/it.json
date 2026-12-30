@@ -2,6 +2,11 @@
     "package": "package-01a0c80b-614e-739c-9b50-70e5119010b1",
     "locale": "it",
     "messages": {
+        "1041cgta0fhpv": {
+            "source": "The registry cannot be reached.",
+            "locations": ["src/object/backup.ts"],
+            "translation": "Il registro non è raggiungibile."
+        },
         "10kuzsucjannj": {
             "source": "{$objects} removed",
             "locations": ["src/object/installation.ts"],
