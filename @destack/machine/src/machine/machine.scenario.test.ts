@@ -1,6 +1,8 @@
 import { TEST_UNIVERSE } from "@destack/universe/test";
 import { eq } from "@destack/db";
 import * as accountObject from "@destack/account/object";
+import { WebSocketUpgrade } from "@destack/environment";
+import { Failure } from "@destack/error";
 import { PackageMount, SpaceMount } from "@destack/object";
 import { MachineOrigin } from "@destack/account/address";
 import accountPackage from "@destack/account/package";
@@ -107,7 +109,7 @@ test("refuse a space not placed yet", async () => {
     ]);
 });
 
-test("show a page load the space's start, and let a call wait for it", async () => {
+test("refuse pages and sockets during a space's start", async () => {
     // serve a space, then have it start again until let through
     const world = await TestWorld.open();
     const { computer, space } = await TestComputer.serve(world, world.owner.account, "work");
@@ -117,23 +119,32 @@ test("show a page load the space's start, and let a call wait for it", async () 
     const starting = Promise.withResolvers<typeof started>();
     vi.spyOn(machine, "open")
         .mockReturnValueOnce(starting.promise)
+        .mockReturnValueOnce(starting.promise)
         .mockReturnValueOnce(starting.promise);
 
-    // load a page of it and call it meanwhile
+    // call it, and load a page and open a socket meanwhile
     const url = `${computer.endpoint}${SpaceMount.path(space)}/livez`;
     const calling = machine.serve(new Request(url));
     const page = await world.simulation.wait(
         machine.serve(new Request(url, { headers: DOCUMENT })),
     );
+    const upgrade = WebSocketUpgrade.to(url, []);
+    const socket = await world.simulation.wait(machine.serve(upgrade.request));
+    const failure = await Failure.read(socket);
     const title = /<title>(.*?)<\/title>/u.exec(await page.text())?.[1];
 
-    // refuse the page after a second, and answer the call once the space started
+    // refuse the page and the socket after a second, and answer the call once the space started
     starting.resolve(started);
     const called = await world.simulation.wait(calling);
     expect({
         page: [page.status, page.headers.get("retry-after"), title],
+        socket: [failure.code, failure.reason, failure.retryAfter],
         called: called.status,
-    }).toEqual({ page: [503, "1", "Starting"], called: 200 });
+    }).toEqual({
+        page: [503, "1", "Starting"],
+        socket: ["SERVICE_UNAVAILABLE", "SPACE_UNAVAILABLE", 1000],
+        called: 200,
+    });
 });
 
 test("follow a space another object of the machine serves without waiting for its start", async () => {

@@ -27,6 +27,7 @@ import {
     type QuerySnapshot,
 } from "@destack/object/client";
 import { type ContextScope, ViewContext } from "../declare/context.ts";
+import { ViewState } from "../declare/state.ts";
 import { ViewError } from "../error/error.ts";
 import type { ActionChange } from "../page/action.ts";
 import { CoverCaptureContext } from "../page/cover.ts";
@@ -220,9 +221,12 @@ export function useQuery<Value>(query: () => ObjectQuery<Value>): QueryAccessor<
         else if (ready.status === "complete") {
             return "complete";
         }
-        // else offline or pending as its remote is
+        // else offline or pending as its remote is, which answers once it started
         else {
-            return ObjectConnectionState.isOffline(connection()) ? "offline" : "pending";
+            const state = connection();
+            const isAway = state.status === "offline" && ViewState.of(state.failure) !== "starting";
+
+            return isAway ? "offline" : "pending";
         }
     };
 

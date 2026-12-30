@@ -210,6 +210,16 @@ export function SyncStatus(): JSX.Element {
                 tone: "warning",
             };
         }
+        // starting, which ends by itself
+        else if (
+            state.connection.status === "offline" &&
+            ViewState.of(state.connection.failure) === "starting"
+        ) {
+            return {
+                text: locale().render(ViewState.describe("starting").title),
+                progress: "indeterminate",
+            };
+        }
         // offline
         else if (connection === "offline") {
             return {

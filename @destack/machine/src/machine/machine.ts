@@ -1576,13 +1576,14 @@ export class Machine implements AsyncDisposable {
             return SpaceRequest.move(routed.moved);
         }
 
-        // open the space and hand it the request, refusing a space that does not open
+        // open the space and hand it the request, letting a call alone wait for its whole start
         const { request } = routed;
         try {
             const opening = this.open(routed.space);
-            const space = await (ViewState.navigation(request) === undefined
-                ? opening
-                : this.#awaitStart(routed.space, opening));
+            const isCall =
+                ViewState.navigation(request) === undefined &&
+                WebSocketUpgrade.of(request) === undefined;
+            const space = await (isCall ? opening : this.#awaitStart(routed.space, opening));
 
             return await space.fetch(request, voucher);
         } catch (error) {
@@ -1590,12 +1591,12 @@ export class Machine implements AsyncDisposable {
         }
     }
 
-    /** Wait a moment for a space a page loads from, then refuse it as starting. */
+    /** Wait a moment for the space of a page or socket, then refuse it as starting. */
     async #awaitStart(id: Identifier<"space">, starting: Promise<Space>): Promise<Space> {
         const deadline = Deadline.after(STARTING_RETRY_MILLISECONDS, this.clock);
 
         return await deadline
-            .race(starting, `space '${id}' starts longer than a page load waits`)
+            .race(starting, `space '${id}' starts longer than a page or socket waits`)
             .catch((error: unknown) => {
                 // refuse a space still starting, and pass on why another did not start
                 if (!Deadline.isPassed(deadline.signal)) {
