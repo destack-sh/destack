@@ -199,6 +199,47 @@ test("request what the person lifts on continue", () => {
     ]);
 });
 
+test("confirm the person on continue", () => {
+    // refuse a call for a recent sign-in
+    const data = {
+        permission: {
+            packageId: "package-01996ab0-0000-7000-8000-0000000000f1",
+            type: "backup",
+            name: "restore",
+        },
+        scope: "space-1",
+        objectId: null,
+        assurance: 2,
+        maxAge: 900_000,
+    };
+    const refusal = Failure.parse({
+        code: "UNAUTHORIZED",
+        reason: "ASSURANCE_UNAUTHENTICATED",
+        domain: "@destack/access",
+        message: "authentication required: the sign-in is too old",
+        data,
+    });
+
+    // continue from the state, on the page
+    const consented: (Record<string, string> | undefined)[] = [];
+    const consenting = {
+        ...framedMount(null),
+        consent: (each: Failure) => consented.push(ViewState.request(each)) > 0,
+    };
+    const { container } = render(() => (
+        <ViewMountContext value={() => consenting}>
+            <ViewErrored failure={refusal} retry={() => {}} />
+        </ViewMountContext>
+    ));
+    container.querySelector("button")?.click();
+
+    // request the sign-in once
+    expect([container.textContent, consented]).toEqual([
+        "Confirm it’s youSign in again to continue.Continue",
+        [{ assurance: "2", "max-age": "900000" }],
+    ]);
+});
+
 test("sign in again on the page for a revoked session", () => {
     // end the person's session
     const refusal = Failure.parse({

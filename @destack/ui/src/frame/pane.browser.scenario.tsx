@@ -117,6 +117,7 @@ const LEFT: FrameHandlers<"frame"> = {
     "setting.preview": () => {},
     "window.set": () => {},
     "navigation.entry": () => {},
+    "confirmation.return": () => {},
     "action.follow": () => {},
     "action.unfollow": () => {},
     "action.set": () => {},

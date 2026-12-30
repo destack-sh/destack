@@ -113,6 +113,7 @@ function showBoard(
             },
         }),
         consent: () => false,
+        authorization: null,
         connect: unreached,
         host: null,
         attach: null,

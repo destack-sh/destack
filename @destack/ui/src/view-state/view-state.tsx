@@ -261,7 +261,7 @@ function Errored(
             <EmptyContent ref={setContent}>
                 {denied() !== undefined ? (
                     <Show when={denied()}>{(object) => <ObjectRequest object={object()} />}</Show>
-                ) : shown() === "ungranted" ? (
+                ) : shown() === "ungranted" || shown() === "unconfirmed" ? (
                     <Button onClick={consent}>
                         {locale().render(t.context("action")`Continue`)}
                     </Button>
