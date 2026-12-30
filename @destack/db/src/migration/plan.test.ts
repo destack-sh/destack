@@ -2497,7 +2497,7 @@ test.for([
     // deploy each release beside the one before it, then alone
     const risks = [];
     for (const releases of [[taskOne, taskTwo], [taskTwo], [taskTwo, next], [next]]) {
-        const states = mergeStates(releases.map((release) => stateOf([release])));
+        const states = mergeStates(releases.map((declared) => stateOf([declared])));
         const plan = await database.plan({ ...states, isRetaining: true }, DATABASE_MANAGER);
         risks.push(...plan.steps.map((step) => step.risk));
         await applyPlan(database, plan, DATABASE_MANAGER, TEST_SCOPE);
