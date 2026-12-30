@@ -35,19 +35,21 @@ export function BackupUpload(properties: {
     // send the file, and confirm before the page closes
     const locale = useLocale();
     const actions = useActions();
+    let clear: (() => void) | undefined;
     const [refusal, setRefusal] = createSignal<string>();
     const client = useClient({ backup }, { scope: () => properties.space });
     const send = (): Upload => {
         // send the parts of the file
         const { file } = properties;
         const upload = client.backup.upload(file, { name: file.name, type: FILE_TYPE });
-        const clear = makePageLeave();
+        const leave = makePageLeave();
+        clear = leave;
         setRefusal(undefined);
 
         // import it, and show a refusal on the file as a failure to send it
         upload.done
             .then((stored) => client.backup.import({ file: stored, title: file.name }))
-            .finally(clear)
+            .finally(leave)
             .then(properties.onDone, (error: unknown) => {
                 // show a failure to send it by the upload alone
                 if (upload.error !== undefined) {
@@ -65,7 +67,11 @@ export function BackupUpload(properties: {
         return upload;
     };
     const [upload, setUpload] = createSignal(untrack(send));
-    onCleanup(() => untrack(upload).cancel());
+    onCleanup(() => {
+        // stop sending, and let the page close at once
+        untrack(upload).cancel();
+        clear?.();
+    });
 
     return (
         <FileItem
