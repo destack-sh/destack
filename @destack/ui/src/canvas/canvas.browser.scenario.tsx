@@ -197,6 +197,23 @@ export const canvasPen = defineScenario({
     ],
 });
 
+/** Erase what a fast pointer passes between two events. */
+export const canvasErase = defineScenario({
+    of: Canvas,
+    interaction: viewInteraction,
+    name: "erase",
+    layout: "fullscreen",
+    render: () => <Plan />,
+    when: [
+        { focus: PLANE },
+        { press: "e" },
+        { pointerMove: PLANE, position: { x: 340, y: 200 } },
+        { pointerDown: {} },
+        { pointerMove: PLANE, position: { x: 340, y: 480 } },
+        { pointerUp: {}, then: [{ count: { css: "[data-shape=draft-review]" }, is: 0 }] },
+    ],
+});
+
 /** Draw a stroke to the edge without scrolling, a second beside it, then frame that one. */
 export const canvasStrokes = defineScenario({
     of: Canvas,

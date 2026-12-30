@@ -166,6 +166,9 @@ const STACKED_QUERY = "@container canvas (max-width: 26rem)";
 /** The tools a narrow canvas hides last. */
 const FIRST_TOOLS: ReadonlySet<CanvasTool> = new Set(["select", "draw", "note"]);
 
+/** The canvas pixels between two places the eraser reads, half the 16 a line is hit in. */
+const ERASE_STEP = 8;
+
 /** The tools whose strokes follow one another, without a selection box around each. */
 const STROKE_TOOLS: ReadonlySet<CanvasTool> = new Set(["draw", "highlighter"]);
 
@@ -3661,10 +3664,24 @@ function eraseFrom(
     // mark under the press and each move, then remove the marked shapes
     const { ownerDocument } = event.currentTarget;
     mark(event.target instanceof Element ? event.target : null);
+    let last: CanvasPoint = { x: event.clientX, y: event.clientY };
+    const apart = Math.max(1, ERASE_STEP * canvas.camera().zoom);
     follow(
         event,
         canvas,
-        (_point, step) => mark(ownerDocument.elementFromPoint(step.clientX, step.clientY)),
+        (_point, step) => {
+            // read how many places lie on the way from the last event
+            const way = { x: step.clientX - last.x, y: step.clientY - last.y };
+            const count = Math.max(1, Math.ceil(Math.hypot(way.x, way.y) / apart));
+
+            // mark the shape at each of them
+            for (let i = 1; i <= count; i++) {
+                const x = last.x + (way.x * i) / count;
+                const y = last.y + (way.y * i) / count;
+                mark(ownerDocument.elementFromPoint(x, y));
+            }
+            last = { x: step.clientX, y: step.clientY };
+        },
         () => canvas.remove(canvas.erasing()),
         display,
     );
