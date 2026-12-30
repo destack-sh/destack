@@ -1044,7 +1044,6 @@ const NOTES = {
 async function updateNotes(update: Declaration, workloads: readonly string[] = ["main"]) {
     // run the first release
     const { fixture, approve } = await openSpace(TestRuntime);
-    const { database } = fixture;
     const { crypto } = fixture.environment;
     const first = await notesBuild([MODES, requesting({})], crypto, {}, workloads);
     const { id } = await installNotes(fixture, ids.notes, first);
@@ -1053,6 +1052,7 @@ async function updateNotes(update: Declaration, workloads: readonly string[] = [
     // read the image, the servers, the database states and the columns it runs with
     const read = async () => {
         await fixture.simulation.idle();
+        const { database } = fixture;
         const served = await fixture.space;
         const states = await database.select().from(object.databaseState.table);
 
@@ -1081,11 +1081,11 @@ async function updateNotes(update: Declaration, workloads: readonly string[] = [
         "2026.10.0",
     );
     await recordBuild(fixture, next);
-    const waiting = causeOf(installation, await readInstalled(database, id)).reason;
+    const waiting = causeOf(installation, await readInstalled(fixture.database, id)).reason;
 
     // decide the update, or ask for it again, as the space's owner
     const decide = async (decision: "reject" | "request" | "approve") => {
-        const [asked] = await database.select().from(approval.table);
+        const [asked] = await fixture.database.select().from(approval.table);
         const owner = fixture.as(fixture.owner.subject).client(objectPackage);
         await owner.approval[decision]({
             scope: ids.space,

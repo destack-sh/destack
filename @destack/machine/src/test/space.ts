@@ -156,13 +156,12 @@ const DESTACK_VERSION = import.meta.destack.package.version;
 /** The main database of a space a test machine serves without other modules. */
 export const spaceDatabase = SpaceDatabase.main();
 
-/** Keep a test space database open across space close cycles until the test finishes. */
-async function keepOpen(): Promise<void> {}
-
 /** An in-memory test database cluster wrapping pre-created or on-demand TestDatabases. */
 class TestDatabaseCluster extends SqliteDatabaseHost {
     /** The database of each space the cluster stores. */
     readonly #databases = new Map<Identifier<"space">, TestDatabase>();
+    /** The connection of each open space. */
+    readonly #connections = new Map<Identifier<"space">, DatabaseConnection>();
     /** Create a new space's database on demand. */
     readonly #create: (space: Identifier<"space">) => Promise<TestDatabase>;
 
@@ -181,20 +180,20 @@ class TestDatabaseCluster extends SqliteDatabaseHost {
         }
     }
 
-    /** Read the database of a space the cluster stores, refusing one it stores not. */
-    database(space: Identifier<"space">): TestDatabase {
+    /** Read an open space's connection, or the test's own, refusing a space it does not store. */
+    connection(space: Identifier<"space">): DatabaseConnection {
         const database = this.#databases.get(space);
         if (database === undefined) {
             throw new TypeError(`the test machine stores no database of '${space}'`);
         }
 
-        return database;
+        return this.#connections.get(space) ?? database.database;
     }
 
     /** Skip creating a file for an in-memory test space database. */
     override async create(_reference: string): Promise<void> {}
 
-    /** Connect to a test space's database, creating it on demand and keeping it open. */
+    /** Connect to a test space's database, creating the database on demand. */
     override async connect(
         reference: string,
     ): Promise<DatabaseConnection & AsyncDisposable & { readonly close: () => Promise<void> }> {
@@ -203,11 +202,20 @@ class TestDatabaseCluster extends SqliteDatabaseHost {
         const test = this.#databases.get(space) ?? (await this.#create(space));
         this.#databases.set(space, test);
 
-        // keep the test database open until the test finishes or drops it
-        return Object.assign(test.database, {
-            close: keepOpen,
-            [Symbol.asyncDispose]: keepOpen,
-        });
+        // connect with the declared tables alone, as a machine does at each open
+        const connection = await test.connect(spaceDatabase);
+        this.#connections.set(space, connection);
+
+        // forget the connection once it closes, unless the space opened again
+        const disconnect = connection.close;
+        const close = async () => {
+            if (this.#connections.get(space) === connection) {
+                this.#connections.delete(space);
+            }
+            await disconnect.call(connection);
+        };
+
+        return Object.assign(connection, { close, [Symbol.asyncDispose]: close });
     }
 
     /** Report zero bytes for in-memory test databases. */
@@ -586,7 +594,7 @@ export class TestSpace implements AsyncDisposable, TestScope {
 
     /** The space's database on its machine now. */
     get database(): DatabaseConnection {
-        return TestSpace.#cluster(this.machine).database(this.id).database;
+        return TestSpace.#cluster(this.machine).connection(this.id);
     }
 
     /** The served scope: the space. */

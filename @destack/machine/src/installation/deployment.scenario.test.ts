@@ -492,10 +492,9 @@ test("clear a failed start once a replacement runs", async () => {
 test("serve again after a restart", async () => {
     // run notes with an applied database once its space serves the revision
     const { fixture, runtime: before } = await openSpace(TestRuntime);
-    const { database } = fixture;
     const notes = await installNotes(fixture);
     await fixture.simulation.idle();
-    const applied = await readInstalled(database, notes.id);
+    const applied = await readInstalled(fixture.database, notes.id);
 
     // restart the machine with an idle runtime and reconcile again
     const after = new TestRuntime({
@@ -504,7 +503,7 @@ test("serve again after a restart", async () => {
     });
     await fixture.restart({ runtime: () => after });
     await fixture.simulation.idle();
-    const restarted = await readInstalled(database, notes.id);
+    const restarted = await readInstalled(fixture.database, notes.id);
     const recorded = await instances(fixture);
 
     // keep the applied revision and its one deployment, and start its instance again
@@ -1123,7 +1122,6 @@ test("keep a deployment across restarts shipping other builtins", async () => {
     const newerBoxes = await builtin("2026.11.0");
     const olderBoxes = await builtin("2026.9.0");
     const { fixture } = await openSpace(TestRuntime, { builtins: [linked] });
-    const { database } = fixture;
 
     // deploy notes linking that release of boxes in its image
     const requires = { [boxes.name]: "2026.10.0" };
@@ -1137,7 +1135,7 @@ test("keep a deployment across restarts shipping other builtins", async () => {
 
     // read what deploy applied and the deployments it runs, as each restart leaves them
     const applied = async () => {
-        const installed = await readInstalled(database, notes.id);
+        const installed = await readInstalled(fixture.database, notes.id);
         const inputs = present(installed.inputs, "the applied inputs");
         const image = await (await fixture.builds()).image(inputs.image.digest);
 

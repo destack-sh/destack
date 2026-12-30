@@ -132,8 +132,8 @@ test("retain builds by source", async () => {
 test("decide retention in bulk", async () => {
     // record many builds of a few directories in one space, its machine stopped so no job reads beside
     const fixture = await TestSpace.open();
-    const { database } = fixture;
     await fixture.stop();
+    const { database } = fixture;
     const now = fixture.machine.clock.now();
     await database.transaction(
         async (transaction) =>

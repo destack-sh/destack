@@ -8,7 +8,7 @@ import { testIdentity } from "@destack/object/test";
 import { eq } from "@destack/db";
 import { ChangeSet, ReadSet } from "@destack/db/database";
 import { testBuild } from "@destack/object/test";
-import { expect, refusal, test } from "@destack/test";
+import { expect, onTestFinished, refusal, test } from "@destack/test";
 import { Recording } from "@destack/test/scenario";
 import { Digest, Identifier, nth, present } from "@destack/schema";
 import { type Capability, Package, SYNCED } from "@destack/object";
@@ -30,11 +30,20 @@ import {
 } from "../test/index.ts";
 import { notesBuild } from "../test/deployment.ts";
 import { note } from "../test/schema.ts";
+import { Space } from "./space.ts";
 import { OriginView } from "../gateway/view.ts";
 import { t } from "@destack/locale";
 
 /** The one host the test package lists by name. */
 const DECLARED_HOST = "api.example.com";
+
+/** Open the space of a stopped machine until the test ends, without serving it. */
+async function openStopped({ machine, id }: TestSpace): Promise<Space> {
+    const space = await Space.open(machine, id);
+    onTestFinished(() => space.close());
+
+    return space;
+}
 
 /** Install a package calling some hosts in a test space, answering the context it serves with. */
 async function installCaller(connect: readonly string[]) {
@@ -222,11 +231,11 @@ test("follow redirects safely", async () => {
 const STATE = { packageId: ids.package, protocols: [], types: [] };
 
 test("meet requirements reading the required packages' installations alone", async () => {
-    // install notes in a space whose machine is stopped, so nothing else writes
+    // install notes in an open space whose machine is stopped, so nothing else writes
     const fixture = await TestSpace.open();
-    const { database: connection } = fixture;
-    const space = await fixture.space;
     await fixture.stop();
+    const space = await openStopped(fixture);
+    const { database: connection } = space;
     const home = await readHome(connection);
     const notes = await insertInstallation(
         connection,
@@ -298,10 +307,10 @@ test("meet requirements reading the required packages' installations alone", asy
 test("serve once bound, leaving out a refused build", async () => {
     // install notes at a revision declaring a note type, bound to main, on a stopped machine so no job reads beside
     const fixture = await TestSpace.open();
-    const { database: connection } = fixture;
-    const space = await fixture.space;
     const version = await fixture.releaseRow(ids.package, "2026.9.0");
     await fixture.stop();
+    const space = await openStopped(fixture);
+    const { database: connection } = space;
     const now = fixture.machine.clock.now();
     const record = { scope: ids.space, createdAt: now, updatedAt: now };
     const main = nth(await connection.select().from(database.table), 0);
