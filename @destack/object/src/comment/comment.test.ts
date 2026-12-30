@@ -32,3 +32,14 @@ test("reserve writing comments, leaving managing shared objects to roles", () =>
     // reserve the author's comment, as a page's manage holds the scope's managers by declaration
     expect(reserved).toEqual([false, true]);
 });
+
+test("undo resolving and reopening a thread", () => {
+    // invert both on one thread
+    const input = { id: "comment-01996ab0-0000-7000-8000-000000000001" };
+    const inverses = (["resolve", "reopen"] as const).map((name) =>
+        comment.method(name).inverse?.({ object: comment, name, input }, 0),
+    );
+
+    // expect each to call the other
+    expect(inverses).toEqual([[comment.call("reopen", input)], [comment.call("resolve", input)]]);
+});

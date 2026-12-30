@@ -135,6 +135,8 @@ export const comment = defineObject(
             failure: t`Could not resolve the thread`,
             icon: "check",
             permission: "resolve",
+            inverse: "reopen",
+            isRemoval: true,
         }),
         reopen: method.mutation({
             title: t.context("action")`Reopen`,
@@ -142,6 +144,7 @@ export const comment = defineObject(
             failure: t`Could not reopen the thread`,
             icon: "rotate-ccw",
             permission: "resolve",
+            inverse: "resolve",
         }),
         reply: method.mutation({
             title: t.context("action")`Reply`,
