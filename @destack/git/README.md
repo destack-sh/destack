@@ -56,7 +56,7 @@ export async function removeSite(storage: GitStorage) {
 export class GitStorage {
     /** The name of the provider that repositories stored here record. */
     readonly provider = LOCAL_PROVIDER;
-    /** Create an empty bare repository with HEAD at main, or leave an existing one. */
+    /** Create an empty bare repository with HEAD at main, or restore one from bucket. */
     create(id: string): Promise<string>;
     /** Delete a repository's directory after moving it away in one rename. */
     delete(id: string): Promise<void>;
