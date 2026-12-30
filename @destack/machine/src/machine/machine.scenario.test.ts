@@ -231,12 +231,12 @@ test("evict an idle space and wake it at its alarm", async () => {
     });
 });
 
-test("stop and report readiness when sandbox probe hangs", async () => {
-    // open a public-only machine whose runtime sandbox probe never resolves
+test("stop with a hanging sandbox check", async () => {
+    // open a public-only machine whose runtime sandbox check never resolves
     const fixture = await TestSpace.empty();
     await fixture.stop();
 
-    // restart with a hanging probe: before timeout readiness reports starting, after 15 s it reports down, and stop finishes cleanly
+    // restart with a hanging check so readiness reports starting before the timeout
     await fixture.start({
         isPublicOnly: true,
         runtime: (context) => {
@@ -251,6 +251,7 @@ test("stop and report readiness when sandbox probe hangs", async () => {
     const beforeTimeout = await fixture.machine.probe(new Request("http://127.0.0.1/readyz"));
     const beforeBody = beforeTimeout === undefined ? undefined : await beforeTimeout.text();
 
+    // advance past the check timeout and verify readiness reports down and stop finishes
     await fixture.simulation.sleep(16_000);
     await fixture.simulation.idle();
     const afterTimeout = await fixture.machine.probe(new Request("http://127.0.0.1/readyz"));
@@ -269,7 +270,7 @@ test("stop and report readiness when sandbox probe hangs", async () => {
         beforeStatus: 503,
         beforeBody: "starting: it checks the sandbox\n",
         afterStatus: 503,
-        afterBody: "down: sandbox probe timed out\n",
-        captured: ["sandbox probe timed out"],
+        afterBody: "down: sandbox check timed out\n",
+        captured: ["sandbox check timed out"],
     });
 });

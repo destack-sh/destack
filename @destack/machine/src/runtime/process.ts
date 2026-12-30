@@ -443,9 +443,9 @@ export class ProcessRuntime implements Runtime {
         return specifier === "." ? name : `${name}${specifier.slice(1)}`;
     }
 
-    /** Probe that the Linux server sandbox can start a child process through the launcher. */
+    /** Check that the Linux server sandbox can start a child process through the launcher. */
     async checkSandbox(signal: AbortSignal): Promise<void> {
-        // skip the probe on personal computers, non-sandboxed runtimes, and non-Linux hosts
+        // skip the check on personal computers, non-sandboxed runtimes, and non-Linux hosts
         if (
             !this.#isPublicOnly ||
             this.#isolation !== "sandbox" ||
@@ -474,6 +474,10 @@ export class ProcessRuntime implements Runtime {
                 },
                 this.#environment,
             );
+            if (signal.aborted) {
+                await sandbox.stop(0).catch(() => {});
+                signal.throwIfAborted();
+            }
             const stopOnAbort = () => {
                 void sandbox.stop(0).catch(() => {});
             };
@@ -487,7 +491,7 @@ export class ProcessRuntime implements Runtime {
                 signal.throwIfAborted();
                 if (exit.code !== 0 || stdout.trim() !== "ok") {
                     const detail = stderr.trim() || `exit ${exit.code ?? exit.signal ?? "unknown"}`;
-                    throw MachineError.of("SERVER_BROKEN", `sandbox probe failed: ${detail}`);
+                    throw MachineError.of("SERVER_BROKEN", `sandbox check failed: ${detail}`);
                 }
             } finally {
                 signal.removeEventListener("abort", stopOnAbort);

@@ -133,7 +133,7 @@ import { OriginView } from "../gateway/view.ts";
 /** How long the machine's and its spaces' services drain accepted requests at a stop. */
 export const DRAIN_TIMEOUT_MILLISECONDS = 10000;
 
-/** Maximum time the startup sandbox probe may run before readiness reports down. */
+/** Maximum time the startup sandbox check may run before readiness reports down. */
 const SANDBOX_CHECK_TIMEOUT_MILLISECONDS = 15_000;
 
 /** The exports a machine imports into its process. */
@@ -396,7 +396,7 @@ export class Machine implements AsyncDisposable {
     readonly archiveSemaphore = new Semaphore(2);
     /** Milliseconds since epoch of the last confirmed contact with the universe directory. */
     #lastUniverseContactAt = 0;
-    /** Readiness of the Linux server's sandbox startup probe. */
+    /** Readiness of the Linux server's sandbox startup check. */
     #sandboxState: HealthState;
 
     /** Milliseconds since epoch of the last confirmed contact with the universe directory. */
@@ -1935,47 +1935,30 @@ export class Machine implements AsyncDisposable {
         }
     }
 
-    /** Probe the server sandbox once at startup so `/readyz` stays down on failure. */
+    /** Check the server sandbox once at startup so `/readyz` stays down on failure. */
     async #checkSandbox(signal: AbortSignal): Promise<void> {
-        // skip the probe when not required or already stopping
+        // skip the check when not required or already stopping
         if (this.#sandboxState.status === "up" || signal.aborted) {
             return;
         }
 
-        // bound the probe by both shutdown and timeout so a hanging probe never blocks stop
-        const probeController = new AbortController();
-        let isTimedOut = false;
-        const onShutdown = () => probeController.abort(signal.reason);
-        signal.addEventListener("abort", onShutdown, { once: true });
-        const timeout = this.clock
-            .sleep(SANDBOX_CHECK_TIMEOUT_MILLISECONDS, probeController.signal)
-            .then(
-                () => {
-                    isTimedOut = true;
-                    probeController.abort(
-                        MachineError.of("SERVER_BROKEN", "sandbox probe timed out"),
-                    );
-                },
-                () => {},
-            );
+        // bound the check by both shutdown and timeout so a hanging check never blocks stop
+        const deadline = Deadline.after(SANDBOX_CHECK_TIMEOUT_MILLISECONDS, this.clock);
+        const bounded = AbortSignal.any([signal, deadline.signal]);
         try {
-            const probe = this.runtime.checkSandbox?.(probeController.signal) ?? Promise.resolve();
-            await abortable(probe, probeController.signal);
+            const check = this.runtime.checkSandbox?.(bounded) ?? Promise.resolve();
+            await abortable(check, bounded);
             this.#sandboxState = { status: "up", reason: "its sandbox starts" };
         } catch (error) {
-            if (signal.aborted && !isTimedOut) {
+            if (signal.aborted && !Deadline.isPassed(deadline.signal)) {
                 return;
             }
-            const failure = isTimedOut
-                ? MachineError.of("SERVER_BROKEN", "sandbox probe timed out")
+            const failure = Deadline.isPassed(deadline.signal)
+                ? MachineError.of("SERVER_BROKEN", "sandbox check timed out")
                 : error;
             this.#capture(failure);
             const detail = failure instanceof Error ? failure.message : String(failure);
             this.#sandboxState = { status: "down", reason: detail };
-        } finally {
-            signal.removeEventListener("abort", onShutdown);
-            probeController.abort();
-            await timeout;
         }
     }
 
