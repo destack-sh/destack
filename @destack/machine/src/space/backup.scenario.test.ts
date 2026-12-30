@@ -207,6 +207,7 @@ test("back up and restore a space", async () => {
         installation: 4,
         "installation-revision": 4,
         layout: 1,
+        property: 1,
         reference: 1,
         release: 7,
         repository: 1,

@@ -135,6 +135,7 @@ test("import a file into an empty machine", async () => {
             { ...objects.file.typeReference, count: 1 },
             { ...objects.layout.typeReference, count: 1 },
             { ...objects.link.typeReference, count: 2 },
+            { ...objects.property.typeReference, count: 1 },
             { ...objects.tag.typeReference, count: 1 },
             { ...objects.tagging.typeReference, count: 2 },
             { ...objects.template.typeReference, count: 1 },
