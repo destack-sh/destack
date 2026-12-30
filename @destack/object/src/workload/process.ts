@@ -6,6 +6,7 @@ import {
     type Server,
     type ServerTls,
 } from "@destack/environment";
+import { Failure } from "@destack/error";
 import { ObjectError } from "../error/error.ts";
 import type { ProcessWorkload } from "./host.ts";
 import type { SocketHost } from "./socket.ts";
@@ -201,9 +202,14 @@ export async function runWorkload(
         environment.crypto,
         new BuildFileCache(),
     );
-    await using workload = await starting(start, build, (error) =>
-        host.stderr.writeSync(`workload failed: ${String(error)}\n`),
-    );
+    await using workload = await starting(start, build, (error) => {
+        const causes = Failure.causes(error);
+        const detail =
+            causes.length === 0
+                ? Failure.message(error)
+                : causes.map((cause) => `${cause.name}: ${Failure.message(cause)}`).join(": ");
+        host.stderr.writeSync(`workload failed: ${detail}\n`);
+    });
 
     // shut down once the host closes the input
     const shutdown = () => workload.shutdown();

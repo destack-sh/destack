@@ -1,7 +1,8 @@
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { Forwarded } from "@destack/environment";
-import { expect, test } from "@destack/test";
+import { MemoryBuild } from "@destack/package/manifest";
+import { expect, onTestFinished, test } from "@destack/test";
 import { testHost } from "@destack/test/host";
 import { WORKLOAD_FORMAT } from "./start.ts";
 import { endpointProxy, runWorkload, serveProcess } from "./process.ts";
@@ -159,5 +160,88 @@ test("read the peer of a direct endpoint", async () => {
     expect({ status: answer.status, observedClient }).toEqual({
         status: 200,
         observedClient: "127.0.0.1",
+    });
+});
+
+test("write the causes of a failed workload", async () => {
+    // write a minimal build manifest into a temporary working directory
+    const host = testHost();
+    const directory = await host.files.makeTemporaryDirectory("workload-causes-");
+    onTestFinished(() => host.files.remove(directory, { recursive: true, force: true }));
+    const build = await MemoryBuild.write(
+        new Map(),
+        {
+            role: "app",
+            package: {
+                id: "package-01996ab0-0000-7000-8000-0000000000e7",
+                name: "@example/notes",
+                version: "2026.9.0",
+            },
+            outputs: {},
+        },
+        host.crypto,
+    );
+    await host.files.writeTextFile(join(directory, "manifest.json"), JSON.stringify(build.manifest));
+
+    // capture stderr while running a workload whose report receives nested and circular causes
+    const lines: string[] = [];
+    const stderr = { writeSync: (text: string) => void lines.push(text) };
+    const process = new Proxy(host.process, {
+        get: (target, property): unknown =>
+            property === "workingDirectory"
+                ? directory
+                : property === "stderr"
+                  ? stderr
+                  : Reflect.get(target, property, target),
+    });
+    const environment = { ...host, process };
+    const start = {
+        format: WORKLOAD_FORMAT.tag,
+        instance: "instance-019a0000-0000-7000-8000-000000000001",
+        scope: "space-019a0000-0000-7000-8000-000000000002",
+        installation: "installation-019a0000-0000-7000-8000-000000000003",
+        name: "example",
+        bindings: {},
+        settings: {},
+        secret: "secret",
+        egress: "http://127.0.0.1:1/egress",
+        url: "https://example.test/",
+        universe: "https://example.test",
+        telemetry: { delay: 1 },
+        root: await build.digest(),
+        development: null,
+    };
+    const input = [JSON.stringify(start)][Symbol.iterator]();
+    await runWorkload(
+        environment,
+        async (_start, _build, report) => {
+            // report a nested error and a circular cause chain
+            const inner = new Error("connection closed");
+            report(new Error("telemetry failed", { cause: inner }));
+            const cycle = new Error("loop");
+            Object.defineProperty(cycle, "cause", { value: cycle });
+            report(cycle);
+            const controller = new AbortController();
+            controller.abort();
+
+            return {
+                signal: controller.signal,
+                fetch: () => new Response("ok"),
+                shutdown: () => controller.abort(),
+                close: async () => {},
+                [Symbol.asyncDispose]: async () => {},
+            };
+        },
+        { next: async () => input.next() },
+        async () => {},
+        join(directory, "workload.sock"),
+    );
+
+    expect({
+        nested: lines[0],
+        circular: lines[1],
+    }).toEqual({
+        nested: "workload failed: Error: telemetry failed: Error: connection closed\n",
+        circular: `workload failed: ${Array.from({ length: 9 }, () => "Error: loop").join(": ")}\n`,
     });
 });
