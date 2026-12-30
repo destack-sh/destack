@@ -1,6 +1,7 @@
 import { principal } from "@destack/access";
 import { HOME_LOCATION_PATH } from "@destack/account/authentication";
 import { Account, Placement } from "@destack/account/object";
+import { MemoryBucket } from "@destack/bucket";
 import { Failure } from "@destack/error";
 import { PackageMount, SpaceMount } from "@destack/object";
 import { ObjectCollection } from "@destack/object/client";
@@ -8,7 +9,9 @@ import { job } from "@destack/workflow";
 import workflowPackage from "@destack/workflow/package";
 import { Scope, Subject } from "@destack/sync";
 import { expect, refusal, test } from "@destack/test";
+import { testHost } from "@destack/test/host";
 import { TestComputer } from "../computer/test/computer.ts";
+import { DEFAULT_IDLE_MILLISECONDS } from "../space/pool.ts";
 import { ids, TestSpace } from "../test/index.ts";
 import { MachineError } from "../error/index.ts";
 
@@ -357,5 +360,89 @@ test("run jobs in a stored space after restart", async () => {
     expect({ isStoredBeforeRestart, output: completed.output }).toEqual({
         isStoredBeforeRestart: true,
         output: { echoed: { prompt: "after-restart" } },
+    });
+});
+
+test("evict an idle home of a runner", async () => {
+    // open a regional runner backed by a bucket so idle eviction is active
+    const computer = await TestComputer.open({
+        region: "eu",
+        bucket: new MemoryBucket(testHost()),
+        jobs: {
+            "agent.echo": async (input) => ({ echoed: input }),
+        },
+    });
+    const person = await computer.world.universe.signIn("idle@example.test");
+    const homeId = Account.home(person.account);
+    await computer.world.simulation.until(async () => {
+        const [placed] = await Placement.find(computer.machine.directory.snapshot, [homeId]);
+
+        return placed?.machine === computer.machine.id;
+    });
+
+    // activate the home so the machine's runner follows it, let due alarms settle, and flush its archive
+    await computer.ready(homeId);
+    await computer.world.simulation.sleep(1_000);
+    const space = await computer.machine.space(homeId);
+    await space.flushArchive();
+    const isAwakeAfterVisit = computer.machine.pool.get(homeId) !== undefined;
+
+    // sweep past the idle window: the host machine's own follow socket must not pin the home open
+    const evicted = await computer.machine.pool.sweepIdle(
+        computer.clock.now() + DEFAULT_IDLE_MILLISECONDS + 1,
+    );
+    const isEvictedWhenIdle = computer.machine.pool.get(homeId) === undefined;
+
+    // let the runner's ended follow retry over several seconds: the closed home must stay closed
+    await computer.world.simulation.sleep(5_000);
+    const isClosedAfterIdle = computer.machine.pool.get(homeId) === undefined;
+
+    // schedule a job in the closed home: calling it wakes the home and the runner reconnects and runs it
+    const login = await computer.signIn(person.email);
+    const { credential } = await computer.device.session(login.id);
+    const token = await credential.token(workflowPackage.id, { partition: homeId });
+    const client = ObjectCollection.http(
+        workflowPackage,
+        {
+            url: `${SpaceMount.url(computer.endpoint, homeId)}${PackageMount.path(workflowPackage.id)}`,
+            headers: { authorization: `Bearer ${token}` },
+        },
+        computer.device.environment,
+    );
+    const runner = Subject.object(
+        principal.machine.reference(Scope.universe.id, computer.machine.id),
+    );
+    const created = await client.job.create({
+        spaceId: homeId,
+        runner,
+        function: "agent.echo",
+        input: { prompt: "after-eviction" },
+    });
+    const deadline = computer.clock.timeout(WAIT_MILLISECONDS);
+    await computer.world.simulation.wait(
+        (async () => {
+            while (!deadline.aborted) {
+                const row = await client.job.get({ scope: homeId, id: created.id });
+                if (row.completedAt !== null) {
+                    return;
+                }
+                await computer.clock.sleep(25);
+            }
+        })(),
+    );
+    const completed = await client.job.get({ scope: homeId, id: created.id });
+
+    expect({
+        isAwakeAfterVisit,
+        evicted,
+        isEvictedWhenIdle,
+        isClosedAfterIdle,
+        output: completed.output,
+    }).toEqual({
+        isAwakeAfterVisit: true,
+        evicted: 1,
+        isEvictedWhenIdle: true,
+        isClosedAfterIdle: true,
+        output: { echoed: { prompt: "after-eviction" } },
     });
 });
