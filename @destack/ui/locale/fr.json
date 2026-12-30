@@ -4008,6 +4008,7 @@
             "locations": [
                 "src/action/action.scenario.tsx",
                 "src/activity/activity.browser.scenario.tsx",
+                "src/frame/pane.browser.scenario.tsx",
                 "src/history/history.browser.scenario.tsx",
                 "src/inspector/activity.browser.scenario.tsx",
                 "src/inspector/list.browser.scenario.tsx",
@@ -6436,6 +6437,7 @@
         "3dylt52ardgim": {
             "source": [".input {$count :number}", ".match $count", "one {{chore}}", "* {{chores}}"],
             "locations": [
+                "src/frame/pane.browser.scenario.tsx",
                 "src/inspector/list.browser.scenario.tsx",
                 "src/inspector/panel.browser.scenario.tsx",
                 "src/object-children/object-children.browser.scenario.tsx",
@@ -7222,7 +7224,10 @@
         "3njg646gzvray": {
             "source": "tags",
             "context": "label",
-            "locations": ["src/inspector/list.browser.scenario.tsx"],
+            "locations": [
+                "src/frame/pane.browser.scenario.tsx",
+                "src/inspector/list.browser.scenario.tsx"
+            ],
             "translation": "étiquettes"
         },
         "3nov4o6dgh1do": {
