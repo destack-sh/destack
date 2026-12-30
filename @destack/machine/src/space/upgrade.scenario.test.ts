@@ -31,7 +31,7 @@ import installationPackage from "@destack/installation/package";
 import { TestSpace } from "../test/index.ts";
 import { SpaceExport } from "./export.ts";
 import { ReleaseTypes } from "./index.ts";
-import { ADDED_COLUMN, stageEarlierEngine } from "../test/engine.ts";
+import { ADDED_COLUMN, stageEarlierEngine, withoutBlobs } from "../test/engine.ts";
 
 /** The release of the board a space starts with. */
 const BOARD = PackageVersion.parse({
@@ -42,6 +42,12 @@ const BOARD = PackageVersion.parse({
 
 /** The release that colors its cards. */
 const LATER_BOARD = PackageVersion.parse({ ...BOARD, version: "2026.10.0" });
+
+/** How long an upload is leased: a day. */
+const DAY_MILLISECONDS = 24 * 60 * 60_000;
+
+/** How long an unreferenced blob stays before its deletion: an hour. */
+const GRACE_MILLISECONDS = 60 * 60_000;
 
 /** What each release of a card declares. */
 const CARD = {
@@ -111,6 +117,17 @@ const plainCard = defineObject(
 
 /** The first release. */
 const boardPackage = definePackage({ ...testIdentity, objects: [card] }, { package: BOARD });
+
+/** Define a release whose cards have a cover. */
+function definePictured(owner: PackageVersion) {
+    const pictured = defineObject(
+        { ...CARD, fields: { title: field.string(), cover: field.file() } },
+        (method) => ({ create: method.create({ permission: "write" }) }),
+        { package: owner },
+    );
+
+    return definePackage({ ...testIdentity, objects: [pictured] }, { package: owner });
+}
 
 /** Open a space with a card of the first release. */
 async function openBoard() {
@@ -411,6 +428,39 @@ test("add an engine's column to the tables of an app deployed before it", async 
             { columns: [null, null, null, null], isPending: false, isPlanned: false },
         ],
     });
+});
+
+test("retain files of an app rolled back", async () => {
+    // write a card with a cover
+    const [board, laterBoard] = [definePictured(BOARD), definePictured(LATER_BOARD)];
+    const release = async (handle: typeof board) => ({
+        servers: [defineServer(handle, {})],
+        builtins: [await testBuild(handle, testHost().crypto)],
+    });
+    const first = await release(board);
+    await using fixture = await TestSpace.open(first);
+    await fixture.serve();
+    await fixture.install(present(first.builtins[0], "the build"));
+    const { environment, id: spaceId } = fixture;
+    const owner = fixture.person(fixture.owner);
+    const { url, fetch } = owner.endpoint(board);
+    const files = new ObjectFileClient({ url: schema.string().parse(url), fetch, environment });
+    const picture = { name: "cover.webp", type: "image/webp" };
+    const cover = await files.upload(new Blob(["cover"]), picture).done;
+    await owner.client(board).card.create({ spaceId, title: "Launch", cover });
+
+    // apply the later release under an earlier engine, then roll back under this one
+    await fixture.restart(await release(laterBoard));
+    await stageEarlierEngine(fixture, board.objects.card.table[TABLE].sqlName, withoutBlobs);
+    await fixture.restart(first);
+
+    // collect blobs past the lease of the upload and the grace
+    const { blobs } = await fixture.space;
+    for (const milliseconds of [DAY_MILLISECONDS, GRACE_MILLISECONDS]) {
+        await fixture.simulation.jump(environment.clock.now() + milliseconds);
+        await blobs.collect();
+    }
+    expect(await blobs.missing(cover.parts)).toEqual([]);
 });
 
 test("add an engine's column without the app's files on the machine", async () => {

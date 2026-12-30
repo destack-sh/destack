@@ -14,7 +14,7 @@ function isEarlier(each: unknown): boolean {
 }
 
 /** Remove the added column from a table with its constraints and indexes. */
-function earlier(state: TableState): TableState {
+function withoutColumn(state: TableState): TableState {
     return {
         ...state,
         table: {
@@ -26,8 +26,17 @@ function earlier(state: TableState): TableState {
     };
 }
 
-/** Remove the added column from one table of a state. */
-function earlierState({ tables }: DatabaseState, name: string): DatabaseState {
+/** Remove what blob columns do from a table, as an engine without the record stored it. */
+export function withoutBlobs({ blobs: _blobs, ...state }: TableState): TableState {
+    return state;
+}
+
+/** Change one table of a state to the earlier engine's. */
+function earlierState(
+    { tables }: DatabaseState,
+    name: string,
+    earlier: (state: TableState) => TableState,
+): DatabaseState {
     const list = (states: readonly TableState[]) =>
         states.map((state) => (state.table.name === name ? earlier(state) : state));
 
@@ -35,22 +44,31 @@ function earlierState({ tables }: DatabaseState, name: string): DatabaseState {
 }
 
 /** Stop a space and migrate its main database to the earlier engine's tables. */
-export async function stageEarlierEngine(fixture: TestSpace, name: string): Promise<void> {
-    // describe the applied states without the column
-    const { database, id } = fixture;
+export async function stageEarlierEngine(
+    fixture: TestSpace,
+    name: string,
+    earlier = withoutColumn,
+): Promise<void> {
+    // describe the applied states as the earlier engine does
+    const { id } = fixture;
     const { machine, blobs } = await fixture.space;
     const { schema: spaceSchema } = machine;
-    const snapshot = database.snapshot();
+    const snapshot = fixture.database.snapshot();
     const main = await Database.main(snapshot, id);
     const digests = ResourceState.applied(await Database.states(snapshot, main)).toSorted();
     const states = await Promise.all(
         digests.map(async (digest) =>
-            earlierState(spaceSchema.describe(await blobs.readJson(digest, ReleaseTypes)), name),
+            earlierState(
+                spaceSchema.describe(await blobs.readJson(digest, ReleaseTypes)),
+                name,
+                earlier,
+            ),
         ),
     );
     await fixture.stop();
 
-    // purge the column under the earlier engine's stamp
+    // apply them under the earlier engine's stamp
+    const { database } = fixture;
     const declared = spaceSchema.tables(states, database);
     const owners = declared.flat().filter((state) => state.table.name === name);
     const purged = owners.map((state) => state.package.id);

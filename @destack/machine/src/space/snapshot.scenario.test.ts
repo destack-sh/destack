@@ -4,6 +4,7 @@ import { DatabaseHandle, DatabaseSnapshot, SnapshotPage } from "@destack/db/data
 import type { SpaceSelection } from "@destack/installation/object";
 import installationPackage from "@destack/installation/package";
 import { type Digest, Identifier, present, schema } from "@destack/schema";
+import { ObjectFileClient } from "@destack/object/client";
 import objectPackage from "@destack/object/package";
 import { expect, test } from "@destack/test";
 import { Scope } from "@destack/sync";
@@ -12,6 +13,12 @@ import { journal, JOURNAL_PACKAGE } from "../../tests/fixture/journal.ts";
 import { SpaceDifference } from "./difference.ts";
 import { SpaceSnapshot } from "./snapshot.ts";
 import type { Space } from "./space.ts";
+
+/** How long an upload is leased: a day. */
+const DAY_MILLISECONDS = 24 * 60 * 60_000;
+
+/** How long an unreferenced blob stays before its deletion: an hour. */
+const GRACE_MILLISECONDS = 60 * 60_000;
 
 /** Count what separates two snapshots of a space. */
 async function countBetween(space: Space, base: Digest, wanted: Digest) {
@@ -78,6 +85,41 @@ test("count the objects of a removed app", async () => {
         gone: [{ ...note, added: 0, changed: 0, trashed: 0, deleted: 1 }],
         back: [{ ...note, added: 1, changed: 0, trashed: 0, deleted: 0 }],
     });
+});
+
+test("retain files of a removed app", async () => {
+    // write a note with a cover
+    const { fixture } = await openSpace();
+    const { id: scope, environment } = fixture;
+    await fixture.install(JOURNAL_PACKAGE.build);
+    const owner = fixture.as(fixture.owner.subject);
+    const { url, fetch } = owner.endpoint(journal);
+    const files = new ObjectFileClient({ url: schema.string().parse(url), fetch, environment });
+    const picture = { name: "cover.webp", type: "image/webp" };
+    const cover = await files.upload(new Blob(["cover"]), picture).done;
+    await owner.client(journal).note.create({ scope, title: "Plans", body: [], cover });
+
+    // remove the app, retaining its data, and open the space again
+    const { installation } = owner.stepUp().client(installationPackage);
+    const [app] = await installation.findMany({ scope, where: { packageId: journal.id } });
+    await installation.delete({ scope, id: present(app, "the journal").id });
+    await fixture.simulation.idle();
+    await fixture.restart({});
+
+    // copy the space, then collect blobs past the lease of the upload and the grace
+    const space = await fixture.space;
+    const { blobs } = await SpaceSnapshot.create(space);
+    const { simulation } = fixture;
+    await simulation.jump(environment.clock.now() + DAY_MILLISECONDS);
+    await space.blobs.collect();
+    await simulation.jump(environment.clock.now() + GRACE_MILLISECONDS);
+    await space.blobs.collect();
+
+    // expect the cover in the copy and in the space
+    expect({
+        copied: blobs.filter((digest) => cover.parts.includes(digest)),
+        missing: await space.blobs.missing(cover.parts),
+    }).toEqual({ copied: cover.parts, missing: [] });
 });
 
 test("restore chosen notes", async () => {
