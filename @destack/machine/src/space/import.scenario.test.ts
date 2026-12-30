@@ -24,6 +24,22 @@ import { main, notesBuild, noteType, requesting } from "../test/deployment.ts";
 import { SpaceExport } from "./export.ts";
 import { Space } from "./space.ts";
 
+/** What the import of another person's space ends with. */
+const ENDED = {
+    notes: 4,
+    installations: [["journal", "destack"]],
+    people: [],
+    title: "Before the trip",
+    reason: "import",
+    file: null,
+    restore: null,
+    ready: "true",
+    omitted: [
+        ["secret", "token", 1],
+        ["share", "Shared", 1],
+    ],
+};
+
 /** Write a space as a file, as its owner. */
 async function exportSpace(fixture: TestSpace): Promise<Blob> {
     // back it up
@@ -178,90 +194,13 @@ async function eventsOf(fixture: TestSpace): Promise<ReadonlyMap<string, readonl
 }
 
 test("import the space of another person", async () => {
-    // fill a home, and share a note with a guest who has a diary there
-    const { fixture } = await openSpace();
-    const { fixture: source, bucket, storage } = await openHome(fixture, "ada@example.org");
-    await source.install(JOURNAL_PACKAGE.build);
-    await fill(source);
-    const guest = await fixture.universe.signIn("cleo@example.org");
-    const { diary, note } = journal.objects;
-    const own = source.as(source.owner.subject);
-    const { note: notes, diary: diaries, walk } = own.client(journal);
-    const shared = await notes.create({ scope: source.id, title: "Shared", body: [] });
-    await own.client(objectPackage).relationship.create({
-        object: note.reference(source.id, shared.id),
-        role: Role.VIEWER,
-        subject: guest.subject,
-    });
-    const agent = principal.agent.reference(
-        source.owner.account,
-        Identifier.create("agent", source.environment),
-    );
-    const contact = principal.contact.reference(Scope.universe.id, "email:dora@example.org");
-    for (const [title, owner] of [
-        ["Mine", guest.subject],
-        ["Of an agent", agent],
-        ["Of a contact", contact],
-    ] as const) {
-        const written = await diaries.create({ spaceId: source.id, title, secret: "blue" });
-        const {
-            packageId: ownerPackageId,
-            type: ownerType,
-            scope: ownerScope,
-            id: ownerId,
-        } = owner;
-        await source.database.transaction(async (transaction) => {
-            await transaction
-                .update(diary.table)
-                .set({ ownerPackageId, ownerType, ownerScope, ownerId })
-                .where(eq(diary.table.id, written.id));
-        });
-    }
-
-    // store a file and a repository under the identifier of a note
-    const worktree = await Worktree.open();
-    await worktree.commit("README.md", "one\n");
-    await worktree.push(await storage.create(shared.id), "main");
-    await (await bucket()).put(`notes/${shared.id}.txt`, "first");
-
-    // record walks of the owner
-    for (const place of ["Lake", "Hill", "Shore"]) {
-        const id = Identifier.create("walk", source.environment);
-        const time = source.environment.clock.now() * 1000;
-        const person = source.owner.subject.id;
-        await walk.record({ spaceId: source.id, id, time, person, data: { place } });
-    }
-    await source.simulation.idle();
-    const file = await exportSpace(source);
+    // import the file into the home of another person
+    const { fixture, source, guest, agent, file } = await openSource();
     const history = await eventsOf(source);
-
-    // import it into the home of another person
-    const opened = await openHome(fixture, "bob@example.org");
-    const { fixture: target } = opened;
-    const ended = {
-        notes: 4,
-        installations: [["journal", "destack"]],
-        people: [],
-        title: "Before the trip",
-        reason: "import",
-        file: null,
-        restore: null,
-        ready: "true",
-        omitted: [
-            ["secret", "token", 1],
-            ["share", "Shared", 1],
-        ],
-    };
-    expect(await importFile(target, file)).toEqual(ended);
+    const { fixture: target } = await openHome(fixture, "bob@example.org");
+    expect(await importFile(target, file)).toEqual(ENDED);
 
     // give the diary to its new owner, with its encrypted value
-    const diariesOf = async ({ database }: TestSpace) =>
-        (await database.select().from(diary.table).orderBy(diary.table.createdAt)).map((row) => [
-            row.title,
-            row.secret,
-            row.ownerType,
-            row.ownerId,
-        ]);
     const bob = target.owner.subject.id;
     expect(await diariesOf(target)).toEqual(diariesFor(bob));
     const asGuest = target.person(guest).client(journal);
@@ -302,6 +241,13 @@ test("import the space of another person", async () => {
         [bob, { place: "Hill" }],
         [bob, { place: "Shore" }],
     ]);
+});
+
+test("resume an interrupted import", async () => {
+    // import the file into the home of another person
+    const { fixture, source, guest, agent, file } = await openSource();
+    const { fixture: target } = await openHome(fixture, "bob@example.org");
+    expect(await importFile(target, file)).toEqual(ENDED);
 
     // lose the store of blobs in both steps of an import into a third home
     const { fixture: stopped } = await openHome(fixture, "dan@example.org");
@@ -334,7 +280,7 @@ test("import the space of another person", async () => {
             }
             yield* read.call(this, digest);
         });
-        expect(await importFile(stopped, file)).toEqual(ended);
+        expect(await importFile(stopped, file)).toEqual(ENDED);
     }
     expect(calls).toEqual([
         [
@@ -353,11 +299,20 @@ test("import the space of another person", async () => {
     ]);
 
     // compare it with the import that nothing interrupted
+    const { account, subject } = source.owner;
     expect(await diariesOf(stopped)).toEqual(diariesFor(stopped.owner.subject.id));
-    expect(await mentionsOf(stopped, identifiers)).toEqual([]);
-    expect(sizesOf(await eventsOf(stopped))).toEqual(sizesOf(moved));
+    expect(await mentionsOf(stopped, [source.id, account, subject.id, agent.id])).toEqual([]);
+    expect(sizesOf(await eventsOf(stopped))).toEqual(sizesOf(await eventsOf(target)));
     const { rows } = await contentOf(stopped);
     expect(sizesOf(rows)).toEqual(sizesOf((await contentOf(target)).rows));
+});
+
+test("import a file twice", async () => {
+    // import the file into the home of another person
+    const { fixture, file } = await openSource();
+    const opened = await openHome(fixture, "bob@example.org");
+    const { fixture: target } = opened;
+    expect(await importFile(target, file)).toEqual(ENDED);
 
     // name the file and the repository by the new identifier of the note
     const { note: imported } = target.as(target.owner.subject).client(journal);
@@ -370,7 +325,7 @@ test("import the space of another person", async () => {
     // add nothing in another import of the file but the history of its backup and copy
     const earlier = new Set(await objectsOf(target));
     expect(await importFile(target, file)).toEqual({
-        ...ended,
+        ...ENDED,
         notes: undefined,
         installations: [],
     });
@@ -383,7 +338,7 @@ test("import the space of another person", async () => {
         .orderBy(revisions.parentType, revisions.kind);
     expect(entries.map(({ parentType, kind }) => [parentType, kind])).toEqual([
         ["backup", "create"],
-        ["backup", "create"],
+        ["backup", "revert"],
         ["backup", "update"],
     ]);
 });
@@ -1078,6 +1033,75 @@ test("answer an import after a restart", async () => {
         titles: 2,
     });
 });
+
+/** Export the home of a person with a guest, files, a repository and events. */
+async function openSource() {
+    // fill a home, and share a note with a guest who has a diary there
+    const { fixture } = await openSpace();
+    const { fixture: source, bucket, storage } = await openHome(fixture, "ada@example.org");
+    await source.install(JOURNAL_PACKAGE.build);
+    await fill(source);
+    const guest = await fixture.universe.signIn("cleo@example.org");
+    const { diary, note } = journal.objects;
+    const own = source.as(source.owner.subject);
+    const { note: notes, diary: diaries, walk } = own.client(journal);
+    const shared = await notes.create({ scope: source.id, title: "Shared", body: [] });
+    await own.client(objectPackage).relationship.create({
+        object: note.reference(source.id, shared.id),
+        role: Role.VIEWER,
+        subject: guest.subject,
+    });
+    const agent = principal.agent.reference(
+        source.owner.account,
+        Identifier.create("agent", source.environment),
+    );
+    const contact = principal.contact.reference(Scope.universe.id, "email:dora@example.org");
+    for (const [title, owner] of [
+        ["Mine", guest.subject],
+        ["Of an agent", agent],
+        ["Of a contact", contact],
+    ] as const) {
+        const written = await diaries.create({ spaceId: source.id, title, secret: "blue" });
+        const {
+            packageId: ownerPackageId,
+            type: ownerType,
+            scope: ownerScope,
+            id: ownerId,
+        } = owner;
+        await source.database.transaction(async (transaction) => {
+            await transaction
+                .update(diary.table)
+                .set({ ownerPackageId, ownerType, ownerScope, ownerId })
+                .where(eq(diary.table.id, written.id));
+        });
+    }
+
+    // store a file and a repository under the identifier of a note
+    const worktree = await Worktree.open();
+    await worktree.commit("README.md", "one\n");
+    await worktree.push(await storage.create(shared.id), "main");
+    await (await bucket()).put(`notes/${shared.id}.txt`, "first");
+
+    // record walks of the owner
+    for (const place of ["Lake", "Hill", "Shore"]) {
+        const id = Identifier.create("walk", source.environment);
+        const time = source.environment.clock.now() * 1000;
+        const person = source.owner.subject.id;
+        await walk.record({ spaceId: source.id, id, time, person, data: { place } });
+    }
+    await source.simulation.idle();
+    const file = await exportSpace(source);
+
+    return { fixture, source, guest, agent, file };
+}
+
+/** Read who owns each diary and its encrypted value, in order. */
+async function diariesOf({ database }: TestSpace): Promise<unknown[][]> {
+    const { table } = journal.objects.diary;
+    const rows = await database.select().from(table).orderBy(table.createdAt);
+
+    return rows.map((row) => [row.title, row.secret, row.ownerType, row.ownerId]);
+}
 
 /** Write the diaries that a person owns after an import. */
 function diariesFor(id: string): string[][] {
