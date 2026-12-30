@@ -3,7 +3,7 @@ import { Icon } from "@destack/ui/icon";
 import { t } from "@destack/locale";
 import * as style from "@destack/style";
 import { media } from "@destack/style/media.stylex";
-import { color, icon, motion, size, space } from "@destack/theme/tokens.stylex";
+import { color, icon, motion, radius, size, space } from "@destack/theme/tokens.stylex";
 import { text } from "@destack/theme/text";
 import { type Accessor, type JSX, omit, Show, useContext, useLocale } from "@destack/view";
 import { Button, type ButtonProperties } from "../button/index.ts";
@@ -86,7 +86,12 @@ const styles = style.create({
         alignItems: "center",
         gap: space[1],
     },
+    // fill a step under the pointer, past its words into the gaps beside it
     link: {
+        paddingInline: space[1],
+        marginInline: `calc(-1 * ${space[1]})`,
+        borderRadius: radius[1],
+        textDecorationLine: "none",
         color: { default: "inherit", ":hover": { default: null, [media.hover]: color.foreground } },
         transitionProperty: "color",
         transitionDuration: motion.durationShort,
@@ -174,6 +179,7 @@ export type BreadcrumbLinkProperties = BreadcrumbElementProperties<
 export function BreadcrumbLink(properties: BreadcrumbLinkProperties): JSX.Element {
     return renderElement("a", "breadcrumb-link", properties, [
         state.focus,
+        state.hoverFill,
         styles.crumb,
         styles.link,
     ]);

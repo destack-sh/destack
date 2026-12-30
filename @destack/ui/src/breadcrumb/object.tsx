@@ -1,13 +1,15 @@
 import { t } from "@destack/locale";
-import { ObjectAppearance, type ObjectType } from "@destack/object";
+import { ObjectAppearance, type ObjectType, Place } from "@destack/object";
 import type { schema } from "@destack/schema";
 import * as style from "@destack/style";
+import { media } from "@destack/style/media.stylex";
 import { color, motion, space } from "@destack/theme/tokens.stylex";
 import { ObjectReference } from "@destack/sync";
 import {
     type Accessor,
     createMemo,
     type JSX,
+    placeAt,
     Show,
     useLink,
     useContext,
@@ -16,10 +18,17 @@ import {
 } from "@destack/view";
 import { useInstallation } from "@destack/view/frame";
 import type { View } from "@destack/view/declare";
-import { ObjectTitle } from "../avatar/index.ts";
+import { ObjectRowIcon, ObjectTitle } from "../avatar/index.ts";
 import { AsyncBoundary } from "../boundary/index.ts";
 import { PageTitleContext } from "../page/index.ts";
 import { Glyph } from "../glyph/index.ts";
+import {
+    ObjectChip,
+    ObjectChipIcon,
+    ObjectChipPreview,
+    ObjectChipTitle,
+    ObjectChipTrigger,
+} from "../object-chip/index.ts";
 import { ObjectTitleInput } from "../object-header/index.ts";
 import { icons } from "../icon/icons.stylex.ts";
 import { mergeProperties } from "../render/index.ts";
@@ -41,15 +50,21 @@ const styles = style.create({
         fontSize: icons.size,
         color: "inherit",
     },
-    // stand the identifier beside the title
+    // stand the icon and the identifier beside the title
     page: {
         display: "flex",
         alignItems: "center",
         gap: space[1],
     },
-    // fade the title out, but not for screen readers
+    icon: {
+        display: "inline-flex",
+        flexShrink: 0,
+    },
     title: {
         minWidth: 0,
+    },
+    // fade the icon and the title out, but not for screen readers
+    fading: {
         transitionProperty: "opacity",
         transitionDuration: motion.durationShort,
         transitionTimingFunction: motion.easingStandard,
@@ -61,6 +76,14 @@ const styles = style.create({
     identifier: {
         color: color.mutedForeground,
         marginInlineEnd: space[1],
+    },
+    // lay an object out as the other steps
+    step: {
+        alignItems: "center",
+        gap: space[1],
+        maxWidth: "none",
+        color: { default: "inherit", ":hover": { default: null, [media.hover]: color.foreground } },
+        textDecorationLine: "none",
     },
 });
 
@@ -117,11 +140,34 @@ function ObjectTrailSteps<State extends schema.Object>(
             {/* The object */}
             <BreadcrumbItem>
                 <BreadcrumbPage data-title={placement()} xstyle={styles.page}>
+                    {/* Icon */}
+                    <Show when={found()}>
+                        {(object) => (
+                            <span
+                                {...style.attrs(
+                                    styles.icon,
+                                    styles.fading,
+                                    placement() === "below" && styles.faded,
+                                )}
+                            >
+                                <ObjectRowIcon object={object().type} row={object().row} />
+                            </span>
+                        )}
+                    </Show>
+
+                    {/* Identifier */}
                     <Show when={identifier()}>
                         {(shown) => <span {...style.attrs(styles.identifier)}>{shown()}</span>}
                     </Show>
+
                     {/* Title: an input once the object is read */}
-                    <span {...style.attrs(styles.title, placement() === "below" && styles.faded)}>
+                    <span
+                        {...style.attrs(
+                            styles.title,
+                            styles.fading,
+                            placement() === "below" && styles.faded,
+                        )}
+                    >
                         <Show
                             when={found()}
                             fallback={<ObjectTitle reference={properties.reference} />}
@@ -245,31 +291,39 @@ function ObjectTrailListing<State extends schema.Object>(properties: {
     );
 }
 
-/** Render a link to the route showing an object, its title alone where the view shows none. */
+/** Render an object as a step: a link to its route or its app, with its preview and actions. */
 function ObjectTrailLink<State extends schema.Object>(
     properties: ObjectTrailProperties<State>,
 ): JSX.Element {
-    // find the object's route
+    // find the object's route in this view
     const link = useLink(properties.view);
     const to = useTrailDestination(properties.view, () => properties.reference);
+    const above = () => {
+        const destination = to();
+
+        return destination === undefined ? {} : link.up(destination);
+    };
 
     return (
         <>
             <BreadcrumbItem>
-                <Show
-                    when={to()}
-                    fallback={
-                        <span>
-                            <ObjectTitle reference={properties.reference} />
-                        </span>
-                    }
-                >
-                    {(destination) => (
-                        <BreadcrumbLink {...link.up(destination())}>
-                            <ObjectTitle reference={properties.reference} />
-                        </BreadcrumbLink>
-                    )}
-                </Show>
+                <ObjectChip reference={properties.reference}>
+                    <BreadcrumbLink
+                        {...above()}
+                        ref={placeAt(() => Place.selected([properties.reference]))}
+                        render={(attributes) => (
+                            <ObjectChipTrigger
+                                variant="plain"
+                                {...attributes}
+                                xstyle={styles.step}
+                            />
+                        )}
+                    >
+                        <ObjectChipIcon />
+                        <ObjectChipTitle />
+                    </BreadcrumbLink>
+                    <ObjectChipPreview />
+                </ObjectChip>
             </BreadcrumbItem>
             <BreadcrumbSeparator />
         </>
