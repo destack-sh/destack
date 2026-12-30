@@ -6,8 +6,8 @@ export const brand = defineConsts({
     space: "#18172b",
     /** The signal orange of the planet. */
     signal: "#f4713f",
-    /** The dark side of the planet. */
-    shadow: "#c9502a",
+    /** The night side of the planet, where it is too small for dots. */
+    shadow: "#8f3319",
     /** The cream of the ring and of the sky's starlight. */
     cream: "#f6eedf",
 });
