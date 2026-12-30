@@ -205,7 +205,12 @@ export class MachineAlarm implements AsyncDisposable {
 
     /** Schedule a retry with WAKE_RETRY backoff after a post-wake failure such as destroy. */
     retry(spaceId: Identifier<"space">): void {
-        // clear woken marker, advance backoff and wake the scheduler loop
+        // add the space for the next pass
+        if (!this.#wanted.has(spaceId)) {
+            this.#wanted.set(spaceId, this.#options.environment.clock.now());
+        }
+
+        // clear the woken mark, advance backoff, and wake the loop
         this.#woken.delete(spaceId);
         this.#scheduleRetry(spaceId);
         this.#wakeLoop();

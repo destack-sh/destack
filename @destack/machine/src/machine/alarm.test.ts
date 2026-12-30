@@ -636,3 +636,53 @@ test("back off after failed destroys", async () => {
         await testDatabase.close();
     }
 });
+
+test("retry a failed destroy without prior sync", async () => {
+    // arm retry for a space never added via sync, fail the first wake through retry, then drop on the second
+    const simulation = testSimulation();
+    const environment = simulation.environment("machine");
+    const testDatabase = await TestDatabase.create(ALARM_DATABASE, {
+        environment,
+        isMigrated: true,
+    });
+    const space = Identifier.create("space", environment);
+    const attemptTimes: number[] = [];
+
+    try {
+        const alarm = new MachineAlarm({
+            database: testDatabase.database,
+            environment,
+            wake: async (spaceId) => {
+                attemptTimes.push(environment.clock.now());
+                if (attemptTimes.length === 1) {
+                    alarm.retry(spaceId);
+
+                    return;
+                }
+                alarm.drop(spaceId);
+            },
+            capture: (error) => {
+                throw error;
+            },
+        });
+        alarm.start();
+        const armedAt = environment.clock.now();
+        alarm.retry(space);
+        await simulation.idle();
+        await simulation.sleep(10_000);
+        await simulation.idle();
+        await alarm.stop();
+
+        const firstDelay = (attemptTimes[0] ?? 0) - armedAt;
+        const secondDelay = (attemptTimes[1] ?? 0) - (attemptTimes[0] ?? 0);
+        expect({
+            attempts: attemptTimes.length,
+            isBackedOff: firstDelay >= 500 && secondDelay > firstDelay,
+        }).toEqual({
+            attempts: 2,
+            isBackedOff: true,
+        });
+    } finally {
+        await testDatabase.close();
+    }
+});
