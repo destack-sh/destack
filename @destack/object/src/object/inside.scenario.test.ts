@@ -100,7 +100,7 @@ const shape = defineObject(
         },
         fields: {
             canvas: field
-                .reference(canvas, { delete: "cascade" })
+                .reference(canvas, { delete: "cascade", history: true })
                 .local()
                 .labeled(t.context("label")`canvas`),
             title: field.string().labeled(t.context("label")`title`),
@@ -247,12 +247,12 @@ test("take a space's roles only through what an object is in", async () => {
         dave: await count("dave"),
     }).toEqual({
         // everything, as its owner
-        alice: { page: 4, canvas: 2, shape: 2, comment: 6, link: 2, revision: 16 },
+        alice: { page: 4, canvas: 2, shape: 2, comment: 6, link: 2, revision: 18 },
         // the private page and canvas shared with bob, with what is in them
-        bob: { page: 2, canvas: 1, shape: 1, comment: 3, link: 1, revision: 7 },
+        bob: { page: 2, canvas: 1, shape: 1, comment: 3, link: 1, revision: 8 },
         // the open ones, by the space's roles
-        carol: { page: 2, canvas: 1, shape: 1, comment: 3, link: 1, revision: 7 },
-        dave: { page: 2, canvas: 1, shape: 1, comment: 3, link: 1, revision: 7 },
+        carol: { page: 2, canvas: 1, shape: 1, comment: 3, link: 1, revision: 8 },
+        dave: { page: 2, canvas: 1, shape: 1, comment: 3, link: 1, revision: 8 },
     });
 });
 
@@ -603,6 +603,91 @@ test("count only what a person may read", async () => {
             ],
             pages: [2, 1],
         },
+    });
+});
+
+test("comment on the shapes of a canvas", async () => {
+    // draw another shape on the open canvas
+    const { objects, scope, open, secret } = await openInside();
+    await using _objects = objects;
+    const alice = objects.as(users.alice).client(insidePackage);
+    const other = await alice.shape.create({
+        scope,
+        canvas: { id: canvas.identifier(open.canvas.id) },
+        title: "other",
+    });
+    const drawn = shape.reference(scope, other.id);
+    const start = async (contents: readonly ObjectReference[]) =>
+        await alice.comment.create({
+            scope,
+            parent: open.canvas,
+            body: [{ text: "Move these" }],
+            selection: { kind: "contents", contents },
+        });
+
+    // comment on both shapes, then on objects the canvas lacks
+    const { id } = await start([open.shape, drawn]);
+    const refused = {
+        elsewhere: await refusal(start([open.shape, secret.shape])),
+        page: await refusal(start([open.page])),
+        scope: await refusal(
+            start([{ ...open.shape, scope: "space-01996ab0-0000-7000-8000-000000000009" }]),
+        ),
+    };
+
+    // delete a shape, which the thread still selects
+    await alice.shape.delete({ scope, id: other.id });
+    const { selection } = await alice.comment.get({ scope, id });
+
+    const host = `canvas ${open.canvas.id}`;
+    expect({ selection, refused }).toEqual({
+        selection: { kind: "contents", contents: [open.shape, drawn] },
+        refused: {
+            elsewhere: [
+                "BAD_REQUEST",
+                "SELECTION_INVALID",
+                `selection of 'shape' is invalid: unknown to ${host}`,
+            ],
+            page: [
+                "BAD_REQUEST",
+                "SELECTION_INVALID",
+                `selection of 'page' is invalid: unknown to ${host}`,
+            ],
+            scope: [
+                "BAD_REQUEST",
+                "SELECTION_INVALID",
+                `selection of 'shape' is invalid: unknown to ${host}`,
+            ],
+        },
+    });
+});
+
+test("comment on a point of a canvas", async () => {
+    // comment on a point of the open canvas, then of a page
+    const { objects, scope, open } = await openInside();
+    await using _objects = objects;
+    const alice = objects.as(users.alice).client(insidePackage);
+    const start = async (parent: ObjectReference) =>
+        await alice.comment.create({
+            scope,
+            parent,
+            body: [{ text: "Draw the plan here" }],
+            selection: { kind: "point", x: -40, y: 120.5 },
+        });
+    const { id } = await start(open.canvas);
+    const refused = await refusal(start(open.page));
+
+    // delete a shape, which leaves the point
+    await alice.shape.delete({ scope, id: open.shape.id });
+    const { selection } = await alice.comment.get({ scope, id });
+
+    expect({ selection, refused }).toEqual({
+        selection: { kind: "point", x: -40, y: 120.5 },
+        refused: [
+            "BAD_REQUEST",
+            "SELECTION_INVALID",
+            `selection of a point is invalid: page ${open.page.id} has no contents`,
+        ],
     });
 });
 

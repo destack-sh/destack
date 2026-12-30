@@ -7,8 +7,9 @@ import { defineAction } from "../declare/action.ts";
 import { selected } from "../declare/variable.ts";
 import { ObjectError } from "../error/error.ts";
 import { field, type IdentifierOf } from "../field/field.ts";
+import { BATCH_LIMIT } from "../method/builder.ts";
 import { MethodCall } from "../method/call.ts";
-import { defineObject, type ObjectOf } from "../object/object.ts";
+import { defineObject, type ObjectOf, type ObjectType } from "../object/object.ts";
 import { TextSelection } from "../sequence/anchor.ts";
 import { TextSpan } from "../sequence/mark.ts";
 import { RICH_TEXT } from "../sequence/rich.ts";
@@ -28,6 +29,42 @@ export const Resolution = schema.object({
 /** A thread's resolution. */
 export type Resolution = schema.Infer<typeof Resolution>;
 
+/** A point between the contents of a host, such as an empty spot of a canvas. */
+export const PointSelection = schema
+    .object({
+        /** The selection's kind. */
+        kind: schema.literal("point"),
+        /** The distance from the left, in the host's own pixels. */
+        x: schema.number(),
+        /** The distance from the top, in the host's own pixels. */
+        y: schema.number(),
+    })
+    .readonly();
+/** A point between the contents of a host, such as an empty spot of a canvas. */
+export type PointSelection = schema.Infer<typeof PointSelection>;
+
+/** Some contents of a host, such as shapes of a canvas. */
+export const ContentSelection = schema
+    .object({
+        /** The selection's kind. */
+        kind: schema.literal("contents"),
+        /** The contents, at most as many as one bulk call changes. */
+        contents: schema.array(ObjectReference).min(1).max(BATCH_LIMIT).readonly(),
+    })
+    .readonly();
+/** Some contents of a host, such as shapes of a canvas. */
+export type ContentSelection = schema.Infer<typeof ContentSelection>;
+
+/** What a thread comments on within its host: a range of a text, some contents or a point. */
+export type CommentSelection = TextSelection | ContentSelection | PointSelection;
+
+/** What a thread comments on within its host: a range of a text, some contents or a point. */
+export const CommentSelection: schema.Schema<CommentSelection> = schema.union([
+    TextSelection,
+    ContentSelection,
+    PointSelection,
+]);
+
 /** A comment that starts or replies to a thread on any object. */
 export const comment = defineObject(
     {
@@ -43,8 +80,8 @@ export const comment = defineObject(
                 .labeled(t.context("label")`author`),
             /** The text, with its marks and mentions. */
             body: field.text(RICH_TEXT).labeled(t.context("label")`comment`),
-            /** The text the thread comments on, on its first comment only. */
-            selection: field.json(TextSelection).optional(),
+            /** The text, contents or point the thread comments on, on its first comment only. */
+            selection: field.json(CommentSelection).optional(),
             /** The thread's first comment, absent on the first comment itself. */
             thread: field
                 .reference((): ObjectOf<{ identity: "comment" }> => comment, { delete: "cascade" })
@@ -184,14 +221,83 @@ export class Comment {
         new Comment(first).requireFirst();
     }
 
-    /** Require a selection within a text field of the comment's host. */
-    static async requireSelection(context: MethodCall, selection: TextSelection): Promise<void> {
-        // find the host's type and the selected elements
+    /** Report whether a selection is in a text. */
+    static isText(selection: CommentSelection | null): selection is TextSelection {
+        return selection !== null && selection.kind !== "contents" && selection.kind !== "point";
+    }
+
+    /** Require a selection within the comment's host. */
+    static async requireSelection(context: MethodCall, selection: CommentSelection): Promise<void> {
+        // find the host's type
         const host = context.requireParent();
         const type = present(
             context.objects.find((object) => object.policy.is(host)),
             `the type of ${host.type} ${host.id}`,
         );
+
+        // check contents
+        if (selection.kind === "contents") {
+            await Comment.#requireContents(context, type, selection.contents);
+        }
+        // refuse a point on a host without contents
+        else if (selection.kind === "point") {
+            if (context.execution.store.relations.contents(type).length === 0) {
+                throw ObjectError.of(
+                    "SELECTION_INVALID",
+                    `selection of a point is invalid: ${host.type} ${host.id} has no contents`,
+                );
+            }
+        }
+        // check a text
+        else {
+            await Comment.#requireText(context, type, selection);
+        }
+    }
+
+    /** Require references to contents of the comment's host. */
+    static async #requireContents(
+        context: MethodCall,
+        type: ObjectType,
+        references: readonly ObjectReference[],
+    ): Promise<void> {
+        const host = context.requireParent();
+        const contents = context.execution.store.relations.contents(type);
+        for (const [key, selected] of Map.groupBy(references, ({ type: name }) => name)) {
+            // find the selected contents that stand on the host
+            const content = contents.find((each) =>
+                selected.every(
+                    (reference) => reference.scope === host.scope && each.type.isTypeOf(reference),
+                ),
+            );
+            const identifiers = [...new Set(selected.map(({ id }) => id))];
+            const found =
+                content === undefined
+                    ? []
+                    : await context.read(content.type).findMany({
+                          where: {
+                              id: { in: identifiers },
+                              [content.reference]: { id: host.id },
+                          },
+                      });
+
+            // refuse objects the host lacks
+            if (found.length < identifiers.length) {
+                throw ObjectError.of(
+                    "SELECTION_INVALID",
+                    `selection of '${key}' is invalid: unknown to ${host.type} ${host.id}`,
+                );
+            }
+        }
+    }
+
+    /** Require a selection within a text field of the comment's host. */
+    static async #requireText(
+        context: MethodCall,
+        type: ObjectType,
+        selection: TextSelection,
+    ): Promise<void> {
+        // read the selected elements
+        const host = context.requireParent();
         const elements = [selection.anchor, selection.head].flatMap((edge) =>
             "element" in edge ? [edge.element] : [],
         );
