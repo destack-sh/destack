@@ -69,7 +69,6 @@ test("list elevated methods by scope", () => {
         "account space.delete mutation",
         "space installation.purge mutation",
         "space transfer.create mutation",
-        "space backup.import mutation",
         "space backup.delete mutation",
         "space backup.export query",
         "space backup.restore mutation",

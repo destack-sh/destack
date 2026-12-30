@@ -1,11 +1,12 @@
 import { principal, Role } from "@destack/access";
 import { BuildError } from "@destack/build/error";
-import { eq, TABLE } from "@destack/db";
+import { and, eq, ne, TABLE } from "@destack/db";
 import { BlobStore, type DatabaseConnection, DatabaseHandle } from "@destack/db/database";
 import { Random } from "@destack/environment";
 import { SimulatedRandom } from "@destack/environment/simulation";
 import * as object from "@destack/installation/object";
 import installationPackage from "@destack/installation/package";
+import { revision } from "@destack/object";
 import objectPackage from "@destack/object/package";
 import { canonicalize, Identifier, type JsonObject, present, schema } from "@destack/schema";
 import { Scope } from "@destack/sync";
@@ -355,7 +356,32 @@ async function restore(fixture: TestSpace, id: Identifier<"backup">, fault?: Fau
     // read how it ended, with the copy made before it
     const row = await readRow();
     const { status, reason } = present(row.conditions["ready"], "the condition of the backup");
-    const copy = (await readCopies()).find((each) => !earlier.has(each.id));
+    const copies = await readCopies();
+    const copy = copies.find((each) => !earlier.has(each.id));
+
+    // require one entry in the history for each copy, a creation for the undo of the last one
+    const { table: revisions } = revision;
+    const entries = await fixture.database
+        .select()
+        .from(revisions)
+        .where(and(eq(revisions.parentType, "backup"), ne(revisions.kind, "update")));
+    const all = await fixture.database
+        .select()
+        .from(table)
+        .where(eq(table.reason, "restore"))
+        .orderBy(table.number);
+    const ids = new Set<string>(all.map((each) => each.id));
+    const recorded = entries
+        .filter(({ parentId }) => ids.has(parentId))
+        .map(({ parentId, kind }) => `${parentId} ${kind}`);
+    const people = new Set(all.map((each) => each.createdById));
+    expect(people).toEqual(new Set([fixture.owner.subject.id]));
+    const expected = all.map((each, index) => {
+        const isUndo = each.undoesId === all[index - 1]?.id;
+
+        return `${each.id} ${isUndo ? "create" : "revert"}`;
+    });
+    expect(recorded.toSorted()).toEqual(expected.toSorted());
     const { changes } = await backup.compare({ spaceId: fixture.id, id });
     expect(row.restore).toBe(null);
 

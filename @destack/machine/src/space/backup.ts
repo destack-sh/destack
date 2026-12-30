@@ -1,15 +1,11 @@
+import { SpaceAddress } from "@destack/account/address";
 import { type AccessContext, principal } from "@destack/access";
 import { now } from "@destack/db";
 import type { DatabaseConnection } from "@destack/db/database";
 import { Failure } from "@destack/error";
 import { InstallationError } from "@destack/installation/error";
-import {
-    type Backup,
-    backup,
-    CREATE_CONTROLLER,
-    installation,
-    type BackupOmission,
-} from "@destack/installation/object";
+import { type Backup, backup, CREATE_CONTROLLER, installation } from "@destack/installation/object";
+import { EXPORT_EXTENSION } from "@destack/installation/package";
 import {
     ObjectController,
     ObjectFile,
@@ -17,19 +13,25 @@ import {
     type ObjectServer,
 } from "@destack/object";
 import type { MountFetch } from "@destack/object/server";
-import { type Digest, type Identifier, present, schema } from "@destack/schema";
+import {
+    type Digest,
+    Duration,
+    type Identifier,
+    present,
+    Retention,
+    schema,
+    TimeZone,
+} from "@destack/schema";
 import { Subject } from "@destack/sync";
+import { MachineError } from "../error/index.ts";
 import { SpaceExport } from "./export.ts";
 import { SpaceDifference } from "./difference.ts";
-import { READY, SpaceRestore } from "./restore.ts";
+import { READY, SpaceRestore, WAIT_MILLISECONDS } from "./restore.ts";
 import { presentable, SpaceSnapshot } from "./snapshot.ts";
 import type { Space } from "./space.ts";
 
 /** The reasons that a person makes a backup for, whose other ones the space writes. */
 const PERSON_REASONS: ReadonlySet<string> = new Set(["person", "export"]);
-
-/** How long the backup of a file is stored: a day, as the person has the file. */
-const FILE_MILLISECONDS = 86_400_000;
 
 /** Serve a space's backups: copy the space, and restore it from a copy. */
 export function backupServer(space: Space): ObjectServer<typeof backup> {
@@ -55,9 +57,8 @@ export function backupServer(space: Space): ObjectServer<typeof backup> {
                     throw InstallationError.of("BACKUP_INVALID", "import is invalid: missing file");
                 }
 
-                // expire the backup after a day
-                const expiresAt = call.environment.clock.now() + FILE_MILLISECONDS;
-                const input = { ...call.input, reason: "import" as const, expiresAt };
+                // wait for the answer of the person
+                const input = { ...call.input, reason: "import" as const };
 
                 return await next(call.with({ input }));
             },
@@ -90,7 +91,16 @@ export function backupServer(space: Space): ObjectServer<typeof backup> {
                 // compare the backup with the space as it is, whose files count on their own
                 await SpaceSnapshot.read(space.blobs, requireFinished(call.target));
                 const caller = Subject.object(present(call.caller.subject, "the person"));
-                const { digest } = await SpaceSnapshot.create(space, { isDatabaseOnly: true });
+                const { digest } = await SpaceSnapshot.create(space, {
+                    isDatabaseOnly: true,
+                }).catch((error: unknown) => {
+                    // refuse a full disk
+                    if (Failure.find(error)?.reason === "DISK_EXHAUSTED") {
+                        const message = "comparison exceeds the space on the disk";
+                        throw MachineError.of("DISK_EXHAUSTED", message, { cause: error });
+                    }
+                    throw error;
+                });
                 const difference = await new SpaceRestore(space, call.target).difference(digest, {
                     caller,
                     requestedAt: call.environment.clock.now(),
@@ -99,26 +109,28 @@ export function backupServer(space: Space): ObjectServer<typeof backup> {
 
                 // count what it writes, in one count for what people do not see
                 const { objects } = await space.store();
-                const listed = difference.isFile ? await difference.installations() : [];
-                const omissions = difference.isFile
-                    ? await difference.omissions()
-                    : new Map<string, BackupOmission>();
-                const { types, other, people } = await difference.count(objects, caller);
-                const changes = types.filter(({ packageId }) => !omissions.has(packageId));
+                const added = difference.isFile ? await difference.roots() : [];
+                const omissions = await difference.omissions(added);
+                const { types, other, people, changes } = await difference.count(objects, caller);
+                const counted = types.filter(({ packageId }) => !omissions.has(packageId));
+
+                // describe the objects changed last to the person alone
+                const isUploader = call.target.createdBy?.id === caller.id;
+                const objectsOf = await difference.objects(changes, objects, call.caller, {
+                    added: added.filter(({ row }) => !omissions.has(row.packageId)),
+                    isUploader: difference.isFile && isUploader,
+                });
 
                 // list what comes with a file
-                const omitted = [...omissions.values()];
                 const file = difference.isFile
                     ? {
-                          installations: listed.filter(
-                              ({ id }) => !omitted.some((each) => each.id === id),
-                          ),
-                          omitted,
+                          installations: await difference.installations(objects, added, omissions),
+                          omitted: [...omissions.values()],
                       }
                     : null;
 
                 return {
-                    changes,
+                    changes: counted.map((each) => ({ ...each, objects: objectsOf(each) })),
                     people,
                     other,
                     resources: await difference.compareResources(
@@ -127,6 +139,7 @@ export function backupServer(space: Space): ObjectServer<typeof backup> {
                     file,
                 };
             },
+            isNew: async () => await SpaceRestore.isNew(space),
             export: async (call) => {
                 // require a person and a finished backup
                 requirePerson(call.caller, call.id);
@@ -167,7 +180,7 @@ export function backupServer(space: Space): ObjectServer<typeof backup> {
                 ],
                 reconcile: async ({ rows, store }) => {
                     // answer everyone again after a finish whose answer was lost
-                    space.restorer = await SpaceRestore.restorer(space, store.database);
+                    await SpaceRestore.refresh(space, store.database);
 
                     // continue each restore
                     let outcome: "waiting" | undefined;
@@ -210,10 +223,18 @@ export function exportMount(space: Space): MountFetch {
             `the backup '${id}'`,
         );
 
-        // write its file while the person reads it
+        // name its file by the space's address and the day of the copy
+        const origin = present(
+            await space.machine.directory.origin(space.id),
+            `the address of ${space.id}`,
+        );
+        const name = SpaceAddress.of(origin).slice(1).split("/").at(-1);
+        const day = TimeZone.date(TimeZone.utc, row.copiedAt ?? row.createdAt);
+
+        // write it while the person reads it
         return new Response(new SpaceExport(space).write(row), {
             headers: {
-                "content-disposition": "attachment",
+                "content-disposition": `attachment; filename="${name}-${day}${EXPORT_EXTENSION}"`,
                 "content-type": "application/octet-stream",
                 "x-content-type-options": "nosniff",
             },
@@ -253,7 +274,7 @@ async function create(
                             store.objects,
                             space,
                         ),
-                        size: await space.blobs.size(blobs),
+                        size: row.file.size,
                     },
                 });
                 continue;
@@ -308,9 +329,18 @@ async function create(
                 fields: { copiedAt, snapshot: digest, blobs, contents, size, changes },
             });
         } catch (error) {
-            // run it again after an error that may pass
+            // show that the registry does not answer, until the import ends
             const failure = Failure.of(error);
-            if (signal.aborted || Failure.isTransient(failure)) {
+            const { reason, message } = failure;
+            const isUnreached = reason === "REGISTRY_UNAVAILABLE";
+            const waitsUntil = row.createdAt + WAIT_MILLISECONDS;
+            const isLate = isUnreached && store.clock.now() >= waitsUntil;
+            if (isUnreached && !isLate && !signal.aborted) {
+                await observe(backup, row, { decision: { status: "unknown", reason, message } });
+            }
+
+            // run it again after an error that may pass
+            if (signal.aborted || (Failure.isTransient(failure) && !isLate)) {
                 throw error;
             }
 
@@ -318,7 +348,13 @@ async function create(
             if (!Failure.isRefusal(error)) {
                 store.database.state.scope.captureException(error);
             }
-            await observe(backup, row, ObjectController.failed(failure));
+
+            // delete a file that nobody can restore after a month, as a finished import
+            const expiresAt = store.clock.now() + Duration.milliseconds(Retention.month);
+            await observe(backup, row, {
+                ...ObjectController.failed(failure),
+                ...(row.reason === "import" ? { fields: { expiresAt } } : {}),
+            });
         }
     }
 

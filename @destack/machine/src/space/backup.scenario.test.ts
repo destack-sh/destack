@@ -1,7 +1,7 @@
 import { accessRelationship, AccessContext, Caller, principal, Role } from "@destack/access";
 import { BuildError } from "@destack/build/error";
 import { S3Location, S3Signature } from "@destack/bucket/s3";
-import { eq, ne } from "@destack/db";
+import { and, eq, ne, TABLE } from "@destack/db";
 import { BlobStore, type DatabaseConnection } from "@destack/db/database";
 import { DatabaseError } from "@destack/db/error";
 import { TestDatabase } from "@destack/db/test";
@@ -10,7 +10,7 @@ import { Worktree } from "@destack/git/test";
 import { InstallationError } from "@destack/installation/error";
 import * as object from "@destack/installation/object";
 import installationPackage from "@destack/installation/package";
-import { revision } from "@destack/object";
+import { revision, REVISION_TIMELINE } from "@destack/object";
 import objectPackage from "@destack/object/package";
 import { DeviceReplica } from "@destack/object/device";
 import { TrackedHistory } from "@destack/object/server";
@@ -27,6 +27,7 @@ import { TestRuntime } from "../test/runtime.ts";
 import { TestSpace } from "../test/space.ts";
 import { SpaceRestore } from "./restore.ts";
 import { SpaceSnapshot } from "./snapshot.ts";
+import { Space } from "./space.ts";
 
 /** A runtime that runs a function for each instance it starts. */
 class StartingRuntime extends TestRuntime {
@@ -42,6 +43,66 @@ class StartingRuntime extends TestRuntime {
 
 /** The rows of a table that count on from every number they had. */
 const COUNTED = { added: 0, deleted: 0, changed: ["revision"] };
+
+/** Back up a space with a note, then rename the note. */
+async function openRenamed() {
+    // write the note
+    const { fixture } = await openSpace();
+    const { id: spaceId } = fixture;
+    await fixture.install(JOURNAL_PACKAGE.build);
+    const { note } = fixture.as(fixture.owner.subject).client(journal);
+    const { id: renamed } = await note.create({ scope: spaceId, title: "Lighthouse", body: [] });
+    await note.create({ scope: spaceId, title: "Pier", body: [] });
+    await fixture.simulation.idle();
+
+    // back it up, and rename it
+    const { backup } = fixture.as(fixture.owner.subject).stepUp().client(installationPackage);
+    const { id } = await backup.create({ spaceId, title: "Before the trip" });
+    await fixture.simulation.idle();
+    const { table } = journal.objects.note;
+    await fixture.database.transaction(async (transaction) => {
+        await transaction.update(table).set({ title: "Harbour" }).where(eq(table.id, renamed));
+    });
+    await fixture.simulation.sleep(1000);
+
+    // read the notes of the index
+    const index = present(
+        fixture.database.tables.find(
+            (each) => each[TABLE].sqlName === "destack__object__search_document",
+        ),
+        "the search index",
+    );
+    const titlesOf = async () => {
+        const documents = await fixture.database.select().from(index);
+
+        return documents
+            .filter(({ type }) => type === "note")
+            .map(({ title }) => schema.string().parse(title))
+            .toSorted();
+    };
+
+    return { fixture, backup, id, titlesOf };
+}
+
+/** List the restores in the history of a space: the backup of each and how it ended. */
+async function copiesOf(fixture: TestSpace) {
+    // read the entries of copies, without those of the objects
+    const { table } = object.backup;
+    const copies = await fixture.database.select().from(table).orderBy(table.number);
+    const { table: revisions } = revision;
+    const entries = await fixture.database
+        .select()
+        .from(revisions)
+        .where(and(eq(revisions.parentType, "backup"), ne(revisions.kind, "restore")));
+
+    return copies
+        .filter(({ undoesId }) => undoesId !== null)
+        .flatMap(({ id, undoesId, conditions }) =>
+            entries
+                .filter(({ parentId }) => parentId === id)
+                .map(() => [undoesId, conditions[object.RESTORED_CONDITION]?.status]),
+        );
+}
 
 test("back up and restore a space", async () => {
     // write objects, a file and two repositories
@@ -101,7 +162,7 @@ test("back up and restore a space", async () => {
 
     // count what a restore changes, then restore it
     const compared = await backupsOf().compare({ spaceId, id });
-    const changes = compared.changes.map(({ type, packageId: _package, ...count }) => ({
+    const changes = compared.changes.map(({ type, packageId: _package, objects: _, ...count }) => ({
         type,
         ...count,
     }));
@@ -119,6 +180,7 @@ test("back up and restore a space", async () => {
     ]);
     await backupsOf().restore({ spaceId, id });
     await fixture.simulation.idle();
+
     const { table } = object.backup;
     const rows = await fixture.database.select().from(table).orderBy(table.createdAt);
     expect(
@@ -140,7 +202,6 @@ test("back up and restore a space", async () => {
         "access-request": 1,
         channel: 1,
         favorite: 1,
-        "grant-request": 1,
         installation: 4,
         "installation-revision": 4,
         layout: 1,
@@ -173,6 +234,7 @@ test("back up and restore a space", async () => {
             .toSorted();
     };
     expect(await historyOf(present(copy?.requestId, "the request of the restore"))).toEqual([
+        "backup revert",
         "comment restore",
         "file restore",
         "note restore",
@@ -180,6 +242,17 @@ test("back up and restore a space", async () => {
         "note restore",
         "note restore deletedAt",
     ]);
+
+    // list the restore of all these objects as one entry of the space
+    const { table: revisions } = revision;
+    const recorded = await fixture.database
+        .select()
+        .from(revisions)
+        .where(eq(revisions.requestId, present(copy?.requestId, "the request of the restore")));
+    const own = new Set<string>(recorded.map((row) => row.id));
+    const timeline = await objects.revision.findMany({ scope: spaceId, where: REVISION_TIMELINE });
+    const entries = timeline.filter((row) => own.has(row.id));
+    expect(entries.map(({ parent, kind }) => [parent.type, kind])).toEqual([["backup", "revert"]]);
 
     // read the same space, with the later note in the trash
     const after = await contentOf(fixture);
@@ -193,7 +266,7 @@ test("back up and restore a space", async () => {
         destack__object__counter: { added: 2, deleted: 1, changed: [] },
         example__journal__note: { added: 1, deleted: 0, changed: ["revision"] },
         // add to the history, and count on in the rows that came back
-        destack__object__revision: { added: 10, deleted: 0, changed: ["revision"] },
+        destack__object__revision: { added: 11, deleted: 0, changed: ["revision"] },
         destack__object__comment: COUNTED,
         destack__object__file: COUNTED,
         destack__object__link: COUNTED,
@@ -238,6 +311,12 @@ test("back up and restore a space", async () => {
     // undo it, which takes the later note out of the trash
     await backupsOf().restore({ spaceId, id: present(copy, "the copy").id });
     await fixture.simulation.idle();
+
+    // record each as one creation of a copy, by the condition of a space's history
+    expect(await copiesOf(fixture)).toEqual([
+        [id, "true"],
+        [copy?.id, "true"],
+    ]);
     expect(await titlesOf()).toEqual([
         ["Later", true],
         ["Overview", false],
@@ -373,7 +452,7 @@ test("undo a failed restore", async () => {
     const lost = new Set(present(await readRow(), "the backup").blobs).difference(new Set(current));
 
     // lose them in one step until the restore gives up
-    for (const step of ["write", "record"]) {
+    for (const [index, step] of ["write", "record"].entries()) {
         let reads = 0;
         {
             using _ = vi.spyOn(BlobStore.prototype, "read").mockImplementation(async function* (
@@ -420,14 +499,21 @@ test("undo a failed restore", async () => {
                 changed: ["built", "revision", "updatedAt"],
             },
             example__journal__note: COUNTED,
+            // record each restore as the creation of its copy
+            destack__object__revision: { added: index + 1, deleted: 0, changed: [] },
         });
         fixture.takeRefusals();
     }
 
-    // restore it once the store answers
+    // restore it once the store answers, with one entry for each of the three
     await backup.restore({ spaceId, id });
     await fixture.simulation.idle();
     expect((await readRow())?.conditions["ready"]?.status).toBe("true");
+    expect(await copiesOf(fixture)).toEqual([
+        [id, "false"],
+        [id, "false"],
+        [id, "true"],
+    ]);
 });
 
 test("undo a restore whose undo failed", async () => {
@@ -489,7 +575,7 @@ test("undo a restore whose undo failed", async () => {
         // number later backups after the copies
         destack__object__counter: { added: 1, deleted: 1, changed: [] },
         // add to the history, and count on in the rows
-        destack__object__revision: { added: 3, deleted: 0, changed: [] },
+        destack__object__revision: { added: 5, deleted: 0, changed: [] },
         example__journal__note: { added: 0, deleted: 0, changed: ["revision"] },
     });
     fixture.takeRefusals();
@@ -719,7 +805,7 @@ test("undo a restore without its backup", async () => {
         destack__object__counter: { added: 1, deleted: 1, changed: [] },
         example__journal__note: COUNTED,
         // add the restore and its undo to the history, without that of the deleted backup
-        destack__object__revision: { added: 8, deleted: 1, changed: [] },
+        destack__object__revision: { added: 10, deleted: 1, changed: [] },
     });
 });
 
@@ -979,7 +1065,7 @@ test("restore a removed app", async () => {
             changed: ["revision"],
         },
         // add to the history, and count on in the rows that came back
-        destack__object__revision: { added: 6, deleted: 0, changed: ["revision"] },
+        destack__object__revision: { added: 7, deleted: 0, changed: ["revision"] },
         destack__object__comment: COUNTED,
         destack__object__file: COUNTED,
         destack__object__link: COUNTED,
@@ -1039,6 +1125,58 @@ test("restore a removed app", async () => {
         },
         // number later notes and backups after those that went
         destack__object__counter: { added: 2, deleted: 2, changed: [] },
+        // record the restore
+        destack__object__revision: { added: 2, deleted: 0, changed: [] },
     });
     expect(fixture.takeRefusals()).toEqual([]);
+});
+
+test("index after a restart", async () => {
+    // back up a space, and rename its note
+    const { fixture, backup, id, titlesOf } = await openRenamed();
+    const { id: spaceId } = fixture;
+
+    // restore it, and stop the machine before it indexes the note
+    const restored: unknown[] = [];
+    {
+        const { promise } = Promise.withResolvers<void>();
+        using _index = vi.spyOn(Space.prototype, "awaitOpen").mockReturnValue(promise);
+        await backup.restore({ spaceId, id });
+        await fixture.simulation.idle();
+        restored.push(await titlesOf());
+        await fixture.stop();
+    }
+
+    // index them without a search after the start
+    await fixture.restart({});
+    await fixture.simulation.idle();
+    expect({ restored, after: await titlesOf() }).toEqual({
+        restored: [["Harbour", "Pier"]],
+        after: ["Lighthouse", "Pier"],
+    });
+});
+
+test("index after a restore", async () => {
+    // back up a space, and rename its note
+    const { fixture, backup, id, titlesOf } = await openRenamed();
+
+    // give the index time while the restore records its changes
+    const during: unknown[] = [];
+    // oxlint-disable-next-line typescript/unbound-method -- the spy calls it on its restore
+    const { record } = SpaceRestore.prototype;
+    using _ = vi.spyOn(SpaceRestore.prototype, "record").mockImplementation(async function (
+        this: SpaceRestore,
+        store,
+    ) {
+        await fixture.environment.clock.sleep(5000);
+        during.push(await titlesOf());
+
+        return await record.call(this, store);
+    });
+    await backup.restore({ spaceId: fixture.id, id });
+    await fixture.simulation.sleep(10_000);
+    expect({ during, after: await titlesOf() }).toEqual({
+        during: [["Harbour", "Pier"]],
+        after: ["Lighthouse", "Pier"],
+    });
 });

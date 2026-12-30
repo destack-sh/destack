@@ -1,5 +1,17 @@
+import { accessRelationship, principal } from "@destack/access";
+import * as accountObject from "@destack/account/object";
 import type { CatalogueBucketHost } from "@destack/bucket/provider";
-import { and, eq, isNotNull, Key, Table, TABLE } from "@destack/db";
+import {
+    and,
+    desc,
+    eq,
+    isNotNull,
+    Key,
+    type LogPosition,
+    type Row,
+    Table,
+    TABLE,
+} from "@destack/db";
 import {
     batchesOf,
     type DatabaseConnection,
@@ -18,15 +30,18 @@ import {
     installation,
     type BackupOmission,
     READY_CONDITION,
+    RESTORED_CONDITION,
 } from "@destack/installation/object";
 import { InstallationError } from "@destack/installation/error";
 import {
+    call,
     Condition,
     type Decision,
     Numbered,
     ObjectController,
     type ObjectType,
     ResourceState,
+    revision,
     SYNCED,
 } from "@destack/object";
 import { type ObjectStore, TrackedHistory } from "@destack/object/server";
@@ -37,8 +52,8 @@ import { AccessField, SpaceDifference, type SpaceResourceDifference } from "./di
 import { presentable, SpaceSnapshot } from "./snapshot.ts";
 import type { Space } from "./space.ts";
 
-/** How long a restore waits for a store, a network or an app, as people wait too: 5 minutes. */
-const WAIT_MILLISECONDS = 5 * 60_000;
+/** How long a restore waits for a store, a network, an app or a registry: 5 minutes. */
+export const WAIT_MILLISECONDS = 5 * 60_000;
 
 /** The most rows written at once: 1024 keys of about 60 B are 60 kB. */
 const BATCH_ROWS = 1024;
@@ -59,6 +74,56 @@ export class SpaceRestore {
         this.#backup = backupRow;
     }
 
+    /** Report whether nobody did anything in the space besides its imports. */
+    static async isNew({ database, events, id }: Space): Promise<boolean> {
+        // require the calls since its creation, which the space retains for a year
+        const reader = database.snapshot();
+        const row = await reader.read(accountObject.space.table).findFirst({ where: { id } });
+        const { createdAt, scope } = present(row, `the space '${id}'`);
+        const age = database.state.environment.clock.now() - createdAt;
+        if (age >= Duration.milliseconds(Retention.year)) {
+            return false;
+        }
+
+        // find a call of anyone but the space and its apps, apart from opening one
+        const imports = await reader.read(backup.table).findMany({ where: { reason: "import" } });
+        const { events: calls } = await events.query(
+            call.eventKind(),
+            {
+                scopes: [id],
+                where: {
+                    category: "activity",
+                    method: { notIn: [installation.audit("open").name] },
+                    target: { notIn: imports.map((each) => each.id) },
+                    NOT: {
+                        actor: {
+                            type: { in: [principal.space.name, principal.installation.name] },
+                        },
+                    },
+                },
+            },
+            { limit: 1 },
+        );
+        if (calls.length > 0) {
+            return false;
+        }
+
+        // find access that its creation did not give, whose calls the account's home records
+        const creation = accountObject.Space.creation({ id, scope });
+        const created = creation.relationships?.map(({ subject }) => subject.id) ?? [];
+        const own = new Set([id, ...created]);
+        const kinds = new Set<string>([principal.machine.name, principal.installation.name]);
+        const access = await database
+            .select()
+            .from(accessRelationship)
+            .where(eq(accessRelationship.objectId, id));
+
+        return access.every(
+            ({ linkDigest, subjectId, subjectType }) =>
+                linkDigest === null && (own.has(subjectId) || kinds.has(subjectType)),
+        );
+    }
+
     /** Read the person whose restore is under way, null for none. */
     static async restorer(
         { id }: Pick<Space, "id">,
@@ -73,6 +138,16 @@ export class SpaceRestore {
         return rows[0]?.restore?.caller ?? null;
     }
 
+    /** Begin or end the restore of a space, as its rows have one or none. */
+    static async refresh(space: Space, database: DatabaseConnection): Promise<void> {
+        const restorer = await SpaceRestore.restorer(space, database);
+        if (restorer === null) {
+            space.endRestore();
+        } else {
+            space.beginRestore(restorer);
+        }
+    }
+
     /** Go on with the restore of a space that opens, before anything reads its rows. */
     static async resume(
         space: Space,
@@ -80,7 +155,7 @@ export class SpaceRestore {
         migrate: () => Promise<void>,
     ): Promise<void> {
         // answer the person alone until it finishes
-        space.restorer = await SpaceRestore.restorer(space, space.database);
+        await SpaceRestore.refresh(space, space.database);
         const rows = await space.database
             .snapshot()
             .read(backup.table)
@@ -133,7 +208,7 @@ export class SpaceRestore {
             const installed = await this.#installed(difference);
             await database.transaction(
                 async (transaction) => {
-                    await this.#insertCopy(transaction, copy, restore);
+                    await this.#insertCopy(transaction, copy, restore, difference.position);
                     await this.#advance(transaction, { ...restore, step: "write", pending });
                     await installed.write(transaction);
                 },
@@ -143,8 +218,9 @@ export class SpaceRestore {
 
         // write the objects, then each resource
         await this.#writeObjects(difference, migrate);
+        const rename = (name: string) => difference.replace(name);
         for (const resource of resources.filter(({ id }) => pending.includes(id))) {
-            await this.#writeResource(resource, buckets);
+            await this.#writeResource(resource, buckets, rename);
             pending = pending.filter((id) => id !== resource.id);
             const next: BackupRestore = { ...restore, step: "write", pending };
             await database.transaction((transaction) => this.#advance(transaction, next));
@@ -163,7 +239,7 @@ export class SpaceRestore {
             const restore = present(this.#backup.restore, `the restore of '${this.#backup.id}'`);
             const now = database.state.environment.clock.now();
             const isOver = waitsUntil !== null && waitsUntil <= now;
-            if (!isOver && (await this.#isDeploying(store))) {
+            if (!isOver && (await this.#isDeploying())) {
                 if (waitsUntil === null) {
                     await this.#update({ waitsUntil: now + WAIT_MILLISECONDS });
                 }
@@ -174,18 +250,21 @@ export class SpaceRestore {
             // replace the people of another space before anyone else reads the objects
             const copy = await this.#describe(await this.#copy(restore), store);
             const difference = await this.difference(snapshotOf(copy), restore);
-            const omitted = [...this.#backup.omitted];
+            const omitted = this.#backup.omitted.map((each) => ({
+                ...each,
+                id: difference.replace(each.id),
+            }));
             if (difference.isMoved) {
                 await this.#replacePeople(difference, store.objects, restore.caller);
                 omitted.push(
-                    ...(await this.#omitInstallations(difference, store.objects, restore)),
+                    ...(await this.#omitInstallations(difference, restore)),
                     ...(await this.#moveEvents(difference)),
                 );
             }
 
             // record the changes in the history of each object
             await this.#recordHistory(store, difference, restore);
-            await this.#finish({ decision: READY, omitted, isCopyExpiring: true });
+            await this.#finish({ decision: READY, omitted, isExpiring: true });
         } catch (error) {
             await this.#fail(error);
             this.reopen();
@@ -215,8 +294,9 @@ export class SpaceRestore {
             constraints: "deferred",
         });
         await this.#writeObjects(difference, migrate);
+        const rename = (name: string) => difference.replace(name);
         for (const resource of difference.resources()) {
-            await this.#writeResource(resource, buckets);
+            await this.#writeResource(resource, buckets, rename);
         }
     }
 
@@ -252,7 +332,7 @@ export class SpaceRestore {
         // open the space incomplete when that fails too
         try {
             await this.undo(failed, buckets, migrate);
-            await this.#finish({ isCopyExpiring: true });
+            await this.#finish({ isExpiring: true });
         } catch (error) {
             await this.#requireLasting(error);
             await this.#retainCopy(Failure.of(error));
@@ -271,7 +351,7 @@ export class SpaceRestore {
             reason: BACKUP_INCOMPLETE,
             message: `cannot undo the restore: ${message}: run 'destack backup ${number} restore'`,
         };
-        await this.#finish({ decision, isCopyExpiring: false });
+        await this.#finish({ decision, isExpiring: false });
     }
 
     /** Throw an error again that may pass within the time that a restore waits. */
@@ -300,7 +380,7 @@ export class SpaceRestore {
         const { decision } = ObjectController.failed(Failure.of(error));
         const decided = present(decision, "the decision");
         if (restore.step === "copy") {
-            await this.#finish({ decision: decided, isCopyExpiring: true });
+            await this.#finish({ decision: decided, isExpiring: true });
 
             return undefined;
         }
@@ -320,23 +400,30 @@ export class SpaceRestore {
     async #finish({
         decision,
         omitted,
-        isCopyExpiring,
+        isExpiring,
     }: {
         /** The decision. */
         readonly decision?: Decision;
         /** What the file lacked, absent for no change. */
         readonly omitted?: BackupOmission[];
-        /** Whether the copy before the restore expires from now on. */
-        readonly isCopyExpiring: boolean;
+        /** Whether the copy before the restore, and an import, expire from now on. */
+        readonly isExpiring: boolean;
     }): Promise<void> {
+        // decide the condition, else read the one of the failure for the copy
         const conditions = decision === undefined ? undefined : await this.#decide(decision);
+        const { [READY_CONDITION]: ended } = conditions ?? (await this.#read()).row.conditions;
+        const outcome = present(ended, `the outcome of '${this.#backup.id}'`);
+
+        // write both in one transaction
         try {
             const { database } = this.#space;
             const { table } = backup;
             const now = database.state.environment.clock.now();
-            const { id, restore } = this.#backup;
+            const expiresAt = now + Duration.milliseconds(Retention.month);
+            const { id, reason, restore } = this.#backup;
             const { requestId } = present(restore, `the restore of '${id}'`);
             await database.transaction(async (transaction) => {
+                // open the backup to another restore
                 await transaction
                     .update(table)
                     .set({
@@ -344,13 +431,21 @@ export class SpaceRestore {
                         waitsUntil: null,
                         ...(omitted === undefined ? {} : { omitted }),
                         ...(conditions === undefined ? {} : { conditions }),
+                        ...(isExpiring && reason === "import" ? { expiresAt } : {}),
                     })
                     .where(eq(table.id, id));
-                if (isCopyExpiring) {
+
+                // record how the restore ended on the copy, none before the copy was made
+                const isCopy = and(eq(table.undoesId, id), eq(table.requestId, requestId));
+                const [copy] = await transaction.select().from(table).where(isCopy);
+                if (copy !== undefined) {
                     await transaction
                         .update(table)
-                        .set({ expiresAt: now + Duration.milliseconds(Retention.month) })
-                        .where(and(eq(table.undoesId, id), eq(table.requestId, requestId)));
+                        .set({
+                            conditions: { ...copy.conditions, [RESTORED_CONDITION]: outcome },
+                            ...(isExpiring ? { expiresAt } : {}),
+                        })
+                        .where(isCopy);
                 }
             });
         } catch (error) {
@@ -359,7 +454,7 @@ export class SpaceRestore {
                 throw error;
             }
         }
-        this.#space.restorer = null;
+        this.#space.endRestore();
     }
 
     /** Write a decision into the present conditions of the backup. */
@@ -417,10 +512,20 @@ export class SpaceRestore {
     async #insertCopy(
         transaction: DatabaseConnection,
         { digest, blobs }: { readonly digest: Digest; readonly blobs: readonly Digest[] },
-        { requestId, requestedAt: time }: BackupRestore,
+        { requestId, caller, requestedAt: time }: BackupRestore,
+        from: LogPosition,
     ): Promise<void> {
-        // number the copy
+        // find whether it undoes the last restore
         const { table } = backup;
+        const [last] = await transaction
+            .select({ id: table.id })
+            .from(table)
+            .where(eq(table.reason, "restore"))
+            .orderBy(desc(table.number))
+            .limit(1);
+        const isUndo = last?.id === this.#backup.id;
+
+        // number the copy
         const { id, scope, snapshot: undoesSnapshot, blobs: others } = this.#backup;
         const numbered = await Numbered.insert(backup, { scope }, transaction);
         const copy = {
@@ -428,7 +533,9 @@ export class SpaceRestore {
             id: Identifier.create("backup", this.#space.database.state.environment),
             scope,
             createdAt: time,
+            createdBy: caller,
             updatedAt: time,
+            updatedBy: caller,
             reason: "restore",
             copiedAt: time,
             snapshot: digest,
@@ -438,7 +545,15 @@ export class SpaceRestore {
             requestId,
             conditions: { [READY_CONDITION]: Condition.of(undefined, READY, 1, time) },
         };
-        await transaction.insert(table).values(Table.completeRow(table, Table.values(table, copy)));
+        const row = Table.completeRow(table, Table.values(table, copy));
+        await transaction.insert(table).values(row);
+
+        // record the restore in the history, an undo in the entry of the restore it undoes
+        const { crypto } = this.#space.database.state.environment;
+        const kind = isUndo ? "create" : "revert";
+        const request = { requestId, caller, time, from, kind } as const;
+        const recorded = await TrackedHistory.addition(backup, row, request, crypto);
+        await transaction.insert(revision.table).values(recorded);
     }
 
     /** Count what the copy has, once the types that people see are known. */
@@ -448,9 +563,12 @@ export class SpaceRestore {
             return copy;
         }
 
-        // count its objects and its bytes
+        // count its objects from those of the backup, and its bytes
         const { blobs, database } = this.#space;
-        const counts = await SpaceSnapshot.contents(this.#space, snapshotOf(copy));
+        const { contents: known, snapshot } = this.#backup;
+        const former =
+            known === null || snapshot === null ? undefined : { snapshot, contents: known };
+        const counts = await SpaceSnapshot.contents(this.#space, snapshotOf(copy), former);
         const contents = presentable(counts, store.objects, this.#space);
         const size = await blobs.size(copy.blobs);
         const { table } = backup;
@@ -496,6 +614,7 @@ export class SpaceRestore {
     async #writeResource(
         { id, snapshot, base }: SpaceResourceDifference,
         buckets: CatalogueBucketHost,
+        rename: (name: string) => string,
     ): Promise<void> {
         // find its row and a provider here
         const { blobs, database, machine } = this.#space;
@@ -538,18 +657,18 @@ export class SpaceRestore {
             base,
             mode: "add",
             copiedAt: copiedAt ?? createdAt,
+            rename,
         });
     }
 
-    /** Report whether an app deploys whose types the space does not serve yet. */
-    async #isDeploying({ objects }: ObjectStore): Promise<boolean> {
-        const served = packagesOf(objects);
-
+    /** Report whether an app deploys that the space does not run yet. */
+    async #isDeploying(): Promise<boolean> {
         return (await this.#installations()).some(
             (row) =>
                 row.deletedAt === null &&
+                row.status === "enabled" &&
                 row.waits === null &&
-                !served.has(row.packageId) &&
+                row.current === null &&
                 installation.progress(row) === "waiting",
         );
     }
@@ -577,49 +696,69 @@ export class SpaceRestore {
             const fields = AccessField.of(object);
             const changes = fields.length === 0 ? [] : difference.rows(table);
             for await (const batch of batchesOf(changes, BATCH_ROWS)) {
-                await database.transaction(async (transaction) => {
-                    for (const { row } of batch.filter(({ kind }) => kind !== "deleted")) {
-                        const others = fields.filter((field) => {
-                            const id = field.principal(row);
+                const removed: Key[] = [];
+                const changed: { readonly row: Row; readonly values: Row }[] = [];
+                for (const { row } of batch.filter(({ kind }) => kind !== "deleted")) {
+                    // find the fields with a principal of another space
+                    const others = fields.filter((field) => {
+                        const id = field.principal(row);
 
-                            return id !== undefined && !members.has(id);
-                        });
-                        const values = others.map((field) => field.replace(table, caller));
-                        if (values.length > 0) {
+                        return id !== undefined && !members.has(id);
+                    });
+                    const written = others.filter(({ replacement }) => replacement !== "none");
+
+                    // delete the row, or write its fields
+                    if (others.some(({ replacement }) => replacement === "delete")) {
+                        removed.push(Key.of(table, row));
+                    } else if (written.length > 0) {
+                        const values = written.flatMap((field) =>
+                            Object.entries(
+                                field.replace(field.replacement === "clear" ? null : caller),
+                            ),
+                        );
+                        changed.push({ row, values: Object.fromEntries(values) });
+                    }
+                }
+
+                // write them together
+                await database.transaction(
+                    async (transaction) => {
+                        await transaction.remove(table, removed);
+                        for (const { row, values } of changed) {
                             await transaction
                                 .update(table)
-                                .set(
-                                    Object.fromEntries(
-                                        values.flatMap((each) => Object.entries(each)),
-                                    ),
-                                )
+                                .set(values)
                                 .where(Key.match(table, row));
                         }
-                    }
-                });
+                    },
+                    { constraints: "deferred" },
+                );
             }
         }
     }
 
-    /** Remove the apps of a file that have no release here, with their rows. */
+    /** Remove the apps of a file that have no code here, with their rows. */
     async #omitInstallations(
         difference: SpaceDifference,
-        objects: readonly ObjectType[],
         { requestedAt }: BackupRestore,
     ): Promise<BackupOmission[]> {
-        // find those whose types the space does not serve
+        // find those that the space does not run
         const { database } = this.#space;
-        const served = packagesOf(objects);
-        const listed = new Set((await difference.installations()).map(({ id }) => id));
-        const unserved = (await this.#installations()).filter(
-            ({ id, packageId }) => listed.has(id) && !served.has(packageId),
+        const listed = new Set((await difference.added()).map(({ id }) => id));
+        const absent = (await this.#installations()).filter(
+            ({ id, current }) => listed.has(id) && current === null,
         );
-        if (unserved.length === 0) {
+        if (absent.length === 0) {
             return [];
         }
 
-        // fail with one that has a release, as its code may load later
-        const omissions = await difference.omissions();
+        // leave a suspended one that has code
+        const omissions = await difference.omissions(await difference.roots());
+        const unserved = absent.filter(
+            ({ packageId, status }) => status === "enabled" || omissions.has(packageId),
+        );
+
+        // fail with one that has code, as it may load later
         const waiting = unserved.find(({ packageId }) => !omissions.has(packageId));
         if (waiting !== undefined) {
             throw InstallationError.of(
@@ -722,6 +861,7 @@ export class SpaceRestore {
             each.kind === "added" && difference.isHistoryAbsent ? undefined : each,
         );
         await TrackedHistory.recordDifference(store, recorded, {
+            kind: "restore",
             requestId,
             caller,
             time: requestedAt,
@@ -733,9 +873,4 @@ export class SpaceRestore {
 /** Read the digest of a backup's snapshot. */
 function snapshotOf({ id, snapshot }: Backup): Digest {
     return present(snapshot, `the snapshot of '${id}'`);
-}
-
-/** List the packages of some types. */
-function packagesOf(objects: readonly ObjectType[]): ReadonlySet<string> {
-    return new Set(objects.map(({ typeReference }) => typeReference.packageId));
 }
