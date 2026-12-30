@@ -58,7 +58,7 @@ const FOLLOWS = 8;
 
 /** Connect alice to the served notes, recording each socket the connection opens. */
 async function connect() {
-    const served = await serveNotes();
+    const served = await serveNotes({ node: "device" });
     const opened: ClientSocket[] = [];
     const sockets: MemoryWebSocket[] = [];
     const network = served.network(users.alice);
@@ -88,6 +88,14 @@ async function connect() {
     const stall = (index: number) => present(sockets[index], "an opened socket").pause();
 
     return { served, connection, opened, close, stall };
+}
+
+/** Wait until a connection has a status. */
+function untilStatus(connection: ObjectConnection, status: ObjectConnectionState["status"]) {
+    return connection.connection.until(
+        (state) => state.status === status,
+        new AbortController().signal,
+    );
 }
 
 /** Follow alice's access rows of the space under a name, from a snapshot. */
@@ -247,6 +255,59 @@ test("lose a socket at an unanswered probe", async () => {
             `connection is unavailable: the socket to '${TEST_CONNECTION_URL}' closed with '1006': 'liveness probe unanswered'`,
         ],
         state: "connecting",
+    });
+});
+
+test("go offline as the network goes down", async () => {
+    // disconnect a device from the network, then connect it again
+    const { served, connection, opened } = await connect();
+    const { network } = served.simulation;
+    await connection.store.watermark({ scope: spaceId, homes: [] });
+    network.isolate("device");
+    await served.simulation.wait(untilStatus(connection, "offline"));
+    const failed = await refusal(connection.store.watermark({ scope: spaceId, homes: [] }));
+    network.rejoin("device");
+    await served.simulation.sleep(1);
+    await connection.store.watermark({ scope: spaceId, homes: [] });
+
+    expect({ failed, state: connection.connection.value.status, sockets: opened.length }).toEqual({
+        failed: [
+            "SERVICE_UNAVAILABLE",
+            "CONNECTION_UNAVAILABLE",
+            `connection is unavailable: the socket to '${TEST_CONNECTION_URL}' closed with '1006': 'the network is down'`,
+        ],
+        state: "online",
+        sockets: 2,
+    });
+});
+
+test("push once after a sleep", async () => {
+    // stall a socket, then sleep an hour
+    const { served, connection, opened, stall } = await connect();
+    const { simulation, clock } = served;
+    await connection.store.watermark({ scope: spaceId, homes: [] });
+    stall(0);
+    await simulation.jump(clock.now() + 3_600_000);
+
+    // push at once, over the socket that replaces the dead one
+    const wokenAt = clock.now();
+    const mutation = longMutation(spaceId, "woken", 1, served.environment);
+    const pushed = await simulation.wait(
+        connection.store.push({ scope: spaceId, mutations: [mutation], isQueued: false }),
+    );
+    const waited = clock.now() - wokenAt;
+    const rows = await served.database.select({ title: note.table.title }).from(note.table);
+
+    expect({
+        waited,
+        pushed: pushed.outcomes.map(({ id }) => id),
+        rows,
+        sockets: opened.length,
+    }).toEqual({
+        waited: 3000,
+        pushed: [mutation.id],
+        rows: [{ title: "woken" }],
+        sockets: 2,
     });
 });
 

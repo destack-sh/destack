@@ -68,6 +68,23 @@ export function abortable<Value>(
     });
 }
 
+/** Run an action once a wait ends, unless its signal aborts first. */
+export async function runAfter(
+    waiting: Promise<void>,
+    signal: AbortSignal,
+    action: () => void | Promise<void>,
+): Promise<void> {
+    // end quietly with the signal's own abort
+    await waiting.catch((error: unknown) => {
+        if (!signal.aborted) {
+            throw error;
+        }
+    });
+    if (!signal.aborted) {
+        await action();
+    }
+}
+
 /** Let the event loop run its waiting tasks before going on, like the web's `scheduler.yield`. */
 export function yieldToEventLoop(): Promise<void> {
     // run after the waiting I/O callbacks on a server runtime

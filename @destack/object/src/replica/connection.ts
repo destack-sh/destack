@@ -28,6 +28,8 @@ import {
     REFUSAL_PROTOCOL,
     Outage,
     Random,
+    runAfter,
+    SocketProbe,
     Telemetry,
     WebSocketClosure,
 } from "@destack/environment";
@@ -111,6 +113,8 @@ interface Opened {
     readonly socket: ClientSocket;
     /** The peer encoding the calls and decoding their answers and pages. */
     readonly peer: ClientPeer;
+    /** The probe telling whether the other end answers. */
+    readonly probe: SocketProbe;
 }
 
 /** Where a connection opens its sockets: at a URL, or where it is located at each opening. */
@@ -951,10 +955,17 @@ class ObjectConnectionSocket {
     }
 
     /** Wait for the socket open now, failing with a call's abort once it aborts first. */
-    #waitOpened(signal: AbortSignal | undefined): Promise<Opened> {
+    async #waitOpened(signal: AbortSignal | undefined): Promise<Opened> {
+        // wait for it
         const opening = this.#opening();
+        const opened = await (signal === undefined ? opening : abortable(opening, signal));
 
-        return signal === undefined ? opening : abortable(opening, signal);
+        // check a silent socket first, as a call sent into a dead one is lost
+        if (await opened.probe.isAnswering(signal)) {
+            return opened;
+        }
+
+        return await this.#waitOpened(signal);
     }
 
     /** Open a socket with a fresh credential, settling once it opens. */
@@ -1008,7 +1019,6 @@ class ObjectConnectionSocket {
         const peer = new ClientPeer((message) =>
             socket.send(ObjectConnectionSocket.#text(message)),
         );
-        let isAnswered = true;
         let isOpened = false;
         let refused: CallError<string, unknown> | undefined;
         const closing = new AbortController();
@@ -1028,6 +1038,20 @@ class ObjectConnectionSocket {
                 this.#lose(lost, located);
             }
         };
+
+        // lose it at once without an answer or the network, as a dead network delays the close event
+        const abandon = (reason: string): void => {
+            const closed = { code: WebSocketClosure.abnormal, reason };
+            lose(ObjectConnectionSocket.#lost(located, closed));
+            socket.close(WebSocketClosure.normal, reason);
+        };
+        const probe = new SocketProbe({
+            clock: environment.clock,
+            heartbeat: HEARTBEAT_MILLISECONDS,
+            ping: () => socket.send(CONNECTION_PING),
+            lose: abandon,
+            closing: closing.signal,
+        });
         socket.addEventListener("message", (event) => {
             // ignore the frames of a lost socket
             if (closing.signal.aborted) {
@@ -1047,15 +1071,14 @@ class ObjectConnectionSocket {
                 this.#change(ObjectConnectionState.online, located);
             }
 
-            // take a liveness answer, and hand any other frame to the peer
-            if (frame === CONNECTION_PONG) {
-                isAnswered = true;
-            } else {
+            // hand any frame but a probe's answer to the peer
+            probe.hear();
+            if (frame !== CONNECTION_PONG) {
                 peer.message(frame).catch(reportError);
             }
         });
 
-        // probe the socket while it is open, losing it once a probe goes unanswered
+        // probe the socket while it is open, and lose it with the network
         socket.addEventListener(
             "open",
             () => {
@@ -1063,27 +1086,10 @@ class ObjectConnectionSocket {
                 if (!formats.includes(socket.protocol)) {
                     return;
                 }
-                void (async () => {
-                    while (!closing.signal.aborted) {
-                        await environment.clock.sleep(HEARTBEAT_MILLISECONDS, closing.signal);
-                        if (!isAnswered) {
-                            // lose it now, as a dead network delays the close event
-                            const reason = "liveness probe unanswered";
-                            const closed = { code: WebSocketClosure.abnormal, reason };
-                            lose(ObjectConnectionSocket.#lost(located, closed));
-                            socket.close(WebSocketClosure.normal, reason);
-
-                            return;
-                        }
-                        isAnswered = false;
-                        socket.send(CONNECTION_PING);
-                    }
-                })().catch((error: unknown) => {
-                    // end quietly on the close's own abort, failing loudly on anything else
-                    if (!closing.signal.aborted) {
-                        throw error;
-                    }
-                });
+                probe.run().catch(reportError);
+                runAfter(environment.network.offline(closing.signal), closing.signal, () =>
+                    abandon("the network is down"),
+                ).catch(reportError);
             },
             { once: true },
         );
@@ -1116,7 +1122,7 @@ class ObjectConnectionSocket {
                     if (formats.includes(socket.protocol)) {
                         isOpened = true;
                         this.#openedAt = environment.clock.now();
-                        resolve({ url: located, socket, peer });
+                        resolve({ url: located, socket, peer, probe });
                     }
                 },
                 { once: true },

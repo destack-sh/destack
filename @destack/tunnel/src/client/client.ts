@@ -1,6 +1,6 @@
 import { TelemetryScope } from "@destack/telemetry";
 import { Failure } from "@destack/error";
-import { Backoff, RetryPolicy, TaskGroup } from "@destack/environment";
+import { Backoff, RetryPolicy, SocketProbe, TaskGroup } from "@destack/environment";
 import {
     GoAwayCode,
     PING_MESSAGE,
@@ -213,7 +213,7 @@ export class TunnelClient {
             ended: Promise.withResolvers<boolean>(),
             session: undefined,
             renewal: undefined,
-            isAlive: true,
+            probe: undefined,
         };
         this.#follow(dial);
 
@@ -293,7 +293,19 @@ export class TunnelClient {
         dial.session = session;
 
         // probe liveness each heartbeat
-        dial.tasks.run((signal) => this.#beat(dial, signal));
+        const { clock } = this.#options.environment;
+        dial.tasks.run((signal) => {
+            const probe = new SocketProbe({
+                clock,
+                heartbeat: this.#heartbeat,
+                ping: () => socket.send(PING_MESSAGE),
+                lose: () => this.#drop(dial, "the relay did not answer a probe"),
+                closing: signal,
+            });
+            dial.probe = probe;
+
+            return probe.run();
+        });
 
         // open the tunnel once the relay answers its first ping, unless the dial ended meanwhile
         session.ping().then(
@@ -320,6 +332,9 @@ export class TunnelClient {
 
     /** Pass a binary frame to the session, and take a liveness answer. */
     #receive(dial: Dial, event: MessageEvent): void {
+        // count any frame as the relay's answer
+        dial.probe?.hear();
+
         // warn of the refusal a refused socket states as a call error's body
         if (dial.socket.protocol === REFUSAL_PROTOCOL) {
             this.#instruments.log.warn("destack.tunnel.refused", {
@@ -331,12 +346,8 @@ export class TunnelClient {
         else if (event.data instanceof ArrayBuffer) {
             dial.session?.receive(new Uint8Array(event.data));
         }
-        // take the answer to a liveness probe
-        else if (event.data === PONG_MESSAGE) {
-            dial.isAlive = true;
-        }
-        // refuse other text
-        else {
+        // refuse text but a probe's answer
+        else if (event.data !== PONG_MESSAGE) {
             dial.socket.close(UNSUPPORTED_DATA, "the relay sends binary frames only");
         }
     }
@@ -382,23 +393,6 @@ export class TunnelClient {
             this.#instruments.log.warn("destack.tunnel.failed", {
                 "destack.tunnel.reason": reason,
             });
-        }
-    }
-
-    /** Probe the tunnel's liveness each heartbeat until the dial ends. */
-    async #beat(dial: Dial, signal: AbortSignal): Promise<void> {
-        for (;;) {
-            await this.#options.environment.clock.sleep(this.#heartbeat, signal);
-            // drop a socket whose last probe the relay did not answer
-            if (!dial.isAlive) {
-                this.#drop(dial, "the relay did not answer a probe");
-
-                return;
-            }
-
-            // probe again for the relay to answer without waking
-            dial.isAlive = false;
-            dial.socket.send(PING_MESSAGE);
         }
     }
 
@@ -565,6 +559,6 @@ interface Dial {
     session: Session | undefined;
     /** Stops the scheduled token renewal, absent until the tunnel opens. */
     renewal: AbortController | undefined;
-    /** Whether the relay answered the last liveness probe. */
-    isAlive: boolean;
+    /** The probe of the relay's answers, absent until the socket opens. */
+    probe: SocketProbe | undefined;
 }

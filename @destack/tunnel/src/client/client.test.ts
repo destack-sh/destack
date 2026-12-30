@@ -82,7 +82,10 @@ function silentRelay(simulation: Simulation) {
 }
 
 /** Serve a relay that answers each session ping, dropping the first connections as it answers. */
-function answeringRelay(simulation: Simulation, dropped = 0) {
+function answeringRelay(
+    simulation: Simulation,
+    { dropped = 0, probe }: { readonly dropped?: number; readonly probe?: Frame } = {},
+) {
     // accept each upgrade with the tunnel protocol, counting the connections
     const sockets = new Set<{ close: () => void }>();
     let connections = 0;
@@ -105,6 +108,11 @@ function answeringRelay(simulation: Simulation, dropped = 0) {
         websocket: {
             open: (socket) => void sockets.add(socket),
             message: (socket, message) => {
+                // answer a liveness probe with a frame
+                if (message === PING_MESSAGE && probe !== undefined) {
+                    void socket.send(probe.encode());
+                }
+
                 // answer a session ping, closing the first connections in the same turn
                 const frame = typeof message === "string" ? undefined : Frame.decode(message);
                 if (frame?.type === FrameType.ping && frame.has(FrameFlag.syn)) {
@@ -345,6 +353,34 @@ test("drop silent relays", async () => {
     ]);
 });
 
+test("read any frame as an answer", async () => {
+    // answer each probe with a session ping
+    await using simulation = testSimulation();
+    const relay = answeringRelay(simulation, {
+        probe: new Frame(FrameType.ping, FrameFlag.syn, 0),
+    });
+    const client = TunnelClient.open({
+        url: async () => relay.url,
+        machineId: MACHINE,
+        token: async () => "token",
+        fetch: async () => new Response(null, { status: 204 }),
+        websocket: refuseUpgrade,
+        renewed: () => {},
+        changed: () => {},
+        environment: simulation.environment("machine"),
+        heartbeat: 20,
+        retry: { initialInterval: 10, maximumInterval: 10 },
+    });
+
+    // stay on the first connection for ten heartbeats
+    await simulation.wait(client.opened());
+    await simulation.sleep(200);
+    const connections = relay.connections();
+    await client.close();
+
+    expect(connections).toBe(1);
+});
+
 test("warn of refused tunnels", async () => {
     // dial a relay that refuses each upgrade, stating its failure on the refusal subprotocol
     await using simulation = testSimulation();
@@ -419,7 +455,7 @@ test("skip dropped tunnels", async () => {
     // dial a relay that drops the first connection as it answers
     await using simulation = testSimulation();
     const statuses: TunnelStatus[] = [];
-    const relay = answeringRelay(simulation, 1);
+    const relay = answeringRelay(simulation, { dropped: 1 });
     const client = TunnelClient.open({
         url: async () => relay.url,
         machineId: MACHINE,
