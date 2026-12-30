@@ -63,6 +63,17 @@ export class PostgresDatabaseHost implements DatabaseCluster {
         return id;
     }
 
+    /** Report whether a database schema exists in the cluster. */
+    async exists(reference: string): Promise<boolean> {
+        await using connection = await this.connect("public");
+        const rows = await connection.execute(
+            sql`SELECT 1 AS found FROM pg_namespace WHERE nspname = ${reference}`,
+            schema.object({ found: schema.number() }),
+        );
+
+        return rows.length > 0;
+    }
+
     /** List the scopes whose own schema the cluster keeps, by a prefix of their identifiers. */
     scopes(prefix: string): Promise<string[]> {
         return this.schemas(prefix);

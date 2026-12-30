@@ -8,6 +8,7 @@ import type * as declaration from "../../declare/database.ts";
 import type { Table } from "../../table/table.ts";
 import {
     SqliteDatabase,
+    type SqliteCheckpoint,
     type SqliteConnectOptions,
     type SqliteImageOptions,
     type SqliteSynchronous,
@@ -87,7 +88,10 @@ async function connect<Models extends Readonly<Record<string, Model>>>(
                 database,
                 options.environment,
                 typeof connection === "string"
-                    ? { synchronous, apply: (opened) => applyPragmas(opened, synchronous) }
+                    ? {
+                          synchronous,
+                          apply: (opened) => applyPragmas(opened, synchronous, options.checkpoint),
+                      }
                     : undefined,
             ),
             tables,
@@ -106,11 +110,27 @@ async function connect<Models extends Readonly<Record<string, Model>>>(
 }
 
 /** Apply a file connection's busy timeout and pragmas. */
-function applyPragmas(database: Database, synchronous: SqliteSynchronous): void {
+function applyPragmas(
+    database: Database,
+    synchronous: SqliteSynchronous,
+    checkpoint?: SqliteCheckpoint,
+): void {
     database.run(`PRAGMA busy_timeout = ${BUSY_TIMEOUT_MILLISECONDS}`);
-    for (const [name, value] of [...PRAGMAS, ...SYNCHRONOUS_PRAGMAS[synchronous]]) {
+    for (const [name, value] of pragmasOf(synchronous, checkpoint)) {
         database.run(`PRAGMA ${name} = ${value}`);
     }
+}
+
+/** List the pragmas a file connection sets for its sync and checkpoint modes. */
+function pragmasOf(
+    synchronous: SqliteSynchronous,
+    checkpoint: SqliteCheckpoint = "automatic",
+): readonly (readonly [string, string])[] {
+    return [
+        ...PRAGMAS,
+        ...SYNCHRONOUS_PRAGMAS[synchronous],
+        ...(checkpoint === "manual" ? ([["wal_autocheckpoint", "0"]] as const) : []),
+    ];
 }
 
 /** Parse a file connection's schema and set its pragmas in a span, timing each. */
@@ -133,7 +153,7 @@ function configure(
         (span) => {
             // apply pragmas directly when tracing is not recording, skipping schema and page scans
             if (!span.isRecording()) {
-                applyPragmas(database, synchronous);
+                applyPragmas(database, synchronous, options.checkpoint);
 
                 return;
             }
@@ -148,7 +168,7 @@ function configure(
             span.setAttribute("destack.database.schema.busy", Clock.monotonic.now() - started);
 
             // set each pragma, recording the milliseconds the thread blocked in it
-            for (const [name, value] of [...PRAGMAS, ...SYNCHRONOUS_PRAGMAS[synchronous]]) {
+            for (const [name, value] of pragmasOf(synchronous, options.checkpoint)) {
                 const before = Clock.monotonic.now();
                 database.run(`PRAGMA ${name} = ${value}`);
                 span.setAttribute(
