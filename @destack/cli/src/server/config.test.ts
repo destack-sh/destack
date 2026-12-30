@@ -507,11 +507,10 @@ test("refuse missing or empty tls.authority file", async () => {
     );
 
     expect({
-        isMissingRefused:
-            missingError.includes("missing-ca.pem") || missingError.includes("ENOENT"),
+        missingError,
         emptyError,
     }).toEqual({
-        isMissingRefused: true,
+        missingError: `setting 'tls.authority' is invalid: file '${missingAuthority}' is missing`,
         emptyError: "setting 'tls.authority' is invalid: file is empty",
     });
 });

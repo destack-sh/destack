@@ -459,7 +459,15 @@ async function readTls(
     }
     const [cert, ca] = await Promise.all([
         environment.files.readTextFile(tls.certificate),
-        tls.authority === undefined ? undefined : environment.files.readTextFile(tls.authority),
+        tls.authority === undefined
+            ? undefined
+            : environment.files.readTextFile(tls.authority).catch((error: unknown) => {
+                  throw CliError.of(
+                      "SETTING_INVALID",
+                      `setting 'tls.authority' is invalid: file '${tls.authority}' is missing`,
+                      { cause: error },
+                  );
+              }),
     ]);
     if (ca !== undefined && ca.trim() === "") {
         throw CliError.of("SETTING_INVALID", "setting 'tls.authority' is invalid: file is empty");
