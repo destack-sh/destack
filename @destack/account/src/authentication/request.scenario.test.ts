@@ -26,6 +26,7 @@ import { expect, onTestFinished, single, test, vi } from "@destack/test";
 import {
     ConsentRequest,
     HOME_LOCATION_PATH,
+    HOME_WAIT,
     SESSION_PATH,
     SessionUser,
     SIGN_OUT_PATH,
@@ -37,6 +38,7 @@ import accountPackage from "../package.ts";
 import objectPackage from "@destack/object/package";
 import settingPackage from "@destack/setting/package";
 import {
+    endpoint,
     client,
     Account,
     DEVICE_CLIENT_NAME,
@@ -527,6 +529,48 @@ test("locate the person's Home", async () => {
             [302, UNIVERSE.page("start").href],
             [302, UNIVERSE.page("signIn").href],
         ],
+    });
+});
+
+test("wait for the person's Home", async () => {
+    // wait for a new person's home past the call's time
+    await using fixture = await TestAccount.open();
+    const { person, browser } = await fixture.signInBrowser("ada@example.com", "ada");
+    const wait = async (): Promise<unknown> =>
+        await (await browser.fetch(`${HOME_LOCATION_PATH}?${HOME_WAIT}=true`)).json();
+    const unserved = await fixture.simulation.wait(wait());
+
+    // wait again, and serve the home as its machine meanwhile
+    const accountId = Account.personal(person.id);
+    const home = Account.home(accountId);
+    const { placement: placements } = fixture
+        .as(await fixture.machine(home))
+        .client(accountPackage);
+    const where = eq(placement.table.spaceId, home);
+    const { epoch } = single(await fixture.database.select().from(placement.table).where(where));
+    const waiting = wait();
+    const startedAt = fixture.clock.now();
+    await placements.report({ accountId, id: home, epoch, status: "serving" });
+    const serving = await waiting;
+
+    // lapse its machine's endpoint, and answer again during another wait
+    const lapse = (lapsesAt: number | null) =>
+        fixture.database.transaction((transaction) =>
+            transaction.update(endpoint.table).set({ lapsesAt }).execute(),
+        );
+    await lapse(startedAt);
+    const returning = wait();
+    await fixture.simulation.idle();
+    await lapse(null);
+    const returned = await returning;
+
+    // expect the first call to end as starting, and the others at once with the address
+    const located = { status: "serving", url: `${UNIVERSE.url("ada.destack.space")}/` };
+    expect({ unserved, serving, returned, waited: fixture.clock.now() - startedAt }).toEqual({
+        unserved: { status: "starting" },
+        serving: located,
+        returned: located,
+        waited: 0,
     });
 });
 

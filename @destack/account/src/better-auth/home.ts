@@ -1,6 +1,6 @@
 import type { BetterAuthPlugin } from "better-auth";
 import { createAuthEndpoint, getSessionFromCtx } from "better-auth/api";
-import type { Clock } from "@destack/environment";
+import { type Clock, Deadline, type Environment } from "@destack/environment";
 import type { DatabaseConnection } from "@destack/db/database";
 import { present } from "@destack/schema";
 import type { UniverseOrigin } from "../address/address.ts";
@@ -44,6 +44,45 @@ export const HomeLocator = {
         const origin = { space: HOME_SPACE, handle };
 
         return { status: "serving", url: `${universe.space(origin, located.url)}/` };
+    },
+
+    /** Wait until a machine serves a person's Home, or until the request's time is up. */
+    async waitServing(
+        userId: string,
+        database: DatabaseConnection,
+        environment: Environment,
+    ): Promise<void> {
+        // follow the placements of the person's own account from now on
+        const accountId = Account.personal(userId);
+        const homeId = Account.home(accountId);
+        const { clock, telemetry } = environment;
+        const deadline = Deadline.request(telemetry.context.active(), clock);
+        const { log } = database;
+        const { sequence } = await log.position();
+        const placements = log.follow(
+            { tables: [placement.table], scopes: [accountId], after: sequence },
+            deadline.signal,
+        );
+        const isUnserved = async () => {
+            const placed = await database
+                .snapshot()
+                .read(placement.table)
+                .findFirst({ where: { space: { id: homeId } } });
+
+            return placed === undefined || Placement.isUnserved(placed);
+        };
+
+        // wait until a machine serves it, then until that machine answers
+        try {
+            while (await isUnserved()) {
+                await placements.next();
+            }
+            await new Directory(database.snapshot()).waitPlaced(homeId, clock, deadline.signal);
+        } catch (error) {
+            if (!Deadline.isPassed(deadline.signal)) {
+                throw error;
+            }
+        }
     },
 
     /** Serve where the signed-in person's Home answers to a call. */

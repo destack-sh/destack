@@ -41,6 +41,8 @@ export const STOP_PATH = "/email/stop";
 export const HANDLE_CHECK_PATH = "/sign-up/handle";
 /** The path of where a signed-in person's Home answers, below the issuer's URL. */
 export const HOME_LOCATION_PATH = "/home";
+/** The query parameter of a call that waits until the Home serves. */
+export const HOME_WAIT = "wait";
 /** The path of the providers the issuer signs people in through, below the issuer's URL. */
 export const SIGN_IN_PROVIDERS_PATH = "/sign-in/providers";
 /** The path that mails a person a sign-in code, below the issuer's URL. */

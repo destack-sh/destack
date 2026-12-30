@@ -22,6 +22,7 @@ import {
     CODE_SIGN_IN_PATH,
     HANDLE_CHECK_PATH,
     HOME_LOCATION_PATH,
+    HOME_WAIT,
     JWKS_PATH,
 } from "../authentication/path.ts";
 import { Identity } from "../object/identity.ts";
@@ -390,6 +391,15 @@ export class BetterAuthAuthenticator {
         );
     }
 
+    /** Wait until the signed-in person's Home serves, at once while signed out. */
+    async #waitHome(request: Request): Promise<void> {
+        const { scheduler } = this.environment;
+        const presented = await readBrowserSession(this.auth, request.headers, scheduler);
+        if (presented !== null) {
+            await HomeLocator.waitServing(presented.user.id, this.database, this.environment);
+        }
+    }
+
     /** Answer a request below the issuer: its key set, a page, or an endpoint. */
     async handler(request: Request): Promise<Response> {
         // place the request below the issuer's URL, as Better Auth routes it
@@ -397,6 +407,11 @@ export class BetterAuthAuthenticator {
         const below = new URL(request.url);
         const url = new URL(`${issuer.pathname}${below.pathname}${below.search}`, issuer);
         const placed = new Request(url.href, request);
+
+        // wait for the person's Home when the call says so
+        if (below.pathname === HOME_LOCATION_PATH && below.searchParams.has(HOME_WAIT)) {
+            await this.#waitHome(placed);
+        }
 
         // answer the universe's key set
         if (below.pathname === JWKS_PATH) {

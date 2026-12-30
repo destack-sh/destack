@@ -28,6 +28,7 @@ import {
     HANDLE_CHECK_PATH,
     STOP_PATH,
     HOME_LOCATION_PATH,
+    HOME_WAIT,
     METADATA_PATHS,
     PROVIDER_SIGN_IN_PATH,
     PUSHED_AUTHORIZATION_PATH,
@@ -699,6 +700,11 @@ export class Issuer {
     /** Read where the signed-in person's Home answers, starting while no machine serves it. */
     async home(): Promise<HomeLocation> {
         return await this.#call(HOME_LOCATION_PATH, HomeLocation);
+    }
+
+    /** Wait until a machine serves the signed-in person's Home, starting once the time is up. */
+    async waitHome(): Promise<HomeLocation> {
+        return await this.#call(`${HOME_LOCATION_PATH}?${HOME_WAIT}=true`, HomeLocation);
     }
 
     /** Read whose emails the token of an email stops. */
