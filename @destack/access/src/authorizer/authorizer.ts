@@ -894,26 +894,84 @@ export class Authorizer {
         target: ObjectReference,
         access: Access,
     ): Promise<Decision> {
-        // read the object, a scope whose object row lives elsewhere by its ancestry row
-        const declared = this.schema.requireMapping(target);
-        const read = async (mapping: TableMapping) =>
-            await TableMapping.read(snapshot, mapping, target.scope, [target.id]);
-        const [found] = await read(declared);
-        const isStanding =
-            found === undefined &&
-            declared.policy.definition.scope === true &&
-            declared.table !== Scope.table;
-        const mapping = isStanding ? TableMapping.ancestry(declared.policy) : declared;
-        const [row] = isStanding ? await read(mapping) : [found];
-        if (row === undefined) {
+        // read the object, refusing a missing one
+        const found = await this.#read(snapshot, [target]);
+        const own = found.find(({ rows }) => rows.length > 0);
+        if (own === undefined) {
             return { isAllowed: false };
         }
 
         // decide it by the permission's query
         const check = new Check(this, snapshot, access);
-        const { permitted, until } = await check.decide(permission, [row], mapping);
+        const { permitted, until } = await check.decide(permission, own.rows, own.mapping);
 
         return { isAllowed: permitted.has(0), ...(until === undefined ? {} : { until }) };
+    }
+
+    /** List the permissions, of some, a caller has on each object of one type and scope. */
+    async granted(
+        snapshot: Snapshot,
+        permissions: readonly PermissionReference[],
+        targets: readonly [ObjectReference, ...ObjectReference[]],
+        access: Access,
+    ): Promise<ReadonlyMap<string, readonly PermissionReference[]>> {
+        // read the objects once, and what decides them once for every permission
+        const found = await this.#read(snapshot, targets);
+        const check = new Check(this, snapshot, access);
+        const granted = new Map<string, PermissionReference[]>(targets.map(({ id }) => [id, []]));
+        for (const permission of permissions) {
+            // decide the rows of each mapping
+            const allowed = new Set<string>();
+            for (const { mapping, rows } of found) {
+                const { permitted } = await check.decide(permission, rows, mapping);
+                for (const position of permitted) {
+                    allowed.add(TableMapping.text(nth(rows, position), mapping.id));
+                }
+            }
+
+            // add what the caller's stated sets decide
+            for (const target of targets) {
+                if (allowed.has(target.id) || this.#isStated(permission, target, access)) {
+                    granted.get(target.id)?.push(permission);
+                }
+            }
+        }
+
+        return granted;
+    }
+
+    /** Read objects of one type and scope, those without a row by their ancestry. */
+    async #read(
+        snapshot: Snapshot,
+        targets: readonly [ObjectReference, ...ObjectReference[]],
+    ): Promise<readonly { readonly mapping: TableMapping; readonly rows: readonly Row[] }[]> {
+        // read their own rows
+        const [target] = targets;
+        const declared = this.schema.requireMapping(target);
+        const rows = await TableMapping.read(
+            snapshot,
+            declared,
+            target.scope,
+            targets.map(({ id }) => id),
+        );
+
+        // find the scopes without one
+        const found = new Set(rows.map((row) => TableMapping.text(row, declared.id)));
+        const isScope = declared.policy.definition.scope === true && declared.table !== Scope.table;
+        const missing = isScope ? targets.filter(({ id }) => !found.has(id)) : [];
+        if (missing.length === 0) {
+            return [{ mapping: declared, rows }];
+        }
+
+        // read their ancestry rows
+        const mapping = TableMapping.ancestry(declared.policy);
+        const ids = missing.map(({ id }) => id);
+        const standing = await TableMapping.read(snapshot, mapping, target.scope, ids);
+
+        return [
+            { mapping: declared, rows },
+            { mapping, rows: standing },
+        ];
     }
 
     /** Require the caller to have every permission on one object, reporting the first it lacks. */
