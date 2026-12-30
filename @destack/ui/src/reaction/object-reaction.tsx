@@ -31,6 +31,7 @@ import {
 } from "../emoji-picker/index.ts";
 import { Icon } from "../icon/index.ts";
 import { Popover, PopoverContent, PopoverTrigger } from "../popover/index.ts";
+import { contentOr } from "../render/index.ts";
 import { Reaction, ReactionGroup } from "./reaction.tsx";
 import { inset } from "../position/inset.stylex.ts";
 
@@ -125,7 +126,12 @@ function useReactionToggle(properties: ObjectReactionsProperties): (emoji: strin
 }
 
 /** Render the reactions to an object, once it has some, with a button adding another. */
-export function ObjectReactions(properties: ObjectReactionsProperties): JSX.Element {
+export function ObjectReactions(
+    properties: ObjectReactionsProperties & {
+        /** What stands after them, a button adding another by default. */
+        readonly children?: JSX.Element;
+    },
+): JSX.Element {
     // gather the reactions by emoji, in the order each came first
     const groups = () => [...Map.groupBy(properties.reactions, (row) => row.emoji)];
     const isReacting = useReactPermission(() => properties.reference);
@@ -144,7 +150,12 @@ export function ObjectReactions(properties: ObjectReactionsProperties): JSX.Elem
                         />
                     )}
                 </For>
-                <ObjectReactionButton {...properties} />
+                {contentOr(properties, () => (
+                    <ObjectReactionButton
+                        reference={properties.reference}
+                        reactions={properties.reactions}
+                    />
+                ))}
             </ReactionGroup>
         </Show>
     );
