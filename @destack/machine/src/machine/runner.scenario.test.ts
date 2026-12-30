@@ -8,6 +8,7 @@ import { ObjectCollection } from "@destack/object/client";
 import { job } from "@destack/workflow";
 import workflowPackage from "@destack/workflow/package";
 import { Scope, Subject } from "@destack/sync";
+import { Identifier } from "@destack/schema";
 import { expect, refusal, test } from "@destack/test";
 import { testHost } from "@destack/test/host";
 import { TestComputer } from "../computer/test/computer.ts";
@@ -396,15 +397,17 @@ test("evict an idle home of a runner", async () => {
     await space.flushArchive();
     const isAwakeAfterVisit = computer.machine.pool.get(homeId) !== undefined;
 
-    // sweep past the idle window: own follow and local workloads must not pin the home open
-    await computer.machine.pool.sweepIdle(computer.clock.now() + DEFAULT_IDLE_MILLISECONDS + 1);
-    const isEvictedWhenIdle = computer.machine.pool.get(homeId) === undefined;
+    // evict the home past the idle window: own follow and local workloads must not pin it open
+    const isEvictedWhenIdle = await computer.machine.pool.evict(
+        homeId,
+        computer.clock.now() + DEFAULT_IDLE_MILLISECONDS + 1,
+    );
 
     // let the runner's ended follow retry: the closed home must stay closed
     await computer.world.simulation.sleep(5_000);
     const isClosedAfterIdle = computer.machine.pool.get(homeId) === undefined;
 
-    // create a job in the closed home: it wakes the home, stays open across two idle windows, then evicts
+    // a job assigned to an absent runner must not hold the home open
     const login = await computer.signIn(person.email);
     const { credential } = await computer.device.session(login.id);
     const token = await credential.token(workflowPackage.id, { partition: homeId });
@@ -416,6 +419,27 @@ test("evict an idle home of a runner", async () => {
         },
         computer.device.environment,
     );
+    const offlineRunner = Subject.object(
+        principal.machine.reference(
+            Scope.universe.id,
+            Identifier.create("machine", computer.device.environment),
+        ),
+    );
+    await client.job.create({
+        spaceId: homeId,
+        runner: offlineRunner,
+        function: "agent.echo",
+        input: { prompt: "offline" },
+    });
+    await computer.world.simulation.sleep(1_000);
+    const spaceWithOfflineJob = await computer.machine.space(homeId);
+    await spaceWithOfflineJob.flushArchive();
+    const isEvictedWithOfflineJob = await computer.machine.pool.evict(
+        homeId,
+        computer.clock.now() + DEFAULT_IDLE_MILLISECONDS * 2 + 1,
+    );
+
+    // create a job for this runner: it wakes the home, stays open across two idle windows, then evicts
     const runner = Subject.object(
         principal.machine.reference(Scope.universe.id, computer.machine.id),
     );
@@ -428,7 +452,10 @@ test("evict an idle home of a runner", async () => {
     await computer.world.simulation.wait(started.promise);
     const activeSpace = await computer.machine.space(homeId);
     await activeSpace.flushArchive();
-    await computer.machine.pool.sweepIdle(computer.clock.now() + DEFAULT_IDLE_MILLISECONDS * 2 + 1);
+    const isEvictedDuringJob = await computer.machine.pool.evict(
+        homeId,
+        computer.clock.now() + DEFAULT_IDLE_MILLISECONDS * 3 + 1,
+    );
     const isAwakeDuringJob = computer.machine.pool.get(homeId) !== undefined;
 
     finish.resolve();
@@ -446,13 +473,17 @@ test("evict an idle home of a runner", async () => {
     );
     const completed = await client.job.get({ scope: homeId, id: created.id });
     await activeSpace.flushArchive();
-    await computer.machine.pool.sweepIdle(computer.clock.now() + DEFAULT_IDLE_MILLISECONDS * 3 + 1);
-    const isEvictedAfterJob = computer.machine.pool.get(homeId) === undefined;
+    const isEvictedAfterJob = await computer.machine.pool.evict(
+        homeId,
+        computer.clock.now() + DEFAULT_IDLE_MILLISECONDS * 4 + 1,
+    );
 
     expect({
         isAwakeAfterVisit,
         isEvictedWhenIdle,
         isClosedAfterIdle,
+        isEvictedWithOfflineJob,
+        isEvictedDuringJob,
         isAwakeDuringJob,
         runs,
         output: completed.output,
@@ -461,6 +492,8 @@ test("evict an idle home of a runner", async () => {
         isAwakeAfterVisit: true,
         isEvictedWhenIdle: true,
         isClosedAfterIdle: true,
+        isEvictedWithOfflineJob: true,
+        isEvictedDuringJob: false,
         isAwakeDuringJob: true,
         runs: 1,
         output: { echoed: { prompt: "after-eviction" } },

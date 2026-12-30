@@ -313,6 +313,8 @@ export class Machine implements AsyncDisposable {
     readonly cache: BuildCache;
     /** The pool managing active spaces on this machine. */
     readonly pool: SpacePool<Space>;
+    /** Active runner jobs per space on this machine. */
+    readonly #runningJobs = new Map<Identifier<"space">, number>();
     /** The roles the machine serves: hosting spaces, running placed steps, or both. */
     readonly roles: readonly accountObject.MachineRole[];
     /** Whether the machine hosts spaces. */
@@ -699,6 +701,30 @@ export class Machine implements AsyncDisposable {
                     set: { deliveredSequence },
                 });
         });
+    }
+
+    /** Report whether a job is currently running on this machine for a space. */
+    isRunningJob(spaceId: Identifier<"space">): boolean {
+        return (this.#runningJobs.get(spaceId) ?? 0) > 0;
+    }
+
+    /** Track a running job for a space until its release callback is called. */
+    trackRunningJob(spaceId: Identifier<"space">): () => void {
+        this.#runningJobs.set(spaceId, (this.#runningJobs.get(spaceId) ?? 0) + 1);
+        let isReleased = false;
+
+        return () => {
+            if (isReleased) {
+                return;
+            }
+            isReleased = true;
+            const remaining = (this.#runningJobs.get(spaceId) ?? 1) - 1;
+            if (remaining <= 0) {
+                this.#runningJobs.delete(spaceId);
+            } else {
+                this.#runningJobs.set(spaceId, remaining);
+            }
+        };
     }
 
     /** Report whether any local follower of a space lags behind a sequence. */

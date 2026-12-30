@@ -99,7 +99,6 @@ import {
 import { BOOTSTRAP_PACKAGES, MAIN_DATABASE } from "@destack/installation/declare";
 import { DeclarationReference } from "@destack/package/declare";
 import { Setting } from "@destack/setting";
-import { job } from "@destack/workflow";
 import { SettingValue } from "@destack/setting/object";
 import installationPackage from "@destack/installation/package";
 import { Deadline, Telemetry } from "@destack/environment";
@@ -1989,7 +1988,8 @@ export class Space {
             this.#inFlight > 0 ||
             this.#reconciling > 0 ||
             this.#archive?.isDirty === true ||
-            this.machine.socketRegistry.hasOpen(this.id)
+            this.machine.socketRegistry.hasOpen(this.id) ||
+            this.machine.isRunningJob(this.id)
         ) {
             return false;
         }
@@ -2002,19 +2002,12 @@ export class Space {
             return false;
         }
 
-        // query failed instances, open jobs and behind followers without side effects
+        // query failed instances and behind followers without side effects
         const instances = await this.database
             .snapshot()
             .read(instance.table)
             .findMany({ where: { scope: this.id } });
         if (instances.some((each) => each.status === "failed")) {
-            return false;
-        }
-        const openJob = await this.database
-            .snapshot()
-            .read(job.table)
-            .findFirst({ where: { scope: this.id, completedAt: { isNull: true } } });
-        if (openJob !== undefined) {
             return false;
         }
         const { sequence } = await this.database.log.position();
