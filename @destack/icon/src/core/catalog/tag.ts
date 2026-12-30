@@ -2,6 +2,11 @@ import type { ICON_NAMES } from "./name.ts";
 
 /** The words that find each core icon besides its own name. */
 export const TAGS: Readonly<Partial<Record<(typeof ICON_NAMES)[number], readonly string[]>>> = {
+    "baby-carriage": ["buggy", "infant", "pram", "stroller"],
+    diary: ["journal", "lock", "private", "secret"],
+    "sewing-machine": ["clothing", "needle", "stitch", "tailor"],
+    "snow-globe": ["christmas", "souvenir", "winter", "world"],
+    "soccer-ball": ["football", "game", "sports"],
     subdivide: ["subdivision"],
     "printer-nozzle": ["3d print", "extruder"],
     "support-structure": ["3d print"],
@@ -16,6 +21,7 @@ export const TAGS: Readonly<Partial<Record<(typeof ICON_NAMES)[number], readonly
     "normals-flip": ["face orientation"],
     decimate: ["reduce", "simplify"],
     "mesh-seam": ["uv unwrap"],
+    typewriter: ["author", "story", "writer", "writing"],
     "weight-paint": ["skinning", "vertex paint"],
     retopology: ["quads", "topology"],
     inflate: ["puff", "sculpt"],

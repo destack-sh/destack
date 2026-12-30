@@ -7,7 +7,7 @@ import { IconTier } from "../../icon/tier.ts";
 
 test("list every drawn core icon, logo and flag with its categories", async () => {
     // draw the core icons and logos in name order, then the flags
-    const { outlines, logos } = await IconTier.read("core", testHost().files);
+    const { outlines, logos } = await IconTier.read(testHost().files);
     const generated = [
         ...outlines.keys(),
         ...[...logos.keys()].map((name) => `logo/${name}`),
@@ -21,7 +21,7 @@ test("list every drawn core icon, logo and flag with its categories", async () =
 
 test("give every logo one opaque hex color", async () => {
     // color exactly the logos, each as six uppercase hex digits
-    const { logos } = await IconTier.read("core", testHost().files);
+    const { logos } = await IconTier.read(testHost().files);
     expect(Object.keys(LOGO_COLORS).toSorted()).toEqual(
         [...logos.keys()].map((name) => `logo/${name}`).toSorted(),
     );
