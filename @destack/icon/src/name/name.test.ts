@@ -20,19 +20,25 @@ test("validate names and locate their symbols", () => {
     const filled = IconDrawing.locate("fill/bell");
 
     expect({
-        accepted: ["book-open", "fill/bell", "app/tasks", "logo/github", "flag/gb-eng"].map(
+        accepted: ["book-open", "fill/bell", "logo/github", "flag/gb-eng"].map(
             (name) => IconName.safeParse(name).success,
         ),
         declared: IconName.safeParse({ package: TASKS, name: "priority-high" }).success,
-        refused: ["Bell", "fill/", "brand/bell", "bell--ring", "fill/logo/github", "flag/CH"].map(
-            (name) => IconName.safeParse(name).success,
-        ),
+        refused: [
+            "Bell",
+            "fill/",
+            "brand/bell",
+            "app/tasks",
+            "bell--ring",
+            "fill/logo/github",
+            "flag/CH",
+        ].map((name) => IconName.safeParse(name).success),
         first: ICON_NAMES[0],
         located: [core, filled],
     }).toEqual({
-        accepted: [true, true, true, true, true],
+        accepted: [true, true, true, true],
         declared: true,
-        refused: [false, false, false, false, false, false],
+        refused: [false, false, false, false, false, false, false],
         first: "a-arrow-down",
         located: [
             { sheet: "core", id: "bell" },
@@ -51,7 +57,7 @@ test("describe names by their shape, apart from the catalog", () => {
                 anyOf: [
                     {
                         type: "string",
-                        pattern: "^(?:fill\\/)?(?:app\\/)?[a-z0-9]+(?:-[a-z0-9]+)*$",
+                        pattern: "^(?:fill\\/)?[a-z0-9]+(?:-[a-z0-9]+)*$",
                     },
                     {
                         type: "object",
@@ -97,10 +103,9 @@ test("describe names by their shape, apart from the catalog", () => {
 });
 
 test("find the filled version of catalog icons", () => {
-    // core and app icons with a fill, an icon without one, a filled name, a brand, its logo, a flag, a package's own
+    // a core icon with a fill, an icon without one, a filled name, a brand, its logo, a flag, a package's own
     const names: readonly IconName[] = [
         "bell",
-        "app/tasks",
         "code",
         "fill/bell",
         "brand-github",
@@ -111,7 +116,6 @@ test("find the filled version of catalog icons", () => {
 
     expect(names.map((name) => IconName.filled(name))).toEqual([
         "fill/bell",
-        "fill/app/tasks",
         undefined,
         undefined,
         undefined,
@@ -122,11 +126,10 @@ test("find the filled version of catalog icons", () => {
 });
 
 test("write catalog names as words", () => {
-    // a core icon, a filled one, an app's, a logo, a flag, and a nation's
+    // a core icon, a filled one, a logo, a flag, and a nation's
     const names = [
         "alarm-clock",
         "fill/bell-ring",
-        "fill/app/tasks",
         "logo/github",
         "flag/ch",
         "flag/gb-wls",
@@ -134,7 +137,6 @@ test("write catalog names as words", () => {
     expect(names.map((name) => CatalogIconName.words(name))).toEqual([
         "alarm clock",
         "bell ring",
-        "tasks",
         "github",
         "Switzerland",
         "Wales",

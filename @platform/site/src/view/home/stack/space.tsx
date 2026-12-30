@@ -67,42 +67,42 @@ const OPENED = ["Pages", "Tasks"] as const;
 export const apps: readonly App[] = [
     {
         name: "Pages",
-        icon: "app/pages",
+        icon: "files",
         color: "orange",
         path: "/pages/welcome",
         view: Pages,
     },
     {
         name: "Tasks",
-        icon: "app/tasks",
+        icon: "square-check",
         color: "blue",
         path: "/tasks",
         view: Tasks,
     },
     {
         name: "Mail",
-        icon: "app/mail",
+        icon: "mail",
         color: "cyan",
         path: "/mail",
         view: Mail,
     },
     {
         name: "Calendar",
-        icon: "app/calendar",
+        icon: "calendar",
         color: "red",
         path: "/calendar",
         view: Calendar,
     },
     {
         name: "Canvas",
-        icon: "app/canvas",
+        icon: "palette",
         color: "purple",
         path: "/canvas/move-in",
         view: Canvas,
     },
     {
         name: "Contacts",
-        icon: "app/contacts",
+        icon: "contact",
         color: "green",
         path: "/contacts",
         view: Contacts,
@@ -112,7 +112,7 @@ export const apps: readonly App[] = [
 /** Your space's Home, which the mark on the rail opens. */
 export const home: App = {
     name: "Home",
-    icon: "app/home",
+    icon: "house",
     color: "orange",
     path: "",
     view: Home,
@@ -295,7 +295,7 @@ function Home() {
                         {assigned().map(([id, title, state]) => (
                             <Item size="sm">
                                 <ItemMedia variant="icon">
-                                    <Icon icon="app/tasks" />
+                                    <Icon icon="square-check" />
                                 </ItemMedia>
                                 <ItemContent>
                                     <ItemTitle>

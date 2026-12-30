@@ -16,20 +16,16 @@ const SOURCE = fileURLToPath(new URL("../", import.meta.url));
 /** The prefix of our own drawing of a brand, which has no filled version. */
 const BRAND_PREFIX = "brand-";
 
-/** The tiers with source files: the interface icons and the app icons. */
-export type IconSourceTierName = "core" | "app";
-
-/** The icon tiers: those with source files, and the flags. */
-export type IconTierName = IconSourceTierName | "flag";
+/** The icon tiers: the core icons, drawn from source files, and the flags, drawn from rules. */
+export type IconTierName = "core" | "flag";
 
 /** The other names of each tier's icons, each with the icon it draws. */
 const TIER_ALIASES: Readonly<Record<IconTierName, Readonly<Record<string, string>>>> = {
     core: ALIASES,
-    app: {},
     flag: FLAG_ALIASES,
 };
 
-/** A tier's icons drawn from its sources: outlines, a core icon's fill, an app icon's colour. */
+/** A tier's icons: their outlines, fills and logos. */
 export class IconTier {
     /** The tier. */
     readonly name: IconTierName;
@@ -54,10 +50,10 @@ export class IconTier {
         this.logos = logos;
     }
 
-    /** Read a tier's sources, vendored logos and rules, and draw each icon. */
-    static async read(name: IconSourceTierName, files: FileSystem): Promise<IconTier> {
+    /** Read the core icons' sources, vendored logos and rules, and draw each icon. */
+    static async read(files: FileSystem): Promise<IconTier> {
         // read each source's body in name order
-        const drawings = join(SOURCE, name, "drawing");
+        const drawings = join(SOURCE, "core", "drawing");
         const entries = await files.readDirectory(drawings);
         const sources = entries
             .map((entry) => entry.name)
@@ -73,7 +69,7 @@ export class IconTier {
 
         // read each vendored logo
         const logos = new Map<string, IconDrawing>();
-        const vendored = join(SOURCE, name, "vendor", "brand");
+        const vendored = join(SOURCE, "core", "vendor", "brand");
         if (await files.exists(vendored)) {
             const marks = (await files.readDirectory(vendored)).map((entry) => entry.name);
             for (const file of marks.filter((each) => each.endsWith(".svg")).toSorted()) {
@@ -83,7 +79,7 @@ export class IconTier {
         }
 
         // resolve each icon to its source, else to its rule applied to the icons it builds on
-        const rules: ReadonlyMap<string, Rule> = name === "core" ? RULES : new Map<string, Rule>();
+        const rules: ReadonlyMap<string, Rule> = RULES;
         const resolve = (icon: string): string => {
             const body = bodies.get(icon) ?? rules.get(icon)?.draw(resolve);
             if (body === undefined) {
@@ -131,7 +127,7 @@ export class IconTier {
             }
         }
 
-        return new IconTier(name, outlines, fills, logos);
+        return new IconTier("core", outlines, fills, logos);
     }
 
     /** Draw each flag from its rule. */
@@ -159,21 +155,6 @@ export class IconTier {
                 ),
             ].join("\n");
         }
-        // list the app icons and their fills
-        else if (this.name === "app") {
-            return [
-                nameList(
-                    "APP_ICON_NAMES",
-                    "Every app icon's name",
-                    outlines.map((name) => `app/${name}`),
-                ),
-                nameList(
-                    "FILL_APP_ICON_NAMES",
-                    "Every filled app icon's name",
-                    [...this.fills.keys()].map((name) => `fill/app/${name}`),
-                ),
-            ].join("\n");
-        }
         // list the flags, those that draw another one too
         else {
             const codes = [...this.#named(this.outlines).keys()].toSorted();
@@ -198,20 +179,15 @@ export class IconTier {
         return new Map([...drawings, ...others]);
     }
 
-    /** Split the tiers' drawings by sheet file, app fills by their app name. */
+    /** Split the tiers' drawings by sheet file. */
     static files(
         core: IconTier,
-        app: IconTier,
         flag: IconTier,
     ): ReadonlyMap<IconSheetFile, ReadonlyMap<string, IconDrawing>> {
-        // file each app fill beside the core fills, under its app name
+        // list the drawings of each sheet
         const sheets: Record<IconSheetName, readonly (readonly [string, IconDrawing])[]> = {
             core: [...core.#named(core.outlines)],
-            fill: [
-                ...core.#named(core.fills),
-                ...[...app.fills].map(([name, drawing]) => [`app/${name}`, drawing] as const),
-            ],
-            app: [...app.outlines],
+            fill: [...core.#named(core.fills)],
             logo: [...core.logos],
             flag: [...flag.#named(flag.outlines)],
         };
@@ -248,16 +224,12 @@ export class IconTier {
     }
 
     /** Write the module listing the names without a filled version. */
-    static unfilled(core: IconTier, app: IconTier): string {
-        // list the outlines of each tier its fills lack
-        const outlined = [
-            ...[...core.#named(core.outlines).keys()].filter(
-                (name) => !name.startsWith(BRAND_PREFIX) && !core.#named(core.fills).has(name),
-            ),
-            ...[...app.outlines.keys()]
-                .filter((name) => !app.fills.has(name))
-                .map((name) => `app/${name}`),
-        ];
+    static unfilled(core: IconTier): string {
+        // list the outlines without a fill
+        const fills = core.#named(core.fills);
+        const outlined = [...core.#named(core.outlines).keys()].filter(
+            (name) => !name.startsWith(BRAND_PREFIX) && !fills.has(name),
+        );
 
         return nameList(
             "UNFILLED",

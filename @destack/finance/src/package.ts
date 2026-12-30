@@ -22,8 +22,8 @@ import { stripeWebhook, stripeWebhookSecret } from "./declare/webhook.ts";
 export default definePackage({
     title: t.context("title")`Finance`,
     description: t`Sell products with features, bill accounts for subscriptions and usage, and derive their entitlements.`,
-    icon: "app/finance",
-    color: "yellow",
+    icon: "piggy-bank",
+    color: "brown",
     objects: [
         customer,
         seller,

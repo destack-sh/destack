@@ -10,8 +10,8 @@ const FOLLOW_CAPABILITY = "follow";
 export default definePackage({
     title: t.context("title")`Bridges`,
     description: t`Follow calendars, contacts and other records of external providers.`,
-    icon: "app/connection",
-    color: "cyan",
+    icon: "plug",
+    color: "blue",
     objects: [source, record],
     mounts: [defineMount({ name: "webhooks", path: "/webhooks" })],
     capabilities: [

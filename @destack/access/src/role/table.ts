@@ -18,7 +18,7 @@ import { Manager } from "../manager/manager.ts";
 /** A role's icon: one of an icon set by its name, or an emoji of at most 15 UTF-16 units. */
 export const RoleIcon = schema.union([
     schema.object({
-        /** The icon's name in its set, such as `crown` or `app/tasks`. */
+        /** The icon's name in its set, such as `crown` or `fill/bell`. */
         icon: schema
             .string()
             .max(64)

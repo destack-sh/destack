@@ -42,8 +42,8 @@ import { availability } from "./presence/availability.ts";
 export default definePackage({
     title: t.context("title")`Objects`,
     description: t`Declare object types with access, methods and sync, and call them from anywhere.`,
-    icon: "app/object",
-    color: "brown",
+    icon: "shapes",
+    color: "purple",
     objects: [
         call,
         role,

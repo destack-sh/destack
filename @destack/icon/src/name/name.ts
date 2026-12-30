@@ -3,11 +3,10 @@ import { schema } from "@destack/schema";
 import type { ALIASES } from "../core/catalog/alias.ts";
 import { FLAG_NAMES } from "../flag/catalog/name.ts";
 import type { FILL_ICON_NAMES, ICON_NAMES, LOGO_NAMES } from "../core/catalog/name.ts";
-import type { APP_ICON_NAMES, FILL_APP_ICON_NAMES } from "../app/catalog/name.ts";
 import { UNFILLED } from "../sheet/unfilled.ts";
 
-/** The shape of a drawn icon's name: a core or app name, filled after a `fill/` prefix. */
-const NAME_PATTERN = /^(?:fill\/)?(?:app\/)?[a-z0-9]+(?:-[a-z0-9]+)*$/u;
+/** The shape of a drawn icon's name: words, filled after a `fill/` prefix. */
+const NAME_PATTERN = /^(?:fill\/)?[a-z0-9]+(?:-[a-z0-9]+)*$/u;
 
 /** The shape of a logo's name. */
 const LOGO_PATTERN = /^logo\/[a-z0-9]+(?:-[a-z0-9]+)*$/u;
@@ -21,8 +20,8 @@ const FILL_PREFIX = "fill/";
 /** The prefix of a flag's name. */
 const FLAG_PREFIX = "flag/";
 
-/** The prefixes of a name before its words: filled, of an app, a logo or a flag. */
-const PREFIXES = /^(?:fill\/)?(?:app\/|logo\/|flag\/)?/u;
+/** The prefixes of a name before its words: filled, a logo or a flag. */
+const PREFIXES = /^(?:fill\/|logo\/|flag\/)/u;
 
 /** The start of the names drawn one way only: filled icons, logos, flags and brands. */
 const SINGLE = /^(?:fill\/|logo\/|flag\/|brand-)/u;
@@ -81,16 +80,14 @@ type FillIconAlias = {
         : never;
 }[IconAlias];
 
-/** The name of a catalog icon: a core or app icon, its filled version, a logo or a flag. */
+/** The name of a catalog icon: a core icon, its filled version, a logo or a flag. */
 export type CatalogIconName =
     | CoreIconName
     | IconAlias
     | (typeof FILL_ICON_NAMES)[number]
     | FillIconAlias
     | LogoName
-    | FlagName
-    | (typeof APP_ICON_NAMES)[number]
-    | (typeof FILL_APP_ICON_NAMES)[number];
+    | FlagName;
 
 /** A catalog icon's shape: a well-formed name, a logo or a flag. */
 const CATALOG_SHAPE = schema

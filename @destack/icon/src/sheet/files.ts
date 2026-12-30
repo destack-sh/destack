@@ -1,6 +1,5 @@
 /** The modules of the sheets' files, each imported once on first use. */
 export const FILES = {
-    app: async () => await import("./app.ts"),
     "core/000": async () => await import("./core/000.ts"),
     "core/001": async () => await import("./core/001.ts"),
     "core/002": async () => await import("./core/002.ts"),

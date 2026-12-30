@@ -38,8 +38,8 @@ export const EXPORT_PATH = "/exports";
 export default definePackage({
     title: t.context("title")`Stack`,
     description: t`Install apps in a space with their dependencies, and apply their resources, bindings and deployments.`,
-    icon: "app/installation",
-    color: "purple",
+    icon: "layers",
+    color: "orange",
     objects: [
         installation,
         installationRevision,

@@ -11,8 +11,8 @@ const SOURCE_END = "</svg>\n";
 /** The opening of each shape element, which takes the non-scaling stroke. */
 const SHAPE = /<(?:path|circle|ellipse|rect|line|polyline|polygon)\b/gu;
 
-/** A sheet of named icons: core icons, filled versions, app icons, logos or flags. */
-export const IconSheetName = schema.enum(["core", "fill", "app", "logo", "flag"]);
+/** A sheet of named icons: core icons, filled versions, logos or flags. */
+export const IconSheetName = schema.enum(["core", "fill", "logo", "flag"]);
 /** A sheet of named icons. */
 export type IconSheetName = schema.Infer<typeof IconSheetName>;
 

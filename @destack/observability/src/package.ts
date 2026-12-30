@@ -27,7 +27,7 @@ export const OBSERVABILITY_INSTALLATION = "observability";
 export default definePackage({
     title: t.context("title")`Observability`,
     description: t`Query, follow and alert on the telemetry and analytics of spaces, group their failures into issues, and measure what they use.`,
-    icon: "app/monitoring",
+    icon: "telescope",
     color: "cyan",
     objects: [
         issue,

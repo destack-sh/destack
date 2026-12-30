@@ -7,7 +7,7 @@ import { SettingError } from "./error/error.ts";
 export default definePackage({
     title: t.context("title")`Settings`,
     description: t`Declare, place and resolve scoped settings.`,
-    icon: "app/settings",
+    icon: "settings",
     color: "gray",
     objects: [setting],
     errors: SettingError,

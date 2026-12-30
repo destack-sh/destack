@@ -12,12 +12,11 @@ const SOURCE = dirname(dirname(fileURLToPath(import.meta.url)));
 /** Draw the tiers, then write their sheets and their names. */
 async function generate(files: FileSystem): Promise<void> {
     // draw the tiers
-    const core = await IconTier.read("core", files);
-    const app = await IconTier.read("app", files);
+    const core = await IconTier.read(files);
     const flag = IconTier.flags();
 
     // write the sheets' files
-    const sheets = IconTier.files(core, app, flag);
+    const sheets = IconTier.files(core, flag);
     for (const [file, drawings] of sheets) {
         const path = join(SOURCE, "sheet", `${file}.ts`);
         await files.mkdir(dirname(path), { recursive: true });
@@ -27,7 +26,7 @@ async function generate(files: FileSystem): Promise<void> {
     // write their imports and the names without a fill
     const modules = {
         files: IconTier.imports([...sheets.keys()]),
-        unfilled: IconTier.unfilled(core, app),
+        unfilled: IconTier.unfilled(core),
     };
     for (const [module, source] of Object.entries(modules)) {
         const path = join(SOURCE, "sheet", `${module}.ts`);
@@ -35,7 +34,7 @@ async function generate(files: FileSystem): Promise<void> {
     }
 
     // list each tier's names
-    for (const tier of [core, app, flag]) {
+    for (const tier of [core, flag]) {
         const path = join(SOURCE, tier.name, "catalog", "name.ts");
         await files.writeTextFile(
             path,

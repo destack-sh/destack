@@ -36,14 +36,14 @@ type Row = {
 /** The rows of the bill, one per job your space does, in the space's order. */
 const rows: readonly Row[] = (
     [
-        ["documents", "docs", "Pages", "app/pages"],
-        ["tables", "databases", "Tables", "app/tables"],
-        ["tasks", "tasks", "Tasks", "app/tasks"],
-        ["calendar", "calendar", "Calendar", "app/calendar"],
-        ["chat", "chat", "Chat", "app/chat"],
-        ["mail", "mail", "Mail", "app/mail"],
-        ["canvas", "whiteboard", "Canvas", "app/canvas"],
-        ["workflows", "automation", "Workflows", "app/automations"],
+        ["documents", "docs", "Pages", "files"],
+        ["tables", "databases", "Tables", "table"],
+        ["tasks", "tasks", "Tasks", "square-check"],
+        ["calendar", "calendar", "Calendar", "calendar"],
+        ["chat", "chat", "Chat", "messages-square"],
+        ["mail", "mail", "Mail", "mail"],
+        ["canvas", "whiteboard", "Canvas", "palette"],
+        ["workflows", "automation", "Workflows", "domino"],
     ] as const
 ).map(([job, label, name, icon]) => ({
     job,

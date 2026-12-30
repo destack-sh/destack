@@ -7,7 +7,7 @@ import { secret, secretVersion, vault } from "./object/index.ts";
 export default definePackage({
     title: t.context("title")`Vault`,
     description: t`Store secrets as encrypted versions and rotate them without redeploying.`,
-    icon: "app/passwords",
+    icon: "lock",
     color: "gray",
     objects: [vault, secret, secretVersion],
     errors: VaultError,

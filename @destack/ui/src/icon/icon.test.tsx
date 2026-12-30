@@ -103,9 +103,9 @@ test("give each filled icon its own mask", async () => {
 });
 
 test("draw a named icon's symbol from the page's sprite", async () => {
-    // draw a core, a filled and an app icon, each from its sheet
-    const names = ["nut", "fill/nut", "app/tasks"] as const;
-    const ids = ["icon-nut", "icon-fill-nut", "icon-app-tasks"];
+    // draw a core and a filled icon, each from its sheet
+    const names = ["nut", "fill/nut"] as const;
+    const ids = ["icon-nut", "icon-fill-nut"];
     const [name, setName] = createSignal<(typeof names)[number]>("nut");
     const { container } = render(() => <Icon icon={name()} />);
     const drawn = names.map((each) => {
