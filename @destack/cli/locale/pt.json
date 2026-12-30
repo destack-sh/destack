@@ -384,6 +384,11 @@
             "locations": ["src/catalog/import.ts"],
             "translation": "{$space} não importado: {$reason}"
         },
+        "3lc47ncm2qbnh": {
+            "source": "The registry cannot be reached. Nothing was imported.",
+            "locations": ["src/catalog/import.ts"],
+            "translation": "Não é possível aceder ao registo. Nada foi importado."
+        },
         "3m3knlxqvfrko": {
             "source": "not encrypted",
             "context": "label",

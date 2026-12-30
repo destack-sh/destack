@@ -58,8 +58,11 @@ const READING = t.context("label")`reading`;
 /** The sentence after a file that is not imported. */
 const FAILED = t`Could not import “${argument("file")}”`;
 
-/** What to know about a file that a full disk stops. */
-const DISK_FULL = t`The disk is full. Nothing was imported.`;
+/** Why a space reads no file, by the reason of its import. */
+const REFUSALS: ReadonlyMap<string, Message> = new Map([
+    ["DISK_EXHAUSTED", t`The disk is full. Nothing was imported.`],
+    ["REGISTRY_UNAVAILABLE", t`The registry cannot be reached. Nothing was imported.`],
+]);
 
 /** What an import says. */
 const DIALOG: RestoreDialog = {
@@ -418,7 +421,7 @@ class Import {
                 requestId: RequestId.create(context.environment),
                 ...(this.#header.title === null ? { title: values.file } : {}),
             });
-            const { id, omitted } = await this.#finish(remote, created);
+            const { id, omitted } = await this.#finish(remote, created, progress);
             interrupted.require();
 
             return { id, omitted: omitted ?? [] };
@@ -426,10 +429,16 @@ class Import {
     }
 
     /** Wait until the space has read the file, refusing a damaged one. */
-    async #finish(remote: ObjectConnection, created: unknown): Promise<BackupRow> {
+    async #finish(
+        remote: ObjectConnection,
+        created: unknown,
+        progress: Progress,
+    ): Promise<BackupRow> {
         const noun = await BackupRow.noun(this.#context);
         try {
-            return await BackupRow.finish(noun, remote, created, this.#context);
+            return await BackupRow.finish(noun, remote, created, this.#context, (reason) => {
+                progress.step(reason ?? READING);
+            });
         } catch (error) {
             // tell a damaged file from another failure
             const { id } = schema.looseObject({ id: schema.string() }).parse(created);
@@ -438,15 +447,16 @@ class Import {
             if (condition?.reason === "FILE_INVALID") {
                 throw Import.#refuse(this.#options.path, "DAMAGED", Failure.of(error).message);
             }
-            // refuse a full disk
-            else if (condition?.reason === "DISK_EXHAUSTED") {
+
+            // say why nothing was imported
+            const refused = REFUSALS.get(condition?.reason ?? "");
+            if (refused !== undefined) {
                 const { path } = this.#options;
                 const values = { file: basename(path) };
-                const detail = this.#context.terminal.localization.render(DISK_FULL);
+                const detail = this.#context.terminal.localization.render(refused);
                 throw new SentenceError({ ...FAILED, values }, this.#retry, error, detail);
-            } else {
-                throw error;
             }
+            throw error;
         }
     }
 

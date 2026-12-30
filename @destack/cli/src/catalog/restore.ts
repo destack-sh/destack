@@ -72,11 +72,12 @@ export const BackupRow = Object.assign(backupRow, {
         remote: ObjectConnection,
         created: unknown,
         context: CommandContext,
+        progress?: (reason: Message | undefined) => void,
     ): Promise<BackupRow> {
         // wait for the backup
         const { id } = schema.looseObject({ id: schema.identifier("backup") }).parse(created);
         const watch = await noun.watch(created, undefined, remote, context);
-        await watch.settle(false, true);
+        await watch.settle(false, true, undefined, progress);
         const { row } = await noun.get(remote, id);
 
         return backupRow.parse(row);
