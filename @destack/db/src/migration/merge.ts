@@ -83,17 +83,17 @@ export function retainStates(
         const left = (previous?.table.columns ?? [])
             .filter((column) => !known.has(column.name) && column.generated === undefined)
             .map((column) => relax(column));
-        if (left.length === 0) {
+        if (previous === undefined || left.length === 0) {
             return state;
         }
-
-        // declare them under their own names
-        const properties = Object.fromEntries(left.map((column) => [column.name, column.name]));
+        const columns = [...state.table.columns, ...left];
+        const log = mergedLog(state, [state, previous], columns);
 
         return {
             ...state,
-            table: { ...state.table, columns: [...state.table.columns, ...left] },
-            properties: { ...state.properties, ...properties },
+            table: { ...state.table, columns },
+            properties: mergeProperties(columns, [state, previous]),
+            ...(log ? { log } : {}),
             ...(bridges.length === 0 ? {} : { bridges: [...(state.bridges ?? []), ...bridges] }),
         };
     });
@@ -146,12 +146,13 @@ function mergeTable(states: readonly TableState[]): {
     }
 
     // log every retained column
-    const log = mergedLog(newest, states);
+    const log = mergedLog(newest, states, columns);
 
     return {
         state: {
             ...newest,
             table,
+            properties: mergeProperties(columns, ordered),
             ...(log ? { log } : {}),
             ...(newest.moved ? { moved: { ...newest.moved, columns: moves } } : {}),
             ...(bridges.length === 0 ? {} : { bridges }),
@@ -198,6 +199,24 @@ function bridgeMoves(
     return { moves, bridges };
 }
 
+/** Read each column's property in the newest state with it, or its own name for a used one. */
+function mergeProperties(
+    columns: TableDescription["columns"],
+    ordered: readonly TableState[],
+): TableState["properties"] {
+    // give each property to the first column with it
+    const properties: Record<string, string> = {};
+    const used = new Set<string>();
+    for (const { name } of columns) {
+        const found = ordered.find((state) => Object.hasOwn(state.properties, name));
+        const property = found?.properties[name] ?? name;
+        properties[name] = used.has(property) ? name : property;
+        used.add(property);
+    }
+
+    return properties;
+}
+
 /** Add the older releases' columns the newest lacks. */
 function addOlderColumns(
     columns: TableDescription["columns"][number][],
@@ -234,15 +253,23 @@ function isKeyColumn(state: TableState, name: string): boolean {
     );
 }
 
-/** Log every column any state logs. */
-function mergedLog(newest: TableState, states: readonly TableState[]): TableState["log"] {
+/** Log each of some columns that any state logs. */
+function mergedLog(
+    newest: TableState,
+    states: readonly TableState[],
+    columns: TableDescription["columns"],
+): TableState["log"] {
+    const present = new Set(columns.map(({ name }) => name));
+    const merge = (list: "columns" | "exact" | "binary" | "compared") =>
+        union(states.map((state) => state.log?.[list] ?? [])).filter((name) => present.has(name));
+
     return (
         newest.log && {
             ...newest.log,
-            columns: union(states.map((state) => state.log?.columns ?? [])),
-            exact: union(states.map((state) => state.log?.exact ?? [])),
-            binary: union(states.map((state) => state.log?.binary ?? [])),
-            compared: union(states.map((state) => state.log?.compared ?? [])),
+            columns: merge("columns"),
+            exact: merge("exact"),
+            binary: merge("binary"),
+            compared: merge("compared"),
         }
     );
 }

@@ -1,9 +1,14 @@
 import { expect, single, test } from "@destack/test";
 import { post, remark } from "../dependent/test/fixture.ts";
-import { TABLE } from "../table/index.ts";
+import { defineTable, TABLE, text } from "../table/index.ts";
 import { playlist } from "../multikey/test/fixture.ts";
-import { mergeStates } from "./merge.ts";
-import { declareState, localState, namespaceState } from "./state.ts";
+import { mergeStates, retainStates } from "./merge.ts";
+import { declareState, ENGINE, localState, namespaceState } from "./state.ts";
+
+/** Two releases of the package. */
+const RELEASES = ["2026.10.0", "2026.10.1"].map((version) => ({
+    package: { ...import.meta.destack.package, version },
+}));
 
 test("describe replicated dependents", () => {
     // replicate posts without their remarks, then beside them
@@ -36,6 +41,58 @@ test("merge replicated and owned tables", () => {
     expect(merged.map((each) => [each.declared, each.conflicts])).toEqual([
         [[owned], []],
         [[owned], []],
+    ]);
+});
+
+test("retain the properties and log of older columns", () => {
+    // rename a column, drop another, and move the property of a third to a new column
+    const older = defineTable(
+        "ticket",
+        {
+            id: text("id").primaryKey(),
+            sentBy: text("sent_by").notNull(),
+            seatRow: text("seat_row"),
+            price: text("old_price"),
+        },
+        { log: {} },
+        RELEASES[0],
+    );
+    const newer = defineTable(
+        "ticket",
+        { id: text("id").primaryKey(), sender: text("sender").notNull(), price: text("price") },
+        { log: {}, moved: { columns: { sender: "sent_by" } } },
+        RELEASES[1],
+    );
+    const [first, second] = [older, newer].map((table) => declareState([table], "sqlite"));
+
+    // merge both releases, and the later one with the applied columns
+    const merged = single(mergeStates([first ?? [], second ?? []]).declared);
+    const applied = (first ?? []).map((state) => ({ state, engine: ENGINE }));
+    const retained = single(retainStates(second ?? [], applied));
+    expect(
+        [merged, retained].map(({ properties, log }) => ({ properties, logged: log?.columns })),
+    ).toEqual([
+        {
+            properties: {
+                id: "id",
+                sender: "sender",
+                price: "price",
+                sent_by: "sentBy",
+                seat_row: "seatRow",
+                old_price: "old_price",
+            },
+            logged: ["id", "sent_by", "seat_row", "old_price", "sender", "price"],
+        },
+        {
+            properties: {
+                id: "id",
+                sender: "sender",
+                price: "price",
+                seat_row: "seatRow",
+                old_price: "old_price",
+            },
+            logged: ["id", "sender", "price", "seat_row", "old_price"],
+        },
     ]);
 });
 
