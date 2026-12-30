@@ -36,6 +36,8 @@ export interface Step {
     readonly after?: JsonObject;
     /** The object's record as the client has it now, each field by its name. */
     readonly current?: JsonObject;
+    /** The request that made the call, absent before an undo. */
+    readonly request?: string;
 }
 
 /** The operations inverses and compositions use on steps. */
@@ -148,7 +150,7 @@ export const Step = {
 };
 
 /** A stored step with its object type, all of it JSON. */
-export type StoredStep = Omit<Step, "object" | "current" | "result"> & {
+export type StoredStep = Omit<Step, "object" | "current" | "request" | "result"> & {
     /** The result as the server answers it, absent for none. */
     readonly result?: JsonValue;
     /** The package-qualified object type. */

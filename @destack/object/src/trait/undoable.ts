@@ -100,7 +100,8 @@ export const Undoable = {
                 const current = row ? table[TABLE].encodeRecord(row) : undefined;
 
                 // leave a call only the home runs to it in a prediction
-                const inverses = Step.inverse(step, current, context.now).filter(
+                const made = { ...step, request };
+                const inverses = Step.inverse(made, current, context.now).filter(
                     ({ type, method }) =>
                         !context.isPredicted ||
                         context.type(type)?.method(method).isPredicted !== false,

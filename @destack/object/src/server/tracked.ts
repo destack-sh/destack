@@ -98,7 +98,11 @@ export const TrackedHistory = {
             return "create";
         }
         // restore a version through the history's revert, one change taken back being an update
-        else if (context.method.kind === "revert" && context.input["of"] === undefined) {
+        else if (
+            context.method.kind === "revert" &&
+            context.input["of"] === undefined &&
+            context.input["request"] === undefined
+        ) {
             return "revert";
         }
         // update it otherwise

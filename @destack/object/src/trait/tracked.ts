@@ -7,7 +7,7 @@ import {
     present,
     schema,
 } from "@destack/schema";
-import type { Call } from "@destack/sync";
+import { type Call, RequestId } from "@destack/sync";
 import { TABLE, type Row, Table, LogPosition } from "@destack/db";
 import type { Snapshot } from "@destack/db/database";
 import { defineMethod, type Method } from "../method/method.ts";
@@ -76,6 +76,7 @@ export type TrackedProcedures<Object extends ObjectType> = {
             [
                 schema.Object<TargetFields<Object> & ReplayFields<Object> & MomentField>,
                 schema.Object<TargetFields<Object> & ReplayFields<Object> & RevisionField>,
+                schema.Object<TargetFields<Object> & ReplayFields<Object> & RequestField>,
             ]
         >,
         typeof Reversion
@@ -106,6 +107,9 @@ type MomentField = { readonly at: typeof ReadMoment };
 
 /** The input field with the revision to take back. */
 type RevisionField = { readonly of: typeof REVISION_ID };
+
+/** The input field with the request whose revision to take back. */
+type RequestField = { readonly request: typeof RequestId.schema };
 
 /** Objects recording their history, grouped into revisions. */
 const trackedTrait: TraitBehavior<TrackedDefinition> = {
@@ -182,14 +186,21 @@ export const Tracked = {
                 input: schema.union([
                     schemas.target.extend({ ...schemas.replay, at: ReadMoment }),
                     schemas.target.extend({ ...schemas.replay, of: REVISION_ID }),
+                    schemas.target.extend({ ...schemas.replay, request: RequestId.schema }),
                 ]),
                 output: Reversion,
             }),
             handler: async (context) => {
                 // revert one revision
-                const { at, of } = context.input;
+                const { at, of, request } = context.input;
                 if (of !== undefined) {
-                    return await Tracked.revertRevision(context, REVISION_ID.parse(of));
+                    return await Tracked.revertRevision(context, { id: REVISION_ID.parse(of) });
+                }
+                // revert the revision a request wrote
+                else if (request !== undefined) {
+                    const requestId = RequestId.schema.parse(request);
+
+                    return await Tracked.revertRevision(context, { requestId });
                 }
 
                 // revert to the position the store read, none for the latest version
@@ -236,7 +247,7 @@ export const Tracked = {
     /** Revert one revision: write what stood before it where nothing changed it since. */
     async revertRevision(
         context: MethodCall<{ readonly table: Table }, unknown>,
-        id: Identifier<"revision">,
+        where: { readonly id: Identifier<"revision"> } | { readonly requestId: string },
     ): Promise<Reversion> {
         // read the revision, one of this object's changes
         const { object } = context;
@@ -244,10 +255,12 @@ export const Tracked = {
         const { object: revision } = store.relations.related(object, "revisions");
         const revisions = context.transaction.read(revision.table);
         const parent = object.parentOf(object, context.id);
-        const row = await revisions.findFirst({ where: { id, parent } });
+        const row = await revisions.findFirst({ where: { ...where, parent } });
         if (row === undefined) {
-            throw ObjectError.of("OBJECT_NOT_FOUND", `revision '${id}' not found`);
+            const missing = "id" in where ? where.id : where.requestId;
+            throw ObjectError.of("OBJECT_NOT_FOUND", `revision '${missing}' not found`);
         }
+        const id = REVISION_ID.parse(row["id"]);
         const stored = RevisionSession.parse(revision.table[TABLE].encodeRecord(row));
         const session = { ...stored, ...object.upgradeRevision(stored) };
 
@@ -495,14 +508,27 @@ export const Tracked = {
         return { inverse, relations, left };
     },
 
-    /** Undo a reversion: its fields unchanged since, and its texts. */
+    /** Undo a reversion: its fields unchanged since and its texts, or its whole revision. */
     inverse(step: Step): readonly Call[] | undefined {
-        // refuse a result of an earlier engine, and one that returned related objects
+        // refuse a result of an earlier engine
         const current = step.current;
         const { data: reversion } = Reversion.safeParse(step.result);
-        if (current === undefined || reversion === undefined || reversion.relations.length > 0) {
+        if (current === undefined || reversion === undefined) {
             return undefined;
         }
+
+        // take back the revision that returned related objects
+        const { request } = step;
+        if (reversion.relations.length > 0) {
+            const call =
+                request === undefined
+                    ? undefined
+                    : Step.call(step, "revert", { ...Step.target(step), request });
+
+            return call === undefined ? undefined : [call];
+        }
+
+        // find the fields unchanged since
         const restored = Object.fromEntries(
             step.object.written
                 .filter((name) => !Step.same(step.before?.[name], step.after?.[name]))

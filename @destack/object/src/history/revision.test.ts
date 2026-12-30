@@ -11,7 +11,7 @@ import { DeviceReplica } from "../device/index.ts";
 import { PackageVersion } from "@destack/package";
 import { TaskGroup } from "@destack/environment";
 import { definePackage } from "../declare/package.ts";
-import { RequestId, Scope, Subject } from "@destack/sync";
+import { type Call, RequestId, Scope, Subject } from "@destack/sync";
 import { ObjectRemote } from "../client/index.ts";
 import { expect, onTestFinished, refusal, test } from "@destack/test";
 import { anyone, principal, relation, through, union, Role } from "@destack/access";
@@ -1596,6 +1596,70 @@ test("record and revert a board's cards as its history", async () => {
         noted,
         ["revert", ["cards"]],
     ]);
+});
+
+test("undo and redo a restored version with its cards", async () => {
+    // draw a card with a note, then change the board, the card and its note later
+    const { environment, store, call, at } = await servePages();
+    const { id } = await call(board, "create", { title: "Launch" });
+    const first = await call(card, "create", { board: { id }, label: "Plan" });
+    const write = (insert: string, run: string) =>
+        call(card, "edit", { id: first.id, field: "note", edits: [{ insert, run, start: 0 }] });
+    await write("Ship it", "ada");
+    await at(30 * MINUTE);
+    await call(board, "update", { id, title: "Roadmap" });
+    await call(card, "update", { id: first.id, label: "Later" });
+    await write("Not yet: ", "bea");
+    await call(card, "create", { board: { id }, label: "Added" });
+    const read = async () => {
+        const { items } = await call(card, "list", { orderBy: { label: "asc" } });
+
+        return {
+            title: (await call(board, "get", { id })).title,
+            cards: items.map(({ label, note }) => [label, note]),
+        };
+    };
+    const changed = await read();
+
+    // restore the version before, whose restore is undone, redone and undone again
+    const { items } = await call(revision, "list", { where: { parent: { id } } });
+    const { from } = present(
+        items.find((item) => item.startedAt === 30 * MINUTE),
+        "the later session",
+    );
+    await at(60 * MINUTE);
+    let latest = RequestId.create(environment);
+    await call(board, "revert", { requestId: latest, id, at: from });
+    const states = [await read()];
+
+    // change a restored card and undo that
+    const undo = async (undone: Call) => {
+        const undoing = RequestId.create(environment);
+        await store.mutate(userContext(users.alice, spaceId, { environment }).access(), {
+            id: undoing,
+            calls: [undone],
+        });
+
+        return undoing;
+    };
+    const moving = RequestId.create(environment);
+    await call(card, "update", { requestId: moving, id: first.id, label: "Moved" });
+    await undo(card.record("undo", { id: first.id, request: moving }, spaceId));
+    for (const time of [61, 62, 63]) {
+        await at(time * MINUTE);
+        latest = await undo(board.record("undo", { id, request: latest }, spaceId));
+        states.push(await read());
+    }
+
+    // expect each version whole, and one restored version in the history
+    const kinds = (await call(revision, "list", { where: { parent: { id } } })).items
+        .toSorted((left, right) => left.startedAt - right.startedAt)
+        .map(({ kind }) => kind);
+    expect(kinds.filter((kind) => kind === "revert")).toEqual(["revert"]);
+    const [restored] = states;
+    expect(restored?.title).toBe("Launch");
+    expect(restored?.cards.map(([label]) => label)).toEqual(["Plan"]);
+    expect(states).toEqual([restored, changed, restored, changed]);
 });
 
 test("revert without cards of deleted objects", async () => {
