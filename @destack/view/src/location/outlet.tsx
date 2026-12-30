@@ -13,6 +13,7 @@ import {
     createMemo,
     createSignal,
     onCleanup,
+    onFlush,
     onSettled,
     untrack,
     createContext,
@@ -35,7 +36,7 @@ import { LayoutCatalog } from "../scope/catalog.ts";
 import { useActionContext } from "../scope/query.ts";
 import { followRoute } from "../scope/presence.ts";
 import { markRead } from "../scope/unread.ts";
-import { LocationState, type Navigate, useLocation, type ViewLocation } from "./location.ts";
+import { type Navigate, useLocation, type ViewLocation } from "./location.ts";
 import { useLocationState } from "./state.ts";
 
 /** The styles of an outlet. */
@@ -137,16 +138,14 @@ export function Outlet<State extends schema.Object>(
     }
 
     // keep the path's looked up objects in its entry for the panels
-    const { navigation } = useEnvironment();
+    const entry = useLocationState();
     const { log } = TelemetryScope.of(import.meta.destack.package, useEnvironment().telemetry);
     onBrowser(() => {
         createEffect(parameters, (values) => {
             const kept = untrack(location);
             const addressed = kept.route.objects(values);
             if (Object.keys(addressed).some((name) => kept.objects[name] === undefined)) {
-                const current = LocationState.read(navigation.currentEntry);
-                const state = { ...current, objects: addressed } satisfies LocationState;
-                navigation.updateCurrentEntry({ state });
+                onFlush(() => entry.change({ objects: addressed }));
             }
         });
     });
@@ -204,7 +203,6 @@ export function Outlet<State extends schema.Object>(
     });
 
     // follow the lists of the page
-    const entry = useLocationState();
     const [lists, setLists] = createSignal<readonly Accessor<boolean>[]>([], { ownedWrite: true });
     const add = (isShown: Accessor<boolean>) => {
         setLists((each) => [...each, isShown]);
@@ -247,7 +245,7 @@ export function Outlet<State extends schema.Object>(
                     },
                     (bare) => {
                         if (bare !== undefined && untrack(entry.state).list === undefined) {
-                            entry.change({ list: null });
+                            onFlush(() => entry.change({ list: null }));
                         }
                     },
                 );

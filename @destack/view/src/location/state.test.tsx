@@ -1,8 +1,13 @@
 import { MemoryNavigation } from "@destack/environment/browser";
-import { expect, test } from "@destack/test";
-import type { LocationList } from "./location.ts";
-import { flush } from "../solid/reactive.ts";
-import { renderHook, testBrowser } from "../test/index.ts";
+import { present, schema } from "@destack/schema";
+import type { JSX } from "@solidjs/web";
+import { expect, test, vi } from "@destack/test";
+import { type LocationList, LocationState } from "./location.ts";
+import { usePageEntry } from "../page/entry.ts";
+import { Show } from "../solid/flow.ts";
+import { Loading } from "../solid/loading.ts";
+import { createMemo, flush } from "../solid/reactive.ts";
+import { render, renderHook, testBrowser } from "../test/index.ts";
 import { useLocationState } from "./index.ts";
 
 /** The list of every task. */
@@ -72,3 +77,122 @@ test("open an earlier version's entry at its address with an empty state", () =>
         back: { ...empty, list: TASKS },
     });
 });
+
+test("end at the last state written in one update", async () => {
+    // select a task and filter its list at once, then filter it again
+    const { result: entry } = renderHook(useLocationState);
+    const task = { ...TASKS.object, scope: "space-1", id: "task-1" };
+    entry.change({ selection: [task] });
+    entry.change({ list: { ...TASKS, filter: { status: "started" } } });
+    entry.change({ list: { ...TASKS, filter: { status: "done" } } });
+    await Promise.resolve();
+    flush();
+
+    const { selection, list } = entry.state();
+    expect({ selection, list }).toEqual({
+        selection: [task],
+        list: { ...TASKS, filter: { status: "done" } },
+    });
+});
+
+test("keep the page while another loads", async () => {
+    // show a page that loads by its entry's address
+    const navigation = new MemoryNavigation("https://tasks.example.test/one");
+    const answers = new Map(
+        ["/one", "/two"].map((path) => [path, Promise.withResolvers<string>()]),
+    );
+    const Content = (properties: { readonly path: string }) => {
+        const text = createMemo(() => answers.get(properties.path)?.promise);
+
+        return <p>{text()}</p>;
+    };
+    const { container, entry } = showEntry(navigation, () => {
+        const page = usePageEntry();
+
+        return (
+            <Loading fallback="loading">
+                <Show when={new URL(page.shown().entry.url).pathname} keyed>
+                    {(path) => <Content path={path} />}
+                </Show>
+            </Loading>
+        );
+    });
+    answers.get("/one")?.resolve("One");
+    await vi.waitFor(() => expect(container.textContent).toBe("One"));
+
+    // write to the entry left, then to the one that loads
+    navigation.navigate("https://tasks.example.test/two");
+    entry.change({ list: TASKS });
+    const { state } = navigation.currentEntry;
+    LocationState.update(navigation, navigation.currentEntry.key, { list: TASKS });
+    await Promise.resolve();
+    flush();
+    const loading = container.textContent;
+    answers.get("/two")?.resolve("Two");
+    await vi.waitFor(() => expect(container.textContent).toBe("Two"));
+
+    expect({ left: LocationState.read({ state }).list, loading, list: entry.state().list }).toEqual(
+        {
+            left: undefined,
+            loading: "One",
+            list: TASKS,
+        },
+    );
+});
+
+test("keep text and caret while typing", async () => {
+    // follow a field's text in the entry's filter
+    const { container, entry } = showEntry(
+        new MemoryNavigation("https://tasks.example.test/"),
+        (state) => {
+            const title = () =>
+                schema.string().catch("").parse(state.state().list?.filter["title"]);
+
+            return (
+                <input
+                    value={title()}
+                    onInput={({ currentTarget: { value } }) =>
+                        state.change({ list: { ...TASKS, filter: { title: value } } })
+                    }
+                />
+            );
+        },
+    );
+    const input = present(container.querySelector("input"), "the field");
+
+    // type three letters in one update, the last between the others
+    const type = (letter: string, at: number) => {
+        input.value = `${input.value.slice(0, at)}${letter}${input.value.slice(at)}`;
+        input.setSelectionRange(at + 1, at + 1);
+        input.dispatchEvent(new InputEvent("input", { bubbles: true }));
+    };
+    type("p", 0);
+    type("n", 1);
+    type("a", 1);
+    await Promise.resolve();
+    flush();
+
+    expect({
+        text: input.value,
+        caret: input.selectionStart,
+        filter: entry.state().list?.filter,
+    }).toEqual({ text: "pan", caret: 2, filter: { title: "pan" } });
+});
+
+/** Render content with the state of its entry in a browser's history. */
+function showEntry(
+    navigation: MemoryNavigation,
+    content: (entry: ReturnType<typeof useLocationState>) => JSX.Element,
+): { readonly container: HTMLElement; readonly entry: ReturnType<typeof useLocationState> } {
+    let shown: ReturnType<typeof useLocationState> | undefined;
+    const { container } = render(
+        () => {
+            shown = useLocationState();
+
+            return content(shown);
+        },
+        { environment: { ...testBrowser(), navigation } },
+    );
+
+    return { container, entry: present(shown, "the entry's state") };
+}

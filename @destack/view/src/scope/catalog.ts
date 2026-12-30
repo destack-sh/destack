@@ -37,6 +37,7 @@ import {
     createProjection,
     createSignal,
     onCleanup,
+    onFlush,
     untrack,
 } from "../solid/reactive.ts";
 import { arrangements } from "../setting/arrangement.ts";
@@ -507,7 +508,7 @@ export class LayoutQuery<Row extends ObjectRow> {
             }),
             ({ isLive }) => {
                 if (isLive && untrack(list) === null) {
-                    change({ list: untrack(() => listed(filter())) });
+                    onFlush(() => change({ list: untrack(() => listed(filter())) }));
                 }
             },
         );
