@@ -612,8 +612,7 @@ export class Space {
                             (placed === undefined ||
                                 (filePosition === null &&
                                     archiveRead === null &&
-                                    placed.servedAt === null &&
-                                    placed.status === "starting") ||
+                                    accountObject.Placement.isUnserved(placed)) ||
                                 (archiveRead !== null &&
                                     ((archiveRead.index.current?.position.epoch ?? 0) >
                                         placed.epoch ||
@@ -4014,12 +4013,8 @@ export class Space {
                         await this.database.all(sql.raw("PRAGMA wal_checkpoint(TRUNCATE)"));
                     }
                 } finally {
-                    const isEvicting = this.machine.health.status === "up";
                     await this.#lifetime.disposeAsync();
                     await this.machine.recordClosed(this.id);
-                    if (isEvicting) {
-                        this.machine.alarm.evicted(this.id);
-                    }
                     this.health.set("stopped", "the space closed");
                 }
             },

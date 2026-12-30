@@ -30,6 +30,7 @@ import {
     ObjectConnection,
     ObjectCollection,
 } from "@destack/object/client";
+import { ObjectError } from "@destack/object/error";
 import { IdentityRegistry } from "@destack/account/identity";
 import * as accountObject from "@destack/account/object";
 import { Identity, Key, placement } from "@destack/account/object";
@@ -586,7 +587,12 @@ export class Machine implements AsyncDisposable {
             wake: async (spaceId) => {
                 await this.pool.activate(spaceId);
             },
-            capture: (error) => this.#capture(error),
+            capture: (error) => {
+                if (this.health.status !== "up" && ObjectError.is(error, "SERVER_UNAVAILABLE")) {
+                    return;
+                }
+                this.#capture(error);
+            },
         });
         this.import = options.import;
         this.memory = options.memory;
@@ -633,6 +639,8 @@ export class Machine implements AsyncDisposable {
                       }),
             open: (space) => Space.open(this, space),
             recover: () => this.openSpaces(),
+            wake: (spaces) => this.alarm.sync(spaces),
+            evicted: (space) => this.alarm.evicted(space),
             prune: (stored) => this.cache.prune(stored),
             unplaced: (spaces) =>
                 this.scope.log.warn("destack.space.unplaced", { "destack.space.ids": [...spaces] }),

@@ -476,3 +476,155 @@ test("dispose cleanly while a database read is in flight", async () => {
     await simulation.jump(started + 5_000);
     expect(errors).toEqual([]);
 });
+
+test("retry a failed opening", async () => {
+    // set up an alarm whose wanted wake fails once and succeeds on retry
+    const simulation = testSimulation();
+    const environment = simulation.environment("machine");
+    const testDatabase = await TestDatabase.create(ALARM_DATABASE, {
+        environment,
+        isMigrated: true,
+    });
+    const space = Identifier.create("space", environment);
+    let attempts = 0;
+    const errors: unknown[] = [];
+
+    try {
+        const alarm = new MachineAlarm({
+            database: testDatabase.database,
+            environment,
+            wake: async () => {
+                attempts += 1;
+                if (attempts === 1) {
+                    throw new Error("bucket refused");
+                }
+            },
+            capture: (error) => {
+                errors.push(error);
+            },
+        });
+        alarm.start();
+        alarm.sync(new Set([space]));
+        await simulation.idle();
+
+        // advance past backoff without calling sync again: the alarm retries and succeeds
+        await simulation.sleep(10_000);
+        await simulation.idle();
+        await alarm.stop();
+
+        expect({ attempts, captured: errors.length }).toEqual({ attempts: 2, captured: 1 });
+    } finally {
+        await testDatabase.close();
+    }
+});
+
+test("run alarms beside hanging openings", async () => {
+    // hang 9 wanted openings (exceeding the bound of 8) and schedule one persisted alarm
+    const simulation = testSimulation();
+    const environment = simulation.environment("machine");
+    const testDatabase = await TestDatabase.create(ALARM_DATABASE, {
+        environment,
+        isMigrated: true,
+    });
+    const wanted = Array.from({ length: 9 }, () => Identifier.create("space", environment));
+    const scheduled = Identifier.create("space", environment);
+    const resolvers = new Map<Identifier<"space">, PromiseWithResolvers<void>>();
+    const started: Identifier<"space">[] = [];
+    const wokenScheduled: Identifier<"space">[] = [];
+
+    try {
+        const alarm = new MachineAlarm({
+            database: testDatabase.database,
+            environment,
+            wake: async (spaceId) => {
+                if (spaceId === scheduled) {
+                    wokenScheduled.push(spaceId);
+                    await alarm.alarm(spaceId).deleteAlarm();
+
+                    return;
+                }
+                started.push(spaceId);
+                const pending = Promise.withResolvers<void>();
+                resolvers.set(spaceId, pending);
+                await pending.promise;
+            },
+            capture: (error) => {
+                throw error;
+            },
+        });
+        alarm.start();
+        alarm.sync(new Set(wanted));
+        await simulation.idle();
+        const concurrentWhileHung = started.length;
+
+        // a persisted alarm fires even while all 8 wanted slots are occupied
+        const startedAt = environment.clock.now();
+        await alarm.alarm(scheduled).setAlarm(startedAt + 100);
+        await simulation.sleep(100);
+        await simulation.idle();
+        const scheduledRan = wokenScheduled.length;
+
+        // release the hung openings and stop cleanly
+        for (const pending of resolvers.values()) {
+            pending.resolve();
+        }
+        await simulation.idle();
+        for (const pending of resolvers.values()) {
+            pending.resolve();
+        }
+        await alarm.stop();
+
+        expect({ concurrentWhileHung, scheduledRan, totalStarted: started.length }).toEqual({
+            concurrentWhileHung: 8,
+            scheduledRan: 1,
+            totalStarted: 9,
+        });
+    } finally {
+        await testDatabase.close();
+    }
+});
+
+test("open a space after the machine becomes up again without stopping the alarm", async () => {
+    // refuse the first wake while the machine is not up, then serve when up returns without alarm.stop
+    const simulation = testSimulation();
+    const environment = simulation.environment("machine");
+    const testDatabase = await TestDatabase.create(ALARM_DATABASE, {
+        environment,
+        isMigrated: true,
+    });
+    const space = Identifier.create("space", environment);
+    let isUp = false;
+    let opened = 0;
+    const captured: unknown[] = [];
+
+    try {
+        const alarm = new MachineAlarm({
+            database: testDatabase.database,
+            environment,
+            wake: async () => {
+                if (!isUp) {
+                    throw new Error("machine is starting");
+                }
+                opened += 1;
+            },
+            capture: (error) => {
+                if (isUp) {
+                    captured.push(error);
+                }
+            },
+        });
+        alarm.start();
+        alarm.sync(new Set([space]));
+        await simulation.idle();
+
+        // machine returns to up without restarting the alarm: retry opens the space cleanly
+        isUp = true;
+        await simulation.sleep(10_000);
+        await simulation.idle();
+        await alarm.stop();
+
+        expect({ opened, captured }).toEqual({ opened: 1, captured: [] });
+    } finally {
+        await testDatabase.close();
+    }
+});

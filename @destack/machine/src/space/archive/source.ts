@@ -1,3 +1,4 @@
+import { Placement, type PlacementStatus } from "@destack/account/object";
 import { schema } from "@destack/schema";
 import { MachineError } from "../../error/index.ts";
 
@@ -98,7 +99,7 @@ export const SpaceSource = {
             readonly epoch: number;
             readonly isPrimary: boolean;
             readonly isTarget?: boolean;
-            readonly status?: "starting" | "serving";
+            readonly status: PlacementStatus;
             readonly servedAt: number | null;
         } | null;
         readonly file: SpacePosition | null;
@@ -192,7 +193,7 @@ export const SpaceSource = {
         }
 
         // no local file and no bucket entry: allow brand-new space only when never served before
-        if (placement.servedAt === null && placement.status !== "serving") {
+        if (Placement.isUnserved(placement)) {
             return { kind: "new" };
         }
 

@@ -172,13 +172,23 @@ test("decide space source from placement", () => {
         ],
         [
             "non-primary without file -> unavailable",
-            { placement: { epoch: 1, isPrimary: false, servedAt: null }, file: null, index: null },
+            {
+                placement: { epoch: 1, isPrimary: false, status: "starting", servedAt: null },
+                file: null,
+                index: null,
+            },
             "SPACE_UNAVAILABLE",
         ],
         [
             "non-primary transfer target -> new",
             {
-                placement: { epoch: 1, isPrimary: false, isTarget: true, servedAt: null },
+                placement: {
+                    epoch: 1,
+                    isPrimary: false,
+                    isTarget: true,
+                    status: "starting",
+                    servedAt: null,
+                },
                 file: null,
                 index: null,
             },
@@ -186,18 +196,35 @@ test("decide space source from placement", () => {
         ],
         [
             "none, none, servedAt null -> new",
-            { placement: { epoch: 1, isPrimary: true, servedAt: null }, file: null, index: null },
+            {
+                placement: { epoch: 1, isPrimary: true, status: "starting", servedAt: null },
+                file: null,
+                index: null,
+            },
             "new",
         ],
         [
+            "none, none, status serving without servedAt -> refuse",
+            {
+                placement: { epoch: 1, isPrimary: true, status: "serving", servedAt: null },
+                file: null,
+                index: null,
+            },
+            "ARCHIVE_BROKEN",
+        ],
+        [
             "none, none, already served -> refuse",
-            { placement: { epoch: 1, isPrimary: true, servedAt: 100 }, file: null, index: null },
+            {
+                placement: { epoch: 1, isPrimary: true, status: "serving", servedAt: 100 },
+                file: null,
+                index: null,
+            },
             "ARCHIVE_BROKEN",
         ],
         [
             "none, present -> archive",
             {
-                placement: { epoch: 1, isPrimary: true, servedAt: 100 },
+                placement: { epoch: 1, isPrimary: true, status: "serving", servedAt: 100 },
                 file: null,
                 index: index(entry(1, 3)),
             },
@@ -206,7 +233,7 @@ test("decide space source from placement", () => {
         [
             "file epoch > placement -> refuse",
             {
-                placement: { epoch: 1, isPrimary: true, servedAt: 100 },
+                placement: { epoch: 1, isPrimary: true, status: "serving", servedAt: 100 },
                 file: { epoch: 2, sequence: 1 },
                 index: null,
             },
@@ -215,7 +242,7 @@ test("decide space source from placement", () => {
         [
             "archive epoch > placement -> refuse",
             {
-                placement: { epoch: 1, isPrimary: true, servedAt: 100 },
+                placement: { epoch: 1, isPrimary: true, status: "serving", servedAt: 100 },
                 file: { epoch: 1, sequence: 1 },
                 index: index(entry(2, 1)),
             },
@@ -224,7 +251,7 @@ test("decide space source from placement", () => {
         [
             "file >= archive (same epoch) -> file",
             {
-                placement: { epoch: 1, isPrimary: true, servedAt: 100 },
+                placement: { epoch: 1, isPrimary: true, status: "serving", servedAt: 100 },
                 file: { epoch: 1, sequence: 4 },
                 index: index(entry(1, 3)),
             },
@@ -233,7 +260,7 @@ test("decide space source from placement", () => {
         [
             "file == archive (same epoch) -> file",
             {
-                placement: { epoch: 1, isPrimary: true, servedAt: 100 },
+                placement: { epoch: 1, isPrimary: true, status: "serving", servedAt: 100 },
                 file: { epoch: 1, sequence: 3 },
                 index: index(entry(1, 3)),
             },
@@ -242,7 +269,7 @@ test("decide space source from placement", () => {
         [
             "file < archive (older disk at same epoch) -> archive",
             {
-                placement: { epoch: 1, isPrimary: true, servedAt: 100 },
+                placement: { epoch: 1, isPrimary: true, status: "serving", servedAt: 100 },
                 file: { epoch: 1, sequence: 2 },
                 index: index(entry(1, 3)),
             },
@@ -251,7 +278,7 @@ test("decide space source from placement", () => {
         [
             "file < archive (older epoch) -> archive",
             {
-                placement: { epoch: 2, isPrimary: true, servedAt: 100 },
+                placement: { epoch: 2, isPrimary: true, status: "serving", servedAt: 100 },
                 file: { epoch: 1, sequence: 9 },
                 index: index(entry(2, 1)),
             },
@@ -260,7 +287,7 @@ test("decide space source from placement", () => {
         [
             "file > archive (older epoch, raised placement) -> archive:discarded",
             {
-                placement: { epoch: 2, isPrimary: true, servedAt: 100 },
+                placement: { epoch: 2, isPrimary: true, status: "serving", servedAt: 100 },
                 file: { epoch: 1, sequence: 9 },
                 index: index(entry(1, 5)),
             },
@@ -269,7 +296,7 @@ test("decide space source from placement", () => {
         [
             "pre-position file (epoch 0), no archive -> file",
             {
-                placement: { epoch: 1, isPrimary: true, servedAt: 100 },
+                placement: { epoch: 1, isPrimary: true, status: "serving", servedAt: 100 },
                 file: { epoch: 0, sequence: 0 },
                 index: null,
             },
@@ -278,7 +305,7 @@ test("decide space source from placement", () => {
         [
             "staged matches exact epoch -> archive(staged)",
             {
-                placement: { epoch: 2, isPrimary: true, servedAt: 100 },
+                placement: { epoch: 2, isPrimary: true, status: "serving", servedAt: 100 },
                 file: null,
                 index: index(entry(1, 5), entry(2, 1)),
             },
@@ -287,7 +314,7 @@ test("decide space source from placement", () => {
         [
             "staged at N+1 ignored when cancel moved to N+2 -> file",
             {
-                placement: { epoch: 3, isPrimary: true, servedAt: 100 },
+                placement: { epoch: 3, isPrimary: true, status: "serving", servedAt: 100 },
                 file: { epoch: 3, sequence: 1 },
                 index: index(entry(1, 5), entry(2, 1)),
             },
@@ -296,7 +323,7 @@ test("decide space source from placement", () => {
         [
             "purging archive -> conflict",
             {
-                placement: { epoch: 1, isPrimary: true, servedAt: 100 },
+                placement: { epoch: 1, isPrimary: true, status: "serving", servedAt: 100 },
                 file: null,
                 index: index(entry(1, 3, 500)),
             },
@@ -356,7 +383,12 @@ async function openSimulatedNode(options: {
         : null;
     const initialArchiveRead = await store.read();
     const { source, archiveRead, canResumeDirectly } = await store.open({
-        placement: { epoch, isPrimary: true, servedAt },
+        placement: {
+            epoch,
+            isPrimary: true,
+            status: servedAt === null ? "starting" : "serving",
+            servedAt,
+        },
         file: filePosition,
         archiveRead: initialArchiveRead,
         mainPath,
@@ -618,6 +650,65 @@ test("archive concurrent write during upload", async () => {
 
     expect(restored.notes.map((note) => note.id)).toEqual(["n1", "n2", "n3"]);
     expect(restored.items.map((item) => item.key)).toEqual(["att-3"]);
+});
+
+test("flush on close after a failed upload in flight", async () => {
+    // set up a node whose in-flight sync upload fails while close waits for it
+    const host = testHost();
+    const { files } = host;
+    const root = await files.makeTemporaryDirectory("destack-close-after-fail-");
+    onTestFinished(() => files.remove(root, { recursive: true, force: true }));
+
+    await using simulation = new Simulation({
+        ...testSimulationOptions(),
+        seed: 42,
+        start: 1_700_000_000_000,
+    });
+    const bucket = new FaultBucket(simulation.environment("bucket"));
+    const nodeA = await openSimulatedNode({
+        directory: join(root, "a"),
+        bucket,
+        simulation,
+        files,
+        epoch: 1,
+        servedAt: null,
+        universeContactAt: () => simulation.clock.now(),
+    });
+    await nodeA.writeNote("n1", "first");
+    await nodeA.archive.sync();
+
+    // hold a failing upload in flight, call close concurrently, then release the failure
+    const entered = Promise.withResolvers<void>();
+    const release = Promise.withResolvers<void>();
+    bucket.onNextPut = async () => {
+        entered.resolve();
+        await release.promise;
+        throw BucketError.of(
+            "BUCKET_UNAVAILABLE",
+            "bucket 'test' is unavailable: simulated failure",
+        );
+    };
+    await nodeA.writeNote("n2", "saved-by-final-flush");
+    const failingSync = nodeA.archive.sync().catch(() => {});
+    await entered.promise;
+    const closing = nodeA.close(true);
+    release.resolve();
+    await Promise.all([failingSync, closing]);
+
+    // restore on a fresh node: the final flush in close must have uploaded n2
+    const nodeB = await openSimulatedNode({
+        directory: join(root, "b"),
+        bucket,
+        simulation,
+        files,
+        epoch: 2,
+        servedAt: 1,
+        universeContactAt: () => simulation.clock.now(),
+    });
+    const restored = await nodeB.readState();
+    await nodeB.close(false);
+
+    expect(restored.notes.map((note) => note.id)).toEqual(["n1", "n2"]);
 });
 
 test("recover from lost index answer", async () => {
