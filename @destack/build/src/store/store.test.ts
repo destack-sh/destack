@@ -2053,6 +2053,43 @@ async function recorded(store: BuildStore): Promise<Digest[]> {
     return rows.map(({ digest }) => digest).toSorted();
 }
 
+test("list files of whole builds", async () => {
+    // serve an image of one build, and pull its Bun output alone into a source
+    await using simulation = testSimulation();
+    const environment = simulation.environment("test");
+    const directory = await temporary(environment.files);
+    await using served = await openStore(join(directory, "served"), environment);
+    await using pulled = await openStore(join(directory, "pulled"), environment);
+    await using empty = await openStore(join(directory, "empty"), environment);
+    const build = await written(
+        { ...SOURCES, "bun/serve.js": "export {};\n" },
+        environment.crypto,
+        bunOutputs({ "./serve": [] }, ["./serve"]),
+    );
+    const digest = await served.store.put(build);
+    const image = await served.store.putImage(imageOf(digest, {}));
+    const root = { kind: "image", digest: image } as const;
+    await pulled.store.pull(served.store, root, ["bun"], BuildOrigin.machine);
+
+    // read the image through the source, then store the build whole beside it
+    const store = new BuildStore({
+        blobs: empty.store.blobs,
+        environment,
+        sources: [pulled.store],
+    });
+    await store.image(image);
+    await store.put(build);
+
+    // list every file of the whole build, and refuse the one the source has in part
+    expect({
+        listed: await store.references(digest),
+        refused: await refusal(pulled.store.references(digest)),
+    }).toEqual({
+        listed: await served.store.references(digest),
+        refused: ["NOT_FOUND", "MANIFEST_NOT_FOUND", `package manifest '${digest}' not found`],
+    });
+});
+
 test("list objects from rows", async () => {
     // store a build
     await using simulation = testSimulation();

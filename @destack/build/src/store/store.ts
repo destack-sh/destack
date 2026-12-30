@@ -1116,12 +1116,12 @@ export class BuildStore<
             return layered.map((file) => ({ kind: "file", ...file }));
         }
 
-        // read a build a source keeps from the source
-        const placed = await this.#place(build);
-        if (placed === undefined) {
+        // read a build stored whole in a source from that source
+        const store = await this.storeOf({ kind: "manifest", digest: build });
+        if (store === undefined) {
             throw BuildError.of("MANIFEST_NOT_FOUND", `package manifest '${build}' not found`);
-        } else if (placed.source !== undefined) {
-            return await placed.source.references(build);
+        } else if (store !== this) {
+            return await store.references(build);
         }
 
         // read the store's rows of the build, each with the size its blob has where it lies
