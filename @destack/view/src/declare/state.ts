@@ -134,6 +134,7 @@ export const ViewState = {
         const isOlder =
             isOutdated &&
             (ViewError.is(thrown, "MODULE_UNREACHABLE") ||
+                ViewError.is(thrown, "MODULE_BROKEN") ||
                 Failure.of(thrown).reason === "STORE_FORMAT_UNSUPPORTED");
 
         return isOlder
