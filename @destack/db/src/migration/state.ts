@@ -58,7 +58,7 @@ export const TableState = schema.object({
     aggregates: schema.array(AggregateDescription).exactOptional(),
     /** The rows of other tables referencing this table's rows. */
     dependents: schema.array(DependentDescription).exactOptional(),
-    /** What each blob column does by SQL name, absent for a table without any. */
+    /** What each blob column does by SQL name, absent where an earlier engine applied the table. */
     blobs: schema.record(schema.string(), BlobDescription).exactOptional(),
     /** The SQL names of the text columns the full-text index reads. */
     fullText: schema.array(schema.string().min(1)).exactOptional(),
@@ -328,10 +328,12 @@ export function declareState(
         const multikeyIndexes = definition.multikeyIndexes.map((each) => each.describe());
         const moved = describeMoves(table);
         const conversions = describeConversions(table);
-        const blobs = Object.values(definition.columns).flatMap(({ definition: column }) =>
-            column.blob === undefined
-                ? []
-                : [[column.name, BlobDescription.parse(column.blob)] as const],
+        const blobs = Object.fromEntries(
+            Object.values(definition.columns).flatMap(({ definition: column }) =>
+                column.blob === undefined
+                    ? []
+                    : [[column.name, BlobDescription.parse(column.blob)] as const],
+            ),
         );
         const predefined = describePredefined(table, dialect);
         const isReplicated = replicated.has(definition.sqlName);
@@ -355,7 +357,7 @@ export function declareState(
             ...(definition.restore === "all" ? {} : { restore: definition.restore }),
             ...(multikeyIndexes.length === 0 ? {} : { multikeyIndexes }),
             ...(dependents.length === 0 ? {} : { dependents }),
-            ...(blobs.length === 0 ? {} : { blobs: Object.fromEntries(blobs) }),
+            blobs,
             ...(definition.fullText === undefined
                 ? {}
                 : {
@@ -464,7 +466,7 @@ export function createStamp(namespace?: string): string {
     )`;
 }
 
-/** Create the state table in a database's namespace, its JSON last so other reads skip it. */
+/** Create the state table in a database's namespace, its JSON after what other reads read. */
 export function createState(namespace?: string): string {
     return `CREATE TABLE IF NOT EXISTS ${quote(relation(STATE, namespace))} (
         "table" TEXT PRIMARY KEY,
@@ -472,8 +474,34 @@ export function createState(namespace?: string): string {
         package_id TEXT NOT NULL,
         is_replicated INTEGER NOT NULL,
         applied_at BIGINT NOT NULL,
-        state TEXT NOT NULL
+        state TEXT NOT NULL,
+        blobs TEXT
     )`;
+}
+
+/**
+ * Add the blob columns to a state table an earlier engine created.
+ *
+ * They are apart from the state, as earlier engines refuse a state with a field they do not know.
+ */
+export async function addBlobs(database: DatabaseConnection): Promise<void> {
+    // skip a table with them
+    const { namespace, schema: inSchema } = database.state;
+    const table = relation(STATE, namespace);
+    const columns = await database.execute(
+        dialectSQL({
+            sqlite: sql`SELECT name FROM pragma_table_info(${table})`,
+            postgresql: sql`SELECT column_name AS name FROM information_schema.columns
+                WHERE table_schema = ${inSchema ?? null} AND table_name = ${table}`,
+        }),
+        schema.object({ name: schema.string() }),
+    );
+    if (columns.length === 0 || columns.some(({ name }) => name === "blobs")) {
+        return;
+    }
+
+    // add them, unknown for every table
+    await database.run(sql`ALTER TABLE ${sql.relation(STATE)} ADD COLUMN blobs TEXT`);
 }
 
 /** An applied table's local name, its manager, and whether it is a replica. */
@@ -704,38 +732,57 @@ export interface AppliedTime {
 export interface StoredState extends AppliedTime {
     /** The applied state as JSON. */
     readonly state: string;
+    /** What its blob columns do as JSON, null where an earlier engine applied the table. */
+    readonly blobs: string | null;
 }
 
-/** Read the managed tables' stored states with some text in name order, given all table names. */
+/** Read the managed tables' stored states in name order, given all table names. */
 export async function readStored(
     database: DatabaseConnection,
     tables: readonly string[],
-    text = "",
 ): Promise<StoredState[]> {
     // find the state table
     if (!tables.includes(relation(STATE, database.state.namespace))) {
         return [];
     }
 
-    // read each table's state and applied time
+    // read each table's row, without blob columns where an earlier engine created the table
     const rows = await database.execute(
-        sql`SELECT "table", state, manager, applied_at FROM ${sql.relation(STATE)}
-            WHERE state LIKE ${`%${text}%`} ORDER BY "table"`,
-        schema.object({
+        sql`SELECT * FROM ${sql.relation(STATE)} ORDER BY "table"`,
+        schema.looseObject({
             table: schema.string(),
             state: schema.string(),
+            blobs: schema.string().nullish(),
             manager: schema.string(),
             applied_at: appliedTime,
         }),
     );
 
-    return rows.map(({ applied_at: time, ...row }) => ({ ...row, appliedAt: time }));
+    return rows.map(({ table, state, manager, blobs, applied_at: time }) => ({
+        table,
+        state,
+        manager,
+        blobs: blobs ?? null,
+        appliedAt: time,
+    }));
 }
 
-/** Read the applied states of the tables with blob columns. */
+/** Read the applied states of the tables with blob columns, refusing a table without a record. */
 export async function readBlobStates(database: DatabaseConnection): Promise<TableState[]> {
-    const stored = await readStored(database, await readTables(database), '"blobs":');
-    const applied = await Promise.all(stored.map((each) => decodeState(database, each)));
+    // refuse a table an earlier engine applied, as its blobs would read as unreferenced
+    const stored = await readStored(database, await readTables(database));
+    const unrecorded = stored.find((each) => each.blobs === null);
+    if (unrecorded !== undefined) {
+        throw DatabaseError.of(
+            "MIGRATION_BROKEN",
+            `cannot read the referenced blobs: the blob columns of table '${unrecorded.table}' are not recorded`,
+        );
+    }
+
+    // decode the states of the tables with some
+    const applied = await Promise.all(
+        stored.filter((each) => each.blobs !== "{}").map((each) => decodeState(database, each)),
+    );
 
     return applied.map(({ state }) => localState(state, database.state.namespace));
 }
@@ -760,8 +807,15 @@ export async function decodeState(
     stored: StoredState,
     declared?: TableState,
 ): Promise<AppliedState> {
+    // read the state with its blob columns
+    // TODO #Cleanup: stop dropping blobs once no development database has them in a state
+    const { blobs: _blobs, ...recorded } = JsonValue.object(JSON.parse(stored.state));
+    const record =
+        stored.blobs === null
+            ? recorded
+            : { ...recorded, blobs: JsonValue.object(JSON.parse(stored.blobs)) };
+
     // take the declared state where the stored one equals it
-    const record: unknown = JSON.parse(stored.state);
     if (declared !== undefined) {
         const last = TableRecord.pick({ engine: true }).safeParse(record);
         if (last.success && JsonValue.equals(record, { ...declared, ...last.data })) {
@@ -812,24 +866,26 @@ export async function readName(database: DatabaseConnection): Promise<string> {
 
 /** Record the applied state of one table, its applied time past the previous one on every apply. */
 export function writeState(
-    { state, engine }: AppliedState,
+    { state: { blobs, ...state }, engine }: AppliedState,
     manager: string,
     appliedAt: number,
     namespace?: string,
 ): string {
-    // store the replica flag apart, and the state with its conversions, so a later build runs only the ones it adds
+    // store the replica flag and the blob columns apart from the state
     const encoded = literal(JSON.stringify({ ...state, engine }));
+    const recorded = blobs === undefined ? "NULL" : literal(JSON.stringify(blobs));
     const table = quote(relation(STATE, namespace));
     const replicated = state.isReplicated === true ? 1 : 0;
 
-    return `INSERT INTO ${table} ("table", manager, package_id, is_replicated, applied_at, state)
-        VALUES (${literal(state.table.name)}, ${literal(manager)}, ${literal(state.package.id)}, ${replicated}, ${appliedAt}, ${encoded})
+    return `INSERT INTO ${table} ("table", manager, package_id, is_replicated, applied_at, state, blobs)
+        VALUES (${literal(state.table.name)}, ${literal(manager)}, ${literal(state.package.id)}, ${replicated}, ${appliedAt}, ${encoded}, ${recorded})
         ON CONFLICT ("table") DO UPDATE SET manager = excluded.manager,
             package_id = excluded.package_id,
             is_replicated = excluded.is_replicated,
             applied_at = CASE WHEN excluded.applied_at > ${table}.applied_at
                 THEN excluded.applied_at ELSE ${table}.applied_at + 1 END,
-            state = excluded.state`;
+            state = excluded.state,
+            blobs = excluded.blobs`;
 }
 
 /** Forget the applied state of a dropped table within a database's namespace. */

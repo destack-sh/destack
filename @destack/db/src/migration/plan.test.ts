@@ -42,6 +42,28 @@ import { TEST_SCOPE } from "../test/database.ts";
 /** This package's current release, which the tables migrating to the next release start from. */
 const CURRENT_RELEASE = { package: { ...import.meta.destack.package, version: "2026.10.0" } };
 
+/** The fields of a stored state that release 2026.12.213 reads, refusing any other. */
+const EARLIER_FIELDS = [
+    "package",
+    "table",
+    "properties",
+    "isReplicated",
+    "log",
+    "logTriggerKey",
+    "restore",
+    "multikeyIndexes",
+    "aggregates",
+    "dependents",
+    "fullText",
+    "fullTextCacheKey",
+    "globalIndexes",
+    "predefined",
+    "moved",
+    "bridges",
+    "conversions",
+    "engine",
+];
+
 /** Folders with documents, as first released. */
 const folderOne = defineTable(
     "folder",
@@ -2055,13 +2077,7 @@ test("record blob columns on a rollback", async () => {
     );
     const database = await open([]);
     await database.migrate([present(next, "the next release")], { scope: TEST_SCOPE });
-    const [applied] = await readState(database);
-    const { blobs, ...earlier } = present(applied, "the applied state").state;
-    await database.transaction((transaction) =>
-        transaction.run(
-            sql`UPDATE ${sql.relation(STATE)} SET state = ${JSON.stringify({ ...earlier, engine: ENGINE })}`,
-        ),
-    );
+    await database.run(sql`UPDATE ${sql.relation(STATE)} SET blobs = NULL`);
 
     // roll back, and read what the state has then
     const rolledBack = await database.migrate([present(current, "the current release")], {
@@ -2069,14 +2085,49 @@ test("record blob columns on a rollback", async () => {
     });
     const states = await readState(database);
     expect({
-        blobs,
         steps: review(rolledBack),
         states: states.map(({ state }) => [state.package.version, state.blobs]),
     }).toEqual({
-        blobs: { file: {} },
         steps: [],
         states: [[NEXT_RELEASE.package.version, { file: {} }]],
     });
+});
+
+test("write states an earlier engine reads", async () => {
+    // create the state table as release 2026.12.213 did, then apply a table with a blob column
+    const database = await open([]);
+    await database.migrate([folderOne], { scope: TEST_SCOPE });
+    await database.run(sql`ALTER TABLE ${sql.relation(STATE)} DROP COLUMN blobs`);
+    await database.run(sql`DELETE FROM ${sql.relation(STAMP)}`);
+    const picture = defineTable(
+        "picture",
+        { id: text("id").primaryKey(), file: blob("file") },
+        { log: {} },
+        CURRENT_RELEASE,
+    );
+    await database.migrate([folderOne, picture], { scope: TEST_SCOPE });
+
+    // read the rows, each state by the fields that release knows, refusing any other
+    const rows = await database.execute(
+        sql`SELECT "table", state, blobs FROM ${sql.relation(STATE)} ORDER BY "table"`,
+        schema.object({
+            table: schema.string(),
+            state: schema.string(),
+            blobs: schema.string().nullable(),
+        }),
+    );
+    const fields = Object.fromEntries(EARLIER_FIELDS.map((name) => [name, schema.unknown()]));
+    const Earlier = schema.object(fields).partial();
+    expect(
+        rows.map((row) => ({
+            table: row.table,
+            unread: Earlier.safeParse(JSON.parse(row.state)).error?.issues ?? [],
+            blobs: row.blobs,
+        })),
+    ).toEqual([
+        { table: folderOne[TABLE].sqlName, unread: [], blobs: "{}" },
+        { table: picture[TABLE].sqlName, unread: [], blobs: '{"file":{}}' },
+    ]);
 });
 
 test("delete stamps with a changed state", async () => {

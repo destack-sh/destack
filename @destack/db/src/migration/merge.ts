@@ -225,19 +225,33 @@ function mergeProperties(
     return properties;
 }
 
-/** Read what each blob column does in the newest state with it. */
-function mergeBlobs(
+/** Read what each blob column does in the newest state recording it, none with one unrecorded. */
+export function mergeBlobs(
     columns: TableDescription["columns"],
     ordered: readonly TableState[],
 ): Pick<TableState, "blobs"> {
-    const blobs = columns.flatMap(({ name }) => {
-        const found = ordered.find(({ table }) => table.columns.some((each) => each.name === name));
-        const blob = found?.blobs?.[name];
+    // find the states recording their blob columns
+    const recorded = ordered.filter((state) => state.blobs !== undefined);
+    const blobs: NonNullable<TableState["blobs"]> = {};
 
-        return blob === undefined ? [] : [[name, blob] as const];
-    });
+    // read each column from the newest state with it
+    for (const { name } of columns) {
+        // leave the table unrecorded with a column only an earlier engine applied
+        const found = recorded.find((state) =>
+            state.table.columns.some((each) => each.name === name),
+        );
+        if (found === undefined) {
+            return {};
+        }
 
-    return blobs.length === 0 ? {} : { blobs: Object.fromEntries(blobs) };
+        // take what the column does
+        const blob = found.blobs?.[name];
+        if (blob !== undefined) {
+            blobs[name] = blob;
+        }
+    }
+
+    return { blobs };
 }
 
 /** Add the older releases' columns the newest lacks. */

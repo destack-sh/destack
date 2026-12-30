@@ -6,6 +6,7 @@ import { DatabaseError } from "../error/error.ts";
 import { FullTextIndex } from "../search/fulltext.ts";
 import {
     localName,
+    addBlobs,
     readTables,
     readTimes,
     requireScope,
@@ -112,6 +113,7 @@ async function applySteps(
             }
             await transaction.driver.session.run(script.lock, []);
             await requireCurrent(transaction, plan, manager);
+            await addBlobs(transaction);
 
             // drop installed TEMP log triggers for tables whose schema is changing
             const changed = [
@@ -149,7 +151,7 @@ async function applySteps(
                 ...plan.restored,
             ];
             const recorded = plan.state.map((each) =>
-                writeState(each, manager, appliedAt, database.state.namespace),
+                writeState(each, manager, appliedAt, namespace),
             );
 
             // combine table changes and recorded state into one script when no row conversion follows

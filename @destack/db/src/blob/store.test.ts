@@ -9,7 +9,7 @@ import { sql } from "../sql/sql.ts";
 import { eq } from "../sql/operator.ts";
 import { TestDatabase } from "../test/index.ts";
 import { MemoryBlobStorage } from "@destack/resource";
-import { Digest, JsonValue, present, schema } from "@destack/schema";
+import { Digest, present, schema } from "@destack/schema";
 import { expect, onTestFinished, test, refusal } from "@destack/test";
 import { BlobStore, BlobUpload, gathered } from "./store.ts";
 import { BLOB_TABLES, blobPackTable, blobTable } from "./table.ts";
@@ -339,32 +339,46 @@ test("retain blobs of undeclared tables and columns", async () => {
     });
 });
 
-test("record blob columns of an earlier engine", async () => {
-    // attach a blob under an engine that recorded no blob columns
-    const { simulation, environment, store, database } = await openBlobs();
-    const file = await put(store, "file", environment.crypto);
-    await database.transaction(async (transaction) => {
-        await transaction.insert(attachment).values({ id: "a", file });
-        const [applied] = await transaction.execute(
-            sql`SELECT state FROM ${sql.relation(STATE)} WHERE "table" = ${attachment[TABLE].sqlName}`,
-            schema.object({ state: schema.string() }),
-        );
-        const { state } = present(applied, "the applied state");
-        const { blobs: _blobs, ...earlier } = JsonValue.object(JSON.parse(state));
-        await transaction.run(
-            sql`UPDATE ${sql.relation(STATE)} SET state = ${JSON.stringify(earlier)}
-                WHERE "table" = ${attachment[TABLE].sqlName}`,
-        );
-        await transaction.run(sql`DELETE FROM ${sql.relation(STAMP)}`);
-    });
+test("refuse to collect without recorded blob columns", async () => {
+    // attach a blob, and forget the blob columns, as an engine without them applied the tables
+    const simulation = testSimulation({ seed: 1, start: START });
+    const environment = simulation.environment("bucket");
+    const opened = await TestDatabase.create([], { environment, storage: "file" });
+    onTestFinished(() => opened.close());
+    const storage = new MemoryBlobStorage(environment.crypto);
+    const { database } = opened;
+    const app = { states: [], manager: "app", scope: "test" };
+    await database.migrate(BLOB_TABLES, { scope: "test" });
+    await database.migrate([attachment], app);
+    const file = await put(
+        new BlobStore({ storage, database, environment }),
+        "file",
+        environment.crypto,
+    );
+    await database.insert(attachment).values({ id: "a", file });
+    await database.run(sql`UPDATE ${sql.relation(STATE)} SET blobs = NULL`);
+    await database.run(sql`DELETE FROM ${sql.relation(STAMP)}`);
 
-    // open it with this engine, and collect past the lease
-    await database.migrate([attachment, note, bundle, member, lock, ...BLOB_TABLES], {
-        scope: "test",
-    });
+    // apply every table but the attachments, which the connection does not declare
+    const reopened = await opened.connect(BLOB_TABLES);
+    await reopened.migrate(BLOB_TABLES, { scope: "test" });
+    const store = new BlobStore({ storage, database: reopened, environment });
     await simulation.sleep(LEASE_MILLISECONDS);
+    const refused = await refusal(store.collect(0));
+    const missing = await store.missing([file]);
+
+    // apply the attachments too, which allows a collection
+    await reopened.migrate([attachment], app);
     await store.collect(0);
-    expect(await store.missing([file])).toEqual([]);
+    expect({ refused, missing, later: await store.missing([file]) }).toEqual({
+        refused: [
+            "INTERNAL_SERVER_ERROR",
+            "MIGRATION_BROKEN",
+            `cannot read the referenced blobs: the blob columns of table '${attachment[TABLE].sqlName}' are not recorded`,
+        ],
+        missing: [],
+        later: [],
+    });
 });
 
 test("retain packs while referenced", async () => {

@@ -26,7 +26,7 @@ import { relation } from "../table/namespace.ts";
 import { bridgeTriggers } from "./bridge.ts";
 import type { TriggerSet } from "./trigger.ts";
 import type { DependentDescription } from "../dependent/description.ts";
-import type { Merge } from "./merge.ts";
+import { type Merge, mergeBlobs } from "./merge.ts";
 import { canonicalize, Edition, JsonValue, nth, present, Version } from "@destack/schema";
 import { Expression } from "../expression/expression.ts";
 import { DatabaseError } from "../error/error.ts";
@@ -402,11 +402,12 @@ function retainNewer(
         return { state };
     }
 
-    // add the declared blob columns, which an older engine did not record
-    const previous =
-        isNewer || state.blobs === undefined
-            ? found.state
-            : { ...found.state, blobs: { ...state.blobs, ...found.state.blobs } };
+    // record the declared blob columns, which an earlier engine did not
+    const { blobs: _blobs, ...unrecorded } = found.state;
+    const previous = {
+        ...unrecorded,
+        ...mergeBlobs(unrecorded.table.columns, [found.state, state]),
+    };
 
     // find the undeclared columns of a purge
     const target = Address.join("table", state.table.name);
