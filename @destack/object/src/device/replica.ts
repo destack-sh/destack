@@ -2731,9 +2731,9 @@ export class DeviceReplica<
         const call = present(refusal.calls[0], `the leading call of refusal '${refusal.id}'`);
         const type = this.$store.typeOf(call);
         const title =
-            type === undefined
-                ? t`Could not save a change`
-                : type.message(call.method, "failure", type.amount(1));
+            type?.hasMethod(call.method) === true
+                ? type.message(call.method, "failure", type.amount(1))
+                : t`Could not save a change`;
 
         // read the text of each call
         const texts = refusal.calls.flatMap((each) => this.#text(each));
@@ -2743,17 +2743,10 @@ export class DeviceReplica<
 
     /** Read the text a person wrote in a call, by its field, for them to copy. */
     #text({ input, ...call }: sync.Call): string[] {
-        // read the call's type and method, none for a type the store lacks
-        const type = this.$store.typeOf(call);
-        if (type === undefined) {
-            return [];
-        }
-        const { kind } = type.method(call.method);
-
         // read what an editor inserted as one text
-        if (kind === "edit") {
-            const edits = schema.array(TextEdit).parse(input["edits"]);
-            const inserted = edits.map((edit) =>
+        const edits = schema.array(TextEdit).safeParse(input["edits"]);
+        if (edits.success) {
+            const inserted = edits.data.map((edit) =>
                 "insert" in edit && typeof edit.insert === "string" ? edit.insert : "",
             );
 
@@ -2761,18 +2754,17 @@ export class DeviceReplica<
         }
 
         // read the text of one field, or of every text field given
-        const isField = kind === "replace" || kind === "splice";
-        const text =
-            kind === "splice"
-                ? schema
-                      .array(TextReplacement)
-                      .parse(input["replacements"])
-                      .flatMap((replacement) => replacement.text)
-                : input["text"];
-        const values = isField ? { [schema.string().parse(input["field"])]: text } : input;
+        const replacements = schema.array(TextReplacement).safeParse(input["replacements"]);
+        const text = replacements.success
+            ? replacements.data.flatMap((replacement) => replacement.text)
+            : input["text"];
+        const named = input["field"];
+        const isField = typeof named === "string" && text !== undefined;
+        const values = isField ? { [named]: text } : input;
+        const type = this.$store.typeOf(call);
 
         return Object.entries(values).flatMap(([name, value]) => {
-            const field = type.fields[name]?.valueType;
+            const field = type?.fields[name]?.valueType;
 
             return field?.kind === "text" && value !== null && value !== undefined
                 ? [ValueType.text(field, value, SOURCE_LOCALIZATION)]

@@ -4631,10 +4631,18 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         return scopeRoute(this);
     }
 
+    /** Report whether a call's scope is readable, also of a method the type lacks. */
+    hasScope(name: string, input: JsonObject): boolean {
+        const { field } = this.route;
+
+        return this.hasMethod(name) || (field !== undefined && Object.hasOwn(input, field));
+    }
+
     /** Read the scope a call acts in: its scope field's, else the universe. */
     readScope(name: string, input: JsonObject): string {
-        // refuse a method the type lacks, which a call from elsewhere may ask for
-        if (!Object.hasOwn(this.methods, name)) {
+        // refuse a method the type lacks, unless its call has a scope field
+        const { field } = this.route;
+        if (!this.hasScope(name, input)) {
             throw ObjectError.of(
                 "METHOD_INVALID",
                 `method '${name}' is invalid: unknown to object '${this.name}'`,
@@ -4642,8 +4650,7 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         }
 
         // locate the scope, refusing a scope field
-        const read = this.methods[name]?.locate;
-        const field = this.route.field;
+        const read = this.hasMethod(name) ? this.methods[name]?.locate : undefined;
         if (read !== undefined && field !== undefined && Object.hasOwn(input, field)) {
             throw ObjectError.of(
                 "SCOPE_INVALID",
@@ -5682,7 +5689,7 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         // find the object type and a method the calling code may call
         const object = ObjectType.find(objects, entry);
         const name = entry.method;
-        const method = object?.methods?.[name];
+        const method = object?.hasMethod(name) === true ? object.method(name) : undefined;
         if (
             object === undefined ||
             method === undefined ||

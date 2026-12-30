@@ -71,10 +71,7 @@ export class BranchType {
     ): ReturnType<typeof ObjectType.resolve> {
         // resolve the call in the branch's scope, refusing one in another scope or of an unknown method
         const type = ObjectType.find(objects, entry);
-        const field =
-            type !== undefined && Object.hasOwn(type.methods, entry.method)
-                ? type.route.field
-                : undefined;
+        const field = type?.hasMethod(entry.method) === true ? type.route.field : undefined;
         const named = field === undefined ? undefined : entry.input[field];
         if (named !== undefined && named !== scope) {
             throw ObjectError.of(

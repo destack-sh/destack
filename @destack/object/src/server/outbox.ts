@@ -553,8 +553,8 @@ export class Outbox {
             const claimed = await this.prediction.next(database, signal, {
                 limit: this.#mutations,
                 isReady: (entry) => {
-                    // pass over a mutation of a missing type
-                    if (!this.#hasTypes(entry)) {
+                    // pass over a mutation without a readable scope
+                    if (!this.#hasScopes(entry)) {
                         return false;
                     }
 
@@ -842,8 +842,8 @@ export class Outbox {
         transaction: DatabaseConnection,
         pending: sync.Mutation,
     ): Promise<readonly RowChange[]> {
-        // predict nothing for a missing type
-        if (!this.#hasTypes(pending)) {
+        // predict nothing without a readable scope
+        if (!this.#hasScopes(pending)) {
             return [];
         }
 
@@ -878,8 +878,13 @@ export class Outbox {
 
     /** List the tables a call's prediction may read, by SQL name. */
     #reads(call: sync.Call, tables: readonly Table[]): readonly string[] {
+        // read nothing for a missing type or method, which predicts nothing
+        const object = ObjectType.find(this.#store.replicated, call);
+        if (object?.hasMethod(call.method) !== true) {
+            return [];
+        }
+
         // read the type's and parent's tables for a standard method, else every predicted table
-        const object = this.#type(call);
         const parent = object.parent?.object;
         const isStandard = STANDARD_KINDS.has(object.method(call.method).kind) && parent !== "any";
         const read = isStandard
@@ -894,11 +899,13 @@ export class Outbox {
         return this.#type(call).readScope(call.method, call.input);
     }
 
-    /** Report whether the store follows the type of every call of a mutation. */
-    #hasTypes({ calls }: Pick<sync.Mutation, "calls">): boolean {
+    /** Report whether the scope of every call of a mutation is readable by its followed type. */
+    #hasScopes({ calls }: Pick<sync.Mutation, "calls">): boolean {
         const { replicated } = this.#store;
 
-        return calls.every((call) => ObjectType.find(replicated, call) !== undefined);
+        return calls.every(
+            (call) => ObjectType.find(replicated, call)?.hasScope(call.method, call.input) === true,
+        );
     }
 
     /** Find a call's followed type. */

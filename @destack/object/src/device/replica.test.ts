@@ -6272,6 +6272,68 @@ test("read rows again after a later release", async () => {
     });
 });
 
+/** Read a lane's title and effort. */
+function effortFields(row: Readonly<Record<string, unknown>>) {
+    return { title: row["title"], effort: row["effort"] };
+}
+
+test("refuse calls of removed methods", async () => {
+    // follow the lanes of a home, then queue a copy of one before other changes
+    const opened = await openReleases([estimatedLane], [effortLane]);
+    const { simulation, client, link, tasks, served, settle } = opened;
+    const lanes = client.$collection(estimatedLane);
+    tasks.run((signal) => client.$push(signal));
+    const following = lanes.findMany().subscribe();
+    onTestFinished(() => following.close());
+    await simulation.wait(following.ready);
+    const one = await simulation.wait(lanes.create({ spaceId, title: "One", estimate: 1 }));
+    link.disconnect();
+    await opened.release();
+    const copied = lanes.copy({ spaceId, id: one.id, title: "One again" });
+    const written = [
+        lanes.create({ spaceId, title: "Two", estimate: 2 }),
+        lanes.update({ spaceId, id: one.id, estimate: 6 }),
+    ];
+    await simulation.wait(Promise.all([copied, ...written].map((each) => each.predicted)));
+    const refused = refusal(copied);
+
+    // connect to the later release
+    link.reconnect();
+    await settle();
+
+    // expect the copy refused with its text, and the changes behind it on the device and at the home
+    const { table } = client.$type(effortLane.typeReference);
+    const later = definePackage(
+        { ...testIdentity, objects: [effortLane] },
+        { package: LANES_NEXT },
+    );
+    const home = served.as(users.alice).client(later).lane;
+    const { waiting, refusals } = client.$sync.value.push;
+    const expected = [
+        { title: "One", effort: 6 },
+        { title: "Two", effort: 2 },
+    ];
+    expect({
+        refused: await simulation.wait(refused),
+        waiting,
+        refusals: refusals.map(({ title, text, error }) => [title, text, error.reason]),
+        device: (await client.$database.select().from(table)).map(effortFields).toSorted(byTitle),
+        home: (await simulation.wait(home.findMany({ scope: spaceId })))
+            .map(effortFields)
+            .toSorted(byTitle),
+    }).toEqual({
+        refused: [
+            "BAD_REQUEST",
+            "METHOD_INVALID",
+            "'mutating' method 'lane.copy' is invalid: unknown",
+        ],
+        waiting: {},
+        refusals: [[t`Could not save a change`, "One again", "METHOD_INVALID"]],
+        device: expected,
+        home: expected,
+    });
+});
+
 test("answer repeated calls after a release", async () => {
     // push a creation and a copy to the first release
     const opened = await openReleases([estimatedLane], [effortLane]);
@@ -6306,6 +6368,67 @@ test("answer repeated calls after a release", async () => {
     // push them again to the later release
     await opened.release();
     expect(await push()).toEqual(first);
+});
+
+test("open with calls of removed methods", async () => {
+    // queue a copy before another change, without a connection
+    const opened = await openReleases([estimatedLane], [effortLane]);
+    const { simulation, client, link, tasks, database } = opened;
+    const lanes = client.$collection(estimatedLane);
+    link.disconnect();
+    const one = lanes.create({ spaceId, title: "One", estimate: 1 });
+    const { id } = await simulation.wait(one.predicted);
+    const written = [
+        lanes.copy({ spaceId, id, title: "One again", note: "Ask Ana" }),
+        lanes.update({ spaceId, id, estimate: 6 }),
+    ];
+    await simulation.wait(Promise.all(written.map((each) => each.predicted)));
+    const ended = Promise.allSettled([one, ...written]);
+    await simulation.wait(tasks.close());
+    await simulation.wait(client.$close());
+    await simulation.wait(ended);
+
+    // open the later release twice, still without a connection
+    const states = [];
+    for (let count = 0; count < 2; count += 1) {
+        const objects = { draft, lane: effortLane };
+        await DeviceReplica.migrate(database, spaceId, objects);
+        const later = await simulation.wait(
+            DeviceReplica.open({
+                environment: simulation.environment("test"),
+                database,
+                objects,
+                scope: spaceId,
+                caller: principal.user.reference("universe", users.alice),
+                remote: link.connect(spaceId),
+            }),
+        );
+        const pushing = new TaskGroup();
+        pushing.run((signal) => later.$push(signal));
+        await opened.settle();
+        const { waiting, refusals } = later.$sync.value.push;
+        states.push({
+            lanes: (await database.select().from(effortLane.table)).map(effortFields),
+            waiting: Object.values(waiting),
+            refusals: refusals.map(({ title, text, error }) => [title, text, error.reason]),
+        });
+        await simulation.wait(pushing.close());
+        await simulation.wait(later.$close());
+    }
+
+    // skip the reports of the missing connection
+    worldTelemetry(simulation.environment("test")).take();
+
+    // expect every change shown and waiting for its home
+    const state = {
+        lanes: [
+            { title: "One", effort: 6 },
+            { title: "One again", effort: 1 },
+        ],
+        waiting: [3],
+        refusals: [],
+    };
+    expect(states).toEqual([state, state]);
 });
 
 /** Define a release of files that a permission alone lets its owner write. */

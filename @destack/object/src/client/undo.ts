@@ -2,6 +2,7 @@ import { JsonValue, schema } from "@destack/schema";
 import { RequestId, Subject } from "@destack/sync";
 import * as sync from "@destack/sync";
 import { TelemetryScope } from "@destack/telemetry";
+import { ObjectType } from "../object/object.ts";
 import { Step, StoredStep } from "../method/step.ts";
 import type { DeviceReplica } from "../device/replica.ts";
 import { Submission } from "./submission.ts";
@@ -12,6 +13,7 @@ type UndoClient = Pick<
     | "$database"
     | "$environment"
     | "$method"
+    | "$objects"
     | "$outcome"
     | "$party"
     | "$prediction"
@@ -547,9 +549,12 @@ export class UndoStack {
     #steps(stored: readonly StoredStep[]): Step[] | undefined {
         const steps: Step[] = [];
         for (const step of stored) {
-            // refuse a step recorded by another release
-            const { object } = this.client.$method({ type: step.object, method: step.name });
-            const resolved = StoredStep.resolve(step, object);
+            // refuse a step of a type or method this release lacks
+            const object = ObjectType.find(this.client.$objects.value, { type: step.object });
+            const resolved =
+                object?.hasMethod(step.name) === true
+                    ? StoredStep.resolve(step, object)
+                    : undefined;
             if (resolved === undefined) {
                 return undefined;
             }

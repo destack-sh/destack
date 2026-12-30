@@ -3048,9 +3048,9 @@ export class ObjectStore {
     #readCallScope(call: sync.Call): string | undefined {
         const object = this.typeOf(call);
 
-        return object?.methods?.[call.method] === undefined
-            ? undefined
-            : this.#readScope(object, call.method, call.input);
+        return object?.hasMethod(call.method) === true
+            ? this.#readScope(object, call.method, call.input)
+            : undefined;
     }
 
     /** Answer one routed procedure as its request's caller. */
@@ -3570,7 +3570,7 @@ export class ObjectStore {
         const field = type?.route.field;
         if (
             type === undefined ||
-            !Object.hasOwn(type.methods, entry.method) ||
+            !type.hasMethod(entry.method) ||
             (field !== undefined && Object.hasOwn(entry.input, field))
         ) {
             return entry;
