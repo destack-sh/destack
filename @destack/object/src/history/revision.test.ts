@@ -214,6 +214,38 @@ const card = defineObject(
     }),
 );
 
+/** Stickers of a board on a ticket and beside another, part of the board's history. */
+const sticker = defineObject(
+    {
+        name: "sticker",
+        plural: "stickers",
+        title: t`${plural(argument("count"), { one: "sticker", other: "stickers" })}`,
+        scope: space,
+        fields: {
+            board: field
+                .reference(board, { delete: "cascade", history: true })
+                .local()
+                .inverse("stickers"),
+            ticket: field.reference((): ObjectType => ticket, { delete: "cascade" }).local(),
+            beside: field
+                .reference((): ObjectType => ticket, { delete: "null" })
+                .local()
+                .optional(),
+            origin: field.reference((): ObjectType => ticket, { delete: "keep" }).local(),
+            label: field.string(),
+        },
+        constraints: { label: { kind: "index", on: ["scope", "label"], unique: true } },
+        access: {
+            permissions: { read: through("board", "read"), write: through("board", "write") },
+        },
+    },
+    (method) => ({
+        create: method.create({ permission: "write" }),
+        update: method.update({ permission: "write" }),
+        delete: method.delete({ permission: "write" }),
+    }),
+);
+
 /** Goals nested in a board, part of its history. */
 const goal = defineObject(
     {
@@ -1399,6 +1431,7 @@ async function servePages() {
         board,
         card,
         goal,
+        sticker,
         ticket,
         textChunk,
         relationship,
@@ -1555,6 +1588,194 @@ test("record and revert a board's cards as its history", async () => {
         ["revert", ["cards"]],
     ]);
 });
+
+test("revert without contents of a deleted object", async () => {
+    // put stickers on two tickets, change them and delete one of the tickets for good
+    const { storage, call, at } = await servePages();
+    const created = await call(board, "create", { title: "Launch" });
+    const parent = { id: created.id };
+    const stored = { id: (await call(ticket, "create", { title: "Stored" })).id };
+    const deleted = { id: (await call(ticket, "create", { title: "Deleted" })).id };
+    type On = typeof stored;
+    const stick = (label: string, tickets: { ticket: On; beside?: On; origin: On }) =>
+        call(sticker, "create", { board: parent, label, ...tickets });
+    await stick("On deleted", { ticket: deleted, origin: stored });
+    await stick("Beside", { ticket: stored, beside: deleted, origin: stored });
+    const standing = await stick("From deleted", { ticket: stored, origin: deleted });
+    await at(30 * MINUTE);
+    const { items } = await call(sticker, "list", {});
+    for (const { id } of items.filter((item) => item.id !== standing.id)) {
+        await call(sticker, "delete", { id });
+    }
+    await call(sticker, "update", { id: standing.id, label: "Renamed" });
+    await storage.database.transaction(async (transaction) => {
+        await transaction.delete(ticket.table).where(eq(ticket.table.id, deleted.id));
+    });
+
+    // revert the board to before, without the sticker on the deleted ticket
+    const listed = await call(revision, "list", { where: { parent: { id: created.id } } });
+    const later = present(
+        listed.items.find((item) => item.startedAt === 30 * MINUTE),
+        "the later session",
+    );
+    const reverted = await call(board, "revert", { id: created.id, at: later.from });
+    const stickers = (await call(sticker, "list", { orderBy: { label: "asc" } })).items;
+    expect({
+        reverted,
+        stickers: stickers.map(({ label, ticket: on, beside }) => [label, on.id, beside]),
+    }).toEqual({
+        reverted: { inverse: {}, contents: ["stickers"], left: ["stickers"] },
+        stickers: [
+            ["Beside", stored.id, null],
+            ["From deleted", stored.id, null],
+        ],
+    });
+});
+
+test("revert without contents moved away", async () => {
+    // put two stickers on a board, then move one to another board and rename the other
+    const { board: own, other, ...stickers } = await serveStickers();
+    const [moved, renamed] = [await stickers.stick("Moved"), await stickers.stick("Named")];
+    const before = await stickers.start(own);
+    await stickers.change(moved, { board: other });
+    await stickers.change(renamed, { label: "Renamed" });
+
+    // revert the board, leaving the moved sticker where it is
+    const reverted = await stickers.revert(own, before);
+    expect({ reverted, stickers: await stickers.list() }).toEqual({
+        reverted: { inverse: {}, contents: ["stickers"], left: ["stickers"] },
+        stickers: [
+            ["Moved", other.id],
+            ["Named", own.id],
+        ],
+    });
+});
+
+test("revert contents with swapped keys", async () => {
+    // swap the labels of two stickers through a third one
+    const { board: own, ...stickers } = await serveStickers();
+    const [first, second] = [await stickers.stick("First"), await stickers.stick("Second")];
+    const before = await stickers.start(own);
+    const original = (await stickers.call(sticker, "list", { orderBy: { id: "asc" } })).items;
+    await stickers.change(first, { label: "Free" });
+    await stickers.change(second, { label: "First" });
+    await stickers.change(first, { label: "Second" });
+
+    // revert the board, which gives each its own label back
+    const reverted = await stickers.revert(own, before);
+    const after = (await stickers.call(sticker, "list", { orderBy: { id: "asc" } })).items;
+    expect({ reverted, labels: after.map(({ id, label }) => [id, label]) }).toEqual({
+        reverted: { inverse: {}, contents: ["stickers"], left: [] },
+        labels: original.map(({ id, label }) => [id, label]),
+    });
+});
+
+test("revert without contents of used keys", async () => {
+    // delete two stickers of a board, then use the label of one on another board
+    const { board: own, other, ...stickers } = await serveStickers();
+    const deleted = [await stickers.stick("Used"), await stickers.stick("Free")];
+    const before = await stickers.start(own);
+    for (const id of deleted) {
+        await stickers.call(sticker, "delete", { id });
+    }
+    await stickers.stick("Used", other);
+
+    // revert the board, leaving the label to the other board
+    const reverted = await stickers.revert(own, before);
+    expect({ reverted, stickers: await stickers.list() }).toEqual({
+        reverted: { inverse: {}, contents: ["stickers"], left: ["stickers"] },
+        stickers: [
+            ["Free", own.id],
+            ["Used", other.id],
+        ],
+    });
+});
+
+test("revert with contents moved in", async () => {
+    // start a session, then move an earlier and a new sticker of another board to the board
+    const { board: own, other, ...stickers } = await serveStickers();
+    const earlier = await stickers.stick("Earlier", other);
+    const before = await stickers.start(own);
+    const later = await stickers.stick("Later", other);
+    await stickers.stick("Added");
+    await stickers.change(earlier, { board: own });
+    await stickers.change(later, { board: own });
+
+    // revert the board, removing only the sticker created on it
+    const reverted = await stickers.revert(own, before);
+    expect({ reverted, stickers: await stickers.list() }).toEqual({
+        reverted: { inverse: {}, contents: ["stickers"], left: ["stickers"] },
+        stickers: [
+            ["Earlier", own.id],
+            ["Later", own.id],
+        ],
+    });
+});
+
+test("record a moved content on both boards", async () => {
+    // move a sticker from one board to another in a session of its own
+    const { board: own, other, call, ...stickers } = await serveStickers();
+    const id = await stickers.stick("Moved");
+    await stickers.at(30 * MINUTE);
+    await stickers.change(id, { board: other });
+
+    // list the session on the board it left and the one it is on
+    const { items } = await call(revision, "list", { where: { startedAt: 30 * MINUTE } });
+    const recorded = items.map(({ parent, kind, contents }) => [parent.id, kind, contents]);
+    expect(new Set(recorded)).toEqual(
+        new Set([
+            [own.id, "update", ["stickers"]],
+            [other.id, "update", ["stickers"]],
+        ]),
+    );
+});
+
+/** Serve two boards, with verbs over the stickers on them. */
+async function serveStickers() {
+    // create the boards and the ticket every sticker is on
+    const { call, at } = await servePages();
+    const own = { id: (await call(board, "create", { title: "Own" })).id };
+    const other = { id: (await call(board, "create", { title: "Other" })).id };
+    const on = { id: (await call(ticket, "create", { title: "Ticket" })).id };
+
+    return {
+        call,
+        at,
+        board: own,
+        other,
+        /** Put a sticker on a board. */
+        stick: async (label: string, target = own) => {
+            const input = { board: target, label, ticket: on, origin: on };
+
+            return (await call(sticker, "create", input)).id;
+        },
+        /** Change a sticker. */
+        change: (
+            id: Identifier<"sticker">,
+            changes: { readonly board?: typeof own; readonly label?: string },
+        ) => call(sticker, "update", { id, ...changes }),
+        /** Start a session of a board and read the position before it. */
+        start: async (target: typeof own) => {
+            await at(30 * MINUTE);
+            await call(board, "update", { id: target.id, title: "Later" });
+            const { items } = await call(revision, "list", { where: { parent: target } });
+
+            return present(
+                items.find((item) => item.startedAt === 30 * MINUTE),
+                "the later session",
+            ).from;
+        },
+        /** Revert a board to a position. */
+        revert: (target: typeof own, position: LogPosition) =>
+            call(board, "revert", { id: target.id, at: position }),
+        /** List each sticker's label and board. */
+        list: async () => {
+            const { items } = await call(sticker, "list", { orderBy: { label: "asc" } });
+
+            return items.map(({ label, board: parent }) => [label, parent.id]);
+        },
+    };
+}
 
 test("count a change of a board's cards as an edit of the board, once a minute", async () => {
     // create a board, then change its cards within the minute, after it and shortly after that

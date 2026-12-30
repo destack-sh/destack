@@ -5235,20 +5235,21 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         return { ...change, after };
     }
 
-    /** List the objects a change starts to refer to through references no foreign key checks. */
-    targets(change: RowChange): ObjectReference[] {
+    /** List the objects a change starts to refer to, by field. */
+    targets(
+        change: RowChange,
+    ): { readonly name: string; readonly field: Field; readonly target: ObjectReference }[] {
         // leave out ephemeral objects, whose store holds none of what they refer to
         const { before, after } = change;
-        if (this.storage === "ephemeral") {
+        if (this.storage === "ephemeral" || after === null) {
             return [];
         }
 
         return Object.entries(this.fields).flatMap(([name, field]) => {
-            // skip other fields, references a foreign key checks, and an empty reference
-            const value = after?.[name];
-            const isUnchecked =
-                field.types !== undefined || (field.target !== undefined && !field.isForeignKey);
-            if (!isUnchecked || value === undefined || value === null) {
+            // skip other fields and an empty reference
+            const value = after[name];
+            const isReference = field.types !== undefined || field.target !== undefined;
+            if (!isReference || value === undefined || value === null) {
                 return [];
             }
 
@@ -5261,7 +5262,7 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
                 ObjectReference.key(ObjectType.#referenceOf(field, held, before)) ===
                     ObjectReference.key(target);
 
-            return isHeld ? [] : [target];
+            return isHeld ? [] : [{ name, field, target }];
         });
     }
 
