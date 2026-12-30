@@ -245,7 +245,7 @@ export function StatusPanelRow(properties: StatusPanelRowProperties): JSX.Elemen
                             <For each={actions()}>
                                 {({ title, action, input, isDestructive }) => (
                                     <Button
-                                        variant={isDestructive === true ? "destructive" : "outline"}
+                                        variant={isDestructive === true ? "ghost" : "outline"}
                                         size="sm"
                                         onClick={() => properties.onRun(action, input ?? {})}
                                     >

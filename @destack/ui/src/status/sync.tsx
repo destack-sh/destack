@@ -1,7 +1,7 @@
 import { Failure } from "@destack/error";
 import { argument, plural, t } from "@destack/locale";
 import { defineAction, definePlaceKey, ObjectSync } from "@destack/object";
-import { canonicalize, schema } from "@destack/schema";
+import { canonicalize, nth, schema } from "@destack/schema";
 import {
     createMemo,
     defineStatus,
@@ -55,33 +55,61 @@ export const discardChange = defineAction({
     input: { id: refusal },
 });
 
+/** Read what changes shown as one row share: their title, text and failure. */
+function changeKey({ title, text, error }: FrameRefusal): string {
+    return canonicalize([title, text, error.code, error.reason ?? null, error.data ?? null]);
+}
+
 /** Show the view's sync on its place while it needs the person: refusals, else its connection. */
 export function SyncStatus(): JSX.Element {
     // follow the view's sync
     const locale = useLocale();
     const viewSync = useSync();
     const actions = useActions();
-    const find = (id: string) => {
+    const alike = (id: string): readonly FrameRefusal[] => {
+        // read the refusals of the same row
         const { refusals, failing } = viewSync.sync().push;
+        const change = refusals.find((each) => each.id === id);
+        if (change !== undefined) {
+            return refusals.filter((each) => changeKey(each) === changeKey(change));
+        }
 
-        return [...refusals, ...(failing === null ? [] : [failing])].find((each) => each.id === id);
+        return failing?.id === id ? [failing] : [];
     };
     const handlers = [
-        actions.handle(discardChange, { run: async ({ values: { id } }) => viewSync.dismiss(id) }),
-        actions.handle(retryChange, { run: async ({ values: { id } }) => viewSync.retry(id) }),
+        // drop every change of the row
+        actions.handle(discardChange, {
+            run: async ({ values: { id } }) => {
+                await Promise.all(alike(id).map((each) => viewSync.dismiss(each.id)));
+            },
+        }),
+        // send every change of the row again in order, or request once what they lack
+        actions.handle(retryChange, {
+            run: async ({ values: { id } }) => {
+                const changes = alike(id);
+                const isRequest = changes.some(
+                    ({ error }) => ViewState.request(error) !== undefined,
+                );
+                for (const each of isRequest ? changes.slice(0, 1) : changes) {
+                    await viewSync.retry(each.id);
+                }
+            },
+        }),
+        // copy the text that the changes share
         actions.handle(copyChange, {
-            run: async ({ values: { id } }) => writeClipboard(find(id)?.text ?? ""),
+            run: async ({ values: { id } }) => writeClipboard(alike(id)[0]?.text ?? ""),
         }),
     ];
     onCleanup(() => handlers.forEach((stop) => stop()));
 
-    // read a change that is not saved as a row, with why and what a person can do
+    // read changes that are not saved as a row, with why and what a person can do
     const rowOf = (
         change: FrameRefusal,
         detail: string,
-        { isDiscardable }: { readonly isDiscardable: boolean },
+        { isDiscardable, count = 1 }: { readonly isDiscardable: boolean; readonly count?: number },
     ): StatusRow => ({
         text: change.title,
+        ...(count === 1 ? {} : { meta: `×${locale().number(count)}` }),
         detail:
             change.text === ""
                 ? detail
@@ -132,14 +160,14 @@ export function SyncStatus(): JSX.Element {
         ["outdated", "old-computer"].includes(refusedState(failure));
 
     // say why its home refused a change, by the failure's own words, else by its state
-    const refusedRow = (change: FrameRefusal): StatusRow => {
+    const refusedRow = (change: FrameRefusal, count: number): StatusRow => {
         const { description, arguments: values } = actions.describe(change.error, []);
         const state = ViewState.describe(ViewState.of(change.error));
 
         return rowOf(
             change,
             locale().render(description ?? state.title, description === null ? {} : values),
-            { isDiscardable: true },
+            { isDiscardable: true, count },
         );
     };
 
@@ -164,15 +192,17 @@ export function SyncStatus(): JSX.Element {
         const connection = state.connection.status;
         const [pulling] = Object.values(state.pull.failing).flatMap(Object.values<Failure>);
 
-        // failed, with a row per refusal
+        // failed, with a row for refusals alike
         if (refusals.length > 0) {
+            const rows = Map.groupBy(refusals, changeKey);
+
             return {
                 text: locale().render(
                     t`${plural(refusals.length, { one: "# change not saved", other: "# changes not saved" })}`,
                 ),
                 icon: "triangle-exclamation-point",
                 tone: "danger",
-                rows: refusals.map(refusedRow),
+                rows: [...rows.values()].map((each) => refusedRow(nth(each, 0), each.length)),
             };
         }
         // failing, with the change the others wait for

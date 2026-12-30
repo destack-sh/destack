@@ -55,7 +55,7 @@ export const statusPanel = defineScenario({
     render: () => (
         <Panel
             content={{
-                text: "2 changes not saved",
+                text: "4 changes not saved",
                 tone: "danger",
                 rows: [
                     {
@@ -65,6 +65,7 @@ export const statusPanel = defineScenario({
                     },
                     {
                         text: "Could not create setting",
+                        meta: "×3",
                         detail: "Not found",
                         actions: ACTIONS,
                     },
