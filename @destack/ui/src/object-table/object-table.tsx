@@ -457,9 +457,8 @@ export function ObjectTableValue(properties: ObjectTableValueProperties): JSX.El
     // take its value from the row
     const values = (asked: ActionInput) => {
         const { object, row, name } = properties;
-        const value = object.setter(name).call?.current(asked, JsonValue.object(row), object);
 
-        return value === undefined ? undefined : [value];
+        return object.setter(name).call?.values(asked, [JsonValue.object(row)], object);
     };
 
     return (

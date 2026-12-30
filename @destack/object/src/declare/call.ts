@@ -1,5 +1,5 @@
 import { PackageError, PackageId } from "@destack/package";
-import { type JsonObject, JsonValue, present, schema } from "@destack/schema";
+import { canonicalize, type JsonObject, JsonValue, present, schema } from "@destack/schema";
 import { ObjectReference, ObjectTypeReference } from "@destack/sync";
 import { ObjectError, refuseInput } from "../error/error.ts";
 import type { Field } from "../field/index.ts";
@@ -466,6 +466,21 @@ export class ActionCall {
         else {
             return undefined;
         }
+    }
+
+    /** List the values some rows have for an input, each once, absent where it sets no field. */
+    values(
+        input: ActionInput,
+        rows: readonly JsonObject[],
+        type: ObjectType,
+    ): readonly JsonValue[] | undefined {
+        // read each row's value, leaving out rows without the field
+        const values = rows
+            .map((row) => this.current(input, row, type))
+            .filter((value) => value !== undefined);
+        const distinct = new Map(values.map((value) => [canonicalize(value), value]));
+
+        return distinct.size === 0 ? undefined : [...distinct.values()];
     }
 
     /** Query the targets the call applies to: every one, or those among some objects. */
