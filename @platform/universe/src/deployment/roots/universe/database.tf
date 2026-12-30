@@ -5,7 +5,7 @@ module "database" {
   multi_az       = var.database.multi_az
   major_version  = var.database.major_version
   role           = "universe"
-  # TODO #Cleanup: remove the 15 legacy Cloudflare CIDRs once the old rules are retired in the morning
+  # TODO #Cleanup: remove the 15 legacy Cloudflare CIDRs once the old rules are retired
   clients = concat([module.network.cidr], data.cloudflare_ip_ranges.cloudflare.ipv4_cidrs)
 }
 
@@ -35,4 +35,20 @@ resource "aws_route" "database_to_server" {
   route_table_id            = module.database.route_table_id
   destination_cidr_block    = module.network.cidr
   vpc_peering_connection_id = aws_vpc_peering_connection.database.id
+}
+
+# import existing default routes after moving from inline route blocks to standalone aws_route resources
+import {
+  to = module.network.aws_route.internet_ipv4
+  id = "rtb-02a8307cd64107118_0.0.0.0/0"
+}
+
+import {
+  to = module.network.aws_route.internet_ipv6
+  id = "rtb-02a8307cd64107118_::/0"
+}
+
+import {
+  to = module.database.aws_route.internet_ipv4
+  id = "rtb-0dc8f3cb6361643db_0.0.0.0/0"
 }

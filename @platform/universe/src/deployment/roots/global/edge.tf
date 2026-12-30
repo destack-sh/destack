@@ -68,7 +68,6 @@ resource "cloudflare_dns_record" "edge" {
 }
 
 resource "cloudflare_dns_record" "universe" {
-  count   = 1
   zone_id = cloudflare_zone.domains["destack.app"].id
   name    = "universe.destack.app"
   type    = "A"
@@ -90,4 +89,9 @@ moved {
 moved {
   from = cloudflare_dns_record.edge["destack.space"]
   to   = cloudflare_dns_record.edge["*.destack.space"]
+}
+
+moved {
+  from = cloudflare_dns_record.universe[0]
+  to   = cloudflare_dns_record.universe
 }
