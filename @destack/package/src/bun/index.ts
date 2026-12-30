@@ -6,5 +6,11 @@ export * from "./cache.ts";
 export * from "./host.ts";
 export * from "./module.ts";
 export * from "./lockfile.ts";
-export { AFTER_TRANSFORM_SYMBOL, type AfterTransform, registerAfterTransform } from "./plugin.ts";
+export {
+    AFTER_TRANSFORM_SYMBOL,
+    type AfterTransform,
+    applyAfterTransforms,
+    modulePlugin,
+    registerAfterTransform,
+} from "./plugin.ts";
 export * from "./workspace.ts";
