@@ -181,7 +181,7 @@ test("clear a space's data in a browser once its person signed out", async () =>
     const { universe } = world;
     const environment = world.simulation.environment("browser");
     const send = (request: Request) => environment.network.fetch(request);
-    const { issuer: address, origin: universeOrigin } = TEST_UNIVERSE;
+    const { issuer: address } = TEST_UNIVERSE;
     const browser = new TestBrowser(address, send, "en", environment, world.simulation);
     await browser.signIn(
         OWNER_EMAIL,
@@ -220,6 +220,8 @@ test("clear a space's data in a browser once its person signed out", async () =>
     const asked = await listener.fetch(new Request(`${origin}${OriginPath.end}`));
     const again = await browser.issuer.signOut();
 
+    const signOutPage = TEST_UNIVERSE.page("signOut").href;
+
     expect({
         origins,
         signedIn,
@@ -228,10 +230,10 @@ test("clear a space's data in a browser once its person signed out", async () =>
         again,
     }).toEqual({
         origins: [origin],
-        signedIn: { status: 302, next: `${universeOrigin}/sign-out`, cleared: null },
+        signedIn: { status: 302, next: signOutPage, cleared: null },
         signedOut: {
             status: 200,
-            next: `0; url=${universeOrigin}/sign-out`,
+            next: `0; url=${signOutPage}`,
             cleared: '"cache", "storage"',
         },
         asked: [204, null],
