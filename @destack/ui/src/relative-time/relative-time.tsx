@@ -17,7 +17,7 @@ const THRESHOLD: Duration = { days: 30 };
 const DATE: Intl.DateTimeFormatOptions = { dateStyle: "medium" };
 
 /** How the moment is written in full, on hover. */
-const FULL: Intl.DateTimeFormatOptions = { dateStyle: "full", timeStyle: "short" };
+export const MOMENT: Intl.DateTimeFormatOptions = { dateStyle: "full", timeStyle: "short" };
 
 /** The styles of a relative time. */
 const styles = style.create({
@@ -101,7 +101,7 @@ export const RelativeTime = defineComponent({
                 return new Date(properties.value).toISOString();
             },
             get title() {
-                return date(FULL);
+                return date(MOMENT);
             },
             get children() {
                 return properties.children?.(words()) ?? words();

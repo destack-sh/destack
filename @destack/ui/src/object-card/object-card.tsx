@@ -54,7 +54,7 @@ import { PanelSectionList } from "../panel/index.ts";
 import { inset } from "../position/inset.stylex.ts";
 import { PopoverContext, PopoverTitle } from "../popover/index.ts";
 import { ObjectFieldIcon, ObjectFieldTone, ObjectFieldValue } from "../value-field/index.ts";
-import { RelativeTime } from "../relative-time/index.ts";
+import { MOMENT, RelativeTime } from "../relative-time/index.ts";
 import { Skeleton } from "../skeleton/index.ts";
 import { VisuallyHidden } from "../visually-hidden/index.ts";
 import { cardMarker } from "./card.stylex.ts";
@@ -153,19 +153,25 @@ const styles = style.create({
     line: {
         display: "flex",
         alignItems: "center",
-        flexWrap: "wrap",
-        columnGap: space[2],
-        rowGap: space[1],
+        gap: space[2],
         minInlineSize: 0,
-        maxBlockSize: "1lh",
-        overflowY: "clip",
         color: color.mutedForeground,
         whiteSpace: "nowrap",
     },
-    // end the line with the time, behind a first fact
-    recency: {
-        flexShrink: 0,
-        marginInlineStart: { default: "auto", ":first-child": 0 },
+    // cut the first fact short before the time
+    first: {
+        display: { default: "block", ":empty": "none" },
+        minInlineSize: 0,
+        marginInlineEnd: "auto",
+        overflowX: { default: null, ":not(:last-child)": "clip" },
+        textOverflow: "ellipsis",
+    },
+    recency: { flexShrink: 0 },
+    // set the pencil before the time
+    moment: {
+        display: "flex",
+        alignItems: "center",
+        gap: space[1],
     },
     // start the text of the button at the title, on a line as low as plain text
     time: {
@@ -405,7 +411,9 @@ export function ObjectCardTitle(properties: ObjectCardTitleProperties): JSX.Elem
                     </PopoverTitle>
                 </Show>
                 <div {...style.attrs(text.sm, styles.line)}>
-                    <ObjectCardLine />
+                    <div {...style.attrs(styles.first)}>
+                        <ObjectCardLine />
+                    </div>
                     {properties.children}
                 </div>
             </div>
@@ -548,7 +556,7 @@ export interface ObjectCardRecencyProperties {
     readonly readAt?: number | undefined;
 }
 
-/** Render when the person last opened the object, else when it changed since. */
+/** Render when the person last opened the object, else a pencil and when it changed since. */
 export function ObjectCardRecency(properties: ObjectCardRecencyProperties): JSX.Element {
     // read when it changed, which some types do not keep
     const card = useObjectCard();
@@ -559,19 +567,36 @@ export function ObjectCardRecency(properties: ObjectCardRecencyProperties): JSX.
         return typeof value === "number" ? value : undefined;
     };
     const isChanged = () => (updatedAt() ?? 0) > (properties.readAt ?? 0);
+    const sentence = (when: string) =>
+        locale().render(
+            isChanged()
+                ? t.context("label")`Edited ${argument("when")}`
+                : t.context("label")`Opened ${argument("when")}`,
+            { when },
+        );
 
     return (
         <Show when={isChanged() ? updatedAt() : properties.readAt}>
             {(at) => (
-                <RelativeTime value={at()} xstyle={styles.recency}>
-                    {(when) =>
-                        locale().render(
-                            isChanged()
-                                ? t.context("label")`Edited ${argument("when")}`
-                                : t.context("label")`Opened ${argument("when")}`,
-                            { when },
-                        )
-                    }
+                <RelativeTime
+                    value={at()}
+                    title={sentence(locale().date(at(), MOMENT))}
+                    xstyle={styles.recency}
+                >
+                    {(when) => (
+                        <>
+                            {/* Sentence for screen readers */}
+                            <VisuallyHidden>{sentence(when)}</VisuallyHidden>
+
+                            {/* Pencil of a change, and the time */}
+                            <span aria-hidden="true" {...style.attrs(styles.moment)}>
+                                <Show when={isChanged()}>
+                                    <Icon icon="pencil" />
+                                </Show>
+                                {when}
+                            </span>
+                        </>
+                    )}
                 </RelativeTime>
             )}
         </Show>
