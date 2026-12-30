@@ -406,6 +406,9 @@ const ObjectCache = {
 /** The scope and identifier of an object's row, read from a row of any object table. */
 export const ObjectKey = schema.looseObject({ scope: schema.string(), id: schema.string() });
 
+/** The title of the quick filter for unfinished objects without a person. */
+const UNFINISHED = t.context("option")`${argument("none")}, unfinished`;
+
 /** The text people search searchable objects by, under the name conditions search with. */
 const SEARCH_INPUT = new ActionInput({
     name: "SEARCH",
@@ -3073,16 +3076,20 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
                   ];
         });
 
-        // find the unfinished objects without a person, titled as the field titles none
+        // find the unfinished objects without a person
         const unfinished = Object.fromEntries(this.unfinished(undefined).flatMap(Object.entries));
         const missing = properties.flatMap(({ name, field }) =>
             field.none === undefined || field.valueType.kind !== "person"
                 ? []
                 : [
-                      new QuickFilter(`${name}-missing`, field.none, "circle-user-dashed", {
-                          [name]: { isNull: true },
-                          ...unfinished,
-                      }),
+                      new QuickFilter(
+                          `${name}-missing`,
+                          Object.keys(unfinished).length === 0
+                              ? field.none
+                              : { ...UNFINISHED, values: { none: field.none } },
+                          "circle-user-dashed",
+                          { [name]: { isNull: true }, ...unfinished },
+                      ),
                   ],
         );
 
