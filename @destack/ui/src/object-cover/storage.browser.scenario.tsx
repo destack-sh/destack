@@ -46,7 +46,7 @@ const gallery = defineView({
     component: async () => ({ default: () => null }),
 });
 
-/** Store a cover once the device is back, after its line dropped with nothing stored. */
+/** Store the cover of a change once the device is back, after its line dropped. */
 export const coverStoreOnline = defineScenario({
     of: gallery,
     interaction: viewInteraction,
@@ -54,11 +54,36 @@ export const coverStoreOnline = defineScenario({
     parameters: {},
     render: () => <Posters />,
     when: [
-        { call: "poster.create", as: "owner", input: { title: "Incidents" } },
+        { call: "poster.create", as: "owner", input: { title: "Incidents" }, bind: "poster" },
+        { wait: COVER_PAUSE },
+        { wait: 1000, then: [{ count: STORED, is: 1 }] },
+        { call: "poster.update", as: "owner", input: { id: "$poster", title: "Outages" } },
         { isolate: "device" },
         { wait: COVER_PAUSE },
         { wait: 1000, then: [{ count: STORED, is: 0 }] },
         { rejoin: "device" },
+        { wait: COVER_PAUSE },
+        { wait: 1000, then: [{ count: STORED, is: 1 }] },
+    ],
+});
+
+/** Store the cover of a poster again once it changes. */
+export const coverStoreChange = defineScenario({
+    of: gallery,
+    interaction: viewInteraction,
+    name: "storeChange",
+    parameters: {},
+    render: () => <Posters />,
+    when: [
+        { call: "poster.create", as: "owner", input: { title: "Incidents" }, bind: "poster" },
+        { wait: COVER_PAUSE },
+        { wait: 1000, then: [{ count: STORED, is: 1 }] },
+        {
+            call: "poster.update",
+            as: "owner",
+            input: { id: "$poster", title: "Outages" },
+            then: [{ count: STORED, is: 0 }],
+        },
         { wait: COVER_PAUSE },
         { wait: 1000, then: [{ count: STORED, is: 1 }] },
     ],
@@ -97,14 +122,20 @@ function Posters(): JSX.Element {
     );
 }
 
-/** Draw a poster's cover with the poster embedded in it, or a failure for one titled Broken. */
+/** Draw a poster's title with the poster embedded below, or a failure for one titled Broken. */
 function PosterCover(properties: ViewCoverProperties): JSX.Element {
     const found = useObject(() => properties.reference);
+    const title = () => {
+        const value = found()?.row["title"];
+
+        return typeof value === "string" ? value : undefined;
+    };
 
     return (
         <div>
+            <p>{title()}</p>
             <Show
-                when={found()?.row["title"] === "Broken"}
+                when={title() === "Broken"}
                 fallback={<ObjectEmbed reference={properties.reference} />}
             >
                 <span role="alert">Broken</span>
