@@ -618,10 +618,10 @@ export const canvasGrowOn = defineScenario({
     layout: "fullscreen",
     render: () => <Plan />,
     when: [
-        // draw a step below the first, which opens for writing
+        // draw a step above the first, which opens for writing
         { click: { text: "Ask design for the new hero image before we ship" } },
         {
-            click: { css: "[data-handle='grow:bottom']" },
+            click: { css: "[data-handle='grow:top']" },
             then: [{ count: EDITOR, is: 1 }],
         },
         { fill: EDITOR, value: "Ask again on Friday" },

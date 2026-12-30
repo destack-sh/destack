@@ -122,6 +122,18 @@ export const GRID = 24;
 /** The screen pixels from a shape's side to the handle that draws another shape beside it. */
 export const GROW_OFFSET = 24;
 
+/** The tools that draw one stroke after another. */
+const STROKE_TOOLS: ReadonlySet<CanvasTool> = new Set(["draw", "highlighter"]);
+
+/** The pixels between a shape and the comments and reactions below it, clear of its handles. */
+export const ROW_OFFSET = 12;
+
+/** The height of the comments and reactions below a shape in pixels, a small avatar's. */
+export const ROW_HEIGHT = 24;
+
+/** The pixels between a shape and the handle below it, which clears the row between them. */
+export const GROW_OFFSET_BELOW = ROW_OFFSET + ROW_HEIGHT + GROW_OFFSET;
+
 /** The canvas pixels between a shape and one drawn beside it, with an arrow or as a note. */
 const GROW_GAPS = { arrow: 96, note: 24 } as const;
 
@@ -698,6 +710,10 @@ export class CanvasState {
     readonly pointer: Accessor<CanvasPoint | null>;
     /** Set where the pointer rests. */
     readonly #setPointer: (at: CanvasPoint | null) => void;
+    /** The shape the pointer rests on or on what stands below it, none elsewhere. */
+    readonly pointed: Accessor<string | undefined>;
+    /** Set the shape the pointer rests on. */
+    readonly #setPointed: (id: string | undefined) => void;
     /** The picked point of the path under edit, by its place in the path. */
     readonly node: Accessor<number | undefined>;
     /** Whether a tool stays active after it draws a shape. */
@@ -771,6 +787,7 @@ export class CanvasState {
         const [erasing, setErasing] = createSignal<readonly string[]>([], owned);
         const [sketch, setSketch] = createSignal<CanvasSketch | undefined>(undefined, owned);
         const [pointer, setPointer] = createSignal<CanvasPoint | null>(null, owned);
+        const [pointed, setPointed] = createSignal<string | undefined>(undefined, owned);
         const [node, setNode] = createSignal<number | undefined>(undefined, owned);
         const [isToolLocked, setToolLocked] = createSignal(false, owned);
         const [isGridOn, setGridOn] = createSignal(false, owned);
@@ -784,6 +801,8 @@ export class CanvasState {
         this.sketch = sketch;
         this.pointer = pointer;
         this.#setPointer = (next) => void setPointer(next);
+        this.pointed = pointed;
+        this.#setPointed = (next) => void setPointed(next);
         this.node = node;
         this.isToolLocked = isToolLocked;
         this.isGridOn = isGridOn;
@@ -1600,6 +1619,18 @@ export class CanvasState {
         return this.options.onShapesChange === undefined;
     }
 
+    /** Whether a person writes in a shape or draws strokes, which hides what selects. */
+    isDrawing(): boolean {
+        return this.editing() !== undefined || STROKE_TOOLS.has(this.tool());
+    }
+
+    /** Read the shape a target in the page belongs to. */
+    static shapeAt(target: EventTarget | null): string | undefined {
+        return target instanceof Element
+            ? (target.closest("[data-shape]")?.getAttribute("data-shape") ?? undefined)
+            : undefined;
+    }
+
     /** Whether a person may change the shapes, once they are here. */
     isEditable(): boolean {
         return !this.isReadOnly() && !this.isLoading();
@@ -2180,7 +2211,7 @@ export class CanvasState {
         const places: Record<CanvasSide, CanvasPoint> = {
             top: { x: middle.x, y: box.y - away },
             right: { x: box.x + box.width + away, y: middle.y },
-            bottom: { x: middle.x, y: box.y + box.height + away },
+            bottom: { x: middle.x, y: box.y + box.height + this.#lengthOf(GROW_OFFSET_BELOW) },
             left: { x: box.x - away, y: middle.y },
         };
 
@@ -2560,9 +2591,10 @@ export class CanvasState {
         this.#setTrail(trail);
     }
 
-    /** Follow the pointer over the canvas, null once it leaves. */
-    hover(at: CanvasPoint | null): void {
+    /** Follow the pointer over the canvas and the shape below it, null once it leaves. */
+    hover(at: CanvasPoint | null, shape?: string): void {
         this.#setPointer(at);
+        this.#setPointed(shape);
     }
 
     /** Pick a point of the path under edit, none for undefined. */

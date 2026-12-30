@@ -1,4 +1,4 @@
-import { principal, through } from "@destack/access";
+import { principal, Role, through } from "@destack/access";
 import { argument, plural, t } from "@destack/locale";
 import {
     archivable,
@@ -7,6 +7,7 @@ import {
     field,
     reaction,
     revision,
+    shareable,
     tracked,
 } from "@destack/object";
 import { Submission } from "@destack/object/client";
@@ -17,7 +18,14 @@ import { defineView } from "@destack/view/declare";
 import { viewInteraction } from "@destack/view/scenario";
 import { ObjectActivity } from "../object-activity/index.ts";
 import { Toaster } from "../toast/index.ts";
-import { Canvas, CanvasFooter, CanvasShapes, CanvasViewport, CanvasZoom } from "./canvas.tsx";
+import {
+    Canvas,
+    CanvasFooter,
+    CanvasSelection,
+    CanvasShapes,
+    CanvasViewport,
+    CanvasZoom,
+} from "./canvas.tsx";
 import { CanvasComments } from "./comment.tsx";
 import type { CanvasStyle } from "./state.ts";
 
@@ -32,11 +40,12 @@ const sketch = defineObject(
             /** The name. */
             title: field.string(schema.string().max(200)).labeled(t.context("label")`title`),
         },
-        attachments: [comment.attach({ by: "write" })],
-        access: {
-            permissions: { read: through("scope", "read"), write: through("scope", "write") },
-        },
-        traits: [archivable({ by: "write" }), tracked({ by: "write" })],
+        attachments: [comment.attach({ by: "comment" })],
+        traits: [
+            archivable({ by: "write" }),
+            shareable({ isPublic: true }),
+            tracked({ by: "write" }),
+        ],
     },
     (method) => ({ create: method.create() }),
 );
@@ -59,6 +68,7 @@ const box = defineObject(
             /** The distance from the left. */
             x: field.number().labeled(t.context("label")`left`),
         },
+        attachments: [reaction.attach({ by: "write" })],
         access: {
             permissions: { read: through("sketch", "read"), write: through("sketch", "write") },
         },
@@ -97,6 +107,182 @@ const MARKS = { css: "[data-slot=canvas-comments-row]" };
 
 /** The open thread. */
 const THREAD = { role: "dialog", name: "Thread" };
+
+/** The buttons that react to a box. */
+const ADD_REACTION = { role: "button", name: "Add reaction" };
+
+/** Say something about every box but the first, then select, point and zoom. */
+export const canvasCommentRow = defineScenario({
+    of: sketches,
+    interaction: viewInteraction,
+    name: "commentRow",
+    parameters: {},
+    render: () => <FirstSketch isAlone />,
+    when: [
+        { call: "sketch.create", as: "owner", input: { title: "Booth" }, bind: "booth" },
+        ...["Door", "Desk", "Lamp", "Sofa", "Ideas"].map((title, index) => ({
+            call: "box.create" as const,
+            as: "owner" as const,
+            input: { sketch: "$booth.reference", title, x: 40 + 200 * index },
+            bind: title.toLowerCase(),
+        })),
+        {
+            call: "relationship.create",
+            as: "owner",
+            input: { object: "$booth.reference", role: Role.EDITOR, subject: "@ada" },
+        },
+        ...[
+            { box: "desk", emoji: "🚀", as: "ada" as const },
+            { box: "desk", emoji: "👍", as: "owner" as const },
+            { box: "sofa", emoji: "🎉", as: "ada" as const },
+            { box: "ideas", emoji: "👍", as: "ada" as const },
+        ].map((given) => ({
+            call: "reaction.create" as const,
+            as: given.as,
+            input: { parent: `$${given.box}.reference`, emoji: given.emoji },
+        })),
+        ...["lamp", "sofa", "ideas"].map((about) => ({
+            call: "comment.create" as const,
+            as: "owner" as const,
+            input: {
+                parent: "$booth.reference",
+                body: [{ text: `Move the ${about}` }],
+                selection: { kind: "objects", objects: [`$${about}.reference`] },
+            },
+        })),
+        {
+            call: "comment.create",
+            as: "owner",
+            input: {
+                parent: "$booth.reference",
+                body: [{ text: "Plant here" }],
+                selection: { kind: "point", x: 500, y: 60 },
+            },
+            then: [{ count: MARKS, is: 5 }],
+        },
+        {
+            pointerMove: { role: "button", name: "Zoom in" },
+            then: [
+                { count: MARKS, is: 5 },
+                { count: ADD_REACTION, is: 0 },
+            ],
+        },
+        {
+            click: { text: "Door" },
+            then: [
+                { count: MARKS, is: 6 },
+                { count: ADD_REACTION, is: 1 },
+            ],
+        },
+        { click: { text: "Sofa" }, then: [{ count: MARKS, is: 5 }] },
+        { pointerMove: { text: "Door" }, then: [{ count: MARKS, is: 6 }] },
+        { click: { role: "button", name: "Zoom in" } },
+        { click: { role: "button", name: "Zoom in" } },
+        ...Array.from({ length: 6 }, () => ({
+            click: { role: "button", name: "Zoom out" } as const,
+        })),
+        {
+            press: "Escape",
+            then: [{ count: { css: "[data-slot=canvas-comment-count]" }, is: 4 }],
+        },
+    ],
+});
+
+/** React to a box and comment on it from the buttons that show while it is pointed at. */
+export const canvasCommentPointed = defineScenario({
+    of: sketches,
+    interaction: viewInteraction,
+    name: "commentPointed",
+    parameters: {},
+    render: () => <FirstSketch isAlone />,
+    when: [
+        { call: "sketch.create", as: "owner", input: { title: "Booth" }, bind: "booth" },
+        {
+            call: "box.create",
+            as: "owner",
+            input: { sketch: "$booth.reference", title: "Door", x: 120 },
+        },
+        { pointerMove: { text: "Door" } },
+        { click: ADD_REACTION },
+        { fill: { role: "combobox", name: "Search emoji" }, value: "rocket" },
+        { press: "Enter", then: [{ count: { css: "[data-slot=reaction]" }, is: 1 }] },
+        { press: "Escape" },
+        {
+            pointerMove: { role: "button", name: "Zoom in" },
+            then: [{ count: ADD_REACTION, is: 0 }],
+        },
+        { pointerMove: { text: "Door" } },
+        { click: { role: "button", name: "Comment", within: MARKS } },
+        { fill: FIELD, value: "Paint it" },
+        {
+            press: "Enter",
+            then: [
+                { count: MARKS, is: 1 },
+                { count: { role: "button", name: "Comment: Paint it", within: MARKS }, is: 1 },
+            ],
+        },
+    ],
+});
+
+/** Select a narrow box with a wide row, clear of the handle below it. */
+export const canvasCommentWide = defineScenario({
+    of: sketches,
+    interaction: viewInteraction,
+    name: "commentWide",
+    parameters: {},
+    render: () => <FirstSketch isAlone />,
+    when: [
+        { call: "sketch.create", as: "owner", input: { title: "Booth" }, bind: "booth" },
+        {
+            call: "box.create",
+            as: "owner",
+            input: { sketch: "$booth.reference", title: "Pin", x: 200 },
+            bind: "pin",
+        },
+        ...["👍", "🚀", "🎉", "👀", "🔥", "🌱", "⭐"].map((emoji) => ({
+            call: "reaction.create" as const,
+            as: "owner" as const,
+            input: { parent: "$pin.reference", emoji },
+        })),
+        { click: { text: "Pin" }, then: [{ count: MARKS, is: 1 }] },
+    ],
+});
+
+/** Select a box by touch, the only one that offers the buttons there. */
+export const canvasCommentTouch = defineScenario({
+    of: sketches,
+    interaction: viewInteraction,
+    name: "commentTouch",
+    parameters: {},
+    globals: { device: "phone" },
+    render: () => <FirstSketch isAlone />,
+    when: [
+        { call: "sketch.create", as: "owner", input: { title: "Booth" }, bind: "booth" },
+        ...["Desk", "Sofa"].map((title, index) => ({
+            call: "box.create" as const,
+            as: "owner" as const,
+            input: { sketch: "$booth.reference", title, x: 40 + 170 * index },
+            bind: title.toLowerCase(),
+        })),
+        ...["desk", "sofa"].flatMap((about) => [
+            {
+                call: "reaction.create" as const,
+                as: "owner" as const,
+                input: { parent: `$${about}.reference`, emoji: "👍" },
+            },
+            {
+                call: "comment.create" as const,
+                as: "owner" as const,
+                input: {
+                    parent: "$booth.reference",
+                    body: [{ text: `Move the ${about}` }],
+                    selection: { kind: "objects", objects: [`$${about}.reference`] },
+                },
+            },
+        ]),
+        { click: { text: "Desk" }, then: [{ count: MARKS, is: 2 }] },
+    ],
+});
 
 /** Comment on two boxes, reply beside them, then resolve the thread. */
 export const canvasCommentShapes = defineScenario({
@@ -230,6 +416,9 @@ export const canvasCommentPoints = defineScenario({
             click: { role: "button", name: "Zoom out" },
             then: [{ count: MARKS, is: 1 }],
         },
+        { click: { role: "button", name: "Zoom in" } },
+        { click: { role: "button", name: "Zoom in" } },
+        { click: { role: "button", name: "Zoom in" }, then: [{ count: MARKS, is: 2 }] },
         {
             click: { role: "button", name: "Comment: Lamp here" },
             then: [{ text: { css: "[role=dialog] [data-slot=activity-text]" }, is: "Lamp here" }],
@@ -292,7 +481,7 @@ export const canvasCommentCount = defineScenario({
             click: { role: "button", name: "Zoom out" } as const,
         })),
         {
-            click: { role: "button", name: "46 more" },
+            click: { role: "button", name: "Show 32" },
             then: [
                 { count: MARKS, is: 50 },
                 { count: { css: "[data-slot=canvas-comment-count]" }, is: 0 },
@@ -367,9 +556,14 @@ function emptySubmission(): Submission<void> {
 /** Render the first sketch's boxes with its comments, beside its activity unless alone. */
 function FirstSketch(properties: { readonly isAlone?: boolean }): JSX.Element {
     // read the sketches and the boxes
-    const client = useClient({ sketch, box });
+    const client = useClient({ sketch, box, reaction });
     const rows = useQuery(() => client.sketch.findMany({ archived: "include" }));
-    const boxes = useQuery(() => client.box.findMany({ orderBy: { x: "asc" } }));
+    const boxes = useQuery(() =>
+        client.box.findMany({
+            orderBy: { x: "asc" },
+            with: { reactions: { orderBy: { createdAt: "asc" } } },
+        }),
+    );
     const shapes = () =>
         boxes().map(({ id, title, x }) => ({
             id,
@@ -380,20 +574,29 @@ function FirstSketch(properties: { readonly isAlone?: boolean }): JSX.Element {
             isLocked: false,
             style: STYLE,
             label: title,
-            form: {
-                kind: "box" as const,
-                outline: "rectangle" as const,
-                radius: 8,
-                width: 120,
-                height: 80,
-            },
+            form:
+                title === "Ideas"
+                    ? { kind: "note" as const, width: 240, height: 160 }
+                    : {
+                          kind: "box" as const,
+                          outline: "rectangle" as const,
+                          radius: 8,
+                          width: title === "Pin" ? 48 : 120,
+                          height: 80,
+                      },
         }));
 
     return (
         <Toaster>
             <Show when={rows()[0]}>
                 {(row) => (
-                    <div style={{ display: "grid", "grid-template": "100vh / 1fr 20rem" }}>
+                    <div
+                        style={{
+                            display: "grid",
+                            "grid-template":
+                                properties.isAlone === true ? "100vh / 1fr" : "100vh / 1fr 20rem",
+                        }}
+                    >
                         {/* Canvas */}
                         <Canvas
                             shapes={shapes()}
@@ -403,8 +606,14 @@ function FirstSketch(properties: { readonly isAlone?: boolean }): JSX.Element {
                         >
                             <CanvasViewport>
                                 <CanvasShapes />
+                                <CanvasSelection />
                             </CanvasViewport>
-                            <CanvasComments object={sketch} row={row()} shape={box} />
+                            <CanvasComments
+                                object={sketch}
+                                row={row()}
+                                shape={box}
+                                reactions={boxes().flatMap(({ reactions }) => reactions)}
+                            />
                             <CanvasFooter>
                                 <CanvasZoom />
                             </CanvasFooter>

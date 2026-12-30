@@ -8,13 +8,13 @@ import {
     reaction,
     TextSpan,
 } from "@destack/object";
-import { nth } from "@destack/schema";
+import { nth, present } from "@destack/schema";
 import * as style from "@destack/style";
+import { media } from "@destack/style/media.stylex";
 import { transition } from "@destack/theme/motion";
-import { transitionProperty } from "@destack/theme/motion.stylex";
 import { state } from "@destack/theme/state";
 import { text } from "@destack/theme/text";
-import { color, motion, radius, shadow, space, stroke } from "@destack/theme/tokens.stylex";
+import { color, radius, shadow, size, space, stroke } from "@destack/theme/tokens.stylex";
 import {
     type Accessor,
     createMemo,
@@ -31,6 +31,7 @@ import {
     useSelection,
 } from "@destack/view";
 import { ListTransition } from "@destack/view/motion";
+import { ActionButton } from "../action/index.ts";
 import { type ActivityCommentRow, showPoint } from "../activity/index.ts";
 import { ObjectAvatar } from "../avatar/index.ts";
 import { AsyncBoundary } from "../boundary/index.ts";
@@ -40,29 +41,41 @@ import {
     ObjectThreadPopover,
     useCommentable,
 } from "../object-activity/index.ts";
+import { Popover, PopoverContent, PopoverTrigger } from "../popover/index.ts";
+import {
+    ObjectReactionButton,
+    ObjectReactions,
+    type ObjectReactionsProperties,
+    type ReactionRow,
+} from "../reaction/index.ts";
 import { type CanvasPoint, commentShapes } from "./action.ts";
 import { pixels } from "./pixels.ts";
-import { type CanvasBox, CanvasState, useCanvas } from "./state.ts";
-
-/** The width of a mark in pixels: a small avatar and the ring around it. */
-const MARK_SIZE = 28;
+import { type CanvasBox, CanvasState, ROW_HEIGHT, ROW_OFFSET, useCanvas } from "./state.ts";
 
 /** The pixels between two marks in a row. */
 const MARK_GAP = 4;
 
-/**
- * The most marks in a row below full size, the last of them the count of the rest.
- *
- * Four marks and their gaps are 124 pixels wide, a tenth of a laptop's window.
- */
-const ROW_LENGTH = 4;
+/** The width of a reaction in pixels: an emoji, two digits and the space around them. */
+const REACTION_WIDTH = 48;
+
+/** The most emojis a row lists, the others counted: four are 208 pixels, half a phone's width. */
+const EMOJI_LIMIT = 4;
+
+/** The width of the buttons that react and comment in pixels, with the gap between them. */
+const BUTTONS_WIDTH = 52;
+
+/** The width of the bubble of a thread on a point in pixels: an avatar and the ring around it. */
+const BUBBLE_SIZE = 28;
+
+/** The width of a count in pixels: a sign, two digits and the space around them. */
+const COUNT_WIDTH = 40;
 
 /**
- * The most marks in a line at full size, where every thread shows as a zoom parts them no further.
+ * The zoom below which a row only counts what stands in it.
  *
- * Eight marks and their gaps are 252 pixels wide, which fits a phone of 360.
+ * A box of 120 pixels is 60 wide there, too narrow for a reaction, a thread and the buttons.
  */
-const LINE_LENGTH = 8;
+const COUNT_ZOOM = 0.5;
 
 /** The styles of the comments on a canvas. */
 const styles = style.create({
@@ -82,51 +95,66 @@ const styles = style.create({
         width,
         height,
     }),
-    // stand off the top start corner of the shapes, clear of their handles, one for each thread
-    marks: (left: string, top: string) => ({
+    // stand below a shape's lower left corner in one line
+    row: (left: string, top: string) => ({
         position: "absolute",
         insetInlineStart: left,
         insetBlockStart: top,
         display: "flex",
-        flexWrap: "wrap",
-        justifyContent: "end",
-        gap: MARK_GAP,
+        alignItems: "center",
+        gap: space[1],
         width: "max-content",
-        maxWidth: LINE_LENGTH * (MARK_SIZE + MARK_GAP) - MARK_GAP,
-        translate: `calc(-100% - ${space[1]}) calc(-100% - ${space[1]})`,
+        pointerEvents: "auto",
+        // reach up to the shape, so the pointer moves from one to the other
+        "::before": {
+            content: "''",
+            position: "absolute",
+            insetInline: 0,
+            insetBlockStart: `calc(-1 * ${space[3]})`,
+            blockSize: space[3],
+        },
     }),
-    // glide to the first thread that stays
-    moving: {
-        transitionProperty: transitionProperty.items,
-        transitionDuration: motion.durationMedium,
-        transitionTimingFunction: motion.easingStandard,
-    },
-    // glide as fast as a mark leaves
-    closing: { transitionDuration: `calc(${motion.durationMedium} * 2 / 3)` },
-    // make room for a mark, and close up behind it
-    joining: {
-        marginInlineStart: { default: 0, "@starting-style": -(MARK_SIZE + MARK_GAP) },
-    },
-    leaving: { marginInlineStart: -(MARK_SIZE + MARK_GAP) },
-    // stand with their tail on the point
-    spot: { translate: "-100% -100%" },
-    mark: {
-        display: "flex",
-        padding: stroke.ring,
-        borderWidth: 0,
+    // cover the others while a person adds to it
+    front: { zIndex: 1 },
+    // offer more only on a selected shape where nothing points
+    more: {
+        display: { default: "none", [media.hover]: "flex" },
+        gap: space[1],
         borderRadius: radius.full,
-        borderEndEndRadius: 0,
         backgroundColor: color.popover,
         boxShadow: shadow.raised,
+    },
+    chosen: { display: "flex" },
+    // make room for a mark, and close up behind it
+    joining: {
+        marginInlineStart: {
+            default: 0,
+            "@starting-style": `calc(-1 * (${size[1]} + ${space[1]}))`,
+        },
+    },
+    leaving: { marginInlineStart: `calc(-1 * (${size[1]} + ${space[1]}))` },
+    mark: {
+        display: "flex",
+        padding: 0,
+        borderWidth: 0,
+        borderRadius: radius.full,
+        backgroundColor: color.popover,
         pointerEvents: "auto",
     },
-    // stand as wide as an avatar for two digits
+    // stand with its tail on the point
+    bubble: {
+        padding: stroke.ring,
+        borderEndEndRadius: 0,
+        boxShadow: shadow.raised,
+    },
+    // stand as high as a reaction
     count: {
         alignItems: "center",
         justifyContent: "center",
-        minWidth: MARK_SIZE,
-        paddingInline: space[1],
-        borderRadius: radius.full,
+        minWidth: size[1],
+        height: size[1],
+        paddingInline: space[2],
+        backgroundColor: color.muted,
         color: color.mutedForeground,
         fontVariantNumeric: "tabular-nums",
     },
@@ -140,9 +168,11 @@ export interface CanvasCommentsProperties {
     readonly row: ObjectRow;
     /** The type of the shapes. */
     readonly shape: ObjectType;
+    /** The reactions to the shapes, oldest first. */
+    readonly reactions: readonly ReactionRow[];
 }
 
-/** Render the open threads over the viewport, and start one on the selected shapes or a point. */
+/** Render the reactions to each shape and its open threads below it, and start new ones. */
 export function CanvasComments(properties: CanvasCommentsProperties): JSX.Element {
     // read whether the person may comment
     const canvas = useCanvas();
@@ -169,10 +199,17 @@ export function CanvasComments(properties: CanvasCommentsProperties): JSX.Elemen
                 styles.camera(pixels(canvas.camera().x), pixels(canvas.camera().y)),
             )}
         >
+            {/* Marks */}
             <AsyncBoundary fallback={null}>
-                {/* Marks */}
-                <CanvasThreads object={host()} />
+                <CanvasMarks
+                    object={host()}
+                    shape={properties.shape}
+                    reactions={properties.reactions}
+                    isCommentable={isCommentable()}
+                />
+            </AsyncBoundary>
 
+            <AsyncBoundary fallback={null}>
                 {/* First comment of a new thread */}
                 <Show when={isCommentable()}>
                     <CanvasCommentField object={host()} shape={properties.shape} />
@@ -274,32 +311,33 @@ function useZoom(): Accessor<number> {
     return createMemo(() => canvas.camera().zoom);
 }
 
-/** The threads marked at one place over a canvas. */
+/** What people say about a shape, about several shapes or about a point. */
 interface CanvasMark {
-    /** The thread that identifies the row, the same one while it stays. */
+    /** What it is about: the shapes' identifiers, or the point. */
     readonly key: string;
-    /** Where the place is from the camera, in pixels. */
-    readonly at: CanvasPoint;
-    /** Whether it is a point, whose mark has its tail on it. */
-    readonly isSpot: boolean;
-    /** The first comments of the threads. */
+    /** The shapes it is about, none for a point. */
+    readonly shapes: readonly string[];
+    /** The reactions to its one shape. */
+    readonly reactions: readonly ReactionRow[];
+    /** The first comments of its open threads. */
     readonly threads: readonly ActivityCommentRow[];
-    /** The place of each thread on the canvas. */
-    readonly places: readonly CanvasBox[];
+}
+
+/** A row of marks on the screen. */
+interface CanvasRow {
+    /** The marks in it, several where they would cover each other. */
+    readonly marks: readonly CanvasMark[];
+    /** Where it stands from the camera, in pixels. */
+    readonly at: CanvasBox;
+    /** Whether it only counts its marks. */
+    readonly isFolded: boolean;
+    /** Whether the pointer rests on its shape. */
+    readonly isPointed: boolean;
 }
 
 /** Read the empty box at a point. */
 function boxAt({ x, y }: CanvasPoint): CanvasBox {
     return { x, y, width: 0, height: 0 };
-}
-
-/** Report whether two rows of marks, which end at their places, cover each other. */
-function isCovering(one: CanvasMark, other: CanvasMark, length: number): boolean {
-    // measure the row that ends further right, which spans to the left
-    const right = one.at.x >= other.at.x ? one : other;
-    const width = Math.min(right.threads.length, length) * (MARK_SIZE + MARK_GAP);
-
-    return Math.abs(one.at.x - other.at.x) < width && Math.abs(one.at.y - other.at.y) < MARK_SIZE;
 }
 
 /** Read the box of what a thread comments on, undefined off the canvas. */
@@ -312,18 +350,75 @@ function boxOf(canvas: CanvasState, selection: CommentSelection | null): CanvasB
     return selection?.kind === "point" ? boxAt(selection) : undefined;
 }
 
-/** Render the marks of the open threads, those near each other in a row. */
-function CanvasThreads(properties: {
-    /** The object the canvas shows. */
-    readonly object: LookupObject;
-}): JSX.Element {
-    // follow the open threads on shapes and points
-    const canvas = useCanvas();
-    const locale = useLocale();
-    const selection = useSelection();
+/** Read the box of what a mark is about. */
+function markedBox(canvas: CanvasState, mark: CanvasMark): CanvasBox {
+    // take the box around several shapes, or the point
+    const [first, ...others] = mark.shapes;
+    const shape = first === undefined ? undefined : canvas.byId().get(first);
+    const box =
+        canvas.selected(mark.shapes) ??
+        present(boxOf(canvas, nth(mark.threads, 0).selection), "the box of a mark");
+    if (others.length > 0 || shape?.form.kind !== "arrow" || shape.label === "") {
+        return box;
+    }
+
+    // reach below an arrow's label where it is lower than the line
+    const label = CanvasState.textHeight(shape.label, Infinity, shape.style.text);
+    const bottom = Math.max(box.y + box.height, canvas.arrow(shape).middle.y + label / 2);
+
+    return { ...box, height: bottom - box.y };
+}
+
+/** Place a mark's row at a zoom, before others move it. */
+function placeOf(canvas: CanvasState, mark: CanvasMark, zoom: number): CanvasBox {
+    // stand on a point with the bubble's tail
+    const box = markedBox(canvas, mark);
+    const left = box.x * zoom;
+    const bottom = (box.y + box.height) * zoom;
+    if (mark.shapes.length === 0) {
+        return {
+            x: left - BUBBLE_SIZE,
+            y: bottom - BUBBLE_SIZE,
+            width: BUBBLE_SIZE,
+            height: BUBBLE_SIZE,
+        };
+    }
+
+    // measure the row
+    const kinds = new Set(mark.reactions.map(({ emoji }) => emoji)).size;
+    const emojis = Math.min(kinds, EMOJI_LIMIT + 1);
+    const width =
+        emojis * (REACTION_WIDTH + MARK_GAP) + mark.threads.length * (ROW_HEIGHT + MARK_GAP);
+
+    return { x: left, y: bottom + ROW_OFFSET, width, height: ROW_HEIGHT };
+}
+
+/** Identify what a mark is about by its shapes, in any order. */
+function keyOf(shapes: readonly string[]): string {
+    return shapes.toSorted().join(" ");
+}
+
+/** Build the mark of shapes without reactions or threads. */
+function emptyMark(shapes: readonly string[]): CanvasMark {
+    return { key: keyOf(shapes), shapes, reactions: [], threads: [] };
+}
+
+/** Report whether two rows cover each other. */
+function isCovering(one: CanvasBox, other: CanvasBox): boolean {
+    return (
+        one.x < other.x + other.width &&
+        other.x < one.x + one.width &&
+        one.y < other.y + other.height &&
+        other.y < one.y + one.height
+    );
+}
+
+/** Follow the open threads on an object, oldest first. */
+function useThreads(object: () => LookupObject): Accessor<readonly ActivityCommentRow[]> {
     const client = useClient({ comment, reaction });
-    const comments = useQuery(() => {
-        const { type, row } = properties.object;
+
+    return useQuery(() => {
+        const { type, row } = object();
         const { packageId, type: name, id } = type.reference(row.scope, row.id);
 
         return client.comment.findMany({
@@ -336,57 +431,143 @@ function CanvasThreads(properties: {
             with: { reactions: { orderBy: { createdAt: "asc" } } },
         });
     });
-    const transitions = new ListTransition(comments, ({ id }) => id);
-    const isLeaving = (id: string) => transitions.motion(id) === "leave";
+}
 
-    // place them at this zoom on their shapes or their point, near ones beside each other
-    const zoom = useZoom();
-    const length = () => (zoom() >= 1 ? LINE_LENGTH : ROW_LENGTH);
-    const marks = createMemo((before: readonly CanvasMark[] = []): readonly CanvasMark[] => {
-        // place each thread
-        const keys = new Set(before.map(({ key }) => key));
-        const placed: CanvasMark[] = [];
-        for (const row of transitions.items()) {
+/** Render what people say about each shape and point, those near each other as one count. */
+function CanvasMarks(properties: {
+    /** The object the canvas shows. */
+    readonly object: LookupObject;
+    /** The type of the shapes. */
+    readonly shape: ObjectType;
+    /** The reactions to the shapes, oldest first. */
+    readonly reactions: readonly ReactionRow[];
+    /** Whether the person may comment. */
+    readonly isCommentable: boolean;
+}): JSX.Element {
+    // follow the open threads
+    const canvas = useCanvas();
+    const locale = useLocale();
+    const selection = useSelection();
+    const comments = useThreads(() => properties.object);
+    const transitions = new ListTransition(comments, ({ id }) => id);
+
+    // offer a new one on the selected shapes, between a person's strokes
+    const chosen = createMemo(
+        () => (canvas.isDrawing() ? [] : canvas.selection().filter((id) => canvas.byId().has(id))),
+        { equals: (one, other) => keyOf(one) === keyOf(other) },
+    );
+
+    // group the reactions and the threads by what they are about
+    const groups = createMemo((): ReadonlyMap<string, CanvasMark> => {
+        // read the reactions to each shape
+        const found = new Map<string, CanvasMark>();
+        const read = (key: string, shapes: readonly string[]): CanvasMark =>
+            found.get(key) ?? { key, shapes, reactions: [], threads: [] };
+        for (const [id, reactions] of Map.groupBy(
+            properties.reactions,
+            ({ parent }) => parent.id,
+        )) {
+            if (canvas.byId().has(id)) {
+                found.set(id, { ...read(id, [id]), reactions });
+            }
+        }
+        for (const thread of transitions.items()) {
             // skip one on the whole object, on its text or on deleted shapes
-            const box = boxOf(canvas, row.selection);
-            if (box === undefined) {
+            const about = thread.selection;
+            const objects = about?.kind === "objects" ? about.objects : [];
+            const shapes = objects.map(({ id }) => id).filter((id) => canvas.byId().has(id));
+            if (about?.kind !== "point" && shapes.length === 0) {
                 continue;
             }
 
-            // start a row at its place
-            let mark: CanvasMark = {
-                key: row.id,
-                at: { x: box.x * zoom(), y: box.y * zoom() },
-                isSpot: row.selection?.kind === "point",
-                threads: [row],
-                places: [boxAt(box)],
-            };
-
-            // join the rows it covers, each of which widens it
-            const next = () => placed.findIndex((other) => isCovering(mark, other, length()));
-            for (let near = next(); near >= 0; near = next()) {
-                const other = nth(placed.splice(near, 1), 0);
-                mark = {
-                    // stand at the first thread that stays
-                    ...(other.threads.every(({ id }) => isLeaving(id)) ? mark : other),
-                    threads: [...other.threads, ...mark.threads],
-                    places: [...other.places, ...mark.places],
-                };
-            }
-            placed.push(mark);
+            // add it to the others there
+            const key =
+                about?.kind === "point" ? `${String(about.x)},${String(about.y)}` : keyOf(shapes);
+            const mark = read(key, shapes);
+            found.set(key, { ...mark, threads: [...mark.threads, thread] });
         }
 
-        // identify a row as before, also once its first thread leaves or returns
-        return placed.map((mark) => {
-            const last = mark.threads.find(({ id }) => keys.has(id));
-
-            return { ...mark, key: last?.id ?? mark.key };
-        });
+        return found;
     });
 
-    // list the first ones of a longer row, whose last mark counts the rest
-    const listed = ({ threads }: CanvasMark) =>
-        zoom() >= 1 || threads.length <= ROW_LENGTH ? threads : threads.slice(0, ROW_LENGTH - 1);
+    // add the selected shapes without any
+    const marks = createMemo((): readonly CanvasMark[] => {
+        const found = [...groups().values()];
+        const isNew = chosen().length > 0 && !groups().has(keyOf(chosen()));
+
+        return isNew ? [...found, emptyMark(chosen())] : found;
+    });
+
+    // place the rows, that of the selection first
+    const zoom = useZoom();
+    const isChosen = (mark: CanvasMark) => mark.key === keyOf(chosen());
+    const layout = createMemo((): readonly CanvasRow[] => {
+        // give each row its full width, the selection's with its buttons
+        const full = marks().map((mark): CanvasRow => {
+            const at = placeOf(canvas, mark, zoom());
+            const width = at.width + (isChosen(mark) ? BUTTONS_WIDTH : 0);
+
+            return { marks: [mark], at: { ...at, width }, isFolded: false, isPointed: false };
+        });
+
+        // place that of the selection first
+        const placed: CanvasRow[] = [];
+        const isFirst = (row: CanvasRow) => row.marks.some((mark) => isChosen(mark));
+        for (const row of full.toSorted(
+            (one, other) => Number(isFirst(other)) - Number(isFirst(one)),
+        )) {
+            // count what stands in it far out, and where it would touch another
+            const isCounted =
+                !isFirst(row) &&
+                ((zoom() < COUNT_ZOOM && nth(row.marks, 0).shapes.length > 0) ||
+                    (zoom() < 1 &&
+                        full.some((other) => other !== row && isCovering(other.at, row.at))));
+            let next = isCounted
+                ? { ...row, at: { ...row.at, width: COUNT_WIDTH }, isFolded: true }
+                : row;
+
+            // count together with a count it touches, else move below the row
+            const touch = () => placed.findIndex((other) => isCovering(other.at, next.at));
+            for (let near = touch(); near >= 0; near = touch()) {
+                const other = nth(placed, near);
+                if (other.isFolded && isCounted) {
+                    placed.splice(near, 1);
+                    next = { ...other, marks: [...other.marks, ...next.marks] };
+                } else {
+                    const y = other.at.y + other.at.height + MARK_GAP;
+                    next = { ...next, at: { ...next.at, y } };
+                }
+            }
+            placed.push(next);
+        }
+
+        // keep the order of the marks, so a row stays in the page while its shape is selected
+        const order = new Map(marks().map(({ key }, index) => [key, index]));
+        const orderOf = ({ marks: [first] }: CanvasRow) => order.get(first?.key ?? "") ?? 0;
+
+        return placed.toSorted((one, other) => orderOf(one) - orderOf(other));
+    });
+
+    // offer a new one on the shape pointed at, in its row or one over the others
+    const rows = createMemo((): readonly CanvasRow[] => {
+        // leave them without a shape there
+        const pointed = canvas.isDrawing() ? undefined : canvas.pointed();
+        if (pointed === undefined || !canvas.byId().has(pointed)) {
+            return layout();
+        }
+
+        // read its row, else place an empty one
+        const index = layout().findIndex((row) => row.marks.some(({ key }) => key === pointed));
+        const mark = emptyMark([pointed]);
+        const found = layout()[index] ?? {
+            marks: [mark],
+            at: placeOf(canvas, mark, zoom()),
+            isFolded: false,
+        };
+        const next = { ...found, isPointed: true };
+
+        return index === -1 ? [...layout(), next] : layout().with(index, next);
+    });
 
     // open a thread beside its shapes, which it selects
     const [isBlank, setBlank] = createSignal(true, { ownedWrite: true });
@@ -417,71 +598,128 @@ function CanvasThreads(properties: {
 
     return (
         <>
-            <For each={marks()} keyed={({ key }) => key}>
-                {(mark) => (
-                    <div
-                        data-slot="canvas-comments-row"
-                        {...style.attrs(
-                            styles.marks(pixels(mark().at.x), pixels(mark().at.y)),
-                            mark().isSpot && styles.spot,
-                            mark().threads.some(({ id }) => transitions.motion(id)) &&
-                                styles.moving,
-                            mark().threads.some(({ id }) => isLeaving(id)) && styles.closing,
-                        )}
-                    >
-                        <For each={listed(mark())} keyed={({ id }) => id}>
-                            {(thread) => (
-                                <button
-                                    {...transitions.attributes(thread().id)}
-                                    type="button"
-                                    data-slot="canvas-comment"
-                                    aria-label={locale().render(
-                                        t.context("label")`Comment: ${argument("text")}`,
-                                        { text: TextSpan.plain(thread().body) },
-                                    )}
-                                    onClick={() => open(thread())}
-                                    {...style.attrs(
-                                        styles.mark,
-                                        state.focus,
-                                        transitions.motion(thread().id) === "join" && [
-                                            transition.item,
-                                            styles.joining,
-                                        ],
-                                        isLeaving(thread().id) && [
-                                            transition.itemLeaving,
-                                            styles.leaving,
-                                        ],
-                                    )}
-                                >
-                                    <ObjectAvatar reference={thread().author} size="sm" />
-                                </button>
-                            )}
-                        </For>
+            <For each={rows()} keyed={({ marks: [first] }) => first?.key ?? ""}>
+                {(row) => {
+                    const mark = () => nth(row().marks, 0);
+                    const show = () =>
+                        canvas.show(
+                            CanvasState.union(row().marks.map((each) => markedBox(canvas, each))),
+                        );
 
-                        {/* Count of the rest, which zooms to every one */}
-                        <Show when={mark().threads.length - listed(mark()).length}>
-                            {(count) => (
-                                <button
-                                    type="button"
-                                    data-slot="canvas-comment-count"
-                                    aria-label={locale().render(
-                                        t.context("action")`${argument("count")} more`,
-                                        { count: count() },
-                                    )}
-                                    onClick={() => canvas.show(CanvasState.union(mark().places))}
-                                    {...style.attrs(
-                                        text.xs,
-                                        styles.mark,
-                                        styles.count,
-                                        state.focus,
-                                    )}
-                                >
-                                    +{count()}
-                                </button>
+                    return (
+                        <div
+                            data-slot="canvas-comments-row"
+                            data-shape={mark().shapes.length === 1 ? mark().key : undefined}
+                            onPointerLeave={(event) =>
+                                canvas.hover(null, CanvasState.shapeAt(event.relatedTarget))
+                            }
+                            {...style.attrs(
+                                styles.row(pixels(row().at.x), pixels(row().at.y)),
+                                (isChosen(mark()) || row().isPointed) && styles.front,
                             )}
-                        </Show>
-                    </div>
-                )}
+                        >
+                            <Show
+                                when={!row().isFolded}
+                                fallback={
+                                    <CanvasCount
+                                        count={row().marks.reduce(
+                                            (sum, each) =>
+                                                sum + each.reactions.length + each.threads.length,
+                                            0,
+                                        )}
+                                        onShow={show}
+                                    />
+                                }
+                            >
+                                {/* Reactions */}
+                                <Show when={mark().reactions[0]}>
+                                    {(first) => (
+                                        <ShapeReactions
+                                            reference={first().parent}
+                                            reactions={mark().reactions}
+                                        />
+                                    )}
+                                </Show>
+
+                                {/* Threads */}
+                                <For each={mark().threads} keyed={({ id }) => id}>
+                                    {(thread) => (
+                                        <button
+                                            {...transitions.attributes(thread().id)}
+                                            type="button"
+                                            data-slot="canvas-comment"
+                                            aria-label={locale().render(
+                                                t.context("label")`Comment: ${argument("text")}`,
+                                                { text: TextSpan.plain(thread().body) },
+                                            )}
+                                            onClick={() => open(thread())}
+                                            {...style.attrs(
+                                                styles.mark,
+                                                mark().shapes.length === 0 && styles.bubble,
+                                                state.focus,
+                                                transitions.motion(thread().id) === "join" && [
+                                                    transition.item,
+                                                    styles.joining,
+                                                ],
+                                                transitions.motion(thread().id) === "leave" && [
+                                                    transition.itemLeaving,
+                                                    styles.leaving,
+                                                ],
+                                            )}
+                                        >
+                                            <ObjectAvatar reference={thread().author} size="sm" />
+                                        </button>
+                                    )}
+                                </For>
+
+                                {/* Buttons that add to them */}
+                                <Show
+                                    when={
+                                        mark().shapes.length > 0 &&
+                                        (isChosen(mark()) || row().isPointed)
+                                    }
+                                >
+                                    <div
+                                        onPointerDown={() => {
+                                            // select the shape pointed at, which they act on
+                                            if (!isChosen(mark())) {
+                                                canvas.select(mark().shapes);
+                                            }
+                                        }}
+                                        {...style.attrs(
+                                            styles.more,
+                                            isChosen(mark()) && styles.chosen,
+                                        )}
+                                    >
+                                        <Show
+                                            when={
+                                                mark().shapes.length === 1 &&
+                                                properties.shape.attaches(reaction)
+                                            }
+                                        >
+                                            <ObjectReactionButton
+                                                reference={properties.shape.reference(
+                                                    properties.object.row.scope,
+                                                    mark().key,
+                                                )}
+                                                reactions={mark().reactions}
+                                            />
+                                        </Show>
+                                        <Show when={properties.isCommentable}>
+                                            <ActionButton
+                                                action={commentShapes}
+                                                icon="message-square-plus"
+                                                isIconOnly
+                                                variant="quiet"
+                                                size="sm"
+                                            />
+                                        </Show>
+                                    </div>
+                                </Show>
+                            </Show>
+                        </div>
+                    );
+                }}
             </For>
 
             {/* Open thread */}
@@ -498,5 +736,74 @@ function CanvasThreads(properties: {
                 )}
             </CanvasPlace>
         </>
+    );
+}
+
+/** Render the emojis people react to a shape with most, and the others from their count. */
+function ShapeReactions(properties: ObjectReactionsProperties): JSX.Element {
+    // pick the most used emojis, in the order each came first
+    const locale = useLocale();
+    const most = createMemo(() => {
+        const groups = [...Map.groupBy(properties.reactions, ({ emoji }) => emoji)];
+        const ranked = groups.toSorted(([, one], [, other]) => other.length - one.length);
+
+        return new Set(ranked.slice(0, EMOJI_LIMIT).map(([emoji]) => emoji));
+    });
+    const others = () => new Set(properties.reactions.map(({ emoji }) => emoji)).size - most().size;
+
+    return (
+        <ObjectReactions
+            reference={properties.reference}
+            reactions={properties.reactions.filter(({ emoji }) => most().has(emoji))}
+        >
+            <Show when={others() > 0}>
+                <Popover>
+                    <PopoverTrigger
+                        render={(attributes) => (
+                            <button
+                                {...attributes}
+                                type="button"
+                                aria-label={locale().render(t.context("action")`All reactions`)}
+                                {...style.attrs(text.xs, styles.mark, styles.count, state.focus)}
+                            >
+                                +{locale().number(others())}
+                            </button>
+                        )}
+                    />
+                    <PopoverContent width="fit" align="start">
+                        <ObjectReactions
+                            reference={properties.reference}
+                            reactions={properties.reactions}
+                        >
+                            {null}
+                        </ObjectReactions>
+                    </PopoverContent>
+                </Popover>
+            </Show>
+        </ObjectReactions>
+    );
+}
+
+/** Render the count of marks without room, which zooms to every one. */
+function CanvasCount(properties: {
+    /** How many there are. */
+    readonly count: number;
+    /** Zoom to them. */
+    readonly onShow: () => void;
+}): JSX.Element {
+    const locale = useLocale();
+
+    return (
+        <button
+            type="button"
+            data-slot="canvas-comment-count"
+            aria-label={locale().render(t.context("action")`Show ${argument("count")}`, {
+                count: properties.count,
+            })}
+            onClick={() => properties.onShow()}
+            {...style.attrs(text.xs, styles.mark, styles.count, state.focus)}
+        >
+            {locale().number(properties.count)}
+        </button>
     );
 }

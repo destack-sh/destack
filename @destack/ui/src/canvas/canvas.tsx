@@ -143,6 +143,7 @@ import {
     CLOSE_DISTANCE,
     DASHES,
     GRID,
+    GROW_OFFSET_BELOW,
     GROW_OFFSET,
     HIGHLIGHT_UNDER,
     SIDES,
@@ -181,9 +182,6 @@ const FIRST_TOOLS: ReadonlySet<CanvasTool> = new Set(["select", "draw", "note"])
 /** The canvas pixels between two places the eraser reads, half the 16 a line is hit in. */
 const ERASE_STEP = 8;
 
-/** The tools whose strokes follow one another, without a selection box around each. */
-const STROKE_TOOLS: ReadonlySet<CanvasTool> = new Set(["draw", "highlighter"]);
-
 /** The tools that start a group: shapes, ink, then the rest. */
 const GROUP_STARTS: ReadonlySet<CanvasTool> = new Set(["box", "pen", "frame"]);
 
@@ -209,7 +207,7 @@ const CORNER_OFFSET = 16;
 const GROW_SIDES = {
     top: { left: "50%", top: `${String(-GROW_OFFSET)}px` },
     right: { left: `calc(100% + ${String(GROW_OFFSET)}px)`, top: "50%" },
-    bottom: { left: "50%", top: `calc(100% + ${String(GROW_OFFSET)}px)` },
+    bottom: { left: "50%", top: `calc(100% + ${String(GROW_OFFSET_BELOW)}px)` },
     left: { left: `${String(-GROW_OFFSET)}px`, top: "50%" },
 } as const satisfies Record<CanvasSide, { readonly left: string; readonly top: string }>;
 
@@ -411,12 +409,6 @@ const styles = style.create({
         padding: space[4],
         textAlign: "start",
     },
-    foot: {
-        position: "absolute",
-        insetInline: space[3],
-        insetBlockEnd: space[3],
-        pointerEvents: "auto",
-    },
     textLabel: {
         alignItems: "flex-start",
         justifyContent: "flex-start",
@@ -559,15 +551,6 @@ const styles = style.create({
         borderStyle: "solid",
         borderColor: swatch.accentMark,
         borderRadius: 2,
-    }),
-    // stand below the end corner of the selected shape
-    below: (left: string, top: string) => ({
-        position: "absolute",
-        left,
-        top,
-        marginBlockStart: space[3],
-        translate: "-100% 0",
-        pointerEvents: "auto",
     }),
     // ring a shape another person selects, outside its own border
     presenceSelection: (left: string, top: string, width: string, height: string, hue: string) => ({
@@ -846,13 +829,19 @@ export function CanvasViewport(properties: CanvasViewportProperties): JSX.Elemen
         const hover = (event: PointerEvent): void => {
             // round it to whole canvas pixels
             const at = canvas.toCanvas(pointOf(event, view));
-            canvas.hover({ x: Math.round(at.x), y: Math.round(at.y) });
+            canvas.hover(
+                { x: Math.round(at.x), y: Math.round(at.y) },
+                CanvasState.shapeAt(event.target),
+            );
         };
         view.addEventListener("pointermove", hover, { passive: true, signal: listening.signal });
-        view.addEventListener("pointerleave", () => canvas.hover(null), {
-            passive: true,
-            signal: listening.signal,
-        });
+
+        // stay on a shape whose row the pointer moves to
+        view.addEventListener(
+            "pointerleave",
+            (event) => canvas.hover(null, CanvasState.shapeAt(event.relatedTarget)),
+            { passive: true, signal: listening.signal },
+        );
         const unplace = actions.place(() => {
             // read the pointer, none away from the canvas
             const at = canvas.pointer();
@@ -993,7 +982,7 @@ export function CanvasViewport(properties: CanvasViewportProperties): JSX.Elemen
 
         // remember the pressed shape, as a double click only gives the view
         const isHandle = target instanceof Element && target.closest("[data-handle]") !== null;
-        pressed = shapeOf(target) ?? (isHandle ? canvas.selection()[0] : undefined);
+        pressed = CanvasState.shapeAt(target) ?? (isHandle ? canvas.selection()[0] : undefined);
         const id = pressed === undefined ? undefined : canvas.pick(pressed);
 
         // pan by the middle button, Space or the hand, and by a finger once a pen draws
@@ -1534,8 +1523,6 @@ function CanvasPointers(properties: CanvasPresenceProperties): JSX.Element {
 export interface CanvasShapesProperties {
     /** Render what an embed shows, such as an object's card. */
     readonly children?: (shape: Accessor<CanvasShape>) => JSX.Element;
-    /** Render what a note shows at its foot, such as its reactions. */
-    readonly foot?: (shape: Accessor<CanvasShape>) => JSX.Element;
 }
 
 /** Render the shapes where the camera stands, each above the shapes before it. */
@@ -1566,9 +1553,7 @@ export function CanvasShapes(properties: CanvasShapesProperties): JSX.Element {
 
             {/* Each shape by its id, kept while it moves or restyles */}
             <For each={ordered()} keyed={(shape) => shape.id}>
-                {(shape) => (
-                    <ShapeView shape={shape()} embed={properties.children} foot={properties.foot} />
-                )}
+                {(shape) => <ShapeView shape={shape()} embed={properties.children} />}
             </For>
 
             {/* Path under the pen, and the line of the laser */}
@@ -1587,7 +1572,6 @@ export function CanvasShapes(properties: CanvasShapesProperties): JSX.Element {
 function ShapeView(properties: {
     readonly shape: CanvasShape;
     readonly embed: ((shape: Accessor<CanvasShape>) => JSX.Element) | undefined;
-    readonly foot: ((shape: Accessor<CanvasShape>) => JSX.Element) | undefined;
 }): JSX.Element {
     const canvas = useCanvas();
     const form = () => properties.shape.form;
@@ -1605,12 +1589,7 @@ function ShapeView(properties: {
             </Match>
             <Match when={form().kind === "group"}>{null}</Match>
             <Match when={true}>
-                <BoxView
-                    shape={properties.shape}
-                    embed={properties.embed}
-                    foot={properties.foot}
-                    canvas={canvas}
-                />
+                <BoxView shape={properties.shape} embed={properties.embed} canvas={canvas} />
             </Match>
         </Switch>
     );
@@ -1621,7 +1600,6 @@ function BoxView(properties: {
     readonly shape: CanvasShape;
     readonly embed: ((shape: Accessor<CanvasShape>) => JSX.Element) | undefined;
     readonly canvas: CanvasState;
-    readonly foot: ((shape: Accessor<CanvasShape>) => JSX.Element) | undefined;
 }): JSX.Element {
     // read the shape's box, swatch and kind
     const locale = useLocale();
@@ -1735,19 +1713,6 @@ function BoxView(properties: {
                         <LabelEditor shape={properties.shape} canvas={properties.canvas} />
                     </Show>
                 </div>
-            </Show>
-
-            {/* What the owner adds at a note's foot, which takes its own presses */}
-            <Show when={kind() === "note" ? properties.foot : undefined} keyed>
-                {(foot) => (
-                    <div
-                        {...style.attrs(styles.foot)}
-                        onPointerDown={(event) => event.stopPropagation()}
-                        onDblClick={(event) => event.stopPropagation()}
-                    >
-                        {foot(() => properties.shape)}
-                    </div>
-                )}
             </Show>
         </div>
     );
@@ -2246,10 +2211,7 @@ function PathKnobs(): JSX.Element {
 }
 
 /** Render the selection's box and handles, and the box a person drags out, on screen. */
-export function CanvasSelection(properties: {
-    /** Render what stands below one selected shape, such as a button to react to it. */
-    readonly children?: (shape: Accessor<CanvasShape>) => JSX.Element;
-}): JSX.Element {
+export function CanvasSelection(): JSX.Element {
     // read the one selected shape, if exactly one is
     const canvas = useCanvas();
     const single = () => {
@@ -2283,9 +2245,8 @@ export function CanvasSelection(properties: {
         { equals: (one, other) => CanvasState.isSame(one, other) },
     );
     // list what each part draws, as a list's item keeps its last value while it goes
-    const isDrawing = () => canvas.editing() !== undefined || STROKE_TOOLS.has(canvas.tool());
     const frames = () => {
-        const framed = isArrow() || isDrawing() ? undefined : box();
+        const framed = isArrow() || canvas.isDrawing() ? undefined : box();
 
         return framed === undefined ? [] : [framed];
     };
@@ -2372,28 +2333,6 @@ export function CanvasSelection(properties: {
                         </Show>
                     </div>
                 )}
-            </For>
-
-            {/* What the owner adds below one shape, which takes its own presses */}
-            <For each={isDrawing() ? [] : singles()} keyed={(shape) => shape.id}>
-                {(shape) => {
-                    const at = () => canvas.toScreen(canvas.bounds(shape()));
-
-                    return (
-                        <div
-                            {...style.attrs(
-                                styles.below(
-                                    pixels(at().x + at().width),
-                                    pixels(at().y + at().height),
-                                ),
-                            )}
-                            onPointerDown={(event) => event.stopPropagation()}
-                            onDblClick={(event) => event.stopPropagation()}
-                        >
-                            {properties.children?.(shape)}
-                        </div>
-                    );
-                }}
             </For>
 
             {/* Arrow ends, and the middle that bends a curve */}
@@ -3271,7 +3210,7 @@ function pressWith(
         event.target instanceof Element
             ? event.target.closest("[data-handle]")?.getAttribute("data-handle")
             : undefined;
-    const target = shapeOf(event.target);
+    const target = CanvasState.shapeAt(event.target);
     const id = target === undefined ? undefined : canvas.pick(target);
 
     // move a point of a path, or pull its curve
@@ -3925,13 +3864,6 @@ function isEditable(target: EventTarget | null): boolean {
         target instanceof HTMLTextAreaElement ||
         (target instanceof HTMLElement && target.isContentEditable)
     );
-}
-
-/** Read the shape a target belongs to. */
-function shapeOf(target: EventTarget | null): string | undefined {
-    return target instanceof Element
-        ? (target.closest("[data-shape]")?.getAttribute("data-shape") ?? undefined)
-        : undefined;
 }
 
 /** Decide whether a gesture leaves snapping off: while Mod is held, as common drawing tools do. */

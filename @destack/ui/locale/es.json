@@ -803,7 +803,7 @@
         "1b71ksy47l5u5": {
             "source": "{$count} more",
             "context": "action",
-            "locations": ["src/activity/revision.tsx", "src/canvas/comment.tsx"],
+            "locations": ["src/activity/revision.tsx"],
             "translation": "{$count} más"
         },
         "1b85ophoqiwy": {
@@ -1203,6 +1203,12 @@
             "source": "How the media is framed beside the item's content.",
             "locations": ["src/item/item.tsx"],
             "translation": "Cómo se enmarca el elemento gráfico junto al contenido."
+        },
+        "1g9akunkscbck": {
+            "source": "All reactions",
+            "context": "action",
+            "locations": ["src/canvas/comment.tsx"],
+            "translation": "Todas las reacciones"
         },
         "1g9rulbvkcg98": {
             "source": "Exit",
@@ -2910,10 +2916,7 @@
         },
         "22wcgdbte9p99": {
             "source": [".input {$count :number}", ".match $count", "one {{box}}", "* {{boxes}}"],
-            "locations": [
-                "src/canvas/comment.browser.scenario.tsx",
-                "src/canvas/reaction.browser.scenario.tsx"
-            ],
+            "locations": ["src/canvas/comment.browser.scenario.tsx"],
             "translation": [
                 ".input {$count :number}",
                 ".match $count",
@@ -3279,10 +3282,7 @@
         "280mktufp8lpq": {
             "source": "left",
             "context": "label",
-            "locations": [
-                "src/canvas/comment.browser.scenario.tsx",
-                "src/canvas/reaction.browser.scenario.tsx"
-            ],
+            "locations": ["src/canvas/comment.browser.scenario.tsx"],
             "translation": "izquierda"
         },
         "281o1vmbyp5tn": {
@@ -4198,7 +4198,6 @@
                 "src/activity/activity.browser.scenario.tsx",
                 "src/backup/backup.browser.scenario.tsx",
                 "src/canvas/comment.browser.scenario.tsx",
-                "src/canvas/reaction.browser.scenario.tsx",
                 "src/frame/pane.browser.scenario.tsx",
                 "src/history/history.browser.scenario.tsx",
                 "src/inspector/activity.browser.scenario.tsx",
@@ -9619,12 +9618,6 @@
             "locations": ["src/text-editor/block.tsx"],
             "translation": "Lista de tareas"
         },
-        "lw2hl1t1wmm0": {
-            "source": "Boxes",
-            "context": "title",
-            "locations": ["src/canvas/reaction.browser.scenario.tsx"],
-            "translation": "Cajas"
-        },
         "lyiwi59n3dx4": {
             "source": "Connections",
             "context": "title",
@@ -10362,6 +10355,12 @@
                 "src/value-field/list.tsx"
             ],
             "translation": "Quitar"
+        },
+        "u4t6gta8ycfh": {
+            "source": "Show {$count}",
+            "context": "action",
+            "locations": ["src/canvas/comment.tsx"],
+            "translation": "Mostrar {$count}"
         },
         "uclgyt7q9rmj": {
             "source": "red",
