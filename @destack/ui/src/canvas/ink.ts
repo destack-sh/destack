@@ -324,22 +324,26 @@ export class InkStroke {
 
     /** Read the stroke's points up to the pen, then to where the browser expects it. */
     points(ahead: readonly CanvasPoint[] = []): number[] {
-        // read a dot alone where the pen did not move
+        // leave out the last points at the pen, as so short a line has no direction
         const { pressure } = this.#last;
-        const open = this.#open.length === 0 ? [] : [this.#last, this.#pen, ...ahead];
-        const points = [...this.#points, ...open.flatMap(({ x, y }) => [x, y, pressure])];
-        const rounded = points.map((value) => Math.round(value * 100) / 100);
+        const open = this.#open.length === 0 ? [] : [this.#last.x, this.#last.y, pressure];
+        const points = [...this.#points, ...open];
+        while (points.length > 0 && this.#isAtPen(points)) {
+            points.length -= 3;
+        }
 
-        // skip each point at the place of the one before, as a line there has no direction
-        return rounded.filter((_value, index) => {
-            const start = index - (index % 3);
+        // end at the pen, or read a dot alone where it did not move
+        const tip = points.length === 0 ? [this.#pen] : [this.#pen, ...ahead];
+        points.push(...tip.flatMap(({ x, y }) => [x, y, pressure]));
 
-            return (
-                start === 0 ||
-                rounded[start] !== rounded[start - 3] ||
-                rounded[start + 1] !== rounded[start - 2]
-            );
-        });
+        return points.map((value) => Math.round(value * 100) / 100);
+    }
+
+    /** Check whether the last of some points shows at the place of the pen. */
+    #isAtPen(points: readonly number[]): boolean {
+        const [x = 0, y = 0] = points.slice(-3);
+
+        return Math.hypot(this.#pen.x - x, this.#pen.y - y) * this.#zoom < STROKE_DISTANCE;
     }
 
     /** Check whether a line from the stroke's last point to the next one stays on those between. */

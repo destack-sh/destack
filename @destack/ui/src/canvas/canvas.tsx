@@ -1298,7 +1298,7 @@ function CanvasPointers(properties: CanvasPresenceProperties): JSX.Element {
     );
 
     // glide to where they look, as their view arrives a few times a second
-    const { display } = useEnvironment();
+    const environment = useEnvironment();
     let holder: HTMLElement | undefined;
     const target = createMemo(
         () => {
@@ -1331,7 +1331,7 @@ function CanvasPointers(properties: CanvasPresenceProperties): JSX.Element {
             if (elapsed === 1) {
                 cancel();
             }
-        }, display);
+        }, environment.display);
 
         return cancel;
     });
@@ -2049,7 +2049,7 @@ function LaserView(properties: {
     readonly onFaded?: () => void;
 }): JSX.Element {
     // read the frames' time as the points', absent without a point that shows
-    const { display } = useEnvironment();
+    const environment = useEnvironment();
     const [now, setNow] = createSignal<number | undefined>(undefined, { ownedWrite: true });
     const drawnAt = createMemo(() => properties.trail.at(-1)?.time);
     let stop: (() => void) | undefined;
@@ -2075,7 +2075,7 @@ function LaserView(properties: {
                 stop = undefined;
                 untrack(() => properties.onFaded)?.();
             }
-        }, display);
+        }, environment.display);
     });
 
     // outline each line's points that show, thinner by their age

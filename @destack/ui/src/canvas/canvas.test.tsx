@@ -63,6 +63,9 @@ function boxAt(x: number): CanvasShape {
     };
 }
 
+/** The milliseconds between two places a 125 Hz device reads. */
+const SAMPLE_INTERVAL = 8;
+
 test("show a shape written again over its removal while the owner settles both", async () => {
     // hold each write's answer until the test gives it, the owner keeping its box at 0
     const answers: (() => void)[] = [];
@@ -399,14 +402,18 @@ function openCanvas() {
     ));
     const view = present(container.querySelector("[data-slot=canvas-viewport]"), "the view");
 
-    // send an event as a device does, with the places between two events
+    // send an event as a device does, with the places between two events, 8 ms apart
+    let time = 0;
     const send = (
         type: string,
         { at, read = [], expected = [], ...pointer }: Touch,
         target: Element = view,
     ): void => {
-        const eventAt = ([clientX, clientY]: readonly [number, number]): PointerEvent =>
-            new PointerEvent(type, {
+        const eventAt = (
+            [clientX, clientY]: readonly [number, number],
+            timeStamp: number,
+        ): PointerEvent => {
+            const event = new PointerEvent(type, {
                 ...pointer,
                 clientX,
                 clientY,
@@ -415,9 +422,20 @@ function openCanvas() {
                 bubbles: true,
                 cancelable: true,
             });
-        const event = Object.assign(eventAt(at), {
-            getCoalescedEvents: () => read.map(eventAt),
-            getPredictedEvents: () => expected.map(eventAt),
+
+            return Object.defineProperty(event, "timeStamp", { value: timeStamp });
+        };
+        const start = time;
+        time += SAMPLE_INTERVAL * Math.max(1, read.length);
+        const coalesced = read.map((each, index) =>
+            eventAt(each, start + SAMPLE_INTERVAL * (index + 1)),
+        );
+        const predicted = expected.map((each, index) =>
+            eventAt(each, time + SAMPLE_INTERVAL * (index + 1)),
+        );
+        const event = Object.assign(eventAt(at, time), {
+            getCoalescedEvents: () => coalesced,
+            getPredictedEvents: () => predicted,
         });
         target.dispatchEvent(event);
         flush();
@@ -510,8 +528,8 @@ test("draw every point of a pen, without its palm or the expected points", () =>
     send("pointerdown", { pointerId: 3, pointerType: "touch", at: [400, 300] });
     send("pointerup", { ...pen, at: [140, 100] });
 
-    // show both read points smoothed, the pen, and the expected point
-    const read = [0, 0, 0.5, 16.43, 32.86, 0.5, 34.74, 7.34, 0.5, 40, 0, 0.5];
+    // show both read points and the expected one
+    const read = [0, 0, 0.5, 20, 40, 0.5, 40, 0, 0.5];
     expect(shown).toEqual([[], [...read, 60, -40, 0.5]]);
 
     // write the stroke as it showed, to where the pen ended
