@@ -127,8 +127,12 @@ const areas = style.create({
         marginInlineStart: 0,
         marginInlineEnd: space[1],
         positionArea: "self-block-start span-self-inline-end",
-        positionTryFallbacks:
-            "flip-block, flip-inline, self-block-start, self-block-end, --destack-position-fit",
+        positionTryFallbacks: {
+            default:
+                "flip-block, flip-inline, self-block-start, self-block-end, --destack-position-fit",
+            ":is([data-roomier=opposite])":
+                "flip-block, flip-inline, self-block-start, self-block-end, --destack-position-fit flip-block",
+        },
         transformOrigin: { default: "bottom left", ":dir(rtl)": "bottom right" },
     },
     "top-center": {
@@ -136,7 +140,10 @@ const areas = style.create({
         marginInlineStart: space[1],
         marginInlineEnd: space[1],
         positionArea: "self-block-start",
-        positionTryFallbacks: "flip-block, --destack-position-fit",
+        positionTryFallbacks: {
+            default: "flip-block, --destack-position-fit",
+            ":is([data-roomier=opposite])": "flip-block, --destack-position-fit flip-block",
+        },
         transformOrigin: "bottom center",
     },
     "top-end": {
@@ -144,8 +151,12 @@ const areas = style.create({
         marginInlineStart: space[1],
         marginInlineEnd: 0,
         positionArea: "self-block-start span-self-inline-start",
-        positionTryFallbacks:
-            "flip-block, flip-inline, self-block-start, self-block-end, --destack-position-fit",
+        positionTryFallbacks: {
+            default:
+                "flip-block, flip-inline, self-block-start, self-block-end, --destack-position-fit",
+            ":is([data-roomier=opposite])":
+                "flip-block, flip-inline, self-block-start, self-block-end, --destack-position-fit flip-block",
+        },
         transformOrigin: { default: "bottom right", ":dir(rtl)": "bottom left" },
     },
     "right-start": {
@@ -189,8 +200,12 @@ const areas = style.create({
         marginInlineStart: 0,
         marginInlineEnd: space[1],
         positionArea: "self-block-end span-self-inline-end",
-        positionTryFallbacks:
-            "flip-block, flip-inline, self-block-end, self-block-start, --destack-position-fit",
+        positionTryFallbacks: {
+            default:
+                "flip-block, flip-inline, self-block-end, self-block-start, --destack-position-fit",
+            ":is([data-roomier=opposite])":
+                "flip-block, flip-inline, self-block-end, self-block-start, --destack-position-fit flip-block",
+        },
         transformOrigin: { default: "top left", ":dir(rtl)": "top right" },
     },
     "bottom-center": {
@@ -198,7 +213,10 @@ const areas = style.create({
         marginInlineStart: space[1],
         marginInlineEnd: space[1],
         positionArea: "self-block-end",
-        positionTryFallbacks: "flip-block, --destack-position-fit",
+        positionTryFallbacks: {
+            default: "flip-block, --destack-position-fit",
+            ":is([data-roomier=opposite])": "flip-block, --destack-position-fit flip-block",
+        },
         transformOrigin: "top center",
     },
     "bottom-end": {
@@ -206,8 +224,12 @@ const areas = style.create({
         marginInlineStart: space[1],
         marginInlineEnd: 0,
         positionArea: "self-block-end span-self-inline-start",
-        positionTryFallbacks:
-            "flip-block, flip-inline, self-block-end, self-block-start, --destack-position-fit",
+        positionTryFallbacks: {
+            default:
+                "flip-block, flip-inline, self-block-end, self-block-start, --destack-position-fit",
+            ":is([data-roomier=opposite])":
+                "flip-block, flip-inline, self-block-end, self-block-start, --destack-position-fit flip-block",
+        },
         transformOrigin: { default: "top right", ":dir(rtl)": "top left" },
     },
     "left-start": {
@@ -253,6 +275,9 @@ const ANCHOR_ATTRIBUTE = "data-anchor-name";
 
 /** The attribute that names an overlay's anchor, which a rule turns into its position anchor. */
 const ANCHORED_ATTRIBUTE = "data-position-anchor";
+
+/** The attribute of an overlay whose anchor has more room on the side opposite to its own. */
+const ROOMIER_ATTRIBUTE = "data-roomier";
 
 /** A box in the viewport an overlay is placed beside, such as a text selection's. */
 export type AnchorBox = Pick<DOMRectReadOnly, "x" | "y" | "width" | "height">;
@@ -321,6 +346,11 @@ export const Position = {
         anchor.setAttribute(ANCHOR_ATTRIBUTE, name);
         content.setAttribute(ANCHORED_ATTRIBUTE, name);
 
+        // scroll an overlay too tall for either side on the one with more room
+        if (isOppositeRoomier(content, anchor)) {
+            content.setAttribute(ROOMIER_ATTRIBUTE, "opposite");
+        }
+
         // join them by a sheet of the overlay's own, each overlay sharing the anchor adding its own
         const sheet = new CSSStyleSheet();
         sheet.replaceSync(
@@ -339,6 +369,7 @@ export const Position = {
 
             // drop the overlay's sheet
             content.removeAttribute(ANCHORED_ATTRIBUTE);
+            content.removeAttribute(ROOMIER_ATTRIBUTE);
             document.adoptedStyleSheets = document.adoptedStyleSheets.filter(
                 (each) => each !== sheet,
             );
@@ -458,6 +489,15 @@ export function isSheet(content: HTMLElement): boolean {
 /** Report whether a side is above or below. */
 function isBlock(side: string): boolean {
     return side === "top" || side === "bottom";
+}
+
+/** Report whether an anchor has more room above for an overlay below it, or below for one above. */
+function isOppositeRoomier(content: HTMLElement, anchor: HTMLElement): boolean {
+    const { top, bottom } = anchor.getBoundingClientRect();
+    const above = top;
+    const below = content.ownerDocument.documentElement.clientHeight - bottom;
+
+    return content.dataset["side"] === "top" ? below > above : above > below;
 }
 
 /** Compute an overlay's viewport position beside its anchor on its side and alignment. */
