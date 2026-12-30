@@ -1,6 +1,6 @@
 import { Role } from "@destack/access";
 import { defineScenario } from "@destack/scenario";
-import { type JSX, Show, useClient, useQuery } from "@destack/view";
+import { For, type JSX, Show, useClient, useQuery } from "@destack/view";
 import { viewInteraction } from "@destack/view/scenario";
 import { article, wiki } from "../test/wiki.ts";
 import { Toaster } from "../toast/index.ts";
@@ -193,6 +193,52 @@ export const objectSharePrivate = defineScenario({
     ],
 });
 
+/** Open a menu again, and another before its answers arrive. */
+export const objectShareAgain = defineScenario({
+    of: wiki,
+    interaction: viewInteraction,
+    name: "again",
+    parameters: {},
+    render: () => (
+        <Toaster>
+            <SharedAll />
+        </Toaster>
+    ),
+    when: [
+        { call: "article.create", as: "owner", input: { title: "Roadmap" }, bind: "roadmap" },
+        {
+            call: "relationship.create",
+            as: "owner",
+            input: { object: "$roadmap.reference", role: Role.EDITOR, subject: "@ada" },
+        },
+        { call: "article.create", as: "owner", input: { title: "Budget" } },
+
+        // open the first menu, and once more without the home
+        {
+            click: { role: "button", name: "Share", nth: 0 },
+            then: [{ count: { role: "button", name: "Can edit" }, is: 1 }],
+        },
+        { press: "Escape", then: [{ count: { role: "dialog" }, is: 0 }] },
+        { partition: ["device", "example"] },
+        {
+            click: { role: "button", name: "Share", nth: 0 },
+            then: [
+                { focused: {}, is: "Person" },
+                { count: { role: "button", name: "Can edit" }, is: 1 },
+            ],
+        },
+        { press: "Escape", then: [{ count: { role: "dialog" }, is: 0 }] },
+
+        // open the other one, whose answers come once the home is back
+        { click: { role: "button", name: "Share", nth: 1 } },
+        { wait: 1000, then: [{ count: { role: "heading", name: "Who has access" }, is: 0 }] },
+        {
+            heal: ["device", "example"],
+            then: [{ count: { role: "heading", name: "Who has access" }, is: 1 }],
+        },
+    ],
+});
+
 /** Render the header corner of the space's first article: edited, share, link, star and more. */
 function Shared(): JSX.Element {
     // read the articles
@@ -218,5 +264,23 @@ function Shared(): JSX.Element {
                 </Header>
             )}
         </Show>
+    );
+}
+
+/** Render the Share button of each article. */
+function SharedAll(): JSX.Element {
+    const client = useClient({ article });
+    const articles = useQuery(() => client.article.findMany({ orderBy: { createdAt: "asc" } }));
+
+    return (
+        <For each={articles()} keyed={(row) => row.id}>
+            {(row) => (
+                <Header>
+                    <HeaderActions>
+                        <ObjectShareButton object={article} row={row()} />
+                    </HeaderActions>
+                </Header>
+            )}
+        </For>
     );
 }
