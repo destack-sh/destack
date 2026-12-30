@@ -35,6 +35,14 @@ resource "cloudflare_zone_setting" "edge_origin_pull" {
   value      = "on"
 }
 
+# leave browsers the cache lifetime our servers send
+resource "cloudflare_zone_setting" "edge_cache" {
+  for_each   = local.edge_zones
+  zone_id    = cloudflare_zone.domains[each.key].id
+  setting_id = "browser_cache_ttl"
+  value      = 0
+}
+
 # enable zone-level custom Authenticated Origin Pulls before uploading our client certificate
 resource "cloudflare_authenticated_origin_pulls_settings" "edge" {
   for_each = local.edge_zones
