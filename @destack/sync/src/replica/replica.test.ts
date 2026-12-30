@@ -26,6 +26,7 @@ import {
 import { Log, type DatabaseConnection, type Snapshot } from "@destack/db/database";
 import { TestDatabase } from "@destack/db/test";
 import { Feed } from "../feed/feed.ts";
+import { Random } from "../feed/test/random.ts";
 import { canonicalize, Digest, nth, schema } from "@destack/schema";
 import { Failure } from "@destack/error";
 import { Replica } from "./replica.ts";
@@ -85,6 +86,20 @@ const view = defineTable(
             uniqueIndex("view_default").on(table.scope).where({ isDefault: true }),
         ],
     },
+);
+
+/** Aliases of notes, each unique over every folder. */
+const alias = defineTable(
+    "alias",
+    {
+        /** The alias's key. */
+        id: text("id").primaryKey(),
+        /** The folder the alias lives in. */
+        scope: text("scope").notNull(),
+        /** The alias. */
+        name: text("name").notNull(),
+    },
+    { log: {}, constraints: (table) => [uniqueIndex("alias_name").on(table.name)] },
 );
 
 /** The rows of a feed's page in the paging scenarios, a few to cross pages with few rows. */
@@ -266,7 +281,7 @@ test("delete unreplicated rows", async () => {
             local,
             (from, signal) => feed.subscribe(replica.queries, from.after, signal),
             controller.signal,
-            { network: simulation.network.of("replica"), synced: () => {} },
+            { isHome: () => false, network: simulation.network.of("replica"), synced: () => {} },
         );
         const signal = AbortSignal.timeout(5000);
         await new ReplicaSet(local).wait("inbox", await source.log.position(), signal);
@@ -313,6 +328,7 @@ test("replicate each other's tables", async () => {
     const controller = new AbortController();
     const following = Promise.all([
         notes.follow(other, recordFrom(homeFeed, notes, received.notes), controller.signal, {
+            isHome: () => false,
             network: simulation.network.of("replica"),
             synced: () => {},
         }),
@@ -320,7 +336,7 @@ test("replicate each other's tables", async () => {
             home,
             recordFrom(otherFeed, projects, received.projects),
             controller.signal,
-            { network: simulation.network.of("replica"), synced: () => {} },
+            { isHome: () => false, network: simulation.network.of("replica"), synced: () => {} },
         ),
     ]);
 
@@ -368,7 +384,7 @@ test("refuse publishing back", async () => {
         other,
         followFrom(new Feed(home, [note, replicaPosition]), inbox),
         controller.signal,
-        { network: simulation.network.of("replica"), synced: () => {} },
+        { isHome: () => false, network: simulation.network.of("replica"), synced: () => {} },
     );
     const signal = AbortSignal.timeout(5000);
     await new ReplicaSet(other).wait("inbox", await home.log.position(), signal);
@@ -447,6 +463,7 @@ test("replicate several scopes", async () => {
         (from, signal) => feed.subscribe(folders.queries, from.after, signal),
         controller.signal,
         {
+            isHome: () => false,
             network: simulation.network.of("replica"),
             synced: () => {},
             subscription,
@@ -511,7 +528,7 @@ test("promote replicated scope rows", async () => {
         local,
         (from, signal) => feed.subscribe(inbox.queries, from.after, signal),
         controller.signal,
-        { network: simulation.network.of("replica"), synced: () => {} },
+        { isHome: () => false, network: simulation.network.of("replica"), synced: () => {} },
     );
     await new ReplicaSet(local).wait(
         "inbox",
@@ -569,7 +586,7 @@ test("keep promoted rows when another replica drops", async () => {
             local,
             (from, signal) => feed.subscribe(replica.queries, from.after, signal),
             controller.signal,
-            { network: simulation.network.of("replica"), synced: () => {} },
+            { isHome: () => false, network: simulation.network.of("replica"), synced: () => {} },
         );
         await replica.wait(local, await source.log.position(), AbortSignal.timeout(5000));
         controller.abort();
@@ -581,7 +598,7 @@ test("keep promoted rows when another replica drops", async () => {
         (await local.select({ name: replicaKey.name }).from(replicaKey)).map((row) => row.name);
     const before = (await keys()).toSorted();
     await local.commit((transaction) => moved.promote(transaction));
-    await Replica.drop(local, chain);
+    await Replica.drop(local, chain, { isHome: () => false });
 
     // expect the promoted scope row and note, which no replica keys
     expect({
@@ -638,7 +655,7 @@ test("replicate a whole database", async () => {
         target,
         (from, signal) => feed.subscribe(replica.queries, from.after, signal),
         controller.signal,
-        { network: simulation.network.of("replica"), synced: () => {} },
+        { isHome: () => false, network: simulation.network.of("replica"), synced: () => {} },
     );
     const signal = AbortSignal.timeout(5000);
     await new ReplicaSet(target).wait("database", await source.log.position(), signal);
@@ -665,7 +682,7 @@ test("replicate a whole database", async () => {
     const applied = replica.apply(
         target,
         feed.capture(replica.captured, signal, { seal: sealMoving }),
-        { open: unsealMoving },
+        { isHome: () => false, open: unsealMoving },
     );
     while ((await applied.next()).done !== true) {
         // apply each captured page
@@ -758,7 +775,9 @@ test("capture small spaces in one page", async () => {
     const capture = async () => {
         const before = await Recording.read(simulation.telemetry);
         const pages: Page[] = [];
-        const applied = replica.apply(target, feed.capture(replica.captured, signal));
+        const applied = replica.apply(target, feed.capture(replica.captured, signal), {
+            isHome: () => false,
+        });
         for await (const page of applied) {
             pages.push(page);
         }
@@ -831,7 +850,7 @@ test("keep unchanged positions", async () => {
         local,
         (from, signal) => feed.subscribe(projects.queries, from.after, signal),
         controller.signal,
-        { network: simulation.network.of("replica"), synced: () => {} },
+        { isHome: () => false, network: simulation.network.of("replica"), synced: () => {} },
     );
     const signal = AbortSignal.timeout(5000);
     await new ReplicaSet(local).wait("inbox", await source.log.position(), signal);
@@ -871,7 +890,11 @@ test("reshape past deletes", async () => {
             local,
             (from, signal) => feed.subscribe(replica.queries, from.after, signal, { isMoved }),
             controller.signal,
-            { network: simulation.network.of("replica"), synced: () => synced.resolve() },
+            {
+                isHome: () => false,
+                network: simulation.network.of("replica"),
+                synced: () => synced.resolve(),
+            },
         );
         await simulation.wait(synced.promise);
         controller.abort();
@@ -912,7 +935,11 @@ test("resnapshot on column changes", async () => {
         local,
         (from, signal) => feed.subscribe(projects.queries, from.after, signal),
         controller.signal,
-        { network: simulation.network.of("replica"), synced: () => synced.resolve() },
+        {
+            isHome: () => false,
+            network: simulation.network.of("replica"),
+            synced: () => synced.resolve(),
+        },
     );
     await simulation.wait(synced.promise);
     controller.abort();
@@ -1252,7 +1279,7 @@ test("stage and apply a run", async () => {
     );
 
     // retain the replica while a run is staged
-    const stream = notes.apply(local, snapshot);
+    const stream = notes.apply(local, snapshot, { isHome: () => false });
     await stream.next();
     expect(await state()).toEqual([["b", "stale"], undefined]);
 
@@ -1321,7 +1348,7 @@ test("nest retained measures", async () => {
         local,
         (from, signal) => feed.subscribe({ projects: query }, from.after, signal),
         controller.signal,
-        { network: simulation.network.of("replica"), synced: () => {} },
+        { isHome: () => false, network: simulation.network.of("replica"), synced: () => {} },
     );
     await new ReplicaSet(local).wait(
         "inbox",
@@ -1490,7 +1517,7 @@ test("replicate binary columns", async () => {
         local,
         (from, signal) => feed.subscribe(assets.queries, from.after, signal),
         controller.signal,
-        { network: simulation.network.of("replica"), synced: () => {} },
+        { isHome: () => false, network: simulation.network.of("replica"), synced: () => {} },
     );
     const signal = AbortSignal.timeout(5000);
     await new ReplicaSet(local).wait("inbox", await source.log.position(), signal);
@@ -1529,6 +1556,7 @@ test("resume an ended stream", async () => {
         },
         controller.signal,
         {
+            isHome: () => false,
             network: simulation.network.of("replica"),
             synced: () => {
                 syncs += 1;
@@ -1579,7 +1607,7 @@ test("fail on failed sources", async () => {
             throw new Error("source failed");
         },
         signal,
-        { network: simulation.network.of("replica"), synced: () => {} },
+        { isHome: () => false, network: simulation.network.of("replica"), synced: () => {} },
     );
     await expect(failing).rejects.toThrow(new Error("source failed"));
     const empty = notes.follow(
@@ -1588,7 +1616,7 @@ test("fail on failed sources", async () => {
             yield* [];
         },
         signal,
-        { network: simulation.network.of("replica"), synced: () => {} },
+        { isHome: () => false, network: simulation.network.of("replica"), synced: () => {} },
     );
     expect(await refusal(empty)).toEqual([
         "BAD_GATEWAY",
@@ -1621,7 +1649,7 @@ test("back off lapsed credentials", async () => {
             controller.abort();
         },
         controller.signal,
-        { network: simulation.network.of("replica"), synced: () => {} },
+        { isHome: () => false, network: simulation.network.of("replica"), synced: () => {} },
     );
     await simulation.until(() => controller.signal.aborted);
     await simulation.wait(following);
@@ -1657,7 +1685,7 @@ test.for([
             controller.abort();
         },
         controller.signal,
-        { network: simulation.network.of("replica"), synced: () => {} },
+        { isHome: () => false, network: simulation.network.of("replica"), synced: () => {} },
     );
     await simulation.until(() => controller.signal.aborted);
     await simulation.wait(following);
@@ -1718,7 +1746,7 @@ test("retry a lost or unavailable source", async () => {
             controller.abort();
         },
         controller.signal,
-        { network: simulation.network.of("replica"), synced: () => {} },
+        { isHome: () => false, network: simulation.network.of("replica"), synced: () => {} },
     );
     await simulation.until(() => controller.signal.aborted);
     await simulation.wait(following);
@@ -1778,7 +1806,7 @@ test("back off brief streams", async () => {
             );
         },
         controller.signal,
-        { network: simulation.network.of("replica"), synced: () => {} },
+        { isHome: () => false, network: simulation.network.of("replica"), synced: () => {} },
     );
     await simulation.until(() => controller.signal.aborted);
     await simulation.wait(following);
@@ -1814,7 +1842,7 @@ test("fail after five lapses", async () => {
                 }),
             }),
             new AbortController().signal,
-            { network: simulation.network.of("replica"), synced: () => {} },
+            { isHome: () => false, network: simulation.network.of("replica"), synced: () => {} },
         )
         .finally(() => {
             isSettled = true;
@@ -1871,7 +1899,7 @@ test("finish a snapshot past drain", async () => {
             }
         },
         controller.signal,
-        { network: simulation.network.of("replica"), synced: () => {} },
+        { isHome: () => false, network: simulation.network.of("replica"), synced: () => {} },
     );
     const position = await source.log.position();
     await simulation.until(() => requested.length === 3);
@@ -2172,7 +2200,7 @@ test("drop a replica's rows", async () => {
     await replicate(right, local, snapshot(["shared", "z"]));
 
     // drop the left replica and retain the right replica's rows and record
-    await Replica.drop(local, left);
+    await Replica.drop(local, left, { isHome: () => false });
     expect([
         (await local.select({ id: note.id }).from(note).orderBy(asc(note.id))).map((row) => row.id),
         await ReplicaSet.subscriptions(local.snapshot(), "pull"),
@@ -2232,7 +2260,7 @@ test("replicate nested scopes", async () => {
         local,
         (from, stream) => feed.subscribe(work.queries, from.after, stream),
         controller.signal,
-        { network: simulation.network.of("replica"), synced: () => {} },
+        { isHome: () => false, network: simulation.network.of("replica"), synced: () => {} },
     );
     expect(await tags()).toEqual([
         ["g1", "p1"],
@@ -2279,7 +2307,7 @@ test("replicate nested scopes", async () => {
         local,
         (_from, stream) => feed.subscribe(work.queries, undefined, stream),
         again.signal,
-        { network: simulation.network.of("replica"), synced: () => {} },
+        { isHome: () => false, network: simulation.network.of("replica"), synced: () => {} },
     );
     expect(await tags()).toEqual([
         ["g5", "p2"],
@@ -2536,7 +2564,7 @@ async function replicateTasks() {
         local,
         (from, signal) => feed.subscribe({ tasks: REPLIES }, from.after, signal),
         controller.signal,
-        { network: simulation.network.of("replica"), synced: () => {} },
+        { isHome: () => false, network: simulation.network.of("replica"), synced: () => {} },
     );
     await new ReplicaSet(local).wait(
         "inbox",
@@ -2608,6 +2636,7 @@ test("resume or reshape subscriptions", async () => {
     const snapshot: Page = { reset: true, complete: true, changes: [], position, access };
     await Array.fromAsync(
         notes.apply(local, [snapshot], {
+            isHome: () => false,
             subscription,
             audience: "contained",
             direction: "pull",
@@ -2661,7 +2690,12 @@ test("end silent streams", async () => {
             reasons.push(signal.reason instanceof Error ? signal.reason.message : "none");
         },
         controller.signal,
-        { network: simulation.network.of("replica"), synced: () => {}, lag: 30_000 },
+        {
+            isHome: () => false,
+            network: simulation.network.of("replica"),
+            synced: () => {},
+            lag: 30_000,
+        },
     );
     const isLive = () => new ReplicaSet(local).isLive("notes", "inbox", LAG);
 
@@ -2705,7 +2739,12 @@ test("fail a wait on a failed replica until it follows again", async () => {
     const simulation = testSimulation({ seed: 1, start: 1000 });
     const local = await openReplica({ simulation });
     const notes = new Replica({ name: "notes", scope: "inbox", tables: [note] });
-    const options = { network: simulation.network.of("replica"), synced: () => {}, lag: 30_000 };
+    const options = {
+        network: simulation.network.of("replica"),
+        synced: () => {},
+        lag: 30_000,
+        isHome: () => false,
+    };
     const epoch = "01996ab0-0000-7000-8000-000000000001";
     const position = (sequence: number) => ({ log: LOG, epoch, sequence });
     const page = (sequence: number): Page => ({
@@ -2800,7 +2839,12 @@ async function waitsLeftAfter(end: "stop" | "failure") {
                 await waitAborted(signal);
             },
             controller.signal,
-            { network: simulation.network.of("replica"), synced: () => {}, lag: 30_000 },
+            {
+                isHome: () => false,
+                network: simulation.network.of("replica"),
+                synced: () => {},
+                lag: 30_000,
+            },
         )
         .then(
             () => "stopped",
@@ -2863,6 +2907,7 @@ test("skip arming silence while waiting on a dormant source", async () => {
         },
         controller.signal,
         {
+            isHome: () => false,
             network: simulation.network.of("replica"),
             synced: () => {
                 synced += 1;
@@ -2916,7 +2961,12 @@ test("keep live across follows", async () => {
                 await waitAborted(signal);
             },
             controller.signal,
-            { network: simulation.network.of("replica"), synced: () => {}, lag: 30_000 },
+            {
+                isHome: () => false,
+                network: simulation.network.of("replica"),
+                synced: () => {},
+                lag: 30_000,
+            },
         );
         await simulation.until(() => {
             const marked = new ReplicaSet(local).marked("notes", "inbox");
@@ -2989,6 +3039,7 @@ test("move past bare pages", async () => {
         const named = { ...subscription, name };
         await Array.fromAsync(
             notes.apply(local, pages(), {
+                isHome: () => false,
                 subscription: named,
                 audience: "contained",
                 direction: "pull",
@@ -3040,6 +3091,7 @@ test("report current replicas", async () => {
     const registered = await current();
     await Array.fromAsync(
         notes.apply(local, [snapshot], {
+            isHome: () => false,
             subscription,
             audience: "contained",
             direction: "pull",
@@ -3051,6 +3103,7 @@ test("report current replicas", async () => {
     const next = { ...snapshot, position: { ...position, sequence: 5 } };
     await Array.fromAsync(
         notes.apply(local, [next], {
+            isHome: () => false,
             subscription: reshaped,
             audience: "contained",
             direction: "pull",
@@ -3082,7 +3135,7 @@ async function syncLabels(
         local,
         (from, signal) => feed.subscribe(labels.queries, from.after, signal),
         controller.signal,
-        { network, synced: () => {} },
+        { isHome: () => false, network, synced: () => {} },
     );
     await new ReplicaSet(local).wait(
         labels.scope,
@@ -3124,7 +3177,7 @@ test("leave predefined rows out", async () => {
     const replicated = await local.select().from(unit).orderBy(asc(unit.id));
 
     // drop the replica, which deletes the written unit and retains the predefined one
-    await Replica.drop(local, units);
+    await Replica.drop(local, units, { isHome: () => false });
     expect({
         included: included.map((row) => row.key),
         replicated,
@@ -3155,7 +3208,11 @@ test("drop a replica without tables", async () => {
     await syncLabels(units, source, local, feed, simulation.network.of("replica"));
 
     // drop it without its tables, retaining the predefined unit
-    await Replica.drop(local, { name: "work", scope: "inbox", tables: [] });
+    await Replica.drop(
+        local,
+        { name: "work", scope: "inbox", tables: [] },
+        { isHome: () => false },
+    );
     expect({
         stored: await local.select().from(unit),
         held: await local.select().from(replicaPosition),
@@ -3181,7 +3238,7 @@ function followConfirmed(
         local,
         (from, subscribed) => feed.subscribe(replica.queries, from.after, subscribed),
         signal,
-        { network, synced: () => {} },
+        { isHome: () => false, network, synced: () => {} },
     );
 
     // beat the feed once it read the source's head, and wait for the replica to arrive at it
@@ -3580,3 +3637,185 @@ test("leave out rows of a later kind until an upgrade", async () => {
         gaps: 0,
     });
 });
+
+test("skip returned copies of home rows", async () => {
+    for (const seed of [1, 2, 3, 4, 5]) {
+        // follow the inbox's notes from their home, and follow the copies back
+        const simulation = testSimulation({ seed, start: START });
+        const random = new Random(seed);
+        const home = await openReplica({ simulation });
+        const other = await openReplica({ simulation });
+        await home.transaction(async (transaction) => await transaction.insert(note).values(first));
+        const controller = new AbortController();
+        const network = simulation.network.of("replica");
+        const received: { readonly there: Page[]; readonly back: Page[] } = { there: [], back: [] };
+        const follow = (
+            name: "there" | "back",
+            [source, target]: readonly [DatabaseConnection, DatabaseConnection],
+        ) => {
+            const replica = new Replica({ name, scope: "inbox", tables: [note] });
+            const pages = recordFrom(
+                new Feed(source, [note, replicaPosition]),
+                replica,
+                received[name],
+            );
+
+            return replica.follow(
+                target,
+                async function* (from, signal) {
+                    for await (const page of pages(from, signal)) {
+                        await simulation.clock.sleep(random.integer(20));
+                        yield page;
+                    }
+                },
+                controller.signal,
+                {
+                    network,
+                    synced: () => {},
+                    isHome: (_table, row) => target === home && row["scope"] === "inbox",
+                },
+            );
+        };
+        const following = Promise.all([
+            follow("there", [home, other]),
+            follow("back", [other, home]),
+        ]);
+        await simulation.sleep(1000);
+
+        // update the note twice before the first copy returns
+        for (const title of ["Second", "Third"]) {
+            await home.transaction(
+                async (transaction) =>
+                    await transaction.update(note).set({ title }).where(eq(note.id, "a")),
+            );
+        }
+        await simulation.sleep(1000);
+        const copies = () =>
+            [received.there, received.back].map((pages) =>
+                changedIds(pages)
+                    .flat()
+                    .filter((id) => id !== undefined),
+            );
+        const settled = copies();
+        await simulation.sleep(60_000);
+        controller.abort();
+        await simulation.wait(following);
+
+        // read the newest title on both sides, with no copy sent after them and none listed at home
+        expect({
+            seed,
+            home: await titlesOf(home),
+            other: await titlesOf(other),
+            listed: await home.select().from(replicaKey),
+            copies: copies(),
+        }).toEqual({ seed, home: ["Third"], other: ["Third"], listed: [], copies: settled });
+    }
+});
+
+test("leave home rows after copies end", async () => {
+    // list four notes as copies, three of which live here
+    const simulation = testSimulation({ seed: 1, start: START });
+    const local = await openReplica({ simulation });
+    const notes = new Replica({ name: "notes", scope: "inbox", tables: [note] });
+    const epoch = "01996ab0-0000-7000-8000-000000000001";
+    const page = (sequence: number, changes: Page["changes"], reset = false): Page => ({
+        reset,
+        complete: true,
+        changes,
+        position: { log: LOG, epoch, sequence },
+    });
+    const apply = async (pages: readonly Page[]) =>
+        await Array.fromAsync(
+            notes.apply(local, pages, { isHome: (_table, row) => row["id"] !== "copy" }),
+        );
+    await replicate(notes, local, [
+        page(
+            1,
+            ["a", "b", "c", "copy"].map((id) => noteInsert(id)),
+            true,
+        ),
+    ]);
+    const state = async () => ({
+        rows: (await local.select().from(note)).map((row) => row.id).toSorted(),
+        listed: (await local.select().from(replicaKey)).map((row) => row.key).toSorted(),
+    });
+
+    // delete one, leave another out of a snapshot, then drop the replica
+    await apply([page(2, [{ ...noteInsert("a"), operation: "delete" }])]);
+    const deleted = await state();
+    await apply([page(3, [noteInsert("c"), noteInsert("copy")], true)]);
+    const pruned = await state();
+    await Replica.drop(local, notes, { isHome: (_table, row) => row["id"] !== "copy" });
+
+    // expect every row that lives here, and only the copy gone
+    expect({ deleted, pruned, dropped: await state() }).toEqual({
+        deleted: {
+            rows: ["a", "b", "c", "copy"],
+            listed: ["b", "c", "copy"].map((id) => Key.name(note, { id })),
+        },
+        pruned: { rows: ["a", "b", "c", "copy"], listed: [Key.name(note, { id: "copy" })] },
+        dropped: { rows: ["a", "b", "c"], listed: [] },
+    });
+});
+
+test("refuse duplicate keys of home rows", async () => {
+    // write an alias here, and follow two of another folder, one of the same name
+    const simulation = testSimulation({ seed: 1, start: START });
+    const local = await openReplica({ simulation, tables: [alias, ...replicaTables] });
+    await local.transaction(
+        async (transaction) =>
+            await transaction.insert(alias).values({ id: "own", scope: "inbox", name: "red" }),
+    );
+    const aliases = new Replica({ name: "aliases", scope: "archive", tables: [alias] });
+    const insert = (id: string, name: string) => ({
+        table: alias[TABLE].sqlName,
+        operation: "insert" as const,
+        row: alias[TABLE].encode({ id, scope: "archive", name }),
+    });
+    await Array.fromAsync(
+        aliases.apply(
+            local,
+            [
+                {
+                    reset: true,
+                    complete: true,
+                    changes: [insert("same", "red"), insert("other", "blue")],
+                    position: {
+                        log: LOG,
+                        epoch: "01996ab0-0000-7000-8000-000000000001",
+                        sequence: 1,
+                    },
+                },
+            ],
+            { isHome: (_table, row) => row["scope"] === "inbox" },
+        ),
+    );
+
+    // expect the other copy beside the row at home, and one warning
+    expect({
+        rows: (await local.select().from(alias).orderBy(asc(alias.id))).map((row) => row.id),
+        gaps: (await aliases.inspect(local)).gaps,
+        warned: simulation.telemetry.logs
+            .filter(({ eventName }) => eventName === "destack.replica.gap")
+            .map(({ attributes }) => [
+                attributes["destack.replica.table"],
+                attributes["destack.replica.key"],
+                attributes["error.message"],
+            ]),
+    }).toEqual({
+        rows: ["other", "own"],
+        gaps: 1,
+        warned: [
+            [
+                alias[TABLE].sqlName,
+                Key.name(alias, { id: "same" }),
+                "unique key of a row that lives here",
+            ],
+        ],
+    });
+});
+
+/** List the titles of a database's notes. */
+async function titlesOf(database: DatabaseConnection): Promise<string[]> {
+    return (await database.select().from(note)).map((row) => row.title);
+}

@@ -202,7 +202,7 @@ test("hand a database over", async () => {
             target.database,
             ({ after }, stop) => leaving.feed().subscribe(arriving.replica.queries, after, stop),
             replicating.signal,
-            { network: world.network, synced: () => {} },
+            { network: world.network, synced: () => {}, isHome: () => false },
         )
         .catch((error: unknown) => {
             if (!replicating.signal.aborted) {

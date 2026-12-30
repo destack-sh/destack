@@ -34,7 +34,11 @@ test("follow a replica whose record names an undeclared table", async () => {
         local,
         (from, signal) => feed.subscribe(projects.queries, from.after, signal),
         controller.signal,
-        { network: simulation.network.of("replica"), synced: () => synced.resolve() },
+        {
+            isHome: () => false,
+            network: simulation.network.of("replica"),
+            synced: () => synced.resolve(),
+        },
     );
     await simulation.wait(synced.promise);
     controller.abort();
@@ -70,7 +74,11 @@ test("snapshot past the keys of an undeclared table", async () => {
             local,
             (from, signal) => feed.subscribe(replicated.queries, from.after, signal),
             controller.signal,
-            { network: simulation.network.of("replica"), synced: () => synced.resolve() },
+            {
+                isHome: () => false,
+                network: simulation.network.of("replica"),
+                synced: () => synced.resolve(),
+            },
         );
         await simulation.wait(synced.promise);
         controller.abort();

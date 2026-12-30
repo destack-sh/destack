@@ -697,6 +697,7 @@ test("confirm a hundred creates in place without re-predicting", async () => {
         const key = `n${String(index).padStart(3, "0")}`;
         const serverPage = page(index + 2, [{ id: key, title: key }], { mutations: [id] });
         const applied = notes.apply(client, [serverPage], {
+            isHome: () => false,
             prediction,
             confirmed: (origins) => confirmedOrigins.push(origins),
         });
