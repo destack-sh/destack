@@ -27,6 +27,7 @@ import { presentableTrait } from "../trait/presentable.ts";
 import { tracked } from "../trait/tracked.ts";
 import { Shareable } from "../trait/shareable.ts";
 import { accessRequest } from "../access/ask.ts";
+import { favorite } from "../favorite/favorite.ts";
 
 /** A package's error family. */
 export type PackageErrors = Pick<
@@ -417,10 +418,20 @@ function capabilitiesOf(
     }));
     const requests = views.length > 0 && isRequested ? [{ user: { space: asking } }] : [];
 
+    // let view users star its objects where a view opens favorites
+    const starred = ObjectTypeReference.key(favorite.typeReference);
+    const isStarred = views.some((view) =>
+        view.objects.some((each) => ObjectTypeReference.key(each.typeReference) === starred),
+    );
+    const stars = isStarred
+        ? [{ user: { space: [{ permission: favorite.permission("write"), where: OWN_OBJECT }] } }]
+        : [];
+
     // merge them with the main grants and each view's permissions
     const grants = GrantDeclaration.merge([
         ...shown.map((object) => ({ user: object.permissionSet })),
         ...requests,
+        ...stars,
         ...templates,
         GrantDeclaration.parse(main.grants ?? {}),
         ...views.map((view) => view.permissions),

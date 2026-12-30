@@ -16,6 +16,7 @@ import { defineInstallationBinding } from "./binding.ts";
 import { Capability } from "./description.ts";
 import { layout } from "../presentation/stored.ts";
 import { property } from "../property/property.ts";
+import { favorite } from "../favorite/favorite.ts";
 import { t } from "@destack/locale";
 import { defineObject } from "../object/object.ts";
 import { field } from "../field/field.ts";
@@ -210,7 +211,7 @@ test("bundle capability needs", () => {
 });
 
 test("grant view users the types their views read", () => {
-    // declare packages without views, with an empty view, and with a notes view
+    // declare packages without views, with an empty view, with notes, and with favorites
     const read = Permission.parse({
         packageId: note.typeReference.packageId,
         type: "note",
@@ -222,17 +223,20 @@ test("grant view users the types their views read", () => {
         [],
         [{ ...mount, objects: [], permissions: {} }],
         [{ ...mount, objects: [readable], permissions: {} }],
+        [{ ...mount, objects: [readable, favorite], permissions: {} }],
     ].map((views) => definePackage({ ...testIdentity, objects: [readable], views }));
 
-    // grant only the notes view's users the notes, saved layouts and properties
+    // grant only the notes view's users the notes, saved layouts, properties and own favorites
     const presented = [layout, property].flatMap((type) =>
         type.grantable.map((name) => type.policy.permission(name)),
     );
+    const starring = { permission: favorite.permission("write"), where: OWN_OBJECT };
     const main = { reason: testIdentity.description, on: "install" };
     expect(packages.map((each) => each.capabilities)).toEqual([
         { main: { ...main, grants: {} } },
         { main: { ...main, grants: {} } },
         { main: { ...main, grants: { user: { space: [read, ...presented] } } } },
+        { main: { ...main, grants: { user: { space: [read, ...presented, starring] } } } },
     ]);
 });
 
