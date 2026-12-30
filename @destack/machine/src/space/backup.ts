@@ -19,6 +19,7 @@ import {
 import type { MountFetch } from "@destack/object/server";
 import { type Identifier, present, schema } from "@destack/schema";
 import { Subject } from "@destack/sync";
+import { MachineError } from "../error/index.ts";
 import { SpaceExport } from "./export.ts";
 import { SpaceDifference } from "./difference.ts";
 import { READY, SpaceRestore } from "./restore.ts";
@@ -89,7 +90,16 @@ export function backupServer(space: Space): ObjectServer<typeof backup> {
                 // compare the backup with the space as it is, whose files count on their own
                 requireFinished(call.target);
                 const caller = Subject.object(present(call.caller.subject, "the person"));
-                const { digest } = await SpaceSnapshot.create(space, { isDatabaseOnly: true });
+                const { digest } = await SpaceSnapshot.create(space, {
+                    isDatabaseOnly: true,
+                }).catch((error: unknown) => {
+                    // refuse a full disk
+                    if (Failure.find(error)?.reason === "DISK_EXHAUSTED") {
+                        const message = "comparison exceeds the space on the disk";
+                        throw MachineError.of("DISK_EXHAUSTED", message, { cause: error });
+                    }
+                    throw error;
+                });
                 const difference = await new SpaceRestore(space, call.target).difference(digest, {
                     caller,
                     requestedAt: call.environment.clock.now(),
