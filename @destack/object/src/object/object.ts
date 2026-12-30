@@ -3977,12 +3977,21 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         // take back a phase by the opposite method, else the revision's fields and texts
         const mark = this.recordedMarks.find((each) => session.fields[each] !== undefined);
         if (mark === undefined) {
-            return byKind("revert");
+            return this.isRevertible ? byKind("revert") : undefined;
         }
         const phase = present(PHASE_CHANGES[mark], `the changes of mark '${mark}'`);
         const isSet = !JsonValue.isEmpty(session.fields[mark]?.after ?? null);
 
         return byKind(isSet ? phase.clear : phase.set);
+    }
+
+    /** Whether anybody may revert the objects. */
+    get isRevertible(): boolean {
+        const permission = this.declared.tracked?.by;
+
+        return (
+            permission !== undefined && this.terms(permission).some(({ kind }) => kind !== "none")
+        );
     }
 
     /** Build the action setting a property people define for the type, by its key and field. */
