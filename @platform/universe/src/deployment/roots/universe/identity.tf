@@ -42,13 +42,13 @@ module "network" {
 }
 
 module "server" {
-  source                        = "../../modules/server"
-  name                          = "destack-${var.environment}-universe"
-  role                          = "universe"
-  instance_type                 = var.server_instance_type
-  subnet_id                     = module.network.subnet_ids[0]
-  security_group_id             = module.network.security_group_id
-  data_volume_gb                = var.data_volume_gb
-  policy                        = data.aws_iam_policy_document.server.json
-  cloudflare_origin_pull_ca_pem = var.cloudflare_origin_pull_ca_pem
+  source             = "../../modules/server"
+  name               = "destack-${var.environment}-universe"
+  role               = "universe"
+  instance_type      = var.server_instance_type
+  subnet_id          = module.network.subnet_ids[0]
+  security_group_id  = module.network.security_group_id
+  data_volume_gb     = var.data_volume_gb
+  policy             = data.aws_iam_policy_document.server.json
+  origin_pull_ca_pem = var.origin_pull_ca_pem
 }

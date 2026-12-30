@@ -36,7 +36,17 @@ variable "edge_balancer" {
 }
 
 variable "universe_origin" {
-  description = "Optional public IPv4 address of the universe server in Zurich for universe.destack.app."
+  description = "Public IPv4 address of the universe server in Zurich for universe.destack.app."
   type        = string
-  default     = ""
+}
+
+variable "origin_pull_certificate" {
+  description = "PEM client certificate for per-zone custom Authenticated Origin Pulls."
+  type        = string
+}
+
+variable "origin_pull_private_key" {
+  description = "PEM private key for per-zone custom Authenticated Origin Pulls."
+  type        = string
+  sensitive   = true
 }

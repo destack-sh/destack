@@ -39,11 +39,6 @@ variable "policy" {
   type        = string
 }
 
-variable "cloudflare_origin_pull_ca_pem" {
-  description = "PEM CA certificate for Cloudflare per-zone Authenticated Origin Pulls (mTLS)."
-  type        = string
-}
-
 variable "is_protected" {
   description = "Protect the persistent EBS data volume from accidental destruction."
   type        = bool
@@ -54,4 +49,9 @@ variable "shutdown_after_hours" {
   description = "Optional dead-man switch terminating the instance after N hours (0 disables)."
   type        = number
   default     = 0
+}
+
+variable "origin_pull_ca_pem" {
+  description = "Public PEM certificate of the origin pull CA installed at /etc/destack/cloudflare-origin-pull-ca.pem."
+  type        = string
 }

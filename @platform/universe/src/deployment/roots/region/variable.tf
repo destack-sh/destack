@@ -47,12 +47,12 @@ variable "data_volume_gb" {
   default     = 100
 }
 
-variable "cloudflare_origin_pull_ca_pem" {
-  description = "PEM CA certificate for Cloudflare per-zone Authenticated Origin Pulls (mTLS)."
+variable "alarm_email" {
+  description = "Operator email subscribed to CloudWatch alarm notifications."
   type        = string
 }
 
-variable "alarm_email" {
-  description = "Operator email subscribed to CloudWatch alarm notifications."
+variable "origin_pull_ca_pem" {
+  description = "Public PEM certificate of the origin pull CA installed at /etc/destack/cloudflare-origin-pull-ca.pem."
   type        = string
 }

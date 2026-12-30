@@ -45,11 +45,6 @@ variable "cloudflare_ipv6_cidrs" {
   type        = list(string)
 }
 
-variable "cloudflare_origin_pull_ca_pem" {
-  description = "PEM-encoded CA certificate verifying Cloudflare per-zone Authenticated Origin Pulls."
-  type        = string
-}
-
 variable "is_protected" {
   description = "Whether the regional bucket, EBS data volume and KMS alias are protected from destruction."
   type        = bool
@@ -66,4 +61,9 @@ variable "shutdown_after_hours" {
   description = "Optional automatic instance termination timeout in hours (0 disables it)."
   type        = number
   default     = 0
+}
+
+variable "origin_pull_ca_pem" {
+  description = "Public PEM certificate of the origin pull CA installed at /etc/destack/cloudflare-origin-pull-ca.pem."
+  type        = string
 }

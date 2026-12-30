@@ -203,6 +203,17 @@ resource "aws_instance" "server" {
     chmod 700 /var/lib/destack
     chmod 750 /etc/destack
 
+    # install the AWS RDS CA bundle into the system trust store for the universe server
+    if [ "${var.role}" = "universe" ]; then
+      curl -fsSL "https://truststore.pki.rds.amazonaws.com/${data.aws_region.current.region}/${data.aws_region.current.region}-bundle.pem" -o /usr/local/share/ca-certificates/aws-rds.crt
+      update-ca-certificates
+    fi
+
+    # install the origin pull CA certificate so replaced servers trust only it
+    printf '%s' "${base64encode(var.origin_pull_ca_pem)}" | base64 -d > /etc/destack/cloudflare-origin-pull-ca.pem
+    chown root:destack /etc/destack/cloudflare-origin-pull-ca.pem
+    chmod 644 /etc/destack/cloudflare-origin-pull-ca.pem
+
     # install the first signed destack binary into /opt/destack (SystemdService owns the unit on deploy)
     curl -fsSL https://download.destack.sh/install.sh | DESTACK_INSTALL_DIRECTORY=/opt/destack sh
   EOF

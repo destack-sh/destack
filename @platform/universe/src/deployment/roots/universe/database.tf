@@ -5,7 +5,8 @@ module "database" {
   multi_az       = var.database.multi_az
   major_version  = var.database.major_version
   role           = "universe"
-  clients        = [module.network.cidr]
+  # TODO #Cleanup: remove the 15 legacy Cloudflare CIDRs once the old rules are retired in the morning
+  clients = concat([module.network.cidr], data.cloudflare_ip_ranges.cloudflare.ipv4_cidrs)
 }
 
 # peer the universe server VPC and the RDS VPC so the server reaches PostgreSQL privately

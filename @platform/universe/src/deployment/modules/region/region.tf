@@ -168,15 +168,15 @@ module "network" {
 }
 
 module "server" {
-  source                        = "../server"
-  name                          = var.name
-  role                          = "server"
-  instance_type                 = var.server_instance_type
-  subnet_id                     = module.network.subnet_ids[0]
-  security_group_id             = module.network.security_group_id
-  data_volume_gb                = var.data_volume_gb
-  policy                        = data.aws_iam_policy_document.server.json
-  cloudflare_origin_pull_ca_pem = var.cloudflare_origin_pull_ca_pem
-  is_protected                  = var.is_protected
-  shutdown_after_hours          = var.shutdown_after_hours
+  source               = "../server"
+  name                 = var.name
+  role                 = "server"
+  instance_type        = var.server_instance_type
+  subnet_id            = module.network.subnet_ids[0]
+  security_group_id    = module.network.security_group_id
+  data_volume_gb       = var.data_volume_gb
+  policy               = data.aws_iam_policy_document.server.json
+  is_protected         = var.is_protected
+  shutdown_after_hours = var.shutdown_after_hours
+  origin_pull_ca_pem   = var.origin_pull_ca_pem
 }
