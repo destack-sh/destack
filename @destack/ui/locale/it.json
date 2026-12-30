@@ -4076,6 +4076,7 @@
                 "src/object-activity/object-activity.browser.scenario.tsx",
                 "src/object-children/object-children.browser.scenario.tsx",
                 "src/object-cover/storage.browser.scenario.tsx",
+                "src/object-filter/object-filter.browser.scenario.tsx",
                 "src/object-filter/object-filter.fixture.tsx",
                 "src/object-header/text.browser.scenario.tsx",
                 "src/object-layout-options/object-layout-options.scenario.tsx",

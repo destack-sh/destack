@@ -9,7 +9,7 @@ import {
     TIME_SPANS,
     ValueType,
 } from "@destack/object";
-import type { JsonValue } from "@destack/schema";
+import { JsonValue } from "@destack/schema";
 import { bar } from "../shell/bands.stylex.ts";
 import * as style from "@destack/style";
 import { media } from "@destack/style/media.stylex";
@@ -315,7 +315,9 @@ export const ObjectFilterList = defineComponent({
         // follow each condition by its id as it changes
         const state = useObjectFilter();
         const set = useContext(SetContext) ?? (() => state.root());
-        const ids = createMemo(() => set().items.map(({ id }) => id));
+        const ids = createMemo(() => set().items.map(({ id }) => id), {
+            equals: (one, other) => JsonValue.equals(one, other),
+        });
         const isVertical = (): boolean => properties.orientation === "vertical";
 
         // draw each condition as the direction asks
