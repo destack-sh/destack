@@ -639,7 +639,7 @@ test("comment on the shapes of a canvas", async () => {
     await alice.shape.delete({ scope, id: other.id });
     const { selection } = await alice.comment.get({ scope, id });
 
-    const host = `canvas ${open.canvas.id}`;
+    const host = `canvas '${open.canvas.id}'`;
     expect({ selection, refused }).toEqual({
         selection: { kind: "contents", contents: [open.shape, drawn] },
         refused: {
@@ -686,7 +686,7 @@ test("comment on a point of a canvas", async () => {
         refused: [
             "BAD_REQUEST",
             "SELECTION_INVALID",
-            `selection of a point is invalid: page ${open.page.id} has no contents`,
+            `selection of a point is invalid: page '${open.page.id}' has no contents`,
         ],
     });
 });

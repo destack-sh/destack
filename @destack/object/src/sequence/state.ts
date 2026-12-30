@@ -1558,7 +1558,7 @@ export class TextState {
         return new Set(cells.map(({ key }) => key));
     }
 
-    /** List the lines of a selection by offsets, in order: those between its edges, or its cells. */
+    /** List the lines of a selection by offsets, in order, or its cells. */
     covered({ anchor, head, kind }: TextRange<number>): readonly TextLine[] {
         // list every line between the edges
         const lines = this.current();

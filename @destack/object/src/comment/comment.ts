@@ -244,7 +244,7 @@ export class Comment {
             if (context.execution.store.relations.contents(type).length === 0) {
                 throw ObjectError.of(
                     "SELECTION_INVALID",
-                    `selection of a point is invalid: ${host.type} ${host.id} has no contents`,
+                    `selection of a point is invalid: ${host.type} '${host.id}' has no contents`,
                 );
             }
         }
@@ -262,14 +262,14 @@ export class Comment {
     ): Promise<void> {
         const host = context.requireParent();
         const contents = context.execution.store.relations.contents(type);
-        for (const [key, selected] of Map.groupBy(references, ({ type: name }) => name)) {
+        for (const [key, group] of Map.groupBy(references, ({ type: name }) => name)) {
             // find the selected contents that stand on the host
             const content = contents.find((each) =>
-                selected.every(
+                group.every(
                     (reference) => reference.scope === host.scope && each.type.isTypeOf(reference),
                 ),
             );
-            const identifiers = [...new Set(selected.map(({ id }) => id))];
+            const identifiers = [...new Set(group.map(({ id }) => id))];
             const found =
                 content === undefined
                     ? []
@@ -284,7 +284,7 @@ export class Comment {
             if (found.length < identifiers.length) {
                 throw ObjectError.of(
                     "SELECTION_INVALID",
-                    `selection of '${key}' is invalid: unknown to ${host.type} ${host.id}`,
+                    `selection of '${key}' is invalid: unknown to ${host.type} '${host.id}'`,
                 );
             }
         }
