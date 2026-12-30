@@ -1078,9 +1078,7 @@ test("replicate names swapped in one commit", async () => {
     await syncLabels(labels, source, local, feed, simulation.network.of("replica"));
 
     // retain both rows under their swapped names
-    const read = async (database: DatabaseConnection) =>
-        await database.select().from(label).orderBy(label.id);
-    expect({ source: await read(source), local: await read(local) }).toEqual({
+    expect({ source: await readLabels(source), local: await readLabels(local) }).toEqual({
         source: swapped,
         local: swapped,
     });
@@ -3064,6 +3062,11 @@ test("report current replicas", async () => {
         reshaped: [false, true],
     });
 });
+
+/** Read a database's labels, ordered by id. */
+async function readLabels(database: DatabaseConnection) {
+    return await database.select().from(label).orderBy(label.id);
+}
 
 /** Follow a replica of the inbox's labels until it arrives at the source's position. */
 async function syncLabels(
