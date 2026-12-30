@@ -1,4 +1,4 @@
-import { expect, test } from "@destack/test";
+import { expect, onTestFinished, test, vi } from "@destack/test";
 import { PackageVersion } from "@destack/package";
 import { present } from "@destack/schema";
 import { Emblem, EMBLEMS } from "../emblem/index.ts";
@@ -22,14 +22,42 @@ const OTHER = PackageVersion.parse({
 /** A drawing of a square. */
 const SQUARE = { body: '<rect x="3" y="3" width="18" height="18"/>' };
 
-test("draw declared icons by reference", () => {
-    // find an icon by its package and name, and refuse one no package declares
-    const library = new IconLibrary([{ package: APP, name: "square", drawing: SQUARE }]);
+test("read the icons of a package once", async () => {
+    // serve a square of another package, and record what fails
+    const read = vi.fn(async (owner: PackageVersion) => [
+        { package: owner, name: "square", drawing: SQUARE },
+    ]);
+    const reported = vi.spyOn(globalThis, "reportError").mockImplementation(() => undefined);
+    onTestFinished(() => reported.mockRestore());
+    const library = new IconLibrary([{ package: APP, name: "square", drawing: SQUARE }], read);
+    const [own, next, other, unknown] = [
+        { package: APP, name: "square" },
+        { package: { ...APP, version: "2026.10.0" }, name: "square" },
+        { package: OTHER, name: "square" },
+        { package: OTHER, name: "circle" },
+    ];
+    const before = [own, next, other].map((icon) => library.isLoaded(icon));
 
-    expect(library.get({ package: APP, name: "square" })).toBe(SQUARE);
-    expect(() => library.get({ package: OTHER, name: "square" })).toThrow(
-        new TypeError("icon 'square' of '@example/other' is not declared"),
-    );
+    // load each twice, the unknown one blank
+    const icons = [own, next, other, unknown];
+    await Promise.all([...icons, ...icons].map((icon) => library.load(icon)));
+
+    expect({
+        before,
+        symbols: icons.map((icon) => library.symbol(icon)),
+        reads: read.mock.calls,
+        reported: reported.mock.calls,
+    }).toEqual({
+        before: [true, false, false],
+        symbols: [
+            `<symbol id="square" viewBox="0 0 24 24">${SQUARE.body}</symbol>`,
+            `<symbol id="square" viewBox="0 0 24 24">${SQUARE.body}</symbol>`,
+            `<symbol id="square" viewBox="0 0 24 24">${SQUARE.body}</symbol>`,
+            '<symbol id="circle" viewBox="0 0 24 24"></symbol>',
+        ],
+        reads: [[next.package], [OTHER]],
+        reported: [[new TypeError("icon 'circle' of '@example/other' is not declared")]],
+    });
 });
 
 test("read an emblem once its drawings load", async () => {

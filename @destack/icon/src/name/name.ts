@@ -116,15 +116,23 @@ export const CatalogIconName = Object.assign(
     },
 );
 
-/** An icon a package declares, by its package and its name there. */
-export const IconReference = schema.object({
+/** The structure of a reference to a declared icon. */
+const iconReference = schema.object({
     /** The declaring package. */
     package: PackageVersion,
     /** The name in its package, such as `priority-high`. */
     name: DeclarationName,
 });
+
 /** An icon a package declares, by its package and its name there. */
-export type IconReference = schema.Infer<typeof IconReference>;
+export const IconReference = Object.assign(iconReference, {
+    /** Write the group of a package's icons: its id and version, as a release may redraw them. */
+    group(owner: PackageVersion): string {
+        return `${owner.id}@${owner.version}`;
+    },
+});
+/** An icon a package declares, by its package and its name there. */
+export type IconReference = schema.Infer<typeof iconReference>;
 
 /** An icon: a catalog icon by its name, such as `fill/bell`, or a package's own. */
 export type IconName = CatalogIconName | IconReference;

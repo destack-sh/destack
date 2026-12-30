@@ -1,6 +1,6 @@
-import { IconDrawing, type IconSheetName } from "./icon.ts";
+import { IconDrawing } from "./icon.ts";
 import type { IconLibrary } from "../library/library.ts";
-import type { IconName, IconReference } from "../name/name.ts";
+import { type IconName, IconReference } from "../name/name.ts";
 
 /** Where a page's symbols go: its document in a browser, its stream on a server. */
 export interface IconSpriteTarget {
@@ -10,7 +10,7 @@ export interface IconSpriteTarget {
     readonly append: (symbol: string) => void;
 }
 
-/** The named icons one page draws, as symbols the page holds once each. */
+/** The icons one page draws, as symbols, each once per page. */
 export class IconSprite {
     /** The icons the page draws, whose symbols the sprite appends. */
     readonly library: IconLibrary;
@@ -25,8 +25,8 @@ export class IconSprite {
         this.#target = target;
     }
 
-    /** Draw a named icon, answering its symbol's id, and append the symbol once its sheet loads. */
-    use(icon: Exclude<IconName, IconReference>): string {
+    /** Draw an icon, answering its symbol's id, and append the symbol once it loads. */
+    use(icon: IconName): string {
         // note the icon once
         const id = IconSprite.#id(icon);
         if (this.#used.has(id)) {
@@ -51,30 +51,33 @@ export class IconSprite {
     }
 
     /** Append an icon's symbol, unless the page holds it. */
-    #append(id: string, icon: Exclude<IconName, IconReference>): void {
+    #append(id: string, icon: IconName): void {
         if (!this.#target.has(id)) {
             this.#target.append(this.#symbol(icon));
         }
     }
 
-    /** Read a named icon's symbol, its ids prefixed by its sheet. */
-    #symbol(icon: Exclude<IconName, IconReference>): string {
-        const { sheet } = IconDrawing.locate(icon);
-
+    /** Read an icon's symbol, its ids prefixed by its sheet or package. */
+    #symbol(icon: IconName): string {
         return this.library
             .symbol(icon)
-            .replaceAll(/(id="|url\(#)/gu, `$1${IconSprite.#prefix(sheet)}`);
+            .replaceAll(/(id="|url\(#)/gu, `$1${IconSprite.#prefix(icon)}`);
     }
 
     /** Read the id of an icon's symbol in the page: `icon-bell`, `icon-fill-bell`. */
-    static #id(icon: Exclude<IconName, IconReference>): string {
-        const { sheet, id } = IconDrawing.locate(icon);
+    static #id(icon: IconName): string {
+        const id = typeof icon === "string" ? IconDrawing.locate(icon).id : icon.name;
 
-        return `${IconSprite.#prefix(sheet)}${id}`;
+        return `${IconSprite.#prefix(icon)}${id}`;
     }
 
-    /** Read the prefix a sheet's ids take in the page. */
-    static #prefix(sheet: IconSheetName): string {
-        return sheet === "core" ? "icon-" : `icon-${sheet}-`;
+    /** Read the prefix of an icon's ids in the page, by its sheet or its package. */
+    static #prefix(icon: IconName): string {
+        const group =
+            typeof icon === "string"
+                ? IconDrawing.locate(icon).sheet
+                : IconReference.group(icon.package);
+
+        return group === "core" ? "icon-" : `icon-${group}-`;
     }
 }

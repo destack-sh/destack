@@ -4,7 +4,7 @@ import type { Emblem } from "../emblem/emblem.ts";
 import { IconDrawing, type IconSheetName } from "../icon/icon.ts";
 import { COMMON } from "../sheet/common.ts";
 import { FILES, type IconSheetFile } from "../sheet/files.ts";
-import type { IconName, IconReference } from "../name/name.ts";
+import { type CatalogIconName, type IconName, IconReference } from "../name/name.ts";
 
 /** The groups of each split sheet: files of 5 to 9 KB, compressed, and of 9 to 14 KB for flags. */
 const GROUP_COUNTS = { core: 64, fill: 64, logo: 256, flag: 4 } as const;
@@ -26,10 +26,14 @@ const SYMBOL_FRAME = /^<symbol [^>]*>|<\/symbol>$/gu;
 /** The attribute that keeps a stroke as wide on the screen at every scale. */
 const SCREEN_STROKE = ' vector-effect="non-scaling-stroke"';
 
-/** The icons a page draws: named ones from their sheets, and those its packages declare. */
+/** The icons a page draws: named ones from their sheets, and those that packages declare. */
 export class IconLibrary {
-    /** The declared drawings by package id, then by name. */
+    /** Read the icons that a package declares, for one that the page does not know. */
+    readonly #read: (owner: IconReference["package"]) => Promise<readonly IconDescription[]>;
+    /** The declared drawings by the group of their package, then by name. */
     readonly #drawings = new Map<string, Map<string, IconDrawing>>();
+    /** The reads started, by the group of their package. */
+    readonly #reads = new Map<string, Promise<void>>();
     /** The loads started, by sheet file. */
     readonly #loads = new Map<IconSheetFile, Promise<void>>();
     /** The symbols of the loaded files, by file, then by id. */
@@ -37,29 +41,31 @@ export class IconLibrary {
     /** The module of the emblems, once loaded. */
     #emblems: typeof import("../emblem/index.ts") | undefined;
 
-    /** Collect the icons packages declare. */
-    constructor(icons: readonly IconDescription[]) {
-        this.add(icons);
-    }
-
-    /** Add the icons another package declares, such as the app of an object the page shows. */
-    add(icons: readonly IconDescription[]): void {
-        // group the drawings by their package
+    /** Collect the icons that the page's packages declare, and how to read those of others. */
+    constructor(
+        icons: readonly IconDescription[],
+        read: (
+            owner: IconReference["package"],
+        ) => Promise<readonly IconDescription[]> = async () => [],
+    ) {
+        this.#read = read;
         for (const icon of icons) {
-            const named = this.#drawings.get(icon.package.id) ?? new Map<string, IconDrawing>();
-            named.set(icon.name, icon.drawing);
-            this.#drawings.set(icon.package.id, named);
+            this.#add(icon.package, icon);
         }
     }
 
-    /** Read the drawing of a declared icon, failing for one no package of the page declares. */
-    get(icon: IconReference): IconDrawing {
-        const drawing = this.#drawings.get(icon.package.id)?.get(icon.name);
-        if (drawing === undefined) {
-            throw new TypeError(`icon '${icon.name}' of '${icon.package.name}' is not declared`);
-        }
+    /** Add an icon of a package. */
+    #add(owner: IconReference["package"], icon: Pick<IconDescription, "name" | "drawing">): void {
+        // group the drawings by their package's release
+        const group = IconReference.group(owner);
+        const named = this.#drawings.get(group) ?? new Map<string, IconDrawing>();
+        named.set(icon.name, icon.drawing);
+        this.#drawings.set(group, named);
+    }
 
-        return drawing;
+    /** Read the drawing of a declared icon, undefined until loaded. */
+    #drawing(icon: IconReference): IconDrawing | undefined {
+        return this.#drawings.get(IconReference.group(icon.package))?.get(icon.name);
     }
 
     /** Read the sheet file of a symbol: the common one, or the group its id picks. */
@@ -72,18 +78,45 @@ export class IconLibrary {
         return `${sheet}/${isCommon ? "common" : pick(groups, id)}` as IconSheetFile;
     }
 
-    /** Report whether a named icon's symbol is loaded. */
-    isLoaded(icon: Exclude<IconName, IconReference>): boolean {
+    /** Report whether an icon's symbol is loaded. */
+    isLoaded(icon: IconName): boolean {
+        // find a declared icon by its package
+        if (typeof icon !== "string") {
+            return this.#drawing(icon) !== undefined;
+        }
         const { sheet, id } = IconDrawing.locate(icon);
 
         return this.#symbols.has(IconLibrary.file(sheet, id));
     }
 
-    /** Load a named icon's symbol, with those in its file. */
-    async load(icon: Exclude<IconName, IconReference>): Promise<void> {
-        const { sheet, id } = IconDrawing.locate(icon);
+    /** Load an icon's symbol, with those in its file or its package. */
+    async load(icon: IconName): Promise<void> {
+        // load a catalog icon's file
+        if (typeof icon === "string") {
+            const { sheet, id } = IconDrawing.locate(icon);
+            const file = IconLibrary.file(sheet, id);
+            await once(this.#loads, file, async () => await this.#import(file));
+        }
+        // read a declared icon's package
+        else if (!this.isLoaded(icon)) {
+            const { package: owner } = icon;
+            await once(this.#reads, IconReference.group(owner), async () => {
+                for (const declared of await this.#read(owner)) {
+                    this.#add(owner, declared);
+                }
+            });
+            this.#blank(icon);
+        }
+    }
 
-        return await this.#load(IconLibrary.file(sheet, id));
+    /** Draw an icon blank that its package does not declare, and report it once. */
+    #blank(icon: IconReference): void {
+        if (!this.isLoaded(icon)) {
+            this.#add(icon.package, { name: icon.name, drawing: { body: "" } });
+            reportError(
+                new TypeError(`icon '${icon.name}' of '${icon.package.name}' is not declared`),
+            );
+        }
     }
 
     /** Read the emblem of an icon: its object, else the icon on a card, undefined until loaded. */
@@ -99,17 +132,13 @@ export class IconLibrary {
         if (drawing !== undefined) {
             return new Emblem(drawing);
         }
-        // draw a package's own icon on a card
-        else if (typeof icon !== "string") {
-            return Emblem.card(this.get(icon).body);
-        }
-        // draw a catalog icon on a card, its strokes scaled with it
+        // draw another icon on a card, its strokes scaled with it
         else if (this.isLoaded(icon)) {
             const body = this.symbol(icon).replaceAll(SYMBOL_FRAME, "");
 
             return Emblem.card(body.replaceAll(SCREEN_STROKE, ""));
         }
-        // wait for the icon's sheet
+        // wait for the icon
         else {
             return undefined;
         }
@@ -117,9 +146,9 @@ export class IconLibrary {
 
     /** Load what the emblem of an icon draws with. */
     async loadEmblem(icon: IconName): Promise<void> {
-        // load the drawings, then the sheet of an icon without one
+        // load the drawings, then an icon without one
         this.#emblems ??= await import("../emblem/index.ts");
-        if (typeof icon === "string" && !this.#emblems.EMBLEMS.has(icon)) {
+        if (typeof icon !== "string" || !this.#emblems.EMBLEMS.has(icon)) {
             await this.load(icon);
         }
     }
@@ -130,47 +159,66 @@ export class IconLibrary {
 
         // oxlint-disable-next-line typescript/consistent-type-assertions, typescript/no-unsafe-type-assertion -- the keys are the files
         const files = Object.keys(FILES) as IconSheetFile[];
-        await Promise.all(files.map(async (file) => await this.#load(file)));
+        await Promise.all(
+            files.map(
+                async (file) => await once(this.#loads, file, async () => await this.#import(file)),
+            ),
+        );
     }
 
-    /** Load a file's symbols, once. */
-    async #load(file: IconSheetFile): Promise<void> {
-        // take a load started before
-        const started = this.#loads.get(file);
-        if (started !== undefined) {
-            return await started;
-        }
+    /** Import a file and split it into its symbols, one per line. */
+    async #import(file: IconSheetFile): Promise<void> {
+        const { SYMBOLS } = await FILES[file]();
+        const symbols = SYMBOLS.trim()
+            .split("\n")
+            .map((symbol) => {
+                const id = present(SYMBOL_ID.exec(symbol)?.[1], "the id of a sheet's symbol");
 
-        // import the file and split it into its symbols, one per line
-        const loading = (async () => {
-            const { SYMBOLS } = await FILES[file]();
-            const symbols = SYMBOLS.trim()
-                .split("\n")
-                .map((symbol) => {
-                    const id = present(SYMBOL_ID.exec(symbol)?.[1], "the id of a sheet's symbol");
-
-                    return [id, symbol] as const;
-                });
-            this.#symbols.set(file, new Map(symbols));
-        })();
-        this.#loads.set(file, loading);
-
-        // forget a failed load, so the next one asks for the file again
-        try {
-            await loading;
-        } catch (error) {
-            this.#loads.delete(file);
-            throw error;
-        }
+                return [id, symbol] as const;
+            });
+        this.#symbols.set(file, new Map(symbols));
     }
 
-    /** Read an icon's symbol from its loaded file, blank for a stored name without a drawing. */
-    symbol(icon: Exclude<IconName, IconReference>): string {
+    /** Read a loaded icon's symbol, blank for a name without a drawing. */
+    symbol(icon: IconName): string {
+        return typeof icon === "string" ? this.#catalogSymbol(icon) : this.#declaredSymbol(icon);
+    }
+
+    /** Write a declared icon's drawing as a symbol. */
+    #declaredSymbol(icon: IconReference): string {
+        const { body } = present(this.#drawing(icon), `the loaded icon '${icon.name}'`);
+
+        return `<symbol id="${icon.name}" viewBox="0 0 24 24">${body}</symbol>`;
+    }
+
+    /** Read a catalog icon's symbol from its loaded file. */
+    #catalogSymbol(icon: CatalogIconName): string {
         // find the icon's file
         const { sheet, id } = IconDrawing.locate(icon);
         const file = IconLibrary.file(sheet, id);
         const symbols = present(this.#symbols.get(file), `the loaded sheet '${file}'`);
 
         return symbols.get(id) ?? `<symbol id="${id}" viewBox="0 0 24 24"></symbol>`;
+    }
+}
+
+/** Run a load once for its key, and again after it failed. */
+async function once<Key>(
+    started: Map<Key, Promise<void>>,
+    key: Key,
+    load: () => Promise<void>,
+): Promise<void> {
+    // start it unless it runs or ran
+    const loading = started.get(key) ?? load();
+    started.set(key, loading);
+
+    // forget a failed one
+    try {
+        await loading;
+    } catch (error) {
+        if (started.get(key) === loading) {
+            started.delete(key);
+        }
+        throw error;
     }
 }

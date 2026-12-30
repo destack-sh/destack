@@ -119,19 +119,19 @@ export const globe = FlagName.of("ap");
 ### Declared icons
 
 `defineIcon` declares an icon for your package from its own `IconDrawing`, the SVG body on the 24 grid.
-An `IconLibrary` draws it by its reference.
+An `IconSprite` draws it by its reference, and its `IconLibrary` reads the icons of an unknown release once.
 
 ```ts
 import { IconLibrary } from "@destack/icon/library";
 import { defineIcon } from "@destack/icon/declare";
 import { describeIcon } from "@destack/icon/inspect";
 
-// declare a bin icon and draw it
+// declare a bin icon and read its symbol
 export const icon = defineIcon({
     name: "bin",
     drawing: { body: '<path d="M5 7h14M7 7l1 13h8l1-13"/>' },
 });
-export const drawing = new IconLibrary([describeIcon(icon)]).get(icon);
+export const symbol = new IconLibrary([describeIcon(icon)]).symbol(icon);
 ```
 
 ### Emblems
