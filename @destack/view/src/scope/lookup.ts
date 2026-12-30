@@ -104,12 +104,17 @@ export class ObjectLookup {
         const reference = object.type.reference(object.row.scope, object.row.id);
         const path = ScopePath.package(reference.scope, object.type.package.id);
 
-        // take the shell's origin for a mounted view, as the page it renders in has that origin
-        const host = this.mount.host;
-        const base =
-            host?.kind === "mount" ? new URL(path, host.origin).href : this.mount.origin(path).url;
+        return ObjectFile.address(this.url(path), reference, field, file);
+    }
 
-        return ObjectFile.address(base, reference, field, file);
+    /** Write the address of a path that the page loads with its own cookie. */
+    url(path: string): string {
+        // read the shell's origin for a mounted view, as the page it renders in has that origin
+        const { host, origin } = this.mount;
+
+        return host?.kind === "mount"
+            ? new URL(path, host.origin).href
+            : schema.string().parse(origin(path).url);
     }
 
     /** Follow an object by reference until the scope ends. */
