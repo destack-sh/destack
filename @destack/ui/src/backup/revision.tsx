@@ -90,7 +90,10 @@ const styles = style.create({
     failed: { color: swatch.destructiveTintText },
     // end a long title in an ellipsis before the counts
     words: { minWidth: 0, overflow: "hidden", textOverflow: "ellipsis" },
-    whole: { flexShrink: { default: 0, [STACKED]: 1 } },
+    whole: {
+        flexBasis: { default: "auto", [STACKED]: "100%" },
+        flexShrink: { default: 0, [STACKED]: 1 },
+    },
     // line up the sizes before the restore's button
     size: {
         marginInlineEnd: { default: RESTORE, [STACKED]: 0 },
@@ -198,6 +201,13 @@ export function BackupRevision(
         return request !== undefined && request === found()?.requestId;
     };
 
+    // report whether the restore that made it is undone
+    const isUndone = () => {
+        const row = found();
+
+        return row?.reason === "restore" && undone().has(row.id);
+    };
+
     // read how far the backup is, or the restore that made it
     const state = (): string | undefined => {
         // find the restore under way
@@ -213,10 +223,8 @@ export function BackupRevision(
             const values = { place, count: STEPS.length };
 
             return place === 0 ? title : `${title}, ${locale().render(PLACE, values)}`;
-        } else if (undone().has(row.id)) {
-            return row.reason === "restore"
-                ? locale().render(t.context("label")`Undone`)
-                : undefined;
+        } else if (isUndone()) {
+            return locale().render(t.context("label")`Undone`);
         } else if (row.conditions[RESTORED_CONDITION]?.status === "false") {
             const isPartial = row.conditions[RESTORED_CONDITION].reason === BACKUP_INCOMPLETE;
 
@@ -289,7 +297,7 @@ export function BackupRevision(
                             </ObjectListItemEnd>
 
                             {/* Restore, or undo of a restore */}
-                            <Show when={row().copiedAt !== null && !isRestoring()}>
+                            <Show when={row().copiedAt !== null && !isRestoring() && !isUndone()}>
                                 <ObjectListItemEnd
                                     xstyle={[
                                         styles.restore,

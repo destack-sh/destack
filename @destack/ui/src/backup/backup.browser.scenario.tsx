@@ -105,6 +105,9 @@ const diary = defineView({
     }),
 });
 
+/** The time between two entries of the history, in milliseconds. */
+const MINUTE = 60_000;
+
 /** The titles of the rows. */
 const TITLES = { css: "[data-slot=object-list-item-title]" } as const;
 
@@ -143,19 +146,30 @@ function schedule(name: string) {
     return { call: "backup.record", input: { reason: "schedule" }, bind: name };
 }
 
+/** Show a history without changes. */
+export const backupEmpty = defineScenario({
+    of: diary,
+    interaction: viewInteraction,
+    name: "empty",
+    parameters: {},
+    when: [{ set: { path: "/history" } }],
+});
+
 /** List a person's backup and an automatic one between the changes. */
 export const backupHistory = defineScenario({
     of: diary,
     interaction: viewInteraction,
     name: "history",
+    from: backupEmpty,
     parameters: {},
     when: [
-        { set: { path: "/history" } },
         { call: "note.create", as: "owner", input: { title: "Offsite" } },
+        { wait: MINUTE },
 
         // back up by the schedule
         schedule("automatic"),
         observe("automatic"),
+        { wait: MINUTE },
 
         // back up as a person
         {
@@ -227,6 +241,7 @@ export const backupRestoring = defineScenario({
     from: backupHistory,
     parameters: {},
     when: [
+        { wait: MINUTE },
         { call: "backup.create", as: "owner", input: { reason: "restore" }, bind: "copy" },
         observe("copy", {
             copiedAt: 1_798_592_400_000,
@@ -258,6 +273,34 @@ export const backupRestored = defineScenario({
             texts: TITLES,
             is: ["Restored Before the move", "Before the move", "Backup", "Offsite"],
         },
+        { count: { role: "button", name: "Undo" }, is: 1 },
+    ],
+});
+
+/** Undo a restore, which leaves its row without an undo. */
+export const backupUndone = defineScenario({
+    of: diary,
+    interaction: viewInteraction,
+    name: "undone",
+    from: backupRestored,
+    parameters: {},
+    when: [
+        { wait: MINUTE },
+        { call: "backup.create", as: "owner", input: { reason: "restore" }, bind: "undo" },
+        observe("undo", { copiedAt: 1_798_592_400_000, undoes: { id: "$copy" } }),
+    ],
+    then: [
+        {
+            texts: TITLES,
+            is: [
+                "Undid a restore",
+                "Restored Before the move",
+                "Before the move",
+                "Backup",
+                "Offsite",
+            ],
+        },
+        { count: { text: "Undone" }, is: 1 },
         { count: { role: "button", name: "Undo" }, is: 1 },
     ],
 });
