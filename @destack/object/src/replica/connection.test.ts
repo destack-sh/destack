@@ -84,7 +84,10 @@ async function connect() {
     const close = (index: number, code: number, reason: string) =>
         present(sockets[index], "an opened socket").closed(code, reason);
 
-    return { served, connection, opened, close };
+    // stop reading a socket, as over a network that passes nothing on, not even a close
+    const stall = (index: number) => present(sockets[index], "an opened socket").pause();
+
+    return { served, connection, opened, close, stall };
 }
 
 /** Follow alice's access rows of the space under a name, from a snapshot. */
@@ -220,6 +223,30 @@ test("fail follows of a dropped socket", async () => {
         ],
         sockets: 2,
         log: first.done === true ? undefined : first.value.position.log,
+    });
+});
+
+test("lose a socket at an unanswered probe", async () => {
+    // follow over a socket
+    const { served, connection, stall } = await connect();
+    const stopping = new AbortController();
+    const pages = connection.stream(access("stalled"), stopping.signal)[Symbol.asyncIterator]();
+    await pages.next();
+
+    // stall the network for two probes
+    stall(0);
+    const lost = refusal(complete({ [Symbol.asyncIterator]: () => pages }));
+    await served.simulation.sleep(20_000);
+    const state = connection.connection.value.status;
+    stopping.abort();
+
+    expect({ lost: await lost, state }).toEqual({
+        lost: [
+            "SERVICE_UNAVAILABLE",
+            "CONNECTION_UNAVAILABLE",
+            `connection is unavailable: the socket to '${TEST_CONNECTION_URL}' closed with '1006': 'liveness probe unanswered'`,
+        ],
+        state: "connecting",
     });
 });
 

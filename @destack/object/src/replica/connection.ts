@@ -1010,7 +1010,29 @@ class ObjectConnectionSocket {
         let isAnswered = true;
         let isOpened = false;
         let refused: CallError<string, unknown> | undefined;
+        const closing = new AbortController();
+        const lose = (lost: Error): void => {
+            // fail the socket's calls and follows
+            closing.abort();
+            this.#closes.set(socket, lost);
+            peer.close({ reason: lost });
+            if (this.#live !== socket) {
+                return;
+            }
+            this.#live = undefined;
+
+            // count the loss of an open socket, as a failed opening counts itself
+            if (isOpened) {
+                this.#opened = undefined;
+                this.#lose(lost, located);
+            }
+        };
         socket.addEventListener("message", (event) => {
+            // ignore the frames of a lost socket
+            if (closing.signal.aborted) {
+                return;
+            }
+
             // read a refused socket's one frame as its refusal
             const frame = String(event.data);
             if (!formats.includes(socket.protocol)) {
@@ -1032,9 +1054,7 @@ class ObjectConnectionSocket {
             }
         });
 
-        // probe the socket while it is open, closing it once a probe goes unanswered
-        const closing = new AbortController();
-        socket.addEventListener("close", () => closing.abort(), { once: true });
+        // probe the socket while it is open, losing it once a probe goes unanswered
         socket.addEventListener(
             "open",
             () => {
@@ -1046,7 +1066,11 @@ class ObjectConnectionSocket {
                     while (!closing.signal.aborted) {
                         await environment.clock.sleep(HEARTBEAT_MILLISECONDS, closing.signal);
                         if (!isAnswered) {
-                            socket.close(WebSocketClosure.normal, "liveness probe unanswered");
+                            // lose it now, as a dead network delays the close event
+                            const reason = "liveness probe unanswered";
+                            const closed = { code: WebSocketClosure.abnormal, reason };
+                            lose(ObjectConnectionSocket.#lost(located, closed));
+                            socket.close(WebSocketClosure.normal, reason);
 
                             return;
                         }
@@ -1073,20 +1097,13 @@ class ObjectConnectionSocket {
                 },
             );
 
-            // fail the socket's calls and follows
-            const lost =
-                refused ?? this.#closes.get(socket) ?? ObjectConnectionSocket.#lost(located, event);
-            this.#closes.set(socket, lost);
-            peer.close({ reason: lost });
-            if (this.#live !== socket) {
-                return;
-            }
-            this.#live = undefined;
-
-            // count the loss of an open socket, as a failed opening counts itself
-            if (isOpened) {
-                this.#opened = undefined;
-                this.#lose(lost, located);
+            // lose the socket unless a probe lost it before
+            if (!closing.signal.aborted) {
+                lose(
+                    refused ??
+                        this.#closes.get(socket) ??
+                        ObjectConnectionSocket.#lost(located, event),
+                );
             }
         });
 
@@ -1328,7 +1345,7 @@ class ObjectConnectionSocket {
     }
 
     /** Fail a call or follow whose socket closed, for its caller to resume. */
-    static #lost(url: string, closed: CloseEvent): Error {
+    static #lost(url: string, closed: Pick<CloseEvent, "code" | "reason">): Error {
         // refuse a message the way there does not take, which another attempt repeats
         const { code, reason } = closed;
         if (code === WebSocketClosure.messageTooBig) {
