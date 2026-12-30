@@ -13,6 +13,7 @@ import {
     type Select,
     type Table,
     type TableColumnMap,
+    type TableRestore,
     type TableTags,
     Expression,
     type OpenCondition,
@@ -311,6 +312,13 @@ export const ObjectTable = {
         return Object.fromEntries(composites);
     },
 
+    /** Read what a restore writes: only absent resources, and events in a space without any. */
+    restore({ restore, provisioned }: ObjectDefinition, storage: ObjectStorage): TableRestore {
+        const byStorage = storage === "events" ? "history" : "all";
+
+        return restore ?? (provisioned === undefined ? byStorage : "missing");
+    },
+
     /** Derive an object's table from its traits, scope and fields. */
     derive(
         definition: ObjectDefinition,
@@ -400,7 +408,7 @@ export const ObjectTable = {
                     : { convert: ObjectTable.conversions(definition, builders) }),
                 // record history for tracked objects, append events, and index a tree
                 log: ObjectTable.readLog(definition, self(), object.storage),
-                restore: definition.restore ?? (object.storage === "events" ? "history" : "all"),
+                restore: ObjectTable.restore(definition, object.storage),
                 ...(tree === undefined ? {} : { tree }),
                 ...(fullText.length === 0 ? {} : { fullText }),
                 ...(definition.predefined === undefined
