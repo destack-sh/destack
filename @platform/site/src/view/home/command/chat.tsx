@@ -52,8 +52,8 @@ const SANS = 'ui-sans-serif, -apple-system, "Segoe UI", system-ui, sans-serif';
 /** The size of a dock's icons: 3rem, smaller where 10 icons and 74px of gaps must fit a phone. */
 const DOCK_ICON = "clamp(1.5rem, calc((100vw - 7.5rem) / 10), 3rem)";
 
-/** The colour of the Destack favicon's tile, from the brand's favicon.svg. */
-const TILE = "#081723";
+/** The color of the Destack favicon's tile, `space` of the theme's brand. */
+const TILE = "#18172b";
 
 /** The milliseconds a raised window pulses, as long as a short motion. */
 const RAISE_DURATION = 320;
