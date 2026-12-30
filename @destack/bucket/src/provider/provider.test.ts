@@ -20,6 +20,9 @@ const record = {
 /** The credentials both hosts presign with. */
 const CREDENTIALS = { accessKeyId: "TRANSFER", secretAccessKey: "transfer-secret" };
 
+/** Rename a file as a restore does. */
+const rename = (name: string): string => name.replace("/a.", "/b.");
+
 test("provision and destroy once", async () => {
     await using simulation = testSimulation();
     const world = simulation.environment("host");
@@ -175,12 +178,48 @@ test("snapshot and restore across hosts", async () => {
     // snapshot it, provision the bucket on the target and restore the snapshot there
     const digest = await sending.snapshot.snapshot(sent, [], store);
     const received = { ...record, ...(await receiving.provision.provision(record)) };
-    await receiving.snapshot.restore(received, [], digest, store, { mode: "replace" });
+    await receiving.snapshot.restore(received, [], digest, store, {
+        mode: "replace",
+        copiedAt: 0,
+    });
 
     // read the file on the target
     expect(await (await (await target.open({ bucketId })).get("notes/a.txt"))?.text()).toBe(
         "first",
     );
+});
+
+test("rename restored files", async () => {
+    // copy a bucket with a file
+    await using simulation = testSimulation();
+    const world = simulation.environment("host");
+    await using buckets = new LocalBucketHost({
+        environment: world,
+        directory: await world.files.makeTemporaryDirectory("bucket-provider-"),
+        endpoint: new URL("http://s3.localhost"),
+        region: "local",
+        credentials: async () => CREDENTIALS,
+    });
+    const store = new MemoryContentStore(world.crypto);
+    const { provision, snapshot } = bucketProvider(buckets, null);
+    const placed = { ...record, ...(await provision.provision(record)) };
+    const bucket = await buckets.open({ bucketId: schema.identifier("bucket").parse(record.id) });
+    await bucket.put("notes/a.txt", "first");
+    const digest = await snapshot.snapshot(placed, [], store);
+    await bucket.delete("notes/a.txt");
+
+    // restore it under another name, which the comparison reads too
+    const resource = { record: placed, states: [] };
+    const compare = async () =>
+        await snapshot.compare(resource, digest, store, { copiedAt: 0, rename });
+    const before = await compare();
+    await snapshot.restore(placed, [], digest, store, { mode: "add", copiedAt: 0, rename });
+    const { files } = await bucket.list();
+    expect({ before, after: await compare(), keys: files.map(({ key }) => key) }).toEqual({
+        before: { added: 1, changed: 0, deleted: 0 },
+        after: { added: 0, changed: 0, deleted: 0 },
+        keys: ["notes/b.txt"],
+    });
 });
 
 test("mark each write", async () => {

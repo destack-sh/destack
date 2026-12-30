@@ -1,16 +1,20 @@
-import { Table } from "@destack/db";
+import { Table, TABLE } from "@destack/db";
 import {
     type BlobStore,
     DatabaseHandle,
     DatabaseSnapshot,
     type PageEnvironment,
+    type RowRewrite,
     SnapshotPage,
 } from "@destack/db/database";
-import type { ChangeCount, ContentStore } from "@destack/resource";
+import type { ChangeCount, ContentStore, ResourceRestoreOptions } from "@destack/resource";
 import { canonicalize, Digest, schema } from "@destack/schema";
 import { TelemetryScope } from "@destack/telemetry";
-import { file, part, segment } from "./stack/index.ts";
+import { file, part, segment, upload } from "./stack/index.ts";
 import type { CatalogueEnvironment, CatalogueProvider } from "./storage.ts";
+
+/** The tables whose rows have the key of a file, by SQL name. */
+const KEYED: ReadonlySet<string> = new Set([file, upload].map((table) => table[TABLE].sqlName));
 
 /** A snapshot of a bucket. */
 const SnapshotManifest = schema.object({
@@ -48,7 +52,10 @@ export const BucketSnapshot = {
         bucket: CatalogueHandle | undefined,
         digest: Digest,
         store: Pick<ContentStore, "read">,
-        environment: PageEnvironment,
+        {
+            environment,
+            rename = (key) => key,
+        }: Pick<ResourceRestoreOptions, "rename"> & { readonly environment: PageEnvironment },
     ): Promise<ChangeCount> {
         // list the version of each file in the copy
         const { catalogue } = await read(store, digest);
@@ -56,7 +63,7 @@ export const BucketSnapshot = {
         const wanted = new Map<string, string>();
         for await (const rows of DatabaseSnapshot.rows(store, snapshot, file, environment)) {
             for (const { key, version } of rows.map((row) => Table.completeRow(file, row))) {
-                wanted.set(key, version);
+                wanted.set(rename(key), version);
             }
         }
 
@@ -80,9 +87,9 @@ export const BucketSnapshot = {
         bucket: CatalogueHandle,
         digest: Digest,
         store: Pick<ContentStore, "read" | "batch" | "write" | "fetch">,
-        base?: Digest,
+        options: Pick<ResourceRestoreOptions, "base" | "rename"> = {},
     ): Promise<void> {
-        return trace(bucket, "restore", () => restore(bucket, digest, store, base));
+        return trace(bucket, "restore", () => restore(bucket, digest, store, options));
     },
 };
 
@@ -133,14 +140,22 @@ async function restore(
     bucket: CatalogueHandle,
     digest: Digest,
     store: Pick<ContentStore, "read" | "batch" | "write" | "fetch">,
-    base: Digest | undefined,
+    { base, rename }: Pick<ResourceRestoreOptions, "base" | "rename">,
 ): Promise<void> {
     // store the blobs the base lacks, leased until their rows commit
     const manifest = await read(store, digest);
     const held = base === undefined ? undefined : await read(store, base);
     const added = manifest.blobs.filter((blob) => held?.blobs.includes(blob) !== true);
     await bucket.blobs.fetch(added, store);
-    await DatabaseHandle.restore(bucket, manifest.catalogue, store, undefined, held?.catalogue);
+
+    // write the rows, those with a key under their new names
+    const rewrite: RowRewrite | undefined =
+        rename &&
+        (async (table, row) =>
+            KEYED.has(table[TABLE].sqlName)
+                ? { ...row, key: rename(schema.string().parse(row["key"])) }
+                : row);
+    await DatabaseHandle.restore(bucket, manifest.catalogue, store, rewrite, held?.catalogue);
 
     // retire the blobs only the base referenced, whose rows the restore replaced
     const released = held?.blobs.filter((blob) => !manifest.blobs.includes(blob)) ?? [];

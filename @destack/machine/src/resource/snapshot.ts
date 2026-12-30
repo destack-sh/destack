@@ -180,6 +180,8 @@ interface Copy {
     readonly recipient: Recipient;
     /** The digests of the resource's applied states. */
     readonly desired: readonly Digest[];
+    /** When the source made the copy. */
+    readonly copiedAt: number;
 }
 
 /** Restore one pending restore from a snapshot its source machine takes for it. */
@@ -217,6 +219,7 @@ async function restoreRow(
                 found.row,
             ),
         ),
+        copiedAt: reconciliation.now,
     };
 
     // provision and restore a resource or catch the restored one up
@@ -261,6 +264,7 @@ async function restoreFirst(
         await snapshotter.restore(record, states, copy.digest, copy.store, {
             mode: "replace",
             recipient: copy.recipient,
+            copiedAt: copy.copiedAt,
         });
         const { now: time } = reconciliation;
         const fields = {
@@ -309,7 +313,12 @@ async function catchUp(
         ),
         copy.digest,
         copy.store,
-        { recipient: copy.recipient, mode: "replace", base: Restore.restored(row).digest },
+        {
+            recipient: copy.recipient,
+            mode: "replace",
+            copiedAt: copy.copiedAt,
+            base: Restore.restored(row).digest,
+        },
     );
 
     // record the catch-up as the space

@@ -286,7 +286,7 @@ export interface Snapshotter<
             | undefined,
         digest: Digest,
         store: Pick<ContentStore, "read" | "batch" | "write" | "fetch">,
-        copiedAt: number,
+        options: Pick<ResourceRestoreOptions, "copiedAt" | "rename">,
     ): Promise<ChangeCount>;
     /** Restore the copy a digest identifies into a provisioned resource. */
     restore(
@@ -307,7 +307,9 @@ export interface ResourceRestoreOptions {
     /** Whether to replace a history, which deletes what the copy lacks, or to add to it. */
     readonly mode: "replace" | "add";
     /** When the copy was made, which names what another history already has. */
-    readonly copiedAt?: number | undefined;
+    readonly copiedAt: number;
+    /** Rename a file or repository of the copy, absent to restore each under its name. */
+    readonly rename?: ((name: string) => string) | undefined;
 }
 
 /** Refuse writes into a resource's content while a transfer copies it. */
