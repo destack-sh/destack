@@ -13,6 +13,8 @@ import {
 } from "@destack/db/database";
 import { eventSegment } from "@destack/event";
 import {
+    type BackupInstallation,
+    build,
     type ExportInstallation,
     type BackupOmission,
     installation,
@@ -22,12 +24,21 @@ import {
     type TypeDifference,
 } from "@destack/installation/object";
 import installationPackage from "@destack/installation/package";
-import { branch, counter, InstallationSource, type ObjectType } from "@destack/object";
+import {
+    AccessPresentation,
+    branch,
+    counter,
+    InstallationSource,
+    ObjectType,
+    PackageDescription,
+    StepDescription,
+} from "@destack/object";
+import { planAccess } from "@destack/object/inspect";
 import { type ChangeCount, ResourceId } from "@destack/resource";
 import { Digest, type DigestCrypto, type JsonObject, present, schema } from "@destack/schema";
 import { Scope, Subject } from "@destack/sync";
 import { SpaceExport } from "./export.ts";
-import { InstallationRow } from "./install.ts";
+import { BuildRow, InstallationRow } from "./install.ts";
 import { cascadingBlobs, presentable, SpaceSnapshot } from "./snapshot.ts";
 import type { Space } from "./space.ts";
 
@@ -312,13 +323,17 @@ export class SpaceDifference {
 
     /** Read an installation of a file from its row, none for one in the trash. */
     static installation(row: Readonly<Record<string, unknown>>): ExportInstallation[] {
-        // find where the code is from
         const { id, name, source, deletedAt } = InstallationRow.parse(row);
+
+        return deletedAt === null ? [{ id, name, code: SpaceDifference.codeOf(source) }] : [];
+    }
+
+    /** Find where the code of an installation in a file comes from. */
+    static codeOf(source: InstallationSource): ExportInstallation["code"] {
         const isOwnBuild = source.kind === "build" || source.kind === "checkout";
         const isDistributed = InstallationSource.isDistribution(source);
-        const code = isOwnBuild ? "file" : isDistributed ? "destack" : "release";
 
-        return deletedAt === null ? [{ id, name, code }] : [];
+        return isOwnBuild ? "file" : isDistributed ? "destack" : "release";
     }
 
     /** Whether the wanted snapshot is of a file. */
@@ -550,33 +565,108 @@ export class SpaceDifference {
     }
 
     /** List the installations that a file adds by name, without those in its trash. */
-    async installations(): Promise<ExportInstallation[]> {
-        const listed: ExportInstallation[] = [];
+    async added(): Promise<InstallationRow[]> {
+        const listed: InstallationRow[] = [];
         for await (const { kind, row } of this.rows(installation.table)) {
-            listed.push(...(kind === "added" ? SpaceDifference.installation(row) : []));
+            const installed = InstallationRow.parse(row);
+            listed.push(...(kind === "added" && installed.deletedAt === null ? [installed] : []));
         }
 
         return listed.toSorted((one, other) => one.name.localeCompare(other.name, "en"));
     }
 
-    /** Find the apps that a file adds without a release here, by their package. */
+    /** Describe the apps that a file adds with their access, but for those that it leaves out. */
+    async installations(
+        objects: readonly ObjectType[],
+        omissions: ReadonlyMap<string, BackupOmission>,
+    ): Promise<BackupInstallation[]> {
+        // read the apps and the builds once
+        const rows = await this.added();
+        const added = rows.filter(({ packageId }) => !omissions.has(packageId));
+        const builds = await this.#builds();
+
+        return await Promise.all(
+            added.map(async (row) => ({
+                id: row.id,
+                name: row.name,
+                code: SpaceDifference.codeOf(row.source),
+                trust: row.trust,
+                access: await this.#access(row, builds, objects),
+            })),
+        );
+    }
+
+    /** Describe what an app requests on its first deploy, as an approver of an update reads it. */
+    async #access(
+        row: InstallationRow,
+        builds: ReadonlyMap<string, BuildRow>,
+        objects: readonly ObjectType[],
+    ): Promise<AccessPresentation[]> {
+        // read the declaration of the package
+        const { packageId } = row;
+        const image = present(await this.#image(row, builds), `the image of '${row.name}'`);
+        const own = await this.#space.builds.rootOf(image);
+        const reader = own ?? (await this.#space.root(packageId, image));
+        const described = await PackageDescription.of(reader);
+        const description = present(described, `the description of '${row.name}'`);
+
+        // describe each step that a person approves
+        const { steps } = planAccess(description, packageId);
+        const requested = steps.filter(({ risk }) => risk === "privileged");
+
+        return AccessPresentation.merge(
+            requested.map((step) =>
+                StepDescription.access(step, (type) => ObjectType.find(objects, { type })),
+            ),
+        );
+    }
+
+    /** Read the builds of the file by their identifiers. */
+    async #builds(): Promise<ReadonlyMap<string, BuildRow>> {
+        // read every page
+        const { blobs, database } = this.#space;
+        const { environment } = database.state;
+        const pages = DatabaseSnapshot.rows(blobs, this.wanted, build.table, environment);
+        const rows = (await Array.fromAsync(pages)).flat().map((row) => BuildRow.parse(row));
+
+        return new Map(rows.map((row) => [row.id, row]));
+    }
+
+    /** Find the image that an app of a file runs here, none without code. */
+    async #image(
+        { packageId, source }: InstallationRow,
+        builds: ReadonlyMap<string, BuildRow>,
+    ): Promise<Digest | undefined> {
+        // read the release
+        const { machine } = this.#space;
+        if (source.kind === "distribution") {
+            return machine.distribution.release(packageId)?.image;
+        } else if (source.kind !== "build" && source.kind !== "checkout") {
+            return (await machine.cache.release(packageId, source))?.image;
+        }
+
+        // read the build of the file
+        const built = source.kind === "build" ? builds.get(source.build) : undefined;
+        const image = built?.image ?? undefined;
+        if (image === undefined) {
+            return undefined;
+        }
+        const isStored = (await this.#space.builds.rootOf(image)) !== undefined;
+
+        return isStored || (await this.#space.isLoadable(image)) ? image : undefined;
+    }
+
+    /** Find the apps that a file adds without code here, by their package. */
     async omissions(): Promise<ReadonlyMap<string, BackupOmission>> {
         // read each app that the file adds
-        const { blobs, database, machine } = this.#space;
+        const { blobs, database } = this.#space;
         const { environment } = database.state;
         const omissions = new Map<string, BackupOmission>();
-        for await (const { kind, row } of this.rows(installation.table)) {
-            // skip one that comes with its code, or that has a release
-            const { id, name, packageId, source, deletedAt } = InstallationRow.parse(row);
-            const isAdded = kind === "added" && deletedAt === null;
-            if (!isAdded || source.kind === "build" || source.kind === "checkout") {
-                continue;
-            }
-            const released =
-                source.kind === "distribution"
-                    ? machine.distribution.release(packageId)
-                    : await machine.cache.release(packageId, source);
-            if (released !== undefined) {
+        const builds = await this.#builds();
+        for (const row of await this.added()) {
+            // skip one with code
+            const { id, name, packageId } = row;
+            if ((await this.#image(row, builds)) !== undefined) {
                 continue;
             }
 
@@ -664,7 +754,7 @@ export class SpaceDifference {
         // read the present installations and those of the file
         const { table } = installation;
         const rows = await this.#space.database.select({ id: table.id }).from(table);
-        const brought = (await this.installations()).map(({ id }) => id);
+        const brought = (await this.added()).map(({ id }) => id);
 
         return new Set([this.#space.id, ...rows.map(({ id }) => id), ...brought]);
     }

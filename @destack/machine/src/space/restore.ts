@@ -603,14 +603,14 @@ export class SpaceRestore {
         }
     }
 
-    /** Remove the apps of a file that have no release here, with their rows. */
+    /** Remove the apps of a file that have no code here, with their rows. */
     async #omitInstallations(
         difference: SpaceDifference,
         { requestedAt }: BackupRestore,
     ): Promise<BackupOmission[]> {
         // find those that the space does not run
         const { database } = this.#space;
-        const listed = new Set((await difference.installations()).map(({ id }) => id));
+        const listed = new Set((await difference.added()).map(({ id }) => id));
         const absent = (await this.#installations()).filter(
             ({ id, current }) => listed.has(id) && current === null,
         );
@@ -624,7 +624,7 @@ export class SpaceRestore {
             ({ packageId, status }) => status === "enabled" || omissions.has(packageId),
         );
 
-        // fail with one that has a release, as its code may load later
+        // fail with one that has code, as it may load later
         const waiting = unserved.find(({ packageId }) => !omissions.has(packageId));
         if (waiting !== undefined) {
             throw InstallationError.of(

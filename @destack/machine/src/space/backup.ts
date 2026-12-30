@@ -108,7 +108,6 @@ export function backupServer(space: Space): ObjectServer<typeof backup> {
 
                 // count what it writes, in one count for what people do not see
                 const { objects } = await space.store();
-                const listed = difference.isFile ? await difference.installations() : [];
                 const omissions = difference.isFile
                     ? await difference.omissions()
                     : new Map<string, BackupOmission>();
@@ -116,13 +115,10 @@ export function backupServer(space: Space): ObjectServer<typeof backup> {
                 const changes = types.filter(({ packageId }) => !omissions.has(packageId));
 
                 // list what comes with a file
-                const omitted = [...omissions.values()];
                 const file = difference.isFile
                     ? {
-                          installations: listed.filter(
-                              ({ id }) => !omitted.some((each) => each.id === id),
-                          ),
-                          omitted,
+                          installations: await difference.installations(objects, omissions),
+                          omitted: [...omissions.values()],
                       }
                     : null;
 

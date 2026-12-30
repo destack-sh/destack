@@ -7,7 +7,8 @@ import type { Event } from "@destack/event";
 import * as object from "@destack/installation/object";
 import { Build } from "@destack/installation/object";
 import installationPackage from "@destack/installation/package";
-import { field, InstallationBindings } from "@destack/object";
+import { Localization, SOURCE_LOCALE } from "@destack/locale";
+import { AccessPresentation, field, InstallationBindings } from "@destack/object";
 import { ObjectFileClient } from "@destack/object/client";
 import objectPackage from "@destack/object/package";
 import { canonicalize, Digest, Identifier, present, schema } from "@destack/schema";
@@ -445,6 +446,44 @@ test("approve an update after an import", async () => {
         isUnchanged: true,
         cause: { message: "waiting for approval of 1 step", reason: "AwaitingApproval" },
     });
+});
+
+test("compare the access of an app", async () => {
+    // run a build that reads the space
+    const { fixture } = await openSpace();
+    const { fixture: source } = await openHome(fixture, "ada@example.org");
+    const request = requesting({ space: { space: [space.permission("read")] } });
+    const built = await notesBuild([main, request], fixture.environment.crypto, {}, []);
+    const { installation } = source.as(source.owner.subject).client(installationPackage);
+    await installation.create({
+        scope: source.id,
+        packageId: ids.package,
+        name: "notes",
+        source: await source.recordBuild(built),
+    });
+    await source.simulation.idle();
+
+    // compare its file with another home, whose machine never ran it
+    const file = await exportSpace(source);
+    using _loadable = vi.spyOn(Space.prototype, "isLoadable").mockResolvedValue(false);
+    const { fixture: target } = await openHome(fixture, "bob@example.org");
+    const { backup, id } = await sendFile(target, file);
+    const { file: compared } = await backup.compare({ spaceId: target.id, id });
+    const localization = Localization.of(SOURCE_LOCALE, [], { timeZone: "UTC" });
+    const apps = compared?.installations.map(({ name, code, trust, access }) => ({
+        name,
+        code,
+        trust,
+        access: access.map((each) => AccessPresentation.write(each, localization)),
+    }));
+    expect(apps).toEqual([
+        {
+            name: "notes",
+            code: "file",
+            trust: "untrusted",
+            access: ["\u2068Spaces\u2069: \u2068Can view\u2069"],
+        },
+    ]);
 });
 
 test("import a release without its registry", async () => {

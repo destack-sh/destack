@@ -23,6 +23,8 @@ export const InstallationRow = schema.looseObject({
     packageId: PackageId,
     /** Where its code comes from. */
     source: InstallationSource,
+    /** Whether the space trusts it. */
+    trust: schema.enum(["trusted", "untrusted"]).default("untrusted"),
     /** The revision that took traffic, null for none. */
     currentId: schema.string().nullable().default(null),
     /** The revision that it deployed, null for none. */
@@ -30,6 +32,8 @@ export const InstallationRow = schema.looseObject({
     /** When it was removed, null for a present one. */
     deletedAt: schema.number().nullable().default(null),
 });
+/** An installation in a file. */
+export type InstallationRow = schema.Infer<typeof InstallationRow>;
 
 /** A revision in a file. */
 export const RevisionRow = schema.looseObject({
