@@ -381,6 +381,46 @@ test("read any frame as an answer", async () => {
     expect(connections).toBe(1);
 });
 
+test("end silent dials", async () => {
+    // dial with a token that never arrives the first time
+    await using simulation = testSimulation();
+    using telemetry = TestTelemetry.of(simulation.telemetry);
+    const relay = answeringRelay(simulation);
+    let tokens = 0;
+    const client = TunnelClient.open({
+        url: async () => relay.url,
+        machineId: MACHINE,
+        token: async () => {
+            tokens += 1;
+
+            return tokens === 1 ? await new Promise<string>(() => {}) : "token";
+        },
+        fetch: async () => new Response(null, { status: 204 }),
+        websocket: refuseUpgrade,
+        renewed: () => {},
+        changed: () => {},
+        environment: simulation.environment("machine"),
+        retry: { initialInterval: 1000, maximumInterval: 1000 },
+    });
+
+    // end the first dial at the minute, then open the tunnel with the next one
+    await simulation.sleep(59_999);
+    const before = telemetry.records();
+    await simulation.sleep(1);
+    const after = telemetry.records();
+    await simulation.wait(client.opened());
+    await client.close();
+
+    expect({ before, after }).toEqual({
+        before: [],
+        after: [
+            warning("destack.tunnel.failed", {
+                "destack.tunnel.reason": `dialing ${relay.url} failed: TimeoutError: the relay did not answer the dial`,
+            }),
+        ],
+    });
+});
+
 test("warn of refused tunnels", async () => {
     // dial a relay that refuses each upgrade, stating its failure on the refusal subprotocol
     await using simulation = testSimulation();

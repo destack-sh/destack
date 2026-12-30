@@ -1,6 +1,13 @@
 import { TelemetryScope } from "@destack/telemetry";
 import { Failure } from "@destack/error";
-import { Backoff, RetryPolicy, SocketProbe, TaskGroup } from "@destack/environment";
+import {
+    Backoff,
+    Deadline,
+    LASTING_FAILURE_MILLISECONDS,
+    RetryPolicy,
+    SocketProbe,
+    TaskGroup,
+} from "@destack/environment";
 import {
     GoAwayCode,
     PING_MESSAGE,
@@ -181,10 +188,13 @@ export class TunnelClient {
 
     /** Dial the relay once and resolve whether the tunnel opened after it ends. */
     async #dial(): Promise<boolean> {
-        // read the relay's URL
+        // read the relay's URL, ending a dial without an answer past the time an outage lasts
+        const { clock } = this.#options.environment;
+        const deadline = Deadline.after(LASTING_FAILURE_MILLISECONDS, clock, this.#tasks.signal);
+        const late = "the relay did not answer the dial";
         let url: string;
         try {
-            url = await this.#options.url();
+            url = await deadline.race(this.#options.url(), late);
         } catch (error) {
             this.#warn(`reading the relay's URL failed: ${String(error)}`);
 
@@ -195,8 +205,8 @@ export class TunnelClient {
         let socket: ClientSocket;
         let audience: PackageId;
         try {
-            audience = await this.#audience(url);
-            socket = await this.#connect(url, audience);
+            audience = await deadline.race(this.#audience(url), late);
+            socket = await deadline.race(this.#connect(url, audience), late);
         } catch (error) {
             // end a dial that failed to connect
             this.#warn(`dialing ${url} failed: ${String(error)}`);
@@ -216,6 +226,14 @@ export class TunnelClient {
             probe: undefined,
         };
         this.#follow(dial);
+
+        // drop a socket that does not open in time
+        const drop = () => {
+            if (dial.session === undefined) {
+                this.#drop(dial, late);
+            }
+        };
+        deadline.signal.addEventListener("abort", drop, { once: true, signal: dial.tasks.signal });
 
         return dial.ended.promise;
     }
