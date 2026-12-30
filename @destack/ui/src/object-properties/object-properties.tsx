@@ -1289,6 +1289,20 @@ function ObjectPropertyValue(properties: ObjectPropertyProperties): JSX.Element 
         return Shared.isAlike(values) ? properties.rows[0] : undefined;
     };
 
+    // read the values its input has from the rows
+    const values = () => {
+        const { object, name, rows } = properties;
+        const input = object.setterInput(name, rows);
+
+        return input === undefined
+            ? undefined
+            : object.setter(name).call?.values(
+                  input,
+                  rows.map((row) => JsonValue.object(row)),
+                  object,
+              );
+    };
+
     // read the one object it refers to
     const reference = createMemo(
         () => {
@@ -1321,7 +1335,10 @@ function ObjectPropertyValue(properties: ObjectPropertyProperties): JSX.Element 
             }
         >
             <ObjectPropertyItem>
-                <ObjectPropertySelect action={properties.object.setter(properties.name)} />
+                <ObjectPropertySelect
+                    action={properties.object.setter(properties.name)}
+                    values={values()}
+                />
                 <Show when={reference()}>
                     {(found) => <ObjectPropertyLink reference={found()} />}
                 </Show>
@@ -1366,6 +1383,8 @@ function ObjectPropertyLink(properties: { readonly reference: ObjectReference })
 function ObjectPropertySelect(properties: {
     /** The action setting the property. */
     readonly action: Action;
+    /** The values the shown rows have, followed from the action's objects by default. */
+    readonly values?: readonly JsonValue[] | undefined;
 }): JSX.Element {
     const locale = useLocale();
 
@@ -1373,6 +1392,7 @@ function ObjectPropertySelect(properties: {
         <ActionSelect
             size="sm"
             action={properties.action}
+            values={properties.values}
             placeholder={locale().render(t.context("action")`Set`)}
             xstyle={styles.value}
         />

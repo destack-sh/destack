@@ -118,11 +118,12 @@ export function useAction<Inputs extends ActionInputs>(
         return own !== undefined && isEnabled() ? actions.isOn(own.action, own.element) : undefined;
     }, LAZY);
 
-    // read the one input left
+    // read the one input left of an action that runs, or whose values the place has
     const input = createMemo<ActionInput | undefined>(() => {
         const own = place();
+        const isShown = own?.values !== undefined || isEnabled();
 
-        return own !== undefined && isEnabled()
+        return own !== undefined && isShown
             ? actions.single(own.action, own.element, own.given)
             : undefined;
     }, LAZY);
