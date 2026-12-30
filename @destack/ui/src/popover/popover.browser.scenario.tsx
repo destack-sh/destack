@@ -31,6 +31,13 @@ const styles = style.create({
         position: "fixed",
         insetBlockEnd: -8,
     },
+    end: {
+        position: "fixed",
+        insetBlockEnd: 20,
+    },
+    people: {
+        blockSize: 2000,
+    },
     days: {
         display: "flex",
         gap: 320,
@@ -48,6 +55,27 @@ export const popoverOpenFirstFrame = defineScenario({
     render: () => <FirstFrame />,
     when: [{ click: { role: "button", name: "Share" } }],
     then: [{ count: { text: "Anchored on its first frame" }, is: 1 }],
+});
+
+/** A popover too tall for either side of a trigger near the screen's end, scrolled above it. */
+export const popoverTall = defineScenario({
+    of: Popover,
+    interaction: viewInteraction,
+    name: "tall",
+    render: () => (
+        <div {...style.attrs(styles.end)}>
+            <Popover>
+                <PopoverTrigger>Share</PopoverTrigger>
+                <PopoverContent>
+                    <div data-slot="people" {...style.attrs(styles.people)}>
+                        Everyone in the space
+                    </div>
+                </PopoverContent>
+            </Popover>
+        </div>
+    ),
+    when: [{ click: { role: "button", name: "Share" } }],
+    then: [{ style: "height", of: { css: "[data-slot=popover-content]" }, is: "748px" }],
 });
 
 /** A popover whose content arrives after it opened, in place of its loading indicator. */
