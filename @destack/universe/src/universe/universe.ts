@@ -853,6 +853,12 @@ export class Universe implements AsyncDisposable {
                 });
             }
 
+            // let mounted routes such as MCP answer their own preflight before refusing
+            const routed = await this.#route(request);
+            if (routed.status !== 404 && routed.status !== 405) {
+                return routed;
+            }
+
             return new Response(null, { status: 403, headers: { vary: "Origin" } });
         }
 

@@ -1021,6 +1021,42 @@ test("limit requests per client address over HTTP and ignore forged headers", as
     }
 });
 
+test("allow MCP preflight from other origins", async () => {
+    // open a universe with a distinct Home pages origin
+    await using started = await TestUniverse.open();
+    const { universe, origin } = started;
+
+    // MCP answers its own preflight for any origin, while unmounted paths still refuse with 403
+    const mcp = await universe.fetch(
+        new Request(`${origin}${MCP_PATH}`, {
+            method: "OPTIONS",
+            headers: {
+                origin: "https://client.example",
+                "access-control-request-method": "POST",
+            },
+        }),
+    );
+    const other = await universe.fetch(
+        new Request(`${origin}/`, {
+            method: "OPTIONS",
+            headers: {
+                origin: "https://client.example",
+                "access-control-request-method": "POST",
+            },
+        }),
+    );
+
+    expect({
+        mcpStatus: mcp.status,
+        mcpOrigin: mcp.headers.get("access-control-allow-origin"),
+        otherStatus: other.status,
+    }).toEqual({
+        mcpStatus: 204,
+        mcpOrigin: "https://client.example",
+        otherStatus: 403,
+    });
+});
+
 /** The answer to a stop with an invalid token. */
 function invalid(reason: string) {
     return [
