@@ -114,6 +114,12 @@ const styles = style.create({
         flexGrow: 1,
         minWidth: 0,
         paddingBlock: space[2],
+        // break the line after the byline and the values beside it
+        "::after": {
+            content: { default: null, [BYLINE]: { default: null, [STACKED]: "''" } },
+            order: -1,
+            flexBasis: "100%",
+        },
     },
     // stand out from the words
     dot: {
@@ -143,11 +149,15 @@ const styles = style.create({
             [style.when.ancestor(UNREAD, contentMarker)]: weight.semibold,
         },
     },
-    // fill the line after the title, else take the line below
+    // fill the line after the title, or the next line where it lacks the room
     subtitle: {
         flexGrow: 1,
         flexShrink: 1,
-        flexBasis: { default: 0, [STACKED]: "100%" },
+        flexBasis: {
+            default: 0,
+            [STACKED]: "100%",
+            [style.when.ancestor(BYLINE, contentMarker)]: { default: null, [STACKED]: "auto" },
+        },
         minWidth: 0,
         minHeight: "1lh",
         overflow: "hidden",
@@ -401,7 +411,12 @@ export function ObjectListItemSubtitle(
 }
 
 /** Render the value a list is ordered by, in a column at the row's end. */
-export function ObjectListItemLast(properties: ObjectListItemValueProperties): JSX.Element {
+export function ObjectListItemLast(
+    properties: ObjectListItemValueProperties & {
+        /** The styles, such as another line in a narrow list. */
+        readonly xstyle?: style.Styles;
+    },
+): JSX.Element {
     // give times one width
     const valueType = useValueType(properties);
     const isTime = () => ["time", "date"].includes(valueType().kind);
@@ -409,7 +424,7 @@ export function ObjectListItemLast(properties: ObjectListItemValueProperties): J
     return (
         <span
             data-slot="object-list-item-last"
-            {...style.attrs(styles.last, isTime() && styles.time)}
+            {...style.attrs(styles.last, isTime() && styles.time, properties.xstyle)}
         >
             <ObjectListItemText {...properties} />
         </span>

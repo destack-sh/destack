@@ -85,6 +85,9 @@ const ROW_HEIGHT = 32;
 /** A row with a subtitle after its title. */
 const SUBTITLE = ":has(> [data-slot=object-list-item-subtitle])";
 
+/** A row with a byline before its title. */
+const BYLINE = ":has(> [data-slot=object-list-item-byline])";
+
 /** The list width at which values move below the title. */
 const STACKED = "@container object-list (width <= 28rem)";
 
@@ -135,11 +138,15 @@ const styles = style.create({
         flexGrow: {
             default: 1,
             // leave the rest of the line to the subtitle
-            [style.when.ancestor(SUBTITLE, contentMarker)]: { default: 0, [STACKED]: 1 },
+            [style.when.ancestor(SUBTITLE, contentMarker)]: 0,
         },
         flexShrink: 999,
-        // fill the first line
-        flexBasis: { default: "auto", [STACKED]: "100%" },
+        // fill the first line, or the line below a byline with the subtitle
+        flexBasis: {
+            default: "auto",
+            [STACKED]: "100%",
+            [style.when.ancestor(BYLINE, contentMarker)]: { default: null, [STACKED]: "auto" },
+        },
         minWidth: {
             default: "min(12rem, 30%)",
             // put the subtitle right after a short title
