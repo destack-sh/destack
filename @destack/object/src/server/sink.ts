@@ -889,7 +889,7 @@ export class ObjectSink {
             }
             // revise any other change
             else {
-                revised.abort("request revised");
+                revised.abort(new DOMException("the request was revised", "AbortError"));
             }
         }
     }

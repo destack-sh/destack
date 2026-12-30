@@ -26,6 +26,7 @@ import { argument, plural, t } from "@destack/locale";
 import { users } from "../../tests/fixture/user.ts";
 import { serveNotes, spaceId } from "../../tests/fixture/device.ts";
 import { edit, note, notebook } from "../test/note.ts";
+import { replicaRequest } from "../replica/request.ts";
 import { role } from "../access/index.ts";
 import { DeviceReplica } from "../device/index.ts";
 
@@ -178,13 +179,23 @@ async function serveHome(world: Environment, options: Pick<ObjectStoreOptions, "
         events: await testEvents(home.database, world),
         origin: { package: person.package },
     });
+    const remote = universe.asRemote(Caller.of(space));
+    const aborts: unknown[] = [];
     const store: ObjectStore = new ObjectStore({
         chain: async () => ({ kind: "follower", parent: Scope.universe.id }),
         environment: world,
         principal: space,
         servers: serversOf([label], { follows: [person], shapes: [PEOPLE] }),
         policies: [person],
-        remote: universe.asRemote(Caller.of(space)),
+        remote: {
+            ...remote,
+            // record why the store ends each stream
+            stream: (asked, signal) => {
+                signal.addEventListener("abort", () => aborts.push(signal.reason));
+
+                return remote.stream(asked, signal);
+            },
+        },
         callKey: testCallKey,
         events: await testEvents(replicating.database, world),
         origin: { package: person.package },
@@ -214,7 +225,7 @@ async function serveHome(world: Environment, options: Pick<ObjectStoreOptions, "
         return present(row, "ada at home").name;
     };
 
-    return { store, name, database: replicating.database };
+    return { store, name, database: replicating.database, aborts };
 }
 
 /** Read how a promise settles: its value, or its refusal's code, reason and message. */
@@ -458,6 +469,31 @@ test("drop the followers of a type the store no longer follows", async () => {
     expect(
         followers.map((each) => [each.follower, each.queries.map((query) => query.object)]),
     ).toEqual([["client", ["person"]]]);
+});
+
+test("end the stream of a revised request as an abort", async () => {
+    // follow the people, then drop their request
+    const world = testSimulation().environment("test");
+    const { database, aborts } = await serveHome(world);
+    await database.transaction((transaction) =>
+        transaction
+            .update(replicaRequest)
+            .set({ action: "drop", digest: "revised" })
+            .where(eq(replicaRequest.scope, Scope.universe.id))
+            .execute(),
+    );
+    const isEnded = async () => aborts.length > 0;
+    await database.log.waitUntil(isEnded, world.clock.timeout(SETTLE_MILLISECONDS));
+
+    // expect the source to read a cancelled call
+    expect(aborts.map((reason) => Failure.of(reason))).toEqual([
+        {
+            code: "CLIENT_CLOSED_REQUEST",
+            reason: "CLIENT_CLOSED_REQUEST",
+            domain: "http",
+            message: "the request was revised",
+        },
+    ]);
 });
 
 test("push a long outbox", async () => {
