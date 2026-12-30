@@ -1,0 +1,2492 @@
+{
+    "package": "package-01a0c80b-614d-75a7-9f81-60925638feaa",
+    "locale": "es",
+    "messages": {
+        "105isfuzbny5e": {
+            "source": "Forty, in the new green.",
+            "locations": ["src/view/demo/create.tsx"],
+            "translation": "Cuarenta, en el verde nuevo."
+        },
+        "1078mjoig9ixx": {
+            "source": "create anything from anywhere, **the same way** in every app",
+            "locations": ["src/view/demo/scene.ts"],
+            "translation": "crea lo que quieras desde cualquier sitio, **igual** en todas las apps"
+        },
+        "10do7k4tuc1xu": {
+            "source": "second draft, rounder wheel please",
+            "locations": ["src/view/demo/content.ts"],
+            "translation": "segundo borrador, la rueda más redonda, por favor"
+        },
+        "10ftknxjiiqm8": {
+            "source": "link {$tasks}, {$emails}, {$contacts}, anything. all apps share **one** database",
+            "locations": ["src/view/demo/scene.ts"],
+            "translation": "enlaza {$contacts}, {$tasks}, {$emails}, lo que sea. todas las apps comparten **una** base de datos"
+        },
+        "10hrkdg2432z0": {
+            "source": "the stars look great, ready to go?",
+            "locations": ["src/view/demo/inbox.tsx"],
+            "translation": "las estrellas se ven genial, ¿lo publicamos?"
+        },
+        "10jm04nox05t0": {
+            "source": "Create page",
+            "context": "action",
+            "locations": ["src/view/demo/create.tsx"],
+            "translation": "Crear página"
+        },
+        "10nnhfwx5zazd": {
+            "source": "pick a theme and **every** app follows, including your own",
+            "locations": ["src/view/demo/scene.ts"],
+            "translation": "elige un tema y **todas** las apps lo siguen, también las tuyas"
+        },
+        "10sudcr6n0keo": {
+            "source": "Destack Cloud",
+            "context": "option",
+            "locations": ["src/view/demo/settings.tsx"],
+            "translation": "Destack Cloud"
+        },
+        "10tfumvlu4fxx": {
+            "source": "Email",
+            "context": "label",
+            "locations": ["src/view/demo/object.ts", "src/view/demo/peek.tsx"],
+            "translation": "Correo"
+        },
+        "111if9nv6aszt": {
+            "source": "Mail, Calendar and Contacts share **one** Google account",
+            "locations": ["src/view/demo/scene.ts"],
+            "translation": "Correo, Calendario y Contactos comparten **una** cuenta de Google"
+        },
+        "11bgw4wn8ksom": {
+            "source": "Allowed once",
+            "context": "label",
+            "locations": ["src/view/home/stack/scene.ts"],
+            "translation": "Permitido una vez"
+        },
+        "11e7x38qjmxtd": {
+            "source": "open",
+            "context": "action",
+            "locations": ["src/view/install/start.tsx"],
+            "translation": "abrir"
+        },
+        "11h9p8en4q9a8": {
+            "source": "People",
+            "context": "title",
+            "locations": ["src/view/demo/contacts.tsx"],
+            "translation": "Personas"
+        },
+        "11svi8nd4ydjg": {
+            "source": "Page",
+            "context": "label",
+            "locations": ["src/view/demo/object.ts"],
+            "translation": "Página"
+        },
+        "120hi0bm0obk8": {
+            "source": "Tonight",
+            "context": "title",
+            "locations": ["src/view/demo/observatory.tsx"],
+            "translation": "Esta noche"
+        },
+        "12osf6aunek8a": {
+            "source": "Send the invoices",
+            "context": "title",
+            "locations": ["src/view/demo/content.ts"],
+            "translation": "Enviar las facturas"
+        },
+        "13n77c6kn5s9n": {
+            "source": "Jonas Weber",
+            "context": "label",
+            "locations": ["src/view/demo/scene.ts"],
+            "translation": "Jonas Weber"
+        },
+        "13njy82qvm3z0": {
+            "source": "All tasks",
+            "context": "title",
+            "locations": ["src/view/demo/phone.tsx", "src/view/demo/tasks.tsx"],
+            "translation": "Todas las tareas"
+        },
+        "143wqokc0i8xf": {
+            "source": "{$p0} created",
+            "locations": ["src/view/demo/terminal.tsx"],
+            "translation": "{$p0}: creada"
+        },
+        "14aosg78vuf63": {
+            "source": "Description",
+            "context": "label",
+            "locations": ["src/view/demo/create.tsx"],
+            "translation": "Descripción"
+        },
+        "14e6x1aqsxkfw": {
+            "source": "Your subscription is cancelled",
+            "context": "title",
+            "locations": ["src/view/demo/content.ts"],
+            "translation": "Tu suscripción está cancelada"
+        },
+        "14mrwrdliqivd": {
+            "source": "Objects",
+            "context": "title",
+            "locations": ["src/view/demo/pages.tsx", "src/view/demo/search.tsx"],
+            "translation": "Objetos"
+        },
+        "14vwzzwuwfht9": {
+            "source": "every change and comment on a task, in **one** place",
+            "locations": ["src/view/demo/scene.ts"],
+            "translation": "todos los cambios y comentarios de una tarea, en **un** solo lugar"
+        },
+        "15d9vdd6a3b3g": {
+            "source": "Assignee",
+            "context": "label",
+            "locations": [
+                "src/view/demo/create.tsx",
+                "src/view/demo/peek.tsx",
+                "src/view/demo/search.tsx"
+            ],
+            "translation": "Responsable"
+        },
+        "15o4le05d9gu1": {
+            "source": "go back to **any** backup with one click",
+            "locations": ["src/view/demo/scene.ts"],
+            "translation": "vuelve a **cualquier** copia con un clic"
+        },
+        "163wpntfjn1o0": {
+            "source": "Weekly review",
+            "context": "title",
+            "locations": ["src/view/demo/content.ts"],
+            "translation": "Repaso semanal"
+        },
+        "17bixc1ffv8bj": {
+            "source": "Reply",
+            "context": "action",
+            "locations": ["src/view/demo/peek.tsx"],
+            "translation": "Responder"
+        },
+        "17m7evtj5g27k": {
+            "source": "Head of design",
+            "context": "label",
+            "locations": ["src/view/demo/content.ts"],
+            "translation": "Jefa de diseño"
+        },
+        "17oi09fht4zhh": {
+            "source": "Reactions",
+            "context": "label",
+            "locations": ["src/view/demo/notices.tsx"],
+            "translation": "Reacciones"
+        },
+        "183wh6mq33zac": {
+            "source": "object",
+            "context": "label",
+            "locations": ["src/view/home/stack/scene.ts"],
+            "translation": "objeto"
+        },
+        "18bn55uxagi7p": {
+            "source": "Move into Destack",
+            "context": "title",
+            "locations": ["src/view/home/stack/scene.ts"],
+            "translation": "Mudarse a Destack"
+        },
+        "19et95ioovcx7": {
+            "source": "Allow once",
+            "context": "action",
+            "locations": ["src/view/home/command/chat.tsx"],
+            "translation": "Permitir una vez"
+        },
+        "19t7tqe6kxmq4": {
+            "source": "mail, calendars and contacts, both ways",
+            "locations": ["src/view/demo/connections.tsx"],
+            "translation": "correo, calendarios y contactos, en ambos sentidos"
+        },
+        "19uyvspvapb4k": {
+            "source": "added this from the weather",
+            "locations": ["src/view/demo/content.ts"],
+            "translation": "añadió esto según el tiempo"
+        },
+        "19yz6rtzfgwob": {
+            "source": "subscribe to **any** calendar with a link",
+            "locations": ["src/view/demo/scene.ts"],
+            "translation": "suscríbete a **cualquier** calendario con un enlace"
+        },
+        "1a8vs8sf6wdr8": {
+            "source": "Open comment",
+            "context": "action",
+            "locations": ["src/view/demo/note.tsx"],
+            "translation": "Abrir comentario"
+        },
+        "1ag9nc6o96sp8": {
+            "source": [
+                ".input {$p0 :number}",
+                ".match $p0",
+                "one {{{$p0} object changed since}}",
+                "* {{{$p0} objects changed since}}"
+            ],
+            "locations": ["src/view/demo/settings.tsx"],
+            "translation": [
+                ".input {$p0 :number}",
+                ".match $p0",
+                "one {{{$p0} objeto cambiado desde entonces}}",
+                "* {{{$p0} objetos cambiados desde entonces}}"
+            ]
+        },
+        "1b0hshv95fa44": {
+            "source": "Today",
+            "context": "title",
+            "locations": ["src/view/demo/home.tsx", "src/view/demo/mail.tsx"],
+            "translation": "Hoy"
+        },
+        "1b4w2iepaj9f6": {
+            "source": "comments and reactions work **the same** everywhere",
+            "locations": ["src/view/demo/scene.ts"],
+            "translation": "comentarios y reacciones funcionan **igual** en todas partes"
+        },
+        "1b7r37ikrqk4": {
+            "source": "most people count six",
+            "locations": ["src/view/demo/content.ts"],
+            "translation": "la mayoría cuenta seis"
+        },
+        "1b81fb04paedi": {
+            "source": "Film editor",
+            "context": "label",
+            "locations": ["src/view/demo/content.ts"],
+            "translation": "Montador"
+        },
+        "1bmxf53pyqyjb": {
+            "source": "one search finds pages, tasks, emails, **everything**",
+            "locations": ["src/view/demo/scene.ts"],
+            "translation": "una búsqueda encuentra páginas, tareas, correos, **todo**"
+        },
+        "1btbhea6c27s8": {
+            "source": "Hi Florian, we looked at the three drafts again and everyone likes the second one. Could Anna make the wheel a bit rounder? Then we print the first frames next week. Jonas",
+            "locations": ["src/view/demo/content.ts"],
+            "translation": "Hola, Florian: hemos vuelto a ver los tres borradores y a todos nos gusta el segundo. ¿Podría Anna hacer la rueda un poco más redonda? Así imprimimos los primeros cuadros la semana que viene. Jonas"
+        },
+        "1c44kgtwjg3mg": {
+            "source": "Next scene",
+            "context": "action",
+            "locations": ["src/view/demo/switcher.tsx"],
+            "translation": "Escena siguiente"
+        },
+        "1ck1ijvu6zhez": {
+            "source": "Your invoice",
+            "context": "title",
+            "locations": ["src/view/demo/content.ts"],
+            "translation": "Tu factura"
+        },
+        "1cox7yaso5ljg": {
+            "source": "Run",
+            "context": "title",
+            "locations": ["src/view/demo/content.ts"],
+            "translation": "Correr"
+        },
+        "1d4046ddwn8t7": {
+            "source": "Display",
+            "context": "title",
+            "locations": ["src/view/demo/settings.tsx"],
+            "translation": "Visualización"
+        },
+        "1dc93nlk3crds": {
+            "source": "people",
+            "context": "title",
+            "locations": ["src/view/demo/scene.ts"],
+            "translation": "personas"
+        },
+        "1dxmq6g8andva": {
+            "source": "Works offline, even on a train.",
+            "locations": ["src/view/demo/settings.tsx"],
+            "translation": "Funciona sin conexión, hasta en el tren."
+        },
+        "1ebdutbowq9tw": {
+            "source": "Todo",
+            "context": "option",
+            "locations": ["src/view/demo/object.ts"],
+            "translation": "Pendiente"
+        },
+        "1ebxnvlaewr2m": {
+            "source": "one address book for **all** apps",
+            "locations": ["src/view/demo/scene.ts"],
+            "translation": "una agenda de contactos para **todas** las apps"
+        },
+        "1eg4zmcmvcn63": {
+            "source": "Tasks",
+            "context": "title",
+            "locations": ["src/view/demo/app.ts", "src/view/demo/tasks.tsx"],
+            "translation": "Tareas"
+        },
+        "1eycrsx4xrry9": {
+            "source": "Search",
+            "context": "action",
+            "locations": ["src/view/demo/browser.tsx", "src/view/demo/frame.tsx"],
+            "translation": "Buscar"
+        },
+        "1f5lo2ly201jo": {
+            "source": "move all my stuff into Destack, then cancel the tools I don't need",
+            "locations": ["src/view/home/stack/scene.ts"],
+            "translation": "pasa todas mis cosas a Destack y cancela las herramientas que no necesito"
+        },
+        "1f8kszlyx1rl1": {
+            "source": "drag the time and the sky turns, with **real** stars",
+            "locations": ["src/view/demo/scene.ts"],
+            "translation": "mueve la hora y el cielo gira, con estrellas **reales**"
+        },
+        "1faqp27qne2w5": {
+            "source": "Moved Notion, Linear and Superhuman",
+            "locations": ["src/view/home/stack/scene.ts"],
+            "translation": "Notion, Linear y Superhuman trasladados"
+        },
+        "1gbshjkoxyrab": {
+            "source": "Someone waits for your answer.",
+            "locations": ["src/view/demo/notices.tsx"],
+            "translation": "Alguien espera tu respuesta."
+        },
+        "1gij2rcxxfycz": {
+            "source": "Role",
+            "context": "label",
+            "locations": ["src/view/demo/peek.tsx", "src/view/demo/search.tsx"],
+            "translation": "Rol"
+        },
+        "1gsn56gtdlb75": {
+            "source": "Inbox",
+            "context": "title",
+            "locations": ["src/view/demo/home.tsx", "src/view/demo/mail.tsx"],
+            "translation": "Bandeja de entrada"
+        },
+        "1h0s23p99grah": {
+            "source": "Two receipts are still missing: the camera and the train to Milan. Send them when you find them, no rush before Friday. Emma",
+            "locations": ["src/view/demo/content.ts"],
+            "translation": "Aún faltan dos recibos: la cámara y el tren a Milán. Envíalos cuando los encuentres, sin prisa hasta el viernes. Emma"
+        },
+        "1h1wtsv02bnap": {
+            "source": "one account, the **same** you in every app",
+            "locations": ["src/view/demo/scene.ts"],
+            "translation": "una cuenta, **el mismo** perfil en todas las apps"
+        },
+        "1hd5szvkqq45x": {
+            "source": "history",
+            "context": "title",
+            "locations": ["src/view/demo/scene.ts"],
+            "translation": "historial"
+        },
+        "1hg0sqyhx5mcq": {
+            "source": "Someone reacts to what you wrote.",
+            "locations": ["src/view/demo/notices.tsx"],
+            "translation": "Alguien reacciona a lo que escribiste."
+        },
+        "1hmdp74s56sr7": {
+            "source": "Swiss holidays",
+            "context": "title",
+            "locations": ["src/view/demo/connections.tsx"],
+            "translation": "Festivos suizos"
+        },
+        "1i4smdkmolftt": {
+            "source": "**every** task, email and event with Carla, in one place",
+            "locations": ["src/view/demo/scene.ts"],
+            "translation": "**todas** las tareas, correos y eventos con Carla, en un solo lugar"
+        },
+        "1i9bk1i5stjlu": {
+            "source": "Close comment",
+            "context": "action",
+            "locations": ["src/view/demo/note.tsx"],
+            "translation": "Cerrar comentario"
+        },
+        "1idmg522i46c1": {
+            "source": "Status",
+            "context": "label",
+            "locations": [
+                "src/view/demo/create.tsx",
+                "src/view/demo/peek.tsx",
+                "src/view/demo/search.tsx"
+            ],
+            "translation": "Estado"
+        },
+        "1iei4nxefdx9e": {
+            "source": "Photos",
+            "context": "title",
+            "locations": ["src/view/demo/content.ts"],
+            "translation": "Fotos"
+        },
+        "1j0e7lk3t0kh3": {
+            "source": "Someone mentions you in any app.",
+            "locations": ["src/view/demo/notices.tsx"],
+            "translation": "Alguien te menciona en una app."
+        },
+        "1j3o2uyritp8s": {
+            "source": [
+                "> [!NOTE]",
+                "> Destack is an **open-source software engine** for building and deploying general purpose software in one unified system, much like what Unreal Engine is for games.",
+                "",
+                "Rewrite and unify all your software into **your personal software stack** that you can own, without any of the traditional hassle of ownership.",
+                "",
+                "## Move in",
+                "",
+                "- [x] @[task:TASK-1]",
+                "- [x] @[task:TASK-2]",
+                "- [x] @[task:TASK-4]",
+                "- [ ] @[task:TASK-3]",
+                "- [ ] @[task:TASK-6]",
+                "",
+                "This page is yours to edit. Type / for blocks, or @ to mention anything.",
+                ""
+            ],
+            "locations": ["src/view/demo/content.ts"],
+            "translation": [
+                "> [!NOTE]",
+                "> Destack es un **motor de software de código abierto**: con él creas y despliegas todo tipo de software en un solo sistema, como Unreal Engine para los juegos.",
+                "",
+                "Reescribe y une todo tu software en **tu propio stack**, que es tuyo, sin las complicaciones de siempre.",
+                "",
+                "## La mudanza",
+                "",
+                "- [x] @[task:TASK-1]",
+                "- [x] @[task:TASK-2]",
+                "- [x] @[task:TASK-4]",
+                "- [ ] @[task:TASK-3]",
+                "- [ ] @[task:TASK-6]",
+                "",
+                "Esta página es tuya. Escribe / para los bloques, o @ para mencionar lo que quieras.",
+                ""
+            ]
+        },
+        "1jah145f9hgs6": {
+            "source": "@Florian the wheel is rounder now, promise",
+            "locations": ["src/view/demo/inbox.tsx"],
+            "translation": "@Florian la rueda ya es más redonda, prometido"
+        },
+        "1jwwlt9oq5lpt": {
+            "source": "Started",
+            "context": "option",
+            "locations": ["src/view/demo/object.ts"],
+            "translation": "Empezada"
+        },
+        "1kt4ykxi8ff9j": {
+            "source": "Weber Bikes catalogue",
+            "context": "title",
+            "locations": ["src/view/demo/canvas.tsx", "src/view/demo/content.ts"],
+            "translation": "Catálogo de Weber Bikes"
+        },
+        "1lade9rv7iliu": {
+            "source": "Settings",
+            "context": "title",
+            "locations": ["src/view/demo/app.ts", "src/view/demo/frame.tsx"],
+            "translation": "Ajustes"
+        },
+        "1lrjzcbp0prpr": {
+            "source": "Title",
+            "context": "label",
+            "locations": ["src/view/demo/create.tsx", "src/view/demo/pages.tsx"],
+            "translation": "Título"
+        },
+        "1ltltk35bpihv": {
+            "source": "My tasks",
+            "context": "title",
+            "locations": ["src/view/demo/tasks.tsx"],
+            "translation": "Mis tareas"
+        },
+        "1lvmpznbmv2rg": {
+            "source": [
+                "@[contact:jonas] builds city bikes in Winterthur, forty a month.",
+                "",
+                "## Agreed",
+                "",
+                "- Logo first, then the frames",
+                "- @[contact:anna] draws, @[contact:mira] illustrates the catalogue",
+                "- Print the first frames next week",
+                "",
+                "## Open",
+                "",
+                "- [ ] @[task:TASK-8]",
+                "- [ ] Choose the green",
+                "- [ ] Prices for the catalogue",
+                "",
+                "> Make the wheel rounder. Always make the wheel rounder.",
+                ""
+            ],
+            "locations": ["src/view/demo/content.ts"],
+            "translation": [
+                "@[contact:jonas] fabrica bicis urbanas en Winterthur, cuarenta al mes.",
+                "",
+                "## Acordado",
+                "",
+                "- Primero el logo, luego los cuadros",
+                "- @[contact:anna] dibuja, @[contact:mira] ilustra el catálogo",
+                "- Imprimir los primeros cuadros la semana que viene",
+                "",
+                "## Pendiente",
+                "",
+                "- [ ] @[task:TASK-8]",
+                "- [ ] Elegir el verde",
+                "- [ ] Precios del catálogo",
+                "",
+                "> Haz la rueda más redonda. Haz siempre la rueda más redonda.",
+                ""
+            ]
+        },
+        "1mkpgu0y6moho": {
+            "source": "moved this in the calendar",
+            "locations": ["src/view/demo/calendar.tsx"],
+            "translation": "movió esto en el calendario"
+        },
+        "1ml72xu4to6m3": {
+            "source": "Week",
+            "context": "title",
+            "locations": ["src/view/demo/calendar.tsx"],
+            "translation": "Semana"
+        },
+        "1mulzsvpr9ea0": {
+            "source": "Created an event",
+            "locations": ["src/view/home/stack/scene.ts"],
+            "translation": "Evento creado"
+        },
+        "1muwe0l76fhlz": {
+            "source": "supersedes Notion, Linear, Superhuman, Miro and friends",
+            "locations": ["src/view/demo/scene.ts"],
+            "translation": "supera a Notion, Linear, Superhuman, Miro y compañía"
+        },
+        "1n7ren691vbwn": {
+            "source": "see **everything** linked to an email: people, tasks, pages",
+            "locations": ["src/view/demo/scene.ts"],
+            "translation": "mira **todo** lo enlazado a un correo: personas, tareas, páginas"
+        },
+        "1nev1faveg79d": {
+            "source": "synced",
+            "context": "label",
+            "locations": ["src/view/home/stack/scene.ts"],
+            "translation": "sincronizado"
+        },
+        "1npj6id4g3kz2": {
+            "source": "copied, paste it to your agent",
+            "locations": ["src/view/install/start.tsx"],
+            "translation": "copiado, pégaselo a tu agente"
+        },
+        "1nrjxhlwm8hwg": {
+            "source": "Legal",
+            "context": "title",
+            "locations": ["src/view/view.ts"],
+            "translation": "Legal"
+        },
+        "1odlhznhb3wky": {
+            "source": "all yours",
+            "context": "title",
+            "locations": ["src/view/demo/scene.ts"],
+            "translation": "todo tuyo"
+        },
+        "1oowtgrqulo5t": {
+            "source": "Open",
+            "context": "action",
+            "locations": ["src/view/demo/search.tsx"],
+            "translation": "Abrir"
+        },
+        "1p0q1n76thb4c": {
+            "source": "Make my first app",
+            "context": "title",
+            "locations": ["src/view/demo/content.ts"],
+            "translation": "Crear mi primera app"
+        },
+        "1pgq20ukc114m": {
+            "source": "Cancelled",
+            "context": "label",
+            "locations": ["src/view/home/stack/scene.ts"],
+            "translation": "Cancelado"
+        },
+        "1pwovc12mny8e": {
+            "source": "Task",
+            "context": "label",
+            "locations": ["src/view/demo/object.ts"],
+            "translation": "Tarea"
+        },
+        "1pyx18z0ed9bz": {
+            "source": "Needs you",
+            "context": "title",
+            "locations": ["src/view/demo/inbox.tsx"],
+            "translation": "Te necesita"
+        },
+        "1q201q9b2efk9": {
+            "source": "agents work in the **same** apps as you, live",
+            "locations": ["src/view/demo/scene.ts"],
+            "translation": "los agentes trabajan en directo en **las mismas** apps que tú"
+        },
+        "1ql1qhszq5dkb": {
+            "source": "bare eyes",
+            "context": "label",
+            "locations": ["src/view/demo/observatory.tsx"],
+            "translation": "a simple vista"
+        },
+        "1r8o566aesgcg": {
+            "source": "Site",
+            "context": "title",
+            "locations": ["src/view/view.ts"],
+            "translation": "Sitio"
+        },
+        "1rjumt8fxygcz": {
+            "source": "build an app",
+            "context": "title",
+            "locations": ["src/view/demo/scene.ts"],
+            "translation": "crear una app"
+        },
+        "1rl87oaned9ra": {
+            "source": "see what needs you, from **every** app",
+            "locations": ["src/view/demo/scene.ts"],
+            "translation": "mira lo que te espera, de **todas** las apps"
+        },
+        "1rxz8jgd8pvhk": {
+            "source": "Books to read",
+            "context": "title",
+            "locations": ["src/view/demo/content.ts"],
+            "translation": "Libros por leer"
+        },
+        "1tqdntbo2eujh": {
+            "source": "Allow for this chat",
+            "locations": ["src/view/home/command/chat.tsx"],
+            "translation": "Permitir en este chat"
+        },
+        "1tzerfvwl8wi9": {
+            "source": "package created",
+            "context": "label",
+            "locations": ["src/view/home/stack/scene.ts"],
+            "translation": "paquete creado"
+        },
+        "1tzzjuac5w5jj": {
+            "source": "Three drafts",
+            "context": "title",
+            "locations": ["src/view/demo/content.ts"],
+            "translation": "Tres borradores"
+        },
+        "1u9kgt5p26p9g": {
+            "source": "mail",
+            "context": "title",
+            "locations": ["src/view/demo/scene.ts"],
+            "translation": "correo"
+        },
+        "1uc9o8v28vr4d": {
+            "source": "Cover with Mira",
+            "context": "title",
+            "locations": ["src/view/demo/content.ts"],
+            "translation": "Portada con Mira"
+        },
+        "1ufnoz9xghwh1": {
+            "source": "Your invoice is ready to download.",
+            "locations": ["src/view/demo/content.ts"],
+            "translation": "Tu factura está lista para descargar."
+        },
+        "1uj2wyi74z2ew": {
+            "source": "Request",
+            "context": "label",
+            "locations": ["src/view/home/command/chat.tsx"],
+            "translation": "Solicitud"
+        },
+        "1v0roevug06oz": {
+            "source": "this canvas **works**, go on and draw something",
+            "locations": ["src/view/demo/scene.ts"],
+            "translation": "este canvas **funciona**, anda, dibuja algo"
+        },
+        "1vcigm24thmmo": {
+            "source": "Unread",
+            "context": "title",
+            "locations": ["src/view/demo/inbox.tsx"],
+            "translation": "Sin leer"
+        },
+        "1vmuktlz9jxka": {
+            "source": "assign, plan and link while you create",
+            "locations": ["src/view/demo/scene.ts"],
+            "translation": "asigna, planifica y enlaza mientras creas"
+        },
+        "1wu3yji07znik": {
+            "source": "moving in is **one** prompt, your agent does the rest",
+            "locations": ["src/view/demo/scene.ts"],
+            "translation": "la mudanza es **un** prompt, tu agente hace el resto"
+        },
+        "1xrc0dlg66nq5": {
+            "source": "copy agent prompt",
+            "context": "action",
+            "locations": ["src/view/layout/action.ts"],
+            "translation": "copiar el prompt del agente"
+        },
+        "1ye9ejvphpppc": {
+            "source": "Move my notes from Notion",
+            "context": "title",
+            "locations": ["src/view/demo/content.ts"],
+            "translation": "Traer mis notas de Notion"
+        },
+        "1yk25csmnkd9q": {
+            "source": "terms",
+            "context": "title",
+            "locations": ["src/view/layout/layout.tsx"],
+            "translation": "condiciones"
+        },
+        "1ymd02v4zhtra": {
+            "source": "offline",
+            "context": "label",
+            "locations": ["src/view/demo/phone.tsx"],
+            "translation": "sin conexión"
+        },
+        "1yo0h762pzrwl": {
+            "source": "run Destack in our cloud, move out **any** time",
+            "locations": ["src/view/demo/scene.ts"],
+            "translation": "usa Destack en nuestra nube y múdate **cuando** quieras"
+        },
+        "1yq3aq51qtf59": {
+            "source": "Focus",
+            "context": "title",
+            "locations": ["src/view/demo/content.ts"],
+            "translation": "Concentración"
+        },
+        "1z6xo0v3ereax": {
+            "source": "Observing plan",
+            "context": "title",
+            "locations": ["src/view/demo/content.ts"],
+            "translation": "Plan de observación"
+        },
+        "1z78kpmza3faq": {
+            "source": "Anna, bring the big telescope",
+            "locations": ["src/view/demo/content.ts"],
+            "translation": "Anna, trae el telescopio grande"
+        },
+        "1zvykqajqw8ey": {
+            "source": "New logo for Weber Bikes",
+            "context": "title",
+            "locations": ["src/view/demo/content.ts", "src/view/demo/scene.ts"],
+            "translation": "Nuevo logo para Weber Bikes"
+        },
+        "2038e1l1h3b3e": {
+            "source": "all your apps, **big and small**, in one place :)",
+            "locations": ["src/view/demo/scene.ts"],
+            "translation": "todas tus apps, **grandes y pequeñas**, en un solo lugar :)"
+        },
+        "20c9joskcbgbq": {
+            "source": "mentioned you in a comment",
+            "locations": ["src/view/demo/inbox.tsx"],
+            "translation": "te mencionó en un comentario"
+        },
+        "20scls4bszy3f": {
+            "source": "Read Calendar",
+            "context": "label",
+            "locations": ["src/view/home/stack/scene.ts"],
+            "translation": "Calendario leído"
+        },
+        "20tcoa71e5jif": {
+            "source": "tasks",
+            "context": "label",
+            "locations": ["src/view/demo/scene.ts"],
+            "translation": "tareas"
+        },
+        "21h52yylnpaog": {
+            "source": "New page",
+            "context": "action",
+            "locations": ["src/view/demo/pages.tsx"],
+            "translation": "Nueva página"
+        },
+        "21ig0a6ebxbxz": {
+            "source": "asks for your review",
+            "locations": ["src/view/demo/inbox.tsx"],
+            "translation": "pide tu revisión"
+        },
+        "21rbrnekex7b6": {
+            "source": "New page",
+            "context": "title",
+            "locations": ["src/view/demo/create.tsx"],
+            "translation": "Nueva página"
+        },
+        "22a8ot4ckn1eh": {
+            "source": "**one** place for the settings of all apps",
+            "locations": ["src/view/demo/scene.ts"],
+            "translation": "**un** solo lugar para los ajustes de todas las apps"
+        },
+        "22ehi64tkvd2m": {
+            "source": "Backups",
+            "context": "title",
+            "locations": ["src/view/demo/settings.tsx"],
+            "translation": "Copias de seguridad"
+        },
+        "231hg8idzd435": {
+            "source": "“observatory” is ready",
+            "locations": ["src/view/home/stack/scene.ts"],
+            "translation": "«observatory» está listo"
+        },
+        "23kec0xkeimr3": {
+            "source": "Deny",
+            "context": "action",
+            "locations": ["src/view/home/command/chat.tsx"],
+            "translation": "Denegar"
+        },
+        "24qc689s4rpmc": {
+            "source": "Response",
+            "context": "label",
+            "locations": ["src/view/home/command/chat.tsx"],
+            "translation": "Respuesta"
+        },
+        "25v4wg5rh4qe5": {
+            "source": "own",
+            "context": "title",
+            "locations": ["src/view/home/stack/stack.tsx"],
+            "translation": "Tu stack"
+        },
+        "26s12tzsnp5qc": {
+            "source": "Mentions",
+            "context": "label",
+            "locations": ["src/view/demo/notices.tsx"],
+            "translation": "Menciones"
+        },
+        "26tnxwpb8986k": {
+            "source": "Notes",
+            "context": "label",
+            "locations": ["src/view/demo/create.tsx"],
+            "translation": "Notas"
+        },
+        "27r15dh01y97k": {
+            "source": "Text",
+            "context": "label",
+            "locations": ["src/view/demo/pages.tsx"],
+            "translation": "Texto"
+        },
+        "27wpgnbmlk0f6": {
+            "source": "Clear night",
+            "context": "title",
+            "locations": ["src/view/demo/content.ts"],
+            "translation": "Noche despejada"
+        },
+        "282e9l2dp1pq5": {
+            "source": "free from 11:00 to 14:00",
+            "locations": ["src/view/home/stack/scene.ts"],
+            "translation": "libre de 11:00 a 14:00"
+        },
+        "2838f1ob3o1kh": {
+            "source": "a backup every hour, of **all** apps at once",
+            "locations": ["src/view/demo/scene.ts"],
+            "translation": "una copia cada hora, de **todas** las apps a la vez"
+        },
+        "28g29cithfms9": {
+            "source": "moved this to {$p0}",
+            "locations": ["src/view/demo/peek.tsx", "src/view/demo/tasks.tsx"],
+            "translation": "movió esto a {$p0}"
+        },
+        "29npc19ow1zib": {
+            "source": "turn an email into a task, and both stay **linked**",
+            "locations": ["src/view/demo/scene.ts"],
+            "translation": "convierte un correo en tarea, y los dos siguen **enlazados**"
+        },
+        "29ohfp2snswlg": {
+            "source": "wants to create an event",
+            "locations": ["src/view/home/stack/scene.ts"],
+            "translation": "quiere crear un evento"
+        },
+        "29tbwccho1a7": {
+            "source": "**all** your mail accounts in one inbox",
+            "locations": ["src/view/demo/scene.ts"],
+            "translation": "**todas** tus cuentas de correo en una sola bandeja"
+        },
+        "2akaup9hwbuf9": {
+            "source": "Event",
+            "context": "label",
+            "locations": ["src/view/demo/object.ts"],
+            "translation": "Evento"
+        },
+        "2aluiaabb6ev1": {
+            "source": "**unlimited** CLI and MCP calls, on your own machine",
+            "locations": ["src/view/demo/scene.ts"],
+            "translation": "llamadas CLI y MCP **ilimitadas**, en tu propia máquina"
+        },
+        "2aqkoapozomed": {
+            "source": "themes",
+            "context": "title",
+            "locations": ["src/view/demo/scene.ts"],
+            "translation": "temas"
+        },
+        "2cfrilgnvxr7g": {
+            "source": "Google",
+            "context": "title",
+            "locations": ["src/view/demo/connections.tsx"],
+            "translation": "Google"
+        },
+        "2dnslmryb95z7": {
+            "source": "All contacts",
+            "context": "title",
+            "locations": ["src/view/demo/contacts.tsx"],
+            "translation": "Todos los contactos"
+        },
+        "2emgluyn2a8ib": {
+            "source": "Destack home",
+            "context": "label",
+            "locations": ["src/view/layout/topbar.tsx"],
+            "translation": "Inicio de Destack"
+        },
+        "2f931b4bc9ptc": {
+            "source": "all tests pass",
+            "locations": ["src/view/home/stack/scene.ts"],
+            "translation": "todos los tests pasan"
+        },
+        "2fa4ihth4ial2": {
+            "source": "this demo **works**, go on and create a task",
+            "locations": ["src/view/demo/scene.ts"],
+            "translation": "esta demo **funciona**, anda, crea una tarea"
+        },
+        "2fbdw9gay7qh3": {
+            "source": "Subscriptions",
+            "context": "title",
+            "locations": ["src/view/home/stack/scene.ts"],
+            "translation": "Suscripciones"
+        },
+        "2fdkfc4jp1dla": {
+            "source": "First sketches for the cover",
+            "context": "title",
+            "locations": ["src/view/demo/content.ts"],
+            "translation": "Primeros bocetos de la portada"
+        },
+        "2fezrrnw33lq3": {
+            "source": "reacted with 🎉",
+            "locations": ["src/view/demo/inbox.tsx"],
+            "translation": "reaccionó con 🎉"
+        },
+        "2fhh4o6q01w4r": {
+            "source": "tasks",
+            "context": "title",
+            "locations": ["src/view/demo/scene.ts"],
+            "translation": "tareas"
+        },
+        "2g0pl4zx5plya": {
+            "source": "Destack is **fully** open source, fork and change anything",
+            "locations": ["src/view/demo/scene.ts"],
+            "translation": "Destack es **totalmente** de código abierto, haz un fork y cambia lo que quieras"
+        },
+        "2g7fjwfu6wai0": {
+            "source": "home",
+            "context": "title",
+            "locations": ["src/view/demo/scene.ts"],
+            "translation": "inicio"
+        },
+        "2gpurz25tgr1v": {
+            "source": "Archive",
+            "context": "title",
+            "locations": ["src/view/demo/mail.tsx"],
+            "translation": "Archivo"
+        },
+        "2gts2de8q24rt": {
+            "source": "Language",
+            "context": "label",
+            "locations": ["src/view/demo/settings.tsx", "src/view/layout/language.tsx"],
+            "translation": "Idioma"
+        },
+        "2gzgc00o451tc": {
+            "source": "every result shows what is **linked**",
+            "locations": ["src/view/demo/scene.ts"],
+            "translation": "cada resultado muestra lo que tiene **enlazado**"
+        },
+        "2h05af39qg4t9": {
+            "source": "Notify me about",
+            "context": "title",
+            "locations": ["src/view/demo/notices.tsx"],
+            "translation": "Avisarme de"
+        },
+        "2hk9d6opd5flw": {
+            "source": "Mail",
+            "context": "title",
+            "locations": ["src/view/demo/app.ts"],
+            "translation": "Correo"
+        },
+        "2hl8xjlp7pn6z": {
+            "source": "hosting",
+            "context": "title",
+            "locations": ["src/view/demo/scene.ts"],
+            "translation": "alojamiento"
+        },
+        "2hlv5r6hxfv5t": {
+            "source": "Claude cancelled **nine** subscriptions, the confirmations are in Mail",
+            "locations": ["src/view/demo/scene.ts"],
+            "translation": "Claude canceló **nueve** suscripciones, las confirmaciones están en Correo"
+        },
+        "2hqjxuxmfr608": {
+            "source": "Jupiter",
+            "context": "title",
+            "locations": ["src/view/demo/content.ts"],
+            "translation": "Júpiter"
+        },
+        "2htwigf30k8ep": {
+            "source": "inbox",
+            "context": "title",
+            "locations": ["src/view/demo/scene.ts"],
+            "translation": "bandeja"
+        },
+        "2hu5blaqty6uf": {
+            "source": "canvas",
+            "context": "title",
+            "locations": ["src/view/demo/scene.ts"],
+            "translation": "canvas"
+        },
+        "2hy9spw7n01lk": {
+            "source": "Follow",
+            "context": "action",
+            "locations": ["src/view/demo/peek.tsx"],
+            "translation": "Seguir"
+        },
+        "2i8ybxymn1uao": {
+            "source": "**one** MCP server covers all your apps, including your own",
+            "locations": ["src/view/demo/scene.ts"],
+            "translation": "**un** servidor MCP para todas las apps, también las que crees tú"
+        },
+        "2igy7zzrm6hb4": {
+            "source": "Share",
+            "context": "action",
+            "locations": ["src/view/demo/peek.tsx", "src/view/home/command/chat.tsx"],
+            "translation": "Compartir"
+        },
+        "2ii2ddrwsbo2h": {
+            "source": "phone",
+            "context": "title",
+            "locations": ["src/view/demo/scene.ts"],
+            "translation": "móvil"
+        },
+        "2ir9z99367j05": {
+            "source": "Client, Rossi Interiors",
+            "context": "label",
+            "locations": ["src/view/demo/content.ts"],
+            "translation": "Clienta, Rossi Interiors"
+        },
+        "2iwiv7eiumag2": {
+            "source": "one system",
+            "context": "title",
+            "locations": ["src/view/demo/scene.ts"],
+            "translation": "un sistema"
+        },
+        "2jji2nkhauqrp": {
+            "source": "For you",
+            "context": "title",
+            "locations": ["src/view/demo/home.tsx"],
+            "translation": "Para ti"
+        },
+        "2jr7p4ezi7i3k": {
+            "source": "next: {$p0}",
+            "context": "action",
+            "locations": ["src/view/demo/note.tsx"],
+            "translation": "siguiente: {$p0}"
+        },
+        "2jsfig2t3585q": {
+            "source": "backups",
+            "context": "title",
+            "locations": ["src/view/demo/scene.ts"],
+            "translation": "copias"
+        },
+        "2jy5ki9a87vky": {
+            "source": "Approve",
+            "context": "action",
+            "locations": ["src/view/demo/inbox.tsx", "src/view/home/command/chat.tsx"],
+            "translation": "Aprobar"
+        },
+        "2kkq13jwd3clo": {
+            "source": "sighting",
+            "context": "label",
+            "locations": ["src/view/demo/scene.ts"],
+            "translation": "avistamiento"
+        },
+        "2kqez7umwi5ik": {
+            "source": "Sighting",
+            "context": "label",
+            "locations": ["src/view/demo/object.ts"],
+            "translation": "Avistamiento"
+        },
+        "2krdtpaoron79": {
+            "source": "Blocks",
+            "context": "title",
+            "locations": ["src/view/demo/pages.tsx"],
+            "translation": "Bloques"
+        },
+        "2ktah6rf31bu3": {
+            "source": "Friend",
+            "context": "label",
+            "locations": ["src/view/demo/contacts.tsx"],
+            "translation": "Amistad"
+        },
+        "2l471dzjz1vfy": {
+            "source": "Three directions attached. My favourite is the one with the fox. Mira",
+            "locations": ["src/view/demo/content.ts"],
+            "translation": "Adjunto tres propuestas. Mi favorita es la del zorro. Mira"
+        },
+        "2labcu49lf8fh": {
+            "source": "write notes, docs and wikis. type **/** for blocks, **@** for anything in Destack",
+            "locations": ["src/view/demo/scene.ts"],
+            "translation": "escribe notas, documentos y wikis. **/** para bloques, **@** para lo que haya en Destack"
+        },
+        "2lpz5qqbg605u": {
+            "source": [
+                ".input {$p0 :number}",
+                ".match $p0",
+                "one {{{$p0} link}}",
+                "* {{{$p0} links}}"
+            ],
+            "locations": ["src/view/demo/search.tsx"],
+            "translation": [
+                ".input {$p0 :number}",
+                ".match $p0",
+                "one {{{$p0} enlace}}",
+                "* {{{$p0} enlaces}}"
+            ]
+        },
+        "2m8yzwa0eu6z3": {
+            "source": "Creating an event",
+            "locations": ["src/view/home/stack/scene.ts"],
+            "translation": "Creando un evento"
+        },
+        "2mdavrbmqv6x": {
+            "source": "New event",
+            "context": "action",
+            "locations": ["src/view/demo/calendar.tsx"],
+            "translation": "Nuevo evento"
+        },
+        "2n8dil95qq5sl": {
+            "source": "Photos of the oak table",
+            "context": "title",
+            "locations": ["src/view/demo/content.ts"],
+            "translation": "Fotos de la mesa de roble"
+        },
+        "2nczhctu41hwb": {
+            "source": "Close",
+            "context": "action",
+            "locations": ["src/view/demo/create.tsx", "src/view/demo/peek.tsx"],
+            "translation": "Cerrar"
+        },
+        "2ogegjicx7r44": {
+            "source": "Dinner with Ben",
+            "context": "title",
+            "locations": ["src/view/demo/content.ts"],
+            "translation": "Cena con Ben"
+        },
+        "2ovr0wawwusck": {
+            "source": "Catalogue",
+            "context": "title",
+            "locations": ["src/view/demo/content.ts"],
+            "translation": "Catálogo"
+        },
+        "2p1tf9m51ah1i": {
+            "source": "Tools",
+            "context": "label",
+            "locations": ["src/view/home/command/chat.tsx"],
+            "translation": "Herramientas"
+        },
+        "2p2ryllskj8xc": {
+            "source": "New task",
+            "context": "title",
+            "locations": ["src/view/demo/create.tsx"],
+            "translation": "Nueva tarea"
+        },
+        "2p5ajfhyry7wf": {
+            "source": "Claude, ChatGPT and others can use **all** your apps in Destack",
+            "locations": ["src/view/demo/scene.ts"],
+            "translation": "Claude, ChatGPT y otros pueden usar **todas** tus apps en Destack"
+        },
+        "2pev0w6s08oeg": {
+            "source": "Bring my mail",
+            "context": "title",
+            "locations": ["src/view/demo/content.ts"],
+            "translation": "Traer mi correo"
+        },
+        "2pfrwwyie9h4b": {
+            "source": "Always on, hosted by us.",
+            "locations": ["src/view/demo/settings.tsx"],
+            "translation": "Siempre activo, alojado por nosotros."
+        },
+        "2pjfiogffun1e": {
+            "source": "Visit the workshop",
+            "context": "title",
+            "locations": ["src/view/demo/content.ts"],
+            "translation": "Visitar el taller"
+        },
+        "2pn6ta30mlykr": {
+            "source": "You and your assistants",
+            "context": "title",
+            "locations": ["src/view/demo/contacts.tsx"],
+            "translation": "Tú y tus asistentes"
+        },
+        "2po009le6i7qh": {
+            "source": "MCP",
+            "context": "title",
+            "locations": ["src/view/demo/scene.ts"],
+            "translation": "MCP"
+        },
+        "2pqrrt97l3qje": {
+            "source": "bare eyes, then binoculars",
+            "locations": ["src/view/demo/content.ts"],
+            "translation": "a simple vista, luego prismáticos"
+        },
+        "2pxmqap02n96k": {
+            "source": "Your accounts",
+            "context": "title",
+            "locations": ["src/view/demo/connections.tsx"],
+            "translation": "Tus cuentas"
+        },
+        "2qak8tflyn5a1": {
+            "source": "asked Claude to do this",
+            "locations": ["src/view/demo/content.ts"],
+            "translation": "le pidió esto a Claude"
+        },
+        "2qd3cnayf1t9m": {
+            "source": "New task",
+            "context": "action",
+            "locations": ["src/view/demo/tasks.tsx"],
+            "translation": "Nueva tarea"
+        },
+        "2qoo4ktne5754": {
+            "source": "bring **any** agent, switch whenever you like",
+            "locations": ["src/view/demo/scene.ts"],
+            "translation": "trae **cualquier** agente, cambia cuando quieras"
+        },
+        "2rex2fbik6vuk": {
+            "source": "approved this",
+            "context": "label",
+            "locations": ["src/view/demo/inbox.tsx"],
+            "translation": "aprobó esto"
+        },
+        "2rkvg2orrdxxh": {
+            "source": "Assistant",
+            "context": "label",
+            "locations": ["src/view/demo/content.ts"],
+            "translation": "Asistente"
+        },
+        "2rmhsgpk6uxvx": {
+            "source": "live",
+            "context": "label",
+            "locations": ["src/view/home/stack/scene.ts"],
+            "translation": "en vivo"
+        },
+        "2s399z3rzfcll": {
+            "source": "built Observatory",
+            "context": "label",
+            "locations": ["src/view/demo/content.ts"],
+            "translation": "creó Observatory"
+        },
+        "2sfu2ta6j6z6t": {
+            "source": "Notifications",
+            "context": "title",
+            "locations": ["src/view/demo/settings.tsx"],
+            "translation": "Notificaciones"
+        },
+        "2sit44gva88m1": {
+            "source": "change a task on one device, the others follow **at once**",
+            "locations": ["src/view/demo/scene.ts"],
+            "translation": "cambia una tarea en un dispositivo, los demás la siguen **al momento**"
+        },
+        "2sptgf13vkun8": {
+            "source": "four moons, small telescope",
+            "locations": ["src/view/demo/content.ts"],
+            "translation": "cuatro lunas, telescopio pequeño"
+        },
+        "2t8r9gx5tiyt0": {
+            "source": "Profile",
+            "context": "title",
+            "locations": ["src/view/demo/settings.tsx"],
+            "translation": "Perfil"
+        },
+        "2t9g07g24wffi": {
+            "source": "Jonas wants a rounder wheel on the logo. find me an hour tomorrow",
+            "locations": ["src/view/home/stack/scene.ts"],
+            "translation": "Jonas quiere una rueda más redonda en el logo. búscame una hora mañana"
+        },
+        "2u6elpc908gt0": {
+            "source": "Read about Destack on its website at destack.sh.",
+            "locations": ["src/package.ts"],
+            "translation": "Conoce Destack en su sitio destack.sh."
+        },
+        "2vvj0396zibf0": {
+            "source": "Welcome to your Destack",
+            "context": "title",
+            "locations": ["src/view/demo/content.ts"],
+            "translation": "Te damos la bienvenida a tu Destack"
+        },
+        "2w52mrjcoc57n": {
+            "source": "New {$p0}",
+            "context": "action",
+            "locations": ["src/view/demo/search.tsx"],
+            "translation": "Crear: {$p0}"
+        },
+        "2w9hyjmv2y4kg": {
+            "source": "created this from an email",
+            "locations": ["src/view/demo/content.ts", "src/view/demo/mail.tsx"],
+            "translation": "creó esto desde un correo"
+        },
+        "2wg08von88bmn": {
+            "source": "Link an object",
+            "context": "action",
+            "locations": ["src/view/demo/create.tsx", "src/view/demo/peek.tsx"],
+            "translation": "Enlazar un objeto"
+        },
+        "2x9ys1s58lih4": {
+            "source": "download Destack",
+            "context": "action",
+            "locations": ["src/view/layout/action.ts"],
+            "translation": "descargar Destack"
+        },
+        "2xkl8ma1gsbes": {
+            "source": "linked {$p0}",
+            "locations": ["src/view/demo/peek.tsx"],
+            "translation": "enlazó {$p0}"
+        },
+        "2xyzwz240psu9": {
+            "source": "write **together**, at the same time",
+            "locations": ["src/view/demo/scene.ts"],
+            "translation": "escribid **juntos**, a la vez"
+        },
+        "2y1ha8mkjdo1p": {
+            "source": "My server",
+            "context": "option",
+            "locations": ["src/view/demo/settings.tsx"],
+            "translation": "Mi servidor"
+        },
+        "2yw1u16y2k8vk": {
+            "source": "your own apps",
+            "context": "title",
+            "locations": ["src/view/demo/scene.ts"],
+            "translation": "tus propias apps"
+        },
+        "2z06e8vqmrmc6": {
+            "source": "Moving Notion, Linear and Superhuman",
+            "locations": ["src/view/home/stack/scene.ts"],
+            "translation": "Trasladando Notion, Linear y Superhuman"
+        },
+        "2zk3ev60z3ld1": {
+            "source": "Earlier",
+            "context": "title",
+            "locations": ["src/view/demo/mail.tsx"],
+            "translation": "Antes"
+        },
+        "2znq5903zb399": {
+            "source": "Create event",
+            "context": "action",
+            "locations": ["src/view/demo/create.tsx"],
+            "translation": "Crear evento"
+        },
+        "30183rat3ge1e": {
+            "source": "Weber Bikes",
+            "context": "title",
+            "locations": ["src/view/demo/content.ts"],
+            "translation": "Weber Bikes"
+        },
+        "301v1kfuqqwri": {
+            "source": "your own apps get comments, history and sharing **built in**",
+            "locations": ["src/view/demo/scene.ts"],
+            "translation": "tus propias apps traen comentarios, historial y compartir **de serie**"
+        },
+        "302624km41ffz": {
+            "source": "CLI",
+            "context": "title",
+            "locations": ["src/view/demo/scene.ts"],
+            "translation": "CLI"
+        },
+        "309pjhszohouj": {
+            "source": "Hosting",
+            "context": "title",
+            "locations": ["src/view/demo/settings.tsx"],
+            "translation": "Alojamiento"
+        },
+        "30diom4s04k6g": {
+            "source": "Not found",
+            "context": "title",
+            "locations": ["src/view/view.ts"],
+            "translation": "No encontrado"
+        },
+        "30mh61hrgq7q6": {
+            "source": "moved this to Friday",
+            "locations": ["src/view/demo/inbox.tsx"],
+            "translation": "movió esto al viernes"
+        },
+        "30uet5ogutw9z": {
+            "source": "Ask Grok anything",
+            "context": "label",
+            "locations": ["src/view/home/command/chat.tsx"],
+            "translation": "Pregunta a Grok"
+        },
+        "315o8lrwsqvhv": {
+            "source": "Due",
+            "context": "label",
+            "locations": ["src/view/demo/peek.tsx", "src/view/demo/search.tsx"],
+            "translation": "Vence"
+        },
+        "318u35mo72pkz": {
+            "source": "Day",
+            "context": "label",
+            "locations": ["src/view/demo/create.tsx"],
+            "translation": "Día"
+        },
+        "31ppgqfr2uecr": {
+            "source": "**every** app has a CLI, an API and an MCP server built in",
+            "locations": ["src/view/demo/scene.ts"],
+            "translation": "**cada** app trae su CLI, su API y su servidor MCP"
+        },
+        "31yrpjy3jyz7f": {
+            "source": "From",
+            "context": "label",
+            "locations": ["src/view/demo/peek.tsx", "src/view/demo/search.tsx"],
+            "translation": "De"
+        },
+        "321vsw94hb90i": {
+            "source": "Scenes",
+            "context": "label",
+            "locations": ["src/view/demo/switcher.tsx"],
+            "translation": "Escenas"
+        },
+        "328x0lzrbu24b": {
+            "source": "created this",
+            "context": "label",
+            "locations": [
+                "src/view/demo/calendar.tsx",
+                "src/view/demo/create.tsx",
+                "src/view/demo/observatory.tsx",
+                "src/view/home/stack/scene.ts"
+            ],
+            "translation": "creó esto"
+        },
+        "3370r2bjlpzj6": {
+            "source": "view",
+            "context": "label",
+            "locations": ["src/view/home/stack/scene.ts"],
+            "translation": "vista"
+        },
+        "339005sj2dffn": {
+            "source": "Client, Weber Bikes",
+            "context": "label",
+            "locations": ["src/view/demo/content.ts"],
+            "translation": "Cliente, Weber Bikes"
+        },
+        "33birikflcmdy": {
+            "source": "Done. All 9 are cancelled, and their confirmations are in your mail.",
+            "locations": ["src/view/home/stack/scene.ts"],
+            "translation": "Hecho. Las 9 están canceladas y las confirmaciones están en tu correo."
+        },
+        "33i4g9yuhv0ug": {
+            "source": "Home",
+            "context": "title",
+            "locations": ["src/view/demo/app.ts", "src/view/demo/home.tsx"],
+            "translation": "Inicio"
+        },
+        "343n9dd7p24zv": {
+            "source": "Round the wheel, 11:00 to 12:00",
+            "locations": ["src/view/home/stack/scene.ts"],
+            "translation": "Redondear la rueda, de 11:00 a 12:00"
+        },
+        "346qccyvkd9iq": {
+            "source": "My laptop",
+            "context": "option",
+            "locations": ["src/view/demo/settings.tsx"],
+            "translation": "Mi portátil"
+        },
+        "349szgbw5w9nf": {
+            "source": "Back up now",
+            "context": "action",
+            "locations": ["src/view/demo/settings.tsx"],
+            "translation": "Hacer copia ahora"
+        },
+        "34ose5r66k2v4": {
+            "source": "your apps",
+            "context": "title",
+            "locations": ["src/view/demo/scene.ts"],
+            "translation": "tus apps"
+        },
+        "35ltdkavpeiej": {
+            "source": "That's you",
+            "context": "label",
+            "locations": ["src/view/demo/content.ts"],
+            "translation": "Eres tú"
+        },
+        "36ee8kt35a0pw": {
+            "source": "Reviews",
+            "context": "label",
+            "locations": ["src/view/demo/notices.tsx"],
+            "translation": "Revisiones"
+        },
+        "36qovk8qfui8o": {
+            "source": "connections",
+            "context": "title",
+            "locations": ["src/view/demo/scene.ts"],
+            "translation": "conexiones"
+        },
+        "37tu2e00zbfqf": {
+            "source": "pick an app to search **only** there",
+            "locations": ["src/view/demo/scene.ts"],
+            "translation": "elige una app para buscar **solo** ahí"
+        },
+        "38e6wb80lsiz2": {
+            "source": "Linked",
+            "context": "title",
+            "locations": ["src/view/demo/peek.tsx"],
+            "translation": "Enlazado"
+        },
+        "38hki43a9hqy7": {
+            "source": "connect an account **once** for all your apps",
+            "locations": ["src/view/demo/scene.ts"],
+            "translation": "conecta una cuenta **una vez** para todas tus apps"
+        },
+        "38u0l58mhsshd": {
+            "source": "Link",
+            "context": "action",
+            "locations": ["src/view/demo/create.tsx"],
+            "translation": "Enlazar"
+        },
+        "39ql0491tx085": {
+            "source": "event",
+            "context": "label",
+            "locations": ["src/view/demo/scene.ts"],
+            "translation": "evento"
+        },
+        "3ab7otd5z0fsl": {
+            "source": "History",
+            "context": "title",
+            "locations": ["src/view/demo/history.tsx", "src/view/demo/home.tsx"],
+            "translation": "Historial"
+        },
+        "3abxhtgco8ple": {
+            "source": "emails",
+            "context": "label",
+            "locations": ["src/view/demo/scene.ts"],
+            "translation": "correos"
+        },
+        "3ayjy1zfvyq4v": {
+            "source": "Good morning, Florian",
+            "locations": ["src/view/demo/home.tsx"],
+            "translation": "Buenos días, Florian"
+        },
+        "3b705u6htrzqw": {
+            "source": "Bar",
+            "context": "label",
+            "locations": ["src/view/demo/browser.tsx"],
+            "translation": "Barra"
+        },
+        "3c0982uxe91o7": {
+            "source": "moved 214 of 380 pages",
+            "locations": ["src/view/demo/content.ts"],
+            "translation": "trasladó 214 de 380 páginas"
+        },
+        "3cazoefco0g50": {
+            "source": "Orion",
+            "context": "title",
+            "locations": ["src/view/demo/content.ts"],
+            "translation": "Orión"
+        },
+        "3cc4hoi4hljhu": {
+            "source": "Ask anything",
+            "context": "label",
+            "locations": ["src/view/home/command/chat.tsx"],
+            "translation": "Pregunta lo que quieras"
+        },
+        "3clqepzfcud8": {
+            "source": "Done",
+            "context": "option",
+            "locations": ["src/view/demo/object.ts"],
+            "translation": "Listo"
+        },
+        "3cnrgk2n0ydvr": {
+            "source": "Your mail moved in",
+            "context": "title",
+            "locations": ["src/view/demo/content.ts"],
+            "translation": "Tu correo ya está aquí"
+        },
+        "3cvh0ex02zfyr": {
+            "source": "Always on, on your own hardware.",
+            "locations": ["src/view/demo/settings.tsx"],
+            "translation": "Siempre activo, en tu propio hardware."
+        },
+        "3dg1tgpe28q86": {
+            "source": "Ask Muse",
+            "context": "label",
+            "locations": ["src/view/home/command/chat.tsx"],
+            "translation": "Pregunta a Muse"
+        },
+        "3e3nkbisxuo77": {
+            "source": "Search or run a command",
+            "locations": ["src/view/demo/search.tsx"],
+            "translation": "Busca o ejecuta un comando"
+        },
+        "3efeq8upt7sp3": {
+            "source": "Canvas",
+            "context": "title",
+            "locations": ["src/view/demo/app.ts"],
+            "translation": "Canvas"
+        },
+        "3ek08j4ct6hbw": {
+            "source": "Time zone",
+            "context": "label",
+            "locations": ["src/view/demo/settings.tsx"],
+            "translation": "Zona horaria"
+        },
+        "3f3ljltbzz4g2": {
+            "source": "All",
+            "context": "label",
+            "locations": ["src/view/demo/search.tsx"],
+            "translation": "Todo"
+        },
+        "3f7tfhwir1lha": {
+            "source": "night sky",
+            "context": "label",
+            "locations": ["src/view/home/stack/scene.ts"],
+            "translation": "cielo nocturno"
+        },
+        "3fblen2gf04n4": {
+            "source": "Add a comment",
+            "locations": ["src/view/demo/peek.tsx"],
+            "translation": "Añade un comentario"
+        },
+        "3fepwbxqfzrre": {
+            "source": "events from your **own** apps show up in Calendar",
+            "locations": ["src/view/demo/scene.ts"],
+            "translation": "los eventos de tus **propias** apps aparecen en Calendario"
+        },
+        "3gkpixp39qx6t": {
+            "source": "Reading Calendar",
+            "context": "label",
+            "locations": ["src/view/home/stack/scene.ts"],
+            "translation": "Leyendo Calendario"
+        },
+        "3gmbhmrcbdlon": {
+            "source": "Apps",
+            "context": "title",
+            "locations": ["src/view/demo/browser.tsx", "src/view/demo/search.tsx"],
+            "translation": "Apps"
+        },
+        "3gptp2kfdxz7f": {
+            "source": "Move my clients in",
+            "context": "title",
+            "locations": ["src/view/demo/content.ts"],
+            "translation": "Traer a mis clientes"
+        },
+        "3h4tnihhzg5sg": {
+            "source": "added this to Calendar",
+            "locations": ["src/view/demo/content.ts"],
+            "translation": "añadió esto a Calendario"
+        },
+        "3h710m7xu8gyg": {
+            "source": "Create more",
+            "context": "label",
+            "locations": ["src/view/demo/create.tsx"],
+            "translation": "Crear más"
+        },
+        "3ho6ytg5ned6h": {
+            "source": "Move in",
+            "context": "title",
+            "locations": ["src/view/demo/content.ts"],
+            "translation": "Mudanza"
+        },
+        "3hwu7amkjxfzp": {
+            "source": "privacy",
+            "context": "title",
+            "locations": ["src/view/layout/layout.tsx"],
+            "translation": "privacidad"
+        },
+        "3hxwid0c5ic68": {
+            "source": "“observatory” published",
+            "context": "label",
+            "locations": ["src/view/home/stack/scene.ts"],
+            "translation": "«observatory» publicado"
+        },
+        "3ifxra27yu3av": {
+            "source": "change a status here, the terminal **follows live**",
+            "locations": ["src/view/demo/scene.ts"],
+            "translation": "cambia un estado aquí, la terminal **lo sigue en vivo**"
+        },
+        "3izn1rkhzg2fj": {
+            "source": "Set up my Destack: {$p0}",
+            "locations": ["src/view/content/site.ts"],
+            "translation": "Configura mi Destack: {$p0}"
+        },
+        "3j1mg625p225l": {
+            "source": "Calendar",
+            "context": "title",
+            "locations": ["src/view/demo/app.ts"],
+            "translation": "Calendario"
+        },
+        "3j97k8se1ri2v": {
+            "source": "Ask Gemini",
+            "context": "label",
+            "locations": ["src/view/home/command/chat.tsx"],
+            "translation": "Pregunta a Gemini"
+        },
+        "3jkxe3v2pc285": {
+            "source": "assigned this to you",
+            "locations": ["src/view/demo/content.ts"],
+            "translation": "te asignó esto"
+        },
+        "3jn0ccc201hhg": {
+            "source": "every backup covers **all** your apps together",
+            "locations": ["src/view/demo/scene.ts"],
+            "translation": "cada copia incluye **todas** tus apps juntas"
+        },
+        "3jqsjj0069waj": {
+            "source": "New event",
+            "context": "title",
+            "locations": ["src/view/demo/calendar.tsx", "src/view/demo/create.tsx"],
+            "translation": "Nuevo evento"
+        },
+        "3jre9p20sqvvv": {
+            "source": "mentions, reactions and follows work in **every** app",
+            "locations": ["src/view/demo/scene.ts"],
+            "translation": "menciones, reacciones y seguimientos funcionan en **todas** las apps"
+        },
+        "3k8mhlae7wsqk": {
+            "source": "view page source",
+            "context": "action",
+            "locations": ["src/view/layout/action.ts"],
+            "translation": "ver la fuente de la página"
+        },
+        "3k9rfjq2k774x": {
+            "source": "Board",
+            "context": "title",
+            "locations": ["src/view/demo/tasks.tsx"],
+            "translation": "Tablero"
+        },
+        "3kd5ueym4eodu": {
+            "source": "Activity",
+            "context": "title",
+            "locations": ["src/view/demo/peek.tsx"],
+            "translation": "Actividad"
+        },
+        "3khh33pmh1a95": {
+            "source": "Pages",
+            "context": "title",
+            "locations": ["src/view/demo/app.ts", "src/view/demo/pages.tsx"],
+            "translation": "Páginas"
+        },
+        "3kmkc074wssda": {
+            "source": "Freelance developer",
+            "context": "label",
+            "locations": ["src/view/demo/content.ts"],
+            "translation": "Desarrollador autónomo"
+        },
+        "3l8e9jx0vek7t": {
+            "source": "We are sorry to see you go.",
+            "locations": ["src/view/demo/content.ts"],
+            "translation": "Sentimos que te vayas."
+        },
+        "3ldbd5nizjsca": {
+            "source": "one design system: buttons, lists and icons match **everywhere**",
+            "locations": ["src/view/demo/scene.ts"],
+            "translation": "un sistema de diseño: botones, listas e iconos son iguales **en todas partes**"
+        },
+        "3ljz8vksrcqx9": {
+            "source": "sightings",
+            "context": "label",
+            "locations": ["src/view/home/stack/scene.ts"],
+            "translation": "avistamientos"
+        },
+        "3lm7jam21qsxc": {
+            "source": "assigned this to {$p0}",
+            "locations": ["src/view/demo/peek.tsx"],
+            "translation": "asignó esto a {$p0}"
+        },
+        "3lw75qv12sd0q": {
+            "source": "see **who** changed what, agents included",
+            "locations": ["src/view/demo/scene.ts"],
+            "translation": "mira **quién** cambió qué, agentes incluidos"
+        },
+        "3mqxxq98me6li": {
+            "source": "Destack is the **engine**: storage, sync, sign-in and design come built in",
+            "locations": ["src/view/demo/scene.ts"],
+            "translation": "Destack es el **motor**: almacenamiento, sincronización, acceso y diseño vienen incluidos"
+        },
+        "3mrm4fiv6idzv": {
+            "source": "invite people by email and see **who** is coming",
+            "locations": ["src/view/demo/scene.ts"],
+            "translation": "invita por correo y mira **quién** viene"
+        },
+        "3mukx0evcw99c": {
+            "source": "New sighting",
+            "context": "action",
+            "locations": ["src/view/demo/observatory.tsx"],
+            "translation": "Nuevo avistamiento"
+        },
+        "3n2rpinr8bp4m": {
+            "source": "**one** history for every change in every app",
+            "locations": ["src/view/demo/scene.ts"],
+            "translation": "**un** historial para todos los cambios de todas las apps"
+        },
+        "3no897ssftkk9": {
+            "source": "Sightings",
+            "context": "title",
+            "locations": ["src/view/demo/observatory.tsx"],
+            "translation": "Avistamientos"
+        },
+        "3nyiii14u1cji": {
+            "source": "Order the first frames",
+            "context": "title",
+            "locations": ["src/view/demo/create.tsx"],
+            "translation": "Pedir los primeros cuadros"
+        },
+        "3o366e4oyx882": {
+            "source": "build your **own** apps and they'll fit right in: same system, same feel, same everything",
+            "locations": ["src/view/demo/scene.ts"],
+            "translation": "crea tus **propias** apps y encajan a la primera: mismo sistema, misma sensación, todo igual"
+        },
+        "3obetvgy9hh70": {
+            "source": [
+                "Thursday looks clear: @[event:clear-night].",
+                "",
+                "1. **Orion** at nine, bare eyes first",
+                "2. **Jupiter** at ten, with the small telescope",
+                "3. **Pleiades** whenever, they are worth it",
+                "",
+                "## Bring",
+                "",
+                "- [x] Red torch",
+                "- [ ] Hot chocolate",
+                "- [ ] A second pair of gloves",
+                ""
+            ],
+            "locations": ["src/view/demo/content.ts"],
+            "translation": [
+                "El jueves parece despejado: @[event:clear-night].",
+                "",
+                "1. **Orión** a las nueve, primero a simple vista",
+                "2. **Júpiter** a las diez, con el telescopio pequeño",
+                "3. **Las Pléyades** cuando sea, merecen la pena",
+                "",
+                "## Llevar",
+                "",
+                "- [x] Linterna roja",
+                "- [ ] Chocolate caliente",
+                "- [ ] Un segundo par de guantes",
+                ""
+            ]
+        },
+        "3p7psvowbivvr": {
+            "source": "Cut the film with Emil",
+            "context": "title",
+            "locations": ["src/view/demo/content.ts"],
+            "translation": "Montar la película con Emil"
+        },
+        "3pr5ol67hv2sw": {
+            "source": "next",
+            "context": "action",
+            "locations": ["src/view/demo/note.tsx"],
+            "translation": "siguiente"
+        },
+        "3r5pqtb2vbszs": {
+            "source": "tasks show up in Calendar on the day they are **due**",
+            "locations": ["src/view/demo/scene.ts"],
+            "translation": "las tareas aparecen en Calendario el día en que **vencen**"
+        },
+        "3r95ryrm7armq": {
+            "source": "signed in to destack.space/@florian",
+            "locations": ["src/view/demo/terminal.tsx"],
+            "translation": "sesión iniciada en destack.space/@florian"
+        },
+        "3rpu7xinag6zf": {
+            "source": "Create",
+            "context": "title",
+            "locations": ["src/view/demo/search.tsx"],
+            "translation": "Crear"
+        },
+        "3rvuqjjtbj2b7": {
+            "source": "put **live** tasks and pages on a canvas",
+            "locations": ["src/view/demo/scene.ts"],
+            "translation": "pon tareas y páginas **vivas** en un canvas"
+        },
+        "3s15fhvn3cc77": {
+            "source": "Apps",
+            "context": "label",
+            "locations": ["src/view/home/figure/app.tsx"],
+            "translation": "Apps"
+        },
+        "3s6frpgpxbvcd": {
+            "source": "pages",
+            "context": "label",
+            "locations": ["src/view/demo/scene.ts"],
+            "translation": "páginas"
+        },
+        "3s7h4wnxu134j": {
+            "source": "Download your workspace export.",
+            "locations": ["src/view/demo/content.ts"],
+            "translation": "Descarga la exportación de tu espacio de trabajo."
+        },
+        "3su21mtcu7dod": {
+            "source": "Sketches with Anna",
+            "context": "title",
+            "locations": ["src/view/demo/content.ts"],
+            "translation": "Bocetos con Anna"
+        },
+        "3sugtymz9sd77": {
+            "source": "Books with Emma",
+            "context": "title",
+            "locations": ["src/view/demo/content.ts"],
+            "translation": "Cuentas con Emma"
+        },
+        "3tuktyjp799mv": {
+            "source": "build me an app for my stargazing nights",
+            "locations": ["src/view/home/stack/scene.ts"],
+            "translation": "hazme una app para mis noches de estrellas"
+        },
+        "3txt32vbn5wn2": {
+            "source": "nothing changed since",
+            "locations": ["src/view/demo/settings.tsx"],
+            "translation": "sin cambios desde entonces"
+        },
+        "3uvn4f2rzywxu": {
+            "source": "web and phone",
+            "context": "label",
+            "locations": ["src/view/home/stack/scene.ts"],
+            "translation": "web y móvil"
+        },
+        "3vbeydxzqqr80": {
+            "source": "Every app and email uses this language.",
+            "locations": ["src/view/demo/settings.tsx"],
+            "translation": "Todas las apps y correos usan este idioma."
+        },
+        "3y9spkwlthcq": {
+            "source": "Contacts",
+            "context": "title",
+            "locations": ["src/view/demo/app.ts"],
+            "translation": "Contactos"
+        },
+        "40etpm7x3i36": {
+            "source": "Plan the logo",
+            "context": "title",
+            "locations": ["src/view/home/stack/scene.ts"],
+            "translation": "Planificar el logo"
+        },
+        "41wzs6qhpi6": {
+            "source": "your agents",
+            "context": "title",
+            "locations": ["src/view/demo/scene.ts"],
+            "translation": "tus agentes"
+        },
+        "4uo0mucbjdnf": {
+            "source": "When",
+            "context": "label",
+            "locations": ["src/view/demo/peek.tsx"],
+            "translation": "Cuándo"
+        },
+        "5eu527w7lqs9": {
+            "source": "Restore",
+            "context": "action",
+            "locations": ["src/view/demo/settings.tsx"],
+            "translation": "Restaurar"
+        },
+        "5f5xxq7u3fyw": {
+            "source": "Our new logo",
+            "context": "title",
+            "locations": ["src/view/demo/content.ts"],
+            "translation": "Nuestro nuevo logo"
+        },
+        "5rwh4vt1088c": {
+            "source": "Illustrator",
+            "context": "label",
+            "locations": ["src/view/demo/content.ts"],
+            "translation": "Ilustradora"
+        },
+        "5ybcs5bnk1at": {
+            "source": "click a task to **peek** inside",
+            "locations": ["src/view/demo/scene.ts"],
+            "translation": "haz clic en una tarea para **ver** qué hay dentro"
+        },
+        "6kwimta4mvf7": {
+            "source": "search",
+            "context": "title",
+            "locations": ["src/view/demo/scene.ts"],
+            "translation": "búsqueda"
+        },
+        "74uoe2zqtr13": {
+            "source": "Film the oak table",
+            "context": "title",
+            "locations": ["src/view/demo/content.ts"],
+            "translation": "Filmar la mesa de roble"
+        },
+        "7c46g7qx916z": {
+            "source": "Copy the prompt",
+            "context": "action",
+            "locations": ["src/view/install/start.tsx"],
+            "translation": "Copiar el prompt"
+        },
+        "7ml6py3h1cqz": {
+            "source": "Agenda",
+            "context": "title",
+            "locations": ["src/view/demo/calendar.tsx"],
+            "translation": "Agenda"
+        },
+        "7t1657althb6": {
+            "source": "Move clients",
+            "context": "title",
+            "locations": ["src/view/demo/content.ts"],
+            "translation": "Traer clientes"
+        },
+        "7vw3ughlmzc2": {
+            "source": "events",
+            "context": "label",
+            "locations": ["src/view/demo/scene.ts"],
+            "translation": "eventos"
+        },
+        "88oi4mqxu3ni": {
+            "source": "New sighting",
+            "context": "title",
+            "locations": ["src/view/demo/observatory.tsx"],
+            "translation": "Nuevo avistamiento"
+        },
+        "8hduxf9d3ddn": {
+            "source": "create",
+            "context": "title",
+            "locations": ["src/view/demo/scene.ts"],
+            "translation": "crear"
+        },
+        "8sg35uue3hyf": {
+            "source": "New contact",
+            "context": "title",
+            "locations": ["src/view/demo/contacts.tsx"],
+            "translation": "Nuevo contacto"
+        },
+        "8tig3a6spns1": {
+            "source": "every app works **offline**, changes sync once you're back",
+            "locations": ["src/view/demo/scene.ts"],
+            "translation": "todas las apps funcionan **sin conexión** y se sincronizan cuando vuelves"
+        },
+        "8vpjyi8hywhl": {
+            "source": "Tomorrow at 11 is yours. The event links to the logo task.",
+            "locations": ["src/view/home/stack/scene.ts"],
+            "translation": "Mañana a las 11 es para ti. El evento está enlazado a la tarea del logo."
+        },
+        "93telesyqhp9": {
+            "source": "New contact",
+            "context": "action",
+            "locations": ["src/view/demo/contacts.tsx"],
+            "translation": "Nuevo contacto"
+        },
+        "98jouda88jdp": {
+            "source": "Archive",
+            "context": "action",
+            "locations": ["src/view/demo/mail.tsx"],
+            "translation": "Archivar"
+        },
+        "9jgr6lot8ck5": {
+            "source": "In review",
+            "context": "option",
+            "locations": ["src/view/demo/object.ts"],
+            "translation": "En revisión"
+        },
+        "9r0nuhlbfjyz": {
+            "source": "see your tasks as a list or a **board**, drag one to change its status",
+            "locations": ["src/view/demo/scene.ts"],
+            "translation": "mira tus tareas en lista o **tablero**, arrastra una para cambiar su estado"
+        },
+        "9wjn2g2py2zt": {
+            "source": "one theme for **every** app, including your own",
+            "locations": ["src/view/demo/scene.ts"],
+            "translation": "un tema para **todas** las apps, también las tuyas"
+        },
+        "9xoa0pi7tx9s": {
+            "source": "online",
+            "context": "label",
+            "locations": ["src/view/demo/phone.tsx"],
+            "translation": "en línea"
+        },
+        "aiesenrs49mw": {
+            "source": "go to",
+            "context": "action",
+            "locations": ["src/view/layout/action.ts"],
+            "translation": "ir a"
+        },
+        "akp0lts8cm88": {
+            "source": "Add an app",
+            "context": "action",
+            "locations": ["src/view/home/figure/app.tsx"],
+            "translation": "Añadir una app"
+        },
+        "at57nhq08waa": {
+            "source": "run **all** of Destack on your laptop or your own server",
+            "locations": ["src/view/demo/scene.ts"],
+            "translation": "ejecuta **todo** Destack en tu portátil o en tu propio servidor"
+        },
+        "b07ymgtrfk7t": {
+            "source": "**every** app works on your phone, including your own",
+            "locations": ["src/view/demo/scene.ts"],
+            "translation": "**todas** las apps funcionan en tu móvil, también las tuyas"
+        },
+        "b4io76wfrnje": {
+            "source": "copy install command",
+            "context": "action",
+            "locations": ["src/view/layout/action.ts"],
+            "translation": "copiar el comando de instalación"
+        },
+        "b6i6pfmlz5ju": {
+            "source": "{$p0} your stack",
+            "context": "title",
+            "locations": ["src/view/home/stack/stack.tsx"],
+            "translation": "{$p0} es tuyo"
+        },
+        "bbrphyojdc3f": {
+            "source": "follow and share **any** object, in any app",
+            "locations": ["src/view/demo/scene.ts"],
+            "translation": "sigue y comparte **cualquier** objeto, en todas las apps"
+        },
+        "bdgz80bysti1": {
+            "source": "move in",
+            "context": "title",
+            "locations": ["src/view/demo/scene.ts"],
+            "translation": "mudanza"
+        },
+        "bfcgczapme5y": {
+            "source": "Create task",
+            "context": "action",
+            "locations": ["src/view/demo/create.tsx"],
+            "translation": "Crear tarea"
+        },
+        "bld607kk8l0l": {
+            "source": "pages, tasks and mail are in Destack",
+            "locations": ["src/view/home/stack/scene.ts"],
+            "translation": "páginas, tareas y correo están en Destack"
+        },
+        "c237fz9emw20": {
+            "source": "rounder wheel!",
+            "context": "label",
+            "locations": ["src/view/demo/content.ts"],
+            "translation": "¡rueda más redonda!"
+        },
+        "cyg9jb57hda1": {
+            "source": [
+                "## Next",
+                "",
+                "- [ ] The Left Hand of Darkness",
+                "- [ ] A Pattern Language",
+                "- [ ] The Design of Everyday Things",
+                "",
+                "## Read",
+                "",
+                "- [x] Dune",
+                "- [x] The Hitchhiker's Guide to the Galaxy",
+                ""
+            ],
+            "locations": ["src/view/demo/content.ts"],
+            "translation": [
+                "## Próximos",
+                "",
+                "- [ ] La mano izquierda de la oscuridad",
+                "- [ ] Un lenguaje de patrones",
+                "- [ ] La psicología de los objetos cotidianos",
+                "",
+                "## Leídos",
+                "",
+                "- [x] Dune",
+                "- [x] Guía del autoestopista galáctico",
+                ""
+            ]
+        },
+        "dg2fz83gswhm": {
+            "source": "Connect my agent",
+            "context": "title",
+            "locations": ["src/view/demo/content.ts"],
+            "translation": "Conectar mi agente"
+        },
+        "dnzzzcz4bqy9": {
+            "source": "Make a task",
+            "context": "action",
+            "locations": ["src/view/demo/mail.tsx"],
+            "translation": "Crear una tarea"
+        },
+        "egyzd0tninri": {
+            "source": "Call with Weber Bikes",
+            "context": "title",
+            "locations": ["src/view/demo/content.ts"],
+            "translation": "Llamada con Weber Bikes"
+        },
+        "fbyiwc8c3do5": {
+            "source": "Build Observatory",
+            "context": "title",
+            "locations": ["src/view/home/stack/scene.ts"],
+            "translation": "Crear Observatory"
+        },
+        "g9w5uar48xbb": {
+            "source": "cancelled 9 subscriptions",
+            "locations": ["src/view/home/stack/scene.ts"],
+            "translation": "canceló 9 suscripciones"
+        },
+        "gcj0rvn6xkbd": {
+            "source": "buttons, the CLI and MCP all run the **same** action",
+            "locations": ["src/view/demo/scene.ts"],
+            "translation": "los botones, la CLI y MCP ejecutan **la misma** acción"
+        },
+        "go2q9hjd00mk": {
+            "source": "tasks in a page are **real** tasks, tick one off",
+            "locations": ["src/view/demo/scene.ts"],
+            "translation": "las tareas de una página son tareas **reales**, marca una"
+        },
+        "hadz8pnp90k5": {
+            "source": "your app sits right next to Pages and Tasks, for **everyone** you invite",
+            "locations": ["src/view/demo/scene.ts"],
+            "translation": "tu app está justo al lado de Páginas y Tareas, para **todos** los que invites"
+        },
+        "hl1vvd6lkf8h": {
+            "source": "download",
+            "context": "action",
+            "locations": ["src/view/install/start.tsx"],
+            "translation": "descargar"
+        },
+        "ik58c1jiosdh": {
+            "source": "Create",
+            "context": "action",
+            "locations": ["src/view/demo/search.tsx"],
+            "translation": "Crear"
+        },
+        "iw6zdztbnho3": {
+            "source": "Receipts for the year",
+            "context": "title",
+            "locations": ["src/view/demo/content.ts"],
+            "translation": "Recibos del año"
+        },
+        "j5xqwkec4aup": {
+            "source": "Your export is ready",
+            "context": "title",
+            "locations": ["src/view/demo/content.ts"],
+            "translation": "Tu exportación está lista"
+        },
+        "j8kf84hfa410": {
+            "source": "Reply to Claude…",
+            "context": "label",
+            "locations": ["src/view/home/command/chat.tsx"],
+            "translation": "Responde a Claude…"
+        },
+        "ju0kcuqc9jkx": {
+            "source": "Every folder and label is in Mail now.",
+            "locations": ["src/view/demo/content.ts"],
+            "translation": "Todas las carpetas y etiquetas ya están en Correo."
+        },
+        "k74iygw18gtl": {
+            "source": "Round the wheel",
+            "context": "title",
+            "locations": ["src/view/home/stack/scene.ts"],
+            "translation": "Redondear la rueda"
+        },
+        "kmt9hq016pok": {
+            "source": "hosted on your laptop, your server or our cloud, **you** choose",
+            "locations": ["src/view/demo/scene.ts"],
+            "translation": "en tu portátil, tu servidor o nuestra nube, **tú** eliges"
+        },
+        "kxp0ftp83x4v": {
+            "source": "Unfollow",
+            "context": "action",
+            "locations": ["src/view/demo/peek.tsx"],
+            "translation": "Dejar de seguir"
+        },
+        "lueiebyjmh4m": {
+            "source": "Try the new app",
+            "context": "title",
+            "locations": ["src/view/demo/content.ts"],
+            "translation": "Probar la app nueva"
+        },
+        "lv7n09xsajev": {
+            "source": "one inbox for **all** apps",
+            "locations": ["src/view/demo/scene.ts"],
+            "translation": "una bandeja de entrada para **todas** las apps"
+        },
+        "lxnsgms3n3a0": {
+            "source": "Previous scene",
+            "context": "action",
+            "locations": ["src/view/demo/switcher.tsx"],
+            "translation": "Escena anterior"
+        },
+        "lyiwi59n3dx4": {
+            "source": "Connections",
+            "context": "title",
+            "locations": ["src/view/demo/settings.tsx"],
+            "translation": "Conexiones"
+        },
+        "mc24hd9n54dm": {
+            "source": "wrote you an email",
+            "locations": ["src/view/demo/inbox.tsx"],
+            "translation": "te escribió un correo"
+        },
+        "mn6qeeft04c0": {
+            "source": "Cancel my legacy SaaS",
+            "context": "title",
+            "locations": ["src/view/demo/content.ts"],
+            "translation": "Cancelar mi viejo SaaS"
+        },
+        "mwiljuqap8kv": {
+            "source": "Destack runs on",
+            "context": "title",
+            "locations": ["src/view/demo/settings.tsx"],
+            "translation": "Destack funciona en"
+        },
+        "mz76wwl8fgit": {
+            "source": "Print the frames",
+            "context": "title",
+            "locations": ["src/view/demo/content.ts"],
+            "translation": "Imprimir los cuadros"
+        },
+        "nid7hn09tz9l": {
+            "source": "pages",
+            "context": "title",
+            "locations": ["src/view/demo/scene.ts"],
+            "translation": "páginas"
+        },
+        "o1wdy8w43u2n": {
+            "source": "copy page",
+            "context": "action",
+            "locations": ["src/view/layout/action.ts"],
+            "translation": "copiar la página"
+        },
+        "o9vcmj5vg7wb": {
+            "source": "Blog",
+            "context": "title",
+            "locations": ["src/view/view.ts"],
+            "translation": "Blog"
+        },
+        "pk8ill967gpg": {
+            "source": "Theme",
+            "context": "title",
+            "locations": ["src/view/demo/settings.tsx", "src/view/layout/look.tsx"],
+            "translation": "Tema"
+        },
+        "q2e34c5j430h": {
+            "source": "Contact",
+            "context": "label",
+            "locations": ["src/view/demo/object.ts"],
+            "translation": "Contacto"
+        },
+        "q36ilaw5gka2": {
+            "source": "Import my tasks",
+            "context": "title",
+            "locations": ["src/view/demo/content.ts"],
+            "translation": "Importar mis tareas"
+        },
+        "qe514c0o581f": {
+            "source": "How",
+            "context": "label",
+            "locations": ["src/view/demo/peek.tsx"],
+            "translation": "Con qué"
+        },
+        "qea76j71a62d": {
+            "source": "Search {$p0}",
+            "context": "label",
+            "locations": ["src/view/demo/search.tsx"],
+            "translation": "Buscar en {$p0}"
+        },
+        "qhdm0ccvskev": {
+            "source": "Command palette",
+            "context": "title",
+            "locations": ["src/view/demo/search.tsx"],
+            "translation": "Paleta de comandos"
+        },
+        "qq623bwggpm1": {
+            "source": "answer right here, **without** opening the app",
+            "locations": ["src/view/demo/scene.ts"],
+            "translation": "responde aquí mismo, **sin** abrir la app"
+        },
+        "rlamlb6h291g": {
+            "source": "describe an app, your agent **builds**, tests and publishes",
+            "locations": ["src/view/demo/scene.ts"],
+            "translation": "describe una app, tu agente la **crea**, la prueba y la publica"
+        },
+        "rwlxiz4rrbxr": {
+            "source": "Thinking",
+            "context": "label",
+            "locations": ["src/view/home/command/chat.tsx"],
+            "translation": "Pensando"
+        },
+        "rxthfvhqzsx0": {
+            "source": "Pleiades",
+            "context": "title",
+            "locations": ["src/view/demo/content.ts"],
+            "translation": "Pléyades"
+        },
+        "s8g00dacnv97": {
+            "source": "The table is ready and it looks wonderful in the morning light. Would Emil have time to film in the workshop on Wednesday? Carla",
+            "locations": ["src/view/demo/content.ts"],
+            "translation": "La mesa está lista y se ve preciosa con la luz de la mañana. ¿Tendría Emil tiempo de filmar en el taller el miércoles? Carla"
+        },
+        "tk8s44hxcwp8": {
+            "source": "Every app shows times in this zone.",
+            "locations": ["src/view/demo/settings.tsx"],
+            "translation": "Todas las apps muestran las horas en esta zona."
+        },
+        "uek6g6ezxfy8": {
+            "source": "Destack",
+            "context": "title",
+            "locations": ["src/package.ts", "src/view/view.ts"],
+            "translation": "Destack"
+        },
+        "uhrpylwwtnrt": {
+            "source": "back up, export or move **everything**, any time",
+            "locations": ["src/view/demo/scene.ts"],
+            "translation": "copia, exporta o muda **todo**, cuando quieras"
+        },
+        "uj6ud7zparo3": {
+            "source": "Accountant",
+            "context": "label",
+            "locations": ["src/view/demo/content.ts"],
+            "translation": "Contable"
+        },
+        "urjlsxxr1ozn": {
+            "source": "linked the page Weber Bikes",
+            "locations": ["src/view/demo/content.ts"],
+            "translation": "enlazó la página Weber Bikes"
+        },
+        "v05cgr0fdefz": {
+            "source": "Month",
+            "context": "title",
+            "locations": ["src/view/demo/calendar.tsx"],
+            "translation": "Mes"
+        },
+        "v55j10u2zb0p": {
+            "source": "calendar",
+            "context": "title",
+            "locations": ["src/view/demo/scene.ts"],
+            "translation": "calendario"
+        },
+        "vrr5lwryft0y": {
+            "source": "calendar subscription",
+            "context": "label",
+            "locations": ["src/view/demo/connections.tsx"],
+            "translation": "suscripción a un calendario"
+        },
+        "vytmciqy98sr": {
+            "source": "Observatory is in your rail. Your sightings show up in Calendar.",
+            "locations": ["src/view/home/stack/scene.ts"],
+            "translation": "Observatory está en tu barra. Tus avistamientos aparecen en Calendario."
+        },
+        "weconkipcob1": {
+            "source": "Observatory",
+            "context": "title",
+            "locations": ["src/view/demo/app.ts"],
+            "translation": "Observatory"
+        },
+        "wpdpml330yvd": {
+            "source": "every sighting is an event in Calendar",
+            "locations": ["src/view/demo/scene.ts"],
+            "translation": "cada avistamiento es un evento en Calendario"
+        },
+        "xqeg8r3hjpqu": {
+            "source": "contacts",
+            "context": "label",
+            "locations": ["src/view/demo/scene.ts"],
+            "translation": "contactos"
+        },
+        "xw22pe5kjqo2": {
+            "source": "why destack",
+            "context": "title",
+            "locations": ["src/view/layout/layout.tsx"],
+            "translation": "por qué destack"
+        },
+        "ya23dlxq1vj9": {
+            "source": "Time of night",
+            "context": "label",
+            "locations": ["src/view/demo/observatory.tsx"],
+            "translation": "Hora de la noche"
+        },
+        "yq6lmhmzvplw": {
+            "source": "done, have a look at the stars",
+            "locations": ["src/view/demo/content.ts"],
+            "translation": "listo, mira las estrellas"
+        },
+        "z186o5fj13ct": {
+            "source": "Start writing",
+            "context": "label",
+            "locations": ["src/view/demo/create.tsx"],
+            "translation": "Empieza a escribir"
+        },
+        "zdfgz8zmae3o": {
+            "source": "link your **own** objects, like this {$sighting} to an {$event}",
+            "locations": ["src/view/demo/scene.ts"],
+            "translation": "enlaza tus **propios** objetos, como este {$sighting} con un {$event}"
+        },
+        "zgb01ny6kizq": {
+            "source": "wants to cancel 9 subscriptions",
+            "locations": ["src/view/home/stack/scene.ts"],
+            "translation": "quiere cancelar 9 suscripciones"
+        },
+        "zgybdk18t2v8": {
+            "source": "Weber Bikes, first call",
+            "context": "title",
+            "locations": ["src/view/demo/content.ts"],
+            "translation": "Weber Bikes, primera llamada"
+        },
+        "zukc0sgb7vp8": {
+            "source": "**every** app is multiplayer, with live cursors",
+            "locations": ["src/view/demo/scene.ts"],
+            "translation": "**todas** las apps son multijugador, con cursores en vivo"
+        }
+    }
+}

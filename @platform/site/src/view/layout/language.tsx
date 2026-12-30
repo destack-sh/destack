@@ -33,6 +33,11 @@ const ENGLISH: Language = { tag: "en", name: "English", flag: "flag/gb", path: "
 export const LANGUAGES: readonly Language[] = [
     ENGLISH,
     { tag: "de", name: "Deutsch", flag: "flag/de", path: "/de/" },
+    { tag: "es", name: "Español", flag: "flag/es", path: "/es/" },
+    { tag: "fr", name: "Français", flag: "flag/fr", path: "/fr/" },
+    { tag: "it", name: "Italiano", flag: "flag/it", path: "/it/" },
+    { tag: "nl", name: "Nederlands", flag: "flag/nl", path: "/nl/" },
+    { tag: "pt", name: "Português", flag: "flag/br", path: "/pt/" },
 ];
 
 /** Send a visitor of the home page to the language picked, else the browser's first known one. */

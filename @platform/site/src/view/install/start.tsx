@@ -26,14 +26,16 @@ export function Start() {
 
     return (
         <div {...style.attrs(styles.start)}>
-            {/* Product, for a person who has it */}
+            {/* Product, for a person who has it, in a wide window */}
             <Show when={selected()}>
-                <Button
-                    variant="ghost"
-                    render={(attributes) => <a {...attributes} href={product} />}
-                >
-                    {locale().render(t.context("action")`open`)}
-                </Button>
+                <span {...style.attrs(styles.wide)}>
+                    <Button
+                        variant="ghost"
+                        render={(attributes) => <a {...attributes} href={product} />}
+                    >
+                        {locale().render(t.context("action")`open`)}
+                    </Button>
+                </span>
             </Show>
 
             {/* Prompt, under the page on a phone */}

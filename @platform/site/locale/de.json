@@ -10,7 +10,7 @@
         "1078mjoig9ixx": {
             "source": "create anything from anywhere, **the same way** in every app",
             "locations": ["src/view/demo/scene.ts"],
-            "translation": "erstelle alles von überall, in jeder App **auf dieselbe Art**"
+            "translation": "leg alles von überall an, in jeder App **auf dieselbe Art**"
         },
         "10do7k4tuc1xu": {
             "source": "second draft, rounder wheel please",
@@ -20,7 +20,7 @@
         "10ftknxjiiqm8": {
             "source": "link {$tasks}, {$emails}, {$contacts}, anything. all apps share **one** database",
             "locations": ["src/view/demo/scene.ts"],
-            "translation": "verknüpfe {$tasks}, {$emails}, {$contacts}, einfach alles. alle Apps teilen sich **eine** Datenbank"
+            "translation": "verknüpfe {$tasks}, {$emails}, {$contacts}, was du willst. alle Apps nutzen **eine** Datenbank"
         },
         "10hrkdg2432z0": {
             "source": "the stars look great, ready to go?",
@@ -36,7 +36,7 @@
         "10nnhfwx5zazd": {
             "source": "pick a theme and **every** app follows, including your own",
             "locations": ["src/view/demo/scene.ts"],
-            "translation": "wähl ein Thema und **jede** App folgt, auch deine eigenen"
+            "translation": "wähl ein Theme und **jede** App übernimmt es, auch deine eigenen"
         },
         "10sudcr6n0keo": {
             "source": "Destack Cloud",
@@ -53,7 +53,7 @@
         "111if9nv6aszt": {
             "source": "Mail, Calendar and Contacts share **one** Google account",
             "locations": ["src/view/demo/scene.ts"],
-            "translation": "Mail, Kalender und Kontakte teilen sich **ein** Google-Konto"
+            "translation": "Mail, Kalender und Kontakte nutzen **dasselbe** Google-Konto"
         },
         "11bgw4wn8ksom": {
             "source": "Allowed once",
@@ -144,7 +144,7 @@
         "15o4le05d9gu1": {
             "source": "go back to **any** backup with one click",
             "locations": ["src/view/demo/scene.ts"],
-            "translation": "kehre mit einem Klick zu **jedem** Backup zurück"
+            "translation": "mit einem Klick zurück zu **jedem** Backup"
         },
         "163wpntfjn1o0": {
             "source": "Weekly review",
@@ -196,7 +196,7 @@
         "19uyvspvapb4k": {
             "source": "added this from the weather",
             "locations": ["src/view/demo/content.ts"],
-            "translation": "hat das aus dem Wetter übernommen"
+            "translation": "hat das nach dem Wetterbericht eingetragen"
         },
         "19yz6rtzfgwob": {
             "source": "subscribe to **any** calendar with a link",
@@ -249,7 +249,7 @@
         "1bmxf53pyqyjb": {
             "source": "one search finds pages, tasks, emails, **everything**",
             "locations": ["src/view/demo/scene.ts"],
-            "translation": "eine Suche findet Seiten, Aufgaben, E-Mails, **alles**"
+            "translation": "eine Suche findet Seiten, Aufgaben, Mails, **alles**"
         },
         "1btbhea6c27s8": {
             "source": "Hi Florian, we looked at the three drafts again and everyone likes the second one. Could Anna make the wheel a bit rounder? Then we print the first frames next week. Jonas",
@@ -322,7 +322,7 @@
         "1f8kszlyx1rl1": {
             "source": "drag the time and the sky turns, with **real** stars",
             "locations": ["src/view/demo/scene.ts"],
-            "translation": "zieh an der Uhrzeit und der Himmel dreht sich, mit **echten** Sternen"
+            "translation": "verschieb die Uhrzeit und der Himmel dreht sich, mit **echten** Sternen"
         },
         "1faqp27qne2w5": {
             "source": "Moved Notion, Linear and Superhuman",
@@ -344,7 +344,7 @@
             "source": "Inbox",
             "context": "title",
             "locations": ["src/view/demo/home.tsx", "src/view/demo/mail.tsx"],
-            "translation": "Eingang"
+            "translation": "Posteingang"
         },
         "1h0s23p99grah": {
             "source": "Two receipts are still missing: the camera and the train to Milan. Send them when you find them, no rush before Friday. Emma",
@@ -354,7 +354,7 @@
         "1h1wtsv02bnap": {
             "source": "one account, the **same** you in every app",
             "locations": ["src/view/demo/scene.ts"],
-            "translation": "ein Konto, **dasselbe** Profil in jeder App"
+            "translation": "ein Konto, in jeder App **dasselbe** Profil"
         },
         "1hd5szvkqq45x": {
             "source": "history",
@@ -376,7 +376,7 @@
         "1i4smdkmolftt": {
             "source": "**every** task, email and event with Carla, in one place",
             "locations": ["src/view/demo/scene.ts"],
-            "translation": "**jede** Aufgabe, E-Mail und jeder Termin mit Carla an einem Ort"
+            "translation": "**alle** Aufgaben, E-Mails und Termine mit Carla an einem Ort"
         },
         "1i9bk1i5stjlu": {
             "source": "Close comment",
@@ -426,9 +426,9 @@
             "locations": ["src/view/demo/content.ts"],
             "translation": [
                 "> [!NOTE]",
-                "> Destack ist eine **quelloffene Software-Engine**, um Software aller Art in einem einheitlichen System zu bauen und bereitzustellen, ähnlich wie die Unreal Engine für Spiele.",
+                "> Destack ist eine **quelloffene Software-Engine**: Damit baust und betreibst du jede Art von Software in einem einzigen System, ähnlich wie mit der Unreal Engine bei Spielen.",
                 "",
-                "Schreib all deine Software neu und vereine sie in **deinem persönlichen Software-Stack**, der dir gehört, ohne den üblichen Aufwand.",
+                "Schreib deine Software neu und vereine sie in **deinem eigenen Software-Stack**, der dir gehört, ohne den üblichen Aufwand.",
                 "",
                 "## Einzug",
                 "",
@@ -457,7 +457,7 @@
             "source": "Weber Bikes catalogue",
             "context": "title",
             "locations": ["src/view/demo/canvas.tsx", "src/view/demo/content.ts"],
-            "translation": "Weber Bikes Katalog"
+            "translation": "Katalog für Weber Bikes"
         },
         "1lade9rv7iliu": {
             "source": "Settings",
@@ -551,7 +551,7 @@
         "1npj6id4g3kz2": {
             "source": "copied, paste it to your agent",
             "locations": ["src/view/install/start.tsx"],
-            "translation": "kopiert, gib es deinem Agenten"
+            "translation": "kopiert, gib das deinem Agenten"
         },
         "1nrjxhlwm8hwg": {
             "source": "Legal",
@@ -621,7 +621,7 @@
         "1rl87oaned9ra": {
             "source": "see what needs you, from **every** app",
             "locations": ["src/view/demo/scene.ts"],
-            "translation": "sieh aus **jeder** App, was auf dich wartet"
+            "translation": "sieh, was auf dich wartet, aus **jeder** App"
         },
         "1rxz8jgd8pvhk": {
             "source": "Books to read",
@@ -672,7 +672,7 @@
         "1v0roevug06oz": {
             "source": "this canvas **works**, go on and draw something",
             "locations": ["src/view/demo/scene.ts"],
-            "translation": "dieses Canvas **funktioniert**, zeichne etwas"
+            "translation": "dieses Canvas **funktioniert**, zeichne ruhig was"
         },
         "1vcigm24thmmo": {
             "source": "Unread",
@@ -683,12 +683,12 @@
         "1vmuktlz9jxka": {
             "source": "assign, plan and link while you create",
             "locations": ["src/view/demo/scene.ts"],
-            "translation": "weise zu, plane und verknüpfe gleich beim Erstellen"
+            "translation": "zuweisen, planen und verknüpfen geht gleich beim Erstellen"
         },
         "1wu3yji07znik": {
             "source": "moving in is **one** prompt, your agent does the rest",
             "locations": ["src/view/demo/scene.ts"],
-            "translation": "der Umzug ist **ein** Prompt, den Rest macht dein Agent"
+            "translation": "für den Umzug reicht **ein** Prompt, den Rest macht dein Agent"
         },
         "1xrc0dlg66nq5": {
             "source": "copy agent prompt",
@@ -717,7 +717,7 @@
         "1yo0h762pzrwl": {
             "source": "run Destack in our cloud, move out **any** time",
             "locations": ["src/view/demo/scene.ts"],
-            "translation": "betreibe Destack in unserer Cloud und zieh um, **wann** du willst"
+            "translation": "nutze Destack in unserer Cloud und zieh um, **wann** du willst"
         },
         "1yq3aq51qtf59": {
             "source": "Focus",
@@ -745,7 +745,7 @@
         "2038e1l1h3b3e": {
             "source": "all your apps, **big and small**, in one place :)",
             "locations": ["src/view/demo/scene.ts"],
-            "translation": "alle deine Apps, **groß und klein**, an einem Ort :)"
+            "translation": "alle deine Apps, **groß und klein**, an einem Ort :)"
         },
         "20c9joskcbgbq": {
             "source": "mentioned you in a comment",
@@ -784,7 +784,7 @@
         "22a8ot4ckn1eh": {
             "source": "**one** place for the settings of all apps",
             "locations": ["src/view/demo/scene.ts"],
-            "translation": "**ein** Ort für die Einstellungen aller Apps"
+            "translation": "die Einstellungen aller Apps an **einem** Ort"
         },
         "22ehi64tkvd2m": {
             "source": "Backups",
@@ -847,7 +847,7 @@
         "2838f1ob3o1kh": {
             "source": "a backup every hour, of **all** apps at once",
             "locations": ["src/view/demo/scene.ts"],
-            "translation": "jede Stunde ein Backup von **allen** Apps zugleich"
+            "translation": "jede Stunde ein Backup, von **allen** Apps auf einmal"
         },
         "28g29cithfms9": {
             "source": "moved this to {$p0}",
@@ -878,7 +878,7 @@
         "2aluiaabb6ev1": {
             "source": "**unlimited** CLI and MCP calls, on your own machine",
             "locations": ["src/view/demo/scene.ts"],
-            "translation": "**unbegrenzte** CLI- und MCP-Aufrufe, auf deinem eigenen Rechner"
+            "translation": "**unbegrenzt** viele CLI- und MCP-Aufrufe, auf deinem eigenen Rechner"
         },
         "2aqkoapozomed": {
             "source": "themes",
@@ -912,7 +912,7 @@
         "2fa4ihth4ial2": {
             "source": "this demo **works**, go on and create a task",
             "locations": ["src/view/demo/scene.ts"],
-            "translation": "diese Demo **funktioniert**, erstell ruhig eine Aufgabe"
+            "translation": "diese Demo **funktioniert**, leg ruhig eine Aufgabe an"
         },
         "2fbdw9gay7qh3": {
             "source": "Subscriptions",
@@ -940,7 +940,7 @@
         "2g0pl4zx5plya": {
             "source": "Destack is **fully** open source, fork and change anything",
             "locations": ["src/view/demo/scene.ts"],
-            "translation": "Destack ist **komplett** Open Source, forke und ändere alles"
+            "translation": "Destack ist **komplett** Open Source, du kannst alles forken und ändern"
         },
         "2g7fjwfu6wai0": {
             "source": "home",
@@ -1015,7 +1015,7 @@
         "2i8ybxymn1uao": {
             "source": "**one** MCP server covers all your apps, including your own",
             "locations": ["src/view/demo/scene.ts"],
-            "translation": "**ein** MCP-Server für alle deine Apps, auch deine eigenen"
+            "translation": "**ein** MCP-Server für alle deine Apps, auch für deine eigenen"
         },
         "2igy7zzrm6hb4": {
             "source": "Share",
@@ -1087,7 +1087,7 @@
             "source": "Friend",
             "context": "label",
             "locations": ["src/view/demo/contacts.tsx"],
-            "translation": "Bekannt"
+            "translation": "Befreundet"
         },
         "2l471dzjz1vfy": {
             "source": "Three directions attached. My favourite is the one with the fox. Mira",
@@ -1220,7 +1220,7 @@
         "2qoo4ktne5754": {
             "source": "bring **any** agent, switch whenever you like",
             "locations": ["src/view/demo/scene.ts"],
-            "translation": "nimm **jeden** Agenten, wechsle jederzeit"
+            "translation": "nimm **jeden** Agenten, den du willst, und wechsle jederzeit"
         },
         "2rex2fbik6vuk": {
             "source": "approved this",
@@ -1255,7 +1255,7 @@
         "2sit44gva88m1": {
             "source": "change a task on one device, the others follow **at once**",
             "locations": ["src/view/demo/scene.ts"],
-            "translation": "ändere eine Aufgabe auf einem Gerät, die anderen folgen **sofort**"
+            "translation": "ändere eine Aufgabe auf einem Gerät, die anderen ziehen **sofort** nach"
         },
         "2sptgf13vkun8": {
             "source": "four moons, small telescope",
@@ -1271,12 +1271,12 @@
         "2t9g07g24wffi": {
             "source": "Jonas wants a rounder wheel on the logo. find me an hour tomorrow",
             "locations": ["src/view/home/stack/scene.ts"],
-            "translation": "Jonas will ein runderes Rad im Logo. finde mir morgen eine Stunde"
+            "translation": "Jonas will ein runderes Rad im Logo. such mir morgen eine Stunde dafür"
         },
         "2u6elpc908gt0": {
             "source": "Read about Destack on its website at destack.sh.",
             "locations": ["src/package.ts"],
-            "translation": "Lies über Destack auf der Website destack.sh."
+            "translation": "Lies auf destack.sh mehr über Destack."
         },
         "2vvj0396zibf0": {
             "source": "Welcome to your Destack",
@@ -1315,7 +1315,7 @@
         "2xyzwz240psu9": {
             "source": "write **together**, at the same time",
             "locations": ["src/view/demo/scene.ts"],
-            "translation": "schreibt **zusammen**, zur selben Zeit"
+            "translation": "schreibt **gemeinsam**, alle zur selben Zeit"
         },
         "2y1ha8mkjdo1p": {
             "source": "My server",
@@ -1355,7 +1355,7 @@
         "301v1kfuqqwri": {
             "source": "your own apps get comments, history and sharing **built in**",
             "locations": ["src/view/demo/scene.ts"],
-            "translation": "deine eigenen Apps haben Kommentare, Verlauf und Teilen **eingebaut**"
+            "translation": "Kommentare, Verlauf und Teilen sind in deinen eigenen Apps **schon drin**"
         },
         "302624km41ffz": {
             "source": "CLI",
@@ -1401,7 +1401,7 @@
         "31ppgqfr2uecr": {
             "source": "**every** app has a CLI, an API and an MCP server built in",
             "locations": ["src/view/demo/scene.ts"],
-            "translation": "**jede** App hat eine CLI, eine API und einen MCP-Server eingebaut"
+            "translation": "in **jeder** App stecken CLI, API und MCP-Server schon drin"
         },
         "31yrpjy3jyz7f": {
             "source": "From",
@@ -1493,7 +1493,7 @@
         "37tu2e00zbfqf": {
             "source": "pick an app to search **only** there",
             "locations": ["src/view/demo/scene.ts"],
-            "translation": "wähl eine App und such **nur** dort"
+            "translation": "wähl eine App, um **nur** dort zu suchen"
         },
         "38e6wb80lsiz2": {
             "source": "Linked",
@@ -1504,7 +1504,7 @@
         "38hki43a9hqy7": {
             "source": "connect an account **once** for all your apps",
             "locations": ["src/view/demo/scene.ts"],
-            "translation": "verbinde ein Konto **einmal** für alle deine Apps"
+            "translation": "verbinde ein Konto **einmal**, dann nutzen es alle deine Apps"
         },
         "38u0l58mhsshd": {
             "source": "Link",
@@ -1618,7 +1618,7 @@
         "3fepwbxqfzrre": {
             "source": "events from your **own** apps show up in Calendar",
             "locations": ["src/view/demo/scene.ts"],
-            "translation": "Termine aus deinen **eigenen** Apps stehen im Kalender"
+            "translation": "Termine aus deinen **eigenen** Apps erscheinen im Kalender"
         },
         "3gkpixp39qx6t": {
             "source": "Reading Calendar",
@@ -1697,7 +1697,7 @@
         "3jn0ccc201hhg": {
             "source": "every backup covers **all** your apps together",
             "locations": ["src/view/demo/scene.ts"],
-            "translation": "jedes Backup umfasst **alle** deine Apps zusammen"
+            "translation": "in jedem Backup sind **alle** deine Apps zusammen"
         },
         "3jqsjj0069waj": {
             "source": "New event",
@@ -1708,7 +1708,7 @@
         "3jre9p20sqvvv": {
             "source": "mentions, reactions and follows work in **every** app",
             "locations": ["src/view/demo/scene.ts"],
-            "translation": "Erwähnungen, Reaktionen und Folgen gibt es in **jeder** App"
+            "translation": "Erwähnungen, Reaktionen und Folgen gehen in **jeder** App"
         },
         "3k8mhlae7wsqk": {
             "source": "view page source",
@@ -1748,7 +1748,7 @@
         "3ldbd5nizjsca": {
             "source": "one design system: buttons, lists and icons match **everywhere**",
             "locations": ["src/view/demo/scene.ts"],
-            "translation": "ein Designsystem: Knöpfe, Listen und Icons passen **überall** zusammen"
+            "translation": "ein Designsystem: Knöpfe, Listen und Icons sind **überall** gleich"
         },
         "3ljz8vksrcqx9": {
             "source": "sightings",
@@ -1764,12 +1764,12 @@
         "3lw75qv12sd0q": {
             "source": "see **who** changed what, agents included",
             "locations": ["src/view/demo/scene.ts"],
-            "translation": "sieh, **wer** was geändert hat, auch Agenten"
+            "translation": "sieh, **wer** was geändert hat, Agenten inklusive"
         },
         "3mqxxq98me6li": {
             "source": "Destack is the **engine**: storage, sync, sign-in and design come built in",
             "locations": ["src/view/demo/scene.ts"],
-            "translation": "Destack ist die **Engine**: Speicher, Sync, Anmeldung und Design sind eingebaut"
+            "translation": "Destack ist die **Engine**: Speicher, Sync, Anmeldung und Design sind schon dabei"
         },
         "3mrm4fiv6idzv": {
             "source": "invite people by email and see **who** is coming",
@@ -1785,7 +1785,7 @@
         "3n2rpinr8bp4m": {
             "source": "**one** history for every change in every app",
             "locations": ["src/view/demo/scene.ts"],
-            "translation": "**ein** Verlauf für jede Änderung in jeder App"
+            "translation": "**ein** Verlauf für alle Änderungen in allen Apps"
         },
         "3no897ssftkk9": {
             "source": "Sightings",
@@ -1802,7 +1802,7 @@
         "3o366e4oyx882": {
             "source": "build your **own** apps and they'll fit right in: same system, same feel, same everything",
             "locations": ["src/view/demo/scene.ts"],
-            "translation": "bau deine **eigenen** Apps und sie passen genau rein: gleiches System, gleiches Gefühl, alles gleich"
+            "translation": "bau **eigene** Apps und sie passen sofort dazu: gleiches System, gleiches Gefühl, gleiches alles"
         },
         "3obetvgy9hh70": {
             "source": [
@@ -1839,7 +1839,7 @@
             "source": "Cut the film with Emil",
             "context": "title",
             "locations": ["src/view/demo/content.ts"],
-            "translation": "Film schneiden mit Emil"
+            "translation": "Film mit Emil schneiden"
         },
         "3pr5ol67hv2sw": {
             "source": "next",
@@ -1850,7 +1850,7 @@
         "3r5pqtb2vbszs": {
             "source": "tasks show up in Calendar on the day they are **due**",
             "locations": ["src/view/demo/scene.ts"],
-            "translation": "Aufgaben stehen im Kalender an dem Tag, an dem sie **fällig** sind"
+            "translation": "Aufgaben erscheinen im Kalender an dem Tag, an dem sie **fällig** sind"
         },
         "3r95ryrm7armq": {
             "source": "signed in to destack.space/@florian",
@@ -1866,7 +1866,7 @@
         "3rvuqjjtbj2b7": {
             "source": "put **live** tasks and pages on a canvas",
             "locations": ["src/view/demo/scene.ts"],
-            "translation": "leg Aufgaben und Seiten **live** auf ein Canvas"
+            "translation": "leg **lebendige** Aufgaben und Seiten auf ein Canvas"
         },
         "3s15fhvn3cc77": {
             "source": "Apps",
@@ -1934,7 +1934,7 @@
             "source": "your agents",
             "context": "title",
             "locations": ["src/view/demo/scene.ts"],
-            "translation": "deine Agenten"
+            "translation": "Agenten"
         },
         "4uo0mucbjdnf": {
             "source": "When",
@@ -2022,12 +2022,12 @@
         "8tig3a6spns1": {
             "source": "every app works **offline**, changes sync once you're back",
             "locations": ["src/view/demo/scene.ts"],
-            "translation": "jede App geht **offline**, später wird alles synchronisiert"
+            "translation": "jede App geht **offline**, danach synchronisiert sich alles von selbst"
         },
         "8vpjyi8hywhl": {
             "source": "Tomorrow at 11 is yours. The event links to the logo task.",
             "locations": ["src/view/home/stack/scene.ts"],
-            "translation": "Morgen um 11 ist frei für dich. Der Termin ist mit der Logo-Aufgabe verknüpft."
+            "translation": "Morgen um 11 gehört dir. Der Termin ist mit der Logo-Aufgabe verknüpft."
         },
         "93telesyqhp9": {
             "source": "New contact",
@@ -2050,12 +2050,12 @@
         "9r0nuhlbfjyz": {
             "source": "see your tasks as a list or a **board**, drag one to change its status",
             "locations": ["src/view/demo/scene.ts"],
-            "translation": "sieh Aufgaben als Liste oder **Board**, zieh eine in einen anderen Status"
+            "translation": "sieh deine Aufgaben als Liste oder **Board** und änder den Status durch Ziehen"
         },
         "9wjn2g2py2zt": {
             "source": "one theme for **every** app, including your own",
             "locations": ["src/view/demo/scene.ts"],
-            "translation": "ein Thema für **jede** App, auch deine eigenen"
+            "translation": "ein Theme für **jede** App, auch deine eigenen"
         },
         "9xoa0pi7tx9s": {
             "source": "online",
@@ -2078,7 +2078,7 @@
         "at57nhq08waa": {
             "source": "run **all** of Destack on your laptop or your own server",
             "locations": ["src/view/demo/scene.ts"],
-            "translation": "betreibe **ganz** Destack auf deinem Laptop oder deinem eigenen Server"
+            "translation": "**ganz** Destack läuft auf deinem Laptop oder deinem eigenen Server"
         },
         "b07ymgtrfk7t": {
             "source": "**every** app works on your phone, including your own",
@@ -2100,7 +2100,7 @@
         "bbrphyojdc3f": {
             "source": "follow and share **any** object, in any app",
             "locations": ["src/view/demo/scene.ts"],
-            "translation": "folge und teile **jedes** Objekt, in jeder App"
+            "translation": "teile **jedes** Objekt oder folge ihm, in jeder App"
         },
         "bdgz80bysti1": {
             "source": "move in",
@@ -2186,7 +2186,7 @@
         "gcj0rvn6xkbd": {
             "source": "buttons, the CLI and MCP all run the **same** action",
             "locations": ["src/view/demo/scene.ts"],
-            "translation": "Knöpfe, CLI und MCP führen **dieselbe** Aktion aus"
+            "translation": "Knöpfe, CLI und MCP lösen **dieselbe** Aktion aus"
         },
         "go2q9hjd00mk": {
             "source": "tasks in a page are **real** tasks, tick one off",
@@ -2202,7 +2202,7 @@
             "source": "download",
             "context": "action",
             "locations": ["src/view/install/start.tsx"],
-            "translation": "laden"
+            "translation": "download"
         },
         "ik58c1jiosdh": {
             "source": "Create",
@@ -2358,7 +2358,7 @@
         "rlamlb6h291g": {
             "source": "describe an app, your agent **builds**, tests and publishes",
             "locations": ["src/view/demo/scene.ts"],
-            "translation": "beschreibe eine App, dein Agent **baut**, testet und veröffentlicht"
+            "translation": "beschreib eine App, dein Agent **baut**, testet und veröffentlicht sie"
         },
         "rwlxiz4rrbxr": {
             "source": "Thinking",
