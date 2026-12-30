@@ -13,6 +13,7 @@ import {
     createRoot,
     createSignal,
     getOwner,
+    type Owner,
     runWithOwner,
     untrack,
     until,
@@ -180,8 +181,8 @@ export class Frame {
     #channel = Promise.withResolvers<FrameChannel<"shell">>();
     /** The log of the app's open channel. */
     #log: Log | null = null;
-    /** The owner the frame is created under, which follows the objects the app shows. */
-    readonly #owner = getOwner();
+    /** The owner of the element that shows the app, which follows the objects the app shows. */
+    #owner: Owner | null = null;
     /** What ends the following of each object the app shows, by key. */
     readonly #followed = new Map<string, () => void>();
     /** The actions that the app's page runs, and those of the page around its panel. */
@@ -463,9 +464,10 @@ export class Frame {
         }
     }
 
-    /** Follow the app's failures on a clock, to tell passing ones from lasting ones. */
+    /** Follow the app's failures and objects under the current owner, until it goes. */
     follow(clock: Pick<Clock, "now">): void {
         this.#outage = new Outage(clock);
+        this.#owner = getOwner();
     }
 
     /** Reset the failure and the kind before a new load. */
@@ -599,12 +601,12 @@ export class Frame {
 
     /** Follow how an object the app shows appears, setting each change on its latest channel. */
     #follow(object: ObjectReference): void {
-        // follow it once, under the owner the frame lives in
+        // follow it once, under the owner of the element
         const key = ObjectReference.key(object);
         if (this.#followed.has(key)) {
             return;
         }
-        const owner = present(this.#owner, "the owner of a frame");
+        const owner = present(this.#owner, "the owner of a frame's element");
         const dispose = runWithOwner(owner, () =>
             createRoot((stop) => {
                 // read how it appears, and whether its home answered
