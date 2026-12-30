@@ -1,9 +1,9 @@
-import { none, through } from "@destack/access";
+import { none, role, through } from "@destack/access";
 import { sudo } from "@destack/account/authentication";
 import { space } from "@destack/account/object";
 import { Condition, type SelectRecord } from "@destack/db";
 import type { Snapshot } from "@destack/db/database";
-import { argument, plural, t } from "@destack/locale";
+import { argument, type Message, plural, t } from "@destack/locale";
 import {
     AccessPresentation,
     controlled,
@@ -13,13 +13,16 @@ import {
     Layout,
     numbered,
     type ObjectOf,
+    type ObjectType,
     presentable,
     tracked,
 } from "@destack/object";
 import { ChangeCount, ResourceId } from "@destack/resource";
 import { Digest, schema } from "@destack/schema";
 import { ObjectTypeReference, RequestId, Subject } from "@destack/sync";
-import { READY_CONDITION } from "./installation.ts";
+import { gitStorage } from "./git.ts";
+import { installation, READY_CONDITION } from "./installation.ts";
+import { installationRevision } from "./revision.ts";
 
 /** Why a backup was made. */
 export const BACKUP_REASONS = {
@@ -46,8 +49,49 @@ export type SpaceSelection = schema.Infer<typeof SpaceSelection>;
 /** The steps of a restore: copy the space, write the backup, record it, or undo a failed one. */
 export const BACKUP_RESTORE_STEPS = ["copy", "write", "record", "undo"] as const;
 
+/** The titles of the steps of a restore. */
+export const BACKUP_STEP_TITLES: Readonly<Record<(typeof BACKUP_RESTORE_STEPS)[number], Message>> =
+    {
+        copy: t.context("label")`copying`,
+        write: t.context("label")`writing`,
+        record: t.context("label")`recording`,
+        undo: t.context("label")`undoing`,
+    };
+
 /** The reason of a backup whose failed restore could not be undone, so the space has part of it. */
 export const BACKUP_INCOMPLETE = "Incomplete";
+
+/** The condition of a copy that says how the restore after it ended. */
+export const RESTORED_CONDITION = "restored";
+
+/** How far a backup or its restore is: its title, and what a person can do about a failure. */
+export const BACKUP_PHASES = {
+    copying: { title: t.context("label")`Backing up` },
+    copied: { title: t.context("label")`Backed up` },
+    failed: {
+        title: t.context("label")`Backup failed`,
+        description: t`The backup could not be written. Try again.`,
+    },
+    restoring: { title: t.context("label")`Restoring` },
+    unrestored: {
+        title: t.context("label")`Restore failed`,
+        description: t`Nothing changed in the space. Try again.`,
+    },
+    partial: {
+        title: t.context("label")`Restored in part`,
+        description: t`Restore the backup made before to undo it.`,
+    },
+} as const satisfies Record<string, { readonly title: Message; readonly description?: Message }>;
+
+/** How far a backup or its restore is. */
+export type BackupPhase = keyof typeof BACKUP_PHASES;
+
+/** What a person can do about a failure whose reason they can change. */
+const BACKUP_FAILURES: Readonly<Record<string, Message>> = {
+    DISK_EXHAUSTED: t`The disk is full. Free some space, then try again.`,
+    FILE_INVALID: t`The file is incomplete or damaged. Choose another one.`,
+    REGISTRY_UNAVAILABLE: t`The registry cannot be reached. Try again later.`,
+};
 
 /** A restore of a backup under way. */
 export const BackupRestore = schema.object({
@@ -78,6 +122,45 @@ export const BACKUP_OMISSION_KINDS = [
     "installation",
     "event",
 ] as const;
+
+/** What a file can lack by its kind: its title, its count, and why it is missing. */
+export const BACKUP_OMISSIONS: Readonly<
+    Record<
+        (typeof BACKUP_OMISSION_KINDS)[number],
+        { readonly title: Message; readonly amount: Message<"count">; readonly reason: Message }
+    >
+> = {
+    secret: {
+        title: t.context("label")`passwords`,
+        amount: t`${plural(argument("count"), { one: "# password", other: "# passwords" })}`,
+        reason: t`Passwords are not in files. Enter them again.`,
+    },
+    connection: {
+        title: t.context("label")`connections`,
+        amount: t`${plural(argument("count"), { one: "# connection", other: "# connections" })}`,
+        reason: t`Sign-ins are not in files. Connect again.`,
+    },
+    member: {
+        title: t.context("label")`members`,
+        amount: t`${plural(argument("count"), { one: "# member", other: "# members" })}`,
+        reason: t`Access stays in the other space. Share again.`,
+    },
+    share: {
+        title: t.context("label")`shares`,
+        amount: t`${plural(argument("count"), { one: "# share", other: "# shares" })}`,
+        reason: t`Access stays in the other space. Share again.`,
+    },
+    installation: {
+        title: t.context("label")`missing apps`,
+        amount: t`${plural(argument("count"), { one: "# app", other: "# apps" })}`,
+        reason: t`The app cannot run here, so its objects are left out.`,
+    },
+    event: {
+        title: t.context("label")`events`,
+        amount: t`${plural(argument("count"), { one: "# event", other: "# events" })}`,
+        reason: t`No app here can read them.`,
+    },
+};
 
 /** Something that a space's file or its import lacks. */
 export const BackupOmission = schema.object({
@@ -154,8 +237,33 @@ export const PersonCount = schema.object({
 /** How many objects give a person, a group, an agent or a contact access by a field. */
 export type PersonCount = schema.Infer<typeof PersonCount>;
 
+/** The title of the apps, which people do not know as installations. */
+const APPS = t.context("label")`apps`;
+
+/** The title of the content of every repository. */
+const CODE = t.context("label")`code`;
+
+/** The title of what belongs to no app and is attached to no object. */
+const OTHER = t.context("label")`settings and other data`;
+
+/** The titles of the resources with files or rows, by their type. */
+const RESOURCES: Readonly<Record<string, Message<"name">>> = {
+    bucket: t`files in ${argument("name")}`,
+    database: t`rows in ${argument("name")}`,
+};
+
+/** What a restore changes of one kind. */
+export interface BackupChange {
+    /** Its title, such as the plural of a type. */
+    readonly title: Message;
+    /** The type of the objects, absent for other content. */
+    readonly type?: ObjectTypeReference;
+    /** The counts. */
+    readonly count: ChangeCount;
+}
+
 /** What a restore of a backup changes now. */
-export const BackupComparison = schema.object({
+const backupComparison = schema.object({
     /** The objects by type. */
     changes: schema.array(TypeDifference),
     /** What it changes that people do not see. */
@@ -175,7 +283,65 @@ export const BackupComparison = schema.object({
         .nullable(),
 });
 /** What a restore of a backup changes now. */
-export type BackupComparison = schema.Infer<typeof BackupComparison>;
+export type BackupComparison = schema.Infer<typeof backupComparison>;
+
+/** What a restore of a backup changes now. */
+export const BackupComparison = Object.assign(backupComparison, {
+    /** List the changes by the kinds that people know, the others last in one. */
+    changes(
+        { changes, other, resources, file }: BackupComparison,
+        titleOf: (type: ObjectTypeReference) => Message | undefined,
+    ): BackupChange[] {
+        // add the counts of each kind
+        const listed = new Map<string, BackupChange>();
+        const add = (key: string, { count, ...change }: BackupChange) => {
+            const known = listed.get(key)?.count ?? { added: 0, changed: 0, deleted: 0 };
+            listed.set(key, {
+                ...change,
+                count: {
+                    added: known.added + count.added,
+                    changed: known.changed + count.changed,
+                    deleted: known.deleted + count.deleted,
+                },
+            });
+        };
+
+        // count the types, but for the versions of apps, and for the apps of a file
+        const rest = [other];
+        for (const { added, changed, trashed, deleted, ...type } of changes) {
+            const count = { added, changed, deleted: trashed + deleted };
+            const isApp = isSame(type, installation);
+            const title = isApp ? APPS : titleOf(type);
+            if (isSame(type, installationRevision) || (isApp && file !== null)) {
+                continue;
+            } else if (title === undefined) {
+                rest.push(count);
+            } else {
+                add(ObjectTypeReference.key(type), { title, type, count });
+            }
+        }
+
+        // count the content of the resources, all code in one
+        for (const { type, name, added, changed, deleted } of resources) {
+            const isCode = type === gitStorage.name;
+            const source = RESOURCES[type] ?? t`${argument("name")}`;
+            const title = isCode ? CODE : { ...source, values: { name } };
+            add(isCode ? type : `${type} ${name}`, { title, count: { added, changed, deleted } });
+        }
+
+        // count what people do not know
+        for (const count of rest.filter((each) => each.added + each.changed + each.deleted > 0)) {
+            add("other", { title: OTHER, count });
+        }
+
+        return [...listed.values()];
+    },
+});
+
+/** Report whether a reference is of a type. */
+function isSame(type: ObjectTypeReference, object: Pick<ObjectType, "typeReference">): boolean {
+    return ObjectTypeReference.key(type) === ObjectTypeReference.key(object.typeReference);
+}
 
 /** A copy of a space's objects and files. */
 export const backup = defineObject(
@@ -183,6 +349,7 @@ export const backup = defineObject(
         name: "backup",
         plural: "backups",
         title: t`${plural(argument("count"), { one: "backup", other: "backups" })}`,
+        icon: "database-backup",
         restore: "none",
         scope: space,
         fields: {
@@ -370,7 +537,7 @@ export const backup = defineObject(
             icon: "history",
             permission: "restore",
             question: t`Restore ${argument("objects")}?`,
-            description: t`Your space closes until this is done. You can undo it with the backup made before.`,
+            description: t`A backup of now is made first, so you can undo this. The space is closed to everyone until it is done.`,
             success: t`Restore of ${argument("objects")} started`,
             failure: t`Could not restore ${argument("objects")}`,
             input: schema.object({
@@ -399,5 +566,53 @@ export const Backup = {
         });
 
         return copy?.createdAt;
+    },
+
+    /** Read how far a backup or its restore is. */
+    phase({
+        copiedAt,
+        restore,
+        conditions,
+    }: Pick<
+        SelectRecord<typeof backup.table>,
+        "copiedAt" | "restore" | "conditions"
+    >): BackupPhase {
+        // read the restore first, then the failure of either
+        const condition = conditions[READY_CONDITION];
+        const isFailed = condition?.status === "false";
+        if (restore !== null) {
+            return "restoring";
+        } else if (copiedAt === null) {
+            return isFailed ? "failed" : "copying";
+        } else if (isFailed) {
+            return condition.reason === BACKUP_INCOMPLETE ? "partial" : "unrestored";
+        } else {
+            return "copied";
+        }
+    },
+
+    /** Read what a person can do about a failure, absent without one. */
+    remedy(
+        row: Pick<SelectRecord<typeof backup.table>, "copiedAt" | "restore" | "conditions">,
+    ): Message | undefined {
+        // read the reason that a person can change, unless part of a restore stays
+        const phase = BACKUP_PHASES[Backup.phase(row)];
+        const reason = row.conditions[READY_CONDITION]?.reason ?? "";
+        if (!("description" in phase)) {
+            return undefined;
+        }
+
+        return phase === BACKUP_PHASES.partial
+            ? phase.description
+            : (BACKUP_FAILURES[reason] ?? phase.description);
+    },
+
+    /** List the counts of the objects that people know, without the apps and the roles. */
+    counts({ contents }: Pick<SelectRecord<typeof backup.table>, "contents">): TypeCount[] {
+        const others = [installation, installationRevision, role];
+
+        return (contents ?? []).filter(
+            (each) => each.count > 0 && !others.some((other) => isSame(each, other)),
+        );
     },
 };

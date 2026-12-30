@@ -18,6 +18,12 @@
             "locations": ["src/object/backup.ts"],
             "translation": "Importa"
         },
+        "13e23klfw7mgn": {
+            "source": "shares",
+            "context": "label",
+            "locations": ["src/object/backup.ts"],
+            "translation": "condivisioni"
+        },
         "13zd1ppfrrxu7": {
             "source": "installation",
             "context": "label",
@@ -29,6 +35,12 @@
             "context": "label",
             "locations": ["src/object/backup.ts"],
             "translation": "contenuto"
+        },
+        "15748rtbesi2u": {
+            "source": "code",
+            "context": "label",
+            "locations": ["src/object/backup.ts"],
+            "translation": "codice"
         },
         "17z3uazwb3f3u": {
             "source": "Restore {$objects}?",
@@ -67,6 +79,21 @@
             "locations": ["src/object/route.ts"],
             "translation": ".input {$count :number} .match $count one {{percorso}} * {{percorsi}}"
         },
+        "1bc0vtx9rzdb6": {
+            "source": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{{$count} app}}",
+                "* {{{$count} apps}}"
+            ],
+            "locations": ["src/object/backup.ts"],
+            "translation": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{{$count} app}}",
+                "* {{{$count} app}}"
+            ]
+        },
         "1bkannibfm60y": {
             "source": [
                 ".input {$count :number}",
@@ -76,6 +103,21 @@
             ],
             "locations": ["src/object/installation.ts"],
             "translation": ".input {$count :number} .match $count one {{installazione}} * {{installazioni}}"
+        },
+        "1bs2ktcie5xh6": {
+            "source": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{{$count} connection}}",
+                "* {{{$count} connections}}"
+            ],
+            "locations": ["src/object/backup.ts"],
+            "translation": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{{$count} connessione}}",
+                "* {{{$count} connessioni}}"
+            ]
         },
         "1c2el92qr00d9": {
             "source": "Starting the app it belongs to.",
@@ -88,6 +130,11 @@
             "locations": ["src/object/backup.ts"],
             "translation": "Backup"
         },
+        "1dbcqfc17wusy": {
+            "source": "{$name}",
+            "locations": ["src/object/backup.ts"],
+            "translation": "{$name}"
+        },
         "1dgls4tadfdcd": {
             "source": "Could not remove {$objects}",
             "locations": ["src/object/installation.ts"],
@@ -98,6 +145,12 @@
             "context": "option",
             "locations": ["src/object/installation.ts"],
             "translation": "Attendibile"
+        },
+        "1dynwpcgvy2z6": {
+            "source": "Backup failed",
+            "context": "label",
+            "locations": ["src/object/backup.ts"],
+            "translation": "Backup non riuscito"
         },
         "1fpw0xfngh3zf": {
             "source": [
@@ -125,6 +178,12 @@
             "locations": ["src/object/database.ts"],
             "translation": "Elimina dati"
         },
+        "1j3u4zy3a7bfx": {
+            "source": "writing",
+            "context": "label",
+            "locations": ["src/object/backup.ts"],
+            "translation": "scrittura in corso"
+        },
         "1jg0k09gstmva": {
             "source": [
                 ".input {$count :number}",
@@ -140,10 +199,26 @@
             "locations": ["src/object/installation.ts"],
             "translation": "Avvio dell'app in corso."
         },
+        "1k8dfcgfdupnp": {
+            "source": "The backup could not be written. Try again.",
+            "locations": ["src/object/backup.ts"],
+            "translation": "Non è stato possibile scrivere il backup. Riprova."
+        },
         "1kcnzvsyaa7b7": {
             "source": "Add {$objects}?",
             "locations": ["src/object/installation.ts"],
             "translation": "Aggiungere {$objects}?"
+        },
+        "1kvifhagxuat2": {
+            "source": "Backed up",
+            "context": "label",
+            "locations": ["src/object/backup.ts"],
+            "translation": "Backup eseguito"
+        },
+        "1m8xrgt7f20a6": {
+            "source": "Restore the backup made before to undo it.",
+            "locations": ["src/object/backup.ts"],
+            "translation": "Ripristina il backup fatto prima per annullare."
         },
         "1oowtgrqulo5t": {
             "source": "Open",
@@ -284,11 +359,27 @@
             "locations": ["src/object/installation.ts"],
             "translation": "ha rimosso {$objects}"
         },
+        "25qzf3aqff04l": {
+            "source": "Restored in part",
+            "context": "label",
+            "locations": ["src/object/backup.ts"],
+            "translation": "Ripristinato in parte"
+        },
+        "25vuyhi9mmua2": {
+            "source": "files in {$name}",
+            "locations": ["src/object/backup.ts"],
+            "translation": "file in {$name}"
+        },
         "27127icjsfsnn": {
             "source": "Isolated",
             "context": "option",
             "locations": ["src/object/installation.ts"],
             "translation": "Isolata"
+        },
+        "27xcjz2awuft5": {
+            "source": "A backup of now is made first, so you can undo this. The space is closed to everyone until it is done.",
+            "locations": ["src/object/backup.ts"],
+            "translation": "Prima viene fatto un backup di adesso, così puoi annullare. Lo spazio è chiuso a tutti fino alla fine."
         },
         "2aemtq4cewf6q": {
             "source": "activated",
@@ -306,6 +397,12 @@
             "locations": ["src/object/bucket.ts"],
             "translation": "Impossibile rimuovere i file da {$objects}"
         },
+        "2cwt788g728r0": {
+            "source": "Restore failed",
+            "context": "label",
+            "locations": ["src/object/backup.ts"],
+            "translation": "Ripristino non riuscito"
+        },
         "2d79rasdetgmm": {
             "source": "Fill in the app’s settings to open it.",
             "locations": ["src/error/error.ts"],
@@ -317,11 +414,22 @@
             "locations": ["src/object/backup.ts"],
             "translation": "data"
         },
+        "2e5p60n7pas3q": {
+            "source": "The registry cannot be reached. Try again later.",
+            "locations": ["src/object/backup.ts"],
+            "translation": "Il registro non è raggiungibile. Riprova più tardi."
+        },
         "2f1jzdwoiiptp": {
             "source": "deployed",
             "context": "label",
             "locations": ["src/object/installation.ts"],
             "translation": "distribuito"
+        },
+        "2fdp4sehlhjmi": {
+            "source": "copying",
+            "context": "label",
+            "locations": ["src/object/backup.ts"],
+            "translation": "copia in corso"
         },
         "2fln8q7kfhojz": {
             "source": "Building the app.",
@@ -406,15 +514,27 @@
             "locations": ["src/object/installation.ts"],
             "translation": "Impossibile riavviare la configurazione di {$objects}"
         },
-        "2s33jphy4q7s2": {
-            "source": "Your space closes until this is done. You can undo it with the backup made before.",
+        "2s2hjno1qqhjb": {
+            "source": "passwords",
+            "context": "label",
             "locations": ["src/object/backup.ts"],
-            "translation": "Il tuo spazio resta chiuso fino alla fine. Puoi annullare con il backup creato prima."
+            "translation": "password"
         },
         "2sseo5qnrxb1": {
             "source": "Could not delete the data from {$objects}",
             "locations": ["src/object/database.ts"],
             "translation": "Impossibile eliminare i dati di {$objects}"
+        },
+        "2t15jmir66jgm": {
+            "source": "rows in {$name}",
+            "locations": ["src/object/backup.ts"],
+            "translation": "righe in {$name}"
+        },
+        "2u9cd64y3tzkl": {
+            "source": "Backing up",
+            "context": "label",
+            "locations": ["src/object/backup.ts"],
+            "translation": "Backup in corso"
         },
         "2ujc11vbxrma1": {
             "source": "The app could not be updated.",
@@ -473,6 +593,17 @@
             "locations": ["src/object/installation.ts"],
             "translation": "salvato"
         },
+        "31fyue7qgcxiw": {
+            "source": "Restoring",
+            "context": "label",
+            "locations": ["src/object/backup.ts"],
+            "translation": "Ripristino in corso"
+        },
+        "31jeojnuv7sxe": {
+            "source": "Sign-ins are not in files. Connect again.",
+            "locations": ["src/object/backup.ts"],
+            "translation": "I file non contengono accessi. Collegati di nuovo."
+        },
         "33beocrl1fl6n": {
             "source": "updates",
             "context": "label",
@@ -484,6 +615,12 @@
             "context": "action",
             "locations": ["src/object/backup.ts"],
             "translation": "Esegui backup ora"
+        },
+        "34qgj4cmsdlur": {
+            "source": "apps",
+            "context": "label",
+            "locations": ["src/object/backup.ts"],
+            "translation": "app"
         },
         "35cppzm8nblh9": {
             "source": "data after removal",
@@ -511,6 +648,11 @@
             "source": "The app’s new version does not fit the data in this space.",
             "locations": ["src/error/error.ts"],
             "translation": "La nuova versione dell’app non è compatibile con i dati di questo spazio."
+        },
+        "3a5qqmchg6a6o": {
+            "source": "The disk is full. Free some space, then try again.",
+            "locations": ["src/object/backup.ts"],
+            "translation": "Il disco è pieno. Libera spazio, poi riprova."
         },
         "3ai3qoxih5wfe": {
             "source": [
@@ -540,6 +682,21 @@
             "locations": ["src/setting/backup.ts"],
             "translation": "Backup automatici"
         },
+        "3gesk58ims7ru": {
+            "source": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{{$count} share}}",
+                "* {{{$count} shares}}"
+            ],
+            "locations": ["src/object/backup.ts"],
+            "translation": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{{$count} condivisione}}",
+                "* {{{$count} condivisioni}}"
+            ]
+        },
         "3i2cqstda37w3": {
             "source": "reason",
             "context": "label",
@@ -557,6 +714,12 @@
             "locations": ["src/error/error.ts"],
             "translation": "L’app si sta avviando."
         },
+        "3knaz5k1p95gn": {
+            "source": "settings and other data",
+            "context": "label",
+            "locations": ["src/object/backup.ts"],
+            "translation": "impostazioni e altri dati"
+        },
         "3likbb8dq1bo2": {
             "source": [
                 ".input {$count :number}",
@@ -566,6 +729,11 @@
             ],
             "locations": ["src/object/snapshot.ts"],
             "translation": ".input {$count :number} .match $count one {{snapshot}} * {{snapshot}}"
+        },
+        "3ns1q08ynt2kd": {
+            "source": "Nothing changed in the space. Try again.",
+            "locations": ["src/object/backup.ts"],
+            "translation": "Nello spazio non è cambiato nulla. Riprova."
         },
         "3o1mrcjrb7i0z": {
             "source": "You cannot undo this.",
@@ -613,17 +781,58 @@
             "locations": ["src/object/installation.ts"],
             "translation": "Un proprietario dello spazio deve approvare l'app."
         },
+        "3tuk42f58y1lb": {
+            "source": "No app here can read them.",
+            "locations": ["src/object/backup.ts"],
+            "translation": "Nessuna app qui può leggerli."
+        },
         "3uxt1gje96nvf": {
             "source": "Export",
             "context": "action",
             "locations": ["src/object/backup.ts"],
             "translation": "Esporta"
         },
+        "490t24apydcy": {
+            "source": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{{$count} member}}",
+                "* {{{$count} members}}"
+            ],
+            "locations": ["src/object/backup.ts"],
+            "translation": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{{$count} membro}}",
+                "* {{{$count} membri}}"
+            ]
+        },
+        "4mq81obnldhe": {
+            "source": "members",
+            "context": "label",
+            "locations": ["src/object/backup.ts"],
+            "translation": "membri"
+        },
         "5eu527w7lqs9": {
             "source": "Restore",
             "context": "action",
             "locations": ["src/object/backup.ts"],
             "translation": "Ripristina"
+        },
+        "6hzvqnioc1qi": {
+            "source": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{{$count} password}}",
+                "* {{{$count} passwords}}"
+            ],
+            "locations": ["src/object/backup.ts"],
+            "translation": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{{$count} password}}",
+                "* {{{$count} password}}"
+            ]
         },
         "7if66wxqcr2q": {
             "source": [
@@ -640,6 +849,12 @@
             "context": "label",
             "locations": ["src/object/deployment.ts"],
             "translation": "ambiente di esecuzione"
+        },
+        "7vw3ughlmzc2": {
+            "source": "events",
+            "context": "label",
+            "locations": ["src/object/backup.ts"],
+            "translation": "eventi"
         },
         "8nbvzknb5kmy": {
             "source": "Plan",
@@ -685,6 +900,21 @@
             "locations": ["src/object/database.ts"],
             "translation": "Eliminare i dati dell’app da {$objects}?"
         },
+        "b2n7bpf123xk": {
+            "source": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{{$count} event}}",
+                "* {{{$count} events}}"
+            ],
+            "locations": ["src/object/backup.ts"],
+            "translation": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{{$count} evento}}",
+                "* {{{$count} eventi}}"
+            ]
+        },
         "bdzy7qoj845d": {
             "source": "The app did not start. Destack tries again in a moment.",
             "locations": ["src/error/error.ts"],
@@ -710,6 +940,22 @@
             "locations": ["src/object/snapshot.ts"],
             "translation": ".input {$count :number} .match $count one {{ripristino}} * {{ripristini}}"
         },
+        "d67k2oa5zb1w": {
+            "source": "The file is incomplete or damaged. Choose another one.",
+            "locations": ["src/object/backup.ts"],
+            "translation": "Il file è incompleto o danneggiato. Scegline un altro."
+        },
+        "eq59ifhi24b4": {
+            "source": "Access stays in the other space. Share again.",
+            "locations": ["src/object/backup.ts"],
+            "translation": "L’accesso resta nell’altro spazio. Condividi di nuovo."
+        },
+        "fnwar5bamnkr": {
+            "source": "missing apps",
+            "context": "label",
+            "locations": ["src/object/backup.ts"],
+            "translation": "app mancanti"
+        },
         "fr37jmznqct4": {
             "source": "Setup",
             "context": "label",
@@ -726,10 +972,20 @@
             "locations": ["src/object/revision.ts"],
             "translation": ".input {$count :number} .match $count one {{revisione dell'installazione}} * {{revisioni dell'installazione}}"
         },
+        "jloaj9vkannq": {
+            "source": "The app cannot run here, so its objects are left out.",
+            "locations": ["src/object/backup.ts"],
+            "translation": "L’app non funziona qui, quindi mancano i suoi oggetti."
+        },
         "kb8c0lpb45wl": {
             "source": "Restore of {$objects} started",
             "locations": ["src/object/backup.ts"],
             "translation": "Ripristino di {$objects} avviato"
+        },
+        "lh62dbo8qan4": {
+            "source": "Passwords are not in files. Enter them again.",
+            "locations": ["src/object/backup.ts"],
+            "translation": "I file non contengono password. Inseriscile di nuovo."
         },
         "lkb3ofkcg7l6": {
             "source": [
@@ -782,11 +1038,29 @@
             "locations": ["src/object/usage.ts"],
             "translation": ".input {$count :number} .match $count one {{record di utilizzo}} * {{record di utilizzo}}"
         },
+        "qr4tu2wtvile": {
+            "source": "recording",
+            "context": "label",
+            "locations": ["src/object/backup.ts"],
+            "translation": "registrazione in corso"
+        },
+        "qspfmx3pmgys": {
+            "source": "connections",
+            "context": "label",
+            "locations": ["src/object/backup.ts"],
+            "translation": "connessioni"
+        },
         "rta0d4ew5vyb": {
             "source": "Cancel",
             "context": "action",
             "locations": ["src/object/transfer.ts"],
             "translation": "Annulla"
+        },
+        "s2jpdtbe33nz": {
+            "source": "undoing",
+            "context": "label",
+            "locations": ["src/object/backup.ts"],
+            "translation": "annullamento in corso"
         },
         "sy3my7nn0uw7": {
             "source": "parent",
