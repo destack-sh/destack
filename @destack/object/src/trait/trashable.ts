@@ -23,8 +23,10 @@ import { type TraitBehavior, callableTrait } from "./trait.ts";
 export type TrashableDefinition<Permissions extends string = string> = {
     /** How long deleted objects stay restorable. */
     readonly within: Duration;
-    /** The permission deleting, restoring and by default purging the objects. */
+    /** The permission deleting and by default restoring and purging the objects. */
     readonly by: Permissions;
+    /** The object permission whose holders restore the objects, `by` when absent. */
+    readonly restore?: Permissions;
     /** The object permission whose holders purge the objects, `by` when absent. */
     readonly purge?: Permissions;
     /** What a purge retains, the record or nothing. */
@@ -52,7 +54,11 @@ export type TrashableMethodMap<Deletion> = Deletion extends TrashableDefinition
               mutates: true;
               address: IdAddress;
           }>;
-          readonly restore: Method<{ kind: "restore"; permission: Deletion["by"]; mutates: true }>;
+          readonly restore: Method<{
+              kind: "restore";
+              permission: RestorePermission<Deletion>;
+              mutates: true;
+          }>;
           readonly purge: Method<{
               kind: "purge";
               permission: PurgePermission<Deletion>;
@@ -70,6 +76,13 @@ export type TrashableMethodMap<Deletion> = Deletion extends TrashableDefinition
             }
           : {})
     : {};
+
+/** The permission restoring needs: the one `restore` sets, else `by`. */
+type RestorePermission<Deletion extends TrashableDefinition> = Deletion extends {
+    readonly restore: infer Restore extends string;
+}
+    ? Restore
+    : Deletion["by"];
 
 /** The permission purging needs: the one `purge` sets, else `by`. */
 type PurgePermission<Deletion extends TrashableDefinition> = Deletion extends {
@@ -112,7 +125,7 @@ const trashableTrait: TraitBehavior<TrashableDefinition> = {
     constraints: () => [],
     methods: (options) => ({
         delete: method.delete({ permission: options.by }),
-        restore: Trashable.restoration("restore", options.by, options),
+        restore: Trashable.restoration("restore", options.restore ?? options.by, options),
         purge: Trashable.restoration("purge", options.purge ?? options.by, options),
         ...(options.retain === "record"
             ? { discard: Trashable.discard(options.purge ?? options.by) }

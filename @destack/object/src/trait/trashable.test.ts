@@ -490,6 +490,33 @@ const book = defineObject(
 /** Shelves and their books. */
 const booksPackage = definePackage({ ...testIdentity, objects: [shelf, book] });
 
+test("declare trash permissions", () => {
+    // declare a trash with a permission for each method
+    const { methods } = defineObject({
+        name: "draft",
+        plural: "drafts",
+        title: t`${plural(argument("count"), { one: "draft", other: "drafts" })}`,
+        scope: space,
+        fields: { title: field.string() },
+        traits: [
+            trashable({
+                within: { days: 30 },
+                by: "write",
+                restore: "read",
+                purge: "manage",
+            }),
+            shareable({}),
+        ],
+    });
+
+    const { delete: remove, restore, purge } = methods;
+    expect([remove, restore, purge].map(({ permission }) => permission)).toEqual([
+        "write",
+        "read",
+        "manage",
+    ]);
+});
+
 test("trash and restore children without the parent's permission", async () => {
     // serve alice's shelf with a book
     await using objects = await TestObjectStore.open({
