@@ -38,8 +38,6 @@ export interface DeployOptions {
         SystemdService,
         "path" | "install" | "restart" | "isRunning" | "waitReady" | "readUnit" | "restore"
     >;
-    /** Optional readiness timeout override for tests. */
-    readonly readyTimeoutMilliseconds?: number;
     /** Optional staged-release handoff runner for tests. */
     readonly handoff?: (stagedDirectory: string, arguments_: readonly string[]) => Promise<void>;
 }
@@ -342,7 +340,7 @@ export async function runDeploy(
     }
 
     // deploy staged release via Updater.deploy, or restart if files changed or service is stopped
-    const waitReady = () => service.waitReady(readyUrl, options?.readyTimeoutMilliseconds);
+    const waitReady = () => service.waitReady(readyUrl);
     if (staged !== undefined) {
         const deployed = await updater.deploy(staged, {
             restart: () => service.restart(),

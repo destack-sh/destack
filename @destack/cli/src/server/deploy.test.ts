@@ -481,7 +481,6 @@ test("start, skip unchanged, restart on config change, and roll back broken conf
         configuration: sourceV1Path,
         originPullCa: caPath,
         service: fakeService,
-        readyTimeoutMilliseconds: 50,
     });
     const restartsAfterFirst = restarts;
 
@@ -491,7 +490,6 @@ test("start, skip unchanged, restart on config change, and roll back broken conf
         configuration: sourceV1Path,
         originPullCa: caPath,
         service: fakeService,
-        readyTimeoutMilliseconds: 50,
     });
     const restartsAfterUnchanged = restarts;
 
@@ -503,7 +501,6 @@ test("start, skip unchanged, restart on config change, and roll back broken conf
         role: "machine",
         configuration: sourceV2Path,
         service: fakeService,
-        readyTimeoutMilliseconds: 50,
     });
     const restartsAfterConfigurationChange = restarts;
 
@@ -516,7 +513,6 @@ test("start, skip unchanged, restart on config change, and roll back broken conf
             role: "machine",
             configuration: brokenPath,
             service: fakeService,
-            readyTimeoutMilliseconds: 50,
         }),
     );
     const restoredRegion = MachineConfiguration.parse(
@@ -556,7 +552,6 @@ test("start, skip unchanged, restart on config change, and roll back broken conf
             configuration: sourceV3Path,
             originPullCa: caV3Path,
             service: fakeService,
-            readyTimeoutMilliseconds: 50,
         }),
     );
     const isConfigurationUnchanged =
@@ -578,7 +573,6 @@ test("start, skip unchanged, restart on config change, and roll back broken conf
         configuration: sourceV3Path,
         originPullCa: caV3Path,
         service: fakeService,
-        readyTimeoutMilliseconds: 50,
         handoff: async (stagedDirectory) => {
             await runDeploy(
                 {
@@ -596,7 +590,6 @@ test("start, skip unchanged, restart on config change, and roll back broken conf
                     configuration: sourceV3Path,
                     originPullCa: caV3Path,
                     service: newReleaseService,
-                    readyTimeoutMilliseconds: 50,
                 },
             );
         },
@@ -627,7 +620,6 @@ test("start, skip unchanged, restart on config change, and roll back broken conf
         runDeploy(deployEnvironment, {
             role: "machine",
             service: fakeService,
-            readyTimeoutMilliseconds: 50,
             handoff: async (stagedDirectory) => {
                 await runDeploy(
                     {
@@ -643,7 +635,6 @@ test("start, skip unchanged, restart on config change, and roll back broken conf
                     {
                         role: "machine",
                         service: failingV3Service,
-                        readyTimeoutMilliseconds: 50,
                     },
                 );
             },

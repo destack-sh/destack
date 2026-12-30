@@ -1,5 +1,6 @@
 import { Release, type ReleaseProcess } from "@destack/update/release";
 import { FileSystemError } from "@destack/environment";
+import { Health } from "@destack/object/server";
 import { dirname, join } from "node:path";
 import type { AutostartRegistration } from "./autostart.ts";
 import { Command, type CommandHost, SERVICE_MILLISECONDS } from "../process/command.ts";
@@ -23,11 +24,8 @@ const SYSTEM_NOFILE_LIMIT = 65_536;
 /** Seconds systemd waits on SIGTERM: 10 s drain plus parallel space close and checkpoint. */
 const SYSTEM_STOP_SECONDS = 30;
 
-/** How often `waitReady` polls `/readyz` after a service restart. */
-const READY_POLL_MILLISECONDS = 500;
-
-/** Default maximum wait for `/readyz` to return 200 after a service restart. */
-const READY_TIMEOUT_MILLISECONDS = 30_000;
+/** Maximum wait while a restarted service starts before deploy rolls back. */
+const READY_TIMEOUT_MILLISECONDS = 600_000;
 
 /** Options shaping a system-level systemd unit for a headless Destack server or universe. */
 export interface SystemdServiceOptions {
@@ -128,31 +126,46 @@ export class SystemdService implements AutostartRegistration {
         return (await child.exited) === 0;
     }
 
-    /** Poll `readyUrl` until HTTP 200 or `timeoutMilliseconds`. */
-    async waitReady(
-        readyUrl: string,
-        timeoutMilliseconds = READY_TIMEOUT_MILLISECONDS,
-    ): Promise<void> {
-        // poll the readiness endpoint until HTTP 200 or deadline
-        const { clock, network } = this.#environment;
-        const deadline = clock.now() + timeoutMilliseconds;
-        while (clock.now() < deadline) {
-            try {
-                const response = await network.fetch(new Request(readyUrl));
-                if (response.status === 200) {
-                    return;
-                }
-            } catch {
-                // listener is still starting after restart
-            }
-            await clock.sleep(READY_POLL_MILLISECONDS);
-        }
-
-        // fail loudly once the readiness deadline passes
-        throw MachineError.of(
-            "SERVER_BROKEN",
-            `server at '${readyUrl}' did not become ready within ${timeoutMilliseconds} ms`,
+    /** Read how many times systemd automatically restarted this service. */
+    async #restarts(): Promise<number> {
+        // query systemd's restart counter for this unit
+        const { output } = await Command.run(
+            this.#environment,
+            this.#systemctl(["show", "-p", "NRestarts", "--value", `${this.name}.service`]),
+            { timeout: SERVICE_MILLISECONDS },
         );
+        const count = Number.parseInt(output.trim(), 10);
+
+        return Number.isNaN(count) ? 0 : count;
+    }
+
+    /** Poll `readyUrl` until ready, failing at once on down or a systemd restart. */
+    async waitReady(readyUrl: string): Promise<void> {
+        // poll until up, stopping at once if systemd restarted the service
+        const { clock, network } = this.#environment;
+        const initialRestarts = await this.#restarts();
+        const deadline = clock.now() + READY_TIMEOUT_MILLISECONDS;
+        const state = await Health.poll(
+            async () => {
+                const restarts = await this.#restarts();
+                if (restarts > initialRestarts) {
+                    throw MachineError.of(
+                        "SERVER_BROKEN",
+                        `service '${this.name}' restarted during startup: '${restarts}'`,
+                    );
+                }
+
+                return await network.fetch(new Request(readyUrl));
+            },
+            clock,
+            deadline,
+        );
+        if (state.status !== "up") {
+            throw MachineError.of(
+                "SERVER_BROKEN",
+                `server at '${readyUrl}' is '${state.status}': '${state.reason}'`,
+            );
+        }
     }
 
     /** Read the current unit file contents on disk, absent when not yet installed. */
