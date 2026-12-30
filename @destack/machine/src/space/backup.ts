@@ -148,8 +148,15 @@ export function backupServer(space: Space): ObjectServer<typeof backup> {
             },
             {
                 name: "restore",
-                // go on once the apps that came back are deployed
                 reads: [
+                    // go on at each step
+                    {
+                        table: backup.table,
+                        fields: ["restore"],
+                        on: { id: "id" },
+                        isObserving: true,
+                    },
+                    // go on once the apps that came back are deployed
                     {
                         table: installation.table,
                         fields: ["currentId", "waits", "conditions"],
