@@ -57,6 +57,8 @@ const CONFIGURATION = `[core]
 	fsyncMethod = fsync
 [gc]
 	auto = 0
+[maintenance]
+	auto = false
 [receive]
 	denyNonFastForwards = true
 	unpackLimit = 1
@@ -320,24 +322,30 @@ export class GitStorage {
     ): Promise<boolean> {
         return this.#span("destack.git.compare", () =>
             this.#stage(id, snapshot, store, async (staging) => {
-                // compare wanted references against the bucket manifest without hydrating
+                // answer at once when the bucket manifest already has every wanted reference
                 if (this.#sync !== undefined) {
                     const entry = await this.#sync.readManifest(id);
                     if (entry === undefined) {
                         return true;
                     }
                     const wanted = await ReferenceIndex.read(staging, this.environment);
+                    let isEqual = true;
                     for (const [name, object] of wanted.objects) {
                         const present = entry.manifest.references[name];
                         if (GitReference.isCheckout(name) && present !== undefined) {
                             continue;
                         }
                         if (present !== object) {
-                            return true;
+                            isEqual = false;
+                            break;
                         }
                     }
+                    if (isEqual) {
+                        return false;
+                    }
 
-                    return false;
+                    // hydrate when any reference differs so #missing checks ancestry identically
+                    await this.#sync.syncFromBucket(id, this.#path(id));
                 }
                 const missing = await this.#missing(id, staging, date);
 

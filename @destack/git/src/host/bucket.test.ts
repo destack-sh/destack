@@ -2,6 +2,7 @@ import { join } from "node:path";
 import { MemoryBucket } from "@destack/bucket";
 import { BucketError } from "@destack/bucket/error";
 import { SimulatedRandom } from "@destack/environment/simulation";
+import { MemoryContentStore } from "@destack/resource";
 import { expect, onTestFinished, refusal, test } from "@destack/test";
 import { testHost } from "@destack/test/host";
 import { GitManifest } from "./bucket.ts";
@@ -457,5 +458,85 @@ test("repack past threshold and retry hydrate", async () => {
         clonedHead: head,
         commitCount: "2",
         retriedAfterConcurrentUpdate: true,
+    });
+});
+
+test("compare a snapshot with a bucket", async () => {
+    // set up a bucket-backed server, a cold peer on an empty disk, and a working tree
+    const environment = testHost();
+    const { files } = environment;
+    const directory = await files.makeTemporaryDirectory("destack-git-lacks-");
+    onTestFinished(() => files.remove(directory, { recursive: true, force: true }));
+    const serverDirectory = join(directory, "server");
+    const coldDirectory = join(directory, "cold");
+    const workDirectory = join(directory, "work");
+    await files.mkdir(serverDirectory, { recursive: true });
+    await files.mkdir(coldDirectory, { recursive: true });
+    await files.mkdir(workDirectory, { recursive: true });
+
+    const bucket = new MemoryBucket(environment);
+    const storage = new GitStorage(serverDirectory, environment, bucket, "git/space-lacks");
+    await storage.create("repo");
+    const lease = await storage.open("repo", "write");
+    const listener = environment.server.http({
+        hostname: "127.0.0.1",
+        port: 0,
+        fetch: (request) => {
+            const url = new URL(request.url);
+            const path = url.pathname.replace(/^\/repo\.git/u, "");
+
+            return storage.serve(lease, path, request);
+        },
+    });
+    onTestFinished(() => listener.stop(true));
+    const remoteUrl = `${listener.url.origin}/repo.git`;
+
+    // push an initial commit and snapshot it
+    const run = (arguments_: readonly [string, ...string[]]) =>
+        Git.run(workDirectory, arguments_, environment);
+    await run(["init", "--initial-branch=main"]);
+    await run(["config", "user.email", "test@destack.app"]);
+    await run(["config", "user.name", "Destack Test"]);
+    await files.writeTextFile(join(workDirectory, "file.txt"), "v1\n");
+    await run(["add", "file.txt"]);
+    await run(["commit", "-m", "v1"]);
+    await run(["remote", "add", "origin", remoteUrl]);
+    await run(["push", "origin", "main"]);
+    const store = new MemoryContentStore(environment.crypto);
+    const firstSnapshot = (await storage.snapshot("repo", store)) ?? {};
+
+    // equal refs answer false on a cold disk without hydrating
+    const cold = new GitStorage(coldDirectory, environment, bucket, "git/space-lacks");
+    const lacksEqual = await cold.lacks("repo", firstSnapshot, store, "2026-12-30");
+
+    // push a second commit and snapshot it, then compare both snapshots on a fresh cold disk
+    await files.writeTextFile(join(workDirectory, "file.txt"), "v2\n");
+    await run(["add", "file.txt"]);
+    await run(["commit", "-m", "v2"]);
+    await run(["push", "origin", "main"]);
+    const secondSnapshot = (await storage.snapshot("repo", store)) ?? {};
+    const lacksOlderAfterPush = await cold.lacks("repo", firstSnapshot, store, "2026-12-30");
+
+    // delete a branch that was present in a snapshot: lacks must hydrate and report true
+    await run(["checkout", "-b", "feature"]);
+    await files.writeTextFile(join(workDirectory, "feature.txt"), "f\n");
+    await run(["add", "feature.txt"]);
+    await run(["commit", "-m", "feature"]);
+    await run(["push", "origin", "feature"]);
+    const featureSnapshot = (await storage.snapshot("repo", store)) ?? {};
+    await run(["push", "origin", ":feature"]);
+    const lacksDeletedBranch = await cold.lacks("repo", featureSnapshot, store, "2026-12-30");
+    const lacksCurrent = await cold.lacks("repo", secondSnapshot, store, "2026-12-30");
+
+    expect({
+        lacksEqual,
+        lacksOlderAfterPush,
+        lacksDeletedBranch,
+        lacksCurrent,
+    }).toEqual({
+        lacksEqual: false,
+        lacksOlderAfterPush: false,
+        lacksDeletedBranch: true,
+        lacksCurrent: false,
     });
 });

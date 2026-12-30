@@ -32,23 +32,34 @@ test("copy a repository during pushes", async () => {
     // push commits to two branches in turn, and collect garbage beside them
     const pushing = new AbortController();
     const push = async () => {
-        for (let index = 1; index <= 5; index += 1) {
-            commits.push(await worktree.commit("README.md", `${index}\n`));
-            await worktree.push(remote, "main:refs/heads/first");
-            await worktree.push(remote, "main:refs/heads/second");
+        try {
+            for (let index = 1; index <= 5; index += 1) {
+                commits.push(await worktree.commit("README.md", `${index}\n`));
+                await worktree.push(remote, "main:refs/heads/first");
+                await worktree.push(remote, "main:refs/heads/second");
+            }
+        } finally {
+            pushing.abort();
         }
-        pushing.abort();
     };
     const collect = async () => {
-        while (!pushing.signal.aborted) {
-            await git(directory, "gc", "--quiet");
+        try {
+            while (!pushing.signal.aborted) {
+                await git(directory, "gc", "--quiet");
+            }
+        } finally {
+            pushing.abort();
         }
     };
     const copies = new Map<string, DirectorySnapshot>();
     const copy = async () => {
-        while (!pushing.signal.aborted) {
-            const snapshot = (await source.snapshot("site", store)) ?? {};
-            copies.set(canonicalize(snapshot), snapshot);
+        try {
+            while (!pushing.signal.aborted) {
+                const snapshot = (await source.snapshot("site", store)) ?? {};
+                copies.set(canonicalize(snapshot), snapshot);
+            }
+        } finally {
+            pushing.abort();
         }
     };
     await Promise.all([push(), collect(), copy()]);
