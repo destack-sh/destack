@@ -49,12 +49,12 @@
     --width: min(1200px, calc(100vw - 48px));
     --bar: 64px;
     --inset: 24px;
-    --space: #081723;
-    --cream: #f1eadb;
-    --soft: rgb(241 234 219 / 62%);
-    --rule: rgb(241 234 219 / 18%);
-    --signal: #ff792e;
-    --signal-ink: #12313c;
+    --space: #18172b;
+    --cream: #f6eedf;
+    --soft: rgb(246 238 223 / 62%);
+    --rule: rgb(246 238 223 / 18%);
+    --signal: #f4713f;
+    --signal-ink: #18172b;
     --sans: "IBM Plex Sans", system-ui, sans-serif;
     --mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
     --poster: "Limelight", "Futura", "Arial Black", sans-serif;
@@ -397,7 +397,7 @@ main {
 .plate {
     align-items: center;
     background: rgb(4 12 19 / 30%);
-    border: 2px solid rgb(241 234 219 / 85%);
+    border: 2px solid rgb(246 238 223 / 85%);
     border-radius: 3px;
     display: flex;
     flex-direction: column;
