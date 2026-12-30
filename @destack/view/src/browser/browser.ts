@@ -30,6 +30,7 @@ import { destackFonts } from "../document/typeface.ts";
 import { recordVisits } from "./visit.ts";
 import { DeviceRequest, DeviceRole } from "./request.ts";
 import { mountPackages } from "../page/view.ts";
+import { loadIcons } from "../scope/description.ts";
 import { refusedChange } from "../scope/sync.ts";
 import { PageAuthorization } from "./authorization.ts";
 import { PaletteContext, Palette } from "../palette/palette.ts";
@@ -507,7 +508,9 @@ async function attach(
         .catch(record);
 
     // render the view in the context's language, loading only its root component before rendering
-    const loaded = new ViewPage(view, declared);
+    const loaded = new ViewPage(view, declared, (owner) =>
+        loadIcons(owner, opened.mount, environment),
+    );
     const [language] = await Promise.all([
         PageLocalization.open(context, root, view.package.id, catalogs),
         view.component.preload(),
@@ -615,7 +618,6 @@ export async function mount(
         async () => {
             // create the page in the browser's environment, with the page's telemetry
             const environment = { ...browser, telemetry };
-            const page = new ViewPage(view, declared);
 
             // open the view's scopes below the page's base, a person's own scope on this browser's device
             const root = `${address.origin}${context.base}`;
@@ -651,6 +653,11 @@ export async function mount(
                 catalogs,
                 environment,
                 () => windowStyle,
+            );
+
+            // render the page with the icons of every package the machine serves
+            const page = new ViewPage(view, declared, (owner) =>
+                loadIcons(owner, opened.mount, environment),
             );
 
             // export through the first scope's replica, else without a device

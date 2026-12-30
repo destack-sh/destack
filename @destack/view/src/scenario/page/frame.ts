@@ -45,6 +45,7 @@ import {
     theme,
     typeface,
 } from "../../setting/display.ts";
+import { loadIcons } from "../../scope/description.ts";
 import { ViewError } from "../../error/error.ts";
 import type { PageDeclarations } from "../../page/view.ts";
 import { IconSpriteDocument } from "../../page/sprite.ts";
@@ -305,9 +306,11 @@ export function renderScenario<Of, Step, Observation, Scope, Instance>(
 
     // take the memory space a view opens, for the steps that cut its link or call in it
     let memory: MemorySpace | undefined;
+    const opening = Promise.withResolvers<MemorySpace>();
     const opened = (space: MemorySpace) => {
         // take the space, and place the globals' theme as the person's
         memory = space;
+        opening.resolve(space);
         const own = present(space.clients.get(space.person.id), "the person's own scope");
         placeTheme(own, given).catch((error: unknown) => {
             if (!closing.signal.aborted) {
@@ -319,6 +322,12 @@ export function renderScenario<Of, Step, Observation, Scope, Instance>(
     // restyle the frame in the person's theme and display
     const restyle = (next: Theme, display: Display) =>
         restyleFrame(container, personStyle(given, next, display));
+
+    // read the icons of other packages from the memory space
+    const mount = {
+        describe: async () => await (await opening.promise).describe(MemorySpace.space),
+        signal: closing.signal,
+    };
 
     // render the declaration under its package's root and the palette
     const palette = new Palette({
@@ -340,7 +349,9 @@ export function renderScenario<Of, Step, Observation, Scope, Instance>(
                         localization,
                         theme: shown,
                         sprite: new IconSprite(
-                            new IconLibrary(frame.declared.icons),
+                            new IconLibrary(frame.declared.icons, (owner) =>
+                                loadIcons(owner, mount, environment),
+                            ),
                             new IconSpriteDocument(document),
                         ),
                         get children() {

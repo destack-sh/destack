@@ -1,12 +1,14 @@
 import { Failure } from "@destack/error";
+import { IconSprite } from "@destack/icon";
 import { ICON_KIND } from "@destack/icon/declare";
+import { IconLibrary } from "@destack/icon/library";
 import { ObjectStoreDescription } from "@destack/object/client";
 import { type graph, PackageVersion } from "@destack/package";
 import { Digest } from "@destack/schema";
 import { expect, test } from "@destack/test";
 import { Loading } from "../solid/loading.ts";
 import { MountRoot, render, testMount, testWorld } from "../test/index.ts";
-import { usePackages } from "./description.ts";
+import { loadIcons, usePackages } from "./description.ts";
 
 /** The space that serves the packages. */
 const SPACE = "space-01996ab0-0000-7000-8000-00000000f002";
@@ -146,4 +148,30 @@ test("read packages at once", async () => {
     // show both
     resolve();
     await expect.poll(() => container.innerHTML).toBe("<p>square, square</p>");
+});
+
+test("draw a returned package's icon", async () => {
+    // draw the icon of an unavailable package
+    const { simulation, tab } = testWorld();
+    let isBack = false;
+    const { describe, reads } = serve(() => isBack);
+    const mount = { describe, signal: new AbortController().signal };
+    const appended: string[] = [];
+    const sprite = new IconSprite(new IconLibrary([], (owner) => loadIcons(owner, mount, tab)), {
+        has: () => false,
+        append: (symbol) => appended.push(symbol),
+    });
+    const id = sprite.use({ package: METERS, name: "square" });
+    await expect.poll(() => reads).toEqual(["@example/meters unavailable"]);
+    const during = [...appended];
+
+    // append its symbol by itself
+    isBack = true;
+    await simulation.jump(tab.clock.now() + 1000);
+    await expect.poll(() => appended.length).toBe(1);
+
+    expect({ during, appended }).toEqual({
+        during: [],
+        appended: [`<symbol id="${id}" viewBox="0 0 24 24"><path d="@example/meters"/></symbol>`],
+    });
 });

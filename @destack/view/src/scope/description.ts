@@ -1,6 +1,7 @@
 import { Backoff, type Environment, OUTAGE_RETRY, RetryPolicy } from "@destack/environment";
 import { Failure } from "@destack/error";
-import type { graph, Kind } from "@destack/package";
+import { ICON_KIND, IconDescription } from "@destack/icon/declare";
+import type { graph, Kind, PackageVersion } from "@destack/package";
 import { isSameList, nth, present, type schema } from "@destack/schema";
 import {
     type ObjectType,
@@ -10,7 +11,7 @@ import {
 } from "@destack/object";
 import type { ObjectStoreDescription, TypeLayout } from "@destack/object/client";
 import { ObjectTypeReference } from "@destack/sync";
-import { useEnvironment, useMount } from "../page/context.ts";
+import { useEnvironment, useMount, type ViewMount } from "../page/context.ts";
 import {
     type Accessor,
     createMemo,
@@ -191,6 +192,36 @@ export function useObjectTypes(
 
         return types.map((type) => replica.$type(type));
     });
+}
+
+/** Load the icons that a package declares from the machine that serves it, once available. */
+export async function loadIcons(
+    owner: PackageVersion,
+    mount: Pick<ViewMount, "describe" | "signal">,
+    environment: Pick<Environment, "clock" | "network">,
+): Promise<readonly IconDescription[]> {
+    const read = async () => {
+        // find the builds of the package
+        const store = await mount.describe();
+        const builds = store.packages.filter((each) => each.packageId === owner.id);
+
+        // read the icons of each
+        const declared = await Promise.all(
+            builds.map(async (each) => await store.declarations(each, ICON_KIND)),
+        );
+
+        return declared.flat().map((each) => IconDescription.parse(each.description));
+    };
+
+    // wait until the package is available
+    for await (const icons of attempts(read, owner.id, environment, mount.signal)) {
+        if (icons !== null) {
+            return icons;
+        }
+    }
+
+    // leave the icons of a closed page open
+    return await new Promise<never>(() => {});
 }
 
 /** Read a value until it is there, null during an outage, and end with the signal. */

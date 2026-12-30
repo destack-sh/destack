@@ -33,8 +33,12 @@ export class ViewPage {
     /** The icons the package and its dependencies declare. */
     readonly icons: IconLibrary;
 
-    /** Create a view's page. */
-    constructor(view: View, declared: PageDeclarations) {
+    /** Create a view's page, which loads the icons of other packages by a function. */
+    constructor(
+        view: View,
+        declared: PageDeclarations,
+        loadIcons?: ConstructorParameters<typeof IconLibrary>[1],
+    ) {
         // copy the view, shell, theme, color and icons
         const { render } = view;
         this.view = view;
@@ -45,7 +49,7 @@ export class ViewPage {
         );
         this.theme = themeOf(declared.theme);
         this.color = declared.package?.color ?? null;
-        this.icons = new IconLibrary(declared.icons);
+        this.icons = new IconLibrary(declared.icons, loadIcons);
     }
 
     /** Load the view's code and the shell's. */
