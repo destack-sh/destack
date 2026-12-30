@@ -1,6 +1,6 @@
 import { expect, test } from "@destack/test";
 import type * as web from "@solidjs/web";
-import { createMemo, flush } from "solid-js";
+import { createMemo, createSignal, flush, Show } from "solid-js";
 import { render, wait } from "../test/index.ts";
 import { ShellContext } from "../frame/shell.tsx";
 import { frameShell } from "../test/shell.ts";
@@ -44,4 +44,41 @@ test("show the app once each boundary with a fallback has its children", async (
     later.resolve(" and wine");
     await expect.poll(() => document.body.textContent).toBe("Groceries and wine");
     expect(contents).toEqual(["Groceries"]);
+});
+
+test("remove a loading part", async () => {
+    // load a part after another one that waits for the same answer
+    const answer = Promise.withResolvers<string>();
+    const [count, setCount] = createSignal(0);
+    const [isOpen, setOpen] = createSignal(true);
+    const Page = () => {
+        const read = createMemo(async () => (count() === 0 ? "" : await answer.promise));
+        const isReady = createMemo(() => read() !== undefined);
+
+        return (
+            <>
+                <p>{`Count ${count()}`}</p>
+                <Loading fallback={null}>
+                    <Show when={isReady()}>
+                        <b>Ready</b>
+                    </Show>
+                    <Show when={count() > 0 && isOpen()}>
+                        <Child of={answer.promise} />
+                    </Show>
+                </Loading>
+            </>
+        );
+    };
+    const { container } = render(() => <Page />);
+    await expect.poll(() => container.textContent).toBe("Count 0Ready");
+    setCount(1);
+    await wait(0);
+
+    // remove the part while it loads, then answer
+    setOpen(false);
+    await wait(0);
+    const before = container.textContent;
+    answer.resolve("Groceries");
+    await expect.poll(() => container.textContent).toBe("Count 1Ready");
+    expect(before).toBe("Count 0Ready");
 });

@@ -259,7 +259,7 @@
         "@types/hast": "3.0.5",
         "pele": "1.13.0",
         "property-information": "7.2.0",
-        "solid-js": "2.0.3",
+        "solid-js": "2.0.6",
         "temml": "0.14.0"
     },
     "devDependencies": {
