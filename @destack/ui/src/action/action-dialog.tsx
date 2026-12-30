@@ -68,7 +68,7 @@ import {
 } from "../alert-dialog/index.ts";
 import { Badge } from "../badge/index.ts";
 import { AsyncBoundary } from "../boundary/index.ts";
-import { Button } from "../button/index.ts";
+import { Button, type ButtonProperties } from "../button/index.ts";
 import type { Render, RenderAttributes } from "../render/index.ts";
 import { Tooltip, TooltipContent, TooltipTrigger } from "../tooltip/index.ts";
 import { ActionDifferenceInput } from "./action-difference.tsx";
@@ -391,6 +391,10 @@ interface Prompt {
 export function ActionDialog(properties: {
     /** The questions it answers, all by default. */
     readonly questions?: ActionQuestions;
+    /** What a confirmation shows below its question, nothing by default. */
+    readonly children?: (question: ActionQuestion) => JSX.Element;
+    /** The look of the button that confirms, destructive by default. */
+    readonly confirm?: ButtonProperties["variant"];
 }): JSX.Element {
     // show one question at a time, over the ones it asks within
     const actions = useActions();
@@ -475,7 +479,14 @@ export function ActionDialog(properties: {
             {(current) => (
                 <Show
                     when={current.question.asked.length > 0}
-                    fallback={<ActionConfirm prompt={current} />}
+                    fallback={
+                        <ActionConfirm
+                            prompt={current}
+                            variant={properties.confirm ?? "destructive"}
+                        >
+                            {properties.children?.(current.question)}
+                        </ActionConfirm>
+                    }
                 >
                     <Show
                         when={picked(current)}
@@ -936,6 +947,10 @@ function isChosen(choice: Choice, chosen: readonly string[]): boolean {
 function ActionConfirm(properties: {
     /** The question. */
     readonly prompt: Prompt;
+    /** The look of the button that confirms. */
+    readonly variant: ButtonProperties["variant"];
+    /** What it shows below the question. */
+    readonly children: JSX.Element;
 }): JSX.Element {
     // read the objects it removes
     const locale = useLocale();
@@ -1024,12 +1039,13 @@ function ActionConfirm(properties: {
                         </Show>
                     </ul>
                 </Show>
+                {properties.children}
                 <AlertDialogFooter>
                     <AlertDialogCancel>
                         {locale().render(t.context("action")`Cancel`)}
                     </AlertDialogCancel>
                     <AlertDialogAction
-                        variant="destructive"
+                        variant={properties.variant}
                         onClick={() => answer({ values: {}, again: null })}
                     >
                         {locale().render(action.title)}
