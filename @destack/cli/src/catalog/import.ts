@@ -6,15 +6,22 @@ import { FileSystemError } from "@destack/environment";
 import { Failure } from "@destack/error";
 import {
     backup,
-    type BackupComparison,
+    type BackupInstallation,
     type ExportInstallation,
+    installation,
     type BackupOmission,
     READY_CONDITION,
 } from "@destack/installation/object";
 import { argument, type Message, t } from "@destack/locale";
 import { ExportHeader } from "@destack/machine/export";
 import { MachineError } from "@destack/machine/error";
-import { EVERY_SCOPE, FileSize, type ObjectFile, ObjectFilePart } from "@destack/object";
+import {
+    AccessPresentation,
+    EVERY_SCOPE,
+    FileSize,
+    type ObjectFile,
+    ObjectFilePart,
+} from "@destack/object";
 import type { ObjectConnection } from "@destack/object/client";
 import { type Identifier, schema } from "@destack/schema";
 import { RequestId } from "@destack/sync";
@@ -227,7 +234,11 @@ class Import {
             isApproved,
             json: { space: spaceId, address, omitted },
             details: this.#details(),
-            rowsOf: ({ file }) => this.#rows(file, [...omitted, ...(file?.omitted ?? [])]),
+            rowsOf: ({ file }) => [
+                ...this.#installations(file?.installations ?? []),
+                ...(file?.installations ?? []).flatMap((each) => this.#access(each)),
+                ...this.#omissions([...omitted, ...(file?.omitted ?? [])]),
+            ],
         });
     }
 
@@ -378,7 +389,8 @@ class Import {
         const rows = [
             ...(await changeRows(changes, this.#context)),
             ...(await accessRows(isMoved ? [] : others, this.#context)),
-            ...this.#rows({ installations, omitted: [] }, omitted),
+            ...this.#installations(installations),
+            ...this.#omissions(omitted),
         ];
 
         // print them below the title
@@ -513,16 +525,23 @@ class Import {
         }
     }
 
-    /** Write the apps, and what the file lacks. */
-    #rows(file: BackupComparison["file"], omitted: readonly BackupOmission[]): TableRow[] {
-        // write the apps, a row for each place their code comes from
-        const { localization } = this.#context.terminal;
-        const { installations = [] } = file ?? {};
+    /** Write the apps, a row for each place their code comes from. */
+    #installations(installations: readonly ExportInstallation[]): TableRow[] {
         const appsOf = (code: ExportInstallation["code"]) =>
             installations.filter((each) => each.code === code).map(({ name }) => name);
 
-        // write what it lacks by kind, the members as a number
-        const omissions = [...Map.groupBy(omitted, ({ kind }) => kind)].map(([kind, each]) => {
+        return [
+            this.#row(APPS, appsOf("release")),
+            this.#row(APPS, appsOf("destack"), DESTACK_CODE),
+            this.#row(APPS, appsOf("file"), FILE_CODE),
+        ].flat();
+    }
+
+    /** Write what the file lacks by kind. */
+    #omissions(omitted: readonly BackupOmission[]): TableRow[] {
+        const { localization } = this.#context.terminal;
+
+        return [...Map.groupBy(omitted, ({ kind }) => kind)].flatMap(([kind, each]) => {
             // write the members as a number and the others by title
             const { label, amount, action } = OMISSIONS[kind];
             const count = each[0]?.count ?? 0;
@@ -533,13 +552,20 @@ class Import {
 
             return this.#row(label, values, action);
         });
+    }
 
-        return [
-            this.#row(APPS, appsOf("release")),
-            this.#row(APPS, appsOf("destack"), DESTACK_CODE),
-            this.#row(APPS, appsOf("file"), FILE_CODE),
-            ...omissions,
-        ].flat();
+    /** Write what an app may do, and whether the space isolates it. */
+    #access({ name, access, trust }: BackupInstallation): TableRow[] {
+        // write each access as a request for it does
+        const { localization } = this.#context.terminal;
+        const lines = access.map((each) => AccessPresentation.write(each, localization));
+        const { title } = installation.fields.trust.choice(trust, localization);
+        const cells = trust === "untrusted" ? [title, ...lines] : lines;
+
+        return cells.map((line, index) => ({
+            label: index === 0 ? name : "",
+            cells: [Cell.plain(line)] as const,
+        }));
     }
 
     /** Write a row of values with what to know about them, none without values. */
