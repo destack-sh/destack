@@ -175,15 +175,9 @@ test("back up and restore a space", async () => {
         { type: "bucket", name: "files", added: 1, changed: 0, deleted: 1 },
         { type: "git", name: "repositories", added: 1, changed: 0, deleted: 0 },
     ]);
-    const stored = await fixture.database.select().from(revision.table);
-    const earlier = new Set(stored.map((row) => row.id));
     await backupsOf().restore({ spaceId, id });
     await fixture.simulation.idle();
 
-    // list the restore of many objects as one entry of the space
-    const timeline = await objects.revision.findMany({ scope: spaceId, where: REVISION_TIMELINE });
-    const added = timeline.filter((row) => !earlier.has(row.id));
-    expect(added.map(({ parent, kind }) => [parent.type, kind])).toEqual([["backup", "create"]]);
     const { table } = object.backup;
     const rows = await fixture.database.select().from(table).orderBy(table.createdAt);
     expect(
@@ -246,6 +240,17 @@ test("back up and restore a space", async () => {
         "note restore",
         "note restore deletedAt",
     ]);
+
+    // list the restore of all these objects as one entry of the space
+    const { table: revisions } = revision;
+    const recorded = await fixture.database
+        .select()
+        .from(revisions)
+        .where(eq(revisions.requestId, present(copy?.requestId, "the request of the restore")));
+    const own = new Set<string>(recorded.map((row) => row.id));
+    const timeline = await objects.revision.findMany({ scope: spaceId, where: REVISION_TIMELINE });
+    const entries = timeline.filter((row) => own.has(row.id));
+    expect(entries.map(({ parent, kind }) => [parent.type, kind])).toEqual([["backup", "create"]]);
 
     // read the same space, with the later note in the trash
     const after = await contentOf(fixture);
