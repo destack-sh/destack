@@ -45,14 +45,18 @@ import settingPackage from "@destack/setting/package";
 import workflowPackage from "@destack/workflow/package";
 
 /** The placement epoch and copy sequence stored inside a space's main database. */
-export const spacePosition = defineTable("space_position", {
-    /** The space's identifier, the single key of this database's row. */
-    spaceId: text("space_id").primaryKey(),
-    /** The placement epoch at which this machine serves the space. */
-    epoch: integer("epoch").notNull(),
-    /** Monotonic sequence incremented inside this database right before each upload. */
-    sequence: integer("sequence").notNull(),
-});
+export const spacePosition = defineTable(
+    "space_position",
+    {
+        /** The space's identifier, the single key of this database's row. */
+        spaceId: text("space_id").primaryKey(),
+        /** The placement epoch at which this machine serves the space. */
+        epoch: integer("epoch").notNull(),
+        /** Monotonic sequence incremented inside this database right before each upload. */
+        sequence: integer("sequence").notNull(),
+    },
+    { restore: "none" },
+);
 
 /** The object types of the engine's packages. */
 export const ENGINE_TYPES: readonly ObjectType[] = [
