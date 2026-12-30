@@ -4,7 +4,10 @@ import { present } from "@destack/schema";
 import * as style from "@destack/style";
 import { color, radius, space, stroke } from "@destack/theme/tokens.stylex";
 import {
+    type Accessor,
+    createMemo,
     createSignal,
+    For,
     type JSX,
     type LookupObject,
     Show,
@@ -16,7 +19,7 @@ import {
     Activity,
     ActivityCommentField,
     type ActivityCommentRow,
-    ActivityThreadCard,
+    ActivityThread,
 } from "../activity/index.ts";
 import type { OpenChange } from "../layer/index.ts";
 import { ObjectMentionMenu } from "../object-mention/index.ts";
@@ -82,6 +85,11 @@ function dismissing(
     };
 }
 
+/** Follow a value, staying at the last one while it is absent, as a popover fades with it. */
+function useLatest<Value>(value: Accessor<Value | undefined>): Accessor<Value | undefined> {
+    return createMemo((before: Value | undefined) => value() ?? before);
+}
+
 /** Render the field of a new thread beside what it comments on, while there is a draft. */
 export function ObjectCommentPopover(properties: {
     /** The object the thread is on. */
@@ -100,6 +108,7 @@ export function ObjectCommentPopover(properties: {
     // comment on the selection, giving the words back after a refusal
     const locale = useLocale();
     const threads = useObjectThreads(() => properties.object);
+    const shown = useLatest(() => properties.draft);
     const [isBlank, setBlank] = createSignal(true, { ownedWrite: true });
     const send = async (body: readonly TextSpan[]) => {
         // send the words, then drop the draft
@@ -129,7 +138,7 @@ export function ObjectCommentPopover(properties: {
                 xstyle={styles.field}
             >
                 {/* A fresh field per draft */}
-                <Show when={properties.draft} keyed>
+                <Show when={shown()} keyed>
                     {(started) => (
                         <ActivityCommentField
                             label={locale().render(t.context("label")`Comment`)}
@@ -167,6 +176,7 @@ export function ObjectThreadPopover(properties: {
     readonly onBlankChange: (isBlank: boolean) => void;
 }): JSX.Element {
     const locale = useLocale();
+    const shown = useLatest(() => properties.thread);
 
     return (
         <Popover
@@ -183,15 +193,20 @@ export function ObjectThreadPopover(properties: {
                 aria-label={locale().render(t.context("label")`Thread`)}
                 xstyle={styles.thread}
             >
-                <Show when={properties.thread} keyed>
+                {/* A fresh reply per thread */}
+                <For
+                    each={[shown()].filter((thread) => thread !== undefined)}
+                    keyed={({ id }) => id}
+                >
                     {(thread) => (
                         <ObjectThread
                             object={properties.object}
-                            thread={thread}
+                            thread={thread()}
+                            isBlank={properties.isBlank}
                             onBlankChange={properties.onBlankChange}
                         />
                     )}
-                </Show>
+                </For>
             </PopoverContent>
         </Popover>
     );
@@ -203,19 +218,32 @@ function ObjectThread(properties: {
     readonly object: LookupObject;
     /** The first comment. */
     readonly thread: ActivityCommentRow;
+    /** Whether the reply is blank. */
+    readonly isBlank: boolean;
     /** Follow whether the reply is blank. */
     readonly onBlankChange: (isBlank: boolean) => void;
 }): JSX.Element {
-    // follow the thread's replies, quoting nothing beside what it is on
+    // follow the thread's comments, quoting nothing beside what it is on
     const locale = useLocale();
     const client = useClient({ comment, reaction });
-    const replies = useQuery(() =>
+    const id = () => comment.identifier(properties.thread.id);
+    const comments = useQuery(() =>
         client.comment.findMany({
-            where: { thread: { id: comment.identifier(properties.thread.id) } },
+            where: { OR: [{ id: id() }, { thread: { id: id() } }] },
             orderBy: { createdAt: "asc", id: "asc" },
             with: { reactions: { orderBy: { createdAt: "asc" } } },
         }),
     );
+    const replies = () => comments().filter((row) => row.id !== id());
+
+    // show that somebody resolved it only beside words, as it closes otherwise
+    const first = () => {
+        const current = comments().find((row) => row.id === id());
+
+        return current === undefined || (current.resolvedAt !== null && properties.isBlank)
+            ? properties.thread
+            : current;
+    };
     const threads = useObjectThreads(() => properties.object);
     const [answer, setAnswer] = createSignal<HTMLElement | undefined>(undefined, {
         ownedWrite: true,
@@ -229,8 +257,8 @@ function ObjectThread(properties: {
         >
             {/* Comments, scrolling once they are many */}
             <Activity xstyle={styles.comments}>
-                <ActivityThreadCard
-                    first={properties.thread}
+                <ActivityThread
+                    first={first()}
                     replies={replies()}
                     onReply={() => answer()?.querySelector<HTMLElement>("[role=textbox]")?.focus()}
                 />

@@ -380,6 +380,8 @@ export function ActivityThread(properties: {
     readonly first: ActivityCommentRow;
     /** The replies, oldest first. */
     readonly replies: readonly ActivityCommentRow[];
+    /** Reply in a field elsewhere, in the thread's own one while absent. */
+    readonly onReply?: () => void;
 }): JSX.Element {
     // read who resolved the thread and when, absent while open
     const locale = useLocale();
@@ -392,10 +394,7 @@ export function ActivityThread(properties: {
     const [isOpen, setOpen] = createSignal(false);
 
     return (
-        <Show
-            when={resolution()}
-            fallback={<ActivityThreadCard first={properties.first} replies={properties.replies} />}
-        >
+        <Show when={resolution()} fallback={<ActivityThreadCard {...properties} />}>
             {(resolved) => (
                 <ActivityItem>
                     <ActivityBadge>
