@@ -151,10 +151,20 @@ destack approvals <id> approve --space @destack
 ### Deploy a server binary
 
 Connect to the server over SSM and roll out the latest signed release with the installed binary.
+The installed binary stages the new release and hands off to it so the new release writes its own service unit and checks `/readyz`.
 If `/readyz` fails after restart, the previous release comes back automatically.
 
 ```sh
 /opt/destack/current/bin/destack self deploy machine
+```
+
+When rolling back by hand to a release older than `2026.12.210` (which does not clear `.clean` archive marks on open), stop the service and remove `*.clean` marks before starting the older release so a later upgrade never treats local writes as already archived.
+
+```sh
+systemctl stop destack-machine.service
+find /var/lib/destack/spaces -name '*.clean' -delete
+ln -sfn versions/<older-release> /opt/destack/current
+systemctl start destack-machine.service
 ```
 
 ### Replace a lost server
