@@ -1,10 +1,4 @@
-import {
-    Letterhead,
-    type LetterheadOptions,
-    MAIL_FONTS,
-    MAIL_PALETTE,
-    type MailContent,
-} from "@destack/email/letterhead";
+import { MAIL_FONTS, MAIL_PALETTE, type MailContent } from "@destack/email/letterhead";
 import type { Localization } from "@destack/locale";
 import { LocaleContext } from "@destack/view/locale";
 import {
@@ -21,16 +15,8 @@ import {
 /** The colors of an email by day, which its styles write inline. */
 const { light } = MAIL_PALETTE;
 
-/** What an email is shown with in a page. */
-export interface EmailShowOptions {
-    /** Who it is from. */
-    readonly sender: LetterheadOptions;
-    /** The language of the person who reads it. */
-    readonly localization: Localization;
-}
-
 /** One rendering of an email, which its parts read. */
-class EmailRendering {
+export class EmailRendering {
     /** What the parts write. */
     readonly format: "html" | "text";
     /** The language of the person who reads it. */
@@ -122,28 +108,6 @@ Email.write = (component: () => JSX.Element, localization: Localization): MailCo
     const plain = new EmailRendering("text", localization).plain(component);
 
     return { ...rows.heading, html, text: plain.trim(), locale: localization.tag };
-};
-
-/** Show a component's email in a page, on the letterhead of a sender. */
-Email.show = (
-    component: () => JSX.Element,
-    { sender, localization }: EmailShowOptions,
-): JSX.Element => {
-    // write the letterhead around an empty card
-    const empty = { subject: "", html: "", text: "", locale: localization.tag };
-    const { html } = new Letterhead(sender).wrap(empty);
-
-    // put the parts into the card, between the header and the footer
-    const rendering = new EmailRendering("html", localization);
-    const parts = children(() => rendering.provide(component)).toArray();
-    const fill = (page: HTMLElement) => {
-        const rows = parts.filter((part) => part instanceof Node);
-        page.querySelectorAll(".card > tbody")
-            .item(1)
-            .append(...rows);
-    };
-
-    return <div ref={fill} innerHTML={html} />;
 };
 
 /** Read a text a part wrote, empty for a part that renders nothing, refusing an element. */

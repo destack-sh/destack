@@ -124,7 +124,7 @@ export function useConnectionRequest(
     // open Home's page for the bridge and the source
     const signIn = async (bridge: PackageId, source: DeclarationReference) => {
         // address the page
-        const url = new URL(UniverseOrigin.page("connect"), view().universe);
+        const url = new URL(UniverseOrigin.page("connect"), view().pages);
         const parameters = {
             space: view().space,
             bridge,

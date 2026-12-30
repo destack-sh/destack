@@ -1988,6 +1988,7 @@ export class MemorySpace {
             base: "",
             root: `/${view}`,
             universe: MemorySpace.#universe,
+            pages: MemorySpace.#universe,
             catalogs: [],
             locale: profile.locale,
             timeZone: profile.timeZone,

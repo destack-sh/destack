@@ -649,6 +649,7 @@ export class ScenarioServer {
                 locale: SOURCE_LOCALE,
                 timeZone: "UTC",
                 universe: UNIVERSE,
+                pages: UNIVERSE,
                 catalogs: await CatalogSet.group(
                     (await reader.files()).filter(({ path }) => Catalog.isPath(path)),
                     store.environment.crypto,
