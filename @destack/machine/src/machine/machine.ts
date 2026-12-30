@@ -1554,7 +1554,7 @@ export class Machine implements AsyncDisposable {
             const { status, reason } =
                 space === undefined
                     ? { status: "starting" as const, reason: "it starts" }
-                    : await space.readiness();
+                    : space.health.check();
             if (status !== "up") {
                 return { status, reason: `space ${id}: ${reason}` };
             }

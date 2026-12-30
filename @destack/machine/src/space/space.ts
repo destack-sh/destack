@@ -38,7 +38,6 @@ import {
     type ExternalStorage,
     type Voucher,
     Health,
-    type HealthState,
     type PackageImplementation,
     ObjectSink,
     ObjectStore,
@@ -4330,33 +4329,6 @@ export class Space {
                 status: "serving",
             }),
         );
-    }
-
-    /** Read whether the space and its instances serve. */
-    async readiness(): Promise<HealthState> {
-        // read the space's own state first
-        const own = this.health.check();
-        if (own.status !== "up") {
-            return own;
-        }
-
-        // report the first starting or failed instance
-        const unready = await this.database
-            .snapshot()
-            .read(instance.table)
-            .findMany({ where: { status: { in: ["starting", "failed"] } } });
-        const starting = unready.find((row) => row.status === "starting");
-        const failed = unready.find((row) => row.status === "failed");
-        if (starting !== undefined) {
-            return {
-                status: "starting",
-                reason: `instance ${starting.id} starts: ${starting.message}`,
-            };
-        } else if (failed !== undefined) {
-            return { status: "down", reason: `instance ${failed.id} failed: ${failed.message}` };
-        }
-
-        return own;
     }
 
     /** Read the installation a request reaches, holding it while that installation deploys. */

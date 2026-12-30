@@ -1,6 +1,12 @@
 import { TEST_UNIVERSE } from "@destack/universe/test";
 import { eq } from "@destack/db";
 import * as accountObject from "@destack/account/object";
+import {
+    deployment,
+    installation,
+    installationRevision,
+    instance,
+} from "@destack/installation/object";
 import { PackageMount, SpaceMount } from "@destack/object";
 import { MachineOrigin } from "@destack/account/address";
 import accountPackage from "@destack/account/package";
@@ -10,7 +16,8 @@ import { expect, test, vi } from "@destack/test";
 import { TestComputer } from "../computer/test/index.ts";
 import { DOCUMENT } from "../gateway/test/origin.ts";
 import { DEFAULT_IDLE_MILLISECONDS } from "../space/pool.ts";
-import { ids, TestRuntime, TestSpace } from "../test/index.ts";
+import { workload } from "../test/build.ts";
+import { ids, NOTES_INSTANCE, TestRuntime, TestSpace } from "../test/index.ts";
 import { TestWorld } from "../test/world.ts";
 
 test("keep the origin on rename", async () => {
@@ -272,5 +279,61 @@ test("stop with a hanging sandbox check", async () => {
         afterStatus: 503,
         afterBody: "down: sandbox check timed out\n",
         captured: ["sandbox check timed out"],
+    });
+});
+
+test("keep machine readiness up when one app instance fails", async () => {
+    // open a serving space and record one failed app instance
+    const fixture = await TestSpace.open();
+    const [revision] = await fixture.database.select().from(installationRevision.table).limit(1);
+    const existing = present(revision, "an installation revision");
+    const [installedRow] = await fixture.database
+        .select()
+        .from(installation.table)
+        .where(eq(installation.table.id, existing.installationId))
+        .limit(1);
+    const installed = present(installedRow, "an installation");
+    const now = fixture.machine.clock.now();
+    const record = { scope: ids.space, createdAt: now, updatedAt: now };
+    const deploymentId = schema
+        .identifier("deployment")
+        .parse("deployment-01996ab0-0000-7000-8000-0000000000e4");
+    await fixture.database.transaction(async (transaction) => {
+        await transaction.insert(deployment.table).values({
+            ...record,
+            id: deploymentId,
+            installationId: existing.installationId,
+            packageId: installed.packageId,
+            installationRevisionId: existing.id,
+            output: "server",
+            workload: "main",
+            runtime: "bun",
+            release: "2026.9.0",
+            description: workload,
+            activatedAt: now,
+        });
+        await transaction.insert(instance.table).values({
+            ...record,
+            id: NOTES_INSTANCE,
+            deploymentId,
+            machineScope: "universe",
+            machineId: fixture.machine.id,
+            status: "failed",
+            message: "app crashed",
+            observedAt: now,
+            startedAt: now,
+            stoppedAt: now,
+        });
+    });
+
+    // verify machine readiness stays up even with a failed app instance
+    const machineProbe = await fixture.machine.probe(new Request("http://127.0.0.1/readyz"));
+
+    expect({
+        status: machineProbe?.status,
+        body: machineProbe === undefined ? undefined : await machineProbe.text(),
+    }).toEqual({
+        status: 200,
+        body: "ok\n",
     });
 });
