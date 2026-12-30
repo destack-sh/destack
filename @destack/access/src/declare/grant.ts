@@ -3,6 +3,7 @@ import { canonicalize, schema } from "@destack/schema";
 import { AccessError } from "../error/index.ts";
 import type { GrantPermission } from "../grant/permission.ts";
 import { PRESENT, Permission, PermissionReference } from "./permission.ts";
+import { OWN_OBJECT } from "./principal.ts";
 
 /** A scope relative to a delegator's context: its space, account, universe, or a user's home. */
 export const PermissionScope = schema.enum(["space", "account", "universe", "home"]);
@@ -222,7 +223,12 @@ export const GrantDeclaration = Object.assign(grantDeclaration, {
 
     /** Read what the space approves for a package. */
     approval(declaration: GrantDeclaration, packageId: string): GrantDeclaration {
-        // take the person permissions on other packages' types
+        // find the permissions on the package's own objects and on what refers to them
+        const isOwn = (each: Permission | ConditionalPermission) =>
+            PermissionSet.permission(each).packageId === packageId ||
+            ("where" in each && canonicalize(each.where) === canonicalize(OWN_OBJECT));
+
+        // take the person permissions on everything else
         const granted = (set: PermissionSet | undefined): PermissionSet =>
             set?.space === undefined
                 ? {}
@@ -230,11 +236,7 @@ export const GrantDeclaration = Object.assign(grantDeclaration, {
                       space:
                           set.space === WILDCARD
                               ? WILDCARD
-                              : set.space.filter(
-                                    (each) =>
-                                        each === PRESENT ||
-                                        PermissionSet.permission(each).packageId !== packageId,
-                                ),
+                              : set.space.filter((each) => each === PRESENT || !isOwn(each)),
                   };
 
         return GrantDeclaration.merge([

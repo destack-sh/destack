@@ -2,6 +2,7 @@ import { expect, test } from "@destack/test";
 import { PackageId } from "@destack/package";
 import { AccessError } from "../error/index.ts";
 import { GrantDeclaration, PermissionSet } from "./grant.ts";
+import { OWN_OBJECT } from "./principal.ts";
 
 /** The package declaring the requested types. */
 const NOTES = PackageId.parse("package-01996ab0-0000-7000-8000-000000000001");
@@ -180,15 +181,18 @@ test("approve space and person permissions", () => {
     const note = { packageId: NOTES, type: "note", name: "read" };
     const task = { packageId: other, type: "task", name: "read" };
     const notification = { packageId: other, type: "notification", name: "read" };
+    const favorite = { packageId: other, type: "favorite", name: "write" };
+    const starred = { permission: favorite, where: OWN_OBJECT };
+    const picked = { permission: favorite, where: { "object-type": "task" } };
     const declaration = GrantDeclaration.parse({
         space: { space: [note] },
-        user: { space: [note, task], home: [notification] },
+        user: { space: [note, task, starred, picked], home: [notification] },
     });
 
-    // approve the space set and the person permissions on other packages
+    // approve the space set and the person permissions on other packages' objects
     expect(GrantDeclaration.approval(declaration, NOTES)).toEqual({
         space: { space: [note] },
-        user: { space: [task] },
+        user: { space: [task, picked] },
     });
 });
 
