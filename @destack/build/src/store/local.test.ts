@@ -1574,23 +1574,23 @@ test("remove other versions' stores past the size and past a week", async () => 
 });
 
 test("collect a store past its size within the day", async () => {
-    // collect a new store, then write two builds an hour apart
+    // collect a new store, then write three builds an hour apart
     const simulation = testSimulation();
     const environment = simulation.environment("test");
     const directory = await environment.files.makeTemporaryDirectory("test-stores-");
     await LocalBuildStore.collect(directory, environment);
     const builds: Digest[] = [];
     let size = 0;
-    for (const answer of [1, 2]) {
+    for (const answer of [1, 2, 3]) {
         await using store = await LocalBuildStore.open(directory, environment);
         const build = await written(`export const answer = ${answer};`, environment.crypto);
-        size = Math.max(size, answer === 1 ? 0 : await store.size());
+        size = answer === 2 ? await store.size() : size;
         builds.push(await store.put(build));
         await simulation.jump(simulation.clock.now() + HOUR_MILLISECONDS);
     }
 
-    // skip the store while a process has it open, then keep the newer build
-    const collect = () => LocalBuildStore.collect(directory, environment, { maxBytes: size });
+    // skip the store while a process has it open, then fit half of a limit of two builds
+    const collect = () => LocalBuildStore.collect(directory, environment, { maxBytes: size * 2 });
     const contains = async () => {
         await using store = await LocalBuildStore.open(directory, environment);
 
@@ -1606,9 +1606,9 @@ test("collect a store past its size within the day", async () => {
         (record) => record.eventName === "destack.build.store.busy",
     );
     expect({ open, busy: busy.length, idle: await contains() }).toEqual({
-        open: [true, true],
+        open: [true, true, true],
         busy: 1,
-        idle: [false, true],
+        idle: [false, false, true],
     });
 });
 

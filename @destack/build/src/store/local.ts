@@ -88,6 +88,9 @@ const COLLECT_MILLISECONDS = 24 * 60 * 60_000;
 /** The most bytes the stores of all versions take: 10 GiB, a day of 25 checkouts at 0.3 GiB. */
 const MAX_BYTES = 10 * 1024 ** 3;
 
+/** The share of its limit a store is collected to: a half frees 5 GiB, 16 checkouts at 0.3 GiB. */
+const COLLECT_SHARE = 0.5;
+
 /** A toolchain version's directory name, as `version` writes it. */
 const VERSION_DIRECTORY = /^v\d+\.\d+$/u;
 
@@ -1306,8 +1309,9 @@ export class LocalBuildStore
             return size;
         }
 
-        // collect it, then record its size
-        await this.#collectIdle(options.maxBytes);
+        // collect it, one above its limit to a share of it, then record its size
+        const isAbove = !options.isForced && size > options.maxBytes;
+        await this.#collectIdle(options.maxBytes * (isAbove ? COLLECT_SHARE : 1));
         const collection = { collectedAt: now, size: await this.size() };
         await files.writeTextFile(
             join(this.directory, COLLECTION_FILE),
