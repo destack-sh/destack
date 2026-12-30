@@ -1764,6 +1764,7 @@ function emptyPlan(dialect: Dialect): TablePlan {
         restored: [],
         state: [],
         dropped: [],
+        isEmpty: true,
     };
 }
 

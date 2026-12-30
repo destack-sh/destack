@@ -13,6 +13,7 @@ import {
 } from "../table/description.ts";
 import { ChangeDescription } from "../log/description.ts";
 import { AggregateDescription } from "../aggregate/description.ts";
+import { BlobDescription } from "../blob/description.ts";
 import { DependentDescription } from "../dependent/description.ts";
 import { dialectSQL, inline, placed, sql } from "../sql/index.ts";
 import { boundedName, qualify, relation } from "../table/namespace.ts";
@@ -57,6 +58,8 @@ export const TableState = schema.object({
     aggregates: schema.array(AggregateDescription).exactOptional(),
     /** The rows of other tables referencing this table's rows. */
     dependents: schema.array(DependentDescription).exactOptional(),
+    /** What each blob column does by SQL name, absent for a table without any. */
+    blobs: schema.record(schema.string(), BlobDescription).exactOptional(),
     /** The SQL names of the text columns the full-text index reads. */
     fullText: schema.array(schema.string().min(1)).exactOptional(),
     /** The key of the rules the full-text index has, absent for one the database cut. */
@@ -201,7 +204,10 @@ export function coversState(applied: TableState, declared: TableState): boolean 
         applied.restore !== declared.restore ||
         !JsonValue.equals(applied.multikeyIndexes ?? [], declared.multikeyIndexes ?? []) ||
         !JsonValue.equals(applied.aggregates ?? [], declared.aggregates ?? []) ||
-        !JsonValue.equals(applied.dependents ?? [], declared.dependents ?? [])
+        !JsonValue.equals(applied.dependents ?? [], declared.dependents ?? []) ||
+        !Object.entries(declared.blobs ?? {}).every(([column, blob]) =>
+            JsonValue.equals(applied.blobs?.[column] ?? null, blob),
+        )
     ) {
         return false;
     }
@@ -322,6 +328,11 @@ export function declareState(
         const multikeyIndexes = definition.multikeyIndexes.map((each) => each.describe());
         const moved = describeMoves(table);
         const conversions = describeConversions(table);
+        const blobs = Object.values(definition.columns).flatMap(({ definition: column }) =>
+            column.blob === undefined
+                ? []
+                : [[column.name, BlobDescription.parse(column.blob)] as const],
+        );
         const predefined = describePredefined(table, dialect);
         const isReplicated = replicated.has(definition.sqlName);
         const dependents = isReplica
@@ -344,6 +355,7 @@ export function declareState(
             ...(definition.restore === "all" ? {} : { restore: definition.restore }),
             ...(multikeyIndexes.length === 0 ? {} : { multikeyIndexes }),
             ...(dependents.length === 0 ? {} : { dependents }),
+            ...(blobs.length === 0 ? {} : { blobs: Object.fromEntries(blobs) }),
             ...(definition.fullText === undefined
                 ? {}
                 : {
@@ -694,10 +706,11 @@ export interface StoredState extends AppliedTime {
     readonly state: string;
 }
 
-/** Read every managed table's stored state in name order, given the database's table names. */
+/** Read the managed tables' stored states with some text in name order, given all table names. */
 export async function readStored(
     database: DatabaseConnection,
     tables: readonly string[],
+    text = "",
 ): Promise<StoredState[]> {
     // find the state table
     if (!tables.includes(relation(STATE, database.state.namespace))) {
@@ -706,7 +719,8 @@ export async function readStored(
 
     // read each table's state and applied time
     const rows = await database.execute(
-        sql`SELECT "table", state, manager, applied_at FROM ${sql.relation(STATE)} ORDER BY "table"`,
+        sql`SELECT "table", state, manager, applied_at FROM ${sql.relation(STATE)}
+            WHERE state LIKE ${`%${text}%`} ORDER BY "table"`,
         schema.object({
             table: schema.string(),
             state: schema.string(),
@@ -716,6 +730,14 @@ export async function readStored(
     );
 
     return rows.map(({ applied_at: time, ...row }) => ({ ...row, appliedAt: time }));
+}
+
+/** Read the applied states of the tables with blob columns. */
+export async function readBlobStates(database: DatabaseConnection): Promise<TableState[]> {
+    const stored = await readStored(database, await readTables(database), '"blobs":');
+    const applied = await Promise.all(stored.map((each) => decodeState(database, each)));
+
+    return applied.map(({ state }) => localState(state, database.state.namespace));
 }
 
 /** Read every managed table's applied time. */

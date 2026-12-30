@@ -183,12 +183,8 @@ export class Table<
         return closed;
     }
 
-    /**
-     * Build the table a state describes, such as another host's.
-     *
-     * A state lacks which columns reference blobs, which the declared table has.
-     */
-    static describe(state: TableState, declared?: Table): Table {
+    /** Build the table a state describes, such as another host's. */
+    static describe(state: TableState): Table {
         // read the logged columns, and each column's property in code
         const description = state.table;
         const { properties } = state;
@@ -212,7 +208,7 @@ export class Table<
                     properties[column.name],
                     `the property of '${column.name}'`,
                 );
-                const blob = declared?.[TABLE].columns[property]?.definition.blob;
+                const blob = state.blobs?.[column.name];
 
                 // leave an unlogged column's encrypted text opaque
                 const isUnlogged = state.log !== undefined && !logged.has(column.name);

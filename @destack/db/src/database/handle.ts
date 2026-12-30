@@ -102,9 +102,8 @@ export const DatabaseHandle = {
     /** Describe the tables a database applied, as code declares them. */
     async applied(database: DatabaseConnection): Promise<Table[]> {
         const states = await DatabaseHandle.states(database);
-        const declared = new Map(database.tables.map((table) => [table[TABLE].sqlName, table]));
 
-        return states.map((state) => Table.describe(state, declared.get(state.table.name)));
+        return states.map((state) => Table.describe(state));
     },
 
     /** Read the position of a database's log, which every write moves. */

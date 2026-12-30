@@ -1,11 +1,15 @@
 import { TaskGroup } from "@destack/environment";
 import { Simulation } from "@destack/environment/simulation";
 import { blob, blobMap, blobs, json, text, integer } from "../table/column.ts";
-import { defineTable } from "../table/table.ts";
+import { defineTable, TABLE } from "../table/table.ts";
+import { DATABASE_MANAGER, STAMP, STATE } from "../log/format.ts";
+import { DatabaseHandle } from "../database/handle.ts";
+import { declareState } from "../migration/state.ts";
+import { sql } from "../sql/sql.ts";
 import { eq } from "../sql/operator.ts";
 import { TestDatabase } from "../test/index.ts";
 import { MemoryBlobStorage } from "@destack/resource";
-import { Digest, present, schema } from "@destack/schema";
+import { Digest, JsonValue, present, schema } from "@destack/schema";
 import { expect, onTestFinished, test, refusal } from "@destack/test";
 import { BlobStore, BlobUpload, gathered } from "./store.ts";
 import { BLOB_TABLES, blobPackTable, blobTable } from "./table.ts";
@@ -83,6 +87,18 @@ const note = defineTable(
         scope: text("scope").notNull(),
         /** The cover: a blob with its name. */
         cover: json("cover", Named, { blobs: "blob" }),
+    },
+    { log: {} },
+);
+
+/** Notes of a later release, which has no cover. */
+const coverless = defineTable(
+    "note",
+    {
+        /** The note. */
+        id: text("id").primaryKey(),
+        /** The folder the note lives in. */
+        scope: text("scope").notNull(),
     },
     { log: {} },
 );
@@ -278,6 +294,77 @@ test("retain referenced or leased blobs", async () => {
         retired: undefined,
         left: [kept, dropped],
     });
+});
+
+test("retain blobs of undeclared tables and columns", async () => {
+    // attach one blob to a file, one to a cover, and one to a bundle that goes with it
+    const simulation = testSimulation({ seed: 1, start: START });
+    const environment = simulation.environment("bucket");
+    const opened = await TestDatabase.create([], { environment, storage: "file" });
+    onTestFinished(() => opened.close());
+    const storage = new MemoryBlobStorage(environment.crypto);
+    const { database } = opened;
+    await database.migrate([attachment, note, bundle, ...BLOB_TABLES], { scope: "test" });
+    const store = new BlobStore({ storage, database, environment });
+    const file = await put(store, "file", environment.crypto);
+    const cover = await put(store, "cover", environment.crypto);
+    const bundled = await put(store, "bundled", environment.crypto);
+    await database.transaction(async (transaction) => {
+        await transaction.insert(attachment).values({ id: "a", file });
+        await transaction.insert(bundle).values({ digest: bundled });
+        await transaction
+            .insert(note)
+            .values({ id: "b", scope: "c", cover: { name: "d", blob: cover } });
+    });
+
+    // open it with a release without the attachments, the bundles and the cover
+    const later = [coverless, ...BLOB_TABLES];
+    const reopened = await opened.connect(later);
+    const desired = [declareState(later, database.dialect)];
+    const plan = await DatabaseHandle.plan(reopened, desired, DATABASE_MANAGER);
+    await reopened.apply(plan, DATABASE_MANAGER, "test");
+    const kept = new BlobStore({ storage, database: reopened, environment });
+    await simulation.sleep(LEASE_MILLISECONDS);
+    await kept.collect(0);
+
+    // expect the attached ones alone
+    expect({
+        listed: (await kept.list()).toSorted(),
+        missing: await kept.missing([file, cover, bundled]),
+        bundles: await database.select().from(bundle),
+    }).toEqual({
+        listed: [file, cover].toSorted(),
+        missing: [bundled],
+        bundles: [],
+    });
+});
+
+test("record blob columns of an earlier engine", async () => {
+    // attach a blob under an engine that recorded no blob columns
+    const { simulation, environment, store, database } = await openBlobs();
+    const file = await put(store, "file", environment.crypto);
+    await database.transaction(async (transaction) => {
+        await transaction.insert(attachment).values({ id: "a", file });
+        const [applied] = await transaction.execute(
+            sql`SELECT state FROM ${sql.relation(STATE)} WHERE "table" = ${attachment[TABLE].sqlName}`,
+            schema.object({ state: schema.string() }),
+        );
+        const { state } = present(applied, "the applied state");
+        const { blobs: _blobs, ...earlier } = JsonValue.object(JSON.parse(state));
+        await transaction.run(
+            sql`UPDATE ${sql.relation(STATE)} SET state = ${JSON.stringify(earlier)}
+                WHERE "table" = ${attachment[TABLE].sqlName}`,
+        );
+        await transaction.run(sql`DELETE FROM ${sql.relation(STAMP)}`);
+    });
+
+    // open it with this engine, and collect past the lease
+    await database.migrate([attachment, note, bundle, member, lock, ...BLOB_TABLES], {
+        scope: "test",
+    });
+    await simulation.sleep(LEASE_MILLISECONDS);
+    await store.collect(0);
+    expect(await store.missing([file])).toEqual([]);
 });
 
 test("retain packs while referenced", async () => {

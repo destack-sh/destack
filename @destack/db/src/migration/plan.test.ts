@@ -1,5 +1,6 @@
 import { expect, onTestFinished, refusal, test } from "@destack/test";
 import {
+    blob,
     defineTable,
     index,
     integer,
@@ -612,9 +613,9 @@ const memberThree = defineTable(
 );
 
 /** Open an empty test database. */
-async function open(tables: readonly Table[]) {
+async function open(tables: readonly Table[], simulation = testSimulation()) {
     const storage = await TestDatabase.create(tables, {
-        environment: testSimulation().environment("test"),
+        environment: simulation.environment("test"),
     });
     onTestFinished(() => storage.close());
 
@@ -2021,6 +2022,60 @@ test("roll back without contracting", async () => {
                 detail: `rollback to ${CURRENT_VERSION} cannot read the table ${NEXT_RELEASE.package.version} renamed to ${table(directoryTable)}`,
             },
         ],
+    });
+});
+
+test("write nothing at a second start", async () => {
+    // migrate a table, then again with its stamp and without it
+    const picture = defineTable("picture", { id: text("id").primaryKey(), file: blob("file") });
+    const simulation = testSimulation();
+    const database = await open([], simulation);
+    const start = async () => {
+        await simulation.sleep(1000);
+        await database.migrate([picture], { scope: TEST_SCOPE });
+
+        return {
+            position: await database.log.position(),
+            states: await database.all(sql`SELECT * FROM ${sql.relation(STATE)}`),
+        };
+    };
+    const first = await start();
+    const stamped = await start();
+    await database.transaction((transaction) =>
+        transaction.run(sql`DELETE FROM ${sql.relation(STAMP)}`),
+    );
+    const planned = await start();
+    expect({ stamped, planned }).toEqual({ stamped: first, planned: first });
+});
+
+test("record blob columns on a rollback", async () => {
+    // apply the next release under an engine that recorded no blob columns
+    const [current, next] = [CURRENT_RELEASE, NEXT_RELEASE].map((each) =>
+        defineTable("picture", { id: text("id").primaryKey(), file: blob("file") }, {}, each),
+    );
+    const database = await open([]);
+    await database.migrate([present(next, "the next release")], { scope: TEST_SCOPE });
+    const [applied] = await readState(database);
+    const { blobs, ...earlier } = present(applied, "the applied state").state;
+    await database.transaction((transaction) =>
+        transaction.run(
+            sql`UPDATE ${sql.relation(STATE)} SET state = ${JSON.stringify({ ...earlier, engine: ENGINE })}`,
+        ),
+    );
+
+    // roll back, and read what the state has then
+    const rolledBack = await database.migrate([present(current, "the current release")], {
+        scope: TEST_SCOPE,
+    });
+    const states = await readState(database);
+    expect({
+        blobs,
+        steps: review(rolledBack),
+        states: states.map(({ state }) => [state.package.version, state.blobs]),
+    }).toEqual({
+        blobs: { file: {} },
+        steps: [],
+        states: [[NEXT_RELEASE.package.version, { file: {} }]],
     });
 });
 

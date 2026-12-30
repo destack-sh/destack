@@ -27,7 +27,7 @@ export async function applyPlan(
     scope: string,
 ): Promise<void> {
     // refuse a moved empty plan or another owner's log, then skip it
-    if (plan.steps.length === 0 && plan.before.length === 0 && plan.after.length === 0) {
+    if (plan.isEmpty) {
         await requireCurrent(database, plan, manager);
         requireScope(scope, await database.log.scope());
         return;

@@ -89,6 +89,8 @@ export interface TablePlan extends Plan<TableStep> {
     readonly state: readonly AppliedState[];
     /** The applied tables the plan drops. */
     readonly dropped: readonly string[];
+    /** Whether the plan changes neither the tables nor their state. */
+    readonly isEmpty: boolean;
 }
 
 /** A table plan with the applied times of the tables it read. */
@@ -334,23 +336,34 @@ export function planTables(input: PlanInput): TablePlan {
         (left, right) => PHASES.indexOf(left.phase) - PHASES.indexOf(right.phase),
     );
 
+    // list the statements before the steps
+    const before = [
+        // delete the rows while the triggers still maintain their indexes
+        ...emptied.map((name) => `DELETE FROM ${quote(name)}`),
+        ...triggers.before,
+        // remove the dropped tables' triggers, as SQLite drops no table whose trigger names a dropped one
+        ...applied
+            .filter((state) => leaving.has(state.table.name))
+            .flatMap((state) => TRIGGERS.flatMap((set) => set.remove(state, dialect))),
+    ];
+
+    // compare the states too, as one may change without a statement
+    const isEmpty =
+        ordered.length === 0 &&
+        before.length === 0 &&
+        triggers.after.length === 0 &&
+        changedTables(input.applied, declared).size === 0;
+
     return {
         dialect,
         steps: ordered,
-        ...triggers,
-        before: [
-            // delete the rows while the triggers still maintain their indexes
-            ...emptied.map((name) => `DELETE FROM ${quote(name)}`),
-            ...triggers.before,
-            // remove the dropped tables' triggers, as SQLite drops no table whose trigger names a dropped one
-            ...applied
-                .filter((state) => leaving.has(state.table.name))
-                .flatMap((state) => TRIGGERS.flatMap((set) => set.remove(state, dialect))),
-        ],
+        before,
+        after: triggers.after,
         released,
         restored,
         state: declared.map((state) => record(state, input.applied)),
         dropped: dropped.ordered,
+        isEmpty,
     };
 }
 
@@ -369,13 +382,19 @@ function retainNewer(
     if (found === undefined) {
         return { state };
     }
-    const { state: previous, engine } = found;
-    const { version } = previous.package;
+    const { engine } = found;
+    const { version } = found.state.package;
     const order = Version.compare(state.package.version, version);
     const isNewer = isEngineNewer(engine);
     if (order >= 0 && !isNewer) {
         return { state };
     }
+
+    // add the declared blob columns, which an older engine did not record
+    const previous =
+        isNewer || state.blobs === undefined
+            ? found.state
+            : { ...found.state, blobs: { ...state.blobs, ...found.state.blobs } };
 
     // find the undeclared columns of a purge
     const target = Address.join("table", state.table.name);

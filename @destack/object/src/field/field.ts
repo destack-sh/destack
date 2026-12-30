@@ -20,7 +20,7 @@ import {
     TABLE,
     integer,
     blob,
-    type BlobOptions,
+    type BlobDescription,
     blobs,
     blobMap,
     json,
@@ -357,7 +357,7 @@ export type FieldSource =
       }
     | {
           readonly builder: "blob" | "blobs" | "blobMap";
-          readonly arguments: readonly [BlobOptions];
+          readonly arguments: readonly [BlobDescription];
       }
     | { readonly builder: "subject"; readonly arguments: readonly (Policy | ObjectType)[] }
     | { readonly builder: "state"; readonly arguments: readonly [StateMachine] }
@@ -3045,21 +3045,21 @@ export const field = {
     },
 
     /** The digest of a blob in the partition's blob store, kept alive by the row. */
-    blob(options: BlobOptions = {}) {
+    blob(options: BlobDescription = {}) {
         return Field.required({ builder: "blob", arguments: [options] }, (name) =>
             blob(name, options),
         );
     },
 
     /** The digests of blobs in the partition's blob store, kept alive by the row. */
-    blobs(options: Extract<BlobOptions, { onDelete?: "restrict" }> = {}) {
+    blobs(options: Extract<BlobDescription, { onDelete?: "restrict" }> = {}) {
         return Field.required({ builder: "blobs", arguments: [options] }, (name) =>
             blobs(name, options),
         );
     },
 
     /** The digests of blobs in the partition's blob store by key, kept alive by the row. */
-    blobMap(options: Extract<BlobOptions, { onDelete?: "restrict" }> = {}) {
+    blobMap(options: Extract<BlobDescription, { onDelete?: "restrict" }> = {}) {
         return Field.required({ builder: "blobMap", arguments: [options] }, (name) =>
             blobMap(name, options),
         );

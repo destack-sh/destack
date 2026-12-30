@@ -2,7 +2,7 @@ import { inline, SQL, sql, type SQLWrapper } from "../sql/index.ts";
 import { assertNever } from "../error/error.ts";
 import { Digest, schema, type Identifier, JsonValue } from "@destack/schema";
 import type { Dialect } from "../dialect/dialect.ts";
-import type { Condition } from "../query/condition.ts";
+import type { BlobDescription } from "../blob/description.ts";
 
 /** How a sensitive value is encrypted: randomly, or alike for a column looked up by value. */
 export type Encryption = "randomized" | "deterministic";
@@ -391,7 +391,7 @@ export interface ColumnDefinition<
         readonly column: () => Column;
     };
     /** The value is the digest of a blob in the partition's blob store, or a list of them. */
-    readonly blob?: BlobOptions;
+    readonly blob?: BlobDescription;
     /** The value is a log position, whose rows the history tables keep while a row has it. */
     readonly isPosition?: true;
     /** The protection: sensitive values stay in the row and out of the log. */
@@ -443,30 +443,18 @@ export function text(name: string): ColumnBuilder<ColumnDefinitionOf<string, "te
     return scalarColumn(name, "text", TEXT_TYPES, TEXT);
 }
 
-/** What a blob column's row does as its blob is deleted, as SQL's ON DELETE. */
-export type BlobOptions =
-    | {
-          /** Keep the blob alive while the row has it, the default. */
-          readonly onDelete?: "restrict";
-          /** The condition on the row's fields, such as being unexpired, absent for always. */
-          readonly while?: Condition;
-          /** The dotted path to the digests in a JSON object, whose blobs undo can restore. */
-          readonly path?: string;
-      }
-    | {
-          /** Delete the row with its blob, never keeping the blob alive. */
-          readonly onDelete: "cascade";
-      };
-
 /** Define the digest of a blob in the partition's blob store, kept alive unless it cascades. */
-export function blob(name: string, options: BlobOptions = {}) {
+export function blob(name: string, options: BlobDescription = {}) {
     const column = text(name).validate(Digest);
 
     return new ColumnBuilder({ ...column.definition, blob: options });
 }
 
 /** Define the digests of blobs in the partition's blob store, kept alive by the row. */
-export function blobs(name: string, options: Extract<BlobOptions, { onDelete?: "restrict" }> = {}) {
+export function blobs(
+    name: string,
+    options: Extract<BlobDescription, { onDelete?: "restrict" }> = {},
+) {
     const column = json(name, schema.array(Digest));
 
     return new ColumnBuilder({ ...column.definition, blob: options });
@@ -475,7 +463,7 @@ export function blobs(name: string, options: Extract<BlobOptions, { onDelete?: "
 /** Define the digests of blobs in the partition's blob store by key, kept alive by the row. */
 export function blobMap(
     name: string,
-    options: Extract<BlobOptions, { onDelete?: "restrict" }> = {},
+    options: Extract<BlobDescription, { onDelete?: "restrict" }> = {},
 ) {
     const column = json(name, schema.record(schema.string(), Digest));
 

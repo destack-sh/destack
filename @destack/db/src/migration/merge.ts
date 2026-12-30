@@ -97,6 +97,7 @@ export function retainStates(
         return {
             ...state,
             table: { ...state.table, columns },
+            ...mergeBlobs(columns, [state, previous]),
             properties: mergeProperties(columns, [state, previous]),
             ...(log ? { log } : {}),
             ...(bridges.length === 0 ? {} : { bridges: [...(state.bridges ?? []), ...bridges] }),
@@ -157,6 +158,7 @@ function mergeTable(states: readonly TableState[]): {
         state: {
             ...newest,
             table,
+            ...mergeBlobs(columns, ordered),
             properties: mergeProperties(columns, ordered),
             ...(log ? { log } : {}),
             ...(newest.moved ? { moved: { ...newest.moved, columns: moves } } : {}),
@@ -221,6 +223,21 @@ function mergeProperties(
     }
 
     return properties;
+}
+
+/** Read what each blob column does in the newest state with it. */
+function mergeBlobs(
+    columns: TableDescription["columns"],
+    ordered: readonly TableState[],
+): Pick<TableState, "blobs"> {
+    const blobs = columns.flatMap(({ name }) => {
+        const found = ordered.find(({ table }) => table.columns.some((each) => each.name === name));
+        const blob = found?.blobs?.[name];
+
+        return blob === undefined ? [] : [[name, blob] as const];
+    });
+
+    return blobs.length === 0 ? {} : { blobs: Object.fromEntries(blobs) };
 }
 
 /** Add the older releases' columns the newest lacks. */

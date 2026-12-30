@@ -3,10 +3,11 @@ import { and, asc, combine, count, eq, gt, inArray, lte } from "../sql/operator.
 import { sql, type SQL } from "../sql/sql.ts";
 import { Column } from "../table/column.ts";
 import { DatabaseError } from "../error/error.ts";
-import { TABLE, type Table } from "../table/table.ts";
+import { Table, TABLE } from "../table/table.ts";
 import { Condition } from "../query/condition.ts";
 import { columnDigests } from "../query/statement.ts";
 import type { DatabaseConnection } from "../database/connection.ts";
+import { readBlobStates } from "../migration/state.ts";
 import type { BlobEntry, BlobPlacement, BlobStorage, ContentStore } from "@destack/resource";
 import {
     canonicalize,
@@ -45,6 +46,26 @@ const BATCH_DIGESTS = 500;
 
 /** A row of one blob, as a raw statement answers it. */
 const DigestRow = schema.object({ digest: Digest });
+
+/** A blob column with its table. */
+interface BlobColumn {
+    /** The table. */
+    readonly table: Table;
+    /** The column. */
+    readonly column: Column;
+}
+
+/** The digests a blob column references. */
+interface BlobReference {
+    /** The table of the column. */
+    readonly table: Table;
+    /** The digest. */
+    readonly digest: SQL;
+    /** What the digest is selected from beside the table. */
+    readonly from: SQL;
+    /** Which rows reference it. */
+    readonly where: SQL;
+}
 
 /** The storage, database and environment of a partition's blob store. */
 export interface BlobStoreOptions<Storage extends BlobStorage = BlobStorage> {
@@ -723,8 +744,7 @@ export class BlobStore<Storage extends BlobStorage = BlobStorage> implements Con
                 .where(sql`${blobTable.leasedUntil} > 0 AND ${blobTable.leasedUntil} <= ${now}`);
         }
 
-        // delete retired blobs until none is left, as deleting one's cascading rows retires what they kept
-        const cascading = this.#blobColumns("cascade");
+        // delete retired blobs until none is left, as the rows deleted with one retire further ones
         for (
             let retired = await this.#retired(now, grace);
             retired.length > 0;
@@ -732,7 +752,7 @@ export class BlobStore<Storage extends BlobStorage = BlobStorage> implements Con
         ) {
             for (let start = 0; start < retired.length; start += BATCH_DIGESTS) {
                 const batch = retired.slice(start, start + BATCH_DIGESTS);
-                await this.#delete(batch, cascading, now, grace);
+                await this.#delete(batch, now, grace);
                 await this.database.state.environment.scheduler.yield();
             }
         }
@@ -898,25 +918,24 @@ export class BlobStore<Storage extends BlobStorage = BlobStorage> implements Con
     }
 
     /** Delete each of some retired blobs still unreferenced, with the rows cascading from it. */
-    async #delete(
-        batch: readonly Digest[],
-        cascading: readonly { readonly table: Table; readonly column: Column }[],
-        now: number,
-        grace: number,
-    ): Promise<void> {
+    async #delete(batch: readonly Digest[], now: number, grace: number): Promise<void> {
         await this.database.transaction(async (transaction) => {
             // read the batch's retired rows, and which of them no blob column or live lease references
-            const taken = await transaction
+            const retired = await transaction
                 .select({ digest: blobTable.digest, freedAt: blobTable.freedAt })
                 .from(blobTable)
                 .where(sql`${blobTable.isRetired} AND ${inArray(blobTable.digest, batch)}`);
-            const unreferenced = new Set(await this.#unreferenced(transaction, taken, now));
+            const { restricting, cascading } = await this.#blobColumns(transaction);
+            const references = BlobStore.#references(restricting, cascading);
+            const unreferenced = new Set(
+                await this.#unreferenced(transaction, references, retired, now),
+            );
 
             // split them: referenced, newly free with a grace to wait, or due once free past the grace
             const referenced: Digest[] = [];
             const freed: Digest[] = [];
             const due: Digest[] = [];
-            for (const { digest, freedAt } of taken) {
+            for (const { digest, freedAt } of retired) {
                 // take a referenced blob out of retirement
                 if (!unreferenced.has(digest)) {
                     referenced.push(digest);
@@ -989,30 +1008,27 @@ export class BlobStore<Storage extends BlobStorage = BlobStorage> implements Con
     /** Filter some blobs down to those no blob column and no live lease references. */
     async #unreferenced(
         transaction: DatabaseConnection,
-        taken: readonly { readonly digest: Digest }[],
+        references: readonly BlobReference[],
+        retired: readonly { readonly digest: Digest }[],
         now: number,
     ): Promise<Digest[]> {
         // read which of them a blob column of any table, or a live lease, references
-        const digests = taken.map(({ digest }) => digest);
+        const digests = retired.map(({ digest }) => digest);
         if (digests.length === 0) {
             return [];
         }
-        const rows = await transaction.all(this.#referencing(now, digests));
+        const rows = await transaction.all(this.#referencing(references, now, digests));
         const referenced = new Set(rows.map((row) => DigestRow.parse(row).digest));
 
         return digests.filter((digest) => !referenced.has(digest));
     }
 
-    /** Describe each restricting blob column's references: its digests and holding rows. */
-    #references(): {
-        readonly table: Table;
-        readonly digest: SQL;
-        readonly where: SQL;
-        readonly from: SQL;
-    }[] {
-        const cascading = this.#blobColumns("cascade");
-
-        return this.#blobColumns("restrict").map(({ table, column }) => {
+    /** Describe each restricting blob column's references: its digests and rows. */
+    static #references(
+        restricting: readonly BlobColumn[],
+        cascading: readonly BlobColumn[],
+    ): BlobReference[] {
+        return restricting.map(({ table, column }) => {
             // reference the blob only while the column's condition holds for the row
             const options = column.definition.blob;
             const condition = options?.onDelete === "cascade" ? undefined : options?.while;
@@ -1040,22 +1056,22 @@ export class BlobStore<Storage extends BlobStorage = BlobStorage> implements Con
     }
 
     /** Select every digest the partition's blob columns and live leases reference, by statement. */
-    #referenced(now: number): SQL[] {
-        const references = this.#references().map(
+    #referenced(references: readonly BlobReference[], now: number): SQL[] {
+        const selects = references.map(
             ({ table, digest, from, where }) =>
                 sql`SELECT ${digest} AS digest FROM ${table}${from} WHERE ${where}`,
         );
         const leased = sql`SELECT ${blobTable.digest} AS digest FROM ${blobTable}
             WHERE ${blobTable.leasedUntil} > ${now}`;
 
-        return [...references, leased];
+        return [...selects, leased];
     }
 
     /** Select which of some blobs a live lease or a column references, in one statement. */
-    #referencing(now: number, among: readonly Digest[]): SQL {
+    #referencing(references: readonly BlobReference[], now: number, among: readonly Digest[]): SQL {
         // probe each candidate for its lease, then its first reference in each column, as one select
         const candidate = sql.raw("candidate");
-        const references = this.#references().map(
+        const referencing = references.map(
             ({ table, digest, from, where }) =>
                 sql`EXISTS (
                     SELECT 1 FROM ${table}${from} WHERE ${where} AND ${digest} = ${candidate}.digest
@@ -1064,31 +1080,44 @@ export class BlobStore<Storage extends BlobStorage = BlobStorage> implements Con
         const leased = sql`${candidate}.leased_until > ${now}`;
 
         return sql`SELECT ${candidate}.digest AS digest FROM ${blobTable} AS ${candidate}
-            WHERE ${candidate}.digest IN ${among} AND ${combine([leased, ...references], "OR")}`;
+            WHERE ${candidate}.digest IN ${among} AND ${combine([leased, ...referencing], "OR")}`;
     }
 
     /** List the blobs the partition's rows or leases reference, each once. */
     async list(): Promise<Digest[]> {
-        const selects = this.#referenced(this.environment.clock.now());
+        // read the blob columns
+        const { restricting, cascading } = await this.#blobColumns(this.database);
+        const references = BlobStore.#references(restricting, cascading);
+        const selects = this.#referenced(references, this.environment.clock.now());
         const rows = await this.database.all(sql.join(selects, sql` UNION `));
 
         return rows.map((row) => DigestRow.parse(row).digest);
     }
 
-    /** List the blob columns doing one thing on delete, each with its table. */
-    #blobColumns(
-        onDelete: "restrict" | "cascade",
-    ): { readonly table: Table; readonly column: Column }[] {
-        return this.database.tables.flatMap((table) =>
-            Object.values(table[TABLE].columns)
-                .filter((column): column is Column => Column.is(column))
-                .filter((column) => {
-                    const options = column.definition.blob;
+    /** Read the blob columns of every applied table, as code may no longer declare one. */
+    async #blobColumns(database: DatabaseConnection): Promise<{
+        /** The columns whose rows refuse to delete their blobs. */
+        readonly restricting: readonly BlobColumn[];
+        /** The columns whose rows are deleted with their blobs. */
+        readonly cascading: readonly BlobColumn[];
+    }> {
+        // list the columns with blobs
+        const states = await readBlobStates(database);
+        const listed = states.flatMap((state) => {
+            const table = Table.describe(state);
 
-                    return options !== undefined && (options.onDelete ?? "restrict") === onDelete;
-                })
-                .map((column) => ({ table, column })),
-        );
+            return Object.values(table[TABLE].columns)
+                .filter((column): column is Column => Column.is(column))
+                .filter((column) => column.definition.blob !== undefined)
+                .map((column) => ({ table, column }));
+        });
+        const isCascading = ({ column }: BlobColumn) =>
+            column.definition.blob?.onDelete === "cascade";
+
+        return {
+            restricting: listed.filter((each) => !isCascading(each)),
+            cascading: listed.filter((each) => isCascading(each)),
+        };
     }
 }
 
