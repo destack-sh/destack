@@ -1560,13 +1560,16 @@ export class Origin {
             (request.method === "GET" || request.method === "HEAD") &&
             url.pathname.startsWith(`${OriginPath.chunk}/`);
         const isAnonymous = isRoute(mount) || isChunk;
-        const visitor = isAnonymous ? ANONYMOUS_VISITOR : await this.#visitor(request, url, found);
+        const { token, sender } = Origin.#sessionsOf(request, url, mount);
+        const visitor = isAnonymous
+            ? ANONYMOUS_VISITOR
+            : await this.#visitor(request, token, found);
         const linkSecrets = isAnonymous ? [] : OriginSigner.linkSecrets(request, url);
 
         // serve the image of the installation's current revision
         const { image, reader } = await this.#image(found);
 
-        return { installation: found, image, reader, visitor, linkSecrets, mount };
+        return { installation: found, image, reader, visitor, sender, linkSecrets, mount };
     }
 
     /** Read the image an installation serves and its root, once per revision. */
@@ -1657,12 +1660,33 @@ export class Origin {
         });
     }
 
-    /** Read the person of the origin's session, anonymous on a page load without a valid one. */
-    async #visitor(request: Request, url: URL, found: Installation): Promise<Visitor> {
+    /** Read the session of a request's page, and of the mounted installation that sends it. */
+    static #sessionsOf(
+        request: Request,
+        url: URL,
+        mount: ViewMount,
+    ): { readonly token: string | undefined; readonly sender: string | undefined } {
+        // read Home by its cookie where its page sends a request of a mounted installation
+        const session = OriginSigner.bearer(request.headers);
+        const cookie = new OriginCookie(SESSION_COOKIE, url).read(request);
+        const isMounted =
+            mount.kind === "space" &&
+            cookie !== undefined &&
+            WebSocketUpgrade.of(request) === undefined &&
+            OriginSigner.isSameOrigin(request, url);
+
+        return isMounted
+            ? { token: cookie, sender: session }
+            : { token: session ?? cookie, sender: undefined };
+    }
+
+    /** Read the person of a page's session, anonymous on a page load without a valid one. */
+    async #visitor(
+        request: Request,
+        token: string | undefined,
+        found: Installation,
+    ): Promise<Visitor> {
         // serve an anonymous visitor without a session
-        const token =
-            OriginSigner.bearer(request.headers) ??
-            new OriginCookie(SESSION_COOKIE, url).read(request);
         if (token === undefined) {
             return ANONYMOUS_VISITOR;
         }
@@ -1888,7 +1912,7 @@ export class Origin {
     ): Promise<{ readonly actor: Subject; readonly subject: ExchangeSubject }> {
         // send as the page's own installation without another one's session
         const { visitor } = page;
-        const token = OriginSigner.bearer(call.headers);
+        const token = OriginSigner.bearer(call.headers) ?? page.sender;
         if (token === undefined || visitor.kind !== "person" || page.mount.kind !== "space") {
             const subject =
                 visitor.kind === "person" ? visitor : { subject: ANONYMOUS, grants: [] };
@@ -3000,6 +3024,8 @@ interface Page {
     readonly reader: BuildReader;
     /** Who the page serves: the person whose client launched it, or an anonymous visitor. */
     readonly visitor: Visitor;
+    /** The session of the installation mounted in Home that sends the request, if one does. */
+    readonly sender: string | undefined;
     /** The secrets of the links the visitor opened the page by. */
     readonly linkSecrets: readonly string[];
     /** Where the page's pages sit, and the view and object a route fixes. */
