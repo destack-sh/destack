@@ -2611,11 +2611,17 @@ export class Replica {
             );
             const copies = batch.filter((key) => !homes.has(key));
 
-            // delete the copies no other replica includes
+            // delete the copies no other replica includes and no surviving row references
             const others = await this.#others(database, table, copies);
-            const deleted = copies
-                .filter((key) => !others.has(key))
-                .map((key) => Key.parse(table, key));
+            const candidates = stored.filter((row) => {
+                const key = Key.name(table, row);
+
+                return !homes.has(key) && !others.has(key);
+            });
+            const referenced = await Replica.#referenced(database, table, candidates);
+            const deleted = candidates
+                .filter((row) => !referenced.has(Key.name(table, row)))
+                .map((row) => Key.parse(table, Key.name(table, row)));
             await database.remove(table, deleted);
 
             // clear the columns only this replica showed on the copies the others retain
@@ -2871,6 +2877,69 @@ export class Replica {
             primary,
             keys.map((key) => primary.map((column) => key[column])),
         );
+    }
+
+    /** Find the keys of candidate rows that a surviving row in any table references. */
+    static async #referenced(
+        database: DatabaseConnection,
+        table: Table,
+        rows: readonly Row[],
+    ): Promise<Set<string>> {
+        // return early when no candidate row is being removed
+        const referenced = new Set<string>();
+        if (rows.length === 0) {
+            return referenced;
+        }
+
+        // check every foreign key pointing at this table across all database tables
+        const target = table[TABLE].sqlName;
+        const candidateKeys = new Set(rows.map((row) => Key.name(table, row)));
+        for (const child of database.tables) {
+            for (const constraint of child[TABLE].constraints(database.dialect)) {
+                if (constraint.kind !== "foreignKey" || constraint.references !== target) {
+                    continue;
+                }
+
+                // collect non-null foreign key tuples from the candidate rows
+                const columns = constraint.columns.map((column) => column.property);
+                const foreignColumns = constraint.foreignColumns.map((column) => column.property);
+                const byTuple = new Map<string, string[]>();
+                const tuples: (readonly ColumnValue[])[] = [];
+                for (const row of rows) {
+                    const tuple = foreignColumns.map((column) => row[column] ?? null);
+                    if (tuple.some((value) => value === null)) {
+                        continue;
+                    }
+                    const id = canonicalize(tuple);
+                    let keys = byTuple.get(id);
+                    if (keys === undefined) {
+                        keys = [];
+                        byTuple.set(id, keys);
+                        tuples.push(tuple);
+                    }
+                    keys.push(Key.name(table, row));
+                }
+
+                // mark candidate rows referenced by any surviving child row
+                const children = await database
+                    .snapshot()
+                    .select(child[TABLE].ciphertext, columns, tuples);
+                for (const row of children) {
+                    if (
+                        child[TABLE].sqlName === target &&
+                        candidateKeys.has(Key.name(table, row))
+                    ) {
+                        continue;
+                    }
+                    const id = canonicalize(columns.map((column) => row[column] ?? null));
+                    for (const key of byTuple.get(id) ?? []) {
+                        referenced.add(key);
+                    }
+                }
+            }
+        }
+
+        return referenced;
     }
 
     /** Clear the columns only a replica showed on rows that other replicas retain. */

@@ -3815,6 +3815,112 @@ test("refuse duplicate keys of home rows", async () => {
     });
 });
 
+test("retain referenced parent rows when excluding a replica", async () => {
+    // declare a parent table and a child table with a foreign key
+    const owner = defineTable(
+        "owner",
+        {
+            /** The owner's key. */
+            id: text("id").primaryKey(),
+            /** The folder the owner lives in. */
+            scope: text("scope").notNull(),
+        },
+        { log: {} },
+    );
+    const item = defineTable(
+        "item",
+        {
+            /** The item's key. */
+            id: text("id").primaryKey(),
+            /** The folder the item lives in. */
+            scope: text("scope").notNull(),
+            /** The owning parent. */
+            ownerId: text("owner_id")
+                .notNull()
+                .references(() => owner.id),
+        },
+        { log: {} },
+    );
+
+    // follow two owners and two items, one item living at home and one owned by another replica
+    const simulation = testSimulation({ seed: 1, start: START });
+    const local = await openReplica({ simulation, tables: [owner, item, ...replicaTables] });
+    const epoch = "01996ab0-0000-7000-8000-000000000001";
+    const ownerInsert = (id: string) => ({
+        table: owner[TABLE].sqlName,
+        operation: "insert" as const,
+        row: owner[TABLE].encode({ id, scope: "remote" }),
+    });
+    const itemInsert = (id: string, ownerId: string, scope = "remote") => ({
+        table: item[TABLE].sqlName,
+        operation: "insert" as const,
+        row: item[TABLE].encode({ id, scope, ownerId }),
+    });
+    const full = new Replica({ name: "chain", scope: "remote", tables: [owner, item] });
+    const other = new Replica({ name: "other", scope: "remote", tables: [item] });
+    await Array.fromAsync(
+        full.apply(
+            local,
+            [
+                {
+                    reset: true,
+                    complete: true,
+                    changes: [
+                        ownerInsert("o-home"),
+                        ownerInsert("o-other"),
+                        ownerInsert("o-unused"),
+                        itemInsert("i-home", "o-home", "local"),
+                        itemInsert("i-other", "o-other"),
+                        itemInsert("i-unused", "o-unused"),
+                    ],
+                    position: { log: LOG, epoch, sequence: 1 },
+                },
+            ],
+            { isHome: () => false },
+        ),
+    );
+    await Array.fromAsync(
+        other.apply(
+            local,
+            [
+                {
+                    reset: true,
+                    complete: true,
+                    changes: [itemInsert("i-other", "o-other")],
+                    position: { log: LOG, epoch, sequence: 1 },
+                },
+            ],
+            { isHome: () => false },
+        ),
+    );
+
+    // narrow the replica so both owner and item are retired while home and other items survive
+    const narrower = new Replica({ name: "chain", scope: "remote", tables: [] });
+    await Array.fromAsync(
+        narrower.apply(
+            local,
+            [
+                {
+                    reset: true,
+                    complete: true,
+                    changes: [],
+                    position: { log: LOG, epoch, sequence: 2 },
+                },
+            ],
+            { isHome: (_table, row) => row["scope"] === "local" },
+        ),
+    );
+
+    // expect the two referenced owners and their surviving items, and the unused pair gone
+    expect({
+        owners: (await local.select().from(owner).orderBy(asc(owner.id))).map((row) => row.id),
+        items: (await local.select().from(item).orderBy(asc(item.id))).map((row) => row.id),
+    }).toEqual({
+        owners: ["o-home", "o-other"],
+        items: ["i-home", "i-other"],
+    });
+});
+
 /** List the titles of a database's notes. */
 async function titlesOf(database: DatabaseConnection): Promise<string[]> {
     return (await database.select().from(note)).map((row) => row.title);
