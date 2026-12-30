@@ -24,7 +24,18 @@ const styles = style.create({
         animationDelay: loading.delay,
         animationFillMode: "forwards",
     },
+    waiting: {
+        visibility: "hidden",
+        opacity: 0,
+        transitionProperty: "opacity, visibility",
+        transitionDuration: motion.durationShort,
+        transitionTimingFunction: motion.easingStandard,
+        transitionDelay: loading.delay,
+    },
 });
+
+/** Hide the content before once the next one takes as long as a loading indicator waits. */
+export const waiting: style.Styles = styles.waiting;
 
 /** The properties of the loading indicator. */
 export interface LoaderProperties {
