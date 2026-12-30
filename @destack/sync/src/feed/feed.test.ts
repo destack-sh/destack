@@ -51,6 +51,9 @@ import { followRuns, readOnce, seededRuns, followAtScale } from "./test/run.ts";
 /** The commits the stress test writes. */
 const STRESS_COMMITS = 100;
 
+/** The watches of different queries, more than the dataflows a feed shares unwatched. */
+const WATCHES = 100;
+
 /** The streams the stress test follows one query with. */
 const STRESS_STREAMS = 50;
 
@@ -871,6 +874,68 @@ test("reuse lists until changed", async () => {
         isNew: third !== second,
         titles: third.map((item) => item.row["title"]),
     }).toEqual({ isKept: true, isNew: true, titles: ["Apples", "Bread"] });
+});
+
+test("reuse lists of many watches", async () => {
+    const simulation = testSimulation({ seed: 1, start: START });
+    const database = await open({ simulation });
+    const feed = new Feed(database, [note]);
+    const ids = Array.from({ length: WATCHES }, (_, index) => `note-${index}`);
+    await database.transaction(
+        async (transaction) =>
+            await transaction.insert(note).values(ids.map((id) => ({ ...first, id, title: id }))),
+    );
+
+    // watch each note by a query of its own
+    const signal = AbortSignal.timeout(5000);
+    const queries = ids.map((id) => ({ table: note, scopes: ["inbox"], where: { id } }) as const);
+    const watches = queries.map((query) => feed.watch("notes", query, EVERYONE, signal));
+    const watched = await Promise.all(watches.map((watch) => nextValue(watch)));
+
+    // read every query again, which gives the list its watch reads
+    const read = await Promise.all(
+        queries.map((query) =>
+            feed.read({ notes: query }, EVERYONE, undefined, (dataflow) => dataflow.read("notes")),
+        ),
+    );
+    const reloaded = ids.filter((_, index) => read[index] !== nth(watched, index).value);
+    await Promise.all(watches.map((watch) => watch.return(undefined)));
+
+    // expect each note once, from a dataflow that stayed
+    expect(read.map((items) => items.map((item) => item.row["id"]))).toEqual(ids.map((id) => [id]));
+    expect(reloaded).toEqual([]);
+});
+
+test("delete an unwatched list among watches", async () => {
+    const simulation = testSimulation({ seed: 1, start: START });
+    const { clock } = simulation;
+    const database = await open({ simulation });
+    const feed = new Feed(database, [note]);
+    const read = () =>
+        feed.read({ notes: { table: note, scopes: ["outbox"] } }, EVERYONE, undefined, (dataflow) =>
+            dataflow.read("notes"),
+        );
+
+    // read one scope once, and watch another
+    const earlier = await read();
+    const query = { table: note, scopes: ["inbox"] } satisfies Query;
+    const watching = feed.watch("notes", query, EVERYONE, AbortSignal.timeout(5000));
+    await nextValue(watching);
+
+    // read the watched scope alone after two minutes
+    await simulation.jump(clock.now() + 120_000);
+    await database.transaction(
+        async (transaction) =>
+            await transaction.insert(note).values([{ ...first, id: "a", title: "Apples" }]),
+    );
+    let watched = await nextValue(watching);
+    while (watched.value.length === 0) {
+        watched = await nextValue(watching);
+    }
+
+    // expect the other list to load again
+    expect((await read()) === earlier).toBe(false);
+    await watching.return(undefined);
 });
 
 test("watch nested includes", async () => {
