@@ -486,20 +486,9 @@ export class Outbox {
 
     /** Read persisted waiting and refused mutations into their signals. */
     async #refresh(): Promise<void> {
-        // read the waiting mutations, telling of a change that another one replaced
+        // read the refused ones first, as a refused one counts until it is listed
         const { database } = this.#store;
         const { pending: waiting, rejected } = await this.prediction.inspect(database);
-        const isSameWaiting =
-            waiting.length === this.#unsent.size && waiting.every((id) => this.#unsent.has(id));
-        if (!isSameWaiting) {
-            this.#unsent.clear();
-            for (const id of waiting) {
-                this.#unsent.add(id);
-            }
-            this.#count();
-        }
-
-        // read the refused ones
         const refusals = rejected === 0 ? [] : await this.prediction.refused(database);
         const current = this.refusals.value;
         const isSameRefused =
@@ -510,6 +499,17 @@ export class Outbox {
                 "destack.outbox.refusals": refusals.length,
             });
             this.refusals.set(refusals);
+        }
+
+        // list the waiting mutations, as one can replace another
+        const isSameWaiting =
+            waiting.length === this.#unsent.size && waiting.every((id) => this.#unsent.has(id));
+        if (!isSameWaiting) {
+            this.#unsent.clear();
+            for (const id of waiting) {
+                this.#unsent.add(id);
+            }
+            this.#count();
         }
     }
 
