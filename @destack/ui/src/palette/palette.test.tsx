@@ -89,16 +89,16 @@ test("show an excerpt with its inline nodes", async () => {
     });
 });
 
-/** The detail of an entry whose data never arrives. */
-function PendingDetail() {
-    const { promise } = Promise.withResolvers<string>();
-    const data = createMemo(async () => await promise);
+/** The detail of an entry, once its data arrives. */
+function PendingDetail(properties: { readonly answer: Promise<string> }) {
+    const data = createMemo(async () => await properties.answer);
 
     return <p>{data()}</p>;
 }
 
-test("move the highlight while a detail loads", () => {
-    // list a command, then an object whose detail loads
+test("move the highlight while a detail loads", async () => {
+    // list an object with its detail, then one whose detail loads
+    const { promise: answer, resolve } = Promise.withResolvers<string>();
     const root: PalettePage = {
         id: "root",
         title: "Commands",
@@ -109,8 +109,13 @@ test("move the highlight while a detail loads", () => {
                 title: "Found",
                 status: () => "complete",
                 items: () => [
-                    { id: "command", title: "Reload", actions: [] },
-                    { id: "object", title: "Launch", actions: [], detail: () => <PendingDetail /> },
+                    { id: "plan", title: "Plan", actions: [], detail: () => <p>In May</p> },
+                    {
+                        id: "launch",
+                        title: "Launch",
+                        actions: [],
+                        detail: () => <PendingDetail answer={answer} />,
+                    },
                 ],
             },
         ],
@@ -127,12 +132,25 @@ test("move the highlight while a detail loads", () => {
     ));
     flush();
     const { ownerDocument: page } = container;
-    const highlighted = () => page.querySelector("[role=option][aria-selected=true]")?.textContent;
-    const before = highlighted();
+    const read = () => ({
+        highlighted: page.querySelector("[role=option][aria-selected=true]")?.textContent,
+        detail: page.querySelector("[data-slot=command-detail]")?.textContent,
+        isBusy: page.querySelector("[data-slot=command-detail]")?.getAttribute("aria-busy"),
+    });
+    await vi.waitFor(() =>
+        expect(read()).toEqual({ highlighted: "Plan", detail: "In May", isBusy: null }),
+    );
     page.querySelector("[data-slot=command-input]")?.dispatchEvent(
         new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true, cancelable: true }),
     );
     flush();
 
-    expect([before, highlighted()]).toEqual(["Reload", "Launch"]);
+    // keep the detail before until the next one arrives
+    await vi.waitFor(() =>
+        expect(read()).toEqual({ highlighted: "Launch", detail: "In May", isBusy: "true" }),
+    );
+    resolve("In June");
+    await vi.waitFor(() =>
+        expect(read()).toEqual({ highlighted: "Launch", detail: "In June", isBusy: null }),
+    );
 });

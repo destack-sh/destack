@@ -1,5 +1,5 @@
 import type { IconName } from "@destack/icon";
-import { AsyncBoundary } from "../boundary/index.ts";
+import { BoundaryFailure } from "../boundary/index.ts";
 import { field } from "@destack/object";
 import { Icon } from "@destack/ui/icon";
 import { t } from "@destack/locale";
@@ -20,14 +20,19 @@ import { transition } from "@destack/theme/motion";
 import * as typography from "@destack/theme/text";
 import {
     type Accessor,
+    Boundary,
     createContext,
     createEffect,
+    createMemo,
     createSignal,
     For,
+    isPending,
     type JSX,
+    Loading,
     merge,
     omit,
     onCleanup,
+    onFlush,
     type Setter,
     Show,
     useContext,
@@ -67,6 +72,7 @@ import {
     ListBoxSeparator,
     useListBox,
 } from "../list-box/index.ts";
+import { waiting } from "../loader/index.ts";
 import { visuallyHiddenStyle } from "../visually-hidden/index.ts";
 import { KbdShortcut } from "../kbd/index.ts";
 import { OpenContext } from "../layer/index.ts";
@@ -271,7 +277,9 @@ const styles = style.create({
         marginInlineEnd: "auto",
     },
     detail: {
-        display: { default: null, [NARROW_QUERY]: "none" },
+        display: { default: "grid", [NARROW_QUERY]: "none" },
+        gridTemplateColumns: "minmax(0, 1fr)",
+        alignContent: "start",
         flex: "0 0 40%",
         minWidth: 0,
         overflowY: "auto",
@@ -279,6 +287,10 @@ const styles = style.create({
         borderInlineStartStyle: "solid",
         borderInlineStartWidth: stroke.border,
         borderInlineStartColor: color.border,
+    },
+    // overlap the detail with the one that loads
+    layer: {
+        gridArea: "1 / 1",
     },
     page: {
         display: "inline-flex",
@@ -1087,21 +1099,40 @@ export interface CommandDetailProperties {
 
 /** Render the detail of the highlighted option beside the options. */
 export function CommandDetail(properties: CommandDetailProperties): JSX.Element {
+    // follow the highlight in an update of its own, as a detail that loads holds its whole update
     const list = useListBox();
+    const active = () => list.activeValue();
+    const [value, setValue] = createSignal(untrack(active), { ownedWrite: true });
+    createEffect(active, (next) => {
+        onFlush(() => setValue(next));
+    });
+    const isWaiting = createMemo(() => isPending(value));
     const isDialog = useContext(CommandPlacementContext) !== "inline";
 
     return (
         <div
             data-slot="command-detail"
+            aria-busy={isWaiting() ? "true" : undefined}
             {...style.attrs(styles.detail, isDialog && dialogStyles.detail, properties.xstyle)}
         >
-            {/* Load each value's detail in a boundary of its own, so the highlight moves at once */}
-            <Show when={{ value: list.activeValue() }} keyed>
-                {({ value }) => (
-                    <AsyncBoundary fallback={<SkeletonText lines={3} />}>
-                        {properties.children(value)}
-                    </AsyncBoundary>
-                )}
+            {/* Detail, the one before until the next one loaded */}
+            <div {...style.attrs(styles.layer, isWaiting() && waiting)}>
+                <Loading fallback={<SkeletonText lines={3} />}>
+                    <Show when={{ value: value() }} keyed>
+                        {(shown) => (
+                            <Boundary ungranted="ask" fallback={BoundaryFailure}>
+                                {properties.children(shown.value)}
+                            </Boundary>
+                        )}
+                    </Show>
+                </Loading>
+            </div>
+
+            {/* Detail that loads */}
+            <Show when={isWaiting()}>
+                <div {...style.attrs(styles.layer)}>
+                    <SkeletonText lines={3} />
+                </div>
             </Show>
         </div>
     );
