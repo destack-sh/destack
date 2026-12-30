@@ -2386,18 +2386,16 @@ export class InstallationController {
         image: Digest,
         crypto: DigestCrypto,
     ): Promise<Plan> {
-        // skip a rebuild of the applied release declaring what it declared
-        const from = previous.release;
-        const release = next.manifest.package.version;
-        const order = Version.compare(release, from);
-        const isRebuilt =
-            order === 0 &&
-            (await Digest.json(await next.declarations(), crypto)) === previous.declarations;
-        if (isRebuilt) {
+        // plan nothing for a build with the declarations of the applied one
+        const nextDeclarations = await next.declarations();
+        if ((await Digest.json(nextDeclarations, crypto)) === previous.declarations) {
             return { steps: [] };
         }
 
-        // compare each kept declaration its kind compares, then plan the rest from the applied release
+        // read the applied release and its declarations
+        const from = previous.release;
+        const release = next.manifest.package.version;
+        const order = Version.compare(release, from);
         const declarations = await this.#options.blobs.readJson(
             previous.declarations,
             schema.array(graph.Declaration),
@@ -2422,7 +2420,7 @@ export class InstallationController {
             // plan every change of a later release
             else {
                 const compared = await this.#compare(declarations, from, next, opened);
-                upgrade = Upgrade.plan(history, owner, await next.declarations(), compared);
+                upgrade = Upgrade.plan(history, owner, nextDeclarations, compared);
             }
         } catch (cause) {
             // tell the caller why no plan reaches the release
