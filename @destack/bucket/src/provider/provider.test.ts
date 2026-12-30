@@ -20,6 +20,9 @@ const record = {
 /** The credentials both hosts presign with. */
 const CREDENTIALS = { accessKeyId: "TRANSFER", secretAccessKey: "transfer-secret" };
 
+/** Rename a file as a restore does. */
+const rename = (name: string): string => name.replace("/a.", "/b.");
+
 test("provision and destroy once", async () => {
     await using simulation = testSimulation();
     const world = simulation.environment("host");
@@ -203,7 +206,6 @@ test("rename restored files", async () => {
     await bucket.delete("notes/a.txt");
 
     // restore it under another name, which the comparison reads too
-    const rename = (name: string) => name.replace("/a.", "/b.");
     const resource = { record: placed, states: [] };
     const compare = async () => await snapshot.compare(resource, digest, store, { rename });
     const before = await compare();
