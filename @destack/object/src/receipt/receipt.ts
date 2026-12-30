@@ -11,6 +11,7 @@ export const receipt = defineObject(
         plural: "receipts",
         title: t`${plural(argument("count"), { one: "receipt", other: "receipts" })}`,
         scope: [principal.space],
+        restore: "missing",
         fields: {
             /** The reader. */
             owner: field.subject().caller(),

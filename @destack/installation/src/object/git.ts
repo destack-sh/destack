@@ -9,7 +9,6 @@ export const gitStorage = defineObject({
     name: "git",
     plural: "gitStorages",
     title: t`${plural(argument("count"), { one: "git storage", other: "git storages" })}`,
-    restore: "missing",
     scope: space,
     fields: {},
     access: {
