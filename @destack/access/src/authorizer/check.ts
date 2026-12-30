@@ -534,11 +534,17 @@ export class Check {
     async #relationshipsOn(
         objects: readonly ObjectReference[],
     ): Promise<ReadonlyMap<string, readonly RecordImage<typeof accessRelationship>[]>> {
-        const ids = new Set(objects.map(({ id }) => id));
+        // read each object once, by the columns that the index of relationships starts with
+        const distinct = new Map(objects.map((object) => [ObjectReference.key(object), object]));
         const rows = await this.#snapshot.select(
             accessRelationship,
-            ["objectId"],
-            [...ids].map((id) => [id]),
+            ["objectPackageId", "objectType", "objectScope", "objectId"],
+            [...distinct.values()].map(({ packageId, type, scope, id }) => [
+                packageId,
+                type,
+                scope,
+                id,
+            ]),
         );
 
         return Map.groupBy(
@@ -668,40 +674,25 @@ export class Check {
         if (steps.length === 0) {
             return [];
         }
-        const idOf = ({ question, row }: Entry) => TableMapping.text(row, question.mapping.id);
         const scopeOf = ({ question, row }: Entry) => TableMapping.scope(question.mapping, row);
-        const ids = new Set(steps.map(({ entry }) => idOf(entry)));
-        const [rows, scopes] = await Promise.all([
-            this.#snapshot.select(
-                accessRelationship,
-                ["objectId"],
-                [...ids].map((id) => [id]),
-            ),
+        const [relationships, scopes] = await Promise.all([
+            this.#relationshipsOn(steps.map(({ entry }) => Check.#object(entry))),
             Scope.read(this.#snapshot, [...new Set(steps.map(({ entry }) => scopeOf(entry)))]),
         ]);
-        const relationships = Map.groupBy(
-            rows.map((row) => Table.record(accessRelationship, row)),
-            ({ object }) => object.id,
-        );
 
         // take those of the step's relation that lead to an object of its type
         return steps.flatMap(({ entry, step }) => {
             // read what the entry and the step need
-            const { packageId, name } = entry.question.mapping.policy.definition;
             const { target, link } = step.arrow;
-            const scope = scopeOf(entry);
+            const object = Check.#object(entry);
+            const { scope } = object;
+            const related = relationships.get(ObjectReference.key(object)) ?? [];
             const ancestors = scopes.find((each) => each.scope === scope)?.ancestors ?? [];
 
-            return (relationships.get(idOf(entry)) ?? []).flatMap((each): Lead[] => {
-                // leave out another object's, another relation's, and a set of subjects
-                const { object, subject } = each;
-                const isOwn =
-                    object.packageId === packageId &&
-                    object.type === name &&
-                    object.scope === scope &&
-                    each.relation === link;
-                const isTyped = target.policy.is(subject);
-                if (!isOwn || !isTyped) {
+            return related.flatMap((each): Lead[] => {
+                // leave out another relation's, and a set of subjects
+                const { subject } = each;
+                if (each.relation !== link || !target.policy.is(subject)) {
                     return [];
                 }
 
