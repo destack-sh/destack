@@ -5,6 +5,9 @@
     "language": "typescript",
     "runtimes": ["bun"],
     "exports": {
+        "./email": {
+            "internal": true
+        },
         "./scenario": {
             "internal": true
         }
