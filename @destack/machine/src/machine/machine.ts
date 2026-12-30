@@ -555,9 +555,8 @@ export class Machine implements AsyncDisposable {
 
             // wait until the outage ends or lasts a minute
             const timeout = clock.timeout(LASTING_FAILURE_MILLISECONDS);
-            const isOnline = ({ status }: ObjectConnectionState) => status === "online";
             const isEnded = await connection
-                .until(isOnline, AbortSignal.any([signal, timeout]))
+                .until(({ status }) => status === "online", AbortSignal.any([signal, timeout]))
                 .then(
                     () => true,
                     (error: unknown) => {
@@ -573,7 +572,7 @@ export class Machine implements AsyncDisposable {
             const state = connection.value;
             if (!isEnded && state.status === "offline" && network.isOnline) {
                 this.#capture(Failure.error(state.failure));
-                await connection.until(isOnline, signal);
+                await connection.until(({ status }) => status === "online", signal);
             }
         }
     }
