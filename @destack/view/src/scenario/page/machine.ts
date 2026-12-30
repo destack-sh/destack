@@ -84,8 +84,8 @@ export class MemoryMachine {
     #isOffline = false;
     /** Whether the device's person signed out. */
     #isSignedOut = false;
-    /** Settles at the device's next rejoin, for the waits on its link. */
-    #back = Promise.withResolvers<void>();
+    /** Settles as the device next leaves or joins the network, for the waits on its link. */
+    #changed = Promise.withResolvers<void>();
 
     /** Create the machine of the person's device, with a port on a framed page. */
     constructor(person: Subject, environment: Environment, host: MemoryPort | null) {
@@ -261,6 +261,7 @@ export class MemoryMachine {
             throw new TypeError("device is invalid: it is offline already");
         }
         this.#isOffline = true;
+        this.#change();
 
         // drop its sockets without a close frame, as a lost network does
         for (const socket of this.#open.keys()) {
@@ -298,16 +299,20 @@ export class MemoryMachine {
             throw new TypeError("device is invalid: it is online already");
         }
         this.#isOffline = false;
-
-        // tell the waits on its link, and wait anew for the next rejoin
-        this.#back.resolve();
-        this.#back = Promise.withResolvers<void>();
+        this.#change();
     }
 
-    /** Settle once the device's link comes back, or once aborted, as the web's `online` event. */
-    async online(signal: AbortSignal): Promise<void> {
-        // wait for the next rejoin, or the abort
-        await Promise.race([this.#back.promise, waitAborted(signal)]);
+    /** Settle the waits for a change of the device's link. */
+    #change(): void {
+        this.#changed.resolve();
+        this.#changed = Promise.withResolvers<void>();
+    }
+
+    /** Settle once the device's link next goes down or comes back, or once aborted. */
+    async #waitLink(isLeaving: boolean, signal: AbortSignal): Promise<void> {
+        do {
+            await Promise.race([this.#changed.promise, waitAborted(signal)]);
+        } while (!signal.aborted && this.#isOffline !== isLeaving);
     }
 
     /** Read the device's network: the page's, whose link comes back as the machine rejoins it. */
@@ -332,7 +337,8 @@ export class MemoryMachine {
             websocket: (url, protocols) => network.websocket(url, protocols),
             forward: (upgrade, url) => network.forward(upgrade, url),
             resolve: (hostname) => network.resolve(hostname),
-            online: (signal) => this.online(signal),
+            online: (signal) => this.#waitLink(false, signal),
+            offline: (signal) => this.#waitLink(true, signal),
             get isOnline() {
                 return !isOffline();
             },

@@ -100,6 +100,8 @@ export interface Network {
     readonly resolve: (hostname: string) => Promise<readonly string[]>;
     /** Settle once the link comes back, as the web's `online` event fires, or once aborted. */
     readonly online: (signal: AbortSignal) => Promise<void>;
+    /** Settle once the link goes down, as the web's `offline` event fires, or once aborted. */
+    readonly offline: (signal: AbortSignal) => Promise<void>;
     /** Whether the link is up, as the web's `navigator.onLine` reads. */
     readonly isOnline: boolean;
 }
@@ -244,6 +246,7 @@ export const Network: {
             );
         },
         online: (signal) => waitAborted(signal),
+        offline: (signal) => waitAborted(signal),
         isOnline: true,
     },
 
@@ -296,22 +299,29 @@ export const Network: {
         websocket: (url, protocols) => Network.system.websocket(url, protocols),
         forward: (upgrade, url) => Network.system.forward(upgrade, url),
         resolve: (hostname) => Network.system.resolve(hostname),
-        online: (signal) =>
-            signal.aborted
-                ? Promise.resolve()
-                : new Promise((resolve) => {
-                      // settle at the global scope's next online event, or once aborted
-                      globalThis.addEventListener("online", () => resolve(), {
-                          once: true,
-                          signal,
-                      });
-                      signal.addEventListener("abort", () => resolve(), { once: true });
-                  }),
+        online: (signal) => waitLink("online", signal),
+        offline: (signal) => waitLink("offline", signal),
         get isOnline() {
             return navigator.onLine;
         },
     },
 };
+
+/** Wait for the global scope's next event of a link change, or until aborted. */
+async function waitLink(change: "online" | "offline", signal: AbortSignal): Promise<void> {
+    // settle at once for an aborted signal
+    if (signal.aborted) {
+        return;
+    }
+
+    // settle at whichever comes first, listening no longer
+    const { promise, resolve } = Promise.withResolvers<void>();
+    const ended = new AbortController();
+    globalThis.addEventListener(change, () => resolve(), { signal: ended.signal });
+    signal.addEventListener("abort", () => resolve(), { signal: ended.signal });
+    await promise;
+    ended.abort();
+}
 
 /** Refuse a request the web's fetch cannot send as its options ask. */
 function refuseUnsendable(request: Request, options: FetchOptions | undefined): void {

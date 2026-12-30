@@ -108,6 +108,11 @@ export class BunNetwork implements Network {
         return waitAborted(signal);
     }
 
+    /** Wait until aborted, as a host stays online. */
+    offline(signal: AbortSignal): Promise<void> {
+        return waitAborted(signal);
+    }
+
     /** Open a WebSocket through the proxy the variables give its URL, as Bun's fetch does. */
     #open(
         url: string,

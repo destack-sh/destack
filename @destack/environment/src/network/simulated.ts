@@ -384,7 +384,8 @@ export class SimulatedNetwork {
             },
             // route by name, each name its own address
             resolve: async (hostname) => [hostname],
-            online: (signal) => this.#online(node, signal),
+            online: (signal) => this.#waitIsolation(node, false, signal),
+            offline: (signal) => this.#waitIsolation(node, true, signal),
             get isOnline() {
                 return !isIsolated();
             },
@@ -568,17 +569,17 @@ export class SimulatedNetwork {
         return { [Symbol.dispose]: () => this.#isolationListeners.delete(listener) };
     }
 
-    /** Settle once an isolated node joins the network again, or the signal aborts. */
-    #online(node: string, signal: AbortSignal): Promise<void> {
+    /** Settle once a node leaves or joins the network, or the signal aborts. */
+    #waitIsolation(node: string, isLeaving: boolean, signal: AbortSignal): Promise<void> {
         // settle at once for an aborted signal
         if (signal.aborted) {
             return Promise.resolve();
         }
 
         return new Promise((resolve) => {
-            // settle at the node's next rejoin, then stop listening
+            // settle at the node's next change, then stop listening
             const listening = this.onIsolation((changed, isIsolated) => {
-                if (changed === node && !isIsolated) {
+                if (changed === node && isIsolated === isLeaving) {
                     listening[Symbol.dispose]();
                     resolve();
                 }
