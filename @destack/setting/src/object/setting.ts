@@ -26,6 +26,7 @@ export const setting = defineObject(
         name: "setting",
         plural: "settings",
         title: t`${plural(argument("count"), { one: "setting", other: "settings" })}`,
+        restore: "missing",
         fields: {
             /** The package declaring the setting. */
             packageId: field.string(PackageId).immutable(),
