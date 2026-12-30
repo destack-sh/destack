@@ -1,9 +1,9 @@
 import { expect, onTestFinished, refusal, test } from "@destack/test";
-import { Scope } from "@destack/sync";
+import { Scope, type Subject } from "@destack/sync";
 import { and, asc, eq, type LogPosition, ne, Table, TABLE } from "@destack/db";
 import { ReadSet, type Snapshot, Transaction } from "@destack/db/database";
 import { PackageId } from "@destack/package";
-import { nth, present, schema } from "@destack/schema";
+import { Identifier, nth, present, schema } from "@destack/schema";
 import {
     AccessContext,
     Caller,
@@ -17,6 +17,11 @@ import {
     Manager,
     Relationship,
     type RelationshipRequest,
+    type GrantPermission,
+    Policy,
+    none,
+    relation,
+    through,
     Role,
     type RoleDeclaration,
     RolePermission,
@@ -30,6 +35,7 @@ import {
     homeMappings,
     item,
     mappings,
+    module2,
     node,
     policies,
     space,
@@ -90,7 +96,7 @@ async function openRoleFixture() {
     // define roles granting permissions of the fixture's types
     const defineRole = async (
         number: number,
-        permissions: { packageId: PackageId; type: string; name: string; mode?: "approval" }[],
+        permissions: readonly RolePermission[],
         scope = "personal",
     ) => {
         const id = schema
@@ -1415,4 +1421,292 @@ test("define approval roles", async () => {
             "role permission 'node.read' is invalid: a role grants it once",
         ],
     ]);
+});
+
+/** A package the fixture's schema lacks. */
+const UNKNOWN = PackageId.parse("package-01996ab0-0000-7000-8000-000000000099");
+
+test("give permissions of an unknown package", async () => {
+    // let every giver define, change and give roles, each with another right on the package
+    const { database, home, place, defineRole, relate, environment } = await openSpaceWithOwner();
+    const administer = [
+        role.permission("create"),
+        role.permission("write"),
+        node.permission("manage"),
+    ];
+    const whole = { packageId: UNKNOWN, type: null, name: "read" };
+    const single = { packageId: UNKNOWN, type: "letter", name: "read" };
+    const rights: Readonly<Record<string, readonly RolePermission[]>> = {
+        none: [],
+        whole: [whole],
+        single: [single],
+        approval: [{ ...whole, mode: "approval" }],
+        other: [{ ...whole, name: "write" }],
+        carol: [],
+        limited: [whole],
+        full: [whole],
+    };
+    let number = 0;
+    for (const [name, right] of Object.entries(rights)) {
+        const administrator = await defineRole(
+            number++,
+            [...administer, ...right],
+            Scope.universe.id,
+        );
+        const subject = principal.user.reference("universe", name);
+        await relate({ object: Scope.universe, role: administrator, subject });
+    }
+
+    // limit two of them to some permissions, one without the wildcard
+    const callerOf = (name: string): AccessContext => {
+        const own = AccessContext.of(Caller.of(principal.user.reference("universe", name)), 1000);
+        const agent = principal.agent.reference("universe", "agent-1");
+        const limits: Readonly<Record<string, readonly GrantPermission[]>> = {
+            limited: [...administer, node.permission("read")].map((permission) => ({ permission })),
+            full: [{ permission: "*" }],
+        };
+        const permissions = limits[name];
+
+        return permissions === undefined
+            ? own
+            : {
+                  ...own,
+                  permissions,
+                  actors: [agent],
+                  grants: [Identifier.create("grant", environment)],
+              };
+    };
+
+    // give the package's permissions in each way, to a new role and through one there already
+    const note = node.reference("personal", "a");
+    const dave = principal.user.reference("universe", "dave");
+    const roles = { whole: await defineRole(8, [whole]), single: await defineRole(9, [single]) };
+    const attempts = async (name: string, permission: RolePermission, bound: string) => {
+        const caller = callerOf(name);
+        const attempt = async (call: (authorization: Authorization) => Promise<unknown>) => {
+            const outcome = await refusal(
+                Authorization.run(home, database, () => caller, environment, call),
+            );
+
+            return typeof outcome === "string" ? outcome : outcome[1];
+        };
+        const title = `${name} ${permission.type}`;
+        const relationship = { object: note, role: bound, subject: dave };
+        const created = await attempt((authorization) =>
+            Role.create(
+                place,
+                { name: title, description: "", permissions: [permission] },
+                authorization,
+            ),
+        );
+        const updated = await attempt(async (authorization) => {
+            const empty = await Role.create(
+                place,
+                { name: `${title} later`, description: "", permissions: [] },
+                authorization,
+            );
+            await Role.update(
+                place,
+                empty.id,
+                { permissions: [permission], revision: empty.revision },
+                authorization,
+            );
+        });
+        const bind = await attempt((authorization) =>
+            Relationship.touch(relationship, authorization),
+        );
+        const invited = await attempt((authorization) =>
+            Invitation.create({ title, relationship }, authorization),
+        );
+
+        return [created, updated, bind, invited];
+    };
+    const outcomes: Record<string, unknown> = {};
+    for (const name of Object.keys(rights)) {
+        outcomes[name] = {
+            whole: await attempts(name, whole, roles.whole),
+            single: await attempts(name, single, roles.single),
+        };
+    }
+
+    // expect the same or a wider right, at once and within the caller's limits
+    const given = Array.from({ length: 4 }, () => "done");
+    const refused = Array.from({ length: 4 }, () => "AUTHORITY_DENIED");
+    expect(outcomes).toEqual({
+        none: { whole: refused, single: refused },
+        whole: { whole: given, single: given },
+        single: { whole: refused, single: given },
+        approval: { whole: refused, single: refused },
+        other: { whole: refused, single: refused },
+        carol: { whole: given, single: given },
+        limited: { whole: refused, single: refused },
+        full: { whole: given, single: given },
+    });
+});
+
+test("give predefined roles on a space", async () => {
+    const { database, query, place, defineRole, relate, environment } = await openSpaceWithOwner();
+
+    // relate administrators to a space, who manage it
+    const administered = new Policy(space.package, {
+        name: "space",
+        relations: { admin: { subjects: [principal.user, account.members("manage")] } },
+        permissions: { ...space.definition.permissions, manage: relation("admin") },
+        grantedBy: "manage",
+        scope: true,
+        partition: true,
+    });
+    const universe = new Authorizer(
+        policies.map((policy) => (policy === space ? administered : policy)),
+        homeMappings.map((mapping) =>
+            mapping.policy === space ? { ...mapping, policy: administered } : mapping,
+        ),
+        { partition: Scope.universe.id },
+    );
+    const administrator = principal.user.reference("universe", "administrator");
+    await relate({ object: place, relation: "admin", subject: administrator });
+
+    // let another manage the space by a role on its account
+    const deputy = principal.user.reference("universe", "deputy");
+    const onAccount = account.reference("universe", "account-1");
+    const managing = await defineRole(3, [account.permission("manage")], Scope.universe.id);
+    await relate({ object: onAccount, role: managing, subject: deputy });
+    await relate({
+        object: place,
+        relation: "admin",
+        subject: { ...onAccount, relation: "manage" },
+    });
+
+    // let one manage the space alone, and one read everything too
+    const manage = [space.permission("read"), space.permission("manage")];
+    const reading = await defineRole(2, manage, Scope.universe.id);
+    const alone = await defineRole(1, manage, Scope.universe.id);
+    const manager = principal.user.reference("universe", "manager");
+    const reader = principal.user.reference("universe", "reader");
+    await relate({ object: Scope.universe, role: alone, subject: manager });
+    await relate({ object: Scope.universe, role: reading, subject: reader });
+    await relate({ object: Scope.universe, role: Role.VIEWER.id, subject: reader });
+
+    // give the viewer role as each, and as the owner
+    const viewing = async (giver: Subject, id: string) => {
+        const subject = principal.user.reference("universe", id);
+        const outcome = await refusal(
+            Authorization.run(
+                universe,
+                database,
+                () => AccessContext.of(Caller.of(giver), 1000),
+                environment,
+                (authorization) =>
+                    Relationship.grant(
+                        { object: place, role: Role.VIEWER.id, subject },
+                        authorization,
+                    ),
+            ),
+        );
+        const snapshot = database.snapshot();
+        const access = await query.resolve(
+            snapshot,
+            "personal",
+            AccessContext.of(Caller.of(subject), 1000),
+        );
+        const target = node.reference("personal", "a");
+        const { isAllowed } = await query.check(snapshot, node.permission("read"), target, access);
+
+        return [outcome, isAllowed];
+    };
+    const refused = [
+        "FORBIDDEN",
+        "AUTHORITY_DENIED",
+        "role permission '*:*:read' is forbidden: the caller does not have it in 'personal'",
+    ];
+    expect({
+        manager: await viewing(manager, "dave"),
+        itself: await viewing(manager, "manager"),
+        deputy: await viewing(deputy, "deputy"),
+        reader: await viewing(reader, "eve"),
+        administrator: await viewing(administrator, "grace"),
+        owner: await viewing(carol.subject, "frank"),
+    }).toEqual({
+        manager: [refused, false],
+        itself: [refused, false],
+        deputy: [refused, false],
+        reader: ["done", true],
+        administrator: ["done", true],
+        owner: ["done", true],
+    });
+});
+
+test("give predefined roles on an object with others inside", async () => {
+    // nest cells in nodes, one permission following from the node and one apart
+    const { database, defineRole, relate, environment } = await openSpaceWithOwner();
+    const nestedCell = new Policy(module2.package, {
+        name: "cell",
+        relations: { parent: { subjects: [node], grantedBy: null } },
+        permissions: { read: none(), write: through("parent", "write") },
+    });
+    const nested = new Authorizer(
+        policies.map((policy) => (policy === cell ? nestedCell : policy)),
+        mappings.map((mapping) =>
+            mapping.policy === cell
+                ? {
+                      ...mapping,
+                      policy: nestedCell,
+                      attributes: {},
+                      relations: { parent: { column: "parent" } },
+                      parent: "parent",
+                  }
+                : mapping,
+        ),
+    );
+
+    // let one use nodes alone, and one read the cells too
+    const nodes = ["read", "write", "manage"].map((name) => ({
+        packageId: node.definition.packageId,
+        type: node.name,
+        name,
+    }));
+    const place = space.reference(Scope.universe.id, "personal");
+    const bob = principal.user.reference("universe", "bob");
+    const eve = principal.user.reference("universe", "eve");
+    const alone = await defineRole(1, nodes);
+    const both = await defineRole(2, [...nodes, nestedCell.permission("read")]);
+    await relate({ object: place, role: alone, subject: bob });
+    await relate({ object: place, role: both, subject: eve });
+
+    // give roles on a node as each
+    const writer = await defineRole(3, [
+        { packageId: node.definition.packageId, type: null, name: "write" },
+    ]);
+    const give = (giver: Subject, given: string) =>
+        refusal(
+            Authorization.run(
+                nested,
+                database,
+                () => AccessContext.of(Caller.of(giver), 1000),
+                environment,
+                (authorization) =>
+                    Relationship.touch(
+                        {
+                            object: node.reference("personal", "a"),
+                            role: given,
+                            subject: principal.user.reference("universe", "dave"),
+                        },
+                        authorization,
+                    ),
+            ),
+        );
+    expect({
+        alone: [await give(bob, Role.VIEWER.id), await give(bob, writer)],
+        both: [await give(eve, Role.VIEWER.id), await give(eve, writer)],
+    }).toEqual({
+        alone: [
+            [
+                "FORBIDDEN",
+                "PERMISSION_DENIED",
+                "permission 'cell.read' is forbidden: user 'universe/bob' cannot read node 'personal/a'",
+            ],
+            "done",
+        ],
+        both: ["done", "done"],
+    });
 });

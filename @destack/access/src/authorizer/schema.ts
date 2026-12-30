@@ -840,29 +840,41 @@ export class AccessSchema {
         return !this.reserved.has(PermissionReference.key(permission));
     }
 
-    /** Resolve a role permission to the permissions it gives on an object. */
+    /**
+     * Resolve a role permission to the ones it gives on an object.
+     *
+     * Undefined for a wildcard on a scope, and when no type known here has what it gives.
+     */
     gives(
         permission: Pick<RolePermission, "packageId" | "type" | "name">,
         object: Pick<ObjectReference, "packageId" | "type">,
-    ): PermissionReference[] {
-        // take a named permission as it is
+    ): PermissionReference[] | undefined {
+        // read a permission of a known type
         const { packageId, type, name } = permission;
         if (packageId !== null && type !== null) {
-            return [{ packageId, type, name }];
+            const reference = { packageId, type, name };
+
+            return this.find(reference) === undefined ? undefined : [reference];
+        }
+
+        // list nothing for a wildcard on a scope, which includes the types added later
+        const policy = this.policy(object);
+        if (policy.definition.scope === true) {
+            return undefined;
         }
 
         // list the unreserved permissions of the name the wildcard matches
         const matches = (reference: PermissionReference) =>
             (packageId === null || reference.packageId === packageId) &&
             this.takesWildcards(reference);
-        const own = { packageId: object.packageId, type: object.type, name };
+        const own = { ...policy.typeReference, name };
+        const isOwn = this.declares(own) && matches(own);
+        const listed = isOwn
+            ? [own, ...this.graph.nested(own)]
+            : this.policies().map((each) => ({ ...each.typeReference, name }));
+        const given = listed.filter((each) => this.declares(each) && matches(each));
 
-        return Object.hasOwn(this.policy(own).definition.permissions, name) && matches(own)
-            ? [own]
-            : this.policies()
-                  .filter((policy) => Object.hasOwn(policy.definition.permissions, name))
-                  .map((policy) => policy.permission(name))
-                  .filter((reference) => matches(reference));
+        return given.length === 0 ? undefined : given;
     }
 
     /** Decide whether a row takes only the roles on itself, building one check per type. */

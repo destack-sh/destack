@@ -20,7 +20,7 @@ import { accessRelationship } from "../relationship/table.ts";
 
 import { accessInvitation } from "../invitation/table.ts";
 import { Manager } from "../manager/manager.ts";
-import { Role, type RolePermission } from "../role/role.ts";
+import { Role, RolePermission } from "../role/role.ts";
 import { accessRole, accessRolePermission } from "../role/table.ts";
 
 import type { Access } from "./access.ts";
@@ -450,28 +450,67 @@ export class Authorization {
             Manager.requireChangeable(record, this.manager, "role");
         }
 
-        // require the administration, and each granted permission as held
+        // require the administration, and each permission of the role
         const access = await this.resolve(scope.id);
         await this.authorizer.require(this.snapshot, [administration], scope, access);
-        await this.#requireHeld(scope.id, permissions, scope);
+        await this.#requirePermissions(scope.id, permissions, scope);
     }
 
-    /** Require the caller to hold each permission, at once or on approval as it gives it. */
-    async #requireHeld(
+    /** Require the caller to have each permission it gives, at once or on approval. */
+    async #requirePermissions(
         scope: string,
         permissions: readonly RolePermission[],
         object: ObjectReference,
     ): Promise<void> {
-        for (const [mode, held] of Map.groupBy(permissions, (each) => each.mode ?? "allowed")) {
+        for (const [mode, group] of Map.groupBy(permissions, (each) => each.mode ?? "allowed")) {
             const access = await this.authorizer.resolve(this.snapshot, scope, this.context(), {
                 isApproved: mode === "approval",
                 within: this.within,
             });
-            const concrete = held.flatMap((permission) =>
-                this.authorizer.schema.gives(permission, object),
+            const given = group.map((permission) => ({
+                permission,
+                listed: this.authorizer.schema.gives(permission, object),
+            }));
+
+            // require a permission the schema cannot list by a role or as a manager
+            const unlisted = given.filter(({ listed }) => listed === undefined);
+            const isManager = unlisted.length > 0 && (await this.#isManager(access));
+            const missing = unlisted.find(
+                ({ permission }) =>
+                    !access.grantsAll(permission, object) ||
+                    (!isManager && !access.includes(permission, object)),
             );
+            if (missing !== undefined) {
+                const reference = RolePermission.reference(missing.permission);
+                throw AccessError.of(
+                    "AUTHORITY_DENIED",
+                    `role permission '${reference}' is forbidden: the caller does not have it in '${scope}'`,
+                );
+            }
+
+            // require the listed ones on the object
+            const concrete = given.flatMap(({ listed }) => listed ?? []);
             await this.authorizer.require(this.snapshot, concrete, object, access);
         }
+    }
+
+    /** Report whether the caller manages an access's scope by a relation. */
+    async #isManager(access: Access): Promise<boolean> {
+        // leave a scope whose type has no such permission
+        const [scope] = access.scopes;
+        if (scope === undefined) {
+            return false;
+        }
+        const permission = { packageId: scope.packageId, type: scope.type, name: "manage" };
+        if (!this.authorizer.schema.declares(permission)) {
+            return false;
+        }
+
+        // decide it without the caller's roles
+        const related = await access.related(this.snapshot);
+        const decision = await this.authorizer.check(this.snapshot, permission, scope, related);
+
+        return decision.isAllowed;
     }
 
     /** Refuse a subject set outside an object's scope chain, unless its rows live at this home. */
@@ -508,12 +547,12 @@ export class Authorization {
         const relation = this.#grantPermission(request.object, Authorization.#relation(request));
         await this.authorizer.require(this.snapshot, [relation], request.object, access);
 
-        // prevent escalation: bind only scope chain roles whose permissions the caller holds at their approvals
+        // prevent escalation: bind only scope chain roles whose permissions the caller has at their approvals
         const grants = role === undefined ? undefined : access.grants.get(role);
         if (role !== undefined && grants === undefined) {
             throw AccessError.of("ROLE_NOT_FOUND", "role not found");
         }
-        await this.#requireHeld(scope, grants?.permissions ?? [], request.object);
+        await this.#requirePermissions(scope, grants?.permissions ?? [], request.object);
 
         // require ownership to bind a role granting everything
         if (

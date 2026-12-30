@@ -547,6 +547,7 @@ export class Access {
             "accepts" | "fields" | "memberships" | "implied" | "enclosed" | "sets" | "find"
         >,
         chain: readonly ObjectReference[],
+        by: "all" | "relations" = "all",
     ): Promise<{
         readonly subjects: Subject[];
         readonly bindings: RoleBinding[];
@@ -584,7 +585,7 @@ export class Access {
 
             // read the bound roles, each confined to its bindings as checks confine it
             const roles =
-                bound.length === 0
+                bound.length === 0 || by === "relations"
                     ? undefined
                     : await Access.#readRoles(snapshot, NO_ROLES, bound, context);
             const given = bound.flatMap((binding) => {
@@ -926,6 +927,24 @@ export class Access {
         return new Access(this.#authorizer, { ...this.#resolved, permissions: undefined });
     }
 
+    /** Resolve the same access by its relations, without its roles and grants. */
+    async related(snapshot: Snapshot): Promise<Access> {
+        // expand the caller's sets again, without those its roles give
+        const declared = this.#authorizer.schema;
+        const { context, scopes } = this;
+        const own = await Access.#represented(snapshot, context, scopes, this.#authorizer);
+        const expanded = await Access.expand(snapshot, own, context, declared, scopes, "relations");
+
+        return new Access(this.#authorizer, {
+            ...this.#resolved,
+            permissions: undefined,
+            authority: new Authority(expanded.subjects),
+            grants: new Map(),
+            confined: new Map(),
+            bindings: [],
+        });
+    }
+
     /** Read the same access with its scope chain active, as a resume would leave it. */
     active(): Access {
         return new Access(this.#authorizer, {
@@ -1030,6 +1049,57 @@ export class Access {
             (binding) =>
                 Access.#isOn(binding, scopes) &&
                 this.binds({ id: binding.roleId, binding: binding.id, permission }),
+        );
+    }
+
+    /** Report whether the caller's grant gives a role permission on everything in an object. */
+    grantsAll(permission: RolePermission, object: ObjectReference): boolean {
+        // give it in one of the scopes, or everything on the scope itself
+        const { packageId, type, name } = permission;
+        const wanted = packageId === null || type === null ? WILDCARD : { packageId, type, name };
+
+        return (
+            this.permissions === undefined ||
+            this.permissions.some(
+                (entry) =>
+                    !GrantPermission.isOnApproval(entry) &&
+                    entry.method === undefined &&
+                    entry.where === undefined &&
+                    (entry.objectId === undefined
+                        ? GrantPermission.implies(entry.permission, wanted) &&
+                          this.scopes.some(({ id }) => GrantPermission.spans(entry.scope, id))
+                        : entry.permission === WILDCARD &&
+                          entry.objectId === this.scopes[0]?.id &&
+                          entry.objectId === object.id &&
+                          GrantPermission.spans(entry.scope, object.scope)),
+            )
+        );
+    }
+
+    /** Report whether the caller's roles give a role permission or a wider one, on an object. */
+    includes(permission: RolePermission, object: ObjectReference): boolean {
+        // allow the owners of the scopes
+        const isOwner =
+            this.#chained(null) ||
+            this.scopes.some((scope) => {
+                const owner = this.#authorizer.schema.owner(scope, null);
+
+                return owner !== undefined && this.authority.matches(owner);
+            });
+
+        // else find a role on the object or its scopes that gives it or a wildcard of it
+        const roles = new Set(
+            RolePermission.references(permission).flatMap((key) => this.#roles.get(key) ?? []),
+        );
+
+        return (
+            isOwner ||
+            this.bindings.some(
+                (binding) =>
+                    roles.has(binding.roleId) &&
+                    Access.#isOn(binding, [object, ...this.scopes]) &&
+                    (this.#confined.get(binding.roleId)?.has(binding.id) ?? true),
+            )
         );
     }
 

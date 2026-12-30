@@ -1,13 +1,15 @@
 import { agent } from "../object/agent.ts";
 import accountPackage from "../package.ts";
-import { Contact, accessRelationship, Role } from "@destack/access";
+import { Contact, accessRelationship, principal, Role, role } from "@destack/access";
 import { and, eq } from "@destack/db";
 import objectPackage from "@destack/object/package";
 import { Identifier, present } from "@destack/schema";
 import { Scope, Subject } from "@destack/sync";
 import { expect, test, refusal, type Refusal } from "@destack/test";
+import { account } from "../object/account.ts";
 import { group } from "../object/group.ts";
 import { MEMBERSHIPS, type Membership, organization } from "../object/organization.ts";
+import { space } from "../object/space.ts";
 import { TestAccount, TestDns, type TestPerson, OWNER_EMAIL } from "../test/index.ts";
 
 /** Create an organization with one account as its founder, paying for it. */
@@ -157,6 +159,79 @@ test("open an organization's new space to its members", async () => {
         "done",
         hidden,
     ]);
+});
+
+test("give roles on an account's space", async () => {
+    // give one person the administrator's relation, and another a role that reads and manages
+    await using fixture = await TestAccount.open();
+    const founder = await fixture.signIn("founder@example.com");
+    const { organizationId, accountId } = await foundOrganization(fixture, founder);
+    const administrator = await fixture.signIn("administrator@example.com");
+    const manager = await fixture.signIn("manager@example.com");
+    await fixture.join(founder, administrator, organizationId, "admin");
+    const managing = await founder.client(objectPackage).role.create({
+        scope: accountId,
+        name: "Manager",
+        permissions: [
+            space.permission("read"),
+            space.permission("manage"),
+            space.permission("share"),
+        ],
+    });
+    await founder.client(objectPackage).relationship.create({
+        object: account.reference(organizationId, accountId),
+        role: role.reference(accountId, managing.id),
+        subject: manager.subject,
+    });
+
+    // group the manager
+    const team = await founder
+        .client(accountPackage)
+        .group.create({ scope: organizationId, name: "Design" });
+    await founder.client(objectPackage).relationship.create({
+        object: group.reference(organizationId, team.id),
+        relation: "member",
+        subject: manager.subject,
+    });
+
+    // give each role on a space to another person, to the manager and to the group
+    const { spaceId } = await fixture.place(
+        founder,
+        { id: accountId, handle: "initech" },
+        Identifier.create("space", fixture.environment),
+    );
+    const friend = await fixture.signIn("friend@example.com");
+    const subjects = [
+        friend.subject,
+        manager.subject,
+        { ...principal.group.reference(organizationId, team.id), relation: "member" },
+    ];
+    const give = async (person: TestPerson) => {
+        const outcomes: string[] = [];
+        for (const given of [Role.VIEWER, Role.EDITOR, Role.OWNER]) {
+            for (const subject of subjects) {
+                const refused = await refusal(
+                    person.client(objectPackage).relationship.touch({
+                        object: space.reference(accountId, spaceId),
+                        role: given,
+                        subject,
+                    }),
+                );
+                outcomes.push(typeof refused === "string" ? refused : refused[1]);
+            }
+        }
+
+        return outcomes;
+    };
+
+    // expect the relation to give every role but the owner's, and the role to give none
+    const denied = ["AUTHORITY_DENIED", "AUTHORITY_DENIED", "AUTHORITY_DENIED"];
+    const owned = ["OWNER_DENIED", "OWNER_DENIED", "OWNER_DENIED"];
+    const done = ["done", "done", "done"];
+    expect({ manager: await give(manager), administrator: await give(administrator) }).toEqual({
+        manager: [...denied, ...denied, ...owned],
+        administrator: [...done, ...done, ...owned],
+    });
 });
 
 test("change owners", async () => {
