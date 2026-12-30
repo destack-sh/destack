@@ -42,7 +42,7 @@ resource "cloudflare_workers_route" "company" {
   zone_id = cloudflare_zone.domains["symbol.industries"].id
 }
 
-# serve the setup guide at destack.me: Markdown to agents, the docs page to browsers
+# serve the setup text at destack.me to agents, and send browsers to the website
 resource "cloudflare_dns_record" "setup" {
   for_each = toset(["destack.me", "www.destack.me"])
   zone_id  = cloudflare_zone.domains["destack.me"].id
@@ -59,7 +59,7 @@ resource "cloudflare_workers_route" "setup" {
   zone_id = cloudflare_zone.domains["destack.me"].id
 }
 
-# send www to the apex, and browsers and every other path to the setup page
+# send www to the apex, and browsers and every other path to the website
 resource "cloudflare_ruleset" "setup_redirect" {
   zone_id = cloudflare_zone.domains["destack.me"].id
   name    = "destack redirects"
@@ -83,14 +83,14 @@ resource "cloudflare_ruleset" "setup_redirect" {
     },
     {
       action      = "redirect"
-      description = "redirect browsers and other paths to the setup page"
+      description = "redirect browsers and other paths to the website"
       expression  = "http.host eq \"destack.me\" and (http.request.uri.path ne \"/\" or any(http.request.headers[\"accept\"][*] contains \"text/html\"))"
       enabled     = true
       action_parameters = {
         from_value = {
           status_code = 302
           target_url = {
-            value = "https://destack.sh/docs/setup/"
+            value = "https://destack.sh/"
           }
         }
       }
@@ -98,7 +98,7 @@ resource "cloudflare_ruleset" "setup_redirect" {
   ]
 }
 
-# answer agents at the apex with the setup guide's Markdown
+# answer agents at the apex with the setup text
 resource "cloudflare_ruleset" "setup_rewrite" {
   zone_id = cloudflare_zone.domains["destack.me"].id
   name    = "destack setup"
@@ -106,12 +106,12 @@ resource "cloudflare_ruleset" "setup_rewrite" {
   phase   = "http_request_transform"
   rules = [{
     action      = "rewrite"
-    description = "serve the setup guide at destack.me"
+    description = "serve the setup text at destack.me"
     expression  = "http.host eq \"destack.me\" and http.request.uri.path eq \"/\""
     enabled     = true
     action_parameters = {
       uri = {
-        path = { value = "/docs/setup.md" }
+        path = { value = "/setup.md" }
       }
     }
   }]
