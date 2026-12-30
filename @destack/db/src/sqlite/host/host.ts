@@ -6,6 +6,7 @@ import type { Digest } from "@destack/schema";
 import { TelemetryScope } from "@destack/telemetry";
 import { ResourceRecord, type Snapshotter } from "@destack/resource";
 import { openBunSqlite } from "./sqlite.ts";
+import type { SqliteCheckpoint } from "../database.ts";
 import type { DatabaseKind, DatabaseSchema } from "../../declare/database.ts";
 import type { DatabaseCluster } from "../../provider/provider.ts";
 import { DatabaseHandle } from "../../database/handle.ts";
@@ -26,12 +27,15 @@ export class SqliteDatabaseHost implements DatabaseCluster {
     readonly #connections = new Map<string, Promise<DatabaseConnection & AsyncDisposable>>();
     /** The migrated SQLite templates by migration stamp, which empty databases copy. */
     readonly #images: Map<string, Promise<Uint8Array>>;
+    /** Whether opened writer connections checkpoint automatically or leave checkpoints manual. */
+    readonly #checkpoint: SqliteCheckpoint | undefined;
 
     /** Store databases below a file directory URL, in the machine's environment. */
     constructor(
         root: URL,
         environment: Environment<"files" | "server">,
         images: Map<string, Promise<Uint8Array>> = new Map(),
+        checkpoint?: SqliteCheckpoint,
     ) {
         // require a directory URL
         if (root.protocol !== "file:" || !root.pathname.endsWith("/")) {
@@ -42,6 +46,7 @@ export class SqliteDatabaseHost implements DatabaseCluster {
         this.root = root;
         this.environment = environment;
         this.#images = images;
+        this.#checkpoint = checkpoint;
     }
 
     /** Resolve a database's reference below the root to its file's URL. */
@@ -86,6 +91,11 @@ export class SqliteDatabaseHost implements DatabaseCluster {
         return `${scope}/${id}.db`;
     }
 
+    /** Report whether a database file exists below the root. */
+    exists(reference: string): Promise<boolean> {
+        return this.environment.files.exists(fileURLToPath(this.resolve(reference)));
+    }
+
     /** Create an empty database file unless it exists, with its folder. */
     create(reference: string): Promise<void> {
         // create it in its span
@@ -118,6 +128,7 @@ export class SqliteDatabaseHost implements DatabaseCluster {
             tables,
             this.environment,
             this.#images,
+            this.#checkpoint,
         );
     }
 
@@ -160,7 +171,7 @@ export class SqliteDatabaseHost implements DatabaseCluster {
     /** Close every database's connection. */
     async [Symbol.asyncDispose](): Promise<void> {
         const references = [...this.#connections.keys()];
-        await Promise.all(references.map((reference) => this.#close(reference)));
+        await Promise.all(references.map((reference) => this.close(reference)));
     }
 
     /** Remove the database's file with its WAL and shared memory. */
@@ -171,7 +182,7 @@ export class SqliteDatabaseHost implements DatabaseCluster {
     /** Remove a database's file with its WAL and shared memory. */
     async drop(reference: string): Promise<void> {
         // close the database's connection, then remove its files
-        await this.#close(reference);
+        await this.close(reference);
         const path = fileURLToPath(this.resolve(reference));
         const { files } = this.environment;
         for (const suffix of ["", "-wal", "-shm"]) {
@@ -228,7 +239,7 @@ export class SqliteDatabaseHost implements DatabaseCluster {
     }
 
     /** Close and forget a database's connection. */
-    async #close(reference: string): Promise<void> {
+    async close(reference: string): Promise<void> {
         const connection = this.#connections.get(reference);
         this.#connections.delete(reference);
         await (await connection)?.[Symbol.asyncDispose]();

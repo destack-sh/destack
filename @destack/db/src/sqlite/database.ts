@@ -178,6 +178,9 @@ export type SqliteImageOptions<Client extends SqliteConnectionClient> =
  */
 export type SqliteSynchronous = "full" | "normal";
 
+/** Whether SQLite checkpoints the WAL automatically or an external copy owns checkpoints. */
+export type SqliteCheckpoint = "automatic" | "manual";
+
 /** The options of a SQLite connection. */
 export interface SqliteConnectOptions {
     /** How the file syncs its commits, `full` by default. */
@@ -186,6 +189,8 @@ export interface SqliteConnectOptions {
     readonly openChannel?: (name: string) => Channel<unknown>;
     /** Whether the database keeps its change log on disk or in session-scoped memory. */
     readonly log?: LogDurability;
+    /** Whether SQLite checkpoints the WAL automatically or an external copy owns checkpoints. */
+    readonly checkpoint?: SqliteCheckpoint;
     /** The clock, randomness, crypto and telemetry the connection runs on. */
     readonly environment: DatabaseEnvironment;
 }

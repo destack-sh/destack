@@ -9,7 +9,7 @@ import type { Table } from "../../table/table.ts";
 import { socketChannel } from "../../channel/socket.ts";
 import { LOG_TOPIC } from "../../log/schema.ts";
 import { connectBunSqlite } from "./connection.ts";
-import type { SqliteDatabase } from "../database.ts";
+import type { SqliteCheckpoint, SqliteDatabase } from "../database.ts";
 import type { BunClient } from "./client.ts";
 
 /** Open SQLite database files inside a workload, refusing one lacking its declaration's tables. */
@@ -42,6 +42,7 @@ export async function openBunSqlite<Models extends Readonly<Record<string, Model
     tables: DatabaseSchema<Models> | readonly Table[],
     environment: Environment<"files" | "server">,
     images?: Map<string, Promise<Uint8Array>>,
+    checkpoint?: SqliteCheckpoint,
 ): Promise<SqliteDatabase<BunClient, Models>> {
     // take the real directory, as every process names the file's channel by its path
     const referenced = fileURLToPath(ResourceRecord.reference(resource));
@@ -51,6 +52,7 @@ export async function openBunSqlite<Models extends Readonly<Record<string, Model
     return await connectBunSqlite(path, tables, {
         openChannel: (topic) => socketChannel(channelOf(path, topic), environment),
         environment,
+        ...(checkpoint === undefined ? {} : { checkpoint }),
         ...(images === undefined ? {} : { images }),
     });
 }
