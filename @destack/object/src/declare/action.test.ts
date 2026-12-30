@@ -1700,6 +1700,49 @@ test("read the installation an action runs through", () => {
     expect(installation.placeholder).toBe("installation");
 });
 
+test("derive removals of actions on children", () => {
+    // delete notes, and a stamp under one
+    const stamp = defineObject(
+        {
+            name: "stamp",
+            plural: "stamps",
+            title: t`${plural(argument("count"), { one: "stamp", other: "stamps" })}`,
+            fields: { note: field.text() },
+            traits: [nested({ in: "any", add: "write" })],
+        },
+        (method) => ({
+            remove: method.delete({
+                key: ["parent", "id"],
+                title: t`Remove stamp`,
+            }),
+        }),
+    );
+    const paper = defineObject(
+        {
+            name: "paper",
+            plural: "papers",
+            title: t`${plural(argument("count"), { one: "paper", other: "papers" })}`,
+            fields: {},
+            attachments: [stamp.attach({ by: "write" })],
+        },
+        (method) => ({ delete: method.delete() }),
+    );
+
+    // expect the paper to stay in view without its stamp
+    const actions = [paper.action("delete"), ...paper.attachers()];
+    expect(
+        actions.map(({ name, child, isDestructive, isRemoval }) => ({
+            name,
+            child: child?.name,
+            isDestructive,
+            isRemoval,
+        })),
+    ).toEqual([
+        { name: "paper.delete", child: undefined, isDestructive: true, isRemoval: true },
+        { name: "paper.stamp.remove", child: "stamp", isDestructive: true, isRemoval: false },
+    ]);
+});
+
 test("roundtrip removal and asks", () => {
     // describe an action a view handles as JSON stores it
     const clear = defineAction(

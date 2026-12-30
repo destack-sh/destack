@@ -957,12 +957,10 @@ export class ActionRegistry {
 
     /** Report whether an action picking an object under those at an element has one to pick. */
     async #isPickable(action: Action, element: Element | null): Promise<boolean> {
-        const under = action.inputs.find(
-            ({ type }) => type.kind === "object" && type.under !== undefined,
-        );
+        const { child } = action;
 
         return (
-            under === undefined || (await this.#children(action, under, element)).rows.length > 0
+            child === undefined || (await this.#children(action, child, element)).rows.length > 0
         );
     }
 

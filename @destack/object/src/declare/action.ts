@@ -221,11 +221,18 @@ export class Action<Inputs extends ActionInputs = ActionInputs> {
         );
     }
 
+    /** The input that picks an object under those it runs on, undefined for none. */
+    get child(): ActionInput | undefined {
+        return this.inputs.find(({ type }) => type.kind === "object" && type.under !== undefined);
+    }
+
     /** Whether it takes what it runs on out of view. */
     get isRemoval(): boolean {
+        // leave in view what only has one of its objects deleted
         const isCalled = this.call?.target !== undefined && this.call.isRemoval;
+        const isDeleted = this.isDestructive && this.child === undefined;
 
-        return this.isDestructive || this.#isRemoval || isCalled;
+        return isDeleted || this.#isRemoval || isCalled;
     }
 
     /** The word for the action on its object, as a command line writes it. */
