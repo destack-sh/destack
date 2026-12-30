@@ -3,8 +3,8 @@ import { text } from "@destack/theme/text";
 import {
     back,
     forward,
-    createSignal,
     createEffect,
+    createMemo,
     For,
     type JSX,
     Match,
@@ -26,6 +26,7 @@ import {
     useView,
     LocationState,
     usePrincipals,
+    usePageEntry,
 } from "@destack/view";
 import { HOST_PARAMETER } from "@destack/view/declare";
 import { presence } from "@destack/object";
@@ -357,15 +358,9 @@ function FrameWindow(properties: { readonly view: View }): JSX.Element {
     const [layout, store] = useSetting(shell);
 
     // follow the page's entry, as a shell sends it to the panels of its tab
-    const { navigation } = useEnvironment();
+    const { shown } = usePageEntry();
     const context = useView();
-    const root = () => untrack(context).root;
-    const [entry, setEntry] = createSignal(
-        FrameNavigation.entry({ entry: navigation.currentEntry, type: "replace" }, root()),
-        { ownedWrite: true },
-    );
-    const listening = navigation.on((change) => setEntry(FrameNavigation.entry(change, root())));
-    onCleanup(() => listening[Symbol.dispose]());
+    const entry = createMemo(() => FrameNavigation.entry(shown(), untrack(context).root));
 
     return (
         <Shell layout={layout()} place={entry().path} onLayoutChange={(next) => void store(next)}>
