@@ -260,13 +260,13 @@ jobs:
               env:
                   WORK: ${{ toJSON(matrix.work) }}
               run: |
-                  # stop a package after 6 minutes, twice the longest, so its log shows the test that hangs
+                  # stop a package after 4 minutes, as the longest takes 3, so its log shows the test that hangs
                   failed=()
                   while read -r item; do
                       package="$(jq --raw-output .package <<< "$item")"
                       mapfile -t files < <(jq --raw-output '.files[]' <<< "$item")
                       echo "::group::$package"
-                      timeout --kill-after=10 360 just test "$package" --scenario ${files[@]+"${files[@]}"} || failed+=("$package scenario tests")
+                      timeout --kill-after=10 240 just test "$package" --scenario ${files[@]+"${files[@]}"} || failed+=("$package scenario tests")
                       echo "::endgroup::"
                   done < <(jq --compact-output '.[]' <<< "$WORK")
                   if [ "${#failed[@]}" -gt 0 ]; then
@@ -334,7 +334,7 @@ jobs:
               env:
                   WORK: ${{ toJSON(matrix.work) }}
               run: |
-                  # stop a package after 6 minutes, twice the longest, so its log shows the test that hangs
+                  # stop a package after 4 minutes, as the longest takes 3, so its log shows the test that hangs
                   logs="$(mktemp -d)"
                   names=()
                   while read -r item; do
@@ -344,7 +344,7 @@ jobs:
                       names+=("$package")
                       (
                           status=0
-                          timeout --kill-after=10 360 just test "$package" --scenario ${files[@]+"${files[@]}"} > "$logs/$index.log" 2>&1 || status=$?
+                          timeout --kill-after=10 240 just test "$package" --scenario ${files[@]+"${files[@]}"} > "$logs/$index.log" 2>&1 || status=$?
                           printf '%s\n' "$status" > "$logs/$index.status"
                       ) &
                       if [ "$(jobs -rp | wc -l)" -ge 2 ]; then
