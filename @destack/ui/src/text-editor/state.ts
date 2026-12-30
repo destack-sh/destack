@@ -354,7 +354,7 @@ export class TextEditorState {
             return isMenu;
         }
 
-        // select blocks on Escape, else steer the selected blocks or cells
+        // select blocks on Escape where there are kinds, else steer the selected blocks or cells
         const { anchor, head, kind } = this.state.selected();
         const lines = { anchor: this.state.lineIndex(anchor), head: this.state.lineIndex(head) };
         const selected = untrack(this.selectedLines);
@@ -363,7 +363,7 @@ export class TextEditorState {
         let isTaken = isPlain;
         const isCaret = kind === "text" && isPlain && !isShifted && anchor === head;
         const onto = isCaret ? this.#stepsOnto(event.key, head) : undefined;
-        if (event.key === "Escape" && kind !== "blocks" && isPlain && !this.text.schema.isLine) {
+        if (event.key === "Escape" && kind !== "blocks" && isPlain && this.kinds.length > 0) {
             this.state.selectBlocks(lines.anchor, lines.head);
         }
         // clear the selected cells
