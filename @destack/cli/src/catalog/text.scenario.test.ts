@@ -1,7 +1,7 @@
-import { comment, reaction, TextSpan } from "@destack/object";
+import { comment, reaction, TextSelection, TextSpan } from "@destack/object";
 import { DESKTOP_OBJECTS } from "@destack/desktop/server";
 import { HOME, TestWorld } from "@destack/machine/test";
-import { present, schema } from "@destack/schema";
+import { schema } from "@destack/schema";
 import { expect, test } from "@destack/test";
 import { remark } from "@example/mention/object";
 import { line, refusal, Run } from "../test/catalog.ts";
@@ -145,7 +145,7 @@ test("replace three passages of a page beside a comment", async () => {
         stack,
     );
     const thread = await objects.comment.findFirst({});
-    const passage = present(thread?.selection, "the comment's selection");
+    const passage = TextSelection.parse(thread?.selection);
     const text = objects.$text(remark, id, "body");
     await text.ready;
     const rope = text.read();
