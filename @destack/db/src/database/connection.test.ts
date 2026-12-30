@@ -1,5 +1,5 @@
 import { asc } from "../sql/index.ts";
-import { Digest } from "@destack/schema";
+import { Digest, present } from "@destack/schema";
 import { expect, onTestFinished, refusal, test, testOn } from "@destack/test";
 import { Recording } from "@destack/test/scenario";
 import init from "@sqlite.org/sqlite-wasm";
@@ -239,6 +239,49 @@ onSqlite("skip a built declaration of released tables without describing it", as
         { applied: true, described: 1 },
         { applied: false, described: 1 },
     ]);
+});
+
+onSqlite("find the stamp in another order", async () => {
+    // run a release build
+    const simulation = testSimulation();
+    const world = simulation.environment("test");
+    const sqlite = await init();
+    const digest = Digest.parse("a".repeat(64));
+
+    // migrate a database twice, the second time in reverse
+    const plans = async (version: string) => {
+        const client = new WasmClient(new sqlite.oo1.DB(":memory:"), world);
+        const [first, second, ...local] = ["first", "second", "third", "fourth"].map((name) =>
+            defineTable(
+                `connection_${name}`,
+                { id: text("id").primaryKey() },
+                {},
+                {
+                    package: { ...import.meta.destack.package, version },
+                },
+            ),
+        );
+        const tables = [first, second].map((table) => present(table, "a declared table"));
+        const environment = { ...world, build: digest };
+        const database = connectWasmSqlite(client, tables, { name: version, environment });
+        onTestFinished(() => database.close());
+        const before = await Recording.read(simulation.telemetry);
+        await database.migrate(tables, { scope: TEST_SCOPE, local });
+        await database.migrate(tables.toReversed(), {
+            scope: TEST_SCOPE,
+            local: local.toReversed(),
+        });
+        const { spans } = (await Recording.read(simulation.telemetry)).since(before);
+
+        return spans.filter((span) => span.name === "destack.database.plan").length;
+    };
+
+    // plan once each
+    const { version } = import.meta.destack.package;
+    expect({ release: await plans("2026.1.0"), source: await plans(version) }).toEqual({
+        release: 1,
+        source: 1,
+    });
 });
 
 test("plan only changed tables", async () => {

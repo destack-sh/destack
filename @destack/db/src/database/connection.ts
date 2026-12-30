@@ -526,34 +526,41 @@ export class DatabaseConnection<
         const isBuilt =
             build !== null && releases.every(([, version]) => Version.isRelease(version));
 
-        // stamp the format and the build's tables, else their description, in key order
+        // describe the tables of a source build
         const replicas = tables
             .map((table) => table[TABLE].sqlName)
             .filter((name) => replicated.has(name));
+        const declared = isBuilt
+            ? []
+            : await (describe?.() ??
+                  DatabaseConnection.describe(
+                      tables,
+                      { ...declaring, states, local, replicated },
+                      dialect,
+                  ));
+
+        // stamp the format and the build's tables, else their description, in any order
         const described = isBuilt
             ? {
                   build,
-                  releases,
-                  local: local.map((table) => table[TABLE].sqlName),
-                  replicated: replicas.toSorted(),
+                  releases: sorted(releases),
+                  local: sorted(local.map((table) => table[TABLE].sqlName)),
+                  replicated: sorted(replicas),
                   isReplica: declaring.isReplica === true,
-                  states,
+                  states: sorted(states.map((state) => sorted(state))),
               }
             : {
-                  declared: await (describe?.() ??
-                      DatabaseConnection.describe(
-                          tables,
-                          { ...declaring, states, local, replicated },
-                          dialect,
-                      )),
+                  // read the states, which a description lists first
+                  states: sorted(declared.slice(0, states.length).map((state) => sorted(state))),
+                  declared: declared.slice(states.length).map((state) => sorted(state)),
               };
         const stamped = {
             format: DATABASE_FORMAT.tag,
             ...described,
             ...(log === "session" ? { log } : {}),
             ...(dialect === "sqlite" && triggers === "persistent" ? { triggers } : {}),
-            ...(others.length === 0 ? {} : { left: others }),
-            ...(purged.length === 0 ? {} : { purged }),
+            ...(others.length === 0 ? {} : { left: sorted(others) }),
+            ...(purged.length === 0 ? {} : { purged: sorted(purged) }),
         };
 
         return await Digest.of(JSON.stringify(stamped), environment.crypto);
@@ -1786,4 +1793,9 @@ function emptyPlan(dialect: Dialect): TablePlan {
         state: [],
         dropped: [],
     };
+}
+
+/** Encode values in sorted order. */
+function sorted(values: readonly unknown[]): string[] {
+    return values.map((value) => JSON.stringify(value)).toSorted();
 }
