@@ -234,8 +234,6 @@ interface MachineRunOptions extends MachineOpenOptions {
     readonly hostname?: string;
     /** The port to listen on, or `0` for an ephemeral one. */
     readonly port: number;
-    /** The seconds a request may idle, the runtime's default when absent. */
-    readonly idleTimeout?: number;
     /** External abort signal requesting shutdown alongside SIGINT and SIGTERM. */
     readonly signal?: AbortSignal;
     /** Optional follow loop driven while the machine runs. */
@@ -494,9 +492,6 @@ export class Machine implements AsyncDisposable {
                     port: options.port,
                     fetch: (request) => machine.serve(request),
                     sockets: machine.sockets,
-                    ...(options.idleTimeout === undefined
-                        ? {}
-                        : { idleTimeout: options.idleTimeout }),
                 },
             ],
             environment: options.environment,

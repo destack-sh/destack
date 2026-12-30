@@ -2,10 +2,14 @@ import { NDJSON_TYPE } from "../pipe/ndjson.ts";
 import type { ServerWebSocket } from "bun";
 import type { Listener, ServeOptions, Server, ServerSocket } from "./server.ts";
 import { listenSocket } from "../network/socket/bun.ts";
+import { REQUEST_TIMEOUT_MILLISECONDS } from "../clock/deadline.ts";
 import { HttpServer } from "./http.ts";
 
 /** The media types of a response that streams for as long as its client listens. */
 const STREAMS = ["text/event-stream", NDJSON_TYPE];
+
+/** The seconds a request may idle: one more than its timeout, which then answers first. */
+const IDLE_TIMEOUT_SECONDS = REQUEST_TIMEOUT_MILLISECONDS / 1000 + 1;
 
 /** The status of a refused WebSocket upgrade, Upgrade Required (RFC 9110 15.5.22). */
 const UPGRADE_REQUIRED = 426;
@@ -82,9 +86,7 @@ function serveHttp<Attachment>(options: ServeOptions<Attachment>): Listener {
             ? Bun.serve<BunSocketData<Attachment>>({
                   ...(options.hostname === undefined ? {} : { hostname: options.hostname }),
                   ...(options.port === undefined ? {} : { port: options.port }),
-                  ...(options.idleTimeout === undefined
-                      ? {}
-                      : { idleTimeout: options.idleTimeout }),
+                  idleTimeout: options.idleTimeout ?? IDLE_TIMEOUT_SECONDS,
                   ...(options.tls === undefined
                       ? {}
                       : {

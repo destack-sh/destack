@@ -270,8 +270,6 @@ interface UniverseRunOptions extends Omit<UniverseOpenOptions, "environment"> {
     readonly port: number;
     /** Optional loopback-only plain HTTP port serving `/livez` and `/readyz`. */
     readonly probePort?: number;
-    /** The seconds a request may idle, the runtime's default when absent. */
-    readonly idleTimeout?: number;
     /** Optional TLS certificate, key and client CA for HTTPS/mTLS termination. */
     readonly tls?: ServerTls;
     /** External abort signal requesting shutdown alongside SIGINT and SIGTERM. */
@@ -802,9 +800,6 @@ export class Universe implements AsyncDisposable {
                     port: options.port,
                     fetch: (request) => universe.fetch(request),
                     sockets: universe.connections.host,
-                    ...(options.idleTimeout === undefined
-                        ? {}
-                        : { idleTimeout: options.idleTimeout }),
                     ...(options.tls === undefined ? {} : { tls: options.tls }),
                 },
                 ...(options.probePort === undefined

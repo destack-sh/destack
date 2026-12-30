@@ -35,8 +35,6 @@ export type ProcessEndpoint = (
     readonly fetch: (request: Request) => Response | Promise<Response>;
     /** The WebSockets the endpoint keeps for instances. */
     readonly sockets?: SocketHost;
-    /** The seconds a request may idle, the runtime's default when absent. */
-    readonly idleTimeout?: number;
     /** Optional TLS certificate, key and client CA for HTTPS/mTLS termination. */
     readonly tls?: ServerTls;
 };
@@ -118,12 +116,11 @@ function listen(server: Server, endpoint: ProcessEndpoint): Pick<Listener, "url"
     // trust Cloudflare headers only when a client CA authenticates non-loopback peers
     const { sockets } = endpoint;
     const isCloudflareProxy = cloudflarePeerMatcher(endpoint.tls);
-    const idle = endpoint.idleTimeout === undefined ? {} : { idleTimeout: endpoint.idleTimeout };
     const tls = endpoint.tls === undefined ? {} : { tls: endpoint.tls };
     const address =
         "unix" in endpoint
             ? { unix: endpoint.unix }
-            : { hostname: endpoint.hostname, port: endpoint.port, ...idle, ...tls };
+            : { hostname: endpoint.hostname, port: endpoint.port, ...tls };
     if (sockets === undefined) {
         return server.http({
             ...address,

@@ -86,13 +86,7 @@ import { ENDPOINT_FORMAT, MachineProcess, LOCK_FILE, MachineHome } from "./proce
 import { Builder } from "../machine/builder.ts";
 import { type JobHandler, MachineRunner } from "../machine/runner.ts";
 import { computerServer, machineWorkload, deviceWorkload } from "./server/workload.ts";
-import {
-    Environment,
-    HostAddress,
-    Once,
-    REQUEST_TIMEOUT_MILLISECONDS,
-    type ServerTls,
-} from "@destack/environment";
+import { Environment, HostAddress, Once, type ServerTls } from "@destack/environment";
 import { LineExporter } from "@destack/environment/line";
 import { SpaceRequest } from "../space/index.ts";
 
@@ -229,9 +223,6 @@ export interface ComputerOptions {
 
 /** The Destack process on a computer: its machine, device, view origins and gateway. */
 export class Computer implements AsyncDisposable {
-    /** The seconds a request may idle at a machine: its longest timeout plus one. */
-    static readonly idleTimeout = REQUEST_TIMEOUT_MILLISECONDS / 1000 + 1;
-
     /** The database of the machine's own partition on a computer. */
     static readonly database = defineDatabase({
         name: "machine",
@@ -1449,7 +1440,6 @@ export class Computer implements AsyncDisposable {
                     port,
                     fetch: (request) => started.fetch(request),
                     sockets: started.sockets,
-                    idleTimeout: Computer.idleTimeout,
                     ...(configuration.tls === undefined ? {} : { tls: configuration.tls }),
                 },
                 ...(configuration.probePort === undefined

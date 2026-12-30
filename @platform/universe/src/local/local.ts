@@ -1554,7 +1554,6 @@ export class LocalUniverse {
         const listener = environment.server.http({
             hostname: origin.hostname,
             port: Number(origin.port),
-            idleTimeout: Computer.idleTimeout,
             ...this.#listen(() => started, universe),
         });
         stack.defer(async () => listener.stop(true));

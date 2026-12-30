@@ -19,6 +19,27 @@ const MESSAGE_BYTES = 1024 * 1024;
 /** The pause between two counts of sent messages, 100 times one message on loopback. */
 const SETTLE_MILLISECONDS = 200;
 
+test("answer past Bun's idle timeout", async () => {
+    // answer a request after a pause, without a header before
+    const listener = BunServer.http({
+        hostname: "127.0.0.1",
+        port: 0,
+        fetch: async () => {
+            await Bun.sleep(PAUSE_MILLISECONDS);
+
+            return new Response("late");
+        },
+    });
+
+    // expect the answer in place of a closed connection
+    try {
+        const answer = await fetch(listener.url);
+        expect(await answer.text()).toBe("late");
+    } finally {
+        await listener.stop(true);
+    }
+});
+
 test("hold streams open", async () => {
     // stream two parts a pause apart, past the idle timeout, as the type asked for
     const encoder = new TextEncoder();
