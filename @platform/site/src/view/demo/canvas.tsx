@@ -17,26 +17,71 @@ import {
     CanvasToolbar,
     CanvasViewport,
 } from "@destack/ui/canvas";
-import { createUniqueId, For, Show } from "@destack/view";
+import { Emblem } from "@destack/ui/emblem";
+import { createUniqueId, For, Show, useLocale } from "@destack/view";
 import bull from "../../../content/blog/00-introducing-destack/picasso-bull.jpg?url";
-import { PLANETS } from "./content";
+import type { App } from "./app";
+import { emblemOf, PLANETS } from "./content";
 import { useDemo } from "./demo";
 import { AppFrame, type AppView } from "./frame";
-import type { Task } from "./object";
+import type { Drawing, Task } from "./object";
+import { ObjectFollowing } from "./peek";
 import { ContactFace, part, People, StateIcon } from "./part";
 
 /** Who draws on the canvas with you. */
 const DRAWING = [{ person: "claude", path: "wide" }] as const;
 
-/** Your canvases. */
-const VIEWS: readonly AppView[] = [
-    { name: "planet", icon: "palette", title: t.context("title")`The planet` },
-];
+/** Draw Canvas: the list of your canvases beside the one open, every tool at hand. */
+export function Canvases() {
+    // open the first canvas at first
+    const demo = useDemo();
+    const locale = useLocale();
+    const canvases = () => demo().space.canvases.all();
+    const canvas = () => canvases().find(({ id }) => id === demo().opened()) ?? canvases()[0];
+    const views = (): readonly AppView[] =>
+        canvases().map(({ id, title }) => ({ name: id, icon: "palette", title, object: id }));
 
-/** Draw Canvas on the drawings of the planet, every tool at hand. */
-export function Drawing() {
+    // create an empty canvas and open it
+    const create = () => {
+        // name it
+        const { space: store } = demo();
+        const created: Drawing = {
+            type: "canvas",
+            id: store.newId(),
+            title: locale().render(t.context("title")`New canvas`),
+        };
+
+        // add and open it
+        store.canvases.add(created);
+        store.log(created.id, "florian", locale().render(t.context("label")`created this`));
+        demo().open(created);
+    };
+
+    return (
+        <AppFrame
+            views={views()}
+            trail={[locale().render(t.context("title")`Canvas`), canvas()?.title ?? ""]}
+            heading={t.context("title")`Canvases`}
+            create={{ label: t.context("action")`New canvas`, run: create }}
+            actions={
+                <>
+                    <ObjectFollowing />
+                    <People ids={DRAWING.map(({ person }) => person)} />
+                </>
+            }
+        >
+            <Show when={canvas()?.id} keyed>
+                {(id) => <Sheet canvas={id} />}
+            </Show>
+        </AppFrame>
+    );
+}
+
+/** Draw the shapes of a canvas, which you draw on. */
+function Sheet(properties: { readonly canvas: string }) {
     // apply each change to the space's shapes
     const demo = useDemo();
+    const prefix = () => `${properties.canvas}/`;
     const change = (made: CanvasChange) => {
         demo().space.shapes.change((shapes) => changed(shapes, made));
 
@@ -48,38 +93,45 @@ export function Drawing() {
         form.kind === "embed" ? demo().space.tasks.find(form.object.id) : undefined;
 
     return (
-        <AppFrame views={VIEWS} actions={<People ids={DRAWING.map(({ person }) => person)} />}>
-            <Canvas
-                shapes={demo().space.shapes.all()}
-                name="planet"
-                newId={() => demo().space.newId()}
-                onShapesChange={change}
-                xstyle={part.fill}
-            >
-                <CanvasViewport>
-                    <CanvasShapes>
-                        {(shape) => (
-                            <>
-                                <Show when={taskOf(shape())}>
-                                    {(task) => <TaskCard task={task()} />}
-                                </Show>
-                                <Show when={planetOf(shape())}>
-                                    {(drawing) => <Drawn size={drawing().size} />}
-                                </Show>
-                                <Show when={isBull(shape())}>
-                                    <img src={bull} alt="" {...style.attrs(styles.bull)} />
-                                </Show>
-                            </>
-                        )}
-                    </CanvasShapes>
-                    <CanvasSelection />
-                </CanvasViewport>
-                <Pointers />
-                <CanvasFooter data-note="tools">
-                    <CanvasToolbar />
-                </CanvasFooter>
-            </Canvas>
-        </AppFrame>
+        <Canvas
+            shapes={demo()
+                .space.shapes.all()
+                .filter(({ id }) => id.startsWith(prefix()))}
+            name={properties.canvas}
+            newId={() => `${prefix()}${demo().space.newId()}`}
+            onShapesChange={change}
+            xstyle={part.fill}
+        >
+            <CanvasViewport>
+                <CanvasShapes>
+                    {(shape) => (
+                        <>
+                            <Show when={taskOf(shape())}>
+                                {(task) => <TaskCard task={task()} />}
+                            </Show>
+                            <Show when={planetOf(shape())}>
+                                {(drawing) => <Drawn size={drawing().size} />}
+                            </Show>
+                            <Show when={appIn(shape())}>
+                                {(app) => (
+                                    <span data-emblem={app().name} {...style.attrs(styles.emblem)}>
+                                        <Emblem icon={app().icon} color={app().color} />
+                                    </span>
+                                )}
+                            </Show>
+                            <Show when={isBull(shape())}>
+                                <img src={bull} alt="" {...style.attrs(styles.bull)} />
+                            </Show>
+                        </>
+                    )}
+                </CanvasShapes>
+                <CanvasSelection />
+            </CanvasViewport>
+            <Pointers />
+            <CanvasFooter data-note="tools">
+                <CanvasToolbar />
+            </CanvasFooter>
+        </Canvas>
     );
 }
 
@@ -130,13 +182,18 @@ function planetOf({ form }: CanvasShape) {
         : undefined;
 }
 
+/** Find the app whose emblem a shape embeds. */
+function appIn({ form }: CanvasShape): App | undefined {
+    return form.kind === "embed" ? emblemOf(form.object.id) : undefined;
+}
+
 /** Report whether a shape embeds Picasso's bull, from the essay. */
 function isBull({ form }: CanvasShape): boolean {
     return form.kind === "embed" && form.object.id === "bull";
 }
 
 /** Draw the planet as it shows at a size. */
-function Drawn(properties: { readonly size: PlanetSize }) {
+export function Drawn(properties: { readonly size: PlanetSize }) {
     const id = createUniqueId();
     const drawing = () =>
         planet.draw({
@@ -154,7 +211,9 @@ function Drawn(properties: { readonly size: PlanetSize }) {
 function TaskCard(properties: { readonly task: Task }) {
     return (
         <div data-chip={properties.task.id} {...style.attrs(text.sm, styles.card)}>
-            <span {...style.attrs(styles.title)}>{properties.task.title}</span>
+            <span {...style.attrs(styles.title)}>
+                <span data-note="card">{properties.task.title}</span>
+            </span>
             <span {...style.attrs(styles.meta)}>
                 <StateIcon state={properties.task.state} />
                 <span {...style.attrs(text.xs, part.quiet, part.grow)}>{properties.task.id}</span>
@@ -214,6 +273,12 @@ const paths = style.create({
 /** The styles of the canvas. */
 const styles = style.create({
     bull: { blockSize: "100%", display: "block", inlineSize: "100%", objectFit: "cover" },
+    emblem: {
+        blockSize: "100%",
+        borderRadius: "24%",
+        display: "block",
+        inlineSize: "100%",
+    },
     planet: { blockSize: "100%", display: "block", inlineSize: "100%", overflow: "visible" },
     pointers: { inset: 0, overflow: "clip", pointerEvents: "none", position: "absolute" },
     pointer: { animationIterationCount: "infinite", position: "absolute" },

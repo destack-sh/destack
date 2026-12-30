@@ -1,7 +1,7 @@
 import { t } from "@destack/locale";
 import * as style from "@destack/style";
 import { text } from "@destack/theme/text";
-import { space } from "@destack/theme/tokens.stylex";
+import { icon, space } from "@destack/theme/tokens.stylex";
 import { Glyph } from "@destack/ui/glyph";
 import { PanelMenuButton, PanelMenuItem } from "@destack/ui/panel";
 import type { TextNodeProperties } from "@destack/ui/text";
@@ -39,9 +39,29 @@ export function Pages() {
         );
     };
 
+    // list each page over those in it
+    const tree = () => {
+        const all = demo().space.pages.all();
+
+        return all
+            .filter(({ parent }) => parent === null)
+            .flatMap((top) => [top, ...all.filter(({ parent }) => parent === top.id)]);
+    };
+
+    // lead to the page through the one it is in
+    const trail = () => {
+        const above = demo().space.pages.find(page()?.parent ?? "");
+
+        return [
+            locale().render(t.context("title")`Pages`),
+            ...(above === undefined ? [] : [above.title]),
+            page()?.title ?? "",
+        ];
+    };
+
     return (
         <AppFrame
-            trail={[locale().render(t.context("title")`Pages`), page()?.title ?? ""]}
+            trail={trail()}
             create={{
                 label: t.context("action")`New page`,
                 run: () => demo().create("page"),
@@ -55,10 +75,11 @@ export function Pages() {
                 </>
             }
             entries={
-                <For each={demo().space.pages.all()} keyed={(each) => each.id}>
+                <For each={tree()} keyed={(each) => each.id}>
                     {(each) => (
                         <PanelMenuItem>
                             <PanelMenuButton
+                                xstyle={each().parent !== null && styles.nested}
                                 data-object={each().id}
                                 active={each().id === page()?.id}
                                 onClick={() => demo().open(each())}
@@ -171,6 +192,8 @@ function PageMention(properties: TextNodeProperties) {
 const styles = style.create({
     // leave the title its room in a narrow window
     following: { display: { default: "contents", [windows.narrow]: "none" } },
+    // stand under the page it is in
+    nested: { paddingInlineStart: `calc(${space.rowInset} + ${icon.base})` },
     pages: { display: "flex", flexGrow: 1, minHeight: 0 },
     page: {
         flexGrow: 1,

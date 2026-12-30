@@ -21,10 +21,10 @@ import { bufferOf } from "./content";
 import { useDemo } from "./demo";
 import {
     type CreatedType,
+    type Email,
     type Event,
     type Page,
     type SpaceObject,
-    type Task,
     TASK_ORDER,
     TASK_STATES,
     type TaskState,
@@ -62,6 +62,11 @@ const CREATIONS: Readonly<
         submit: t.context("action")`Create event`,
         note: t.context("label")`Notes`,
     },
+    email: {
+        title: t.context("title")`New email`,
+        submit: t.context("action")`Send`,
+        note: t`Write a message`,
+    },
 };
 
 /** What the reader gave a new object so far. */
@@ -74,6 +79,8 @@ type Draft = {
     readonly state: TaskState;
     /** The identifier of a task's assignee. */
     readonly assignee: string;
+    /** The identifier of who an email goes to. */
+    readonly receiver: string;
     /** The day of a task or an event. */
     readonly day: PlainDate;
     /** The identifiers of the objects to link. */
@@ -101,6 +108,7 @@ function CreateDialog(properties: { readonly type: CreatedType }) {
         note: "",
         state: "todo",
         assignee: "florian",
+        receiver: "claude",
         day: demo().story.date(1),
         links: [],
     });
@@ -146,24 +154,20 @@ function CreateDialog(properties: { readonly type: CreatedType }) {
         const given = draft();
         switch (properties.type) {
             case "task": {
-                const task: Task = {
-                    type: "task",
-                    id: `TASK-${String(store.tasks.all().length + 1)}`,
+                return store.plan({
                     title: given.title,
                     state: given.state,
                     assignee: given.assignee,
                     due: given.day,
                     description: given.note,
-                };
-                store.tasks.add(task, "first");
-
-                return task;
+                });
             }
             case "page": {
                 const page: Page = {
                     type: "page",
                     id: store.newId(),
                     emoji: EMOJI,
+                    parent: null,
                     title: given.title,
                     body: bufferOf(given.note),
                 };
@@ -171,12 +175,30 @@ function CreateDialog(properties: { readonly type: CreatedType }) {
 
                 return page;
             }
+            case "email": {
+                const email: Email = {
+                    type: "email",
+                    id: store.newId(),
+                    title: given.title,
+                    sender: store.contacts.find(given.receiver)?.title ?? given.receiver,
+                    letters: [{ sender: "Florian", at: story.now, text: given.note }],
+                    topic: null,
+                    summary: "",
+                    at: story.now,
+                    isUnread: false,
+                    mailbox: "sent",
+                };
+                store.emails.add(email, "first");
+
+                return email;
+            }
             case "event": {
                 const event: Event = {
                     type: "event",
                     id: store.newId(),
                     title: given.title,
                     color: "orange",
+                    calendar: "destack",
                     span: { start: story.on(given.day, START), end: story.on(given.day, END) },
                 };
                 store.events.add(event);
@@ -259,12 +281,20 @@ function CreateDialog(properties: { readonly type: CreatedType }) {
                 <div data-note="chips" {...style.attrs(styles.chips)}>
                     <Show when={properties.type === "task"}>
                         <StateChip value={draft().state} onChange={(state) => edit({ state })} />
-                        <AssigneeChip
+                        <ContactChip
+                            label={t.context("label")`Assignee`}
                             value={draft().assignee}
                             onChange={(assignee) => edit({ assignee })}
                         />
                     </Show>
-                    <Show when={properties.type !== "page"}>
+                    <Show when={properties.type === "email"}>
+                        <ContactChip
+                            label={t.context("label")`To`}
+                            value={draft().receiver}
+                            onChange={(receiver) => edit({ receiver })}
+                        />
+                    </Show>
+                    <Show when={properties.type === "task" || properties.type === "event"}>
                         <DayChip value={draft().day} onChange={(day) => edit({ day })} />
                     </Show>
                     <LinkChip value={draft().links} onChange={(links) => edit({ links })} />
@@ -341,16 +371,17 @@ function StateChip(properties: {
     );
 }
 
-/** Draw the assignee of a new task as a chip. */
-function AssigneeChip(properties: {
+/** Draw a contact of a new object as a chip, such as a task's assignee. */
+function ContactChip(properties: {
+    readonly label: Message;
     readonly value: string;
-    readonly onChange: (assignee: string) => void;
+    readonly onChange: (id: string) => void;
 }) {
     const demo = useDemo();
 
     return (
         <MenuChip
-            label={t.context("label")`Assignee`}
+            label={properties.label}
             shown={
                 <>
                     <ContactFace id={properties.value} />
@@ -358,7 +389,11 @@ function AssigneeChip(properties: {
                 </>
             }
         >
-            <For each={demo().space.contacts.all()}>
+            <For
+                each={demo()
+                    .space.contacts.all()
+                    .filter(({ kind }) => kind !== "company")}
+            >
                 {(contact) => (
                     <DropdownMenuItem onSelect={() => properties.onChange(contact.id)}>
                         <ContactFace id={contact.id} />

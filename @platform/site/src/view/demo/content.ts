@@ -10,6 +10,8 @@ import { ObjectMention } from "./mention";
 import type {
     Art,
     Author,
+    CalendarName,
+    ContactKind,
     Change,
     Contact,
     Book,
@@ -17,12 +19,16 @@ import type {
     Workout,
     Email,
     Event,
+    Mailbox,
     ObjectType,
     Page,
+    Priority,
     Shelf,
     Task,
     TaskState,
+    Topic,
 } from "./object";
+import { type App, apps, ownApps } from "./app";
 import type { Backup } from "./demo";
 import type { SpaceContents } from "./space";
 import { type Story, wallTimeOf } from "./story";
@@ -31,35 +37,80 @@ import { type Story, wallTimeOf } from "./story";
 type Render = (message: Message) => string;
 
 /** A mention in a page's Markdown, such as @[task:TASK-6]. */
-const MENTION = /@\[(page|task|email|event|contact|entry|workout|book):([\w-]+)\]/gu;
+const MENTION = /@\[(page|task|email|event|contact|canvas|entry|workout|book):([\w-]+)\]/gu;
 
-/** The people of the space: you and your agent. */
+/** Who is in the space or writes to it: you, your agents and GitHub. */
 const CONTACTS: readonly (readonly [
-    id: Author,
+    id: string,
     name: string,
+    kind: ContactKind,
     role: Message,
     hue: Hue,
     mark: IconName | null,
 ])[] = [
-    ["florian", "Florian", t.context("label")`That's you`, "cyan", null],
-    ["claude", "Claude", t.context("label")`Agent`, "orange", "logo/claude"],
+    ["florian", "Florian", "person", t.context("label")`That's you`, "cyan", null],
+    ["claude", "Claude", "agent", t.context("label")`Agent`, "orange", "logo/claude"],
+    ["chatgpt", "ChatGPT", "agent", t.context("label")`Agent`, "green", "logo/openai"],
+    ["github", "GitHub", "company", t.context("label")`Company`, "gray", "logo/github"],
 ];
 
-/** The work on Destack and this website, by its key. */
+/** The work on Destack and this website, by the number of its key. */
 const TASKS: readonly (readonly [
-    id: string,
+    number: number,
     title: Message,
+    project: Topic,
     state: TaskState,
-    assignee: Author,
+    priority: Priority,
+    assignee: string,
     due: number,
 ])[] = [
-    ["TASK-5", t.context("title")`Redesign the website`, "started", "claude", 3],
-    ["TASK-6", t.context("title")`Publish the essay`, "todo", "florian", 4],
-    ["TASK-4", t.context("title")`Translate the website`, "review", "claude", 2],
-    ["TASK-1", t.context("title")`Draw the icons`, "done", "claude", -1],
-    ["TASK-2", t.context("title")`Redraw the planet`, "done", "claude", 0],
-    ["TASK-3", t.context("title")`Draw the app emblems`, "done", "claude", 0],
+    [5, t.context("title")`Redesign the website`, "website", "started", "high", "claude", 3],
+    [12, t`Write the comments on the demo`, "website", "started", "medium", "florian", 2],
+    [4, t.context("title")`Translate the website`, "website", "review", "high", "claude", 2],
+    [13, t.context("title")`Animate the app emblems`, "icons", "review", "low", "claude", 1],
+    [6, t.context("title")`Publish the essay`, "launch", "todo", "urgent", "florian", 4],
+    [14, t`Change the logo on GitHub and X`, "launch", "todo", "high", "florian", 4],
+    [
+        15,
+        t.context("title")`Test the website on a phone`,
+        "website",
+        "todo",
+        "medium",
+        "chatgpt",
+        3,
+    ],
+    [
+        16,
+        t.context("title")`Proofread the translations`,
+        "website",
+        "backlog",
+        "low",
+        "florian",
+        11,
+    ],
+    [17, t.context("title")`Translate the essay`, "launch", "backlog", "low", "claude", 14],
+    [18, t.context("title")`Draw more emblems`, "icons", "backlog", "low", "claude", 21],
+    [2, t.context("title")`Redraw the planet`, "icons", "done", "high", "claude", 0],
+    [3, t.context("title")`Draw the app emblems`, "icons", "done", "medium", "claude", 0],
+    [7, t.context("title")`Draw the banner`, "launch", "done", "medium", "claude", -1],
+    [1, t.context("title")`Draw the icons`, "icons", "done", "high", "claude", -1],
+    [8, t.context("title")`Draw the brand logos`, "icons", "done", "medium", "claude", -2],
+    [9, t.context("title")`Draw the animal avatars`, "icons", "done", "low", "claude", -4],
+    [10, t.context("title")`Add a language menu`, "website", "done", "medium", "claude", -5],
+    [11, t.context("title")`Add a phone to the demo`, "website", "done", "low", "claude", -6],
 ];
+
+/** What some tasks ask for, by the number of each. */
+const DESCRIPTIONS: Readonly<Record<number, Message>> = {
+    1: t`Every icon by hand, on a grid of 24 px.`,
+    2: t`One drawing for large sizes, one for small ones and one for 16 px.`,
+    3: t`One object for each app, in the color of the app.`,
+    4: t`Seven languages. Each comment has to fit its card.`,
+    5: t`One page with a demo you can click through.`,
+    6: t`The essay goes live on January 1. Add a link in the footer.`,
+    12: t`About ten words each, easy to read the first time.`,
+    14: t`Use the new planet everywhere.`,
+};
 
 /** The latest releases on GitHub: when each came out, and the first of its changes. */
 const RELEASES: readonly (readonly [
@@ -96,6 +147,186 @@ const RELEASES: readonly (readonly [
             "perf(@destack/build): share BuildLayer.lists in BuildStore",
         ],
     ],
+    [
+        "2026.12.201",
+        -1,
+        5,
+        [
+            "fix(@destack/db): join the references of BlobStore.#referencing with combine",
+            "perf(@destack/access): join the steps of Lookup.#walk in one term",
+        ],
+    ],
+    [
+        "2026.12.192",
+        -2,
+        20.75,
+        [
+            "feat(@destack/db): add Expression.replace",
+            "fix(@platform/site): adapt the views to touch screens",
+        ],
+    ],
+    [
+        "2026.12.190",
+        -2,
+        18.75,
+        [
+            "fix(@destack/universe): close idle connections in DurableObjectUniverse",
+            "perf(@destack/db): skip fetch_types in PostgresPool",
+        ],
+    ],
+    [
+        "2026.12.189",
+        -2,
+        17.25,
+        [
+            "fix(@destack/build): omit devDependencies in frozen Workspace.install",
+            "feat(@destack/machine): move the branch of a release in CheckoutServer",
+        ],
+    ],
+];
+
+/** The other emails: a failed check on GitHub, and those between you and Claude. */
+const THREADS: readonly {
+    /** The identifier. */
+    readonly id: string;
+    /** The subject. */
+    readonly title: Message;
+    /** Who it is with. */
+    readonly sender: string;
+    /** What it is about. */
+    readonly topic: Topic;
+    /** Where it is. */
+    readonly mailbox: Mailbox;
+    /** Whether you have not read it. */
+    readonly isUnread: boolean;
+    /** The messages: the sender, the day, the hour and the text. */
+    readonly letters: readonly (readonly [
+        sender: string,
+        day: number,
+        hour: number,
+        text: Message,
+    ])[];
+}[] = [
+    {
+        id: "mail-website",
+        title: t`The website is ready for your review`,
+        sender: "Claude",
+        topic: "website",
+        mailbox: "inbox",
+        isUnread: true,
+        letters: [
+            [
+                "Claude",
+                0,
+                10.2,
+                t`The new website is ready in seven languages. Please check the German version first, its words are the longest.`,
+            ],
+        ],
+    },
+    {
+        id: "mail-planet",
+        title: t`Three drawings of the planet`,
+        sender: "Claude",
+        topic: "icons",
+        mailbox: "inbox",
+        isUnread: false,
+        letters: [
+            [
+                "Claude",
+                -2,
+                16,
+                t`The planet has three drawings now: with dots from 80 px, with a plain shadow below, and a simple one at 16 px.`,
+            ],
+            ["Florian", -1, 9.5, t`The small one works well. Can the dots be calmer?`],
+            [
+                "Claude",
+                -1,
+                11.25,
+                t`The dots are smaller now. All three drawings are on the canvas.`,
+            ],
+        ],
+    },
+    {
+        id: "mail-check",
+        title: t`Check failed on main (e34c3f8)`,
+        sender: "GitHub",
+        topic: "releases",
+        mailbox: "inbox",
+        isUnread: false,
+        letters: [
+            [
+                "GitHub",
+                -1,
+                22.5,
+                t`The check of commit e34c3f8 failed: remove Once<CloudflareMachine> from MachineWorker`,
+            ],
+        ],
+    },
+    {
+        id: "mail-emblems",
+        title: t.context("title")`Colors of the app emblems`,
+        sender: "Claude",
+        topic: "icons",
+        mailbox: "inbox",
+        isUnread: false,
+        letters: [
+            [
+                "Claude",
+                -3,
+                15,
+                t`Each color stands for what you do in the app: green gets things done, blue connects and red plans time. The full list is in Pages.`,
+            ],
+        ],
+    },
+    {
+        id: "mail-essay",
+        title: t.context("title")`The essay is ready`,
+        sender: "Claude",
+        topic: "launch",
+        mailbox: "snoozed",
+        isUnread: false,
+        letters: [
+            ["Claude", -1, 17, t`Every link in the essay works, so it can go live on January 1.`],
+        ],
+    },
+    {
+        id: "mail-avatars",
+        title: t.context("title")`New animal avatars`,
+        sender: "Claude",
+        topic: "icons",
+        mailbox: "archive",
+        isUnread: false,
+        letters: [
+            [
+                "Claude",
+                -4,
+                14.5,
+                t`You can pick an animal as your avatar now. The sheep is yellow.`,
+            ],
+        ],
+    },
+];
+
+/** The week around the website: the title, the first day, and its hours or its last day. */
+const PLANS: readonly (readonly [
+    id: string,
+    title: Message,
+    calendar: CalendarName,
+    color: Hue,
+    day: number,
+    hours: readonly [start: number, end: number] | number,
+])[] = [
+    ["redesign", t.context("title")`Website redesign`, "destack", "purple", 0, 3],
+    ["launch", t.context("title")`Essay goes live`, "destack", "orange", 4, 4],
+    ["eve", t.context("title")`New Year’s Eve`, "holidays", "gray", 3, 3],
+    ["new-year", t.context("title")`New Year’s Day`, "holidays", "gray", 4, 4],
+    ["plan", t.context("title")`Plan the week`, "destack", "blue", 0, [9, 9.75]],
+    ["emblems-review", t.context("title")`Review the emblems`, "destack", "purple", 0, [14, 15.5]],
+    ["german", t`Check the German version`, "destack", "blue", 1, [10, 11.5]],
+    ["phone", t`Try the website on a phone`, "destack", "blue", 1, [14, 15]],
+    ["comments", t.context("title")`Write the comments`, "destack", "purple", 2, [9.5, 12]],
+    ["live", t.context("title")`Website goes live`, "destack", "orange", 2, [15, 16]],
+    ["read-essay", t`Read the essay once more`, "destack", "blue", 3, [9.5, 10.5]],
 ];
 
 /** The hours a release takes in the calendar. */
@@ -127,6 +358,31 @@ Keep only the lines that make the thing recognisable, like Picasso's bull.
 4. Check it at 16 px, next to its siblings.
 5. Give siblings the same detail, weight and viewpoint.
 6. Build it from the parts of our own icons, never from another set's shapes.
+`;
+
+/** What each color of an emblem says, in English as `@destack/icon` publishes it. */
+const COLORS = `The color of an app says what you do in it.
+
+- **Orange**: use Destack itself, such as Home
+- **Yellow**: write and learn, such as Pages
+- **Green**: get things done, such as Tasks
+- **Blue**: connect to people and systems, such as Mail
+- **Red**: plan time, such as Calendar
+- **Purple**: make things, such as Canvas
+- **Cyan**: watch and find things, such as Inbox
+- **Brown**: handle money and goods, such as Finance
+- **Pink**: cook, play and rest, such as a cookbook
+- **Gray**: set up and store things, such as Settings
+`;
+
+/** The rules for our code, in English as the repository publishes them. */
+const WRITING = `Write code and prose that read plain and boring.
+
+1. Names MUST be obvious, clear and idiomatic to their language and topic.
+2. Names SHOULD use shorter, stronger nouns and verbs.
+3. Code SHOULD be minimal: every line is a liability.
+4. Comments MUST state plainly what is.
+5. Prose MUST be plain, simple technical English in the active voice.
 `;
 
 /** The time tracked on tasks: the day, then the hours it starts and ends, the first one running. */
@@ -216,6 +472,16 @@ const LINKS: SpaceContents["links"] = [
     ["TASK-5", "website"],
     ["TASK-4", "website"],
     ["TASK-1", "drawing"],
+    ["TASK-2", "planet"],
+    ["TASK-2", "mail-planet"],
+    ["planet", "mail-planet"],
+    ["TASK-3", "emblems"],
+    ["TASK-3", "colors"],
+    ["colors", "mail-emblems"],
+    ["TASK-4", "mail-website"],
+    ["TASK-5", "mail-website"],
+    ["essay", "mail-essay"],
+    ["github", "mail-2026.12.206"],
     ["TASK-2", "entry-1"],
     ["TASK-2", "entry-3"],
     ["TASK-5", "entry-0"],
@@ -235,15 +501,29 @@ const CHANGES: readonly (readonly [
     object: string,
     by: Author,
     text: Message,
-    isComment: boolean,
+    reactions: Readonly<Record<string, number>> | null,
 ])[] = [
-    ["TASK-1", "claude", t.context("label")`finished this`, false],
-    ["TASK-2", "claude", t.context("label")`finished this`, false],
-    ["essay", "florian", t.context("label")`wrote this`, false],
-    ["TASK-6", "florian", t.context("label")`created this`, false],
-    ["TASK-6", "claude", t`linked Introducing Destack`, false],
-    ["TASK-4", "claude", t`translated the website into six languages`, false],
-    ["TASK-5", "claude", t`asked for your review`, false],
+    ["TASK-9", "claude", t.context("label")`finished this`, null],
+    ["drawing", "florian", t.context("label")`wrote this`, null],
+    ["TASK-1", "claude", t.context("label")`finished this`, null],
+    ["colors", "claude", t.context("label")`wrote this`, null],
+    ["emblems", "claude", t.context("label")`created this`, null],
+    ["TASK-3", "claude", t`put every emblem on the canvas`, null],
+    ["TASK-3", "florian", t`The stopwatch is my favorite.`, { "⏱️": 2 }],
+    ["TASK-3", "claude", t.context("label")`finished this`, null],
+    ["TASK-2", "florian", t`Can the dots be calmer?`, {}],
+    ["TASK-2", "claude", t`The dots are smaller now, please look again.`, { "👍": 1 }],
+    ["TASK-2", "claude", t.context("label")`finished this`, null],
+    ["mail-planet", "florian", t`We keep all three.`, { "🪐": 1 }],
+    ["essay", "florian", t.context("label")`wrote this`, null],
+    ["TASK-6", "florian", t.context("label")`created this`, null],
+    ["TASK-6", "claude", t`linked Introducing Destack`, null],
+    ["TASK-6", "claude", t`Should the header link to it too?`, {}],
+    ["TASK-6", "florian", t`The footer is enough.`, { "👍": 1 }],
+    ["TASK-4", "claude", t`translated the website into six languages`, null],
+    ["TASK-4", "claude", t`German is ready, please check it first.`, { "👀": 1 }],
+    ["TASK-5", "claude", t`asked for your review`, null],
+    ["planet", "claude", t.context("label")`drew on this`, null],
 ];
 
 /** The look of the canvas's shapes. */
@@ -263,7 +543,7 @@ const LOOK: CanvasStyle = {
 /** Read the title of a task. */
 function titleOf(id: string): Message {
     const [, title] = present(
-        TASKS.find(([task]) => task === id),
+        TASKS.find(([number]) => `TASK-${String(number)}` === id),
         `task ${id}`,
     );
 
@@ -271,8 +551,14 @@ function titleOf(id: string): Message {
 }
 
 /** Write a page. */
-function pageOf(id: string, emoji: string, title: string, body: string): Page {
-    return { type: "page", id, emoji, title, body: bufferOf(body) };
+function pageOf(
+    id: string,
+    parent: string | null,
+    emoji: string,
+    title: string,
+    body: string,
+): Page {
+    return { type: "page", id, parent, emoji, title, body: bufferOf(body) };
 }
 
 /** Read the training log: the lower body planned, then both halves back over the weeks. */
@@ -311,9 +597,10 @@ function workoutsOf(story: Story, render: Render): readonly Workout[] {
 export function contentsOf(story: Story, render: Render): SpaceContents {
     // write the pages
     const pages = [
-        pageOf("essay", "🪐", "Introducing Destack", ESSAY),
+        pageOf("essay", null, "🪐", "Introducing Destack", ESSAY),
         pageOf(
             "website",
+            null,
             "🌍",
             "destack.sh",
             [
@@ -321,42 +608,49 @@ export function contentsOf(story: Story, render: Render): SpaceContents {
                 "- [ ] @[task:TASK-5]",
                 "- [ ] @[task:TASK-6]",
                 "- [ ] @[task:TASK-4]",
+                "- [ ] @[task:TASK-15]",
                 `## ${render(t.context("title")`Done`)}`,
                 "- [x] @[task:TASK-2]",
                 "- [x] @[task:TASK-3]",
+                "- [x] @[task:TASK-10]",
             ].join("\n\n"),
         ),
-        pageOf("drawing", "✏️", render(t.context("title")`How we draw icons`), DRAWING),
+        pageOf(
+            "drawing",
+            "website",
+            "✏️",
+            render(t.context("title")`How we draw icons`),
+            `${DRAWING}\n@[canvas:planet]`,
+        ),
+        pageOf(
+            "colors",
+            "website",
+            "🎨",
+            render(t.context("title")`Emblem colors`),
+            `${COLORS}\n@[canvas:emblems]`,
+        ),
+        pageOf("writing", null, "📏", render(t.context("title")`How we write code`), WRITING),
     ];
 
     return {
         pages,
         texts: new Map(pages.map(({ id, body }) => [id, body.read()])),
-        tasks: TASKS.map(([id, title, state, assignee, due]): Task => ({
+        tasks: TASKS.map(([number, title, project, state, priority, assignee, due]): Task => ({
             type: "task",
-            id,
+            id: `TASK-${String(number)}`,
             title: render(title),
+            project,
             state,
+            priority,
             assignee,
             due: story.date(due),
-            description: "",
+            description: DESCRIPTIONS[number] === undefined ? "" : render(DESCRIPTIONS[number]),
         })),
-        emails: RELEASES.map(([version, day, , changes], index): Email => ({
-            type: "email",
-            id: `mail-${version}`,
-            title: `Destack ${version}`,
-            sender: "GitHub",
-            body: changes.join("\n"),
-            summary: "",
-            day: story.date(day),
-            time: "",
-            isUnread: index === 0,
-            isArchived: false,
-            replies: [],
-        })),
+        emails: emailsOf(story, render),
         events: eventsOf(story, render),
-        contacts: CONTACTS.map(([id, name, role, hue, mark]): Contact => ({
+        contacts: CONTACTS.map(([id, name, kind, role, hue, mark]): Contact => ({
             type: "contact",
+            kind,
             id,
             title: name,
             role: render(role),
@@ -387,15 +681,19 @@ export function contentsOf(story: Story, render: Render): SpaceContents {
                 pages: length,
             }),
         ),
-        shapes: shapesOf(render),
+        canvases: [
+            { type: "canvas", id: "planet", title: render(t.context("title")`The planet`) },
+            { type: "canvas", id: "emblems", title: render(t.context("title")`App emblems`) },
+        ],
+        shapes: [...planetShapesOf(render), ...emblemShapesOf(render)],
         links: LINKS,
-        changes: CHANGES.map(([object, by, text, isComment], index): Change => ({
+        changes: CHANGES.map(([object, by, text, reactions], index): Change => ({
             id: `change-${String(index)}`,
             object,
             by,
             text: render(text),
-            isComment,
-            reactions: {},
+            isComment: reactions !== null,
+            reactions: reactions ?? {},
         })),
     };
 }
@@ -457,27 +755,63 @@ export function bufferOf(markdown: string): LocalTextBuffer {
     return buffer;
 }
 
-/** Read the events: the redesign, the day of the essay, and the releases. */
+/** Read the emails, newest first: the releases and the other threads. */
+function emailsOf(story: Story, render: Render): readonly Email[] {
+    // write each release as GitHub sends it
+    const releases = RELEASES.map(([version, day, hour, changes], index) => ({
+        id: `mail-${version}`,
+        title: `Destack ${version}`,
+        sender: "GitHub",
+        topic: "releases" as const,
+        mailbox: "inbox" as const,
+        isUnread: index === 0,
+        letters: [["GitHub", day, hour, changes.join("\n")] as const],
+    }));
+    const threads = THREADS.map((thread) => ({
+        ...thread,
+        title: render(thread.title),
+        letters: thread.letters.map(
+            ([sender, day, hour, body]) => [sender, day, hour, render(body)] as const,
+        ),
+    }));
+
+    return [...releases, ...threads]
+        .map(({ letters, ...thread }): Email => ({
+            type: "email",
+            ...thread,
+            letters: letters.map(([sender, day, hour, body]) => ({
+                sender,
+                at: story.at(day, wallTimeOf(hour)),
+                text: body,
+            })),
+            summary: "",
+            at: Math.max(...letters.map(([, day, hour]) => story.at(day, wallTimeOf(hour)))),
+        }))
+        .toSorted((one, other) => other.at - one.at);
+}
+
+/** Read the events: the week around the website, then the releases. */
 function eventsOf(story: Story, render: Render): readonly Event[] {
     return [
-        {
+        ...PLANS.map(([id, title, calendar, color, day, hours]): Event => ({
             type: "event",
-            id: "redesign",
-            title: render(t.context("title")`Website redesign`),
-            color: "purple",
-            span: { start: story.date(0), end: story.date(3) },
-        },
-        {
-            type: "event",
-            id: "launch",
-            title: render(t.context("title")`Essay goes live`),
-            color: "orange",
-            span: { start: story.date(4), end: story.date(4) },
-        },
+            id,
+            title: render(title),
+            calendar,
+            color,
+            span:
+                typeof hours === "number"
+                    ? { start: story.date(day), end: story.date(hours) }
+                    : {
+                          start: story.at(day, wallTimeOf(hours[0])),
+                          end: story.at(day, wallTimeOf(hours[1])),
+                      },
+        })),
         ...RELEASES.map(([version, day, hour]): Event => ({
             type: "event",
             id: `release-${version}`,
             title: `Destack ${version}`,
+            calendar: "destack",
             color: "green",
             span: {
                 start: story.at(day, wallTimeOf(hour)),
@@ -487,8 +821,9 @@ function eventsOf(story: Story, render: Render): readonly Event[] {
     ];
 }
 
-/** Place a shape of the canvas. */
+/** Place a shape of a canvas. */
 function shape(
+    canvas: string,
     id: string,
     x: number,
     y: number,
@@ -497,7 +832,7 @@ function shape(
     look: Partial<CanvasStyle> = {},
 ): CanvasShape {
     return {
-        id,
+        id: `${canvas}/${id}`,
         parent: null,
         x,
         y,
@@ -528,9 +863,10 @@ const PLANET_SIDE = 170;
 const PLANET_STEP = 240;
 
 /** Draw the planet's drawings side by side, the task about them under a headline. */
-function shapesOf(render: Render): readonly CanvasShape[] {
+function planetShapesOf(render: Render): readonly CanvasShape[] {
     return [
         shape(
+            "planet",
             "headline",
             0,
             -96,
@@ -539,6 +875,7 @@ function shapesOf(render: Render): readonly CanvasShape[] {
             { text: "large", align: "start", verticalAlign: "top" },
         ),
         shape(
+            "planet",
             "marker",
             0,
             -58,
@@ -547,13 +884,14 @@ function shapesOf(render: Render): readonly CanvasShape[] {
             { color: "yellow" },
         ),
         ...PLANETS.flatMap(({ size, label }, index) => [
-            shape(`planet-${size}`, index * PLANET_STEP, 0, "", {
+            shape("planet", `planet-${size}`, index * PLANET_STEP, 0, "", {
                 kind: "embed",
                 width: PLANET_SIDE,
                 height: PLANET_SIDE,
                 object: ObjectMention.reference("page", `planet-${size}`),
             }),
             shape(
+                "planet",
                 `label-${size}`,
                 index * PLANET_STEP,
                 PLANET_SIDE + 12,
@@ -562,17 +900,75 @@ function shapesOf(render: Render): readonly CanvasShape[] {
                 { text: "small", verticalAlign: "top" },
             ),
         ]),
-        shape("task", 0, 250, "", {
+        shape("planet", "task", 0, 250, "", {
             kind: "embed",
             width: 200,
             height: 88,
             object: ObjectMention.reference("task", "TASK-2"),
         }),
-        shape("bull", PLANET_STEP, 250, "", {
+        shape("planet", "bull", PLANET_STEP, 250, "", {
             kind: "embed",
             width: 274,
             height: 180,
             object: ObjectMention.reference("page", "bull"),
+        }),
+    ];
+}
+
+/** The size of an emblem on the canvas. */
+const EMBLEM_SIDE = 112;
+
+/** The distance from one emblem to the next. */
+const EMBLEM_STEP = 156;
+
+/** How many emblems stand in a row. */
+const EMBLEM_COLUMNS = 5;
+
+/** Read the app whose emblem a shape embeds, undefined for none. */
+export function emblemOf(id: string): App | undefined {
+    return [...apps, ...ownApps].find(({ name }) => id === `emblem-${name}`);
+}
+
+/** Draw the emblem of every app over its name, the task about them below. */
+function emblemShapesOf(render: Render): readonly CanvasShape[] {
+    return [
+        shape(
+            "emblems",
+            "headline",
+            0,
+            -96,
+            render(t.context("title")`App emblems`),
+            { kind: "text", width: 420 },
+            { text: "large", align: "start", verticalAlign: "top" },
+        ),
+        ...[...apps, ...ownApps].flatMap(({ name, title }, index) => {
+            // stand in rows
+            const x = (index % EMBLEM_COLUMNS) * EMBLEM_STEP;
+            const y = Math.floor(index / EMBLEM_COLUMNS) * (EMBLEM_STEP + 20);
+
+            return [
+                shape("emblems", `emblem-${name}`, x, y, "", {
+                    kind: "embed",
+                    width: EMBLEM_SIDE,
+                    height: EMBLEM_SIDE,
+                    object: ObjectMention.reference("page", `emblem-${name}`),
+                }),
+                shape(
+                    "emblems",
+                    `label-${name}`,
+                    x - (EMBLEM_STEP - EMBLEM_SIDE) / 2,
+                    y + EMBLEM_SIDE + 8,
+                    render(title),
+                    { kind: "text", width: EMBLEM_STEP },
+                    { text: "small", verticalAlign: "top" },
+                ),
+            ];
+        }),
+        shape("emblems", "task", 0, 2 * (EMBLEM_STEP + 20), "", {
+            kind: "embed",
+            width: 220,
+            height: 88,
+            object: ObjectMention.reference("task", "TASK-3"),
         }),
     ];
 }

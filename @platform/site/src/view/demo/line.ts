@@ -1,5 +1,4 @@
 import { type Message, t } from "@destack/locale";
-import { PlainDate } from "@destack/schema";
 import type { Accessor } from "@destack/view";
 import type { Demo } from "./demo";
 import {
@@ -36,15 +35,13 @@ type Render = (message: Message) => string;
 /** A word of a command, or words between quotes. */
 const WORD = /"([^"]*)"|\S+/gu;
 
-/** The first number of a task the command line creates, after those of the demo. */
-const FIRST_NUMBER = 10;
-
 /** The plural of each type's noun. */
 const PLURALS: Readonly<Record<string, ObjectType>> = {
     tasks: "task",
     pages: "page",
     emails: "email",
     events: "event",
+    canvases: "canvas",
     contacts: "contact",
     entries: "entry",
     workouts: "workout",
@@ -60,6 +57,7 @@ const MARKS: Readonly<Record<TaskState, string>> = {
     started: "◐",
     review: "◑",
     done: "●",
+    backlog: "◌",
 };
 
 /** The command line of a space: it reads the words typed, and changes the space as the apps do. */
@@ -92,12 +90,12 @@ export class CommandLine {
 
             return `destack ${plural ?? ""}${type === "task" ? " --watch" : ""}`;
         }
-        // print the settings and Home
+        // print the settings
         else if (app === "Settings") {
             return view === "backups" ? "destack backups" : "destack status";
         }
 
-        return app === "Canvas" ? "destack canvases" : "destack tasks assignee:@me";
+        return "destack tasks assignee:@me";
     }
 
     /** Run a command. */
@@ -206,25 +204,9 @@ export class CommandLine {
             return () => [this.#say(t`--title is required`)];
         }
 
-        // number it after the last one
+        // add it for tomorrow
         const { space, story } = this.#demo();
-        const numbers = space.tasks.all().map(({ id }) => Number(id.replace("TASK-", "")));
-        const next = Math.max(
-            FIRST_NUMBER,
-            ...numbers.filter(Number.isInteger).map((number) => number + 1),
-        );
-        const id = `TASK-${String(next)}`;
-        const due = PlainDate.add(story.monday, { days: 1 });
-        const task: Task = {
-            type: "task",
-            id,
-            title,
-            state: "todo",
-            assignee: "florian",
-            due,
-            description: "",
-        };
-        space.tasks.add(task, "first");
+        const { id } = space.plan({ title, due: story.date(1) });
         this.#undo = () => space.tasks.remove(id);
 
         return () => [{ cells: ["✓", title, id], wide: 1, tone: "done" }];
@@ -239,7 +221,7 @@ export class CommandLine {
         if (task === undefined) {
             return () => [this.#say(t.context("label")`nothing found`)];
         } else if (state === undefined) {
-            return () => [this.#say(t`--status is todo, started, review or done`)];
+            return () => [this.#say(t`--status is backlog, todo, started, review or done`)];
         }
 
         // change it as Tasks does, and back the same way
@@ -265,8 +247,6 @@ export class CommandLine {
                     wide: 0,
                     tone: "plain",
                 }));
-        } else if (noun === "canvases") {
-            return [this.#say(t.context("title")`The planet`)];
         } else if (noun === "status") {
             return [this.#say(t`signed in to destack.space/@florian`)];
         } else if (noun === "" || noun === "--help") {

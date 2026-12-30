@@ -181,7 +181,10 @@ const styles = style.create({
         blockSize: "100%",
         display: "flex",
         flexShrink: 1,
-        gap: { default: "clamp(0.5rem, 1.1vw, 1rem)", [media.maxLg]: space[4] },
+        gap: {
+            default: "clamp(0.5rem, 1.1vw, 1rem)",
+            [media.maxLg]: "clamp(0.625rem, 1.6rem - 2vw, 1rem)",
+        },
         minInlineSize: 0,
         overflowX: "auto",
         paddingInline: space[1],
@@ -199,7 +202,10 @@ const styles = style.create({
         cursor: "pointer",
         flexShrink: 0,
         fontFamily: "inherit",
-        fontSize: { default: "clamp(0.75rem, 1.05vw, 0.9375rem)", [media.maxLg]: "0.9375rem" },
+        fontSize: {
+            default: "clamp(0.75rem, 1.05vw, 0.9375rem)",
+            [media.maxLg]: "clamp(0.875rem, 1.03rem - 0.3vw, 0.9375rem)",
+        },
         fontWeight: weight.medium,
         paddingInline: 0,
         transitionDuration: motion.durationShort,

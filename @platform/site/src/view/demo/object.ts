@@ -21,17 +21,29 @@ type ObjectFields<Type extends string> = {
 export type Page = ObjectFields<"page"> & {
     /** The emoji. */
     readonly emoji: string;
+    /** The identifier of the page it is in, null for none. */
+    readonly parent: string | null;
     /** The rich text. */
     readonly body: LocalTextBuffer;
 };
 
-/** A task's state, from not started to done. */
-export type TaskState = "todo" | "started" | "review" | "done";
+/** A task's state, from an idea to done. */
+export type TaskState = "backlog" | "todo" | "started" | "review" | "done";
+
+/** How much a task matters. */
+export type Priority = "urgent" | "high" | "medium" | "low";
+
+/** What tasks and emails are about. */
+export type Topic = "website" | "icons" | "launch" | "releases";
 
 /** A task. */
 export type Task = ObjectFields<"task"> & {
     /** How far it is. */
     readonly state: TaskState;
+    /** How much it matters. */
+    readonly priority: Priority;
+    /** The project it is in. */
+    readonly project: Topic;
     /** The identifier of the contact it is assigned to. */
     readonly assignee: string;
     /** The day it is due. */
@@ -40,30 +52,49 @@ export type Task = ObjectFields<"task"> & {
     readonly description: string;
 };
 
-/** An email, its subject as its title. */
-export type Email = ObjectFields<"email"> & {
+/** A message of an email thread. */
+export type Letter = {
     /** The sender. */
     readonly sender: string;
+    /** The instant it came. */
+    readonly at: number;
     /** The text. */
-    readonly body: string;
+    readonly text: string;
+};
+
+/** Where an email thread is. */
+export type Mailbox = "inbox" | "snoozed" | "sent" | "archive";
+
+/** An email thread, its subject as its title. */
+export type Email = ObjectFields<"email"> & {
+    /** Who it is with. */
+    readonly sender: string;
+    /** The messages, oldest first. */
+    readonly letters: readonly Letter[];
+    /** What it is about, null for nothing in particular. */
+    readonly topic: Topic | null;
     /** The summary your agent has Mail write, empty before. */
     readonly summary: string;
-    /** The day it came. */
-    readonly day: PlainDate;
-    /** The time it came, empty for one of an earlier day. */
-    readonly time: string;
+    /** The instant the last message came. */
+    readonly at: number;
     /** Whether you have not read it. */
     readonly isUnread: boolean;
-    /** Whether you archived it. */
-    readonly isArchived: boolean;
-    /** Your replies, oldest first. */
-    readonly replies: readonly string[];
+    /** Where it is. */
+    readonly mailbox: Mailbox;
 };
+
+/** What a contact is. */
+export type ContactKind = "person" | "agent" | "company";
+
+/** The calendar an event is in. */
+export type CalendarName = "destack" | "holidays";
 
 /** An event over a time, or over whole days. */
 export type Event = ObjectFields<"event"> & {
     /** The hue. */
     readonly color: Hue;
+    /** Its calendar. */
+    readonly calendar: CalendarName;
     /** Its start and end. */
     readonly span:
         | { readonly start: number; readonly end: number }
@@ -72,6 +103,8 @@ export type Event = ObjectFields<"event"> & {
 
 /** A person or an assistant, the name as its title. */
 export type Contact = ObjectFields<"contact"> & {
+    /** What it is. */
+    readonly kind: ContactKind;
     /** What they do. */
     readonly role: string;
     /** The email address, empty for an assistant. */
@@ -150,14 +183,17 @@ export type Book = ObjectFields<"book"> & {
     readonly pages: number;
 };
 
+/** A canvas, whose shapes carry its identifier in theirs. */
+export type Drawing = ObjectFields<"canvas">;
+
 /** Any object of the space. */
-export type SpaceObject = Page | Task | Email | Event | Contact | Entry | Workout | Book;
+export type SpaceObject = Page | Task | Email | Event | Drawing | Contact | Entry | Workout | Book;
 
 /** The type of an object. */
 export type ObjectType = SpaceObject["type"];
 
 /** The types the reader creates in the dialog every app shares. */
-export const CREATED_TYPES = ["task", "page", "event"] as const satisfies ObjectType[];
+export const CREATED_TYPES = ["task", "page", "event", "email"] as const satisfies ObjectType[];
 
 /** A type the reader creates in the dialog. */
 export type CreatedType = (typeof CREATED_TYPES)[number];
@@ -194,6 +230,7 @@ export const TYPES: Readonly<
     task: { icon: "square-check", hue: "green", app: "Tasks", label: t.context("label")`Task` },
     email: { icon: "mail", hue: "blue", app: "Mail", label: t.context("label")`Email` },
     event: { icon: "calendar", hue: "red", app: "Calendar", label: t.context("label")`Event` },
+    canvas: { icon: "palette", hue: "purple", app: "Canvas", label: t.context("label")`Canvas` },
     contact: { icon: "contact", hue: "blue", app: "Contacts", label: t.context("label")`Contact` },
     entry: { icon: "timer", hue: "cyan", app: "Time", label: t.context("label")`Time entry` },
     workout: {
@@ -214,12 +251,45 @@ export const TASK_STATES: Readonly<
 > = {
     started: { label: t.context("option")`Started`, icon: "contrast", hue: "yellow" },
     review: { label: t.context("option")`In review`, icon: "contrast", hue: "blue" },
-    todo: { label: t.context("option")`Todo`, icon: "circle-dashed", hue: null },
+    todo: { label: t.context("option")`Todo`, icon: "circle", hue: null },
+    backlog: { label: t.context("option")`Backlog`, icon: "circle-dashed", hue: null },
     done: { label: t.context("option")`Done`, icon: "circle-check", hue: "green" },
 };
 
 /** The task states in the order the lists group them. */
-export const TASK_ORDER = ["started", "review", "todo", "done"] as const satisfies TaskState[];
+export const TASK_ORDER = [
+    "started",
+    "review",
+    "todo",
+    "backlog",
+    "done",
+] as const satisfies TaskState[];
+
+/** Each priority with its name and icon, in the order the lists group them. */
+export const PRIORITIES: Readonly<
+    Record<Priority, { readonly label: Message; readonly icon: IconName; readonly hue: Hue | null }>
+> = {
+    urgent: { label: t.context("option")`Urgent`, icon: "circle-alert", hue: "red" },
+    high: { label: t.context("option")`High`, icon: "signal-high", hue: null },
+    medium: { label: t.context("option")`Medium`, icon: "signal-medium", hue: null },
+    low: { label: t.context("option")`Low`, icon: "signal-low", hue: null },
+};
+
+/** The priorities in the order the lists group them. */
+export const PRIORITY_ORDER = ["urgent", "high", "medium", "low"] as const satisfies Priority[];
+
+/** Each topic with its name, icon and hue, the same in every app. */
+export const TOPICS: Readonly<
+    Record<Topic, { readonly label: Message; readonly icon: IconName; readonly hue: Hue }>
+> = {
+    website: { label: t.context("title")`Website`, icon: "globe", hue: "blue" },
+    icons: { label: t.context("title")`Icons`, icon: "pencil", hue: "purple" },
+    launch: { label: t.context("title")`Launch`, icon: "rocket", hue: "orange" },
+    releases: { label: t.context("title")`Releases`, icon: "package", hue: "green" },
+};
+
+/** The topics that are projects with tasks. */
+export const PROJECTS = ["website", "icons", "launch"] as const satisfies Topic[];
 
 /** Each shelf with its name, in the order the books show. */
 export const SHELVES = {

@@ -71,9 +71,8 @@ export function TimeTracker() {
 
     // stop the entry that runs
     const stop = () => {
-        const entry = running();
+        const entry = demo().space.stopTimer(now());
         if (entry !== undefined) {
-            demo().space.entries.update(entry.id, { end: now() });
             demo().space.log(
                 entry.id,
                 "florian",
@@ -84,26 +83,16 @@ export function TimeTracker() {
 
     // start one on a task
     const start = (id: string) => {
-        // find the task
-        const { space: store } = demo();
-        const task = store.tasks.find(id);
-        if (task === undefined) {
-            return;
+        const task = demo().space.tasks.find(id);
+        if (task !== undefined) {
+            stop();
+            const entry = demo().space.startTimer(task, now());
+            demo().space.log(
+                entry.id,
+                "florian",
+                locale().render(t.context("label")`started the timer`),
+            );
         }
-
-        // link the entry to the task
-        stop();
-        const entry: Entry = {
-            type: "entry",
-            id: store.newId(),
-            title: task.title,
-            task: task.id,
-            start: now(),
-            end: null,
-        };
-        store.entries.add(entry, "first");
-        store.link(entry.id, task.id);
-        store.log(entry.id, "florian", locale().render(t.context("label")`started the timer`));
     };
 
     // share the hours out by task, the longest first

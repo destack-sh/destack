@@ -6,7 +6,7 @@ import { media } from "@destack/style/media.stylex";
 import { state } from "@destack/theme/state";
 import { swatches } from "@destack/theme/swatch";
 import { text } from "@destack/theme/text";
-import { color, radius, space } from "@destack/theme/tokens.stylex";
+import { color, radius, space, stroke, weight } from "@destack/theme/tokens.stylex";
 import { Avatar, AvatarFallback } from "@destack/ui/avatar";
 import { Button } from "@destack/ui/button";
 import { Icon } from "@destack/ui/icon";
@@ -14,7 +14,17 @@ import { Reaction, ReactionGroup } from "@destack/ui/reaction";
 import { createSignal, For, type JSX, Show, useLocale } from "@destack/view";
 import { Portrait } from "../home/figure/portrait";
 import { useDemo } from "./demo";
-import { type Contact, type SpaceObject, TASK_STATES, type TaskState, TYPES } from "./object";
+import {
+    type Contact,
+    PRIORITIES,
+    type Priority,
+    type SpaceObject,
+    TASK_STATES,
+    type TaskState,
+    type Topic,
+    TOPICS,
+    TYPES,
+} from "./object";
 import { windows } from "./window.stylex";
 
 /** Draw an action of an app's header, its label dropped in a narrow window. */
@@ -56,6 +66,34 @@ export function RowGroup(properties: {
             <span>{properties.children}</span>
             <span {...style.attrs(styles.quiet)}>{properties.count}</span>
         </div>
+    );
+}
+
+/** Draw the band over a group of rows, which folds them. */
+export function RowBand(properties: {
+    readonly name: string;
+    readonly icon: JSX.Element;
+    readonly count: number;
+    readonly isOpen: boolean;
+    readonly onOpenChange: (isOpen: boolean) => void;
+    readonly children: JSX.Element;
+}) {
+    return (
+        <button
+            type="button"
+            data-band={properties.name}
+            aria-expanded={properties.isOpen ? "true" : "false"}
+            onClick={() => properties.onOpenChange(!properties.isOpen)}
+            {...style.attrs(text.sm, state.focus, styles.band)}
+        >
+            <Icon
+                icon={properties.isOpen ? "chevron-down" : "chevron-right"}
+                xstyle={styles.quiet}
+            />
+            {properties.icon}
+            <span>{properties.children}</span>
+            <span {...style.attrs(styles.quiet, styles.count)}>{properties.count}</span>
+        </button>
     );
 }
 
@@ -167,6 +205,43 @@ export function StateIcon(properties: { readonly state: TaskState }) {
     );
 }
 
+/** Draw the icon of a priority. */
+export function PriorityIcon(properties: { readonly priority: Priority }) {
+    const shown = () => PRIORITIES[properties.priority];
+    const mark = () => {
+        const { hue } = shown();
+
+        return hue === null ? color.mutedForeground : swatches[hue].mark;
+    };
+
+    return (
+        <span {...style.attrs(styles.glyph(mark()))}>
+            <Icon icon={shown().icon} />
+        </span>
+    );
+}
+
+/** Draw the icon of a topic in its hue. */
+export function TopicIcon(properties: { readonly topic: Topic }) {
+    return (
+        <span {...style.attrs(styles.glyph(swatches[TOPICS[properties.topic].hue].mark))}>
+            <Icon icon={TOPICS[properties.topic].icon} />
+        </span>
+    );
+}
+
+/** Draw a topic as a tag: a dot in its hue, then its name. */
+export function TopicTag(properties: { readonly topic: Topic }) {
+    const locale = useLocale();
+
+    return (
+        <span data-tag={properties.topic} {...style.attrs(text.xs, styles.tag)}>
+            <span {...style.attrs(styles.dot(swatches[TOPICS[properties.topic].hue].mark))} />
+            {locale().render(TOPICS[properties.topic].label)}
+        </span>
+    );
+}
+
 /** Draw the reactions to a comment, which the reader joins with a press. */
 export function Reactions(properties: { readonly reactions: Readonly<Record<string, number>> }) {
     // remember the reader's own reactions
@@ -227,11 +302,49 @@ const styles = style.create({
     group: {
         alignItems: "center",
         display: "flex",
+        fontWeight: weight.medium,
         gap: space[2],
         minBlockSize: "2.25rem",
         paddingInline: space[2],
     },
     quiet: { color: color.mutedForeground },
+    count: { fontVariantNumeric: "tabular-nums", fontWeight: weight.regular },
+    // draw the group's name on a band a shade off the page
+    band: {
+        alignItems: "center",
+        backgroundColor: `color-mix(in oklab, ${color.muted} 60%, transparent)`,
+        borderRadius: radius[4],
+        borderWidth: 0,
+        color: "inherit",
+        cursor: "pointer",
+        display: "flex",
+        fontWeight: weight.medium,
+        gap: space[2],
+        inlineSize: "100%",
+        marginBlock: space[1],
+        minBlockSize: "2rem",
+        paddingInline: space[2],
+        textAlign: "start",
+    },
+    tag: {
+        alignItems: "center",
+        borderColor: color.border,
+        borderRadius: radius.full,
+        borderStyle: "solid",
+        borderWidth: stroke.border,
+        display: "inline-flex",
+        flexShrink: 0,
+        gap: space[1],
+        paddingBlock: 1,
+        paddingInline: space[2],
+        whiteSpace: "nowrap",
+    },
+    dot: (mark: string) => ({
+        backgroundColor: mark,
+        blockSize: "0.5rem",
+        borderRadius: radius.full,
+        inlineSize: "0.5rem",
+    }),
     row: {
         alignItems: "center",
         backgroundColor: {

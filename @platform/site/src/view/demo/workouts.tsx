@@ -18,6 +18,8 @@ const CHART = { width: 320, height: 150, inset: 14 } as const;
 /** The views of your training log. */
 const VIEWS: readonly AppView[] = [
     { name: "log", icon: "dumbbell", title: t.context("title")`Training log` },
+    { name: "planned", icon: "calendar", title: t.context("title")`Planned` },
+    { name: "done", icon: "circle-check", title: t.context("title")`Done` },
 ];
 
 /** Draw Workouts: the next one to tick off set by set, your progress, and those done. */
@@ -54,34 +56,40 @@ export function Workouts() {
         >
             <RowList>
                 {/* Next workout and progress */}
-                <div {...style.attrs(styles.cards)}>
-                    <Show when={next()}>{(workout) => <Session workout={workout()} />}</Show>
-                    <ProgressCard workouts={done()} />
-                </div>
+                <Show when={demo().view() !== "done"}>
+                    <div {...style.attrs(styles.cards)}>
+                        <Show when={next()}>{(workout) => <Session workout={workout()} />}</Show>
+                        <ProgressCard workouts={done()} />
+                    </div>
+                </Show>
 
                 {/* Workouts done */}
-                <RowGroup count={done().length}>
-                    {locale().render(t.context("title")`Done`)}
-                </RowGroup>
-                <For each={done()} keyed={({ id }) => id}>
-                    {(workout) => (
-                        <ObjectRow object={workout()}>
-                            <Icon icon="circle-check" xstyle={part.quiet} />
-                            <span {...style.attrs(part.line, part.fixed)}>{workout().title}</span>
-                            <span {...style.attrs(text.xs, part.quiet, part.line, part.grow)}>
-                                {workout()
-                                    .exercises.map(({ name }) => name)
-                                    .join(", ")}
-                            </span>
-                            <span {...style.attrs(text.xs, part.quiet, part.fixed)}>
-                                {locale().plainDate(workout().day, {
-                                    month: "short",
-                                    day: "numeric",
-                                })}
-                            </span>
-                        </ObjectRow>
-                    )}
-                </For>
+                <Show when={demo().view() !== "planned"}>
+                    <RowGroup count={done().length}>
+                        {locale().render(t.context("title")`Done`)}
+                    </RowGroup>
+                    <For each={done()} keyed={({ id }) => id}>
+                        {(workout) => (
+                            <ObjectRow object={workout()}>
+                                <Icon icon="circle-check" xstyle={part.quiet} />
+                                <span {...style.attrs(part.line, part.fixed)}>
+                                    {workout().title}
+                                </span>
+                                <span {...style.attrs(text.xs, part.quiet, part.line, part.grow)}>
+                                    {workout()
+                                        .exercises.map(({ name }) => name)
+                                        .join(", ")}
+                                </span>
+                                <span {...style.attrs(text.xs, part.quiet, part.fixed)}>
+                                    {locale().plainDate(workout().day, {
+                                        month: "short",
+                                        day: "numeric",
+                                    })}
+                                </span>
+                            </ObjectRow>
+                        )}
+                    </For>
+                </Show>
             </RowList>
         </AppFrame>
     );

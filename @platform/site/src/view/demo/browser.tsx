@@ -20,8 +20,8 @@ import { Cast } from "../home/figure/cast";
 import { Portrait } from "../home/figure/portrait";
 import { TrafficLights } from "../layout/window";
 import { appOf, apps, ownApps, home, settings } from "./app";
-import { Calendar } from "./calendar";
-import { Drawing } from "./canvas";
+import { Schedule } from "./calendar";
+import { Canvases } from "./canvas";
 import { Contacts } from "./contacts";
 import { Create } from "./create";
 import { useDemo } from "./demo";
@@ -47,8 +47,8 @@ const VIEWS: Readonly<Record<string, () => JSX.Element>> = {
     Workouts,
     Books,
     Mail,
-    Calendar,
-    Canvas: Drawing,
+    Calendar: Schedule,
+    Canvas: Canvases,
     Contacts,
     Settings,
 };

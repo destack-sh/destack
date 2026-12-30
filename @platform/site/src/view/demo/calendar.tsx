@@ -1,14 +1,28 @@
-import { t } from "@destack/locale";
+import { type Message, t } from "@destack/locale";
+import type { PlainDate } from "@destack/schema";
+import type { Hue } from "@destack/style";
+import * as style from "@destack/style";
+import { space } from "@destack/theme/tokens.stylex";
+import { Calendar } from "@destack/ui/calendar";
 import {
     type CalendarEvent,
     EventCalendar,
     EventCalendarAgenda,
     EventCalendarBody,
+    EventCalendarHeader,
     EventCalendarMonth,
     EventCalendarTime,
     type EventCalendarView,
 } from "@destack/ui/event-calendar";
-import { useLocale } from "@destack/view";
+import {
+    PanelGroup,
+    PanelGroupLabel,
+    PanelMenu,
+    PanelMenuButton,
+    PanelMenuCheck,
+    PanelMenuItem,
+} from "@destack/ui/panel";
+import { createSignal, For, untrack, useLocale } from "@destack/view";
 import { useDemo } from "./demo";
 import { AppFrame, type AppView } from "./frame";
 import type { Event } from "./object";
@@ -22,16 +36,46 @@ const HOUR_HEIGHT = "2.75rem";
 
 /** The views of your calendar. */
 const VIEWS: readonly AppView[] = [
-    { name: "week", icon: "calendar-days", title: t.context("title")`Week` },
-    { name: "month", icon: "calendar", title: t.context("title")`Month` },
+    { name: "calendar", icon: "calendar-days", title: t.context("title")`Calendar` },
     { name: "agenda", icon: "list", title: t.context("title")`Agenda` },
 ];
 
-/** Draw Calendar: your events, the days your open tasks are due, and your workouts. */
-export function Calendar() {
-    // read the events, then the open tasks on their days
+/** The calendars: your own and the holidays, then those that show the objects of other apps. */
+const SOURCES: readonly {
+    /** Its key. */
+    readonly key: string;
+    /** Its name. */
+    readonly title: Message;
+    /** Its hue. */
+    readonly color: Hue;
+}[] = [
+    { key: "destack", title: t.context("title")`Launch`, color: "orange" },
+    { key: "holidays", title: t.context("title")`Holidays`, color: "gray" },
+    { key: "tasks", title: t.context("title")`Tasks`, color: "green" },
+    { key: "workouts", title: t.context("title")`Workouts`, color: "pink" },
+    { key: "time", title: t.context("title")`Time Tracker`, color: "cyan" },
+];
+
+/** Draw Calendar: your events, and what the other apps have on a day. */
+export function Schedule() {
+    // remember the day, the view and the calendars hidden
     const demo = useDemo();
     const locale = useLocale();
+    const [date, setDate] = createSignal<PlainDate>(untrack(() => demo().story.monday));
+    const [layout, setLayout] = createSignal<EventCalendarView>("week");
+    const [hidden, setHidden] = createSignal<readonly string[]>(["time"]);
+    const show = (key: string, isShown: boolean) =>
+        void setHidden((all) => (isShown ? all.filter((each) => each !== key) : [...all, key]));
+    const view = (): EventCalendarView => (demo().view() === "agenda" ? "agenda" : layout());
+    const setView = (next: EventCalendarView) => {
+        // keep the layout for when you come back from the agenda
+        if (next !== "agenda") {
+            setLayout(next);
+        }
+        demo().setView(next === "agenda" ? next : "calendar");
+    };
+
+    // read the events, then the objects of other apps on their days
     const events = (): readonly CalendarEvent[] => [
         ...demo().space.events.all().map(calendarEventOf),
         ...demo()
@@ -44,6 +88,7 @@ export function Calendar() {
                 end: task.due,
                 color: "green" as const,
                 icon: "square-check" as const,
+                source: "tasks",
             })),
         ...demo()
             .space.workouts.all()
@@ -54,15 +99,19 @@ export function Calendar() {
                 end: workout.day,
                 color: "pink" as const,
                 icon: "dumbbell" as const,
+                source: "workouts",
+            })),
+        ...demo()
+            .space.entries.all()
+            .map((entry) => ({
+                key: entry.id,
+                title: entry.title,
+                start: entry.start,
+                end: entry.end ?? demo().story.now,
+                color: "cyan" as const,
+                source: "time",
             })),
     ];
-
-    // read the view shown
-    const view = (): EventCalendarView => {
-        const name = demo().view();
-
-        return name === "month" || name === "agenda" ? name : "week";
-    };
 
     // move an event, or the day a task is due
     const change = (changed: CalendarEvent) => {
@@ -71,6 +120,7 @@ export function Calendar() {
         const { start, end } = changed;
         if (typeof start === "number" && typeof end === "number") {
             store.events.update(changed.key, { span: { start, end } });
+            store.entries.update(changed.key, { start, end });
         } else if (typeof start === "string" && typeof end === "string") {
             store.events.update(changed.key, { span: { start, end } });
             store.tasks.update(changed.key, { due: end });
@@ -90,6 +140,7 @@ export function Calendar() {
             id: store.newId(),
             title: locale().render(t.context("title")`New event`),
             color: "orange",
+            calendar: "destack",
             span,
         };
         store.events.add(event);
@@ -102,13 +153,64 @@ export function Calendar() {
             views={VIEWS}
             create={{ label: t.context("action")`New event`, run: () => demo().create("event") }}
             types={["event"]}
+            subject={
+                <Calendar
+                    mode="single"
+                    size="sm"
+                    selected={date()}
+                    onSelect={(day) => {
+                        if (day !== undefined) {
+                            setDate(day);
+                        }
+                    }}
+                    today={demo().story.monday}
+                    data-note="month"
+                    xstyle={styles.month}
+                />
+            }
+            footer={
+                <PanelGroup data-note="calendars">
+                    <PanelGroupLabel>
+                        {locale().render(t.context("title")`Calendars`)}
+                    </PanelGroupLabel>
+                    <PanelMenu>
+                        <For each={SOURCES}>
+                            {({ key, title, color }) => (
+                                <PanelMenuItem data-source={key}>
+                                    <PanelMenuCheck
+                                        aria-label={locale().render(title)}
+                                        color={color}
+                                        checked={!hidden().includes(key)}
+                                        onCheckedChange={(is) => show(key, is)}
+                                    />
+                                    <PanelMenuButton
+                                        onClick={() => show(key, hidden().includes(key))}
+                                    >
+                                        <span {...style.attrs(part.line)}>
+                                            {locale().render(title)}
+                                        </span>
+                                    </PanelMenuButton>
+                                </PanelMenuItem>
+                            )}
+                        </For>
+                    </PanelMenu>
+                </PanelGroup>
+            }
         >
             <EventCalendar
                 status="complete"
                 events={events()}
                 view={view()}
-                onViewChange={(name) => demo().setView(name)}
-                defaultDate={demo().story.monday}
+                onViewChange={setView}
+                date={date()}
+                onDateChange={(day) => void setDate(day)}
+                sources={SOURCES.map(({ key, title, color }) => ({
+                    key,
+                    label: locale().render(title),
+                    color,
+                }))}
+                hiddenSources={hidden()}
+                onHiddenSourcesChange={(keys) => void setHidden(keys)}
                 weekends={false}
                 now={demo().story.now}
                 timeZone={demo().story.zone}
@@ -131,6 +233,7 @@ export function Calendar() {
                 }}
                 xstyle={part.fill}
             >
+                <EventCalendarHeader />
                 <EventCalendarBody>
                     <EventCalendarTime />
                     <EventCalendarMonth />
@@ -148,9 +251,16 @@ function calendarEventOf(event: Event): CalendarEvent {
         key: event.id,
         title: event.title,
         color: event.color,
+        source: event.calendar,
     };
 
     return typeof start === "number" && typeof end === "number"
         ? { ...fields, start, end }
         : { ...fields, start: String(start), end: String(end) };
 }
+
+/** The styles of the calendar. */
+const styles = style.create({
+    // fill the sidebar with the month
+    month: { inlineSize: "100%", paddingInline: space[1] },
+});

@@ -5,6 +5,7 @@ import type {
     Author,
     Change,
     Contact,
+    Drawing,
     Book,
     Entry,
     Workout,
@@ -35,7 +36,9 @@ export type SpaceContents = {
     readonly workouts: readonly Workout[];
     /** The books. */
     readonly books: readonly Book[];
-    /** The shapes of the canvas. */
+    /** The canvases. */
+    readonly canvases: readonly Drawing[];
+    /** The shapes of every canvas, each identified as canvas/shape. */
     readonly shapes: readonly CanvasShape[];
     /** The pairs of linked objects. */
     readonly links: readonly (readonly [string, string])[];
@@ -49,6 +52,7 @@ type ListName =
     | "tasks"
     | "emails"
     | "events"
+    | "canvases"
     | "contacts"
     | "entries"
     | "workouts"
@@ -109,7 +113,9 @@ export class Space {
     readonly workouts: Collection<Workout>;
     /** The books. */
     readonly books: Collection<Book>;
-    /** The shapes of the canvas. */
+    /** The canvases. */
+    readonly canvases: Collection<Drawing>;
+    /** The shapes of every canvas, each identified as canvas/shape. */
     readonly shapes: Collection<CanvasShape>;
     /** The activity, oldest first. */
     readonly changes: Collection<Change>;
@@ -131,6 +137,7 @@ export class Space {
         this.entries = new Collection(contents.entries);
         this.workouts = new Collection(contents.workouts);
         this.books = new Collection(contents.books);
+        this.canvases = new Collection(contents.canvases);
         this.shapes = new Collection(contents.shapes);
         this.changes = new Collection(contents.changes);
         const [links, setLinks] = createSignal(contents.links, { ownedWrite: true });
@@ -143,6 +150,7 @@ export class Space {
         return [
             ...this.tasks.all(),
             ...this.pages.all(),
+            ...this.canvases.all(),
             ...this.contacts.all(),
             ...this.events.all(),
             ...this.entries.all(),
@@ -162,6 +170,55 @@ export class Space {
         this.#created += 1;
 
         return `new-${String(this.#created)}`;
+    }
+
+    /** Add a task under the next number, yours to do unless given. */
+    plan(fields: Pick<Task, "title" | "due"> & Partial<Task>): Task {
+        // number it after the last one
+        const numbers = this.tasks.all().map(({ id }) => Number(id.replace("TASK-", "")));
+        const task: Task = {
+            type: "task",
+            id: `TASK-${String(Math.max(0, ...numbers) + 1)}`,
+            state: "todo",
+            priority: "medium",
+            project: "website",
+            assignee: "florian",
+            description: "",
+            ...fields,
+        };
+        this.tasks.add(task, "first");
+
+        return task;
+    }
+
+    /** Stop the entry that runs, undefined for none. */
+    stopTimer(at: number): Entry | undefined {
+        const running = this.entries.all().find(({ end }) => end === null);
+        if (running !== undefined) {
+            this.entries.update(running.id, { end: at });
+        }
+
+        return running;
+    }
+
+    /** Start an entry on a task, linked to it, once the one that runs has stopped. */
+    startTimer(task: Task, at: number): Entry {
+        // stop the other
+        this.stopTimer(at);
+
+        // start this one
+        const entry: Entry = {
+            type: "entry",
+            id: this.newId(),
+            title: task.title,
+            task: task.id,
+            start: at,
+            end: null,
+        };
+        this.entries.add(entry, "first");
+        this.link(entry.id, task.id);
+
+        return entry;
     }
 
     /** Link two objects, once. */
@@ -197,6 +254,7 @@ export class Space {
             entries: this.entries.all(),
             workouts: this.workouts.all(),
             books: this.books.all(),
+            canvases: this.canvases.all(),
             shapes: this.shapes.all(),
             links: this.links(),
             changes: this.changes.all(),
@@ -212,6 +270,7 @@ export class Space {
             "tasks",
             "emails",
             "events",
+            "canvases",
             "contacts",
             "entries",
             "workouts",
@@ -249,6 +308,7 @@ export class Space {
         this.entries.change(() => earlier.entries);
         this.workouts.change(() => earlier.workouts);
         this.books.change(() => earlier.books);
+        this.canvases.change(() => earlier.canvases);
         this.shapes.change(() => earlier.shapes);
         this.changes.change(() => earlier.changes);
         this.#setLinks(() => earlier.links);

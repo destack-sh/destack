@@ -2,27 +2,34 @@ import { t } from "@destack/locale";
 import * as style from "@destack/style";
 import { state } from "@destack/theme/state";
 import { text } from "@destack/theme/text";
-import { space } from "@destack/theme/tokens.stylex";
+import { color, radius, space, stroke, weight } from "@destack/theme/tokens.stylex";
+import { Button } from "@destack/ui/button";
 import { Emblem } from "@destack/ui/emblem";
+import { Glyph } from "@destack/ui/glyph";
 import { Icon } from "@destack/ui/icon";
 import { Tile, TileMedia, TileTitle } from "@destack/ui/tile";
-import { For, Match, Switch, useLocale } from "@destack/view";
+import { For, Match, Show, Switch, useLocale } from "@destack/view";
 import { type App, apps, ownApps } from "./app";
+import { Drawn } from "./canvas";
 import { useDemo } from "./demo";
 import { AppFrame, type AppView } from "./frame";
 import { History } from "./history";
-import { Inbox } from "./inbox";
-import { ObjectRow, part, RowGroup } from "./part";
+import { Inbox, NOTICE_COUNT } from "./inbox";
+import { type SpaceObject, TYPES } from "./object";
+import { iconOf, ObjectRow, part, RowGroup } from "./part";
 import { TaskRow } from "./tasks";
 
 /** The views of Home. */
 const VIEWS: readonly AppView[] = [
     { name: "start", icon: "house", title: t.context("title")`Home` },
-    { name: "inbox", icon: "inbox", title: t.context("title")`Inbox`, count: 4 },
+    { name: "inbox", icon: "inbox", title: t.context("title")`Inbox`, count: NOTICE_COUNT },
     { name: "history", icon: "history", title: t.context("title")`History` },
 ];
 
-/** Draw Home: a greeting, what needs you, your week, then your apps. */
+/** The objects you had open last, one of each kind. */
+const RECENT = ["essay", "planet", "mail-website", "TASK-5"] as const;
+
+/** Draw Home: a greeting, the search, your apps, what needs you, then your week. */
 export function Home() {
     // read your open tasks and the events of the week
     const demo = useDemo();
@@ -61,10 +68,44 @@ export function Home() {
                             </span>
                         </div>
 
+                        {/* Search and a new object */}
+                        <div {...style.attrs(styles.find)}>
+                            <button
+                                type="button"
+                                data-note="search-field"
+                                onClick={() => demo().find("")}
+                                {...style.attrs(text.sm, state.focus, styles.field)}
+                            >
+                                <Icon icon="search" />
+                                <span {...style.attrs(part.line)}>
+                                    {locale().render(t`Search or run a command`)}
+                                </span>
+                                <span {...style.attrs(text.xs, part.end)}>⌘K</span>
+                            </button>
+                            <Button data-note="new" onClick={() => demo().create("task")}>
+                                <Icon icon="plus" />
+                                {locale().render(t.context("action")`New`)}
+                            </Button>
+                        </div>
+
                         {/* Apps */}
                         <div data-note="apps" {...style.attrs(styles.apps)}>
                             <For each={[...apps, ...ownApps]}>{(app) => <AppTile app={app} />}</For>
                         </div>
+
+                        {/* What you had open */}
+                        <section>
+                            <RowGroup>{locale().render(t.context("title")`Recent`)}</RowGroup>
+                            <div data-note="recent" {...style.attrs(styles.recent)}>
+                                <For each={RECENT}>
+                                    {(id) => (
+                                        <Show when={demo().space.find(id)}>
+                                            {(object) => <RecentCard object={object()} />}
+                                        </Show>
+                                    )}
+                                </For>
+                            </div>
+                        </section>
 
                         {/* What needs you */}
                         <section data-note="inbox">
@@ -104,6 +145,51 @@ export function Home() {
                 </Match>
             </Switch>
         </AppFrame>
+    );
+}
+
+/** Draw an object as a card that opens it: what it shows, its title and its app. */
+function RecentCard(properties: { readonly object: SpaceObject }) {
+    // read the words of an email or a task
+    const demo = useDemo();
+    const locale = useLocale();
+    const words = () => {
+        const { object } = properties;
+
+        return object.type === "email"
+            ? object.letters.at(-1)?.text
+            : object.type === "task"
+              ? object.description
+              : undefined;
+    };
+
+    return (
+        <button
+            type="button"
+            data-recent={properties.object.id}
+            onClick={() => demo().open(properties.object)}
+            {...style.attrs(text.sm, state.focus, styles.card)}
+        >
+            {/* What it shows */}
+            <span {...style.attrs(text.xs, styles.preview)}>
+                <Show when={properties.object.type === "page" && properties.object.emoji}>
+                    {(emoji) => <Glyph glyph={{ emoji: emoji() }} size="lg" />}
+                </Show>
+                <Show when={properties.object.type === "canvas"}>
+                    <Drawn size="large" />
+                </Show>
+                <Show when={words()}>
+                    {(shown) => <span {...style.attrs(styles.words)}>{shown()}</span>}
+                </Show>
+            </span>
+
+            {/* Title and app */}
+            <span {...style.attrs(part.line, styles.name)}>{properties.object.title}</span>
+            <span {...style.attrs(text.xs, part.quiet, styles.type)}>
+                <Icon icon={iconOf(properties.object)} />
+                {locale().render(TYPES[properties.object.type].label)}
+            </span>
+        </button>
     );
 }
 
@@ -150,6 +236,62 @@ const styles = style.create({
         gap: space[2],
         gridTemplateColumns: "repeat(auto-fill, minmax(5.5rem, 1fr))",
     },
+    find: { display: "flex", gap: space[2], paddingInline: space[2] },
+    field: {
+        alignItems: "center",
+        backgroundColor: "transparent",
+        borderColor: color.border,
+        borderRadius: radius[4],
+        borderStyle: "solid",
+        borderWidth: stroke.border,
+        color: color.mutedForeground,
+        cursor: "pointer",
+        display: "flex",
+        flexGrow: 1,
+        gap: space[2],
+        minWidth: 0,
+        paddingInline: space[3],
+    },
+    recent: {
+        display: "grid",
+        gap: space[2],
+        gridTemplateColumns: "repeat(auto-fit, minmax(8rem, 1fr))",
+        paddingInline: space[2],
+    },
+    card: {
+        backgroundColor: "transparent",
+        borderColor: color.border,
+        borderRadius: radius[4],
+        borderStyle: "solid",
+        borderWidth: stroke.border,
+        color: "inherit",
+        cursor: "pointer",
+        display: "grid",
+        gap: space[1],
+        gridTemplateColumns: "minmax(0, 1fr)",
+        padding: space[2],
+        textAlign: "start",
+    },
+    preview: {
+        alignItems: "center",
+        backgroundColor: color.muted,
+        blockSize: "4.5rem",
+        borderRadius: radius[2],
+        color: color.mutedForeground,
+        display: "flex",
+        justifyContent: "center",
+        marginBlockEnd: space[1],
+        overflow: "hidden",
+        padding: space[2],
+    },
+    words: {
+        WebkitBoxOrient: "vertical",
+        WebkitLineClamp: 3,
+        display: "-webkit-box",
+        overflow: "hidden",
+    },
+    name: { fontWeight: weight.medium },
+    type: { alignItems: "center", display: "flex", gap: space[1] },
     tile: {
         backgroundColor: "transparent",
         borderWidth: 0,

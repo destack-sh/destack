@@ -2,14 +2,17 @@ import type { IconName } from "@destack/icon";
 import type { Hue } from "@destack/style";
 import { type Message, t } from "@destack/locale";
 import * as style from "@destack/style";
+import { swatches } from "@destack/theme/swatch";
 import { text } from "@destack/theme/text";
-import { color, space } from "@destack/theme/tokens.stylex";
+import { color, radius, size, space, stroke } from "@destack/theme/tokens.stylex";
 import { Button } from "@destack/ui/button";
+import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@destack/ui/empty";
+import { Emblem } from "@destack/ui/emblem";
 import { Header, HeaderIcon, HeaderTitle } from "@destack/ui/header";
 import { Icon } from "@destack/ui/icon";
-import { Kbd } from "@destack/ui/kbd";
 import {
     PanelContent,
+    PanelFooter,
     PanelGroup,
     PanelGroupLabel,
     PanelMenu,
@@ -38,9 +41,13 @@ export type AppView = {
     /** Its icon. */
     readonly icon: IconName;
     /** Its title. */
-    readonly title: Message;
+    readonly title: Message | string;
     /** The hue of its icon's plate, none for a bare icon. */
     readonly plate?: Hue;
+    /** The hue of its bare icon, that of the text by default. */
+    readonly hue?: Hue;
+    /** The identifier of the object it opens, none for a list of them. */
+    readonly object?: string;
     /** How many objects wait in it. */
     readonly count?: number;
 };
@@ -53,15 +60,33 @@ export type AppCreate = {
     readonly run: () => void;
 };
 
+/** A titled group of views in an app's sidebar. */
+export type AppSection = {
+    /** Its title. */
+    readonly title: Message;
+    /** Its views. */
+    readonly views: readonly AppView[];
+};
+
+/** The views at the foot of every app with objects. */
+const PHASES: readonly AppView[] = [
+    { name: "archive", icon: "archive", title: t.context("title")`Archive` },
+    { name: "trash", icon: "trash-2", title: t.context("title")`Trash` },
+];
+
 /** Draw an app as Home frames it: its sidebar, its page, and the object open in the inspector. */
 export function AppFrame(properties: {
     readonly trail?: readonly JSX.Element[];
     readonly views?: readonly AppView[];
+    readonly sections?: readonly AppSection[];
     readonly subject?: JSX.Element;
     readonly entries?: JSX.Element;
+    readonly footer?: JSX.Element;
+    readonly heading?: Message;
     readonly create?: AppCreate;
     readonly actions?: JSX.Element;
     readonly types?: readonly ObjectType[];
+    readonly isPage?: boolean;
     readonly children: JSX.Element;
 }) {
     // read the object open, one of the app's types
@@ -96,12 +121,29 @@ export function AppFrame(properties: {
     });
     const isBeside = () => isRoomy() && shell.size() !== "compact";
 
+    // list the archive and the trash of an app with objects, unless the app has its own
+    const views = () => [
+        ...(properties.views ?? []),
+        ...(properties.sections ?? []).flatMap((section) => section.views),
+    ];
+    const phases = (): readonly AppView[] =>
+        demo().app() === home.name || demo().app() === settings.name
+            ? []
+            : PHASES.filter(({ name }) => !views().some((view) => view.name === name));
+    const phase = () => phases().find(({ name }) => name === demo().view());
+
     // title the page by where you are, else by the view shown
+    const titleOf = ({ title }: AppView) =>
+        typeof title === "string" ? title : locale().render(title);
     const trail = () => {
         const view =
-            properties.views?.find(({ name }) => name === demo().view()) ?? properties.views?.[0];
+            phase() ?? views().find(({ name }) => name === demo().view()) ?? properties.views?.[0];
 
-        return properties.trail ?? (view === undefined ? [] : [locale().render(view.title)]);
+        return phase() === undefined && properties.trail !== undefined
+            ? properties.trail
+            : view === undefined
+              ? []
+              : [titleOf(view)];
     };
 
     return (
@@ -111,8 +153,12 @@ export function AppFrame(properties: {
                 <ShellStart>
                     <Sidebar
                         views={properties.views}
+                        sections={properties.sections ?? []}
+                        phases={phases()}
                         subject={properties.subject}
                         entries={properties.entries}
+                        footer={properties.footer}
+                        heading={properties.heading}
                         create={properties.create}
                     />
                 </ShellStart>
@@ -137,7 +183,7 @@ export function AppFrame(properties: {
                         </Show>
                     </AppHeader>
                     <Peek
-                        open={opened() !== undefined && !isBeside()}
+                        open={opened() !== undefined && !isBeside() && properties.isPage !== true}
                         onOpenChange={(isOpen) => {
                             if (!isOpen) {
                                 demo().close();
@@ -145,7 +191,27 @@ export function AppFrame(properties: {
                         }}
                     >
                         <PeekContent>
-                            <div {...style.attrs(styles.body)}>{properties.children}</div>
+                            <div {...style.attrs(styles.body)}>
+                                <Show when={phase()} fallback={properties.children}>
+                                    {(shown) => (
+                                        <Empty status="complete">
+                                            <EmptyHeader>
+                                                <EmptyMedia>
+                                                    <Emblem icon={shown().icon} look="bare" />
+                                                </EmptyMedia>
+                                                <EmptyTitle>
+                                                    {locale().render(t`Nothing here yet`)}
+                                                </EmptyTitle>
+                                                <EmptyDescription>
+                                                    {locale().render(
+                                                        t`What you archive or delete waits here until you restore it.`,
+                                                    )}
+                                                </EmptyDescription>
+                                            </EmptyHeader>
+                                        </Empty>
+                                    )}
+                                </Show>
+                            </div>
                         </PeekContent>
                         <PeekPanel data-note="peek">
                             <Show when={isBeside() ? undefined : opened()}>
@@ -168,18 +234,21 @@ export function AppFrame(properties: {
     );
 }
 
-/** Draw the sidebar of an app: its title, the search and a new object, then its views. */
+/** Draw the sidebar of an app: its title, the search and a new object, its views, its phases. */
 function Sidebar(properties: {
     readonly views: readonly AppView[] | undefined;
+    readonly sections: readonly AppSection[];
+    readonly phases: readonly AppView[];
     readonly subject: JSX.Element;
     readonly entries: JSX.Element;
+    readonly footer: JSX.Element;
+    readonly heading: Message | undefined;
     readonly create: AppCreate | undefined;
 }) {
     // read the app and its view shown
     const demo = useDemo();
     const locale = useLocale();
     const app = () => (demo().app() === settings.name ? home : appOf(demo().app()));
-    const shown = () => demo().view() ?? properties.views?.[0]?.name;
 
     return (
         <>
@@ -204,25 +273,25 @@ function Sidebar(properties: {
 
             {/* Search and a new object */}
             <div {...style.attrs(styles.tools)}>
-                <Button
-                    size="sm"
-                    variant="outline"
-                    data-note="find"
-                    xstyle={styles.search}
-                    onClick={() => demo().find("")}
-                >
-                    <Icon icon="search" />
-                    <span {...style.attrs(styles.label)}>
-                        {locale().render(t.context("action")`Search`)}
-                    </span>
-                    <Kbd xstyle={styles.keys}>⌘K</Kbd>
-                </Button>
+                <PanelMenu xstyle={styles.menu}>
+                    <PanelMenuItem xstyle={styles.search}>
+                        <PanelMenuButton data-note="find" onClick={() => demo().find("")}>
+                            <Icon icon="search" />
+                            <span {...style.attrs(styles.label)}>
+                                {locale().render(t.context("action")`Search`)}
+                            </span>
+                            <span {...style.attrs(text.xs, styles.keys)}>⌘K</span>
+                        </PanelMenuButton>
+                    </PanelMenuItem>
+                </PanelMenu>
                 <Show when={properties.create}>
                     {(create) => (
                         <Button
                             isIconOnly
                             size="sm"
+                            variant="ghost"
                             aria-label={locale().render(create().label)}
+                            xstyle={styles.create}
                             onClick={() => create().run()}
                         >
                             <Icon icon="plus" />
@@ -238,47 +307,122 @@ function Sidebar(properties: {
                 </Show>
                 <PanelGroup>
                     <Show when={properties.create}>
-                        <PanelGroupLabel>{locale().render(app().title)}</PanelGroupLabel>
+                        <PanelGroupLabel>
+                            {locale().render(properties.heading ?? app().title)}
+                        </PanelGroupLabel>
                     </Show>
                     <PanelMenu>
                         <For each={properties.views}>
                             {(view) => (
-                                <PanelMenuItem>
-                                    <PanelMenuButton
-                                        data-note={`view-${view.name}`}
-                                        active={view.name === shown()}
-                                        onClick={() => demo().setView(view.name)}
-                                    >
-                                        <Show
-                                            when={view.plate}
-                                            fallback={<Icon icon={view.icon} />}
-                                        >
-                                            {(plate) => (
-                                                <PanelMenuIcon color={plate()}>
-                                                    <Icon icon={view.icon} />
-                                                </PanelMenuIcon>
-                                            )}
-                                        </Show>
-                                        <span
-                                            {...style.attrs(
-                                                styles.label,
-                                                view.count !== undefined && styles.counted,
-                                            )}
-                                        >
-                                            {locale().render(view.title)}
-                                        </span>
-                                    </PanelMenuButton>
-                                    <Show when={view.count}>
-                                        {(count) => <PanelMenuBadge>{count()}</PanelMenuBadge>}
-                                    </Show>
-                                </PanelMenuItem>
+                                <ViewItem
+                                    view={view}
+                                    isFirst={view.name === properties.views?.[0]?.name}
+                                />
                             )}
                         </For>
                         {properties.entries}
                     </PanelMenu>
                 </PanelGroup>
+                <For each={properties.sections}>
+                    {(section) => (
+                        <PanelGroup>
+                            <PanelGroupLabel>{locale().render(section.title)}</PanelGroupLabel>
+                            <PanelMenu>
+                                <For each={section.views}>
+                                    {(view) => <ViewItem view={view} isFirst={false} />}
+                                </For>
+                            </PanelMenu>
+                        </PanelGroup>
+                    )}
+                </For>
+                {properties.footer}
             </PanelContent>
+
+            {/* Archive and trash */}
+            <Show when={properties.phases.length > 0}>
+                <PanelFooter>
+                    <PanelMenu>
+                        <For each={properties.phases}>
+                            {(view) => <ViewItem view={view} isFirst={false} />}
+                        </For>
+                    </PanelMenu>
+                </PanelFooter>
+            </Show>
         </>
+    );
+}
+
+/** Draw a view in the sidebar: its icon, title and count, marked while it shows. */
+function ViewItem(properties: { readonly view: AppView; readonly isFirst: boolean }) {
+    // mark the object it opens, else the view, the first one by default
+    const demo = useDemo();
+    const locale = useLocale();
+    const isActive = () => {
+        const { name, object } = properties.view;
+        if (object !== undefined) {
+            return demo().opened() === object || (demo().opened() === undefined && isDefault());
+        }
+
+        return demo().view() === name || (demo().view() === undefined && properties.isFirst);
+    };
+    const isDefault = () => demo().view() === undefined && properties.isFirst;
+
+    // open the object, else show the view
+    const open = () => {
+        const { name, object } = properties.view;
+        const found = object === undefined ? undefined : demo().space.find(object);
+        if (found === undefined) {
+            demo().setView(name);
+        } else {
+            demo().open(found);
+        }
+    };
+    const title = () => {
+        const { title: named } = properties.view;
+
+        return typeof named === "string" ? named : locale().render(named);
+    };
+
+    return (
+        <PanelMenuItem>
+            <PanelMenuButton
+                data-note={`view-${properties.view.name}`}
+                active={isActive()}
+                onClick={open}
+            >
+                <Show
+                    when={properties.view.plate}
+                    fallback={
+                        <span
+                            {...style.attrs(
+                                styles.icon,
+                                properties.view.hue !== undefined &&
+                                    styles.hue(swatches[properties.view.hue].mark),
+                            )}
+                        >
+                            <Icon icon={properties.view.icon} />
+                        </span>
+                    }
+                >
+                    {(plate) => (
+                        <PanelMenuIcon color={plate()}>
+                            <Icon icon={properties.view.icon} />
+                        </PanelMenuIcon>
+                    )}
+                </Show>
+                <span
+                    {...style.attrs(
+                        styles.label,
+                        properties.view.count !== undefined && styles.counted,
+                    )}
+                >
+                    {title()}
+                </span>
+            </PanelMenuButton>
+            <Show when={properties.view.count}>
+                {(count) => <PanelMenuBadge>{count()}</PanelMenuBadge>}
+            </Show>
+        </PanelMenuItem>
     );
 }
 
@@ -295,14 +439,18 @@ const styles = style.create({
         minWidth: 0,
     },
     body: { display: "flex", flexDirection: "column", flexGrow: 1, minHeight: 0, minWidth: 0 },
+    // stand on the line of the rows below, as the kit's own panels do
     tools: { display: "flex", gap: space[1], paddingInline: space[2] },
+    menu: { flexGrow: 1, minWidth: 0 },
     search: {
+        borderRadius: radius[4],
+        boxShadow: `inset 0 0 0 ${stroke.border} ${color.border}`,
         color: color.mutedForeground,
-        flexGrow: 1,
-        flexShrink: 1,
-        justifyContent: "start",
-        minWidth: 0,
     },
+    // stand as tall as a row
+    create: { blockSize: size.row, inlineSize: size.row },
+    icon: { display: "inline-flex", flexShrink: 0 },
+    hue: (mark: string) => ({ color: mark }),
     end: { marginInlineStart: "auto" },
     label: { minWidth: 0, overflow: "hidden", textOverflow: "ellipsis" },
     // leave room for the count

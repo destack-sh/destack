@@ -40,9 +40,16 @@ const UNREAD: readonly Notice[] = [
     {
         actor: "claude",
         object: "TASK-6",
-        text: t`linked Introducing Destack`,
-        quote: null,
+        text: t`commented on this`,
+        quote: t`Should the header link to it too?`,
         minutes: 12,
+    },
+    {
+        actor: "claude",
+        object: "mail-website",
+        text: t`sent you an email`,
+        quote: null,
+        minutes: 24,
     },
     {
         actor: "claude",
@@ -53,12 +60,40 @@ const UNREAD: readonly Notice[] = [
     },
     {
         actor: "claude",
-        object: "TASK-3",
-        text: t.context("label")`finished this`,
+        object: "colors",
+        text: t`shared this with you`,
         quote: null,
         minutes: 95,
     },
 ];
+
+/** What you read before. */
+const EARLIER: readonly Notice[] = [
+    {
+        actor: "github",
+        object: "mail-check",
+        text: t`reported a failed check`,
+        quote: null,
+        minutes: 726,
+    },
+    {
+        actor: "github",
+        object: "mail-2026.12.206",
+        text: t`published a release`,
+        quote: null,
+        minutes: 1252,
+    },
+    {
+        actor: "claude",
+        object: "emblems",
+        text: t`drew on this canvas`,
+        quote: null,
+        minutes: 1510,
+    },
+];
+
+/** How many notices are new. */
+export const NOTICE_COUNT = ASKED.length + UNREAD.length;
 
 /** Draw your inbox: what waits for your answer, then what happened in every app. */
 export function Inbox() {
@@ -83,6 +118,8 @@ export function Inbox() {
             {/* From every app */}
             <RowGroup count={UNREAD.length}>{locale().render(t.context("title")`Unread`)}</RowGroup>
             <For each={UNREAD}>{(notice) => <NoticeRow notice={notice} isUnread />}</For>
+            <RowGroup>{locale().render(t.context("title")`Earlier`)}</RowGroup>
+            <For each={EARLIER}>{(notice) => <NoticeRow notice={notice} isUnread={false} />}</For>
         </div>
     );
 }

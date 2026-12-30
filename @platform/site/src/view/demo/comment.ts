@@ -70,27 +70,40 @@ const PLACES: Readonly<Record<string, readonly Note[]>> = {
             t`**all** your apps in one place, on one open-source engine`,
             { "🪐": 7 },
         ),
-        note('[data-note="inbox"]', t`what needs you, from **every** app`, { "📬": 4 }),
-        note('[data-note="own-apps"]', t`the apps you build **yourself** go here`, { "🧱": 5 }),
-        note('[data-note="greeting"]', t`the **same** account in every app`, {
-            "👋": 3,
+        note('[data-note="search-field"]', t`search, create or run **anything** from here`, {
+            "🔍": 4,
         }),
+        note('[data-note="own-apps"]', t`the apps you build **yourself** go here`, { "🧱": 5 }),
+        note('[data-recent="TASK-5"]', t`pages, tasks and emails from **every** app`, {
+            "📬": 4,
+        }),
+        note('[data-note="greeting"]', t`the **same** account in every app`, { "👋": 3 }),
     ],
     "Home/inbox": [
         note(
             '[data-notice="TASK-6"] [data-chip]',
             t`notifications from **every** app, in one inbox`,
-            {
-                "📬": 3,
-            },
+            { "📬": 3 },
+        ),
+        note('[data-note="approve"]', t`approve here and the task is **done** in Tasks too`, {
+            "✅": 5,
+        }),
+        note(
+            '[data-notice="mail-check"] [data-chip]',
+            t`releases and failed checks from **GitHub** arrive here too`,
+            { "🚨": 2 },
         ),
     ],
     "Home/history": [
-        note(
-            '[data-note="view-history"], [data-change="TASK-6"]',
-            t`**every** change in every app, and who made it`,
-            { "📜": 5 },
-        ),
+        note('[data-note="view-history"]', t`**every** change in every app, and who made it`, {
+            "📜": 5,
+        }),
+        note('[data-change="TASK-5"] [data-chip]', t`what your **agents** do is listed here too`, {
+            "👀": 4,
+        }),
+        note('[data-change="TASK-4"] [data-chip]', t`**undo** any change, in any app`, {
+            "⏪": 6,
+        }),
     ],
     search: [
         note(
@@ -99,10 +112,21 @@ const PLACES: Readonly<Record<string, readonly Note[]>> = {
             { "🔍": 5 },
         ),
         note('[data-note="search-links"]', t`every result shows its **links** too`, { "🔗": 3 }),
+        note('[data-note="search-filter"]', t`filter by **type**: only tasks, only emails`, {
+            "🎯": 2,
+        }),
+        note(
+            '[data-note="search"] [data-slot="command-hint"]',
+            t`run **any** action without leaving the keyboard`,
+            { "⌨️": 4 },
+        ),
     ],
     create: [
         note('[data-note="subject"]', t`create a task, page or event from **any** app`, {
             "✍️": 3,
+        }),
+        note('[data-note="chips"]', t`**link** the new object to anything in your space`, {
+            "🔗": 3,
         }),
     ],
     Pages: [
@@ -110,6 +134,12 @@ const PLACES: Readonly<Record<string, readonly Note[]>> = {
             "✅": 3,
         }),
         note('[data-note="people"]', t`everyone edits **live**, in every app`, { "👯": 4 }),
+        note('[data-object="drawing"]', t`put pages **inside** pages, as deep as you like`, {
+            "🪆": 3,
+        }),
+        note('[data-note="title"]', t`type **/** for lists and headings, **@** to link anything`, {
+            "✍️": 5,
+        }),
     ],
     Tasks: [
         note(
@@ -117,35 +147,80 @@ const PLACES: Readonly<Record<string, readonly Note[]>> = {
             t`tasks and pages share **one** database, so a task can link to ${argument("essay")}`,
             { "🔗": 5 },
         ),
-        note('[data-note="view-board"]', t`the same tasks, as a list or a **board**`, {
-            "📋": 3,
-        }),
         note('[data-note="status"]', t`change the status here and **Pages** shows it too`, {
             "⚡": 4,
         }),
+        note('[data-note="view-project-icons"]', t`every **project** has a view of its own`, {
+            "🗂️": 2,
+        }),
+        note('[data-object="TASK-5"]', t`assign tasks to people or to **agents**`, { "🤝": 6 }),
+        note('[data-note="display"]', t`show the same tasks as a list or a **board**`, {
+            "📋": 3,
+        }),
+        note(
+            '[data-note="activity"]',
+            t`comments and history on **everything**, emails and events too`,
+            { "💬": 4 },
+        ),
+        note('[data-band="done"]', t`filter, group and sort by **any** property`, { "🎯": 3 }),
     ],
     Mail: [
         note('[data-note="summary"]', t`your agent added these summaries to **Mail** itself`, {
             "🔧": 6,
         }),
-        note(
-            '[data-note="plan"], [data-object^="mail-"]:not(:has([data-note="summary"]))',
-            t`turn an email into a task and they stay **linked**`,
-            {
-                "💌": 2,
-            },
-        ),
+        note('[data-note="plan"]', t`turn an email into a task and they stay **linked**`, {
+            "💌": 2,
+        }),
+        note('[data-note="reply"]', t`reply yourself, or let your agent write a **draft**`, {
+            "✍️": 4,
+        }),
+        note('[data-note="activity"]', t`talk about an email with your **team**, right here`, {
+            "💬": 5,
+        }),
+        note('[data-note="view-mailbox"]', t`connect **all** your mailboxes, Gmail too`, {
+            "📮": 4,
+        }),
+        note('[data-tag="website"]', t`the **same** tags work in every app`, { "🏷️": 3 }),
+        note('[data-object="mail-planet"]', t`link an email to a task, a page or a **canvas**`, {
+            "🔗": 2,
+        }),
     ],
     Calendar: [
         note('[data-event="TASK-6"]', t`tasks with a **due** date show up here`, { "📌": 1 }),
+        note(
+            '[data-source="workouts"]',
+            t`**every** app can add a calendar, the ones you build too`,
+            { "💪": 4 },
+        ),
+        note(
+            '[data-slot="event-calendar-view-switcher"]',
+            t`see a day, a week or a month, and **drag** events around`,
+            { "🗓️": 2 },
+        ),
+        note('[data-event="german"]', t`link an event to a **task** or a page`, { "🚀": 7 }),
     ],
     Canvas: [
         note('[data-note="people"]', t`everyone edits **live**, in every app`, { "👯": 5 }),
-        note('[data-note^="view-"]', t`a drawing can link to a **task** or a page`, { "🔗": 2 }),
+        note('[data-note="card"]', t`a **live** task: change the status and this card follows`, {
+            "⚡": 4,
+        }),
         note('[data-note="tools"] [role="toolbar"]', t`you can draw here **too**`, { "🎨": 3 }),
+        note(
+            '[data-note="view-emblems"]',
+            t`a canvas is an object, so you can link and **share** one`,
+            {
+                "🔗": 2,
+            },
+        ),
     ],
     Contacts: [
         note('[data-object="claude"]', t`agents have an account, **like** people`, { "👋": 2 }),
+        note('[data-object="florian"]', t`open a person to see **everything** linked to them`, {
+            "🔗": 3,
+        }),
+        note('[data-object="github"]', t`people, agents and companies in **one** list`, {
+            "🏢": 1,
+        }),
     ],
     Time: [
         note(
@@ -169,6 +244,11 @@ const PLACES: Readonly<Record<string, readonly Note[]>> = {
         ENGINE,
     ],
     Books: [
+        note(
+            '[data-note="own-apps"]',
+            t`tell your agent what you need, and the app shows up **here**`,
+            { "🧱": 6 },
+        ),
         note('[data-object="book-0"]', t`open a book to rate it or to **comment**`, {
             "📚": 5,
         }),
@@ -178,6 +258,12 @@ const PLACES: Readonly<Record<string, readonly Note[]>> = {
         note('[data-note="theme"] [role="radiogroup"]', t`pick a theme and **every** app changes`, {
             "🌈": 4,
         }),
+        note('[data-note="own-apps"]', t`the apps you build follow your theme **too**`, {
+            "🧱": 3,
+        }),
+        note('[data-app="Settings"]', t`your settings are the **same** on every device`, {
+            "📱": 3,
+        }),
     ],
     "Settings/connections": [
         note(
@@ -185,6 +271,10 @@ const PLACES: Readonly<Record<string, readonly Note[]>> = {
             t`connect Google **once** for all your apps`,
             { "🔌": 3 },
         ),
+        note('[data-connection="feed"]', t`follow any **calendar** by its address`, { "📅": 2 }),
+        note('[data-note="standard-apps"]', t`you decide **which** apps can use a connection`, {
+            "🔐": 5,
+        }),
     ],
     "Settings/backups": [
         note(

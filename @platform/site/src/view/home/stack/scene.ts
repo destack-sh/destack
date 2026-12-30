@@ -220,6 +220,7 @@ const CONVERSATIONS: Readonly<Record<"building" | "changing" | "planning", Conve
                 id: REMINDER,
                 title: render(t.context("title")`Publish the essay`),
                 color: "orange",
+                calendar: "destack",
                 span: {
                     start: story.at(3, wallTimeOf(11)),
                     end: story.at(3, wallTimeOf(12)),

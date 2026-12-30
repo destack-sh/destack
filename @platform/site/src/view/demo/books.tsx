@@ -22,6 +22,9 @@ const STANDING = ["next", "finished"] as const;
 /** The views of your books. */
 const VIEWS: readonly AppView[] = [
     { name: "shelf", icon: "book-open", title: t.context("title")`Shelf` },
+    { name: "reading", icon: "bookmark", title: SHELVES.reading },
+    { name: "next", icon: "clock", title: SHELVES.next },
+    { name: "finished", icon: "circle-check", title: SHELVES.finished },
 ];
 
 /** Draw Books: how far you are in the books you read, over the shelves of the others. */
@@ -33,6 +36,13 @@ export function Books() {
         demo()
             .space.books.all()
             .filter((book) => book.shelf === shelf);
+
+    // show every shelf, or the one of the view
+    const isShown = (shelf: Book["shelf"]) => {
+        const view = demo().view() ?? "shelf";
+
+        return view === "shelf" || view === shelf;
+    };
 
     // put a new book on the shelf of those to read
     const create = () => {
@@ -63,19 +73,21 @@ export function Books() {
         >
             <RowList>
                 {/* Reading */}
-                <RowGroup count={booksOn("reading").length}>
-                    {locale().render(SHELVES.reading)}
-                </RowGroup>
-                <div {...style.attrs(styles.reading)}>
-                    <For each={booksOn("reading")} keyed={({ id }) => id}>
-                        {(book) => <Reading book={book()} />}
-                    </For>
-                </div>
+                <Show when={isShown("reading")}>
+                    <RowGroup count={booksOn("reading").length}>
+                        {locale().render(SHELVES.reading)}
+                    </RowGroup>
+                    <div {...style.attrs(styles.reading)}>
+                        <For each={booksOn("reading")} keyed={({ id }) => id}>
+                            {(book) => <Reading book={book()} />}
+                        </For>
+                    </div>
+                </Show>
 
                 {/* Shelves */}
                 <For each={STANDING}>
                     {(shelf) => (
-                        <Show when={booksOn(shelf).length > 0}>
+                        <Show when={isShown(shelf) && booksOn(shelf).length > 0}>
                             <RowGroup count={booksOn(shelf).length}>
                                 {locale().render(SHELVES[shelf])}
                             </RowGroup>

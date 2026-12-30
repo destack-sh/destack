@@ -113,6 +113,7 @@ export class Demo {
 
     /** Show another view of the app. */
     setView(view: string): void {
+        this.close();
         this.#setView(view);
     }
 

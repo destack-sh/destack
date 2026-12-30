@@ -16,10 +16,32 @@ import { Header, HeaderIcon, HeaderTitle } from "@destack/ui/header";
 import { Icon } from "@destack/ui/icon";
 import { createSignal, For, type JSX, Show, useLocale } from "@destack/view";
 import { useDemo } from "./demo";
-import { Summary } from "./mail";
 import { Stars } from "./stars";
-import { SHELVES, type SpaceObject, TASK_ORDER, TASK_STATES } from "./object";
-import { ContactFace, Face, iconOf, ObjectChip, part, Reactions, StateIcon } from "./part";
+import {
+    PRIORITIES,
+    type Priority,
+    PRIORITY_ORDER,
+    SHELVES,
+    type SpaceObject,
+    TASK_ORDER,
+    TASK_STATES,
+    TOPICS,
+} from "./object";
+import {
+    ContactFace,
+    Face,
+    iconOf,
+    ObjectChip,
+    part,
+    PriorityIcon,
+    Reactions,
+    StateIcon,
+    TopicIcon,
+    TopicTag,
+} from "./part";
+
+/** The milliseconds of an hour. */
+const HOUR = 3_600_000;
 
 /** Draw an object of any type: its title, fields, links and activity, and a field to comment. */
 export function ObjectPeek(properties: { readonly object: SpaceObject }) {
@@ -80,17 +102,44 @@ function ObjectFields(properties: { readonly object: SpaceObject }) {
             minute: "2-digit",
             timeZone: zone(),
         });
+    const tracked = (task: string) =>
+        demo()
+            .space.entries.all()
+            .filter((entry) => entry.task === task)
+            .reduce((sum, { start, end }) => sum + (end ?? demo().story.now) - start, 0);
     const fields = (): readonly (readonly [label: Message | string, value: JSX.Element])[] => {
         const { object } = properties;
         switch (object.type) {
             case "task":
                 return [
                     [t.context("label")`Status`, <TaskStateMenu id={object.id} />],
+                    [t.context("label")`Priority`, <PriorityMenu id={object.id} />],
                     [t.context("label")`Assignee`, <AssigneeMenu id={object.id} />],
+                    [
+                        t.context("label")`Project`,
+                        <span {...style.attrs(styles.topic)}>
+                            <TopicIcon topic={object.project} />
+                            {locale().render(TOPICS[object.project].label)}
+                        </span>,
+                    ],
                     [
                         t.context("label")`Due`,
                         locale().plainDate(object.due, { month: "short", day: "numeric" }),
                     ],
+                    ...(tracked(object.id) === 0
+                        ? []
+                        : [
+                              [
+                                  t.context("label")`Tracked`,
+                                  <span data-note="tracked">
+                                      {locale().number(tracked(object.id) / HOUR, {
+                                          style: "unit",
+                                          unit: "hour",
+                                          maximumFractionDigits: 1,
+                                      })}
+                                  </span>,
+                              ] as const,
+                          ]),
                 ];
             case "contact":
                 return [
@@ -138,44 +187,31 @@ function ObjectFields(properties: { readonly object: SpaceObject }) {
                     [t.context("label")`Rating`, <BookRating id={object.id} />],
                 ];
             case "email":
-                return [[t.context("label")`From`, object.sender]];
+                return [
+                    [t.context("label")`From`, object.sender],
+                    ...(object.topic === null
+                        ? []
+                        : [[t.context("label")`Tag`, <TopicTag topic={object.topic} />] as const]),
+                ];
             case "page":
+            case "canvas":
                 return [];
         }
     };
-    const email = () => (properties.object.type === "email" ? properties.object : undefined);
 
     return (
-        <>
-            {/* Fields */}
-            <dl {...style.attrs(text.sm, styles.fields)}>
-                <For each={fields()}>
-                    {([label, value]) => (
-                        <>
-                            <dt {...style.attrs(part.quiet)}>
-                                {typeof label === "string" ? label : locale().render(label)}
-                            </dt>
-                            <dd {...style.attrs(styles.value)}>{value}</dd>
-                        </>
-                    )}
-                </For>
-            </dl>
-
-            {/* Text of an email, and the replies */}
-            <Show when={email()}>
-                {(shown) => (
-                    <div {...style.attrs(text.sm, styles.letter)}>
-                        <Show when={shown().summary}>
-                            {(summary) => <Summary>{summary()}</Summary>}
-                        </Show>
-                        <p {...style.attrs(styles.paragraph)}>{shown().body}</p>
-                        <For each={shown().replies}>
-                            {(reply) => <p {...style.attrs(styles.reply)}>{reply}</p>}
-                        </For>
-                    </div>
+        <dl {...style.attrs(text.sm, styles.fields)}>
+            <For each={fields()}>
+                {([label, value]) => (
+                    <>
+                        <dt {...style.attrs(part.quiet)}>
+                            {typeof label === "string" ? label : locale().render(label)}
+                        </dt>
+                        <dd {...style.attrs(styles.value)}>{value}</dd>
+                    </>
                 )}
-            </Show>
-        </>
+            </For>
+        </dl>
     );
 }
 
@@ -243,6 +279,56 @@ function TaskStateMenu(properties: { readonly id: string }) {
     );
 }
 
+/** Draw a task's priority as a menu of the others. */
+function PriorityMenu(properties: { readonly id: string }) {
+    // change the priority, and log the change
+    const demo = useDemo();
+    const locale = useLocale();
+    const task = () => demo().space.tasks.find(properties.id);
+    const choose = (priority: Priority) => {
+        const name = locale().render(PRIORITIES[priority].label);
+        demo().space.tasks.update(properties.id, { priority });
+        demo().space.log(
+            properties.id,
+            "florian",
+            locale().render(t`changed the priority to ${name}`),
+        );
+    };
+
+    return (
+        <Show when={task()}>
+            {(shown) => (
+                <DropdownMenu>
+                    <DropdownMenuTrigger
+                        render={(attributes) => (
+                            <Button
+                                {...attributes}
+                                data-note="priority"
+                                size="sm"
+                                variant="ghost"
+                                xstyle={styles.pick}
+                            />
+                        )}
+                    >
+                        <PriorityIcon priority={shown().priority} />
+                        {locale().render(PRIORITIES[shown().priority].label)}
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent>
+                        <For each={PRIORITY_ORDER}>
+                            {(each) => (
+                                <DropdownMenuItem onSelect={() => choose(each)}>
+                                    <PriorityIcon priority={each} />
+                                    {locale().render(PRIORITIES[each].label)}
+                                </DropdownMenuItem>
+                            )}
+                        </For>
+                    </DropdownMenuContent>
+                </DropdownMenu>
+            )}
+        </Show>
+    );
+}
+
 /** Draw a task's assignee as a menu of the people and agents. */
 function AssigneeMenu(properties: { readonly id: string }) {
     // read the task's assignee
@@ -273,7 +359,11 @@ function AssigneeMenu(properties: { readonly id: string }) {
                         {shown().title}
                     </DropdownMenuTrigger>
                     <DropdownMenuContent>
-                        <For each={demo().space.contacts.all()}>
+                        <For
+                            each={demo()
+                                .space.contacts.all()
+                                .filter(({ kind }) => kind !== "company")}
+                        >
                             {(each) => (
                                 <DropdownMenuItem
                                     onSelect={() => {
@@ -365,7 +455,7 @@ function ObjectLinks(properties: { readonly object: SpaceObject }) {
     );
 }
 
-/** Draw an object's activity, and a field to comment or to reply to an email. */
+/** Draw an object's activity, and a field to comment. */
 function ObjectActivity(properties: { readonly object: SpaceObject }) {
     // read the lines about the object
     const demo = useDemo();
@@ -375,27 +465,16 @@ function ObjectActivity(properties: { readonly object: SpaceObject }) {
             .space.changes.all()
             .filter(({ object }) => object === properties.object.id);
 
-    // reply to an email, or comment on any other object
+    // comment on the object
     const [draft, setDraft] = createSignal("");
-    const email = () => (properties.object.type === "email" ? properties.object : undefined);
     const send = () => {
-        // read what is written
         const written = draft().trim();
-        const letter = email();
-        if (written === "") {
-            return;
-        }
-        if (letter === undefined) {
+        if (written !== "") {
             demo().space.log(properties.object.id, "florian", written, true);
-        } else {
-            demo().space.emails.update(letter.id, { replies: [...letter.replies, written] });
+            setDraft("");
         }
-        setDraft("");
     };
-
-    // name the field by what it sends
-    const label = () =>
-        locale().render(email() === undefined ? t`Add a comment` : t.context("action")`Reply`);
+    const label = () => locale().render(t`Add a comment`);
 
     return (
         <section data-note="activity" {...style.attrs(text.sm, styles.section)}>
@@ -483,7 +562,7 @@ export function ObjectFollowing() {
                     <For
                         each={demo()
                             .space.contacts.all()
-                            .filter(({ id }) => id !== "florian")}
+                            .filter(({ id, kind }) => id !== "florian" && kind !== "company")}
                     >
                         {(contact) => (
                             <DropdownMenuCheckboxItem
@@ -529,14 +608,8 @@ const styles = style.create({
     },
     // align a menu's button with the plain values
     pick: { marginInlineStart: `calc(-1 * ${space[2]})`, paddingInline: space[2] },
-    letter: { display: "grid", gap: space[3] },
+    topic: { alignItems: "center", display: "flex", gap: space[2] },
     paragraph: { margin: 0 },
-    reply: {
-        backgroundColor: color.muted,
-        borderRadius: radius[4],
-        margin: 0,
-        padding: space[3],
-    },
     section: { display: "grid", gap: space[2], gridTemplateColumns: "minmax(0, 1fr)" },
     heading: {
         alignItems: "center",

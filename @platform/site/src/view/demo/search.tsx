@@ -1,16 +1,26 @@
-import { plural, t } from "@destack/locale";
+import type { IconName } from "@destack/icon";
+import { type Message, plural, t } from "@destack/locale";
 import * as style from "@destack/style";
 import { text } from "@destack/theme/text";
 import { color, motion, radius, shadow, space, weight } from "@destack/theme/tokens.stylex";
+import type { Accessory } from "@destack/ui/accessory";
+import { Button } from "@destack/ui/button";
 import {
     CommandDetailField,
     CommandDetailMetadata,
     CommandFooter,
     CommandWindow,
 } from "@destack/ui/command";
+import {
+    DropdownMenu,
+    DropdownMenuCheckboxItem,
+    DropdownMenuContent,
+    DropdownMenuTrigger,
+} from "@destack/ui/dropdown-menu";
 import { Icon } from "@destack/ui/icon";
 import {
     Palette,
+    type PaletteAction,
     PaletteActions,
     PaletteField,
     type PaletteGroup,
@@ -23,12 +33,68 @@ import {
 } from "@destack/ui/palette";
 import { createMemo, createSignal, For, Show, useLocale } from "@destack/view";
 import { type App, apps, ownApps, settings } from "./app";
-import { useDemo } from "./demo";
-import { CREATED_TYPES, type SpaceObject, TASK_STATES, TYPES } from "./object";
+import { type Demo, useDemo } from "./demo";
+import { CREATED_TYPES, type ObjectType, type SpaceObject, TASK_STATES, TYPES } from "./object";
 import { ContactFace, iconOf, ObjectChip, StateIcon } from "./part";
 
 /** The apps with a tab of their own in the search, those with the most objects. */
-const TABS: ReadonlySet<string> = new Set(["Pages", "Tasks", "Mail", "Calendar", "Time"]);
+const TABS: ReadonlySet<string> = new Set(["Pages", "Tasks", "Mail", "Calendar", "Canvas"]);
+
+/** The objects an empty search lists, those edited last. */
+const RECENT = ["mail-website", "TASK-6", "essay", "planet", "TASK-4", "mail-2026.12.206"] as const;
+
+/** The most characters of a text beside a result's title. */
+const EXCERPT_LENGTH = 90;
+
+/** The types of objects a person searches for the most, which the filter offers. */
+const FILTERED_TYPES = [
+    "page",
+    "task",
+    "email",
+    "event",
+    "canvas",
+    "contact",
+] as const satisfies readonly ObjectType[];
+
+/** The actions of the palette, each of which opens a place. */
+const PLACES: readonly {
+    /** Its key. */
+    readonly id: string;
+    /** Its title. */
+    readonly title: Message;
+    /** Its icon. */
+    readonly icon: IconName;
+    /** Run it on the demo. */
+    readonly run: (demo: Demo) => void;
+}[] = [
+    {
+        id: "back-up",
+        title: t.context("action")`Create a backup`,
+        icon: "archive",
+        run: (demo) => {
+            demo.backUp();
+            demo.show("Settings", "backups");
+        },
+    },
+    {
+        id: "theme",
+        title: t.context("action")`Change the theme`,
+        icon: "palette",
+        run: (demo) => demo.show("Settings", "look"),
+    },
+    {
+        id: "inbox",
+        title: t.context("action")`Open the inbox`,
+        icon: "inbox",
+        run: (demo) => demo.show("Home", "inbox"),
+    },
+    {
+        id: "history",
+        title: t.context("action")`Show the history`,
+        icon: "history",
+        run: (demo) => demo.show("Home", "history"),
+    },
+];
 
 /** Draw the command palette over your space while it is open. */
 export function Search() {
@@ -47,19 +113,86 @@ function SearchPalette() {
     const demo = useDemo();
     const locale = useLocale();
     const [tab, setTab] = createSignal("all");
+    const [types, setTypes] = createSignal<ReadonlySet<ObjectType>>(new Set());
+    const toggle = (type: ObjectType) =>
+        void setTypes((all) =>
+            all.has(type)
+                ? new Set([...all].filter((each) => each !== type))
+                : new Set([...all, type]),
+        );
+
+    // read what stands at the end of an object's row, and the words after its title
+    const day = (at: number) =>
+        locale().date(at, { month: "short", day: "numeric", timeZone: demo().story.zone });
+    const endOf = (object: SpaceObject): Accessory | undefined => {
+        switch (object.type) {
+            case "task":
+                return { text: locale().render(TASK_STATES[object.state].label) };
+            case "email":
+                return { text: day(object.at) };
+            case "event":
+                return {
+                    text:
+                        typeof object.span.start === "number"
+                            ? day(object.span.start)
+                            : locale().plainDate(object.span.start, {
+                                  month: "short",
+                                  day: "numeric",
+                              }),
+                };
+            case "entry":
+                return { text: day(object.start) };
+            case "page":
+            case "canvas":
+            case "contact":
+            case "workout":
+            case "book":
+                return undefined;
+        }
+    };
+
+    // offer what else to do with an object: time a task, or make a task of anything else
+    const secondOf = (object: SpaceObject): PaletteAction =>
+        object.type === "task"
+            ? {
+                  id: "time",
+                  title: locale().render(t.context("action")`Start the timer`),
+                  run: () => {
+                      demo().space.startTimer(object, demo().story.now);
+                      demo().show("Time");
+                  },
+              }
+            : {
+                  id: "plan",
+                  title: locale().render(t.context("action")`Make a task`),
+                  run: () => {
+                      // add the task for tomorrow, then link and open it
+                      const { space: store, story } = demo();
+                      const task = store.plan({ title: object.title, due: story.date(1) });
+                      store.link(task.id, object.id);
+                      demo().open(task);
+                  },
+              };
 
     // list objects, each with the words it is found by and what it says beside the list
     const itemOf = (object: SpaceObject): PaletteItem => {
-        const linked = demo().space.linked(object.id);
+        const end = endOf(object);
+        const words = wordsOf(object);
 
         return {
             id: object.id,
             title: object.title,
-            subtitle: locale().render(TYPES[object.type].label),
             icon: iconOf(object),
+            ...(words === ""
+                ? { subtitle: locale().render(TYPES[object.type].label) }
+                : { excerpt: [{ text: excerptOf(words, search()) }] }),
+            ...(end === undefined ? {} : { accessories: [end] }),
             keywords: [
-                ...(object.type === "email" ? [object.sender, object.body] : []),
-                ...linked.map(({ title }) => title),
+                words,
+                ...(object.type === "email" ? [object.sender] : []),
+                ...demo()
+                    .space.linked(object.id)
+                    .map(({ title }) => title),
             ],
             actions: [
                 {
@@ -67,11 +200,36 @@ function SearchPalette() {
                     title: locale().render(t.context("action")`Open`),
                     run: () => demo().open(object),
                 },
+                secondOf(object),
             ],
             detail: () => <ObjectDetail object={object} />,
         };
     };
-    const objects = createMemo(() => demo().space.objects().map(itemOf));
+    const search = () => demo().search() ?? "";
+    const isKept = ({ type }: SpaceObject) => types().size === 0 || types().has(type);
+    const objects = createMemo(() => demo().space.objects().filter(isKept).map(itemOf));
+    const recent = createMemo(() =>
+        RECENT.flatMap((id) => {
+            const object = demo().space.find(id);
+
+            return object === undefined ? [] : [itemOf(object)];
+        }),
+    );
+
+    // list the actions
+    const actions = (): readonly PaletteItem[] =>
+        PLACES.map(({ id, title, icon, run }) => ({
+            id,
+            title: locale().render(title),
+            icon,
+            actions: [
+                {
+                    id: "run",
+                    title: locale().render(t.context("action")`Run`),
+                    run: () => run(demo()),
+                },
+            ],
+        }));
 
     // list what the reader creates
     const creations = (): readonly PaletteItem[] =>
@@ -120,7 +278,21 @@ function SearchPalette() {
         title: locale().render(t.context("label")`All`),
         placeholder: locale().render(t`Search or run a command`),
         groups: [
-            found(objects),
+            // show what you edited last until you type or filter
+            search() === "" && types().size === 0
+                ? {
+                      id: "recent",
+                      title: locale().render(t.context("title")`Recently edited`),
+                      items: recent,
+                      status: () => "complete",
+                  }
+                : found(objects),
+            {
+                id: "actions",
+                title: locale().render(t.context("title")`Actions`),
+                items: actions,
+                status: () => "complete",
+            },
             {
                 id: "create",
                 title: locale().render(t.context("title")`Create`),
@@ -144,7 +316,7 @@ function SearchPalette() {
             found(() =>
                 demo()
                     .space.objects()
-                    .filter(({ type }) => TYPES[type].app === name)
+                    .filter((object) => TYPES[object.type].app === name && isKept(object))
                     .map(itemOf),
             ),
         ],
@@ -183,7 +355,26 @@ function SearchPalette() {
                         close={() => demo().closeSearch()}
                     >
                         <PaletteField />
-                        <PaletteTabs />
+                        <PaletteTabs>
+                            <TypeFilter types={types()} onToggle={toggle} />
+                        </PaletteTabs>
+                        <Show when={types().size > 0}>
+                            <div {...style.attrs(text.sm, styles.filters)}>
+                                <For each={[...types()]}>
+                                    {(type) => (
+                                        <Button
+                                            size="sm"
+                                            variant="secondary"
+                                            onClick={() => toggle(type)}
+                                        >
+                                            <Icon icon={TYPES[type].icon} />
+                                            {locale().render(TYPES[type].label)}
+                                            <Icon icon="x" />
+                                        </Button>
+                                    )}
+                                </For>
+                            </div>
+                        </Show>
                         <PaletteList />
                         <CommandFooter>
                             <PaletteStatus />
@@ -194,6 +385,71 @@ function SearchPalette() {
                 </CommandWindow>
             </div>
         </div>
+    );
+}
+
+/** Read the words of an object, which a search finds it by. */
+function wordsOf(object: SpaceObject): string {
+    return object.type === "email"
+        ? (object.letters.at(-1)?.text ?? "")
+        : object.type === "task"
+          ? object.description
+          : object.type === "page"
+            ? object.body
+                  .read()
+                  .read()
+                  .text()
+                  .replaceAll(/[\s\u{FFFC}]+/gu, " ")
+                  .trim()
+            : "";
+}
+
+/** Cut a text to the words around what a search finds in it, else to its start. */
+function excerptOf(words: string, search: string): string {
+    // start at the word before the match
+    const found = search === "" ? -1 : words.toLowerCase().indexOf(search.toLowerCase());
+    const start = found < EXCERPT_LENGTH / 2 ? 0 : words.lastIndexOf(" ", found - 16) + 1;
+    const cut = words.slice(start, start + EXCERPT_LENGTH);
+
+    return `${start > 0 ? "…" : ""}${cut}`;
+}
+
+/** Draw the button that filters the results by type. */
+function TypeFilter(properties: {
+    readonly types: ReadonlySet<ObjectType>;
+    readonly onToggle: (type: ObjectType) => void;
+}) {
+    const locale = useLocale();
+
+    return (
+        <DropdownMenu>
+            <DropdownMenuTrigger
+                render={(attributes) => (
+                    <Button
+                        {...attributes}
+                        data-note="search-filter"
+                        size="sm"
+                        variant="ghost"
+                        xstyle={styles.filter}
+                    />
+                )}
+            >
+                <Icon icon="funnel" />
+                {locale().render(t.context("action")`Filter`)}
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end">
+                <For each={FILTERED_TYPES}>
+                    {(type) => (
+                        <DropdownMenuCheckboxItem
+                            checked={properties.types.has(type)}
+                            onCheckedChange={() => properties.onToggle(type)}
+                        >
+                            {locale().render(TYPES[type].label)}
+                        </DropdownMenuCheckboxItem>
+                    )}
+                </For>
+            </DropdownMenuContent>
+        </DropdownMenu>
     );
 }
 
@@ -214,7 +470,7 @@ function ObjectDetail(properties: { readonly object: SpaceObject }) {
             </h3>
 
             {/* Text */}
-            <Show when={object.type === "email" && object.body}>
+            <Show when={object.type === "email" && object.letters.at(-1)?.text}>
                 {(body) => <p {...style.attrs(styles.body)}>{body()}</p>}
             </Show>
 
@@ -317,6 +573,8 @@ const styles = style.create({
         margin: 0,
     },
     body: { margin: 0 },
+    filter: { flexShrink: 0, marginInlineStart: "auto" },
+    filters: { display: "flex", flexWrap: "wrap", gap: space[2], padding: space[2] },
     value: { alignItems: "center", display: "flex", gap: space[2] },
     links: { alignItems: "start", display: "flex", flexDirection: "column", gap: space[1] },
     quiet: { color: color.mutedForeground },
