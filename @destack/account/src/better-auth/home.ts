@@ -10,20 +10,30 @@ import { HomeLocation } from "../authentication/request.ts";
 import { AccountError } from "../error/error.ts";
 import { refusing } from "./refusal.ts";
 import { account, Account, HOME_SPACE } from "../object/account.ts";
+import { placement, Placement } from "../object/placement.ts";
 
 /** Locate a person's Home: where it answers in their personal account's home space. */
 export const HomeLocator = {
-    /** Read where a person's Home answers, starting while no machine has a placement. */
+    /** Read where a person's Home answers, starting until a machine has served it once. */
     async locate(
         userId: string,
         database: DatabaseConnection,
         universe: UniverseOrigin,
         now: number,
     ): Promise<HomeLocation> {
-        // find the answering machine serving the person's home space
+        // read the placement of the person's home space
         const accountId = Account.personal(userId);
+        const homeId = Account.home(accountId);
         const snapshot = database.snapshot();
-        const located = await new Directory(snapshot).serving(Account.home(accountId), now);
+        const placed = await snapshot
+            .read(placement.table)
+            .findFirst({ where: { space: { id: homeId } } });
+
+        // find the machine answering for a home that served before
+        const located =
+            placed === undefined || Placement.isUnserved(placed)
+                ? undefined
+                : await new Directory(snapshot).serving(homeId, now);
         if (located === undefined) {
             return { status: "starting" };
         }

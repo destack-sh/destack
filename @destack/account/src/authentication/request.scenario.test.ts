@@ -460,17 +460,31 @@ test("locate the person's Home", async () => {
     const { person, browser } = await fixture.signInBrowser("ada@example.com", "ada");
     const located = async (): Promise<unknown> =>
         await (await browser.fetch(HOME_LOCATION_PATH)).json();
-    const serving = await located();
-    const servingPage = await browser.navigate(HOME_LOCATION_PATH);
+    const unserved = await located();
+    const unservedPage = await browser.navigate(HOME_LOCATION_PATH);
 
-    // withdraw the machine's endpoint so the home is starting again
-    const home = Account.home(Account.personal(person.id));
+    // serve the home as its machine
+    const accountId = Account.personal(person.id);
+    const home = Account.home(accountId);
     const row = single(
         await fixture.database
             .select()
             .from(placement.table)
             .where(eq(placement.table.spaceId, home)),
     );
+    const { placement: placements } = fixture
+        .as(await fixture.machine(home))
+        .client(accountPackage);
+    const served = { accountId, id: home, epoch: row.epoch };
+    await placements.report({ ...served, status: "serving" });
+    const serving = await located();
+    const servingPage = await browser.navigate(HOME_LOCATION_PATH);
+
+    // start the home again on its machine
+    await placements.report({ ...served, status: "starting" });
+    const restarting = await located();
+
+    // withdraw the machine's endpoint
     await TestDirectory.writeMachine(
         fixture.database,
         row.machineId,
@@ -484,18 +498,19 @@ test("locate the person's Home", async () => {
     const signedOutPage = await fixture.browser().navigate(HOME_LOCATION_PATH);
 
     expect({
+        unserved,
         serving,
+        restarting,
         unanswered,
         signedOut: [signedOut.status, await signedOut.json()],
-        pages: [servingPage, startingPage, signedOutPage].map((page) => [
+        pages: [unservedPage, servingPage, startingPage, signedOutPage].map((page) => [
             page.status,
             TestBrowser.location(page),
         ]),
     }).toEqual({
-        serving: {
-            status: "serving",
-            url: `${UNIVERSE.url("ada.destack.space")}/`,
-        },
+        unserved: { status: "starting" },
+        serving: { status: "serving", url: `${UNIVERSE.url("ada.destack.space")}/` },
+        restarting: { status: "serving", url: `${UNIVERSE.url("ada.destack.space")}/` },
         unanswered: { status: "starting" },
         signedOut: [
             401,
@@ -507,6 +522,7 @@ test("locate the person's Home", async () => {
             },
         ],
         pages: [
+            [302, UNIVERSE.page("start").href],
             [302, `${UNIVERSE.url("ada.destack.space")}/`],
             [302, UNIVERSE.page("start").href],
             [302, UNIVERSE.page("signIn").href],
