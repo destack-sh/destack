@@ -1,7 +1,7 @@
 import { accessRelationship, AccessContext, Caller, principal, Role } from "@destack/access";
 import { BuildError } from "@destack/build/error";
 import { S3Location, S3Signature } from "@destack/bucket/s3";
-import { eq, ne } from "@destack/db";
+import { eq, ne, TABLE } from "@destack/db";
 import { BlobStore, type DatabaseConnection } from "@destack/db/database";
 import { DatabaseError } from "@destack/db/error";
 import { Worktree } from "@destack/git/test";
@@ -24,6 +24,7 @@ import { TestRuntime } from "../test/runtime.ts";
 import { TestSpace } from "../test/space.ts";
 import { SpaceRestore } from "./restore.ts";
 import { SpaceSnapshot } from "./snapshot.ts";
+import { Space } from "./space.ts";
 
 /** A runtime that runs a function for each instance it starts. */
 class StartingRuntime extends TestRuntime {
@@ -39,6 +40,46 @@ class StartingRuntime extends TestRuntime {
 
 /** The rows of a table that count on from every number they had. */
 const COUNTED = { added: 0, deleted: 0, changed: ["revision"] };
+
+/** Back up a space with a note, then rename the note. */
+async function openRenamed() {
+    // write the note
+    const { fixture } = await openSpace();
+    const { id: spaceId } = fixture;
+    await fixture.install(JOURNAL_PACKAGE.build);
+    const { note } = fixture.as(fixture.owner.subject).client(journal);
+    const { id: renamed } = await note.create({ scope: spaceId, title: "Lighthouse", body: [] });
+    await note.create({ scope: spaceId, title: "Pier", body: [] });
+    await fixture.simulation.idle();
+
+    // back it up, and rename it
+    const { backup } = fixture.as(fixture.owner.subject).stepUp().client(installationPackage);
+    const { id } = await backup.create({ spaceId, title: "Before the trip" });
+    await fixture.simulation.idle();
+    const { table } = journal.objects.note;
+    await fixture.database.transaction(async (transaction) => {
+        await transaction.update(table).set({ title: "Harbour" }).where(eq(table.id, renamed));
+    });
+    await fixture.simulation.sleep(1000);
+
+    // read the notes of the index
+    const index = present(
+        fixture.database.tables.find(
+            (each) => each[TABLE].sqlName === "destack__object__search_document",
+        ),
+        "the search index",
+    );
+    const titlesOf = async () => {
+        const documents = await fixture.database.select().from(index);
+
+        return documents
+            .filter(({ type }) => type === "note")
+            .map(({ title }) => schema.string().parse(title))
+            .toSorted();
+    };
+
+    return { fixture, backup, id, titlesOf };
+}
 
 test("back up and restore a space", async () => {
     // write objects, a file and two repositories
@@ -994,4 +1035,54 @@ test("restore a removed app", async () => {
         destack__object__text_node: { added: 0, deleted: 2, changed: [] },
     });
     expect(fixture.takeRefusals()).toEqual([]);
+});
+
+test("index after a restart", async () => {
+    // back up a space, and rename its note
+    const { fixture, backup, id, titlesOf } = await openRenamed();
+    const { id: spaceId } = fixture;
+
+    // restore it, and stop the machine before it indexes the note
+    const restored: unknown[] = [];
+    {
+        const { promise } = Promise.withResolvers<void>();
+        using _index = vi.spyOn(Space.prototype, "awaitOpen").mockReturnValue(promise);
+        await backup.restore({ spaceId, id });
+        await fixture.simulation.idle();
+        restored.push(await titlesOf());
+        await fixture.stop();
+    }
+
+    // index them without a search after the start
+    await fixture.restart({});
+    await fixture.simulation.idle();
+    expect({ restored, after: await titlesOf() }).toEqual({
+        restored: [["Harbour", "Pier"]],
+        after: ["Lighthouse", "Pier"],
+    });
+});
+
+test("index after a restore", async () => {
+    // back up a space, and rename its note
+    const { fixture, backup, id, titlesOf } = await openRenamed();
+
+    // give the index time while the restore records its changes
+    const during: unknown[] = [];
+    // oxlint-disable-next-line typescript/unbound-method -- the spy calls it on its restore
+    const { record } = SpaceRestore.prototype;
+    using _ = vi.spyOn(SpaceRestore.prototype, "record").mockImplementation(async function (
+        this: SpaceRestore,
+        store,
+    ) {
+        await fixture.environment.clock.sleep(5000);
+        during.push(await titlesOf());
+
+        return await record.call(this, store);
+    });
+    await backup.restore({ spaceId: fixture.id, id });
+    await fixture.simulation.sleep(10_000);
+    expect({ during, after: await titlesOf() }).toEqual({
+        during: [["Harbour", "Pier"]],
+        after: ["Lighthouse", "Pier"],
+    });
 });

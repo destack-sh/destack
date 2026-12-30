@@ -73,6 +73,16 @@ export class SpaceRestore {
         return rows[0]?.restore?.caller ?? null;
     }
 
+    /** Begin or end the restore of a space, as its rows have one or none. */
+    static async refresh(space: Space, database: DatabaseConnection): Promise<void> {
+        const restorer = await SpaceRestore.restorer(space, database);
+        if (restorer === null) {
+            space.endRestore();
+        } else {
+            space.beginRestore(restorer);
+        }
+    }
+
     /** Go on with the restore of a space that opens, before anything reads its rows. */
     static async resume(
         space: Space,
@@ -80,7 +90,7 @@ export class SpaceRestore {
         migrate: () => Promise<void>,
     ): Promise<void> {
         // answer the person alone until it finishes
-        space.restorer = await SpaceRestore.restorer(space, space.database);
+        await SpaceRestore.refresh(space, space.database);
         const rows = await space.database
             .snapshot()
             .read(backup.table)
@@ -359,7 +369,7 @@ export class SpaceRestore {
                 throw error;
             }
         }
-        this.#space.restorer = null;
+        this.#space.endRestore();
     }
 
     /** Write a decision into the present conditions of the backup. */

@@ -169,7 +169,7 @@ export function backupServer(space: Space): ObjectServer<typeof backup> {
                 ],
                 reconcile: async ({ rows, store }) => {
                     // answer everyone again after a finish whose answer was lost
-                    space.restorer = await SpaceRestore.restorer(space, store.database);
+                    await SpaceRestore.refresh(space, store.database);
 
                     // continue each restore
                     let outcome: "waiting" | undefined;
