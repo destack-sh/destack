@@ -7,7 +7,7 @@ import { Digest, schema } from "@destack/schema";
 import { ViewDescription } from "@destack/package/manifest";
 import { Scope } from "@destack/sync";
 import { expect, onTestFinished, test, vi } from "@destack/test";
-import { defineRoute, defineView, type View } from "../declare/view.ts";
+import { defineRoute, defineView, type View, type ViewQueryChange } from "../declare/view.ts";
 import { ActionRegistry, useActions } from "../page/action.ts";
 import { ViewHost, ViewMount, ViewMountContext } from "../page/context.ts";
 import { SCENARIO_PARAMETERS, ViewContext } from "../declare/context.ts";
@@ -457,6 +457,46 @@ test("leave the list of a page behind", () => {
         listAfter(null, "recipes"),
         listAfter(null, "trips"),
     ]).toEqual([list, undefined, null, null]);
+});
+
+test("read the first page of another layout", () => {
+    // show a list that read four pages
+    const tasks = defineRoute("/tasks", {
+        title: t`Tasks`,
+        component: async () => ({ default: () => <p /> }),
+    });
+    const main = defineView({
+        name: "main",
+        title: t`Main`,
+        categories: ["main"],
+        routes: [tasks],
+        component: async () => ({ default: () => <p /> }),
+    });
+    const tab = testBrowser();
+    const moves: ((query: ViewQueryChange) => void)[] = [];
+    const Page = () => {
+        const [, navigate] = useLocation(main);
+        moves.push((query) => navigate({ query }));
+
+        return <p />;
+    };
+    show(main, "/tasks", Page, refuse, tab);
+    flush();
+    const list = { object: space.typeReference, within: {}, filter: {} };
+    const { key } = tab.navigation.currentEntry;
+    LocationState.update(tab.navigation, key, { list: { ...list, limit: 200 } });
+
+    // open a version beside it, then another layout
+    const listAfter = (query: ViewQueryChange) => {
+        moves[0]?.(query);
+        flush();
+
+        return LocationState.read(tab.navigation.currentEntry).list;
+    };
+    expect([listAfter({ version: "one" }), listAfter({ layout: "board" })]).toEqual([
+        { ...list, limit: 200 },
+        list,
+    ]);
 });
 
 test("keep the objects a path alone opens in its entry, rendering its route once", async () => {

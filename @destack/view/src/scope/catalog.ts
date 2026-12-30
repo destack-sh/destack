@@ -16,7 +16,7 @@ import {
     type PropertyField,
     type QueryPhase,
 } from "@destack/object";
-import type { FindResult } from "@destack/object";
+import { DEFAULT_PAGE_LIMIT, type FindResult } from "@destack/object";
 import { Random } from "@destack/environment";
 import { type ObjectClient, type ObjectQuery, Submission } from "@destack/object/client";
 import {
@@ -454,7 +454,9 @@ export class LayoutQuery<Row extends ObjectRow> {
     /** The lifecycle phase whose objects alone it shows, none for the live. */
     readonly phase: Accessor<QueryPhase | undefined>;
     /** How many objects of each group it reads. */
-    readonly #limit: ReturnType<typeof useLimit>;
+    readonly #limit: Accessor<number>;
+    /** Read twice as many objects of each group. */
+    readonly #double: () => void;
 
     /** Follow the objects within, filtered as the person filters them, in the layout's groups. */
     constructor(source: LayoutSource<Row>, properties: LayoutQueryProperties) {
@@ -535,8 +537,18 @@ export class LayoutQuery<Row extends ObjectRow> {
                 ...this.#windowed(),
                 ...(this.#isLimited() ? { limit } : {}),
             });
-        this.#limit = useLimit(groups);
-        const read = useQuery(() => groups(this.#limit.limit()));
+        const first = createMemo(() => list()?.limit ?? DEFAULT_PAGE_LIMIT);
+        const { limit, double } = useLimit(groups, first);
+        this.#limit = limit;
+        this.#double = () => {
+            // keep the limit in the page's entry, for the way back to it
+            const next = double();
+            const shown = untrack(list);
+            if (shown !== null) {
+                change({ list: { ...shown, limit: next } });
+            }
+        };
+        const read = useQuery(() => groups(limit()));
 
         // split the rows by today's days
         const { clock } = useEnvironment();
@@ -628,22 +640,20 @@ export class LayoutQuery<Row extends ObjectRow> {
     more(
         group: ObjectGroup<Row>,
     ): Pick<InfiniteQueryAccessor<Row>, "hasNext" | "isFetching" | "fetchNext"> {
-        const { limit, double } = this.#limit;
-
         // read on from the last group
         const isFull = () => {
             const groups = this.groups();
             const count = groups.reduce((sum, each) => sum + each.rows.length, 0);
 
             return Layout.period(this.layout()) === undefined
-                ? group.leaves().some((each) => each.rows.length >= limit())
-                : group.key === groups.at(-1)?.key && count >= limit();
+                ? group.leaves().some((each) => each.rows.length >= this.#limit())
+                : group.key === groups.at(-1)?.key && count >= this.#limit();
         };
 
         return {
             hasNext: () => this.#isLimited() && isFull(),
             isFetching: () => this.groups.status() === "pending",
-            fetchNext: double,
+            fetchNext: this.#double,
         };
     }
 

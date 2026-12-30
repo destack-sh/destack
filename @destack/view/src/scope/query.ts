@@ -261,12 +261,15 @@ export type InfiniteQueryAccessor<Row> = QueryAccessor<readonly Row[]> & {
     readonly fetchNext: () => void;
 };
 
-/** Read how many rows a query asks for: the first page's again for each question it asks. */
-export function useLimit(query: (limit: number) => ObjectQuery<unknown>): {
+/** Read how many rows a query asks for: the first ones again for each question it asks. */
+export function useLimit(
+    query: (limit: number) => ObjectQuery<unknown>,
+    first: Accessor<number> = () => DEFAULT_PAGE_LIMIT,
+): {
     /** The rows it asks for. */
     readonly limit: Accessor<number>;
     /** Ask for twice as many rows, so reading them all costs twice their number at most. */
-    readonly double: () => void;
+    readonly double: () => number;
 } {
     // start over once the query asks another question
     const question = createMemo(() => ({ query: query(DEFAULT_PAGE_LIMIT) }), {
@@ -275,10 +278,10 @@ export function useLimit(query: (limit: number) => ObjectQuery<unknown>): {
     const [limit, setLimit] = createSignal(() => {
         question();
 
-        return DEFAULT_PAGE_LIMIT;
+        return first();
     });
 
-    return { limit, double: () => void setLimit(2 * untrack(limit)) };
+    return { limit, double: () => setLimit(2 * untrack(limit)) };
 }
 
 /** Follow a list's first rows live, as many as asked for so far. */
