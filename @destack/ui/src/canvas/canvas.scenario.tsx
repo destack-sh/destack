@@ -345,6 +345,34 @@ export const canvasDraw = defineScenario({
     ],
 });
 
+/** Draw two strokes one after the other, then frame the last one to change it. */
+export const canvasStrokes = defineScenario({
+    of: Canvas,
+    interaction: viewInteraction,
+    name: "strokes",
+    layout: "fullscreen",
+    render: () => <Plan />,
+    when: [
+        { focus: PLANE },
+        { press: "d" },
+        { pointerMove: PLANE, position: { x: 120, y: 690 } },
+        { pointerDown: {} },
+        { pointerMove: PLANE, position: { x: 220, y: 760 } },
+        { pointerUp: {}, then: [{ count: { css: "[data-shape=shape-1]" }, is: 1 }] },
+        { pointerMove: PLANE, position: { x: 260, y: 690 } },
+        { pointerDown: {} },
+        { pointerMove: PLANE, position: { x: 360, y: 760 } },
+        {
+            pointerUp: {},
+            then: [
+                { count: { css: "[data-shape=shape-2]" }, is: 1 },
+                { count: { css: "[data-handle]" }, is: 0 },
+            ],
+        },
+        { press: "v", then: [{ count: { css: "[data-handle=top-left]" }, is: 1 }] },
+    ],
+});
+
 /** A box smaller than one of its handles' rows. */
 const SMALL: CanvasShape = {
     id: "small",

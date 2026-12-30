@@ -167,6 +167,9 @@ const STACKED_QUERY = "@container canvas (max-width: 26rem)";
 /** The tools a narrow canvas hides last. */
 const FIRST_TOOLS: ReadonlySet<CanvasTool> = new Set(["select", "draw", "note"]);
 
+/** The tools whose strokes follow one another, without a selection box around each. */
+const STROKE_TOOLS: ReadonlySet<CanvasTool> = new Set(["draw", "highlighter"]);
+
 /** The tools that start a group: shapes, ink, then the rest. */
 const GROUP_STARTS: ReadonlySet<CanvasTool> = new Set(["box", "pen", "frame"]);
 
@@ -2241,7 +2244,9 @@ export function CanvasSelection(properties: {
     );
     // list what each part draws, as a list's item keeps its last value while it goes
     const frames = () => {
-        const framed = isArrow() || canvas.editing() !== undefined ? undefined : box();
+        const isBare =
+            isArrow() || canvas.editing() !== undefined || STROKE_TOOLS.has(canvas.tool());
+        const framed = isBare ? undefined : box();
 
         return framed === undefined ? [] : [framed];
     };
