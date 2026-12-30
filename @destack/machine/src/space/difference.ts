@@ -637,8 +637,10 @@ export class SpaceDifference {
         const image = present(await this.#image(row, builds), `the image of '${row.name}'`);
         const own = await this.#space.builds.rootOf(image);
         const reader = own ?? (await this.#space.root(packageId, image));
-        const described = await PackageDescription.of(reader);
-        const description = present(described, `the description of '${row.name}'`);
+        const description = await PackageDescription.of(reader);
+        if (description === undefined) {
+            return [];
+        }
 
         // describe each step that a person approves
         const { steps } = planAccess(description, packageId);
