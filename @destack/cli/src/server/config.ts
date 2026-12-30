@@ -1,6 +1,7 @@
 import { ProviderId } from "@destack/account/authentication";
 import type { ProviderClients } from "@destack/account/better-auth";
-import type { Environment, ServerTls } from "@destack/environment";
+import { type Environment, FileSystemError, type ServerTls } from "@destack/environment";
+import { Failure } from "@destack/error";
 import { AwsSecrets, type AwsSession, EnvelopeConfiguration } from "@destack/identity/aws";
 import { SandboxLimits } from "@destack/sandbox";
 import { schema } from "@destack/schema";
@@ -462,10 +463,15 @@ async function readTls(
         tls.authority === undefined
             ? undefined
             : environment.files.readTextFile(tls.authority).catch((error: unknown) => {
+                  const detail = FileSystemError.is(error, "FILE_NOT_FOUND")
+                      ? `file '${tls.authority}' is missing`
+                      : `file '${tls.authority}' cannot be read: ${Failure.of(error).message}`;
                   throw CliError.of(
                       "SETTING_INVALID",
-                      `setting 'tls.authority' is invalid: file '${tls.authority}' is missing`,
-                      { cause: error },
+                      `setting 'tls.authority' is invalid: ${detail}`,
+                      {
+                          cause: error,
+                      },
                   );
               }),
     ]);
