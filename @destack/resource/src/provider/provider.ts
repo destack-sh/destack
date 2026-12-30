@@ -199,6 +199,8 @@ export interface BlobStorage {
     readonly packs: () => AsyncIterable<string>;
     /** Delete the unfinished writes interrupted writers left behind, while no writer runs. */
     readonly clean: () => Promise<void>;
+    /** Clone or copy a stored blob's bytes directly to a local path when supported. */
+    readonly copy?: (placement: BlobPlacement, destination: string) => Promise<void>;
 }
 
 /** Blobs by digest over a pack storage and its index, as Bazel's content-addressable storage. */
