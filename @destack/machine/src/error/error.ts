@@ -77,6 +77,7 @@ const machineError = defineErrorFamily({
         PARTITION_TOKEN_DENIED: {},
         PERSON_DENIED: {},
         RUNNER_DENIED: {},
+        SENDER_DENIED: {},
         SIGN_IN_DENIED: {},
         SUBJECT_DENIED: {},
         VIEW_GRANT_DENIED: { data: schema.object({ installation: InstallationName }) },

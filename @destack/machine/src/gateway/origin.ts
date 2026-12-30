@@ -1924,8 +1924,8 @@ export class Origin {
         const session = await this.#sessions.verify(OriginSession, token);
         if (session.sub !== visitor.subject.id) {
             throw MachineError.of(
-                "SESSION_UNAUTHENTICATED",
-                "authentication required: the call's session is another person's",
+                "SENDER_DENIED",
+                "call is forbidden: its session is another person's",
             );
         }
 
