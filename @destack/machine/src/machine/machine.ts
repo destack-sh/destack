@@ -35,7 +35,7 @@ import { IdentityRegistry } from "@destack/account/identity";
 import * as accountObject from "@destack/account/object";
 import { Identity, Key, placement } from "@destack/account/object";
 import accountPackage from "@destack/account/package";
-import { defineTable, eq, integer, Table, text, type SelectRecord } from "@destack/db";
+import { and, defineTable, eq, integer, or, Table, text, type SelectRecord } from "@destack/db";
 import {
     type DatabaseCluster,
     type DatabaseConnection,
@@ -645,6 +645,7 @@ export class Machine implements AsyncDisposable {
             recover: () => this.openSpaces(),
             wake: (spaces) => this.alarm.sync(spaces),
             drop: (space) => this.alarm.drop(space),
+            retry: (space) => this.alarm.retry(space),
             evicted: (space) => this.alarm.evicted(space),
             prune: (stored) => this.cache.prune(stored),
             unplaced: (spaces) =>
@@ -759,6 +760,52 @@ export class Machine implements AsyncDisposable {
         }
     }
 
+    /** Remove follower delivery rows for a space that left or was deleted. */
+    async deleteSpaceFollowers(space: Identifier<"space">): Promise<void> {
+        await this.database.transaction(async (transaction) => {
+            await transaction
+                .delete(Machine.followerTable)
+                .where(
+                    or(
+                        eq(Machine.followerTable.followerSpaceId, space),
+                        eq(Machine.followerTable.sourceSpaceId, space),
+                    ),
+                );
+        });
+    }
+
+    /** Prune follower delivery rows whose subscriptions ended on a follower space. */
+    async pruneFollowers(
+        followerSpaceId: Identifier<"space">,
+        active: ReadonlySet<string>,
+    ): Promise<void> {
+        // load recorded follows for this follower and delete those no longer active
+        const rows = await this.database
+            .select({
+                sourceSpaceId: Machine.followerTable.sourceSpaceId,
+                name: Machine.followerTable.name,
+            })
+            .from(Machine.followerTable)
+            .where(eq(Machine.followerTable.followerSpaceId, followerSpaceId));
+        const stale = rows.filter((row) => !active.has(`${row.sourceSpaceId}:${row.name}`));
+        if (stale.length === 0) {
+            return;
+        }
+        await this.database.transaction(async (transaction) => {
+            for (const row of stale) {
+                await transaction
+                    .delete(Machine.followerTable)
+                    .where(
+                        and(
+                            eq(Machine.followerTable.sourceSpaceId, row.sourceSpaceId),
+                            eq(Machine.followerTable.followerSpaceId, followerSpaceId),
+                            eq(Machine.followerTable.name, row.name),
+                        ),
+                    );
+            }
+        });
+    }
+
     /** Find local followers of a space whose delivered sequence lags behind `sequence`. */
     async #behindFollowers(
         sourceSpaceId: Identifier<"space">,
@@ -781,8 +828,9 @@ export class Machine implements AsyncDisposable {
 
     /** Delete a closed space's alarm, own database and blobs. */
     async deleteSpace(space: Identifier<"space">): Promise<void> {
-        // clear any persisted wake-up so the scheduler never retries a deleted space
+        // clear any persisted wake-up and follower rows so deleted spaces never linger
         await this.alarm.delete(space);
+        await this.deleteSpaceFollowers(space);
 
         // drop the space's own database and its folder, its other databases dropped by their providers before
         const { files } = this.environment;

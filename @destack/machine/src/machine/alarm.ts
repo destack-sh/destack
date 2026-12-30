@@ -196,9 +196,30 @@ export class MachineAlarm implements AsyncDisposable {
 
     /** Mark a space evicted so any remaining persisted row wakes it again when due. */
     evicted(spaceId: Identifier<"space">): void {
+        this.#failures.delete(spaceId);
+        this.#retryAt.delete(spaceId);
         if (this.#woken.delete(spaceId)) {
             this.#wakeLoop();
         }
+    }
+
+    /** Schedule a retry with WAKE_RETRY backoff after a post-wake failure such as destroy. */
+    retry(spaceId: Identifier<"space">): void {
+        // clear woken marker, advance backoff and wake the scheduler loop
+        this.#woken.delete(spaceId);
+        this.#scheduleRetry(spaceId);
+        this.#wakeLoop();
+    }
+
+    /** Advance failure count and record the next WAKE_RETRY backoff timestamp for a space. */
+    #scheduleRetry(spaceId: Identifier<"space">): void {
+        // increment failures and schedule the next retry timestamp
+        const failures = (this.#failures.get(spaceId) ?? 0) + 1;
+        this.#failures.set(spaceId, failures);
+        const delay = RetryPolicy.interval(WAKE_RETRY, failures, () =>
+            RetryPolicy.draw(`${spaceId}:${failures}`),
+        );
+        this.#retryAt.set(spaceId, this.#options.environment.clock.now() + delay);
     }
 
     /** Signal the scheduler loop that persisted alarms or woken state changed. */
@@ -357,9 +378,11 @@ export class MachineAlarm implements AsyncDisposable {
         // wake the space; only the space itself sets or deletes its persisted row
         try {
             await this.#options.wake(spaceId);
-            this.#failures.delete(spaceId);
-            this.#retryAt.delete(spaceId);
-            this.#woken.add(spaceId);
+            if ((this.#retryAt.get(spaceId) ?? 0) <= this.#options.environment.clock.now()) {
+                this.#failures.delete(spaceId);
+                this.#retryAt.delete(spaceId);
+                this.#woken.add(spaceId);
+            }
         } catch (error: unknown) {
             if (signal.aborted) {
                 return;
@@ -370,12 +393,7 @@ export class MachineAlarm implements AsyncDisposable {
             }
 
             // back off in memory while keeping the original due row durable across restarts
-            const failures = (this.#failures.get(spaceId) ?? 0) + 1;
-            this.#failures.set(spaceId, failures);
-            const delay = RetryPolicy.interval(WAKE_RETRY, failures, () =>
-                RetryPolicy.draw(`${spaceId}:${failures}`),
-            );
-            this.#retryAt.set(spaceId, this.#options.environment.clock.now() + delay);
+            this.#scheduleRetry(spaceId);
         }
     }
 

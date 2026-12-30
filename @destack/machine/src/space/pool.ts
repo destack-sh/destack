@@ -69,6 +69,8 @@ export interface SpacePoolOptions<Entry extends SpaceEntry> {
     readonly wake?: (spaces: ReadonlySet<Identifier<"space">>) => void;
     /** Drop one space from background wakes after it is destroyed or reported unplaced. */
     readonly drop?: (space: Identifier<"space">) => void;
+    /** Re-schedule one space with backoff after a post-wake failure such as destroy. */
+    readonly retry?: (space: Identifier<"space">) => void;
     /** Notify the scheduler after a space is idle-evicted so due alarms can wake it again. */
     readonly evicted?: (space: Identifier<"space">) => void;
     /** Prune retained builds for spaces no longer stored on this machine. */
@@ -95,7 +97,7 @@ export class SpacePool<Entry extends SpaceEntry> {
     readonly #waiters = new Map<Identifier<"space">, Set<() => void>>();
     /** Spaces recovered from an unclean exit until opened or unplaced. */
     readonly #recovered = new Set<Identifier<"space">>();
-    /** Stored spaces without a placement that answered SPACE_UNAVAILABLE, reported once. */
+    /** Stored spaces without a placement that answered PLACEMENT_UNAVAILABLE, reported once. */
     readonly #reportedUnplaced = new Set<Identifier<"space">>();
     /** Latest set of placed space identifiers observed by sync. */
     #lastPlacedIds = new Set<Identifier<"space">>();
@@ -234,8 +236,7 @@ export class SpacePool<Entry extends SpaceEntry> {
                     // report unplaced volumes once and stop retrying them
                     const isUnplaced =
                         error instanceof Error &&
-                        MachineError.is(error.cause, "SPACE_UNAVAILABLE") &&
-                        error.cause.message.includes("not placed");
+                        MachineError.is(error.cause, "PLACEMENT_UNAVAILABLE");
                     if (
                         isUnplaced &&
                         !this.#lastPlacedIds.has(space) &&
@@ -398,9 +399,9 @@ export class SpacePool<Entry extends SpaceEntry> {
                 }
             }
         } catch (error) {
-            // retry destroying on the next wake if destroy failed
+            // retry destroying with backoff if destroy failed
             if (isDestroying) {
-                this.#options.evicted?.(id);
+                this.#options.retry?.(id);
                 this.#options.capture(error);
 
                 return;
@@ -413,12 +414,27 @@ export class SpacePool<Entry extends SpaceEntry> {
 
             // leave a space without a placement to its callers
             const isUnplaced =
-                MachineError.is(error, "SPACE_UNAVAILABLE") ||
-                (error instanceof Error && MachineError.is(error.cause, "SPACE_UNAVAILABLE"));
+                MachineError.is(error, "PLACEMENT_UNAVAILABLE") ||
+                (error instanceof Error && MachineError.is(error.cause, "PLACEMENT_UNAVAILABLE"));
             if (!isUnplaced) {
                 this.#options.capture(error);
             }
         }
+    }
+
+    /** Close an active space unconditionally and detach it from the pool. */
+    async close(space: Identifier<"space">): Promise<void> {
+        // wait for any in-flight start, then detach and close the entry
+        const active = this.#spaces.get(space);
+        if (active === undefined) {
+            return;
+        }
+        const entry = await active.starting.catch(() => undefined);
+        if (entry === undefined || this.#spaces.get(space) !== active) {
+            return;
+        }
+        this.#forget(space, active);
+        await this.#close(space, entry, active);
     }
 
     /** Evict an idle space, returning true if it was closed. */

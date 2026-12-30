@@ -583,3 +583,56 @@ test("run alarms beside hanging openings", async () => {
         await testDatabase.close();
     }
 });
+
+test("back off after repeated destroy failures until destroy succeeds", async () => {
+    // fail destroy three times through MachineAlarm.retry, verify backoff gaps, then succeed on fourth try
+    const simulation = testSimulation();
+    const environment = simulation.environment("machine");
+    const testDatabase = await TestDatabase.create(ALARM_DATABASE, {
+        environment,
+        isMigrated: true,
+    });
+    const space = Identifier.create("space", environment);
+    const attemptTimes: number[] = [];
+    let isGone = false;
+
+    try {
+        const alarm = new MachineAlarm({
+            database: testDatabase.database,
+            environment,
+            wake: async (spaceId) => {
+                attemptTimes.push(environment.clock.now());
+                if (attemptTimes.length <= 3) {
+                    alarm.retry(spaceId);
+
+                    return;
+                }
+                isGone = true;
+                alarm.drop(spaceId);
+            },
+            capture: (error) => {
+                throw error;
+            },
+        });
+        alarm.start();
+        alarm.sync(new Set([space]));
+        await simulation.idle();
+        await simulation.sleep(20_000);
+        await simulation.idle();
+        await alarm.stop();
+
+        // verify 4 total tries, increasing backoff intervals between retries, and space gone at the end
+        const gaps = attemptTimes.slice(1).map((at, index) => at - (attemptTimes[index] ?? 0));
+        expect({
+            attempts: attemptTimes.length,
+            isBackedOff: gaps.every((gap) => gap >= 500) && (gaps[2] ?? 0) > (gaps[0] ?? 0),
+            isGone,
+        }).toEqual({
+            attempts: 4,
+            isBackedOff: true,
+            isGone: true,
+        });
+    } finally {
+        await testDatabase.close();
+    }
+});

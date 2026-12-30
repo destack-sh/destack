@@ -53,7 +53,7 @@ test("on-demand policy activates only incoming transfers and explicit requests, 
             // refuse the space that no placement gives
             if (id === lostSpace) {
                 throw MachineError.of(
-                    "SPACE_UNAVAILABLE",
+                    "PLACEMENT_UNAVAILABLE",
                     `'${id}' is unavailable: not placed yet`,
                 );
             }
@@ -785,7 +785,7 @@ test("retry destroying an unplaced space after destroy fails", async () => {
                 }
             },
         }),
-        evicted: (id) => {
+        retry: (id) => {
             retried.push(id);
         },
         prune: async () => {},
@@ -812,4 +812,35 @@ test("retry destroying an unplaced space after destroy fails", async () => {
         retried: [space],
         captured: 1,
     });
+});
+
+test("report nothing for an unplaced space request", async () => {
+    // open throws PLACEMENT_UNAVAILABLE as SpaceSource.of does when a space is not placed here
+    const environment = testHost();
+    const machineId = Identifier.create("machine", environment);
+    const space = Identifier.create("space", environment);
+    const health = new Health(machineId, environment.telemetry);
+    health.set("up", "enabled");
+    const captured: unknown[] = [];
+    const pool = new SpacePool<SpaceEntry>({
+        machineId,
+        health,
+        policy: { kind: "on-demand", idleMilliseconds: 60_000 },
+        list: async () => [],
+        open: async (id) => {
+            throw MachineError.of(
+                "PLACEMENT_UNAVAILABLE",
+                `space '${id}' is unavailable: not placed on this machine`,
+            );
+        },
+        prune: async () => {},
+        unplaced: () => {},
+        capture: (error) => {
+            captured.push(error);
+        },
+        now: () => 1_000,
+    });
+
+    await expect(pool.activate(space)).rejects.toThrow("not placed on this machine");
+    expect(captured).toEqual([]);
 });

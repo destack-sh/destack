@@ -124,6 +124,7 @@ const machineError = defineErrorFamily({
         MACHINE_UNAVAILABLE: {},
         OBJECT_UNAVAILABLE: {},
         PARTITION_UNAVAILABLE: {},
+        PLACEMENT_UNAVAILABLE: {},
         REVISION_UNAVAILABLE: {},
         RUNNER_UNAVAILABLE: {},
         RUNTIME_UNAVAILABLE: {},

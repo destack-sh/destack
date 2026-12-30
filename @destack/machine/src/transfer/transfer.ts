@@ -951,11 +951,14 @@ export class SpaceTransfer {
         spaceId: Identifier<"space">,
         restores: SQL | undefined,
     ): Promise<void> {
-        // forget the restores and read what each recorded
-        const forgotten = await database.transaction(
-            async (transaction) =>
-                await transaction.delete(restore.table).where(restores).returning(),
-        );
+        // read restored rows without writing when destroying the whole space database
+        const forgotten =
+            restores === undefined
+                ? await database.select().from(restore.table)
+                : await database.transaction(
+                      async (transaction) =>
+                          await transaction.delete(restore.table).where(restores).returning(),
+                  );
 
         // destroy each resource a restore recorded through its provider here
         const records = forgotten.map((entry) => Table.record(restore.table, entry));
