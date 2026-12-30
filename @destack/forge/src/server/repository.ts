@@ -43,9 +43,13 @@ export interface RepositoryOptions {
 }
 
 /** Serve repositories over where they are hosted. */
-export function repositoryServer(hosting: RepositoryHosting): ObjectServer<typeof repository> {
+export function repositoryServer(
+    hosting: RepositoryHosting,
+    address: (context: MethodCallOf<typeof repository, "address">) => Promise<string | null>,
+): ObjectServer<typeof repository> {
     return {
         methods: {
+            address,
             create: {
                 prepare: async (context) => {
                     // require a credential exactly for a remote authenticating by credential
