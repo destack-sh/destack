@@ -299,10 +299,11 @@ export class RelationGraph {
         queries: Readonly<Record<string, ObjectQueryInput>> | undefined,
         chain: readonly string[],
     ): Compilation {
+        // compile each query, or read its refusal
         const compiled: Record<string, Query> = {};
         const refusals: Record<string, Failure> = {};
         for (const [name, query] of Object.entries(this.#named(queries, chain))) {
-            // compile a query, and resolve its tree, which reads its columns
+            // resolve its tree too, which reads its columns
             try {
                 const { [name]: accepted } = this.queries({ [name]: query }, chain);
                 const resolved = present(accepted, `the compiled query '${name}'`);

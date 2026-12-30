@@ -493,8 +493,8 @@ function isBlock(side: string): boolean {
 
 /** Report whether an anchor has more room above for an overlay below it, or below for one above. */
 function isOppositeRoomier(content: HTMLElement, anchor: HTMLElement): boolean {
-    const { top, bottom } = anchor.getBoundingClientRect();
-    const above = top;
+    // measure the room on both sides
+    const { top: above, bottom } = anchor.getBoundingClientRect();
     const below = content.ownerDocument.documentElement.clientHeight - bottom;
 
     return content.dataset["side"] === "top" ? below > above : above > below;

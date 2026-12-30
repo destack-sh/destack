@@ -4395,7 +4395,7 @@ interface StorageFollow {
     readonly ready: Promise<void>;
     /** Settles once the query stops, rejecting with a failed lookup. */
     readonly done: Promise<void>;
-    /** Follow the query's own shape once the types refuse the followed one, and list what changed. */
+    /** Replace each followed shape that the types refuse, and list the new ones. */
     readonly refollow: () => { readonly follower: string; readonly shape: Shape }[];
     /** Unfollow the query's and its lookups' shapes, kept followed for a time to live. */
     readonly unfollow: (ttl: Duration) => Promise<void>;
