@@ -461,9 +461,19 @@ export class SpaceRestore {
         return { ...copy, contents, size };
     }
 
+    /** Declare the applied tables, so that the log has what the restore writes. */
+    async #tables(): Promise<Table[]> {
+        // read them, then declare them
+        const { database } = this.#space;
+        const tables = await DatabaseHandle.applied(database);
+        database.state.declare(tables);
+
+        return tables;
+    }
+
     /** Compare the installations and resources. */
     async #installed(difference: SpaceDifference) {
-        const tables = await DatabaseHandle.applied(this.#space.database);
+        const tables = await this.#tables();
 
         return await difference.database(tables.filter(SpaceDifference.isInstalled));
     }
@@ -473,7 +483,7 @@ export class SpaceRestore {
         // compare the tables that the apps have now
         await migrate();
         const { database } = this.#space;
-        const tables = await DatabaseHandle.applied(database);
+        const tables = await this.#tables();
         const objects = await difference.database(
             tables.filter((table) => !SpaceDifference.isInstalled(table)),
         );
@@ -619,7 +629,7 @@ export class SpaceRestore {
         }
 
         // delete the rows that came with each, and remove it as a person does
-        const tables = await DatabaseHandle.applied(database);
+        const tables = await this.#tables();
         for (const { id, packageId } of unserved) {
             for (const table of tables.filter((each) => each[TABLE].package?.id === packageId)) {
                 for await (const batch of batchesOf(difference.rows(table), BATCH_ROWS)) {
@@ -681,7 +691,7 @@ export class SpaceRestore {
 
         // move the events that no segment has yet
         const applied = new Map(
-            (await DatabaseHandle.applied(database)).map((table) => [table[TABLE].sqlName, table]),
+            (await this.#tables()).map((table) => [table[TABLE].sqlName, table]),
         );
         for (const kind of kinds.values()) {
             const table = applied.get(kind.table[TABLE].sqlName);
@@ -707,9 +717,7 @@ export class SpaceRestore {
         difference: SpaceDifference,
         { requestId, caller, requestedAt }: BackupRestore,
     ): Promise<void> {
-        const written = await difference.database(
-            await DatabaseHandle.applied(this.#space.database),
-        );
+        const written = await difference.database(await this.#tables());
         const recorded = written.map((_table, each) =>
             each.kind === "added" && difference.isHistoryAbsent ? undefined : each,
         );

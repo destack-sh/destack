@@ -4,18 +4,21 @@ import { S3Location, S3Signature } from "@destack/bucket/s3";
 import { eq, ne } from "@destack/db";
 import { BlobStore, type DatabaseConnection } from "@destack/db/database";
 import { DatabaseError } from "@destack/db/error";
+import { TestDatabase } from "@destack/db/test";
+import { TaskGroup } from "@destack/environment";
 import { Worktree } from "@destack/git/test";
 import { InstallationError } from "@destack/installation/error";
 import * as object from "@destack/installation/object";
 import installationPackage from "@destack/installation/package";
 import { revision } from "@destack/object";
 import objectPackage from "@destack/object/package";
+import { DeviceReplica } from "@destack/object/device";
 import { TrackedHistory } from "@destack/object/server";
 import { repository } from "@destack/registry/object";
 import registryPackage from "@destack/registry/package";
 import { canonicalize, Identifier, nth, present, schema } from "@destack/schema";
 import { Scope, type Subject } from "@destack/sync";
-import { expect, refusal, test, vi } from "@destack/test";
+import { expect, onTestFinished, refusal, test, vi } from "@destack/test";
 import { contentOf, differencesOf, openSpace, resourcesOf } from "../../tests/fixture/content.ts";
 import { fill, journal, JOURNAL_PACKAGE } from "../../tests/fixture/journal.ts";
 import type { InstanceSpec } from "../runtime/index.ts";
@@ -243,6 +246,55 @@ test("back up and restore a space", async () => {
         ["Trips", false],
     ]);
     expect(fixture.takeRefusals()).toEqual([]);
+});
+
+test("follow the rows of a restore", async () => {
+    // follow the notes of a space on a device
+    const { fixture } = await openSpace();
+    const { id: spaceId, environment, owner, simulation } = fixture;
+    await fixture.install(JOURNAL_PACKAGE.build);
+    await fill(fixture);
+    const { note } = journal.objects;
+    const local = await TestDatabase.create(DeviceReplica.tables({ note }), {
+        environment,
+        dialect: "sqlite",
+    });
+    onTestFinished(() => local.close());
+    await DeviceReplica.migrate(local.database, spaceId, { note });
+    const device = await DeviceReplica.open({
+        environment,
+        database: local.database,
+        objects: { note },
+        scope: spaceId,
+        caller: owner.subject,
+        remote: fixture.as(owner.subject).connect(journal, { scope: spaceId }),
+    });
+    const tasks = new TaskGroup();
+    tasks.run((signal) => device.$run(signal));
+    onTestFinished(async () => {
+        await tasks.close();
+        await device.$close();
+    });
+    const followed = device.note.findMany({}).subscribe();
+    await followed.ready;
+    const titlesOf = async () => (await followed.read()).map(({ title }) => title).toSorted();
+    const before = await titlesOf();
+
+    // back the space up, then change every note
+    const backupsOf = () => fixture.as(owner.subject).stepUp().client(installationPackage).backup;
+    const { id } = await backupsOf().create({ spaceId, title: "Before the trip" });
+    await simulation.idle();
+    await fixture.database.transaction(async (transaction) => {
+        await transaction.update(note.table).set({ title: "Changed" });
+    });
+    await simulation.idle();
+    expect(await titlesOf()).toEqual(before.map(() => "Changed"));
+
+    // read the restored titles once the device connected again
+    await backupsOf().restore({ spaceId, id });
+    await simulation.idle();
+    await simulation.sleep(60_000);
+    expect(await titlesOf()).toEqual(before);
 });
 
 test("restore a space whose files alone differ", async () => {
