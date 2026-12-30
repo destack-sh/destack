@@ -178,7 +178,10 @@ test("snapshot and restore across hosts", async () => {
     // snapshot it, provision the bucket on the target and restore the snapshot there
     const digest = await sending.snapshot.snapshot(sent, [], store);
     const received = { ...record, ...(await receiving.provision.provision(record)) };
-    await receiving.snapshot.restore(received, [], digest, store, { mode: "replace" });
+    await receiving.snapshot.restore(received, [], digest, store, {
+        mode: "replace",
+        copiedAt: 0,
+    });
 
     // read the file on the target
     expect(await (await (await target.open({ bucketId })).get("notes/a.txt"))?.text()).toBe(
@@ -207,9 +210,10 @@ test("rename restored files", async () => {
 
     // restore it under another name, which the comparison reads too
     const resource = { record: placed, states: [] };
-    const compare = async () => await snapshot.compare(resource, digest, store, { rename });
+    const compare = async () =>
+        await snapshot.compare(resource, digest, store, { copiedAt: 0, rename });
     const before = await compare();
-    await snapshot.restore(placed, [], digest, store, { mode: "add", rename });
+    await snapshot.restore(placed, [], digest, store, { mode: "add", copiedAt: 0, rename });
     const { files } = await bucket.list();
     expect({ before, after: await compare(), keys: files.map(({ key }) => key) }).toEqual({
         before: { added: 1, changed: 0, deleted: 0 },

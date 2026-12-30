@@ -69,7 +69,7 @@ export function gitProvider<Object>(
                         : new GitStorage(path(resource.record), environment);
                 const present = new Set(await storage?.list());
                 const wanted = repositoriesOf(await DirectorySnapshot.read(store, digest), rename);
-                const date = TimeZone.date("UTC", copiedAt ?? environment.clock.now());
+                const date = TimeZone.date("UTC", copiedAt);
                 const counts = { added: 0, changed: 0, deleted: 0 };
                 for (const [name, repository] of wanted) {
                     if (storage === undefined || !present.has(name)) {
@@ -107,7 +107,7 @@ export function gitProvider<Object>(
                 }
 
                 // add what the others lack
-                const date = TimeZone.date("UTC", copiedAt ?? environment.clock.now());
+                const date = TimeZone.date("UTC", copiedAt);
                 for (const [name, repository] of wanted) {
                     if (!isEqual(name)) {
                         await storage.restore(name, repository, store, date);
