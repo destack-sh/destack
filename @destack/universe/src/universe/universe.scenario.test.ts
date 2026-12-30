@@ -469,6 +469,7 @@ test("exchange listed headers with a home", async () => {
         "content-security-policy": "default-src 'none'; frame-ancestors 'none'; sandbox",
         "content-type": "text/html",
         etag: '"1"',
+        vary: "Origin",
         "x-content-type-options": "nosniff",
     };
     expect({ isSignedIn, sent, answers }).toEqual({
@@ -729,12 +730,13 @@ test("redirect an object permalink for a person who may list its space", async (
     };
 
     // send the signed-out person to sign in, ada to the page in florian's space, and hide the rest
-    const signIn = new URL("/sign-in", origin);
+    const signIn = new URL("/sign-in", TEST_UNIVERSE.pages);
     signIn.searchParams.set("return", permalink);
     const path = `/home/object/${page.packageId}/page/${spaceId}/page-01`;
     const hidden = {
         "cache-control": "no-store",
         "content-security-policy": "frame-ancestors 'none'",
+        vary: "Origin",
     };
     const missing = {
         status: 404,
@@ -802,7 +804,7 @@ test("stop the emails of a space", async () => {
     const { page, post } = links;
     const token = present(new URL(page).searchParams.get("token"), "the token");
     expect([page, post, page.includes("example")]).toEqual([
-        `${origin}/stop?token=${token}`,
+        `${TEST_UNIVERSE.pages}/stop?token=${token}`,
         `${origin}/oauth/email/stop?token=${token}`,
         false,
     ]);
@@ -875,6 +877,184 @@ test("stop the emails of a space", async () => {
         invalid("not a ciphertext"),
         invalid("changed"),
     ]);
+});
+
+test("answer liveness and readiness probes", async () => {
+    // open a universe and probe /livez and /readyz before and during shutdown
+    await using started = await TestUniverse.open();
+    const { origin } = TEST_UNIVERSE;
+    const live = await started.universe.fetch(new Request(`${origin}/livez`));
+    const ready = await started.universe.fetch(new Request(`${origin}/readyz`));
+
+    // serve the universe over HTTP on an ephemeral port and verify drain on shutdown
+    const { serveProcess } = await import("@destack/object/workload");
+    const { testHost } = await import("@destack/test/host");
+    const host = testHost();
+    const stopping = new AbortController();
+    const listening = Promise.withResolvers<URL>();
+    const draining = Promise.withResolvers<void>();
+    const releaseDrain = Promise.withResolvers<void>();
+    let readyDuringDrain = 0;
+
+    const running = serveProcess({
+        endpoints: [
+            {
+                hostname: "127.0.0.1",
+                port: 0,
+                fetch: (request) => started.universe.fetch(request),
+            },
+        ],
+        environment: host,
+        signal: stopping.signal,
+        shutdown: () => stopping.abort(),
+        ready: async ([address]) => {
+            if (address !== undefined) {
+                listening.resolve(address);
+            }
+        },
+        close: async () => {
+            started.universe.health.set("draining", "it drains its packages");
+            draining.resolve();
+            await releaseDrain.promise;
+        },
+    });
+
+    const address = await listening.promise;
+    const httpLive = await host.network.fetch(new Request(new URL("/livez", address).href));
+    const httpReady = await host.network.fetch(new Request(new URL("/readyz", address).href));
+
+    // trigger shutdown, probe /readyz while draining, then let drain finish
+    stopping.abort();
+    await draining.promise;
+    readyDuringDrain = (await host.network.fetch(new Request(new URL("/readyz", address).href)))
+        .status;
+    releaseDrain.resolve();
+    await running;
+
+    expect({
+        direct: [live.status, ready.status],
+        http: [httpLive.status, httpReady.status],
+        readyDuringDrain,
+    }).toEqual({
+        direct: [200, 200],
+        http: [200, 200],
+        readyDuringDrain: 503,
+    });
+});
+
+test("limit requests per client address over HTTP and ignore forged headers", async () => {
+    // serve the universe behind a simulated edge proxy over HTTP
+    await using started = await TestUniverse.open();
+    const { serveProcess } = await import("@destack/object/workload");
+    const { testHost } = await import("@destack/test/host");
+    const host = testHost();
+    const stopping = new AbortController();
+    const listening = Promise.withResolvers<URL>();
+    const running = serveProcess({
+        endpoints: [
+            {
+                hostname: "127.0.0.1",
+                port: 0,
+                fetch: (request) => started.universe.fetch(request),
+            },
+        ],
+        environment: host,
+        signal: stopping.signal,
+        shutdown: () => stopping.abort(),
+        ready: async ([address]) => {
+            if (address !== undefined) {
+                listening.resolve(address);
+            }
+        },
+        close: async () => {},
+    });
+
+    // send 20 code requests from one address, then verify the 21st is limited
+    try {
+        const address = await listening.promise;
+        const endpoint = new URL("/oauth/email-otp/send-verification-otp", address).href;
+        const send = async (visitor: string, index: number, extra: Record<string, string> = {}) => {
+            const response = await host.network.fetch(
+                new Request(endpoint, {
+                    method: "POST",
+                    headers: {
+                        "content-type": "application/json",
+                        forwarded: `for=${visitor}`,
+                        ...extra,
+                    },
+                    body: JSON.stringify({
+                        email: `person-${index}@example.test`,
+                        type: "sign-in",
+                    }),
+                }),
+            );
+
+            return response.status;
+        };
+
+        const initial: number[] = [];
+        for (let index = 0; index < 20; index += 1) {
+            initial.push(await send("198.51.100.1", index));
+        }
+        const limited = await send("198.51.100.1", 20);
+        const other = await send("198.51.100.2", 21);
+        const forged = await send("198.51.100.1", 22, {
+            "cf-connecting-ip": "198.51.100.99",
+            "x-forwarded-for": "198.51.100.99",
+            "x-destack-client-ip": "198.51.100.99",
+        });
+
+        expect({
+            anyInitialLimited: initial.includes(429),
+            limited,
+            otherNotLimited: other !== 429,
+            forged,
+        }).toEqual({
+            anyInitialLimited: false,
+            limited: 429,
+            otherNotLimited: true,
+            forged: 429,
+        });
+    } finally {
+        stopping.abort();
+        await running;
+    }
+});
+
+test("allow MCP preflight from other origins", async () => {
+    // open a universe with a distinct Home pages origin
+    await using started = await TestUniverse.open();
+    const { universe, origin } = started;
+
+    // MCP answers its own preflight for any origin, while unmounted paths still refuse with 403
+    const mcp = await universe.fetch(
+        new Request(`${origin}${MCP_PATH}`, {
+            method: "OPTIONS",
+            headers: {
+                origin: "https://client.example",
+                "access-control-request-method": "POST",
+            },
+        }),
+    );
+    const other = await universe.fetch(
+        new Request(`${origin}/`, {
+            method: "OPTIONS",
+            headers: {
+                origin: "https://client.example",
+                "access-control-request-method": "POST",
+            },
+        }),
+    );
+
+    expect({
+        mcpStatus: mcp.status,
+        mcpOrigin: mcp.headers.get("access-control-allow-origin"),
+        otherStatus: other.status,
+    }).toEqual({
+        mcpStatus: 204,
+        mcpOrigin: "https://client.example",
+        otherStatus: 403,
+    });
 });
 
 /** The answer to a stop with an invalid token. */

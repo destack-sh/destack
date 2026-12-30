@@ -14,5 +14,11 @@
         "./package": {
             "internal": true
         }
+    },
+    "test": {
+        "databases": ["sqlite"],
+        "overrides": [
+            { "files": ["src/universe/run.scenario.test.ts"], "databases": ["postgresql"] }
+        ]
     }
 }
