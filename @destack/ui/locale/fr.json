@@ -53,6 +53,12 @@
             "locations": ["src/message-scroller/message-scroller.tsx"],
             "translation": "Le bout de la conversation vers lequel il fait défiler."
         },
+        "10h8dx7ezekag": {
+            "source": "Undone",
+            "context": "label",
+            "locations": ["src/backup/revision.tsx"],
+            "translation": "Annulé"
+        },
         "10hrdrc86pode": {
             "source": "Activities",
             "context": "title",
@@ -122,6 +128,7 @@
             "source": "Notes",
             "context": "title",
             "locations": [
+                "src/backup/backup.browser.scenario.tsx",
                 "src/frame/frame.browser.scenario.tsx",
                 "src/frame/pane.browser.scenario.tsx",
                 "src/history/history.browser.scenario.tsx",
@@ -137,7 +144,7 @@
         "11vqu2iwjm2b0": {
             "source": "Import",
             "context": "action",
-            "locations": ["src/canvas/action.ts"],
+            "locations": ["src/backup/import.tsx", "src/canvas/action.ts"],
             "translation": "Importer"
         },
         "11yxjruvgpxut": {
@@ -376,6 +383,12 @@
             "context": "title",
             "locations": ["src/emoji-picker/emoji-picker.tsx"],
             "translation": "Symboles"
+        },
+        "15n9fdix2ba9e": {
+            "source": "Import",
+            "context": "title",
+            "locations": ["src/backup/backup.browser.scenario.tsx"],
+            "translation": "Importation"
         },
         "15ozgvur6ytry": {
             "source": "Groceries",
@@ -676,6 +689,11 @@
             "context": "label",
             "locations": ["src/value-field/auto-layout.tsx"],
             "translation": "Espace entre"
+        },
+        "19ycr8rlzmbio": {
+            "source": "The next one is made after a change, not before {$time}",
+            "locations": ["src/backup/status.tsx"],
+            "translation": "La suivante est faite après une modification, pas avant {$time}"
         },
         "19z5gmnuf4iwk": {
             "source": "Save as new layout",
@@ -1621,7 +1639,7 @@
         "1mwpfitu8n8q6": {
             "source": "Group",
             "context": "label",
-            "locations": ["src/object-share/object-share.tsx"],
+            "locations": ["src/backup/restore.tsx", "src/object-share/object-share.tsx"],
             "translation": "Groupe"
         },
         "1mz0be0sw91cl": {
@@ -1782,6 +1800,12 @@
                 "src/object-table/object-table.scenario.tsx"
             ],
             "translation": "étape"
+        },
+        "1o958ieve4lrd": {
+            "source": "Backup",
+            "context": "title",
+            "locations": ["src/backup/revision.tsx"],
+            "translation": "Sauvegarde"
         },
         "1odsh6r13c8fz": {
             "source": "Normal",
@@ -2038,6 +2062,11 @@
             "locations": ["src/motion-field/animation.tsx"],
             "translation": "Inversé"
         },
+        "1s06w7rw1eylq": {
+            "source": "{$count} removed",
+            "locations": ["src/backup/contents.tsx"],
+            "translation": "{$count} retirés"
+        },
         "1s0c1qnmpq6s0": {
             "source": "A second action beside the main one.",
             "locations": ["src/button/button.tsx"],
@@ -2190,6 +2219,7 @@
         "1tvd1nkhgts2q": {
             "source": [".input {$count :number}", ".match $count", "one {{note}}", "* {{notes}}"],
             "locations": [
+                "src/backup/backup.browser.scenario.tsx",
                 "src/facet/facet.scenario.tsx",
                 "src/history/history.browser.scenario.tsx",
                 "src/inspector/activity.browser.scenario.tsx",
@@ -2259,6 +2289,16 @@
             "context": "label",
             "locations": ["src/value-field/box.tsx"],
             "translation": "En haut à droite"
+        },
+        "1v93btxsb4evu": {
+            "source": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{{$count} backup}}",
+                "* {{{$count} backups}}"
+            ],
+            "locations": ["src/backup/revision.tsx"],
+            "translation": ".input {$count :number} .match $count one {{{$count} sauvegarde}} * {{{$count} sauvegardes}}"
         },
         "1vak460upjtip": {
             "source": "status",
@@ -2572,6 +2612,11 @@
             "locations": ["src/timeline/row.tsx"],
             "translation": "Développer"
         },
+        "1zndsiugi3ipo": {
+            "source": "The next one is made after the next change",
+            "locations": ["src/backup/status.tsx"],
+            "translation": "La suivante est faite après la prochaine modification"
+        },
         "1zry92njhem5f": {
             "source": "outline",
             "context": "label",
@@ -2583,6 +2628,12 @@
             "context": "option",
             "locations": ["src/spinner/spinner.tsx"],
             "translation": "Chargement"
+        },
+        "1ztqut8tkhbcs": {
+            "source": "Reading the file",
+            "context": "title",
+            "locations": ["src/backup/import.tsx"],
+            "translation": "Lecture du fichier"
         },
         "1zvs51rusjc65": {
             "source": "Moves to the trash",
@@ -2943,6 +2994,11 @@
             "source": "How each month's caption reads.",
             "locations": ["src/calendar/calendar.tsx"],
             "translation": "Comment se lit la légende de chaque mois."
+        },
+        "251nih1ivv6ur": {
+            "source": "{$count} deleted",
+            "locations": ["src/backup/contents.tsx"],
+            "translation": "{$count} supprimés"
         },
         "25255rhd3ci7o": {
             "source": "Verify for good",
@@ -3591,11 +3647,23 @@
             "locations": ["src/pane/drag.ts"],
             "translation": "Sous le volet"
         },
+        "2cclii3n0tgs2": {
+            "source": "Restoring {$title}",
+            "context": "title",
+            "locations": ["src/backup/revision.tsx"],
+            "translation": "Restauration de {$title}"
+        },
         "2cehqrrskc3h5": {
             "source": "General access",
             "context": "title",
             "locations": ["src/object-share/object-share.tsx"],
             "translation": "Accès général"
+        },
+        "2chquxqbb8tzl": {
+            "source": "Since the backup before",
+            "context": "label",
+            "locations": ["src/backup/contents.tsx"],
+            "translation": "Depuis la sauvegarde précédente"
         },
         "2cozjm6ge447r": {
             "source": "A framed field, as in a form.",
@@ -3736,6 +3804,11 @@
             "locations": ["src/player/actions.ts"],
             "translation": "Avancer de 10 secondes"
         },
+        "2ehkkkq2fiy59": {
+            "source": "The file could not be read. Nothing was imported.",
+            "locations": ["src/backup/import.tsx"],
+            "translation": "Le fichier n’a pas pu être lu. Rien n’a été importé."
+        },
         "2ej08yqnfx24l": {
             "source": "Trips",
             "context": "title",
@@ -3837,6 +3910,16 @@
             "source": "An action in a toolbar or a row.",
             "locations": ["src/button/button.tsx"],
             "translation": "Une action dans une barre d'outils ou une ligne."
+        },
+        "2fr5cli94i7l": {
+            "source": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{{$count} is removed}}",
+                "* {{{$count} are removed}}"
+            ],
+            "locations": ["src/backup/contents.tsx"],
+            "translation": ".input {$count :number} .match $count one {{{$count} est retiré}} * {{{$count} sont retirés}}"
         },
         "2fub7r3d8k3nb": {
             "source": "Text alone in its color, as for a long answer.",
@@ -3984,6 +4067,12 @@
             ],
             "translation": "Largeur"
         },
+        "2h70b2hhthyb2": {
+            "source": "Importing",
+            "context": "title",
+            "locations": ["src/backup/import.tsx"],
+            "translation": "Importation en cours"
+        },
         "2h99du637g4at": {
             "source": "General access",
             "context": "label",
@@ -4067,6 +4156,7 @@
             "locations": [
                 "src/action/action.scenario.tsx",
                 "src/activity/activity.browser.scenario.tsx",
+                "src/backup/backup.browser.scenario.tsx",
                 "src/canvas/comment.browser.scenario.tsx",
                 "src/history/history.browser.scenario.tsx",
                 "src/inspector/activity.browser.scenario.tsx",
@@ -4300,6 +4390,11 @@
             "source": "Refuses changes where the curve cannot change now.",
             "locations": ["src/curve-field/curve-field.tsx"],
             "translation": "Refuse les changements lorsque la courbe ne peut pas changer."
+        },
+        "2lcy379paz4zl": {
+            "source": "Undo the import in the history.",
+            "locations": ["src/backup/import.tsx"],
+            "translation": "Annule l’importation dans l’historique."
         },
         "2ldf49h8e3w1v": {
             "source": "Outline",
@@ -4537,6 +4632,12 @@
             ],
             "translation": "Rechercher"
         },
+        "2nvu252hs5ikc": {
+            "source": "{$place} of {$count}",
+            "context": "label",
+            "locations": ["src/backup/revision.tsx"],
+            "translation": "{$place} sur {$count}"
+        },
         "2nw9vrchtgeil": {
             "source": "Legend",
             "context": "option",
@@ -4743,6 +4844,11 @@
             "context": "label",
             "locations": ["src/canvas/canvas.tsx"],
             "translation": "Menu du canevas"
+        },
+        "2qg4hbuc0iuqc": {
+            "source": "A downloaded file is not encrypted",
+            "locations": ["src/backup/contents.tsx"],
+            "translation": "Un fichier téléchargé n’est pas chiffré"
         },
         "2qhqei3e168g9": {
             "source": "Resize",
@@ -5066,7 +5172,7 @@
         "2ux2hhr5qibkn": {
             "source": "Undo",
             "context": "action",
-            "locations": ["src/revision/action.ts"],
+            "locations": ["src/backup/revision.tsx", "src/revision/action.ts"],
             "translation": "Annuler"
         },
         "2uzruub8xt41j": {
@@ -5353,6 +5459,16 @@
             "locations": ["src/value-field/typography.tsx"],
             "translation": "Hauteur de ligne"
         },
+        "2z20b55vrrma0": {
+            "source": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{{$count} comes back}}",
+                "* {{{$count} come back}}"
+            ],
+            "locations": ["src/backup/contents.tsx"],
+            "translation": ".input {$count :number} .match $count one {{{$count} revient}} * {{{$count} reviennent}}"
+        },
         "2z6wspk74jclm": {
             "source": "Paste or type a link",
             "context": "label",
@@ -5432,6 +5548,12 @@
             "context": "label",
             "locations": ["src/revision/revision.tsx"],
             "translation": "Restauré de la corbeille"
+        },
+        "3054f6qurvugc": {
+            "source": "Import waits for you",
+            "context": "title",
+            "locations": ["src/backup/import.tsx"],
+            "translation": "L’importation t’attend"
         },
         "306ullyqnbpld": {
             "source": "Clear availability",
@@ -5521,6 +5643,12 @@
                 "src/sort/sort.scenario.tsx"
             ],
             "translation": "Échéance"
+        },
+        "316xhej5b9cqq": {
+            "source": "Automatic",
+            "context": "label",
+            "locations": ["src/avatar/object.tsx"],
+            "translation": "Automatique"
         },
         "31858y6ux2ulb": {
             "source": "All notes",
@@ -5656,6 +5784,12 @@
             "source": "Comment on line {$p0}",
             "locations": ["src/diff/diff.tsx"],
             "translation": "Commenter la ligne {$p0}"
+        },
+        "330p96lx428s7": {
+            "source": "Import failed",
+            "context": "title",
+            "locations": ["src/backup/import.tsx"],
+            "translation": "Échec de l’importation"
         },
         "330ubk8e5fefk": {
             "source": "and",
@@ -5822,7 +5956,7 @@
         "35hit0ei7n6dd": {
             "source": "Download",
             "context": "action",
-            "locations": ["src/action/action.ts", "src/text/media.tsx"],
+            "locations": ["src/action/action.ts", "src/backup/export.tsx", "src/text/media.tsx"],
             "translation": "Télécharger"
         },
         "35i3bnhsojrza": {
@@ -5830,6 +5964,12 @@
             "context": "title",
             "locations": ["src/copy-button/copy-button.tsx"],
             "translation": "Commande copiée"
+        },
+        "35uxb36lyoa3x": {
+            "source": "Get access",
+            "context": "title",
+            "locations": ["src/backup/restore.tsx"],
+            "translation": "Obtiennent l’accès"
         },
         "35z5vubzhhzgs": {
             "source": "very dark",
@@ -5875,6 +6015,12 @@
             "source": "{$p0}, over the limit",
             "locations": ["src/board/board.tsx"],
             "translation": "{$p0}, limite dépassée"
+        },
+        "36jxqtyny6zcq": {
+            "source": "Left out",
+            "context": "title",
+            "locations": ["src/backup/restore.tsx"],
+            "translation": "Non inclus"
         },
         "36kqa7e3ry4c0": {
             "source": "Publish",
@@ -5940,6 +6086,16 @@
             "context": "option",
             "locations": ["src/popover/popover.tsx"],
             "translation": "Indice"
+        },
+        "36yx1m5e81sc2": {
+            "source": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{{$count} object}}",
+                "* {{{$count} objects}}"
+            ],
+            "locations": ["src/backup/restore.tsx"],
+            "translation": ".input {$count :number} .match $count one {{{$count} objet}} * {{{$count} objets}}"
         },
         "36z3s8uzle0fk": {
             "source": "High",
@@ -6186,6 +6342,12 @@
             "locations": ["src/sort/sort.tsx"],
             "translation": "Effacer le tri"
         },
+        "3a6di8zirdxyf": {
+            "source": "Imported in part",
+            "context": "title",
+            "locations": ["src/backup/import.tsx"],
+            "translation": "Importé en partie"
+        },
         "3aa4brbbc1z2a": {
             "source": "No tokens",
             "context": "title",
@@ -6201,7 +6363,11 @@
         "3ab7otd5z0fsl": {
             "source": "History",
             "context": "title",
-            "locations": ["src/revision/action.ts", "src/revision/revision.browser.scenario.tsx"],
+            "locations": [
+                "src/backup/backup.browser.scenario.tsx",
+                "src/revision/action.ts",
+                "src/revision/revision.browser.scenario.tsx"
+            ],
             "translation": "Historique"
         },
         "3akpbdixtevq8": {
@@ -6300,6 +6466,11 @@
             "locations": ["src/value-field/design.scenario.tsx"],
             "translation": "Effets"
         },
+        "3ba3w5sli9bb2": {
+            "source": "{$count} changed",
+            "locations": ["src/backup/contents.tsx"],
+            "translation": "{$count} modifiés"
+        },
         "3bb0w9k086a90": {
             "source": "Send the link to people who are not on Destack yet. Destack does not email them.",
             "locations": ["src/object-share/object-share.tsx"],
@@ -6310,6 +6481,12 @@
             "context": "label",
             "locations": ["src/value-field/bindable.tsx"],
             "translation": "Rechercher des jetons"
+        },
+        "3bi94gzi2d11c": {
+            "source": "No backup yet",
+            "context": "title",
+            "locations": ["src/backup/status.tsx"],
+            "translation": "Pas encore de sauvegarde"
         },
         "3bii52j4bbak": {
             "source": "Refuses the option where it cannot be chosen now.",
@@ -6350,6 +6527,11 @@
             "locations": ["src/setting/setting.scenario.tsx"],
             "translation": "Animer les changements"
         },
+        "3c96sqk20c9pg": {
+            "source": "{$count} new",
+            "locations": ["src/backup/contents.tsx"],
+            "translation": "{$count} nouveaux"
+        },
         "3cc8mfffatq4y": {
             "source": [
                 ".input {$p0 :number}",
@@ -6359,6 +6541,12 @@
             ],
             "locations": ["src/event-calendar/state.ts"],
             "translation": ".input {$p0 :number} .match $p0 one {{{$p0} jour}} * {{{$p0} jours}}"
+        },
+        "3cg0lsus561v5": {
+            "source": "Restored {$title}",
+            "context": "title",
+            "locations": ["src/backup/revision.tsx"],
+            "translation": "{$title} restauré"
         },
         "3cguokvzxr1sv": {
             "source": [
@@ -6655,6 +6843,11 @@
             "locations": ["src/color-picker/name.ts"],
             "translation": "gris"
         },
+        "3g4mq41spcs7r": {
+            "source": "Stays until {$day}",
+            "locations": ["src/backup/contents.tsx"],
+            "translation": "Reste jusqu’au {$day}"
+        },
         "3g9sca76vwvwp": {
             "source": "width",
             "context": "label",
@@ -6672,6 +6865,12 @@
             "context": "option",
             "locations": ["src/board/board.tsx"],
             "translation": "Masqué"
+        },
+        "3gmbhmrcbdlon": {
+            "source": "Apps",
+            "context": "title",
+            "locations": ["src/backup/restore.tsx"],
+            "translation": "Apps"
         },
         "3gr5j0q9tpjik": {
             "source": "align",
@@ -7309,6 +7508,11 @@
             "locations": ["src/inspector/list.browser.scenario.tsx"],
             "translation": "étiquettes"
         },
+        "3njvaee62s1bk": {
+            "source": "Stays until you delete it",
+            "locations": ["src/backup/contents.tsx"],
+            "translation": "Reste jusqu’à ce que tu la supprimes"
+        },
         "3nov4o6dgh1do": {
             "source": "Open row menu",
             "context": "action",
@@ -7330,6 +7534,16 @@
             "context": "option",
             "locations": ["src/event-calendar/chip.tsx"],
             "translation": "Occupé"
+        },
+        "3nthgratc91is": {
+            "source": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{{$count} changes}}",
+                "* {{{$count} change}}"
+            ],
+            "locations": ["src/backup/contents.tsx"],
+            "translation": ".input {$count :number} .match $count one {{{$count} change}} * {{{$count} changent}}"
         },
         "3o0awp9mo5u23": {
             "source": "Details",
@@ -7421,6 +7635,7 @@
             "context": "action",
             "locations": [
                 "src/action/action.ts",
+                "src/backup/status.tsx",
                 "src/boundary/boundary.tsx",
                 "src/connection/accounts.tsx",
                 "src/overlay-failure/overlay-failure.tsx",
@@ -7767,6 +7982,12 @@
             "locations": ["src/action/action-menu.tsx"],
             "translation": "Plus"
         },
+        "3t70750fitqym": {
+            "source": "Choose file",
+            "context": "action",
+            "locations": ["src/backup/import.tsx"],
+            "translation": "Choisir un fichier"
+        },
         "3t99dpup2y5do": {
             "source": "Move",
             "context": "action",
@@ -7946,7 +8167,7 @@
         "3uxt1gje96nvf": {
             "source": "Export",
             "context": "action",
-            "locations": ["src/canvas/action.ts"],
+            "locations": ["src/backup/export.tsx", "src/canvas/action.ts"],
             "translation": "Exporter"
         },
         "3v51am294uu1j": {
@@ -8058,6 +8279,11 @@
             "source": "The side of its trigger it opens on, where it fits.",
             "locations": ["src/position/position.ts"],
             "translation": "Le côté de son déclencheur où il s'ouvre, là où il tient."
+        },
+        "4lbw4d4sl6xk": {
+            "source": "Nothing was imported. Try again.",
+            "locations": ["src/backup/upload.tsx"],
+            "translation": "Rien n’a été importé. Réessaie."
         },
         "4mrclktbj265": {
             "source": "Whether the radios lie in a column or a row.",
@@ -8267,6 +8493,11 @@
             "context": "action",
             "locations": ["src/event-calendar/actions.ts"],
             "translation": "Afficher les jours"
+        },
+        "7hxobdy4rwt2": {
+            "source": "Automatic backups are off",
+            "locations": ["src/backup/status.tsx"],
+            "translation": "Les sauvegardes automatiques sont désactivées"
         },
         "7ifpwrtcdmgh": {
             "source": "Agents",
@@ -8640,6 +8871,11 @@
             "locations": ["src/event-calendar/repeat-dialog.tsx"],
             "translation": "Celui-ci et les suivants"
         },
+        "c83du3ibd80j": {
+            "source": "The first one is made after the next change",
+            "locations": ["src/backup/status.tsx"],
+            "translation": "La première est faite après la prochaine modification"
+        },
         "c8t1wb97n5uu": {
             "source": "Pan right",
             "context": "action",
@@ -8707,6 +8943,12 @@
             "context": "label",
             "locations": ["src/object-verification/object-verification.tsx"],
             "translation": "Vérifié"
+        },
+        "d1bmo4tuo1wl": {
+            "source": "From removed apps",
+            "context": "label",
+            "locations": ["src/backup/contents.tsx"],
+            "translation": "Des apps supprimées"
         },
         "d2dtgw7a3nur": {
             "source": "Add a description",
@@ -8999,6 +9241,11 @@
             "context": "label",
             "locations": ["src/object-layout-options/object-layout-options.tsx"],
             "translation": "Propriétés"
+        },
+        "fv4dsspqf1rj": {
+            "source": "Nothing to change",
+            "locations": ["src/backup/restore.tsx"],
+            "translation": "Rien à modifier"
         },
         "g5n23a6s20dg": {
             "source": "Show",
@@ -9427,6 +9674,12 @@
             "locations": ["src/text-editor/actions.ts", "src/text-editor/range.tsx"],
             "translation": "Accepter la suggestion"
         },
+        "mstdgja9vplj": {
+            "source": "Imported {$title}",
+            "context": "title",
+            "locations": ["src/backup/revision.tsx"],
+            "translation": "{$title} importé"
+        },
         "mtomqcfekac1": {
             "source": "Chores",
             "context": "title",
@@ -9596,6 +9849,11 @@
             "locations": ["src/value-field/hours.tsx", "src/value-field/timing.tsx"],
             "translation": "À"
         },
+        "oixd5tkls5gb": {
+            "source": "The space is closed to everyone until it is done.",
+            "locations": ["src/backup/status.tsx"],
+            "translation": "L’espace est fermé à tous jusqu’à la fin."
+        },
         "oncg1n0yuyau": {
             "source": "W{$p0}",
             "locations": ["src/event-calendar/state.ts"],
@@ -9697,6 +9955,12 @@
             "source": "Whether the item marks a destructive action.",
             "locations": ["src/menu/menu.tsx"],
             "translation": "Si l'élément signale une action destructrice."
+        },
+        "q2e34c5j430h": {
+            "source": "Contact",
+            "context": "label",
+            "locations": ["src/backup/restore.tsx"],
+            "translation": "Contact"
         },
         "q2utjjw73f5o": {
             "source": "Center",
@@ -10091,6 +10355,12 @@
             "source": "Shows the value, which a person can select but not change.",
             "locations": ["src/input/input.tsx"],
             "translation": "Affiche la valeur, qu'on peut sélectionner sans la modifier."
+        },
+        "utiy2e3g3yq4": {
+            "source": "Undid a restore",
+            "context": "title",
+            "locations": ["src/backup/revision.tsx"],
+            "translation": "Restauration annulée"
         },
         "uwv7ssir8hrk": {
             "source": "Entry",
