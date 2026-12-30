@@ -482,5 +482,8 @@ function ListActivity(): JSX.Element {
         }),
     );
 
-    return <RevisionList rows={revisions()} hasMore={revisions().length === FEW_REVISIONS} />;
+    // leave the last count open where more objects or revisions follow
+    const hasMore = () => changed().length === FEW_CHANGED || revisions().length === FEW_REVISIONS;
+
+    return <RevisionList rows={revisions()} hasMore={hasMore()} />;
 }
