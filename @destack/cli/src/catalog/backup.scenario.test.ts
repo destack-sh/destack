@@ -5,11 +5,11 @@ import { DatabaseDifference } from "@destack/db/database";
 import { FileSystemError, TerminalSize } from "@destack/environment";
 import { GitStorage } from "@destack/git/host";
 import { Worktree } from "@destack/git/test";
-import { bucket, gitStorage, installation } from "@destack/installation/object";
+import { bucket, build, gitStorage, installation } from "@destack/installation/object";
 import { Space, SpaceSnapshot } from "@destack/machine";
 import { Tarball, TarballEntry } from "@destack/package/archive";
 import { ChangeCount } from "@destack/resource";
-import { Identifier, present, schema } from "@destack/schema";
+import { Commit, Digest, Identifier, present, schema } from "@destack/schema";
 import { Scope } from "@destack/sync";
 import { expect, test, vi } from "@destack/test";
 import { secret, secretVersion, vault } from "@destack/vault/object";
@@ -491,7 +491,7 @@ test("stop an import into a new space", async () => {
 });
 
 test("show what an import leaves out", async () => {
-    // connect an account, whose credential the vault has
+    // connect an account, whose credential the vault has, and lose the image of a build
     const terminal = await open(boardHome);
     const { world, machine } = terminal.computer;
     const environment = world.simulation.environment(TERMINAL_NODE);
@@ -513,7 +513,21 @@ test("show what an import leaves out", async () => {
     );
     const [keys] = await database.select().from(vault.table);
     const id = Identifier.create("connection", environment);
+    const [built] = await database.select().from(build.table);
+    const lost = {
+        ...present(built, "a build"),
+        id: Identifier.create("build", environment),
+        key: "lost",
+        source: {
+            kind: "commit" as const,
+            repository: Identifier.create("repository", environment),
+            commit: Commit.parse("a".repeat(40)),
+            directory: "src",
+        },
+        image: Digest.parse("b".repeat(64)),
+    };
     await database.transaction(async (transaction) => {
+        await transaction.insert(build.table).values(lost);
         const connected = Table.values(connection, {
             ...own,
             id,
@@ -585,17 +599,19 @@ test("show what an import leaves out", async () => {
             0,
             "  ✓  trip.destack   <size>",
             "     cards      1",
-            "     left out   1 connection, 1 password",
+            "     left out   1 connection, 1 password, 1 missing file",
             "     not encrypted",
         ],
         imported: [
             0,
             "  Copy   today 00:00   <size>   new address",
-            "     settings and other data   +2  ~3",
+            "     settings and other data   +3  ~3",
             "     connections               ada@example.org",
             "                               Connect again",
             "     passwords                 token",
             "                               Enter it again",
+            "     missing files             1 missing file",
+            "                               Cannot be restored",
             "     missing apps              work",
             "                               Cannot run here",
             "  ✓  Copy imported",

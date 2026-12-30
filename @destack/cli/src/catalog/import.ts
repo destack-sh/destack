@@ -522,11 +522,11 @@ class Import {
         const shown = omitted.filter(({ kind }) => kind !== "event");
 
         return [...Map.groupBy(shown, ({ kind }) => kind)].flatMap(([kind, each]) => {
-            // write the members as a number and the others by title
+            // write the members and the files as a number and the others by title
             const { title: label, amount, reason } = BACKUP_OMISSIONS[kind];
-            const count = each[0]?.count ?? 0;
+            const count = each.reduce((total, one) => total + one.count, 0);
             const values =
-                kind === "member"
+                kind === "member" || kind === "file"
                     ? [localization.render(amount, { count })]
                     : each.map(({ title }) => title);
 

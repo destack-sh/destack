@@ -246,7 +246,10 @@ export class Export {
         // count what it lacks by kind
         const { localization } = this.#context.terminal;
         const amounts = [...Map.groupBy(omitted, ({ kind }) => kind)].map(([kind, each]) => {
-            const count = kind === "member" ? (each[0]?.count ?? 0) : each.length;
+            const isCounted = kind === "member" || kind === "file";
+            const count = isCounted
+                ? each.reduce((total, one) => total + one.count, 0)
+                : each.length;
 
             return localization.render(BACKUP_OMISSIONS[kind].amount, { count });
         });
