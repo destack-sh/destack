@@ -13,18 +13,18 @@ import { account, Account, HOME_SPACE } from "../object/account.ts";
 
 /** Locate a person's Home: where it answers in their personal account's home space. */
 export const HomeLocator = {
-    /** Read where a person's Home answers, starting until its machine reports it serving. */
+    /** Read where a person's Home answers, starting while no machine has a placement. */
     async locate(
         userId: string,
         database: DatabaseConnection,
         universe: UniverseOrigin,
         now: number,
     ): Promise<HomeLocation> {
-        // find the machine answering for the person's home space
+        // find the answering machine serving the person's home space
         const accountId = Account.personal(userId);
         const snapshot = database.snapshot();
         const located = await new Directory(snapshot).serving(Account.home(accountId), now);
-        if (located?.status !== "serving") {
+        if (located === undefined) {
             return { status: "starting" };
         }
 

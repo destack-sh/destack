@@ -80,7 +80,7 @@ import { join } from "node:path";
 import { ANY_NUMBER } from "./fixture.ts";
 
 /** The universe's origin. */
-export const ORIGIN = "http://localhost:3210";
+export const ORIGIN = "http://destack.localhost:3210";
 
 /** The loopback redirect a stepped-up native client returns to, which the step-up stops at. */
 const STEP_UP_REDIRECT = "http://127.0.0.1:53682/callback";
@@ -102,6 +102,7 @@ const VALUE_MOUNT = "world";
 
 /** The parent domains of the universe's names. */
 export const DOMAINS: UniverseOrigin["domains"] = {
+    home: new URL(ORIGIN).hostname,
     space: "destack.space",
     machine: "destack.computer",
     site: "destack.sh",
@@ -1201,6 +1202,7 @@ export class TestAccount implements AsyncDisposable {
                 objects: store,
                 events,
                 mail: emails,
+                isPublicOnly: true,
                 ...options.signIn,
             });
         const authenticator = await authenticate(keyring);

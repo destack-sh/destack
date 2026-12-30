@@ -183,10 +183,8 @@ export class IdentityKeystore {
             .where(eq(identityKey.scope, subject));
     }
 
-    /** Forget an identity's keys. */
-    async forget(database: DatabaseConnection, subject: string): Promise<void> {
-        // delete the keys and forget what was decrypted of them
-        await database.delete(identityKey).where(eq(identityKey.scope, subject));
+    /** Forget an identity's decrypted keys and cached signers. */
+    forget(subject: string): void {
         this.#roots.delete(subject);
         this.#forgetSigners(subject);
     }

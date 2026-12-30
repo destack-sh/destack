@@ -360,6 +360,8 @@ export class OAuthClient {
                     headers: { accept: "application/json" },
                     redirect: "error",
                 }),
+                // client metadata documents are public HTTPS URLs by standard (OAuth CIMD)
+                { isPublicOnly: true },
             );
         } catch (cause) {
             throw OAuthError.of(
