@@ -22,7 +22,9 @@ import {
     LayoutCatalog,
     Loading,
     LocationList,
+    type ScopeOptions,
     Show,
+    untrack,
     useClient,
     useLocale,
     useContext,
@@ -106,7 +108,7 @@ export class InspectorListState {
         });
 
         // count the objects the filter leaves, without the layout's groups
-        const client = useClient({ object });
+        const client = useClient({ object }, this.scoped());
         const totals = useQuery(() => {
             const { groupBy: _groupBy, ...ungrouped } = this.layout();
 
@@ -116,6 +118,13 @@ export class InspectorListState {
             });
         });
         this.count = createDeferred(() => totals().count());
+    }
+
+    /** Read where the list's objects live, by default where their type lives for the view. */
+    scoped(): ScopeOptions {
+        const scope = untrack(this.list).scope;
+
+        return scope === undefined ? {} : { scope: () => scope };
     }
 
     /** Read the part of a query that finds the list's objects under some conditions. */
@@ -142,24 +151,25 @@ export function InspectorList(properties: {
     /** The parts. */
     readonly children?: JSX.Element;
 }): JSX.Element {
-    // read the list, and its type anew for another type alone
+    // read the list, and its type anew for another type or scope alone
     const view = useView();
     const { state } = useLocationState();
     const list = createMemo((shown: LocationList | undefined) => state().list ?? shown);
-    const reference = createMemo(() => list()?.object, {
+    const listed = createMemo(list, {
         equals: (one, other) =>
             one === other ||
             (one !== undefined &&
                 other !== undefined &&
-                ObjectTypeReference.key(one) === ObjectTypeReference.key(other)),
+                one.scope === other.scope &&
+                ObjectTypeReference.key(one.object) === ObjectTypeReference.key(other.object)),
     });
 
     return (
-        <Show when={reference()} keyed>
+        <Show when={listed()} keyed>
             {(shown) => {
                 const type = useObjectType(
-                    () => shown,
-                    () => view().space,
+                    () => shown.object,
+                    () => shown.scope ?? view().space,
                 );
 
                 return (
@@ -280,7 +290,7 @@ function InspectorListQuickFilter(properties: {
 }): JSX.Element {
     // count the objects with it where the list's filter lacks it, else without it
     const state = useInspectorList();
-    const client = useClient({ object: state.object });
+    const client = useClient({ object: state.object }, state.scoped());
     const filter = useObjectFilter();
     const isPicked = () => filter.has(properties.where);
     const other = useQuery(() =>
@@ -359,7 +369,7 @@ function InspectorListFacet(properties: {
 }): JSX.Element {
     // count the objects under the filter's other conditions
     const state = useInspectorList();
-    const client = useClient({ object: state.object });
+    const client = useClient({ object: state.object }, state.scoped());
     const filter = useObjectFilter();
     const facet = useQuery(() =>
         client.object.facet({
@@ -420,9 +430,9 @@ export function InspectorListTags(properties: {
 /** Read the most common tags of the list's type. */
 function ListTags(): JSX.Element {
     // count the type's taggings by tag
-    const { object } = useInspectorList();
-    const { packageId, type } = object.typeReference;
-    const client = useClient({ tagging, tag });
+    const state = useInspectorList();
+    const { packageId, type } = state.object.typeReference;
+    const client = useClient({ tagging, tag }, state.scoped());
     const counted = useQuery(() =>
         client.tagging.aggregate({
             where: { parent: { packageId, type } },
@@ -457,7 +467,7 @@ function ListTags(): JSX.Element {
 function ListActivity(): JSX.Element {
     // skip what installations change by themselves
     const state = useInspectorList();
-    const client = useClient({ object: state.object, revision });
+    const client = useClient({ object: state.object, revision }, state.scoped());
     const where = { caller: { type: { ne: principal.installation.name } } } as const;
 
     // find the objects changed last, the same while their order stays
