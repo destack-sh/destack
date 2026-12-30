@@ -246,6 +246,26 @@ export class Log {
         return await this.#range(selection, through, undefined);
     }
 
+    /** Read some rows of a scope as created between two sequences, the newest creation first. */
+    async created(
+        table: Table,
+        keys: readonly Row[],
+        range: { readonly scope: string; readonly after: number; readonly through: number },
+    ): Promise<readonly Row[]> {
+        const { dialect } = this.database;
+        const rows = await CREATED.all(this.database, {
+            ...range,
+            table: table[TABLE].sqlName,
+            keys: JSON.stringify(keys.map((key) => encodeKey(table, key, dialect))),
+        });
+
+        return rows.map((row) => {
+            const change = decodeChange(LogEntry.readChange(row, dialect), table, dialect);
+
+            return Change.image(change);
+        });
+    }
+
     /** Read the changes after a sequence through another, from a mark when rewinding to one. */
     async #range<Definition extends Table>(
         selection: Omit<ChangeSelection<Definition>, "limit">,
@@ -1747,12 +1767,7 @@ export class Log {
         }
 
         // encode the key columns in key order
-        const image = imageOf(table, key, this.database.dialect);
-        const description = present(describeLog(table), `the log of '${table[TABLE].sqlName}'`);
-
-        return JSON.stringify(
-            description.key.map((name) => present(image[name], `key column '${name}'`)),
-        );
+        return JSON.stringify(encodeKey(table, key, this.database.dialect));
     }
 }
 
@@ -1804,6 +1819,22 @@ const ENTRY_READS = {
     every: entryRead({ tables: "every", isScoped: false, isKeyed: false, part: "page" }),
     everyRest: entryRead({ tables: "every", isScoped: false, isKeyed: false, part: "rest" }),
 };
+
+/** The statement reading the inserts of some row keys in a scope, the newest first. */
+const CREATED = new Statement(
+    (value) => sql`
+        SELECT sequence, "transaction", "table", key, operation, "row", previous, scope, changed_at
+        FROM ${sql.relation(LOG)}
+        WHERE sequence > ${value("after")} AND sequence <= ${value("through")}
+            AND kind = 'change' AND operation = 'insert'
+            AND "table" = ${value("table")} AND scope = ${value("scope")}
+            AND key IN (${dialectSQL({
+                sqlite: sql`SELECT value FROM json_each(${value("keys")})`,
+                postgresql: sql`SELECT value FROM jsonb_array_elements(${value("keys")}::JSONB)`,
+            })})
+        ORDER BY sequence DESC
+    `,
+);
 
 /** Which entries a read takes: its tables, whether in listed scopes only, and which part. */
 interface EntryShape {
@@ -1917,6 +1948,14 @@ function decodeChange<Definition extends Table>(
     const before = decodeLogged(table, { ...entry.row, ...entry.previous }, dialect);
 
     return { ...common, operation: "update", before, after: logged };
+}
+
+/** Encode a row's key columns in key order, as the log records them. */
+function encodeKey(table: Table, key: Row, dialect: Dialect): readonly JsonValue[] {
+    const image = imageOf(table, key, dialect);
+    const description = present(describeLog(table), `the log of '${table[TABLE].sqlName}'`);
+
+    return description.key.map((name) => present(image[name], `key column '${name}'`));
 }
 
 /** Encode a row's logged values as the change triggers do. */

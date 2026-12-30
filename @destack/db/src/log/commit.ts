@@ -1205,6 +1205,69 @@ export class Transaction {
         }
     }
 
+    /** List a table's changes whose unique keys other rows have. */
+    async conflicts<Written extends RowChange>(
+        table: Table,
+        changes: readonly Written[],
+    ): Promise<readonly Written[]> {
+        // list the keys each change frees and gains
+        const definition = table[TABLE];
+        const keysOf = uniqueKeysOf(table);
+        const namesOf = (row: Row | null) => keysOf(row === null ? null : definition.row(row));
+        const moves = changes.map((change) => {
+            const before = namesOf(change.before);
+            const after = namesOf(change.after);
+
+            return {
+                change,
+                freed: [...before.keys()].filter((name) => !after.has(name)),
+                gained: [...after].filter(([name]) => !before.has(name)),
+                row: change.after === null ? {} : definition.row(change.after),
+            };
+        });
+
+        // read the rows with the gained keys, once for each set of columns with values
+        const view = this.view();
+        const sought = moves.flatMap(({ gained, row }) =>
+            gained.map(([, key]) => ({
+                row,
+                columns: key.columns.filter((column) => row[column] !== null),
+            })),
+        );
+        const read = await Promise.all(
+            [...Map.groupBy(sought, ({ columns }) => columns.join()).values()].map((each) => {
+                const { columns } = nth(each, 0);
+                const tuples = each.map(({ row }) =>
+                    columns.map((column) => jsonOf(table, column, row)),
+                );
+
+                return view.select(table, columns, tuples);
+            }),
+        );
+        const used = new Set(read.flat().flatMap((row) => [...keysOf(row).keys()]));
+
+        // leave out changes until no other row has a key of the rest
+        let written = moves;
+        for (let count = -1; count !== written.length;) {
+            count = written.length;
+            const freed = new Set(written.flatMap((move) => move.freed));
+            const blocked = new Set([...used].filter((name) => !freed.has(name)));
+            written = written.filter((move) => {
+                const isFree = move.gained.every(([name]) => !blocked.has(name));
+                for (const [name] of isFree ? move.gained : []) {
+                    blocked.add(name);
+                }
+
+                return isFree;
+            });
+        }
+
+        // list those left out
+        const writable = new Set(written);
+
+        return moves.filter((move) => !writable.has(move)).map(({ change }) => change);
+    }
+
     /** Refuse rows sharing a unique key with another, in one recorded read. */
     async #requireUnique(table: Table, changes: readonly RowChange[]): Promise<void> {
         // refuse primary keys shared within this transaction, leaving committed ones to the database
