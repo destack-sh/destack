@@ -608,10 +608,13 @@ export class TextEditorState {
         if (lineElement === undefined || index === undefined) {
             return 0;
         }
-        const start = this.state.start(nth(this.state.current(), index));
+        const line = nth(this.state.current(), index);
+        const start = this.state.start(line);
 
-        // count characters and nodes up to the point without cloning the DOM
-        return start + countTo(lineElement, node, offset);
+        // count characters and nodes up to the point, none in what a line without text draws
+        return this.state.contentOf(line) === "none"
+            ? start
+            : start + countTo(lineElement, node, offset);
     }
 
     /** Measure the box of the text between two offsets. */
@@ -726,9 +729,9 @@ export class TextEditorState {
         const { head } = this.state.selected();
         const row = (): DOMRect => {
             // take the head's box, or its line where an empty line has none
-            const { node } = this.pointAt(element, head);
+            const { key } = this.state.lineAt(head);
             const box = this.box(head, head);
-            const line = node instanceof Element ? node : element;
+            const line = element.querySelector(`[data-line="${CSS.escape(key)}"]`) ?? element;
             const isBoxed = box !== undefined && box.height > 0;
             const { x, y, height } = isBoxed ? box : line.getBoundingClientRect();
 
@@ -759,6 +762,14 @@ export class TextEditorState {
         );
         if (lineElement === null) {
             return { node: root, offset: 0 };
+        }
+
+        // point before a line without text, since browsers move a caret out of a card
+        if (this.state.contentOf(line) === "none") {
+            const parent = present(lineElement.parentNode, "a line's parent");
+            const at = [...parent.childNodes].findIndex((child) => child === lineElement);
+
+            return { node: parent, offset: at };
         }
 
         // walk its text and inline nodes
@@ -825,6 +836,12 @@ export function useTextEditor(): TextEditorState {
 
 /** Find the line element at a DOM point, or the line before it. */
 function lineOf(root: HTMLElement, node: Node, offset: number): HTMLElement | undefined {
+    // take a card right after the point
+    const next = node.childNodes[offset];
+    if (next instanceof HTMLElement && next.matches("[data-line][contenteditable=false]")) {
+        return next;
+    }
+
     // take the line that contains the point
     const element = node instanceof HTMLElement ? node : node.parentElement;
     const around = element?.closest<HTMLElement>("[data-line]");

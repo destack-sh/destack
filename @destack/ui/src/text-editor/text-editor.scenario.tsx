@@ -496,6 +496,22 @@ export const textEditorCallouts = defineScenario({
     ),
 });
 
+/** A bookmark's card between two lines. */
+export const textEditorCard = defineScenario({
+    of: TextEditor,
+    name: "card",
+    layout: "padded",
+    render: () => (
+        <PlanEditor
+            text={seed(new LocalTextBuffer(TextSchema.of(...RICH_TEXT)), [
+                line("paragraph", null, 0, [{ text: "Read the plan first." }]),
+                line("bookmark", { href: "https://destack.sh/plan" }, 0, []),
+                line("paragraph", null, 0, [{ text: "Then ask." }]),
+            ])}
+        />
+    ),
+});
+
 /** A long text to edit: two hundred sections of every kind of block. */
 export const textEditorLarge = defineScenario({
     of: TextEditor,
