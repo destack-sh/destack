@@ -157,7 +157,9 @@ export function MenuActionList(properties: MenuActionListProperties): JSX.Elemen
                     />
                 )}
             >
-                <MenuEntryList source={source}>{properties.children}</MenuEntryList>
+                <MenuEntryList source={source} main={properties.actions}>
+                    {properties.children}
+                </MenuEntryList>
             </AsyncBoundary>
         </Show>
     );
@@ -172,6 +174,8 @@ export function MenuEntryList(properties: {
     readonly source: MenuSource;
     /** The entries to list whole, the source's by default. */
     readonly entries?: readonly MenuEntry[];
+    /** The actions never folded, such as an app's on its own objects. */
+    readonly main?: readonly Action[] | undefined;
     /** What stands between the search and the entries. */
     readonly children?: JSX.Element;
 }): JSX.Element {
@@ -182,9 +186,14 @@ export function MenuEntryList(properties: {
 
     // fold the entries without keys of a menu with a search, unless the person searches them
     const listed = createMemo(() => {
-        // keep those with keys, and those that open, set or remove
+        // list those of the menu itself, with keys, and those that open, set or remove
         const entries = properties.entries ?? source.entries();
-        const main = entries.filter((entry) => isMain(entry));
+        const own = new Set(
+            properties.main?.map(({ reference }) => DeclarationReference.key(reference)),
+        );
+        const isListed = (entry: MenuEntry) =>
+            own.has(DeclarationReference.key(entry.action)) || isMain(entry);
+        const main = entries.filter((entry) => isListed(entry));
         const isWhole =
             properties.entries !== undefined ||
             state.isSearching() ||
@@ -193,7 +202,7 @@ export function MenuEntryList(properties: {
 
         return isWhole
             ? { shown: entries, folded: [] }
-            : { shown: main, folded: entries.filter((entry) => !isMain(entry)) };
+            : { shown: main, folded: entries.filter((entry) => !isListed(entry)) };
     });
 
     // group them, each group in its order

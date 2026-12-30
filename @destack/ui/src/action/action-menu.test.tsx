@@ -461,12 +461,14 @@ function entry(name: string, fields: Partial<MenuEntry> = {}): MenuEntry {
 }
 
 test("fold actions without keys", async () => {
-    // list a keyed, a removal, two properties, an app's and twenty plain actions, then search one
+    // list a keyed, a removal, two properties, an app's, the menu's own and twenty plain actions
     stubPopovers();
+    const arrange = defineAction({ name: "arrange", title: t`Arrange`, icon: "circle" });
     const { container } = render(() => {
         const plain = Array.from({ length: 20 }, (_, index) => entry(`plain${String(index)}`));
         const entries = [
             entry("copy", { shortcut: "mod+l" }),
+            entry("arrange", { title: "Arrange", action: arrange.reference }),
             entry("setPriority", {
                 title: "Change priority",
                 origin: { kind: "property", label: "priority", index: 1 },
@@ -493,7 +495,7 @@ test("fold actions without keys", async () => {
                 <DropdownMenu defaultOpen>
                     <DropdownMenuTrigger>Note</DropdownMenuTrigger>
                     <DropdownMenuContent>
-                        <MenuEntryList source={source} />
+                        <MenuEntryList source={source} main={[arrange]} />
                     </DropdownMenuContent>
                 </DropdownMenu>
             </Autocomplete>
@@ -518,7 +520,7 @@ test("fold actions without keys", async () => {
 
     // expect the properties by their labels in their type's order, and whole titles to a search
     expect({ folded, plain: search("plain19"), property: search("status") }).toEqual({
-        folded: ["Mark as duplicate", "copy", "More", "status", "priority", "archive"],
+        folded: ["Mark as duplicate", "copy", "Arrange", "More", "status", "priority", "archive"],
         plain: ["plain19"],
         property: ["Change status"],
     });

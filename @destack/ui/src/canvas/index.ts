@@ -5,9 +5,11 @@ export * from "./state.ts";
 export {
     arrangeShapes,
     clearFill,
+    copyLook,
     fillShapes,
     flipShapes,
     groupShapes,
+    pasteLook,
     pointer,
     ungroupShapes,
     viewport,
