@@ -81,6 +81,7 @@ import {
     ActivityText,
     ActivityTime,
     ActivityVerb,
+    ActivityWords,
 } from "./activity.tsx";
 
 /** The rich text a comment's body holds, as the comment type declares it. */
@@ -406,53 +407,57 @@ export function ActivityThread(properties: {
                         <ObjectAvatar reference={resolved().resolvedBy} size="xs" />
                     </ActivityBadge>
                     <ActivityBody>
-                        <ActivityLine xstyle={styles.resolved}>
-                            <ActivityActor>
-                                <ObjectChip reference={resolved().resolvedBy}>
-                                    <ObjectChipTrigger variant="plain">
-                                        <ObjectChipTitle />
-                                    </ObjectChipTrigger>
-                                    <ObjectChipPreview />
-                                </ObjectChip>
-                            </ActivityActor>
-                            <ActivityVerb>
-                                {locale().render(t.context("label")`resolved`)}
-                            </ActivityVerb>
+                        <ActivityLine>
+                            <ActivityWords xstyle={styles.resolved}>
+                                <ActivityActor>
+                                    <ObjectChip reference={resolved().resolvedBy}>
+                                        <ObjectChipTrigger variant="plain">
+                                            <ObjectChipTitle />
+                                        </ObjectChipTrigger>
+                                        <ObjectChipPreview />
+                                    </ObjectChip>
+                                </ActivityActor>
+                                <ActivityVerb>
+                                    {locale().render(t.context("label")`resolved`)}
+                                </ActivityVerb>
 
-                            {/* Start of the first comment, which unfolds the thread */}
-                            <ActivityMore
-                                aria-expanded={isOpen() ? "true" : "false"}
-                                onClick={() => void setOpen((current) => !current)}
-                                xstyle={styles.excerpt}
-                            >
-                                <span {...style.attrs(styles.words)}>
-                                    {TextSpan.plain(properties.first.body)}
-                                </span>
-                                <span
-                                    aria-hidden="true"
-                                    {...style.attrs(indicator.base, isOpen() && indicator.open)}
+                                {/* Start of the first comment, which unfolds the thread */}
+                                <ActivityMore
+                                    aria-expanded={isOpen() ? "true" : "false"}
+                                    onClick={() => void setOpen((current) => !current)}
+                                    xstyle={styles.excerpt}
                                 >
-                                    <DisclosureCaret />
-                                </span>
-                            </ActivityMore>
+                                    <span {...style.attrs(styles.words)}>
+                                        {TextSpan.plain(properties.first.body)}
+                                    </span>
+                                    <span
+                                        aria-hidden="true"
+                                        {...style.attrs(indicator.base, isOpen() && indicator.open)}
+                                    >
+                                        <DisclosureCaret />
+                                    </span>
+                                </ActivityMore>
+
+                                {/* Reopen, while the object takes comments */}
+                                <Show when={threads?.isAnswerable() === true ? threads : undefined}>
+                                    {(verbs) => (
+                                        <Button
+                                            size="sm"
+                                            variant="ghost"
+                                            isIconOnly
+                                            aria-label={locale().render(
+                                                t.context("action")`Reopen`,
+                                            )}
+                                            onClick={() => verbs().reopen(properties.first)}
+                                        >
+                                            <Icon icon="rotate-ccw" />
+                                        </Button>
+                                    )}
+                                </Show>
+                            </ActivityWords>
                             <ActivityTime>
                                 <RelativeTime value={resolved().resolvedAt} />
                             </ActivityTime>
-
-                            {/* Reopen, while the object takes comments */}
-                            <Show when={threads?.isAnswerable() === true ? threads : undefined}>
-                                {(verbs) => (
-                                    <Button
-                                        size="sm"
-                                        variant="ghost"
-                                        isIconOnly
-                                        aria-label={locale().render(t.context("action")`Reopen`)}
-                                        onClick={() => verbs().reopen(properties.first)}
-                                    >
-                                        <Icon icon="rotate-ccw" />
-                                    </Button>
-                                )}
-                            </Show>
                         </ActivityLine>
 
                         {/* Whole thread, to read */}
@@ -531,57 +536,21 @@ export function ActivityThreadCard(properties: {
                     ref={setCard}
                     data-focused={isFocused() ? "" : undefined}
                 >
-                    {/* First comment, with a resolve button */}
+                    {/* First comment */}
                     <ActivityLine>
-                        <ActivityActor>
-                            <ObjectChip reference={properties.first.author}>
-                                <ObjectChipTrigger variant="plain">
-                                    <ObjectChipTitle />
-                                </ObjectChipTrigger>
-                                <ObjectChipPreview />
-                            </ObjectChip>
-                        </ActivityActor>
+                        <ActivityWords>
+                            <ActivityActor>
+                                <ObjectChip reference={properties.first.author}>
+                                    <ObjectChipTrigger variant="plain">
+                                        <ObjectChipTitle />
+                                    </ObjectChipTrigger>
+                                    <ObjectChipPreview />
+                                </ObjectChip>
+                            </ActivityActor>
+                        </ActivityWords>
                         <ActivityTime>
                             <RelativeTime value={properties.first.createdAt} />
                         </ActivityTime>
-                        <Show when={threads?.isAnswerable() === true ? threads : undefined}>
-                            {(verbs) => (
-                                <ActivityActions>
-                                    {/* React, then reply */}
-                                    <ObjectReactionButton
-                                        reference={referenceOf(properties.first)}
-                                        reactions={properties.first.reactions}
-                                        isFirst
-                                    />
-                                    <Button
-                                        size="sm"
-                                        variant="ghost"
-                                        isIconOnly
-                                        aria-label={locale().render(t.context("action")`Reply`)}
-                                        onClick={() => {
-                                            if (properties.onReply === undefined) {
-                                                setReplying(true);
-                                            } else {
-                                                properties.onReply();
-                                            }
-                                        }}
-                                    >
-                                        <Icon icon="reply" />
-                                    </Button>
-
-                                    {/* Resolve */}
-                                    <Button
-                                        size="sm"
-                                        variant="ghost"
-                                        isIconOnly
-                                        aria-label={locale().render(t.context("action")`Resolve`)}
-                                        onClick={() => verbs().resolve(properties.first)}
-                                    >
-                                        <Icon icon="check" />
-                                    </Button>
-                                </ActivityActions>
-                            )}
-                        </Show>
                     </ActivityLine>
                     <ActivityCommentQuote row={properties.first} />
                     <ActivityCommentBody body={properties.first.body} />
@@ -589,6 +558,46 @@ export function ActivityThreadCard(properties: {
                         reference={referenceOf(properties.first)}
                         reactions={properties.first.reactions}
                     />
+
+                    {/* Buttons */}
+                    <Show when={threads?.isAnswerable() === true ? threads : undefined}>
+                        {(verbs) => (
+                            <ActivityActions>
+                                {/* React, then reply */}
+                                <ObjectReactionButton
+                                    reference={referenceOf(properties.first)}
+                                    reactions={properties.first.reactions}
+                                    isFirst
+                                />
+                                <Button
+                                    size="sm"
+                                    variant="ghost"
+                                    isIconOnly
+                                    aria-label={locale().render(t.context("action")`Reply`)}
+                                    onClick={() => {
+                                        if (properties.onReply === undefined) {
+                                            setReplying(true);
+                                        } else {
+                                            properties.onReply();
+                                        }
+                                    }}
+                                >
+                                    <Icon icon="reply" />
+                                </Button>
+
+                                {/* Resolve */}
+                                <Button
+                                    size="sm"
+                                    variant="ghost"
+                                    isIconOnly
+                                    aria-label={locale().render(t.context("action")`Resolve`)}
+                                    onClick={() => verbs().resolve(properties.first)}
+                                >
+                                    <Icon icon="check" />
+                                </Button>
+                            </ActivityActions>
+                        )}
+                    </Show>
 
                     {/* Replies and the reply field */}
                     <ActivityCommentList
@@ -673,19 +682,26 @@ function ActivityReply(properties: {
     return (
         <div {...style.attrs(styles.reply)}>
             <ActivityLine>
-                <ActivityActor>
-                    <ObjectChip reference={properties.row.author}>
-                        <ObjectChipTrigger variant="plain">
-                            <ObjectChipAvatar />
-                            <ObjectChipTitle />
-                        </ObjectChipTrigger>
-                        <ObjectChipPreview />
-                    </ObjectChip>
-                </ActivityActor>
+                <ActivityWords>
+                    <ActivityActor>
+                        <ObjectChip reference={properties.row.author}>
+                            <ObjectChipTrigger variant="plain">
+                                <ObjectChipAvatar />
+                                <ObjectChipTitle />
+                            </ObjectChipTrigger>
+                            <ObjectChipPreview />
+                        </ObjectChip>
+                    </ActivityActor>
+                </ActivityWords>
                 <ActivityTime>
                     <RelativeTime value={properties.row.createdAt} />
                 </ActivityTime>
             </ActivityLine>
+            <ActivityCommentBody body={properties.row.body} />
+            <ObjectReactions
+                reference={referenceOf(properties.row)}
+                reactions={properties.row.reactions}
+            />
             <Show when={properties.isAnswerable}>
                 <ActivityActions>
                     <ObjectReactionButton
@@ -695,11 +711,6 @@ function ActivityReply(properties: {
                     />
                 </ActivityActions>
             </Show>
-            <ActivityCommentBody body={properties.row.body} />
-            <ObjectReactions
-                reference={referenceOf(properties.row)}
-                reactions={properties.row.reactions}
-            />
         </div>
     );
 }
@@ -746,17 +757,19 @@ export function ActivitySession(properties: {
             {/* Caller, what else than fields it changed, and time */}
             <ActivityBody>
                 <ActivityLine>
-                    <ActivityActor>
-                        <ObjectChip reference={properties.session.caller}>
-                            <ObjectChipTrigger variant="plain">
-                                <ObjectChipTitle />
-                            </ObjectChipTrigger>
-                            <ObjectChipPreview />
-                        </ObjectChip>
-                    </ActivityActor>
-                    <For each={lines().filter((line) => !("field" in line))} keyed={false}>
-                        {(line) => <ActivityChange line={line()} />}
-                    </For>
+                    <ActivityWords>
+                        <ActivityActor>
+                            <ObjectChip reference={properties.session.caller}>
+                                <ObjectChipTrigger variant="plain">
+                                    <ObjectChipTitle />
+                                </ObjectChipTrigger>
+                                <ObjectChipPreview />
+                            </ObjectChip>
+                        </ActivityActor>
+                        <For each={lines().filter((line) => !("field" in line))} keyed={false}>
+                            {(line) => <ActivityChange line={line()} />}
+                        </For>
+                    </ActivityWords>
                     <ActivityTime>
                         <RelativeTime value={properties.session.endedAt} />
                     </ActivityTime>

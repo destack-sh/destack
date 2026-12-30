@@ -22,7 +22,6 @@ import {
     type Accessor,
     createDeferred,
     createMemo,
-    createSignal,
     createUniqueId,
     onCleanup,
     For,
@@ -56,7 +55,12 @@ import { InspectorRowsContext } from "./field.tsx";
 import { contentOr, type ElementProperties, renderElement } from "../render/index.ts";
 import { ObjectDetailLines, ObjectSectionList } from "../object-properties/index.ts";
 import { ObjectTag, ObjectTagRemove } from "../object-tags/index.ts";
-import { ObjectActivity, type ObjectActivityFilter } from "../object-activity/index.ts";
+import {
+    type ObjectActivityOthers,
+    type ObjectActivityProperties,
+    ObjectActivityTimeline,
+    useObjectActivity,
+} from "../object-activity/index.ts";
 import { ToggleGroup, ToggleGroupItem } from "../toggle-group/index.ts";
 import { ActionButton, ActionMenuButton } from "../action/index.ts";
 import { Cluster } from "../cluster/index.ts";
@@ -128,14 +132,12 @@ const styles = style.create({
     object: {
         display: "flex",
         flexDirection: "column",
-        flexGrow: 1,
     },
     // space the activity as the sections above it
     activity: {
         order: order.activity,
         display: "flex",
         flexDirection: "column",
-        flexGrow: 1,
         // scroll with the panel at its full height
         flexShrink: 0,
         marginBlockStart: space[4],
@@ -614,11 +616,10 @@ export function InspectorActivity(properties: {
     readonly objects: readonly ObjectReference[];
     /** What else a person adds to it, beside a comment. */
     readonly add?: Action;
-    /** The activity, the object's comments and changes by default. */
-    readonly children?: (
-        object: Accessor<LookupObject>,
-        filter: Accessor<ObjectActivityFilter>,
-    ) => JSX.Element;
+    /** The selected objects in it, whose threads alone show, absent for the whole object. */
+    readonly selected?: readonly ObjectReference[];
+    /** What else happened to it, beside its comments and changes. */
+    readonly others?: ObjectActivityOthers;
 }): JSX.Element {
     // find the one object, of a type with activity
     const found = useObjects(() => properties.objects);
@@ -630,73 +631,88 @@ export function InspectorActivity(properties: {
         return found().length === 1 && hasActivity ? first : undefined;
     };
 
-    // filter the activity of a type with both comments and changes
-    const [chosen, setChosen] = createSignal<ObjectActivityFilter>("all");
-    const isFilterable = () => {
-        const type = one()?.type;
-
-        return type !== undefined && type.attaches(comment) && type.has(tracked);
-    };
-    const filter = () => (isFilterable() ? chosen() : "all");
-
-    // title the section
-    const locale = useLocale();
-    const id = createUniqueId();
-
     return (
         <InspectorSection object={one()}>
             {(object) => (
-                <section aria-labelledby={id} {...style.attrs(styles.activity)}>
-                    {/* Heading */}
-                    <div {...style.attrs(styles.header)}>
-                        <h3 id={id} {...style.attrs(text.sm, styles.heading)}>
-                            {locale().render(t.context("title")`Activity`)}
-                        </h3>
-                        <Show when={isFilterable()}>
-                            <ToggleGroup
-                                variant="plain"
-                                size="sm"
-                                xstyle={styles.filter}
-                                disallowEmptySelection
-                                aria-label={locale().render(t.context("title")`Activity`)}
-                                value={filter()}
-                                onValueChange={(value) =>
-                                    setChosen(value === "comments" ? "comments" : "all")
-                                }
-                            >
-                                <ToggleGroupItem value="all">
-                                    {locale().render(t.context("option")`All`)}
-                                </ToggleGroupItem>
-                                <ToggleGroupItem value="comments">
-                                    {locale().render(t.context("option")`Comments`)}
-                                </ToggleGroupItem>
-                            </ToggleGroup>
-                        </Show>
-                        <Show when={properties.add} keyed>
-                            {(add) => (
-                                <ActionButton
-                                    action={add}
-                                    icon="plus"
-                                    variant="ghost"
-                                    size="sm"
-                                    isIconOnly
-                                    xstyle={styles.end}
-                                />
-                            )}
-                        </Show>
-                    </div>
-
-                    {/* Comments and changes */}
-                    {properties.children?.(object, filter) ?? (
-                        <ObjectActivity
-                            object={object().type}
-                            row={object().row}
-                            filter={filter()}
-                        />
-                    )}
-                </section>
+                <InspectorActivityOf
+                    object={object().type}
+                    row={object().row}
+                    add={properties.add}
+                    selected={properties.selected}
+                    others={properties.others}
+                />
             )}
         </InspectorSection>
+    );
+}
+
+/** Render an object's activity under a heading, which filters it once there is some. */
+function InspectorActivityOf(
+    properties: ObjectActivityProperties & {
+        /** What else a person adds to it, beside a comment. */
+        readonly add: Action | undefined;
+    },
+): JSX.Element {
+    // follow the activity
+    const locale = useLocale();
+    const id = createUniqueId();
+    const activity = useObjectActivity(properties);
+
+    return (
+        <section aria-labelledby={id} {...style.attrs(styles.activity)}>
+            {/* Heading */}
+            <div {...style.attrs(styles.header)}>
+                <h3 id={id} {...style.attrs(text.sm, styles.heading)}>
+                    {locale().render(t.context("title")`Activity`)}
+                </h3>
+
+                {/* Filter, whose failure shows below */}
+                <AsyncBoundary fallback={null} failure={() => null}>
+                    <Show when={activity.isFilterable()}>
+                        <ToggleGroup
+                            variant="plain"
+                            size="sm"
+                            xstyle={styles.filter}
+                            disallowEmptySelection
+                            aria-label={locale().render(t.context("title")`Activity`)}
+                            value={activity.filter()}
+                            onValueChange={(value) =>
+                                activity.setFilter(value === "comments" ? "comments" : "all")
+                            }
+                        >
+                            <ToggleGroupItem value="all">
+                                {locale().render(t.context("option")`All`)}
+                            </ToggleGroupItem>
+                            <ToggleGroupItem value="comments">
+                                {locale().render(t.context("option")`Comments`)}
+                            </ToggleGroupItem>
+                        </ToggleGroup>
+                    </Show>
+                </AsyncBoundary>
+
+                {/* Button to add */}
+                <Show when={properties.add} keyed>
+                    {(add) => (
+                        <ActionButton
+                            action={add}
+                            icon="plus"
+                            variant="ghost"
+                            size="sm"
+                            isIconOnly
+                            xstyle={styles.end}
+                        />
+                    )}
+                </Show>
+            </div>
+
+            {/* Comments and changes */}
+            <ObjectActivityTimeline
+                object={properties.object}
+                row={properties.row}
+                selected={properties.selected}
+                activity={activity}
+            />
+        </section>
     );
 }
 

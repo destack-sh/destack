@@ -18,6 +18,7 @@ import {
     ActivityFieldList,
     ActivityLine,
     ActivityTime,
+    ActivityWords,
 } from "./activity.tsx";
 
 /** One hour in milliseconds. */
@@ -226,10 +227,12 @@ function SessionLines(properties: {
             </ActivityBadge>
             <ActivityBody>
                 <ActivityLine>
-                    <ActivityActor>{properties.by}</ActivityActor>
-                    <For each={lines().filter((line) => !("field" in line))} keyed={false}>
-                        {(line) => <ActivityChange line={line()} />}
-                    </For>
+                    <ActivityWords>
+                        <ActivityActor>{properties.by}</ActivityActor>
+                        <For each={lines().filter((line) => !("field" in line))} keyed={false}>
+                            {(line) => <ActivityChange line={line()} />}
+                        </For>
+                    </ActivityWords>
                     <ActivityTime>
                         <RelativeTime value={properties.revision.endedAt} />
                     </ActivityTime>

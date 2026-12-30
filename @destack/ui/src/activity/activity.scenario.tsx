@@ -15,6 +15,7 @@ import {
     ActivityLine,
     ActivityText,
     ActivityTime,
+    ActivityWords,
 } from "./activity.tsx";
 
 /** The milliseconds of an hour. */
@@ -36,8 +37,10 @@ export const activityTask = defineScenario({
                     </ActivityBadge>
                     <ActivityBody>
                         <ActivityLine>
-                            <ActivityActor>Ada</ActivityActor>
-                            <span>gave the task to Grace</span>
+                            <ActivityWords>
+                                <ActivityActor>Ada</ActivityActor>
+                                <span>gave the task to Grace</span>
+                            </ActivityWords>
                             <ActivityTime>
                                 <RelativeTime value={clock.now() - 50 * HOUR} />
                             </ActivityTime>
@@ -50,11 +53,13 @@ export const activityTask = defineScenario({
                     </ActivityBadge>
                     <ActivityBody>
                         <ActivityLine>
-                            <ActivityActor>Grace</ActivityActor>
-                            <span>added</span>
-                            <Badge variant="soft" color="blue">
-                                Launch
-                            </Badge>
+                            <ActivityWords>
+                                <ActivityActor>Grace</ActivityActor>
+                                <span>added</span>
+                                <Badge variant="soft" color="blue">
+                                    Launch
+                                </Badge>
+                            </ActivityWords>
                             <ActivityTime>
                                 <RelativeTime value={clock.now() - 26 * HOUR} />
                             </ActivityTime>
@@ -71,7 +76,9 @@ export const activityTask = defineScenario({
                     <ActivityBody>
                         <ActivityCard>
                             <ActivityLine>
-                                <ActivityActor>Grace</ActivityActor>
+                                <ActivityWords>
+                                    <ActivityActor>Grace</ActivityActor>
+                                </ActivityWords>
                                 <ActivityTime>
                                     <RelativeTime value={clock.now() - 3 * HOUR} />
                                 </ActivityTime>
@@ -89,8 +96,10 @@ export const activityTask = defineScenario({
                     </ActivityBadge>
                     <ActivityBody>
                         <ActivityLine>
-                            <ActivityActor>Grace</ActivityActor>
-                            <span>finished the task</span>
+                            <ActivityWords>
+                                <ActivityActor>Grace</ActivityActor>
+                                <span>finished the task</span>
+                            </ActivityWords>
                             <ActivityTime>
                                 <RelativeTime value={clock.now() - HOUR} />
                             </ActivityTime>

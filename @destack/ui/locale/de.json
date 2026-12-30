@@ -5403,6 +5403,11 @@
             "locations": ["src/canvas/action.ts"],
             "translation": "Schritt"
         },
+        "2xfkjdu60bzj3": {
+            "source": "No activity yet",
+            "locations": ["src/object-activity/object-activity.tsx"],
+            "translation": "Noch keine Aktivität"
+        },
         "2xoxx67hpc1m": {
             "source": "Add {$p0}",
             "context": "action",
@@ -8340,6 +8345,11 @@
             "locations": ["src/icon-picker/icon-picker.tsx"],
             "translation": "Natur und Wetter"
         },
+        "538iv7owa180": {
+            "source": "No comments yet",
+            "locations": ["src/object-activity/object-activity.tsx"],
+            "translation": "Noch keine Kommentare"
+        },
         "538vm0gano4f": {
             "source": "Filter",
             "context": "action",
@@ -9890,7 +9900,10 @@
         },
         "orc9nwoqg64i": {
             "source": [".input {$count :number}", ".match $count", "one {{memo}}", "* {{memos}}"],
-            "locations": ["src/object-mention/object-mention.browser.scenario.tsx"],
+            "locations": [
+                "src/inspector/activity.browser.scenario.tsx",
+                "src/object-mention/object-mention.browser.scenario.tsx"
+            ],
             "translation": [
                 ".input {$count :number}",
                 ".match $count",

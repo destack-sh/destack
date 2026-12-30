@@ -60,16 +60,22 @@ const SUBJECT = "6rem";
 
 /** The styles of an activity and its parts. */
 const styles = style.create({
-    // show a thread's buttons over its card's corner while the person points at or works in it
+    // show a thread's buttons over its card's corner under a pointer, below its words on touch
     corner: {
-        position: "absolute",
+        position: { default: "static", [media.hover]: "absolute" },
         insetBlockStart: space[1],
         insetInlineEnd: space[1],
         display: "flex",
+        alignSelf: "start",
+        // line the first icon up with the words
+        marginInlineStart: { default: `calc(-1 * ${space[2]})`, [media.hover]: 0 },
         // cover the time under them
         borderRadius: radius[2],
-        backgroundColor: color.background,
-        boxShadow: `0 0 0 ${stroke.border} ${color.border}`,
+        backgroundColor: { default: null, [media.hover]: color.background },
+        boxShadow: {
+            default: null,
+            [media.hover]: `0 0 0 ${stroke.border} ${color.border}`,
+        },
         opacity: {
             default: null,
             [media.hover]: {
@@ -85,14 +91,11 @@ const styles = style.create({
         color: color.foreground,
         fontWeight: weight.regular,
     },
-    // follow the change with its time, after a dot, on one line
+    // end the line with its time, in one column down the activity
     time: {
+        flexShrink: 0,
         color: color.mutedForeground,
         whiteSpace: "nowrap",
-        "::before": {
-            content: "'·'",
-            marginInlineEnd: space[2],
-        },
     },
     // the words of a change, its values standing out from them
     change: {
@@ -181,11 +184,20 @@ const styles = style.create({
     },
     // one line of words, such as who changed what and when
     line: {
-        display: "inline-flex",
-        flexWrap: "wrap",
-        alignItems: "center",
+        display: "flex",
+        alignItems: "baseline",
         columnGap: space[2],
         color: color.mutedForeground,
+    },
+    // wrap the words of a line before its time
+    words: {
+        display: "flex",
+        flexWrap: "wrap",
+        flexGrow: 1,
+        flexBasis: 0,
+        alignItems: "center",
+        columnGap: space[2],
+        minWidth: 0,
     },
     // the words of an item, such as a comment's
     text: {
@@ -476,7 +488,12 @@ export function ActivityLine(properties: ActivityElementProperties<HTMLSpanEleme
     return renderElement("span", "activity-line", properties, styles.line);
 }
 
-/** Render actions on a card or a reply in its corner, shown on hover, where they take no room. */
+/** Render the words of a line, which wrap before its time. */
+export function ActivityWords(properties: ActivityElementProperties<HTMLSpanElement>): JSX.Element {
+    return renderElement("span", "activity-words", properties, styles.words);
+}
+
+/** Render actions on a card or a reply: in its corner on hover, below its words on touch. */
 export function ActivityActions(
     properties: ActivityElementProperties<HTMLDivElement>,
 ): JSX.Element {
@@ -517,7 +534,7 @@ export function ActivityActor(properties: ActivityElementProperties<HTMLSpanElem
     return renderElement("span", "activity-actor", properties, styles.actor);
 }
 
-/** Render when something happened in a line, such as a relative time. */
+/** Render when something happened at the end of a line, such as a relative time. */
 export function ActivityTime(properties: ActivityElementProperties<HTMLSpanElement>): JSX.Element {
     return renderElement("span", "activity-time", properties, styles.time);
 }

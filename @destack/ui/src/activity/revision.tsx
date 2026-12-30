@@ -42,6 +42,7 @@ import {
     ActivityLine,
     ActivityMore,
     ActivityTime,
+    ActivityWords,
 } from "./activity.tsx";
 import { type ActivitySessionRow, ActivityTimeline } from "./entry.tsx";
 
@@ -249,10 +250,12 @@ function RevisionItem(properties: {
             <ActivityBody>
                 {/* Caller, change and time */}
                 <ActivityLine>
-                    <ActivityActor>
-                        <RevisionChip reference={properties.rows[0].caller} />
-                    </ActivityActor>
-                    <ActivityChange line={event()} />
+                    <ActivityWords>
+                        <ActivityActor>
+                            <RevisionChip reference={properties.rows[0].caller} />
+                        </ActivityActor>
+                        <ActivityChange line={event()} />
+                    </ActivityWords>
                     <ActivityTime>
                         <RelativeTime value={properties.rows[0].endedAt} />
                     </ActivityTime>

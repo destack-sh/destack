@@ -15,6 +15,7 @@ import {
     TextState,
     TextType,
     TextValue,
+    tracked,
 } from "@destack/object";
 import { TaskGroup } from "@destack/environment";
 import type { ObjectClient } from "@destack/object/client";
@@ -33,6 +34,7 @@ import {
     type JSX,
     LayoutCatalog,
     LookupObject,
+    QueryStatus,
     Show,
     untrack,
     useActions,
@@ -61,18 +63,19 @@ import {
 } from "../activity/index.ts";
 import { Loader } from "../loader/index.ts";
 import { ObjectMentionMenu } from "../object-mention/index.ts";
+import { SectionEmpty } from "../section/index.ts";
 
 /** The styles of an object's activity. */
 const styles = style.create({
     // stick the comment field to the panel's bottom edge
-    composer: {
+    end: {
         position: "sticky",
         insetBlockEnd: 0,
-        // cover the entries that scroll below it
+        // cover the entries that scroll behind and below it
         zIndex: 1,
-        marginBlockStart: "auto",
         paddingBlockStart: space[2],
         backgroundColor: surfaces.ground,
+        boxShadow: `0 ${space[4]} 0 ${surfaces.ground}`,
     },
 });
 
@@ -84,28 +87,57 @@ export interface ObjectActivityProperties {
     readonly row: ObjectRow;
     /** The selected objects in it, whose threads alone show, absent for the whole object. */
     readonly selected?: readonly ObjectReference[] | undefined;
-    /** Which entries show, all by default. */
-    readonly filter?: ObjectActivityFilter | undefined;
+    /** What else happened to the object, such as an app's own posts. */
+    readonly others?: ObjectActivityOthers | undefined;
 }
 
-/** Which entries of an object's activity show: all, or its comments alone. */
+/** What an app adds to an object's activity beside its comments and changes. */
+export interface ObjectActivityOthers {
+    /** The entries. */
+    readonly entries: Accessor<readonly ObjectActivityOther[]>;
+    /** Whether the entries are whole. */
+    readonly status: Accessor<QueryStatus>;
+    /** Render the entry of a key, once for as long as it shows. */
+    readonly render: (key: string) => JSX.Element;
+}
+
+/** An entry an app adds to an object's activity, such as a posted update. */
+export interface ObjectActivityOther {
+    /** Its key among the app's entries. */
+    readonly key: string;
+    /** When it happened, in milliseconds since the epoch. */
+    readonly time: number;
+}
+
+/** Which entries of an object's activity show: all, or what people wrote. */
 export type ObjectActivityFilter = "all" | "comments";
 
-/** A thread or a session of changes in one object's activity. */
+/** A thread, a session of changes or an app's entry in one object's activity. */
 export type ObjectActivityEntry =
     | (ActivityEntry & { readonly kind: "thread"; readonly row: ActivityThreadRow })
-    | (ActivityEntry & { readonly kind: "session"; readonly row: ActivitySessionRow });
+    | (ActivityEntry & { readonly kind: "session"; readonly row: ActivitySessionRow })
+    | (ActivityEntry & { readonly kind: "other"; readonly row: ObjectActivityOther });
 
 /** One object's activity: its entries, its threads and the verb to comment. */
 export interface ObjectActivityState {
-    /** The object's threads and sessions of changes, oldest first. */
+    /** The entries the filter shows, oldest first. */
     readonly entries: Accessor<readonly ObjectActivityEntry[]>;
+    /** Whether the entries are whole. */
+    readonly status: Accessor<QueryStatus>;
+    /** Which entries show. */
+    readonly filter: Accessor<ObjectActivityFilter>;
+    /** Show other entries. */
+    readonly setFilter: (filter: ObjectActivityFilter) => void;
+    /** Whether there are entries to filter, of a type with both comments and changes. */
+    readonly isFilterable: Accessor<boolean>;
     /** The fields of the type's properties, as queries name them. */
     readonly properties: Accessor<Readonly<Record<string, Field>>>;
     /** Whether a thread quotes the object's text. */
     readonly isQuoting: Accessor<boolean>;
     /** Whether the person may comment on the object now. */
     readonly isCommentable: Accessor<boolean>;
+    /** Render an app's entry of a key. */
+    readonly renderOther: (key: string) => JSX.Element;
     /** The threads, answered through the comment type's methods. */
     readonly threads: ObjectActivityThreads;
     /** Comment on the object. */
@@ -153,12 +185,13 @@ export function useObjectActivity(properties: ObjectActivityProperties): ObjectA
             : threadRows().filter(({ first }) => isOn(first.selection, selected));
     };
 
-    // list the sessions of the whole object, unless its comments alone show
-    const changes = () =>
-        properties.selected === undefined && properties.filter !== "comments" ? sessions() : [];
+    // list the sessions of the whole object, and what an app adds
+    const isWhole = () => properties.selected === undefined;
+    const changes = () => (isWhole() ? sessions() : []);
+    const others = () => (isWhole() ? (properties.others?.entries() ?? []) : []);
 
     // place each thread at its first comment, and each session at its start
-    const entries = createMemo(() =>
+    const all = createMemo(() =>
         ActivityEntry.order<ObjectActivityEntry>([
             ...shown().map((row) => ({
                 kind: "thread" as const,
@@ -172,8 +205,33 @@ export function useObjectActivity(properties: ObjectActivityProperties): ObjectA
                 time: row.startedAt,
                 row,
             })),
+            ...others().map((row) => ({
+                kind: "other" as const,
+                key: `other ${row.key}`,
+                time: row.time,
+                row,
+            })),
         ]),
     );
+
+    // filter the entries of a type with both comments and changes, once there are some
+    const [chosen, setFilter] = createSignal<ObjectActivityFilter>("all");
+    const isFilterable = () => {
+        const { object } = properties;
+
+        return isWhole() && object.attaches(comment) && object.has(tracked) && all().length > 0;
+    };
+    const filter = () => (isFilterable() ? chosen() : "all");
+    const entries = createMemo(() =>
+        filter() === "all" ? all() : all().filter((entry) => entry.kind !== "session"),
+    );
+
+    // join whether each query is whole
+    const status = () =>
+        QueryStatus.join([
+            comments.status(),
+            ...(isWhole() ? [sessions.status(), properties.others?.status() ?? "complete"] : []),
+        ]);
 
     // name the changes of the type's properties, as its catalog reads them
     const catalog = createMemo(() => new LayoutCatalog(properties.object));
@@ -206,7 +264,12 @@ export function useObjectActivity(properties: ObjectActivityProperties): ObjectA
 
     return {
         entries,
+        status,
+        filter,
+        setFilter,
+        isFilterable,
         properties: () => catalog().properties(),
+        renderOther: (key) => properties.others?.render(key),
         isQuoting: createMemo(() => comments().some(({ selection }) => Comment.isText(selection))),
         isCommentable: () => threads.isAnswerable(),
         threads,
@@ -268,26 +331,47 @@ function isOn(selection: CommentSelection | null, selected: readonly ObjectRefer
 
 /** Render one object's comments and changes, then a field to comment while it takes changes. */
 export function ObjectActivity(properties: ObjectActivityProperties): JSX.Element {
-    // follow the object's activity
-    const locale = useLocale();
     const activity = useObjectActivity(properties);
 
     return (
-        <>
+        <ObjectActivityTimeline
+            object={properties.object}
+            row={properties.row}
+            selected={properties.selected}
+            activity={activity}
+        />
+    );
+}
+
+/** Render the entries of a followed activity, or that none came yet, and its comment field. */
+export function ObjectActivityTimeline(
+    properties: Omit<ObjectActivityProperties, "others"> & {
+        /** The object's activity. */
+        readonly activity: ObjectActivityState;
+    },
+): JSX.Element {
+    // name comments where no changes show
+    const locale = useLocale();
+    const isEmpty = () => properties.activity.entries().length === 0;
+    const isWithoutChanges = () =>
+        properties.selected !== undefined || properties.activity.filter() === "comments";
+
+    return (
+        <AsyncBoundary fallback={<Loader />}>
             {/* Comments and changes */}
-            <AsyncBoundary fallback={<Loader />}>
+            <Show when={!isEmpty()}>
                 <Activity aria-label={locale().render(t.context("title")`Activity`)}>
                     <ObjectActivityProvider
                         object={properties.object}
                         row={properties.row}
-                        activity={activity}
+                        activity={properties.activity}
                     >
                         <ActivityTimeline>
-                            <For each={activity.entries()} keyed={(entry) => entry.key}>
+                            <For each={properties.activity.entries()} keyed={(entry) => entry.key}>
                                 {(entry) => (
                                     <ObjectActivityEntry
                                         object={properties.object}
-                                        activity={activity}
+                                        activity={properties.activity}
                                         entry={entry()}
                                     />
                                 )}
@@ -295,42 +379,35 @@ export function ObjectActivity(properties: ObjectActivityProperties): JSX.Elemen
                         </ActivityTimeline>
                     </ObjectActivityProvider>
                 </Activity>
+            </Show>
 
-                {/* Comment field */}
-                <Show when={activity.isCommentable()}>
-                    <ObjectActivityComposer
-                        object={properties.object}
-                        row={properties.row}
-                        activity={activity}
-                    />
-                </Show>
-            </AsyncBoundary>
-        </>
+            {/* None yet */}
+            <Show when={isEmpty()}>
+                <SectionEmpty status={properties.activity.status()}>
+                    {isWithoutChanges()
+                        ? locale().render(t`No comments yet`)
+                        : locale().render(t`No activity yet`)}
+                </SectionEmpty>
+            </Show>
+
+            {/* Comment field */}
+            <Show when={properties.activity.isCommentable()}>
+                <div {...style.attrs(styles.end)}>
+                    <ActivityComposer onComment={properties.activity.send}>
+                        <ObjectMentionMenu
+                            object={properties.object}
+                            scope={properties.row.scope}
+                            id={properties.row.id}
+                        />
+                    </ActivityComposer>
+                </div>
+            </Show>
+        </AsyncBoundary>
     );
 }
 
-/** Render the field to comment on an object, at the bottom edge of its panel. */
-export function ObjectActivityComposer(
-    properties: ObjectActivityProperties & {
-        /** The object's activity. */
-        readonly activity: ObjectActivityState;
-    },
-): JSX.Element {
-    return (
-        <div {...style.attrs(styles.composer)}>
-            <ActivityComposer onComment={properties.activity.send}>
-                <ObjectMentionMenu
-                    object={properties.object}
-                    scope={properties.row.scope}
-                    id={properties.row.id}
-                />
-            </ActivityComposer>
-        </div>
-    );
-}
-
-/** Render a thread or a session of changes of one object's activity. */
-export function ObjectActivityEntry(properties: {
+/** Render an entry of one object's activity. */
+function ObjectActivityEntry(properties: {
     /** The object's type. */
     readonly object: ObjectType;
     /** The object's activity. */
@@ -344,6 +421,9 @@ export function ObjectActivityEntry(properties: {
     );
     const session = createMemo(() =>
         properties.entry.kind === "session" ? properties.entry.row : undefined,
+    );
+    const other = createMemo(() =>
+        properties.entry.kind === "other" ? properties.entry.row.key : undefined,
     );
 
     return (
@@ -362,6 +442,11 @@ export function ObjectActivityEntry(properties: {
                         properties={properties.activity.properties()}
                     />
                 )}
+            </Show>
+
+            {/* Entry of an app */}
+            <Show when={other()} keyed>
+                {(key) => properties.activity.renderOther(key)}
             </Show>
         </>
     );
