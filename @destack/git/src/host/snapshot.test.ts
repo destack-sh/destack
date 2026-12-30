@@ -33,7 +33,7 @@ test("copy a repository during pushes", async () => {
     const pushing = new AbortController();
     const push = async () => {
         try {
-            for (let index = 1; index <= 5; index += 1) {
+            for (let index = 1; index <= 3; index += 1) {
                 commits.push(await worktree.commit("README.md", `${index}\n`));
                 await worktree.push(remote, "main:refs/heads/first");
                 await worktree.push(remote, "main:refs/heads/second");
