@@ -114,11 +114,11 @@ export class SocketRegistry implements AsyncDisposable {
             throw error;
         }
 
-        // track external open leases for idle checks, ignoring own host follower and space-local workloads
-        const isExternal =
-            options.kind === "tab" ||
-            (options.kind === "machine" && options.principal.id !== this.#scope);
-        if (isExternal) {
+        // track open sockets of others, ignoring this host machine and this space's own workloads
+        const isOwn =
+            (options.kind === "machine" && options.principal.id === this.#scope) ||
+            (options.kind === "workload" && options.principal.scope === spaceId);
+        if (!isOwn) {
             this.#open.set(spaceId, (this.#open.get(spaceId) ?? 0) + 1);
         }
         let isClosed = false;
@@ -155,7 +155,7 @@ export class SocketRegistry implements AsyncDisposable {
                         }
                     });
                 } finally {
-                    if (isExternal) {
+                    if (!isOwn) {
                         const remaining = (this.#open.get(spaceId) ?? 1) - 1;
                         if (remaining <= 0) {
                             this.#open.delete(spaceId);

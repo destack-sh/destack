@@ -364,12 +364,21 @@ test("run jobs in a stored space after restart", async () => {
 });
 
 test("evict an idle home of a runner", async () => {
-    // open a regional runner backed by a bucket so idle eviction is active
+    // open a regional runner backed by a bucket with a job handler we can hold across idle windows
+    let runs = 0;
+    const started = Promise.withResolvers<void>();
+    const finish = Promise.withResolvers<void>();
     const computer = await TestComputer.open({
         region: "eu",
         bucket: new MemoryBucket(testHost()),
         jobs: {
-            "agent.echo": async (input) => ({ echoed: input }),
+            "agent.echo": async (input) => {
+                runs += 1;
+                started.resolve();
+                await finish.promise;
+
+                return { echoed: input };
+            },
         },
     });
     const person = await computer.world.universe.signIn("idle@example.test");
@@ -387,17 +396,15 @@ test("evict an idle home of a runner", async () => {
     await space.flushArchive();
     const isAwakeAfterVisit = computer.machine.pool.get(homeId) !== undefined;
 
-    // sweep past the idle window: the host machine's own follow socket must not pin the home open
-    const evicted = await computer.machine.pool.sweepIdle(
-        computer.clock.now() + DEFAULT_IDLE_MILLISECONDS + 1,
-    );
+    // sweep past the idle window: own follow and local workloads must not pin the home open
+    await computer.machine.pool.sweepIdle(computer.clock.now() + DEFAULT_IDLE_MILLISECONDS + 1);
     const isEvictedWhenIdle = computer.machine.pool.get(homeId) === undefined;
 
-    // let the runner's ended follow retry over several seconds: the closed home must stay closed
+    // let the runner's ended follow retry: the closed home must stay closed
     await computer.world.simulation.sleep(5_000);
     const isClosedAfterIdle = computer.machine.pool.get(homeId) === undefined;
 
-    // schedule a job in the closed home: calling it wakes the home and the runner reconnects and runs it
+    // create a job in the closed home: it wakes the home, stays open across two idle windows, then evicts
     const login = await computer.signIn(person.email);
     const { credential } = await computer.device.session(login.id);
     const token = await credential.token(workflowPackage.id, { partition: homeId });
@@ -418,6 +425,13 @@ test("evict an idle home of a runner", async () => {
         function: "agent.echo",
         input: { prompt: "after-eviction" },
     });
+    await computer.world.simulation.wait(started.promise);
+    const activeSpace = await computer.machine.space(homeId);
+    await activeSpace.flushArchive();
+    await computer.machine.pool.sweepIdle(computer.clock.now() + DEFAULT_IDLE_MILLISECONDS * 2 + 1);
+    const isAwakeDuringJob = computer.machine.pool.get(homeId) !== undefined;
+
+    finish.resolve();
     const deadline = computer.clock.timeout(WAIT_MILLISECONDS);
     await computer.world.simulation.wait(
         (async () => {
@@ -431,18 +445,25 @@ test("evict an idle home of a runner", async () => {
         })(),
     );
     const completed = await client.job.get({ scope: homeId, id: created.id });
+    await activeSpace.flushArchive();
+    await computer.machine.pool.sweepIdle(computer.clock.now() + DEFAULT_IDLE_MILLISECONDS * 3 + 1);
+    const isEvictedAfterJob = computer.machine.pool.get(homeId) === undefined;
 
     expect({
         isAwakeAfterVisit,
-        evicted,
         isEvictedWhenIdle,
         isClosedAfterIdle,
+        isAwakeDuringJob,
+        runs,
         output: completed.output,
+        isEvictedAfterJob,
     }).toEqual({
         isAwakeAfterVisit: true,
-        evicted: 1,
         isEvictedWhenIdle: true,
         isClosedAfterIdle: true,
+        isAwakeDuringJob: true,
+        runs: 1,
         output: { echoed: { prompt: "after-eviction" } },
+        isEvictedAfterJob: true,
     });
 });
