@@ -62,6 +62,7 @@ import {
     ObjectPropertyRow,
 } from "../object-properties/index.ts";
 import { ObjectFieldValue } from "../value-field/value.tsx";
+import { Emblem } from "../emblem/index.ts";
 import { Icon } from "../icon/index.ts";
 import { Loader } from "../loader/index.ts";
 import { touch, touchLines } from "../position/index.ts";
@@ -702,8 +703,8 @@ function HistoryMissing(): JSX.Element {
         <Show when={history.isMissing()} fallback={<Loader />}>
             <Empty status="complete">
                 <EmptyHeader>
-                    <EmptyMedia variant="icon">
-                        <Icon icon="history" />
+                    <EmptyMedia>
+                        <Emblem icon="hourglass" look="bare" />
                     </EmptyMedia>
                     <EmptyTitle>
                         {locale().render(t.context("title")`This version no longer exists`)}

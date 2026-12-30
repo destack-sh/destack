@@ -1,5 +1,5 @@
 import { defineScenario } from "@destack/scenario";
-import { Icon } from "@destack/ui/icon";
+import { Emblem } from "../emblem/index.ts";
 import { Button } from "../button/index.ts";
 import {
     Empty,
@@ -12,13 +12,13 @@ import {
 
 /** A notebook list with no notebooks yet and the action that creates the first. */
 export const emptyNoNotebooks = defineScenario({
-    of: EmptyMedia,
+    of: Empty,
     name: "noNotebooks",
-    render: (properties) => (
+    render: () => (
         <Empty status="complete">
             <EmptyHeader>
-                <EmptyMedia {...properties}>
-                    <Icon icon="notebook" />
+                <EmptyMedia>
+                    <Emblem icon="notebook" look="bare" />
                 </EmptyMedia>
                 <EmptyTitle>No notebooks yet</EmptyTitle>
                 <EmptyDescription>Notebooks keep related notes together.</EmptyDescription>
@@ -28,7 +28,6 @@ export const emptyNoNotebooks = defineScenario({
             </EmptyContent>
         </Empty>
     ),
-    when: [{ set: { variant: "icon" } }],
 });
 
 /** A search that found nothing, with the action that clears it. */
@@ -38,8 +37,8 @@ export const emptySearchNoResults = defineScenario({
     render: () => (
         <Empty status="complete">
             <EmptyHeader>
-                <EmptyMedia variant="icon">
-                    <Icon icon="search" />
+                <EmptyMedia>
+                    <Emblem icon="search" look="bare" />
                 </EmptyMedia>
                 <EmptyTitle>No notes match</EmptyTitle>
                 <EmptyDescription>Try another word, or clear the search.</EmptyDescription>

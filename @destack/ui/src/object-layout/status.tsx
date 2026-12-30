@@ -28,7 +28,7 @@ import {
     EmptyMedia,
     EmptyTitle,
 } from "../empty/index.ts";
-import { Icon } from "../icon/index.ts";
+import { Emblem } from "../emblem/index.ts";
 import { Loader } from "../loader/index.ts";
 import { ViewErrored } from "../view-state/index.ts";
 import { LAYOUT_PHASES } from "./phase.tsx";
@@ -167,8 +167,8 @@ function ObjectLayoutReason<Row extends ObjectRow>(properties: {
                 <Match when={query().phase()}>
                     {(phase) => (
                         <EmptyHeader>
-                            <EmptyMedia variant="icon">
-                                <Icon icon={LAYOUT_PHASES[phase()].icon} />
+                            <EmptyMedia>
+                                <Emblem icon={LAYOUT_PHASES[phase()].icon} look="bare" />
                             </EmptyMedia>
                             <EmptyTitle>{locale().render(LAYOUT_PHASES[phase()].empty)}</EmptyTitle>
                         </EmptyHeader>
@@ -187,8 +187,8 @@ function ObjectLayoutReason<Row extends ObjectRow>(properties: {
                 {/* None the person's filter matches */}
                 <Match when={isFiltered()}>
                     <EmptyHeader>
-                        <EmptyMedia variant="icon">
-                            <Icon icon="search-x" />
+                        <EmptyMedia>
+                            <Emblem icon="search" look="bare" />
                         </EmptyMedia>
                         <EmptyTitle>{locale().render(type().empty("filter"))}</EmptyTitle>
                     </EmptyHeader>
@@ -202,8 +202,8 @@ function ObjectLayoutReason<Row extends ObjectRow>(properties: {
                 {/* None the layout shows, and a layout that hides less */}
                 <Match when={true}>
                     <EmptyHeader>
-                        <EmptyMedia variant="icon">
-                            <Icon icon="list-filter" />
+                        <EmptyMedia>
+                            <Emblem icon="funnel" look="bare" />
                         </EmptyMedia>
                         <EmptyTitle>
                             {locale().render(t.context("title")`Nothing in ${argument("layout")}`, {
@@ -242,8 +242,8 @@ function ObjectLayoutNone(properties: {
     return (
         <>
             <EmptyHeader>
-                <EmptyMedia variant="icon">
-                    <Icon icon={declared().icon ?? "inbox"} />
+                <EmptyMedia>
+                    <Emblem icon={declared().icon ?? "inbox"} look="bare" />
                 </EmptyMedia>
                 <EmptyTitle>{locale().render(properties.type.empty("none"))}</EmptyTitle>
                 <Show when={declared().description}>

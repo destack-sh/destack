@@ -2114,7 +2114,6 @@
                 "src/collapsible/collapsible.tsx",
                 "src/composer/composer.tsx",
                 "src/dropzone/dropzone.tsx",
-                "src/empty/empty.tsx",
                 "src/field/field.tsx",
                 "src/input/input.tsx",
                 "src/item/item.tsx",
@@ -5032,11 +5031,6 @@
             "locations": ["src/color-picker/name.ts"],
             "translation": "Orange"
         },
-        "2v7hlivj67zk5": {
-            "source": "Whether the media stands bare or as an icon on a tile.",
-            "locations": ["src/empty/empty.tsx"],
-            "translation": "Ob das Medium ohne Rahmen oder als Symbol auf einer Kachel steht."
-        },
         "2vbbh7dg07c26": {
             "source": "Left",
             "context": "label",
@@ -6019,7 +6013,6 @@
                 "src/command/command.tsx",
                 "src/composer/composer.tsx",
                 "src/dropzone/dropzone.tsx",
-                "src/empty/empty.tsx",
                 "src/file-item/file-item.tsx",
                 "src/glyph/glyph.tsx",
                 "src/item/item.tsx",
@@ -8439,7 +8432,7 @@
         },
         "aj4n6bscx668": {
             "source": "An icon on a muted tile.",
-            "locations": ["src/empty/empty.tsx", "src/item/item.tsx"],
+            "locations": ["src/item/item.tsx"],
             "translation": "Ein Symbol auf einer gedämpften Kachel."
         },
         "ax40317svu26": {
@@ -9423,11 +9416,6 @@
             "locations": ["src/date-segment/date-segment.tsx"],
             "translation": "tt"
         },
-        "o6p9fx2ewcp6": {
-            "source": "Bare, as an illustration.",
-            "locations": ["src/empty/empty.tsx"],
-            "translation": "Ohne Rahmen, wie eine Illustration."
-        },
         "o7bn0yi6ng0u": {
             "source": "or",
             "context": "label",
@@ -10308,7 +10296,7 @@
         "z35ozljpnivh": {
             "source": "Icon",
             "context": "option",
-            "locations": ["src/empty/empty.tsx", "src/item/item.tsx"],
+            "locations": ["src/item/item.tsx"],
             "translation": "Symbol"
         },
         "z7xppvtjpdd5": {

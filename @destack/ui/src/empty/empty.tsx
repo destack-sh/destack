@@ -1,18 +1,24 @@
 import { t } from "@destack/locale";
-import { field } from "@destack/object";
 import * as style from "@destack/style";
-import { color, icon, radius, size, space, weight, width } from "@destack/theme/tokens.stylex";
+import { color, radius, space, swatch, weight, width } from "@destack/theme/tokens.stylex";
+import { swatches } from "@destack/theme/swatch";
 import { text } from "@destack/theme/text";
-import { type JSX, Match, omit, type QueryStatus, Switch, useLocale } from "@destack/view";
-import { icons } from "../icon/icons.stylex.ts";
-import { Icon } from "../icon/index.ts";
+import {
+    type JSX,
+    Match,
+    omit,
+    type QueryStatus,
+    Switch,
+    useLocale,
+    usePackageColor,
+} from "@destack/view";
+import { tile } from "../icon/tile.stylex.ts";
+import { Emblem, EmblemContext, type EmblemState } from "../emblem/index.ts";
 import { Loader } from "../loader/index.ts";
 import { type ElementProperties, renderElement } from "../render/index.ts";
-import {
-    type ComponentProperties,
-    defineComponent,
-    type RenderProperties,
-} from "@destack/view/declare";
+
+/** The place of an emblem on an empty state, which moves once as it shows. */
+const ARRIVING: EmblemState = { isOpen: () => false, count: () => 0, isArriving: true };
 
 /** The styles of an empty state and its elements. */
 const styles = style.create({
@@ -46,7 +52,10 @@ const styles = style.create({
         alignItems: "center",
         justifyContent: "center",
         marginBottom: space[2],
+        // draw an emblem in the theme's accent where the app has no color
+        [tile.hue]: swatch.accentSeed,
     },
+    hue: (seed: string) => ({ [tile.hue]: seed }),
     title: {
         fontWeight: weight.medium,
     },
@@ -65,50 +74,9 @@ const styles = style.create({
     },
 });
 
-/** The frame of each media variant. */
-const medias = style.create({
-    default: {},
-    icon: {
-        width: size[4],
-        height: size[4],
-        borderRadius: radius[4],
-        backgroundColor: color.muted,
-        color: color.foreground,
-        // draw the icon at half the tile
-        [icons.size]: icon.xl,
-    },
-});
-
-/** How an empty state frames its media: bare, or as an icon on a muted tile. */
-export type EmptyMediaVariant = keyof typeof EMPTY_MEDIA_VARIANTS;
-
 /** The properties of an element of an empty state, the native element's attributes included. */
 export type EmptyElementProperties = Omit<JSX.HTMLAttributes<HTMLDivElement>, "class"> &
     ElementProperties;
-
-/** The frames of an empty state's media. */
-const EMPTY_MEDIA_VARIANTS = {
-    default: {
-        title: t.context("option")`Default`,
-        description: t`Bare, as an illustration.`,
-    },
-    icon: {
-        title: t.context("option")`Icon`,
-        description: t`An icon on a muted tile.`,
-    },
-};
-
-/** The properties people change in an empty state's media's controls and inspector. */
-const EMPTY_MEDIA_PROPERTIES = {
-    variant: field
-        .enum(EMPTY_MEDIA_VARIANTS)
-        .labeled(t.context("label")`variant`)
-        .described(t`Whether the media stands bare or as an icon on a tile.`)
-        .default("default"),
-};
-
-/** The properties of an empty state's media besides its declared ones: its native attributes. */
-export interface EmptyMediaAttributes extends EmptyElementProperties {}
 
 /** The properties of an empty state. */
 export interface EmptyProperties extends EmptyElementProperties {
@@ -147,8 +115,8 @@ function EmptyFailure(properties: Pick<ElementProperties, "xstyle">): JSX.Elemen
     return (
         <div data-slot="empty" role="status" {...style.attrs(styles.empty, properties.xstyle)}>
             <EmptyHeader>
-                <EmptyMedia variant="icon">
-                    <Icon icon="triangle-exclamation-point" />
+                <EmptyMedia>
+                    <Emblem icon="life-buoy" look="bare" />
                 </EmptyMedia>
                 <EmptyTitle>{locale().render(t.context("label")`Not up to date`)}</EmptyTitle>
             </EmptyHeader>
@@ -163,8 +131,8 @@ function EmptyOffline(properties: Pick<ElementProperties, "xstyle">): JSX.Elemen
     return (
         <div data-slot="empty" role="status" {...style.attrs(styles.empty, properties.xstyle)}>
             <EmptyHeader>
-                <EmptyMedia variant="icon">
-                    <Icon icon="cloud-off" />
+                <EmptyMedia>
+                    <Emblem icon="satellite-dish" look="bare" />
                 </EmptyMedia>
                 <EmptyTitle>{locale().render(t.context("title")`Offline`)}</EmptyTitle>
                 <EmptyDescription>
@@ -180,31 +148,19 @@ export function EmptyHeader(properties: EmptyElementProperties): JSX.Element {
     return renderElement("div", "empty-header", properties, styles.header);
 }
 
-/** Render an empty state's icon, avatar or picture. */
-export const EmptyMedia = defineComponent({
-    name: "emptyMedia",
-    properties: EMPTY_MEDIA_PROPERTIES,
-    render(
-        properties: RenderProperties<EmptyMediaAttributes, typeof EMPTY_MEDIA_PROPERTIES>,
-    ): JSX.Element {
-        const rest = omit(properties, "variant");
+/** Render an empty state's emblem in its app's color, or an avatar or picture. */
+export function EmptyMedia(properties: EmptyElementProperties): JSX.Element {
+    const hue = usePackageColor();
 
-        return renderElement(
-            "div",
-            "empty-media",
-            rest,
-            () => [styles.media, medias[properties.variant]],
-            {
-                get "data-variant"() {
-                    return properties.variant;
-                },
-            },
-        );
-    },
-});
-
-/** The properties of an empty state's media, its native attributes included. */
-export type EmptyMediaProperties = ComponentProperties<typeof EmptyMedia>;
+    return (
+        <EmblemContext value={ARRIVING}>
+            {renderElement("div", "empty-media", properties, () => [
+                styles.media,
+                hue !== null && styles.hue(swatches[hue].seed),
+            ])}
+        </EmblemContext>
+    );
+}
 
 /** Render the title of an empty state. */
 export function EmptyTitle(properties: EmptyElementProperties): JSX.Element {

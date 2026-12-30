@@ -35,7 +35,7 @@ import {
     EmptyMedia,
     EmptyTitle,
 } from "../empty/index.ts";
-import { Icon } from "../icon/index.ts";
+import { Emblem } from "../emblem/index.ts";
 import { Planet } from "../mark/index.ts";
 import { OUTDATED_TOAST, useToastMaybe } from "../toast/index.ts";
 import { ObjectRequest } from "../object-request/index.ts";
@@ -148,6 +148,14 @@ function Errored(
         shown() === "unauthorized" && properties.failure.reason !== "SESSION_UNAUTHENTICATED";
     const described = () => (isSignedOut() ? SIGN_IN : ViewState.describe(shown()));
     const denied = () => PermissionReference.unreadable(properties.failure);
+    const picture = () =>
+        denied() !== undefined
+            ? "lock"
+            : shown() === "unauthorized"
+              ? "key"
+              : shown() === "not-found"
+                ? "compass"
+                : "life-buoy";
     const description = () => {
         // tell who can help where the person may ask
         if (denied() !== undefined) {
@@ -241,11 +249,11 @@ function Errored(
                 <Show
                     when={isPage()}
                     fallback={
-                        <EmptyMedia variant="icon">
+                        <EmptyMedia>
                             {shown() === "starting" ? (
                                 <Spinner />
                             ) : (
-                                <Icon icon={denied() === undefined ? "info" : "lock"} />
+                                <Emblem icon={picture()} look="bare" />
                             )}
                         </EmptyMedia>
                     }

@@ -32,6 +32,7 @@ import {
 import { FrameHeader } from "../frame/index.ts";
 import { useFrame } from "../frame/context.ts";
 import { HeaderTitle } from "../header/index.ts";
+import { Emblem } from "../emblem/index.ts";
 import { Icon } from "../icon/index.ts";
 import { ObjectListItemMeta } from "../object-list/index.ts";
 import { ObjectFieldValue } from "../value-field/index.ts";
@@ -145,8 +146,8 @@ function ObjectPhaseEmpty(
     return (
         <Empty status={properties.status} role="status" xstyle={properties.xstyle}>
             <EmptyHeader>
-                <EmptyMedia variant="icon">
-                    <Icon icon={LAYOUT_PHASES[properties.phase].icon} />
+                <EmptyMedia>
+                    <Emblem icon={LAYOUT_PHASES[properties.phase].icon} look="bare" />
                 </EmptyMedia>
                 <EmptyTitle>{locale().render(LAYOUT_PHASES[properties.phase].empty)}</EmptyTitle>
             </EmptyHeader>

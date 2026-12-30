@@ -13,6 +13,7 @@ import {
     EmptyMedia,
     EmptyTitle,
 } from "../empty/index.ts";
+import { Emblem } from "../emblem/index.ts";
 import { Icon } from "../icon/index.ts";
 import { Cover, CoverCenter } from "./cover.tsx";
 
@@ -79,8 +80,8 @@ export const coverNotFound = defineScenario({
             <CoverCenter>
                 <Empty status="complete">
                     <EmptyHeader>
-                        <EmptyMedia variant="icon">
-                            <Icon icon="compass" />
+                        <EmptyMedia>
+                            <Emblem icon="compass" look="bare" />
                         </EmptyMedia>
                         <EmptyTitle>Page not found</EmptyTitle>
                         <EmptyDescription>
@@ -116,8 +117,8 @@ export const coverForbidden = defineScenario({
             <CoverCenter>
                 <Empty status="complete">
                     <EmptyHeader>
-                        <EmptyMedia variant="icon">
-                            <Icon icon="lock" />
+                        <EmptyMedia>
+                            <Emblem icon="lock" look="bare" />
                         </EmptyMedia>
                         <EmptyTitle>You can't view this</EmptyTitle>
                         <EmptyDescription>
@@ -153,8 +154,8 @@ export const coverError = defineScenario({
             <CoverCenter>
                 <Empty status="complete">
                     <EmptyHeader>
-                        <EmptyMedia variant="icon">
-                            <Icon icon="circle-exclamation-point" />
+                        <EmptyMedia>
+                            <Emblem icon="life-buoy" look="bare" />
                         </EmptyMedia>
                         <EmptyTitle>Something went wrong</EmptyTitle>
                         <EmptyDescription>
@@ -203,8 +204,8 @@ export const coverOffline = defineScenario({
             <CoverCenter>
                 <Empty status="complete">
                     <EmptyHeader>
-                        <EmptyMedia variant="icon">
-                            <Icon icon="wifi-off" />
+                        <EmptyMedia>
+                            <Emblem icon="satellite-dish" look="bare" />
                         </EmptyMedia>
                         <EmptyTitle>You're offline</EmptyTitle>
                         <EmptyDescription>

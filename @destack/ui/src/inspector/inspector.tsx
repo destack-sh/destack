@@ -43,7 +43,7 @@ import {
     useSelection,
 } from "@destack/view";
 import { ObjectRowIcon, ObjectRowTitle } from "../avatar/index.ts";
-import { Icon } from "../icon/index.ts";
+import { Emblem } from "../emblem/index.ts";
 import { text } from "@destack/theme/text";
 import { FieldSizeContext } from "../field/index.ts";
 import { FrameHeader } from "../frame/index.ts";
@@ -513,8 +513,8 @@ export function InspectorEmpty(): JSX.Element {
     return (
         <Empty status="complete">
             <EmptyHeader>
-                <EmptyMedia variant="icon">
-                    <Icon icon="mouse-pointer-2" />
+                <EmptyMedia>
+                    <Emblem icon="target" look="bare" />
                 </EmptyMedia>
                 <EmptyTitle>{locale().render(t.context("title")`Nothing selected`)}</EmptyTitle>
             </EmptyHeader>
