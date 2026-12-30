@@ -1927,17 +1927,22 @@ test("enable an action once home has one to pick", async () => {
     const [element, setElement] = createSignal(present(first, "the marked memo's part"));
     const found = await actions.on(untrack(element));
     const shown: unknown[] = [];
-    createRoot((dispose) => {
+    const opened = createRoot((dispose) => {
         // record each state the menu shows
         onTestFinished(dispose);
         const menu = new PageMenu(actions, element, () => found);
         createEffect(menu.entries, (entries) => {
             shown.push(entries.map(({ title, isEnabled }) => ({ title, isEnabled })));
         });
+
+        return untrack(menu.entries).map(({ title, isEnabled }) => ({ title, isEnabled }));
     });
     const create = { title: "Add mark", isEnabled: true };
     const disabled = [create, { title: "Remove mark", isEnabled: false }];
     const enabled = [create, { title: "Remove mark", isEnabled: true }];
+
+    // list the entries at once
+    expect(opened).toEqual(disabled);
 
     // enable the removal once home answers with the mark, also after losing home
     await vi.waitFor(() => expect(shown).toEqual([disabled, enabled]));

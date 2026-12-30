@@ -225,19 +225,22 @@ export class PageMenu implements MenuSource {
                         entry()?.isEnabled === false ? actions.objectsOf(action, element()) : [],
                     { equals: isSameReferences },
                 );
-                const isFilled = createMemo(() => {
-                    // follow nothing for any other action
-                    const on = parents();
-                    if (on.length === 0) {
-                        return false;
-                    }
+                const isFilled = createMemo<boolean>(
+                    () => {
+                        // follow nothing for any other action
+                        const on = parents();
+                        if (on.length === 0) {
+                            return false;
+                        }
 
-                    // follow them until the menu closes
-                    const following = new AbortController();
-                    onCleanup(() => following.abort());
+                        // follow them until the menu closes
+                        const following = new AbortController();
+                        onCleanup(() => following.abort());
 
-                    return actions.isPickable(action, on, following.signal);
-                });
+                        return actions.isPickable(action, on, following.signal);
+                    },
+                    { loadingValue: false },
+                );
 
                 return createMemo(() => {
                     const own = entry();

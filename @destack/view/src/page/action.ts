@@ -1007,14 +1007,12 @@ export class ActionRegistry {
         return await this.#allowed(running, element, places);
     }
 
-    /** Follow whether an action has an object to pick under some others, no before the read. */
+    /** Follow whether an action has an object to pick under some others. */
     async *isPickable(
         action: Action,
         parents: readonly ObjectReference[],
         signal: AbortSignal,
     ): AsyncGenerator<boolean> {
-        // open the menu before they are read
-        yield false;
         try {
             // follow the ones on this device, which their home adds to
             const input = present(action.child, `the input of '${action.name}'`);
