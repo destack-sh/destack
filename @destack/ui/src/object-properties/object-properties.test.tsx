@@ -107,6 +107,22 @@ test("set the fields on the rows it shows", async () => {
     ]);
 });
 
+test("show the values of the rows at once", async () => {
+    // draw a filled shape beside an empty one, then both, on a page that reads no objects
+    const row = { id: "shape-1", scope: Scope.universe.id, fill: "red" };
+    const empty = { id: "shape-2", scope: Scope.universe.id, fill: null };
+    const shown = [];
+    for (const rows of [[row], [empty], [row, empty]]) {
+        const { container } = render(() => <ObjectPropertyLines object={shape} rows={rows} />, {
+            actions: attach(),
+        });
+        await wait(0);
+        shown.push(container.querySelector("[data-slot=action-select]")?.textContent);
+    }
+
+    expect(shown).toEqual(["red", "Set", "Mixed"]);
+});
+
 test("leave out a field that nobody sets while no row has a value", () => {
     const labels = [null, "import"].map((source) => {
         const { container } = render(
