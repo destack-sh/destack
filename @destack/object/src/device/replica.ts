@@ -2118,7 +2118,8 @@ export class DeviceReplica<
             const stopped = AbortSignal.any([signal, ended.signal]);
             const subscribed = this.#subscribe(split, stopped, source);
             subscribed.ready.then(synced.resolve, (error: unknown) => {
-                if (!ended.signal.aborted) {
+                // leave only a follow that another one replaces
+                if (signal.aborted || !ended.signal.aborted) {
                     synced.reject(error);
                 }
             });
