@@ -1,4 +1,4 @@
-import type { Failure } from "@destack/error";
+import { Failure } from "@destack/error";
 import { Follower, type Moment } from "./follower.ts";
 import { FormerKey } from "../object/former.ts";
 import { Numbered } from "../trait/numbered.ts";
@@ -4116,6 +4116,13 @@ export class ObjectStore {
 
         // refuse rows of another scope, owner or name, or referencing objects absent here
         await Published.verify(below, pages, [...this.objects, ...this.#catalog.follows], this);
+
+        // refuse pages of a query the types here refuse
+        const { queries } = DurableParameters.parse(subscription.parameters);
+        const { refusals } = this.followed.accept(queries, [scope]);
+        for (const refusal of Object.values(refusals)) {
+            throw Failure.error(refusal);
+        }
 
         // apply the pages, and answer the position reached
         const replica = this.source.buildReplica(subscription);
