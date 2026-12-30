@@ -423,6 +423,8 @@ export interface LayoutQueryProperties {
     readonly catalog: LayoutCatalog;
     /** The condition every object it shows meets, such as being in a project, none for all. */
     readonly within: JsonCondition;
+    /** The scope the source reads, absent for the one the type lives in for the view. */
+    readonly scope?: string;
 }
 
 /** The objects a route or a section shows: by a layout, filtered, within a condition. */
@@ -466,6 +468,7 @@ export class LayoutQuery<Row extends ObjectRow> {
             const isShown =
                 shown !== null &&
                 ObjectTypeReference.key(shown.object) === ObjectTypeReference.key(object) &&
+                shown.scope === properties.scope &&
                 canonicalize(shown.within) === canonicalize(properties.within);
 
             return isShown ? shown : null;
@@ -473,8 +476,12 @@ export class LayoutQuery<Row extends ObjectRow> {
         const filter = createMemo<JsonCondition>((previous) => list()?.filter ?? previous ?? {}, {
             equals: (one, other) => canonicalize(one) === canonicalize(other),
         });
-        const listed = (condition: JsonCondition) =>
-            LocationList.filtered({ object, within: properties.within }, condition);
+        const listed = (condition: JsonCondition): LocationList => {
+            const { scope, within } = properties;
+            const lived = scope === undefined ? {} : { scope };
+
+            return LocationList.filtered({ object, ...lived, within }, condition);
+        };
         this.catalog = properties.catalog;
         this.filter = filter;
         this.#properties = properties;

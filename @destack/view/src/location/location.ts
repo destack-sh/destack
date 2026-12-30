@@ -27,6 +27,8 @@ const SELECTION_LENGTH = 10_000;
 const locationList = schema.object({
     /** The type of the objects. */
     object: ObjectTypeReference,
+    /** The scope the objects live in, absent for the one their type lives in for the view. */
+    scope: schema.string().exactOptional(),
     /** The condition every object meets, such as being in a project, none for all. */
     within: Condition.schema,
     /** The person's filter. */
@@ -38,11 +40,10 @@ const locationList = schema.object({
 /** The schema of a list, and how to filter one. */
 export const LocationList = Object.assign(locationList, {
     /** Return a list with another filter, from its first page. */
-    filtered(
-        { object, within }: Pick<LocationList, "object" | "within">,
-        filter: LocationList["filter"],
-    ): LocationList {
-        return { object, within, filter };
+    filtered(list: Omit<LocationList, "filter">, filter: LocationList["filter"]): LocationList {
+        const { limit: _limit, ...rest } = list;
+
+        return { ...rest, filter };
     },
 });
 /** The list an entry shows. */
