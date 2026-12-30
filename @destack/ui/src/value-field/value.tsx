@@ -69,7 +69,8 @@ const styles = style.create({
         minWidth: 0,
     },
     icon: {
-        display: "inline-flex",
+        // leave no gap for a choice without an icon
+        display: { default: "inline-flex", ":empty": "none" },
         alignSelf: "center",
     },
     title: {
@@ -292,6 +293,9 @@ export function writeValue(type: ValueType, value: JsonValue, locale: Localizati
     return ValueType.plain(type, value, locale);
 }
 
+/** The format of a moment too far from now for a relative time. */
+const MOMENT: Intl.DateTimeFormatOptions = { dateStyle: "medium", timeStyle: "short" };
+
 /** Draw a value by its type, in a reader's locale. */
 function draw(
     type: ValueType,
@@ -334,7 +338,7 @@ function draw(
         return time === "timestamp" ? (
             <Timestamp value={moment} />
         ) : (
-            <RelativeTime value={moment} />
+            <RelativeTime value={moment} format={MOMENT} />
         );
     } else if (type.kind === "date") {
         return <span>{writeValue(type, value, locale)}</span>;
