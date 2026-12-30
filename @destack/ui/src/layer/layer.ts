@@ -1,4 +1,5 @@
 import type { Scheduler } from "@destack/environment";
+import { settleMotions } from "@destack/view/motion";
 
 /** The top layer of each document. */
 const DOCUMENTS = new WeakMap<Document, TopLayer>();
@@ -138,8 +139,7 @@ export class TopLayer {
         this.#exits.set(element, acts);
 
         // wait once for the motions of this exit
-        const motions = element.getAnimations().map((motion) => motion.finished);
-        Promise.allSettled(motions)
+        settleMotions(element)
             .then(() => {
                 // leave the acts to a later exit
                 if (this.#exits.get(element) !== acts) {
