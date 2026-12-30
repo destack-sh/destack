@@ -2,6 +2,7 @@ import { expect, test } from "@destack/test";
 import { PackageVersion } from "@destack/package";
 import { present } from "@destack/schema";
 import { Emblem, EMBLEMS } from "../emblem/index.ts";
+import { CatalogIconName } from "../name/name.ts";
 import { IconLibrary } from "./library.ts";
 
 /** The package declaring the icon. */
@@ -46,5 +47,17 @@ test("read an emblem once its drawings load", async () => {
         new Emblem(present(EMBLEMS.get("bell"), "the emblem of a bell")),
         Emblem.card(SQUARE.body),
         { name: "card", kind: "icon", body: '<path d="M12 5v14M5 12h14"/>' },
+    ]);
+});
+
+test("draw a stored name without a drawing blank", async () => {
+    // read a name of an older catalog, as an installation stores it
+    const library = new IconLibrary([]);
+    const stored = CatalogIconName.parse("app/tasks");
+    await library.loadEmblem(stored);
+
+    expect([library.symbol(stored), library.emblem(stored)]).toEqual([
+        '<symbol id="app/tasks" viewBox="0 0 24 24"></symbol>',
+        Emblem.card(""),
     ]);
 });

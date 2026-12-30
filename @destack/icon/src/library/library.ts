@@ -164,16 +164,13 @@ export class IconLibrary {
         }
     }
 
-    /** Read a named icon's symbol from its loaded file. */
+    /** Read an icon's symbol from its loaded file, blank for a stored name without a drawing. */
     symbol(icon: Exclude<IconName, IconReference>): string {
-        // read the symbol, failing for an unloaded file or a missing icon
+        // find the icon's file
         const { sheet, id } = IconDrawing.locate(icon);
         const file = IconLibrary.file(sheet, id);
-        const symbol = this.#symbols.get(file)?.get(id);
-        if (symbol === undefined) {
-            throw new TypeError(`icon '${icon}' is not in loaded sheet '${file}'`);
-        }
+        const symbols = present(this.#symbols.get(file), `the loaded sheet '${file}'`);
 
-        return symbol;
+        return symbols.get(id) ?? `<symbol id="${id}" viewBox="0 0 24 24"></symbol>`;
     }
 }

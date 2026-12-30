@@ -63,15 +63,17 @@ export const IconDrawing = Object.assign(DRAWING, {
         };
     },
 
-    /** Locate a named icon: its sheet, by its name's prefix, and its id there. */
+    /** Locate a named icon: its sheet, by its name's prefix or `core`, and its id there. */
     locate(icon: Exclude<IconName, IconReference>): {
         readonly sheet: IconSheetName;
         readonly id: string;
     } {
         const slash = icon.indexOf("/");
-        const sheet = slash < 0 ? "core" : IconSheetName.parse(icon.slice(0, slash));
+        const sheet = IconSheetName.safeParse(icon.slice(0, Math.max(slash, 0))).data;
 
-        return { sheet, id: icon.slice(slash + 1) };
+        return sheet === undefined
+            ? { sheet: "core", id: icon }
+            : { sheet, id: icon.slice(slash + 1) };
     },
 });
 

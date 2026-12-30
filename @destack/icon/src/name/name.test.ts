@@ -20,25 +20,19 @@ test("validate names and locate their symbols", () => {
     const filled = IconDrawing.locate("fill/bell");
 
     expect({
-        accepted: ["book-open", "fill/bell", "logo/github", "flag/gb-eng"].map(
+        accepted: ["book-open", "fill/bell", "app/tasks", "logo/github", "flag/gb-eng"].map(
             (name) => IconName.safeParse(name).success,
         ),
         declared: IconName.safeParse({ package: TASKS, name: "priority-high" }).success,
-        refused: [
-            "Bell",
-            "fill/",
-            "brand/bell",
-            "app/tasks",
-            "bell--ring",
-            "fill/logo/github",
-            "flag/CH",
-        ].map((name) => IconName.safeParse(name).success),
+        refused: ["Bell", "fill/", "brand/bell", "bell--ring", "fill/logo/github", "flag/CH"].map(
+            (name) => IconName.safeParse(name).success,
+        ),
         first: ICON_NAMES[0],
         located: [core, filled],
     }).toEqual({
-        accepted: [true, true, true, true],
+        accepted: [true, true, true, true, true],
         declared: true,
-        refused: [false, false, false, false, false, false, false],
+        refused: [false, false, false, false, false, false],
         first: "a-arrow-down",
         located: [
             { sheet: "core", id: "bell" },
@@ -57,7 +51,7 @@ test("describe names by their shape, apart from the catalog", () => {
                 anyOf: [
                     {
                         type: "string",
-                        pattern: "^(?:fill\\/)?[a-z0-9]+(?:-[a-z0-9]+)*$",
+                        pattern: "^(?:fill\\/)?(?:app\\/)?[a-z0-9]+(?:-[a-z0-9]+)*$",
                     },
                     {
                         type: "object",

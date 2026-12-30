@@ -5,8 +5,12 @@ import { FLAG_NAMES } from "../flag/catalog/name.ts";
 import type { FILL_ICON_NAMES, ICON_NAMES, LOGO_NAMES } from "../core/catalog/name.ts";
 import { UNFILLED } from "../sheet/unfilled.ts";
 
-/** The shape of a drawn icon's name: words, filled after a `fill/` prefix. */
-const NAME_PATTERN = /^(?:fill\/)?[a-z0-9]+(?:-[a-z0-9]+)*$/u;
+/**
+ * The shape of a drawn icon's name: words, filled after a `fill/` prefix.
+ *
+ * Stored names outlive the catalog, so the shape accepts the names of the `app/` icons it once had.
+ */
+const NAME_PATTERN = /^(?:fill\/)?(?:app\/)?[a-z0-9]+(?:-[a-z0-9]+)*$/u;
 
 /** The shape of a logo's name. */
 const LOGO_PATTERN = /^logo\/[a-z0-9]+(?:-[a-z0-9]+)*$/u;
@@ -20,8 +24,8 @@ const FILL_PREFIX = "fill/";
 /** The prefix of a flag's name. */
 const FLAG_PREFIX = "flag/";
 
-/** The prefixes of a name before its words: filled, a logo or a flag. */
-const PREFIXES = /^(?:fill\/|logo\/|flag\/)/u;
+/** The prefixes of a name before its words: filled, of an app, a logo or a flag. */
+const PREFIXES = /^(?:fill\/)?(?:app\/|logo\/|flag\/)?/u;
 
 /** The start of the names drawn one way only: filled icons, logos, flags and brands. */
 const SINGLE = /^(?:fill\/|logo\/|flag\/|brand-)/u;
