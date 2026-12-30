@@ -64,6 +64,8 @@ export interface ActionState {
     readonly values: Accessor<readonly JsonValue[]>;
     /** The current values as titled choices. */
     readonly current: Accessor<readonly Choice[]>;
+    /** Report whether the current values are read and titled. */
+    readonly isLoaded: Accessor<boolean>;
     /** Report whether a choice is one of those values. */
     readonly isChosen: (choice: Choice) => boolean;
     /** Run it as a person does, with the input's value where it is given one. */
@@ -261,6 +263,12 @@ export function useAction<Inputs extends ActionInputs>(
     // show the last titles while the next ones load
     const current = createDeferred(titles, { loadingValue: [] });
 
+    // wait for the rows, then for the title of each value but none
+    const isLoaded = () =>
+        place() !== undefined &&
+        (handled() !== undefined || stored().subject === subject()) &&
+        (current().length > 0 || values().every((value) => value === null));
+
     return {
         isEnabled,
         isPermitted,
@@ -270,6 +278,7 @@ export function useAction<Inputs extends ActionInputs>(
         choices,
         values,
         current,
+        isLoaded,
         isChosen: (choice) => keys().has(JSON.stringify(choice.value)),
         start: (value) => {
             // refuse a start without a place, or a value without the one input it answers
