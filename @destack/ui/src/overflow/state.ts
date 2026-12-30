@@ -32,6 +32,9 @@ const FILLED = "data-filled";
 /** The pixels by which browsers round a length. */
 const ROUNDING = 1;
 
+/** The overflows of each document that wait to measure. */
+const DOCUMENTS = new WeakMap<Document, OverflowQueue>();
+
 /** What an entry is: something that may hide, the menu of what hides, or a mark between two. */
 export type OverflowKind = "item" | "menu" | "separator";
 
@@ -194,6 +197,24 @@ export function useOverflowEntry(options: OverflowEntryOptions): OverflowEntry |
     return overflow === null || around !== null ? undefined : overflow.add(options);
 }
 
+/** Where an element stands along the axis of its overflow, in pixels. */
+interface OverflowSpan {
+    /** The element. */
+    readonly element: HTMLElement;
+    /** Where it starts. */
+    readonly start: number;
+    /** Where it ends. */
+    readonly end: number;
+}
+
+/** How long the entries of an overflow are, each shown at its whole length. */
+interface OverflowLengths {
+    /** The length from the first start to the last end. */
+    readonly whole: number;
+    /** What the row shortens by without an entry: its length and the gap beside it. */
+    readonly entries: ReadonlyMap<OverflowEntry, number>;
+}
+
 /** The room in which the same entries fit. */
 interface OverflowFit {
     /** How long the shown elements are. */
@@ -262,71 +283,110 @@ export class OverflowState {
         flush();
     }
 
-    /** Hide what does not fit, the rest standing as it is. */
+    /** Hide what does not fit before the browser draws it, measured with the page's others. */
     measure(): void {
+        if (this.#element !== undefined) {
+            OverflowQueue.of(this.#element.ownerDocument).add(this);
+        }
+    }
+
+    /** Hide what does not fit, pausing between writes and reads, so overflows share each layout. */
+    *fit(): Generator<undefined, void> {
         // wait for the element
         const container = this.#element;
         if (container?.isConnected !== true) {
             return;
         }
-
-        // measure all entries, then those that never hide
         const overflow = container.parentElement;
         if (overflow === null) {
             throw new TypeError("overflow is invalid: its content stands in no element");
         }
+
+        // show every entry, a menu with the focus aside, as hiding it drops the focus
         const entries = untrack(() => this.#entries.items());
         const order = untrack(() => this.#order(entries));
+        const menu = entries.find((entry) => entry.kind === "menu");
+        const menuElement = menu?.element();
+        const isFocused = menuElement?.contains(menuElement.ownerDocument.activeElement) === true;
+        const position = menuElement?.style.position ?? "";
+        if (menuElement !== undefined && isFocused) {
+            menuElement.style.position = "fixed";
+        }
         container.toggleAttribute(FILLED, false);
         this.#shorten(container, "");
-        const whole = this.#whole(container, overflow, entries);
-        this.#draw(entries, new Set(order));
+        const every = this.#shown(entries, new Set());
+        this.#draw(entries, menu !== undefined && isFocused ? new Set([...every, menu]) : every);
+        yield;
+        const lengths = this.#lengths(container, overflow, entries);
+        yield;
+
+        // show those that never hide, as short as they go
+        if (menuElement !== undefined && isFocused) {
+            menuElement.style.position = position;
+        }
+        this.#draw(entries, this.#shown(entries, new Set(order)));
         this.#shorten(container, "0");
+        yield;
         const least = this.#length(container, overflow);
-        this.#shorten(container, "");
+        const menuLength = menuElement === undefined ? 0 : this.#menuLength(menuElement);
+        yield;
 
         // set the overflow's whole and least length, as a menu may outgrow what it stands for
-        this.#size(overflow, Math.min(least, whole), whole);
+        this.#shorten(container, "");
+        this.#size(overflow, Math.min(least, lengths.whole), lengths.whole);
+        yield;
         const room = this.#room(overflow);
+        yield;
 
-        // find the fewest to hide by trying, as the browser alone knows what fits
-        let hidden: ReadonlySet<OverflowEntry> = new Set();
-        let next = Infinity;
-        if (whole > room + ROUNDING) {
-            next = whole - ROUNDING;
-            let [fewest, most] = [1, order.length];
-            while (fewest < most) {
-                const middle = Math.floor((fewest + most) / 2);
-                this.#draw(entries, new Set(order.slice(0, middle)));
-                if (this.#isFitting(container, overflow)) {
-                    most = middle;
-                } else {
-                    fewest = middle + 1;
-                    next = Math.min(whole, this.#length(container, overflow)) - ROUNDING;
-                }
-            }
-            hidden = new Set(order.slice(0, fewest));
+        // hide the fewest that leave the others room
+        const lengthWithout = (count: number): number => {
+            const shown = this.#shown(entries, new Set(order.slice(0, count)));
+            const hidden = [...lengths.entries].filter(([entry]) => !shown.has(entry));
+
+            return hidden.reduce(
+                (length, [, entryLength]) => length - entryLength,
+                lengths.whole + (menu !== undefined && shown.has(menu) ? menuLength : 0),
+            );
+        };
+        let count = 0;
+        while (count < order.length && lengthWithout(count) > room + ROUNDING) {
+            count++;
         }
 
-        // draw those that fit, shortening what shrinks where even the fewest do not
-        this.#draw(entries, hidden);
-        if (hidden.size === order.length && !this.#isFitting(container, overflow)) {
+        // hide one more where the browser fits fewer
+        let isFitting = false;
+        for (;;) {
+            this.#draw(entries, this.#shown(entries, new Set(order.slice(0, count))));
+            yield;
+            isFitting = this.#isFitting(container, overflow);
+            yield;
+            if (isFitting || count >= order.length) {
+                break;
+            }
+            count++;
+        }
+
+        // tell what reads the others
+        const hidden = new Set(order.slice(0, count));
+        this.#setHidden(entries.filter((entry) => hidden.has(entry)));
+
+        // shorten what shrinks where even the fewest do not fit
+        if (!isFitting) {
             this.#shorten(container, "100%");
             this.#fit = undefined;
         }
         // fill the row, and remember its room
         else {
-            const shown = this.#length(container, overflow);
-            container.toggleAttribute(FILLED, hidden.size > 0);
+            const shown = Math.min(lengths.whole, lengthWithout(count));
+            const next = count === 0 ? Infinity : Math.min(lengths.whole, lengthWithout(count - 1));
+            container.toggleAttribute(FILLED, count > 0);
+            yield;
             this.#fit = {
                 length: this.#length(container, overflow),
                 least: shown - ROUNDING,
-                next,
+                next: next - ROUNDING,
             };
         }
-
-        // tell what reads the others
-        this.#setHidden(entries.filter((entry) => hidden.has(entry)));
     }
 
     /** Measure again as the room, the entries, their size or what is active changes. */
@@ -417,61 +477,83 @@ export class OverflowState {
             .toSorted((one, other) => one.priority() - other.priority());
     }
 
-    /** Show all but the hidden entries, a menu for those, and separators between. */
-    #draw(
+    /** List all but the hidden entries, a menu for those, and separators between. */
+    #shown(
         entries: readonly OverflowEntry[],
         hidden: ReadonlySet<OverflowEntry>,
-        standing?: HTMLElement,
-    ): void {
+    ): ReadonlySet<OverflowEntry> {
         // start without anything before a separator
-        let pending: HTMLElement | undefined;
-        let isFirst = true;
+        const shown = new Set<OverflowEntry>();
+        let pending: OverflowEntry | undefined;
         for (const entry of entries) {
-            const element = entry.element();
-
             // leave out what has not mounted
-            if (element === undefined) {
+            if (entry.element() === undefined) {
                 continue;
             }
-            // hide a separator until something shows after it
+            // leave out a separator until something shows after it
             else if (entry.kind === "separator") {
-                element.hidden = true;
-                pending = isFirst ? undefined : (pending ?? element);
+                pending = shown.size === 0 ? undefined : (pending ?? entry);
             }
             // show what fits, and the first separator before it
-            else {
-                const isShown = entry.kind === "menu" ? hidden.size > 0 : !hidden.has(entry);
-                element.hidden = !isShown && element !== standing;
-                if (isShown && pending !== undefined) {
-                    pending.hidden = false;
+            else if (entry.kind === "menu" ? hidden.size > 0 : !hidden.has(entry)) {
+                if (pending !== undefined) {
+                    shown.add(pending);
                 }
-                pending = isShown ? undefined : pending;
-                isFirst = isFirst && !isShown;
+                shown.add(entry);
+                pending = undefined;
+            }
+        }
+
+        return shown;
+    }
+
+    /** Show some entries and hide the others. */
+    #draw(entries: readonly OverflowEntry[], shown: ReadonlySet<OverflowEntry>): void {
+        for (const entry of entries) {
+            const element = entry.element();
+            if (element !== undefined) {
+                element.hidden = !shown.has(entry);
             }
         }
     }
 
-    /** Read how long all entries are without the menu, drawing them all. */
-    #whole(
+    /** Read how long the row is, and what it shortens by without each entry but the menu. */
+    #lengths(
         container: HTMLElement,
         overflow: HTMLElement,
         entries: readonly OverflowEntry[],
-    ): number {
-        // take a menu with the focus out of the way, as hiding it drops the focus
-        const menu = entries.find((entry) => entry.kind === "menu")?.element();
-        const isFocused = menu?.contains(menu.ownerDocument.activeElement) === true;
-        if (menu === undefined || !isFocused) {
-            this.#draw(entries, new Set());
+    ): OverflowLengths {
+        // line up what stands in the row, the menu aside
+        const byElement = new Map(entries.map((entry) => [entry.element(), entry]));
+        const spans = this.#spans(container, overflow)
+            .map((span) => ({ ...span, entry: byElement.get(span.element) }))
+            .filter(({ entry }) => entry?.kind !== "menu")
+            .toSorted((one, other) => one.start - other.start);
+        const [first] = spans;
 
-            return this.#length(container, overflow);
-        }
-        const { position } = menu.style;
-        menu.style.position = "fixed";
-        this.#draw(entries, new Set(), menu);
-        const whole = this.#length(container, overflow);
-        menu.style.position = position;
+        // count the gap before each entry, or after the first
+        const shortened = spans.flatMap(({ entry, start, end }, index) => {
+            const [before, after] = [spans[index - 1], spans[index + 1]];
+            const gap = before === undefined ? (after?.start ?? end) - end : start - before.end;
 
-        return whole;
+            return entry === undefined ? [] : [[entry, end - start + gap] as const];
+        });
+
+        return {
+            whole: first === undefined ? 0 : lengthOf(spans),
+            entries: new Map(shortened),
+        };
+    }
+
+    /** Read how much a shown menu lengthens the row: its length and the gap beside it. */
+    #menuLength(menu: HTMLElement): number {
+        // read the gap of the row it stands in
+        const isInline = untrack(this.#axis) === "horizontal";
+        const around = menu.parentElement;
+        const computed = around === null ? undefined : getComputedStyle(around);
+        const gap = Number.parseFloat((isInline ? computed?.columnGap : computed?.rowGap) ?? "");
+
+        return (isInline ? menu.offsetWidth : menu.offsetHeight) + (Number.isNaN(gap) ? 0 : gap);
     }
 
     /** Set how wide a row is, which shortens the entries that shrink, none for its whole length. */
@@ -494,26 +576,22 @@ export class OverflowState {
 
     /** Read how long the shown elements are, from the first start to the last end. */
     #length(container: HTMLElement, overflow: HTMLElement): number {
-        const spans = this.#spans(container, overflow);
-
-        return spans.length === 0
-            ? 0
-            : Math.max(...spans.map(({ end }) => end)) -
-                  Math.min(...spans.map(({ start }) => start));
+        return lengthOf(this.#spans(container, overflow));
     }
 
     /** Read where each shown element starts and ends along the axis in the overflow. */
-    #spans(
-        container: HTMLElement,
-        overflow: HTMLElement,
-    ): readonly { readonly start: number; readonly end: number }[] {
+    #spans(container: HTMLElement, overflow: HTMLElement): readonly OverflowSpan[] {
         const isInline = untrack(this.#axis) === "horizontal";
         const inset = this.#inset(overflow);
 
         return this.#visible(container).map((each) => {
             const start = startWithin(each, overflow, isInline) - inset;
 
-            return { start, end: start + (isInline ? each.offsetWidth : each.offsetHeight) };
+            return {
+                element: each,
+                start,
+                end: start + (isInline ? each.offsetWidth : each.offsetHeight),
+            };
         });
     }
 
@@ -572,6 +650,51 @@ export class OverflowState {
             (each) => (isInline ? each.offsetWidth : each.offsetHeight) > 0,
         );
     }
+}
+
+/** The overflows of a document that measure together, sharing each layout. */
+class OverflowQueue {
+    /** The overflows that wait. */
+    readonly #waiting = new Set<OverflowState>();
+
+    /** Read the queue of a document. */
+    static of(document: Document): OverflowQueue {
+        // reuse the document's queue
+        const known = DOCUMENTS.get(document);
+        if (known !== undefined) {
+            return known;
+        }
+
+        // start the document's queue
+        const queue = new OverflowQueue();
+        DOCUMENTS.set(document, queue);
+
+        return queue;
+    }
+
+    /** Measure an overflow with the others added until the running task ends. */
+    add(overflow: OverflowState): void {
+        if (this.#waiting.size === 0) {
+            queueMicrotask(() => this.#measure());
+        }
+        this.#waiting.add(overflow);
+    }
+
+    /** Measure those that wait, all writing before all read. */
+    #measure(): void {
+        let fits = [...this.#waiting].map((overflow) => overflow.fit());
+        this.#waiting.clear();
+        while (fits.length > 0) {
+            fits = fits.filter((fit) => fit.next().done !== true);
+        }
+    }
+}
+
+/** Read how long some elements are, from the first start to the last end. */
+function lengthOf(spans: readonly OverflowSpan[]): number {
+    return spans.length === 0
+        ? 0
+        : Math.max(...spans.map(({ end }) => end)) - Math.min(...spans.map(({ start }) => start));
 }
 
 /** Read how far an element stands from the start of another along an axis, by layout alone. */

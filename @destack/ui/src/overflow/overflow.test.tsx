@@ -33,7 +33,7 @@ function rowOf(element: Element): Element {
 }
 
 /** Give every row room for some steps, each shown one taking one, and a menu as many as given. */
-function measureSteps(room: number, menu = 1): void {
+function measureSteps(room: number, menu = 1, onRead: () => void = () => undefined): void {
     // lay the shown steps of a row out one after the other
     stubPopovers();
     const width = (step: Element) =>
@@ -62,6 +62,8 @@ function measureSteps(room: number, menu = 1): void {
         Object.defineProperty(HTMLElement.prototype, name, {
             configurable: true,
             get(this: Element) {
+                onRead();
+
                 return read(this);
             },
         });
@@ -169,18 +171,20 @@ function Probe(properties: { readonly read: (state: OverflowState) => void }): J
     return null;
 }
 
-test("show what fits", () => {
+test("show what fits", async () => {
     const letters = ["a", "b", "c", "d"];
-    const shown = [2, 3, 4].map((room) => {
+    const shown: string[] = [];
+    for (const room of [2, 3, 4]) {
         measureSteps(room);
-
-        return shownIn(render(() => <Letters letters={letters} />).container);
-    });
+        const { container } = render(() => <Letters letters={letters} />);
+        await frame();
+        shown.push(shownIn(container));
+    }
 
     expect(shown).toEqual(["a …", "a b …", "a b c d"]);
 });
 
-test("hide by priority", () => {
+test("hide by priority", async () => {
     measureSteps(3);
     const priorities = new Map([
         ["a", -1],
@@ -193,37 +197,39 @@ test("hide by priority", () => {
             priority={(letter) => priorities.get(letter) ?? 0}
         />
     ));
+    await frame();
 
     expect(shownIn(container)).toBe("d e …");
 });
 
-test("hide from the menu outward", () => {
-    const shown = [4, 3, 2].map((room) => {
+test("hide from the menu outward", async () => {
+    const shown: string[] = [];
+    for (const room of [4, 3, 2]) {
         measureSteps(room);
-
-        return shownIn(
-            render(() => (
-                <Overflow>
-                    <OverflowItem>a</OverflowItem>
-                    <OverflowMenu />
-                    <OverflowItem>b</OverflowItem>
-                    <OverflowItem>c</OverflowItem>
-                    <OverflowItem>d</OverflowItem>
-                    <OverflowItem priority={Infinity}>z</OverflowItem>
-                </Overflow>
-            )).container,
-        );
-    });
+        const { container } = render(() => (
+            <Overflow>
+                <OverflowItem>a</OverflowItem>
+                <OverflowMenu />
+                <OverflowItem>b</OverflowItem>
+                <OverflowItem>c</OverflowItem>
+                <OverflowItem>d</OverflowItem>
+                <OverflowItem priority={Infinity}>z</OverflowItem>
+            </Overflow>
+        ));
+        await frame();
+        shown.push(shownIn(container));
+    }
 
     expect(shown).toEqual(["a … d z", "a … z", "… z"]);
 });
 
-test("reflow on change", () => {
+test("reflow on change", async () => {
     measureSteps(3);
     const [letters, setLetters] = createSignal<readonly string[]>(["a", "b", "c"], {
         ownedWrite: true,
     });
     const { container } = render(() => <Letters letters={letters()} />);
+    await frame();
     const shown = [shownIn(container)];
     for (const next of [
         ["a", "b", "c", "d"],
@@ -231,6 +237,7 @@ test("reflow on change", () => {
     ]) {
         setLetters(next);
         flush();
+        await frame();
         shown.push(shownIn(container));
     }
 
@@ -242,11 +249,13 @@ test("show everything once it fits without a wide menu", async () => {
     const resize = stubResizes();
     measureSteps(3.7, 1.5);
     const { container } = render(() => <Letters letters={["a", "b", "c", "d"]} />);
+    await frame();
     const shown = [shownIn(container)];
 
     // give room for all four, but not for three and the menu
     measureSteps(4, 1.5);
     resize();
+    await frame();
     await frame();
     flush();
     shown.push(shownIn(container));
@@ -254,7 +263,7 @@ test("show everything once it fits without a wide menu", async () => {
     expect(shown).toEqual(["a b …", "a b c d"]);
 });
 
-test("separate shown items", () => {
+test("separate shown items", async () => {
     measureSteps(5);
     const trail = render(() => (
         <Breadcrumb>
@@ -292,6 +301,7 @@ test("separate shown items", () => {
             </Overflow>
         </Toolbar>
     ));
+    await frame();
 
     expect([shownIn(trail.container), shownIn(toolbar.container)]).toEqual([
         "Home | … | Day",
@@ -313,6 +323,7 @@ test("show a chosen tab", async () => {
             </Overflow>
         </Tabs>
     ));
+    await frame();
     const before = shownIn(container);
     container.querySelector<HTMLElement>("[data-slot=overflow-menu-trigger]")?.click();
     flush();
@@ -351,6 +362,7 @@ test("press a hidden button while it shows", async () => {
         </Toolbar>
     ));
     flush();
+    await frame();
     const before = shownIn(container);
     container.querySelector<HTMLElement>("[data-slot=overflow-menu-trigger]")?.click();
     flush();
@@ -369,7 +381,7 @@ test("press a hidden button while it shows", async () => {
     });
 });
 
-test("report overflow without a menu", () => {
+test("report overflow without a menu", async () => {
     measureSteps(2);
     let state: OverflowState | undefined;
     const { container } = render(() => (
@@ -377,6 +389,7 @@ test("report overflow without a menu", () => {
             <Probe read={(each) => (state = each)} />
         </Letters>
     ));
+    await frame();
     flush();
 
     expect({
@@ -385,7 +398,7 @@ test("report overflow without a menu", () => {
     }).toEqual({ shown: "a b", hidden: ["c"] });
 });
 
-test("render a menu of one's own", () => {
+test("render a menu of one's own", async () => {
     measureSteps(2);
     const { container } = render(() => (
         <Letters letters={["a", "b", "c"]}>
@@ -395,6 +408,7 @@ test("render a menu of one's own", () => {
             </OverflowMenu>
         </Letters>
     ));
+    await frame();
     flush();
     const trigger = container.querySelector<HTMLElement>("[data-slot=overflow-menu-trigger]");
     trigger?.click();
@@ -404,4 +418,26 @@ test("render a menu of one's own", () => {
         trigger: trigger?.textContent,
         content: document.querySelector("[data-slot=overflow-menu-content]")?.textContent,
     }).toEqual({ trigger: "all", content: "bc" });
+});
+
+test("measure every row at once", async () => {
+    // count the changes between two reads of a length
+    const changes = new MutationObserver(() => undefined);
+    let layouts = 0;
+    measureSteps(2, 1, () => {
+        layouts += changes.takeRecords().length > 0 ? 1 : 0;
+    });
+    const letters = ["a", "b", "c", "d", "e", "f"];
+    const { container } = render(() => (
+        <For each={["one", "two", "three"]}>{() => <Letters letters={letters} />}</For>
+    ));
+    changes.observe(container, { subtree: true, attributes: true, childList: true });
+    await frame();
+    changes.disconnect();
+
+    // expect one for all, for the fewest, for the room, for the choice and for the filled row
+    expect({ layouts, shown: [...container.children].map(shownIn) }).toEqual({
+        layouts: 5,
+        shown: ["a …", "a …", "a …"],
+    });
 });

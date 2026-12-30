@@ -9,13 +9,13 @@ import {
     BreadcrumbSeparator,
 } from "./index.ts";
 import { present } from "@destack/schema";
-import { markup, render } from "@destack/view/test";
+import { frame, markup, render } from "@destack/view/test";
 
 /** The markup of an icon whose body is left out. */
 const ICON =
     '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" width="1em" height="1em" aria-hidden="true" data-slot="icon"></svg>';
 
-test("mark the current page, with the menu left out while every step fits", () => {
+test("mark the current page, with the menu left out while every step fits", async () => {
     const { container } = render(() => (
         <Breadcrumb>
             <BreadcrumbList>
@@ -33,6 +33,7 @@ test("mark the current page, with the menu left out while every step fits", () =
             </BreadcrumbList>
         </Breadcrumb>
     ));
+    await frame();
 
     // list the steps that show
     const list = present(container.querySelector("ol"), "the trail");
