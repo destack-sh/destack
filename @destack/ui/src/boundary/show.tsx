@@ -17,27 +17,23 @@ import { BoundaryFailure } from "./boundary.tsx";
 
 /** The styles of a part that shows one value after another. */
 const styles = style.create({
+    // lay out the content as the parent does
     stack: {
-        display: "grid",
-        gridTemplateColumns: "minmax(0, 1fr)",
-        alignContent: "start",
+        display: "contents",
     },
-    layer: {
-        gridArea: "1 / 1",
-        minWidth: 0,
-    },
-    // stay in view while the content before is scrolled
+    // stay in view over the content before
     fallback: {
         position: "sticky",
         top: 0,
-        alignSelf: "start",
+        flexShrink: 0,
+        height: 0,
+        visibility: "visible",
     },
     // hide the content before once loading reads as slow
     waiting: {
         visibility: "hidden",
-        opacity: 0,
-        transitionProperty: "opacity, visibility",
-        transitionDuration: motion.durationShort,
+        transitionProperty: "visibility",
+        transitionDuration: "0s",
         transitionTimingFunction: motion.easingStandard,
         transitionDelay: loading.delay,
     },
@@ -71,25 +67,23 @@ export function AsyncShow<Value extends object | string | undefined>(
         <div
             data-slot="async-show"
             aria-busy={isWaiting() ? "true" : undefined}
-            {...style.attrs(styles.stack)}
+            {...style.attrs(styles.stack, isWaiting() && styles.waiting)}
         >
-            {/* Content, the one before until the next one loaded */}
-            <div {...style.attrs(styles.layer, isWaiting() && styles.waiting)}>
-                <Loading fallback={properties.fallback}>
-                    <Show when={shown()} keyed>
-                        {({ value }) => (
-                            <Boundary ungranted="ask" fallback={BoundaryFailure}>
-                                {properties.children(value)}
-                            </Boundary>
-                        )}
-                    </Show>
-                </Loading>
-            </div>
-
             {/* Loading indicator over the content before */}
             <Show when={isWaiting()}>
-                <div {...style.attrs(styles.layer, styles.fallback)}>{properties.fallback}</div>
+                <div {...style.attrs(styles.fallback)}>{properties.fallback}</div>
             </Show>
+
+            {/* Content, the one before until the next one loaded */}
+            <Loading fallback={properties.fallback}>
+                <Show when={shown()} keyed>
+                    {({ value }) => (
+                        <Boundary ungranted="ask" fallback={BoundaryFailure}>
+                            {properties.children(value)}
+                        </Boundary>
+                    )}
+                </Show>
+            </Loading>
         </div>
     );
 }

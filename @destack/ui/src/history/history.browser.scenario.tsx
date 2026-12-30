@@ -10,7 +10,8 @@ import {
     trashable,
 } from "@destack/object";
 import { defineScenario } from "@destack/scenario";
-import { type JSX, Outlet, Show, useClient, useQuery } from "@destack/view";
+import * as style from "@destack/style";
+import { createSignal, type JSX, Outlet, Show, useClient, useQuery } from "@destack/view";
 import { defineRoute, defineView } from "@destack/view/declare";
 import { viewInteraction } from "@destack/view/scenario";
 import { ActionDialog } from "../action/index.ts";
@@ -23,6 +24,28 @@ import {
     HistorySidebar,
     HistoryTitle,
 } from "./history.tsx";
+
+/** The styles of the drawing. */
+const styles = style.create({
+    // set the fields above the drawing
+    preview: {
+        display: "flex",
+        flexDirection: "column",
+        paddingBlock: 0,
+        paddingInline: 0,
+    },
+    fields: {
+        flexShrink: 0,
+        height: "2rem",
+    },
+    drawing: {
+        flexGrow: 1,
+        minHeight: 0,
+    },
+    long: {
+        height: "200rem",
+    },
+});
 
 /** A note with versions. */
 const note = defineObject(
@@ -62,6 +85,14 @@ const notebook = defineView({
         defineRoute("/note", {
             title: t.context("title")`Note`,
             component: async () => ({ default: Note }),
+        }),
+        defineRoute("/drawing", {
+            title: t.context("title")`Note`,
+            component: async () => ({ default: Drawing }),
+        }),
+        defineRoute("/letter", {
+            title: t.context("title")`Note`,
+            component: async () => ({ default: Letter }),
         }),
     ],
     component: async () => ({
@@ -258,8 +289,105 @@ export const historyVersionMissing = defineScenario({
     ],
 });
 
-/** Render the first note with its history. */
+/** Fill the preview with a drawing under its fields. */
+export const historyFill = defineScenario({
+    of: notebook,
+    interaction: viewInteraction,
+    name: "fill",
+    parameters: {},
+    when: [
+        { set: { path: "/drawing?version=current" } },
+        {
+            call: "note.create",
+            as: "owner",
+            input: { title: "Offsite", summary: "Two days" },
+            then: [
+                { style: "height", of: PREVIEW, is: "702px" },
+                { style: "height", of: { css: "[data-slot=drawing]" }, is: "670px" },
+            ],
+        },
+    ],
+});
+
+/** Open the first note as a long letter. */
+export const historyLetterPage = defineScenario({
+    of: notebook,
+    interaction: viewInteraction,
+    name: "letterPage",
+    parameters: {},
+    when: [{ set: { path: "/letter?version=current" } }],
+});
+
+/** Scroll a version longer than the preview. */
+export const historyScroll = defineScenario({
+    of: notebook,
+    interaction: viewInteraction,
+    name: "scroll",
+    from: historyLetterPage,
+    parameters: {},
+    when: [
+        {
+            call: "note.create",
+            as: "owner",
+            input: { title: "Offsite", summary: "Two days" },
+            then: [
+                { style: "height", of: PREVIEW, is: "702px" },
+                { style: "height", of: { css: "[data-slot=letter]" }, is: "3200px" },
+            ],
+        },
+        { pointerMove: PREVIEW },
+        { wheel: { deltaY: 300 }, then: [{ text: { css: "[data-slot=letter]" }, is: "300" }] },
+    ],
+});
+
+/** Render the first note as text, with its history. */
 function Note(): JSX.Element {
+    return (
+        <Versions>
+            <HistoryPreview object={note}>{(version) => <p>{version().title}</p>}</HistoryPreview>
+        </Versions>
+    );
+}
+
+/** Render the first note as a drawing that fills its place, with its history. */
+function Drawing(): JSX.Element {
+    return (
+        <Versions>
+            <HistoryPreview object={note} xstyle={styles.preview}>
+                {(version) => (
+                    <>
+                        <p {...style.attrs(styles.fields)}>{version().title}</p>
+                        <div data-slot="drawing" {...style.attrs(styles.drawing)} />
+                    </>
+                )}
+            </HistoryPreview>
+        </Versions>
+    );
+}
+
+/** Render the first note as a long letter, with its history. */
+function Letter(): JSX.Element {
+    // write how far the preview is scrolled
+    const [top, setTop] = createSignal(0);
+
+    return (
+        <Versions>
+            <HistoryPreview
+                object={note}
+                onScroll={(event) => setTop(event.currentTarget.scrollTop)}
+            >
+                {() => (
+                    <div data-slot="letter" {...style.attrs(styles.long)}>
+                        {top()}
+                    </div>
+                )}
+            </HistoryPreview>
+        </Versions>
+    );
+}
+
+/** Render a preview of the first note beside its versions. */
+function Versions(properties: { readonly children: JSX.Element }): JSX.Element {
     const client = useClient({ note });
     const found = useQuery(() => client.note.findFirst({ deleted: "include" }));
 
@@ -268,9 +396,7 @@ function Note(): JSX.Element {
             {(row) => (
                 <History object={note} reference={note.reference(row().scope, row().id)}>
                     <HistoryContent>
-                        <HistoryPreview object={note}>
-                            {(version) => <p>{version().title}</p>}
-                        </HistoryPreview>
+                        {properties.children}
                         <HistorySidebar>
                             <HistoryTitle />
                             <HistoryList />
