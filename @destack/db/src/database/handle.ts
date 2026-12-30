@@ -130,6 +130,7 @@ export const DatabaseHandle = {
             const position = await reader.log.position();
             const writer = new PageWriter(store, environment);
             const tables: DatabaseSnapshot["tables"] = {};
+            const editions: DatabaseSnapshot["editions"] = {};
             for (const table of DatabaseHandle.copied(handle.tables)) {
                 const pages: SnapshotPage[] = [];
                 const listed = SnapshotPage.list(reader, table[TABLE].ciphertext, {
@@ -140,10 +141,11 @@ export const DatabaseHandle = {
                     pages.push(await writer.write(page));
                 }
                 tables[table[TABLE].sqlName] = pages;
+                editions[table[TABLE].sqlName] = table[TABLE].edition;
             }
             await writer.flush();
 
-            return await DatabaseSnapshot.write(store, { position, tables });
+            return await DatabaseSnapshot.write(store, { position, tables, editions });
         });
     },
 

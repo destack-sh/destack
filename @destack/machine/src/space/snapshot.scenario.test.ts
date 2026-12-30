@@ -1,5 +1,5 @@
 import { AccessContext, Caller, principal } from "@destack/access";
-import { eq, TABLE } from "@destack/db";
+import { eq } from "@destack/db";
 import { DatabaseHandle, DatabaseSnapshot, SnapshotPage } from "@destack/db/database";
 import type { SpaceSelection } from "@destack/installation/object";
 import installationPackage from "@destack/installation/package";
@@ -168,16 +168,21 @@ test("select readable objects", async () => {
     const cut = async (selection: SpaceSelection | null) => {
         const { digest: chosen } = await SpaceSnapshot.select(space, digest, caller, selection);
         const { database, omitted } = await SpaceSnapshot.read(space.blobs, chosen);
-        const { tables } = await DatabaseSnapshot.read(space.blobs, database);
+        const stored = await DatabaseSnapshot.read(space.blobs, database);
         const texts: string[] = [];
-        for (const page of Object.values(tables).flat()) {
+        for (const page of Object.values(stored.tables).flat()) {
             const rows = await SnapshotPage.encoded(space.blobs, page, fixture.environment);
             texts.push(...rows.map((row) => JSON.stringify(row)));
         }
         const titles: string[] = [];
         for (const { table } of [diary, entry, note]) {
-            for (const page of tables[table[TABLE].sqlName] ?? []) {
-                const rows = await SnapshotPage.read(space.blobs, page, table, fixture.environment);
+            const { environment } = fixture;
+            for await (const rows of DatabaseSnapshot.rows(
+                space.blobs,
+                stored,
+                table,
+                environment,
+            )) {
                 titles.push(...rows.map((row) => schema.string().parse(row["title"])));
             }
         }

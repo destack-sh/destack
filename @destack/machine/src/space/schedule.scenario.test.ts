@@ -1,11 +1,13 @@
 import { Account } from "@destack/account/object";
+import { eq } from "@destack/db";
 import * as object from "@destack/installation/object";
+import installationPackage from "@destack/installation/package";
 import { backupSchedule } from "@destack/installation/setting";
 import settingPackage from "@destack/setting/package";
 import { Worktree } from "@destack/git/test";
 import { InstallationError } from "@destack/installation/error";
-import { Duration, Retention } from "@destack/schema";
-import { expect, test, vi } from "@destack/test";
+import { canonicalize, Duration, present, Retention } from "@destack/schema";
+import { expect, refusal, test, vi } from "@destack/test";
 import { openSpace } from "../../tests/fixture/content.ts";
 import { fill, journal, JOURNAL_PACKAGE } from "../../tests/fixture/journal.ts";
 import { CONNECTION, FORGE, FORGE_HOME_OPTIONS, VAULT } from "../test/home.ts";
@@ -163,4 +165,41 @@ test("back a space up after its log was compacted", async () => {
     expect({ first, later: later.at(-1) }).toEqual({ first: ["current"], later: "current" });
     expect(later.length).toBeGreaterThan(first.length);
     expect(fixture.takeRefusals()).toEqual([]);
+});
+
+test("back a space up after a backup of another format", async () => {
+    // open a space with a backup, and store its snapshot as an earlier engine wrote it
+    const { fixture } = await openSpace();
+    const { simulation, id: spaceId } = fixture;
+    const { backup } = fixture.as(fixture.owner.subject).stepUp().client(installationPackage);
+    const { id } = await backup.create({ spaceId, title: "Before" });
+    await simulation.idle();
+    const { table } = object.backup;
+    const rowsOf = async () => await fixture.database.select().from(table).orderBy(table.createdAt);
+    const [former] = await rowsOf();
+    const { blobs } = await fixture.space;
+    const digest = present(former?.snapshot, "the snapshot");
+    const { format: _format, ...content } = await SpaceSnapshot.read(blobs, digest);
+    const snapshot = await blobs.write(new Blob([canonicalize(content)]).stream());
+    await fixture.database.transaction(async (transaction) => {
+        await transaction.update(table).set({ snapshot }).where(eq(table.id, id));
+    });
+
+    // refuse to compare and restore it
+    const refused = [
+        "NOT_IMPLEMENTED",
+        "BACKUP_UNSUPPORTED",
+        `snapshot '${snapshot}' is not supported: not of format 'destack.machine.snapshot/1'`,
+    ];
+    expect([
+        await refusal(backup.compare({ spaceId, id })),
+        await refusal(backup.restore({ spaceId, id })),
+    ]).toEqual([refused, refused]);
+
+    // make the next one as the first
+    await backup.create({ spaceId, title: "After" });
+    await simulation.idle();
+    const [, next] = await rowsOf();
+    const { contents, changes } = present(next, "the next backup");
+    expect({ contents, changes }).toEqual({ contents: former?.contents, changes: null });
 });

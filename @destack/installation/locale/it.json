@@ -158,6 +158,11 @@
             "locations": ["src/object/bucket.ts"],
             "translation": "Elenca file"
         },
+        "1q8elygnqgait": {
+            "source": "This backup is from another version of Destack and cannot be restored.",
+            "locations": ["src/error/error.ts"],
+            "translation": "Questo backup proviene da un’altra versione di Destack e non può essere ripristinato."
+        },
         "1r7g10g1psn2k": {
             "source": "Add",
             "context": "action",

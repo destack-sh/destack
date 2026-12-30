@@ -13,13 +13,21 @@ import {
 } from "@destack/db/database";
 import { type ObjectType, presentableTrait, revision } from "@destack/object";
 import type { ContentStore } from "@destack/resource";
-import { canonicalize, Digest, schema } from "@destack/schema";
+import { canonicalize, Digest, Format, schema } from "@destack/schema";
 import { ObjectReference, ObjectTypeReference, Scope } from "@destack/sync";
 import { recording } from "../resource/snapshot.ts";
 import type { Space } from "./space.ts";
 
+/** The format of a space's snapshot, raised when it or its database's snapshot changes. */
+export const SNAPSHOT_FORMAT = new Format("@destack/machine", "snapshot", {
+    current: 1,
+    oldest: 1,
+});
+
 /** A space at one moment. */
 const snapshotSchema = schema.object({
+    /** The format. */
+    format: SNAPSHOT_FORMAT.field(),
     /** The space whose identifiers the rows have, another one for the file of another space. */
     space: schema.identifier("space"),
     /** The scopes above the space of a file, its account first, null for a snapshot made here. */
@@ -93,11 +101,34 @@ export const SpaceSnapshot = Object.assign(snapshotSchema, {
         return store.write(new Blob([canonicalize(snapshot)]).stream());
     },
 
-    /** Read a snapshot from a store. */
+    /** Read a snapshot from a store, refusing one of another format. */
     async read(store: Pick<ContentStore, "read">, digest: Digest): Promise<SpaceSnapshot> {
-        const chunks = await Array.fromAsync(store.read(digest), (chunk) => new Uint8Array(chunk));
+        const snapshot = await SpaceSnapshot.find(store, digest);
+        if (snapshot === undefined) {
+            throw InstallationError.of(
+                "BACKUP_UNSUPPORTED",
+                `snapshot '${digest}' is not supported: not of format '${SNAPSHOT_FORMAT.tag}'`,
+            );
+        }
 
-        return snapshotSchema.parse(JSON.parse(await new Blob(chunks).text()));
+        return snapshot;
+    },
+
+    /** Read a snapshot from a store, absent for one of another format. */
+    async find(
+        store: Pick<ContentStore, "read">,
+        digest: Digest,
+    ): Promise<SpaceSnapshot | undefined> {
+        // read the format before the rest
+        const chunks = await Array.fromAsync(store.read(digest), (chunk) => new Uint8Array(chunk));
+        const parsed: unknown = JSON.parse(await new Blob(chunks).text());
+        const { format } = schema
+            .looseObject({ format: schema.unknown().exactOptional() })
+            .parse(parsed);
+
+        return SNAPSHOT_FORMAT.compare(format) === "readable"
+            ? snapshotSchema.parse(parsed)
+            : undefined;
     },
 
     /** Copy a space into its blobs: its database at one moment, then each resource at its own. */
@@ -139,6 +170,7 @@ export const SpaceSnapshot = Object.assign(snapshotSchema, {
             resources.push({ resource: reference, name, mark, snapshot, blobs: list });
         }
         const digest = await SpaceSnapshot.write(store, {
+            format: SNAPSHOT_FORMAT.tag,
             space: space.id,
             ancestors: null,
             database: rows,

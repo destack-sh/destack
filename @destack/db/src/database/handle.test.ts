@@ -1,8 +1,8 @@
 import { type Digest, schema } from "@destack/schema";
-import { expect, onTestFinished, test } from "@destack/test";
+import { expect, onTestFinished, refusal, test } from "@destack/test";
 import { TestDatabase } from "../test/database.ts";
 import { MemoryContentStore } from "@destack/resource";
-import { defineTable, eq, text } from "../index.ts";
+import { defineTable, eq, Expression, integer, TABLE, text } from "../index.ts";
 import { DatabaseHandle } from "./handle.ts";
 import { DatabaseSnapshot } from "./snapshot.ts";
 import { testSimulation } from "@destack/test/world";
@@ -18,6 +18,53 @@ const attachment = defineTable("attachment", {
     /** The digest of the file's bytes. */
     file: text("file").notNull(),
 });
+
+/** The two releases of the package with the parcels. */
+const RELEASES = ["2026.10.0", "2026.10.1"].map((version) => ({
+    package: { ...import.meta.destack.package, version },
+}));
+
+/** Parcels weighed in kilograms. */
+const parcel = defineTable(
+    "parcel",
+    {
+        /** The parcel's identifier. */
+        id: text("id").primaryKey(),
+        /** Who sent it. */
+        sentBy: text("sent_by").notNull(),
+        /** Where it goes. */
+        streetName: text("street_name").notNull(),
+        /** The weight in kilograms. */
+        weight: integer("weight").notNull(),
+    },
+    {},
+    RELEASES[0],
+);
+
+/** Parcels weighed in grams, with a renamed sender and an address in place of the street. */
+const laterParcel = defineTable(
+    "parcel",
+    {
+        /** The parcel's identifier. */
+        id: text("id").primaryKey(),
+        /** Who sent it. */
+        sender: text("sender").notNull(),
+        /** Where it goes. */
+        address: text("address").notNull(),
+        /** The weight in grams. */
+        weight: integer("weight").notNull(),
+    },
+    {
+        moved: { columns: { sender: "sent_by" } },
+        convert: {
+            2: {
+                address: Expression.column("street_name"),
+                weight: Expression.multiply(Expression.column("weight"), Expression.literal(1000)),
+            },
+        },
+    },
+    RELEASES[1],
+);
 
 /** The digest of the file most attachments share. */
 const SHARED = "a".repeat(64);
@@ -99,6 +146,130 @@ test("count the rows a restore changes", async () => {
             environment,
         ),
     ]).toEqual([{ added: 1, changed: 1, deleted: 2 }, { added: 2, changed: 0, deleted: 0 }, 2]);
+});
+
+test("restore rows of an earlier edition", async () => {
+    // copy two parcels, then change the table, one parcel and the other's presence
+    const environment = testSimulation().environment("test");
+    const opened = await TestDatabase.create([parcel], { environment, isMigrated: true });
+    onTestFinished(() => opened.close());
+    const { database } = opened;
+    const store = new MemoryContentStore(environment.crypto);
+    const row = { sentBy: "Ada", streetName: "Main Street", weight: 2 };
+    await database.insert(parcel).values(["a", "b"].map((id) => ({ ...row, id })));
+    const digest = await DatabaseHandle.snapshot({ database, tables: [parcel] }, store);
+    await database.migrate([laterParcel], { scope: "test" });
+    const upgraded = await database.select().from(laterParcel);
+    await database.update(laterParcel).set({ sender: "Cleo" }).where(eq(laterParcel.id, "a"));
+    await database.delete(laterParcel).where(eq(laterParcel.id, "b"));
+
+    // restore them as declared, and undo it as described by the applied state
+    const changed = await database.select().from(laterParcel);
+    const later = { database, tables: [laterParcel] };
+    const copy = await DatabaseHandle.snapshot(later, store);
+    await DatabaseHandle.restore(later, digest, store);
+    const restored = await database.select().from(laterParcel);
+    const applied = { database, tables: await DatabaseHandle.applied(database) };
+    await DatabaseHandle.restore(applied, copy, store);
+    const undone = await database.select().from(laterParcel);
+    await DatabaseHandle.restore(applied, digest, store);
+    const again = await database.select().from(laterParcel);
+
+    // expect the parcels as the migration converted them
+    const converted = { sender: "Ada", address: "Main Street", weight: 2000 };
+    const expected = ["a", "b"].map((id) => ({ id, ...converted }));
+    expect({ upgraded, restored, undone, again }).toEqual({
+        upgraded: expected,
+        restored: expected,
+        undone: changed,
+        again: expected,
+    });
+});
+
+test("upgrade a row over two renames", () => {
+    // rename a parcel's street twice, and change its weight between
+    const columns: Record<string, string> = { address: "street_name", street_name: "street" };
+    const weight = Expression.multiply(Expression.column("weight"), Expression.literal(1000));
+    const renamed = defineTable(
+        "parcel",
+        {
+            id: text("id").primaryKey(),
+            address: text("address").notNull(),
+            weight: integer("weight").notNull(),
+        },
+        { moved: { columns }, convert: { 2: { weight }, 3: {} } },
+    );
+
+    // expect the rows of each edition under the last name
+    const { [TABLE]: definition } = renamed;
+    expect([
+        definition.upgrade({ id: "a", street: "Main Street", weight: 2 }, 1),
+        definition.upgrade({ id: "a", streetName: "Main Street", weight: 2000 }, 2),
+    ]).toEqual([
+        { id: "a", address: "Main Street", weight: 2000 },
+        { id: "a", address: "Main Street", weight: 2000 },
+    ]);
+});
+
+test("compare equal rows of two editions", async () => {
+    // give a table of each edition the same stored rows
+    const environment = testSimulation().environment("test");
+    const store = new MemoryContentStore(environment.crypto);
+    const plain = defineTable("scale", {
+        /** The scale's identifier. */
+        id: text("id").primaryKey(),
+        /** The most it weighs. */
+        limit: integer("limit").notNull(),
+    });
+    const later = defineTable(
+        "scale",
+        { id: text("id").primaryKey(), limit: integer("limit").notNull() },
+        {
+            convert: {
+                2: {
+                    limit: Expression.multiply(Expression.column("limit"), Expression.literal(10)),
+                },
+            },
+        },
+    );
+    const open = async (table: typeof plain) => {
+        const opened = await TestDatabase.create([table], { environment, isMigrated: true });
+        onTestFinished(() => opened.close());
+        const { database } = opened;
+        await database.insert(table).values({ id: "a", limit: 5 });
+
+        return { database, tables: [table] };
+    };
+    const digest = await DatabaseHandle.snapshot(await open(plain), store);
+    const handle = await open(later);
+
+    // restore the earlier one converted
+    await DatabaseHandle.restore(handle, digest, store);
+    expect(await handle.database.select().from(later)).toEqual([{ id: "a", limit: 50 }]);
+});
+
+test("refuse rows of a later edition", async () => {
+    // copy a parcel of the later release
+    const environment = testSimulation().environment("test");
+    const source = await TestDatabase.create([laterParcel], { environment, isMigrated: true });
+    const target = await TestDatabase.create([parcel], { environment, isMigrated: true });
+    onTestFinished(async () => {
+        await Promise.all([source.close(), target.close()]);
+    });
+    const store = new MemoryContentStore(environment.crypto);
+    const { database } = source;
+    await database
+        .insert(laterParcel)
+        .values({ id: "a", sender: "Ada", address: "Main Street", weight: 2000 });
+    const digest = await DatabaseHandle.snapshot({ database, tables: [laterParcel] }, store);
+
+    // refuse it where the earlier release runs
+    const earlier = { database: target.database, tables: [parcel] };
+    expect(await refusal(DatabaseHandle.restore(earlier, digest, store))).toEqual([
+        "NOT_IMPLEMENTED",
+        "SNAPSHOT_UNSUPPORTED",
+        "edition '2' of 'destack__db__parcel' is not supported: this reads up to '1'",
+    ]);
 });
 
 test("restore changed pages only", async () => {

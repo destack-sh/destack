@@ -82,8 +82,12 @@ const REASONS = {
     MISSING: t`“${argument("file")}” not found`,
     FOREIGN: t`“${argument("file")}” is not an export of a space`,
     DAMAGED: t`“${argument("file")}” is incomplete or damaged`,
+    OLDER: t`“${argument("file")}” is from an earlier version of Destack`,
     NEWER: t`“${argument("file")}” is from a newer Destack`,
 } as const;
+
+/** The reason for a file of an unsupported format, by its age. */
+const AGES = { older: "OLDER", newer: "NEWER" } as const;
 
 /** The label of the apps that come with a file. */
 const APPS = t.context("label")`apps`;
@@ -180,12 +184,24 @@ class Import {
 
             return new Import(options, header, status.size, context);
         } catch (error) {
-            if (!MachineError.is(error)) {
+            // read an unsupported format by its age
+            let reason: keyof typeof REASONS;
+            if (MachineError.is(error, "ARCHIVE_UNSUPPORTED")) {
+                reason = AGES[error.data.age];
+            }
+            // read a file of another kind
+            else if (MachineError.is(error, "ARCHIVE_INVALID")) {
+                reason = "FOREIGN";
+            }
+            // read any other fault of the file
+            else if (MachineError.is(error)) {
+                reason = "DAMAGED";
+            }
+            // leave other errors as they are
+            else {
                 throw error;
             }
-            const isNewer = MachineError.is(error, "ARCHIVE_UNSUPPORTED");
-            const isForeign = MachineError.is(error, "ARCHIVE_INVALID");
-            const reason = isNewer ? "NEWER" : isForeign ? "FOREIGN" : "DAMAGED";
+
             throw Import.#refuse(path, reason, Failure.of(error).message);
         }
     }

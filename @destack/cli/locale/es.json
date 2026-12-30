@@ -518,6 +518,11 @@
             "locations": ["src/terminal/explanation.ts"],
             "translation": "La app no puede hacer esto"
         },
+        "deo2d8uakfyr": {
+            "source": "“{$file}” is from an earlier version of Destack",
+            "locations": ["src/catalog/import.ts"],
+            "translation": "«{$file}» es de una versión anterior de Destack"
+        },
         "dgo3s4jz7atl": {
             "source": "“{$title}” is already in {$space}",
             "locations": ["src/catalog/package.ts"],

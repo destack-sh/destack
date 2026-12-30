@@ -5,6 +5,7 @@ import { TerminalSize } from "@destack/environment";
 import { GitStorage } from "@destack/git/host";
 import { Worktree } from "@destack/git/test";
 import { bucket, gitStorage } from "@destack/installation/object";
+import { Tarball, TarballEntry } from "@destack/package/archive";
 import { ChangeCount } from "@destack/resource";
 import { Identifier, schema } from "@destack/schema";
 import { Scope } from "@destack/sync";
@@ -208,7 +209,7 @@ test("back up a space, restore it and undo the restore", async () => {
 test("export a space and import the file", async () => {
     // write what a person sees, without what differs in each run
     const terminal = await open(boardHome);
-    const { files } = terminal.computer.world.simulation.environment(TERMINAL_NODE);
+    const { files, compression } = terminal.computer.world.simulation.environment(TERMINAL_NODE);
     const directory = await files.makeTemporaryDirectory("export-");
     const person = { terminal: TerminalSize.VT100 };
     const home = terminal.computer.world.owner.handle;
@@ -238,6 +239,24 @@ test("export a space and import the file", async () => {
     const unconfirmed = await show(["import", path], {});
     const refused = await show(["import", foreign]);
 
+    // refuse a file of an older and of a newer format
+    const refusedAt = async (format: string) => {
+        const name = "other.destack";
+        const header = TarballEntry.of(
+            "space.json",
+            new TextEncoder().encode(JSON.stringify({ format })),
+        );
+        const entries = async function* () {
+            yield await Promise.resolve(header);
+        };
+        const other = Tarball.gzip(entries(), compression);
+        await files.writeFile(files.join(directory, name), await new Response(other).bytes());
+
+        return await show(["import", files.join(directory, name)]);
+    };
+    const older = await refusedAt("destack.machine.archive/1");
+    const newer = await refusedAt("destack.machine.archive/99");
+
     // refuse half of the file before a space is created
     const half = files.join(directory, "half.destack");
     const bytes = await files.readFile(path);
@@ -259,6 +278,8 @@ test("export a space and import the file", async () => {
         files: listed.map(({ name }) => name),
         unconfirmed,
         refused,
+        older,
+        newer,
         damaged,
         spaces,
         declined,
@@ -271,6 +292,8 @@ test("export a space and import the file", async () => {
         files: ["trip.destack"],
         unconfirmed: [1, "error  cannot import 'trip.destack': confirm it with --yes"],
         refused: [2, "  ✕  “notes.txt” is not an export of a space"],
+        older: [2, "  ✕  “other.destack” is from an earlier version of Destack"],
+        newer: [2, "  ✕  “other.destack” is from a newer Destack", "  →  destack upgrade"],
         damaged: [2, "  ✕  “half.destack” is incomplete or damaged"],
         spaces: [0, home],
         declined: [

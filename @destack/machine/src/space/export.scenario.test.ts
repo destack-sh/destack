@@ -109,7 +109,7 @@ test("import a file into an empty machine", async () => {
         "the home",
     );
     expect(header).toEqual({
-        format: "destack.machine.archive/1",
+        format: "destack.machine.archive/2",
         space: spaceId,
         ancestors: header.ancestors,
         title: "Before the trip",
@@ -304,6 +304,7 @@ test("refuse damaged and foreign files", async () => {
                 const Described = schema.looseObject({
                     rows: schema.looseObject({
                         tables: schema.record(schema.string(), schema.json()),
+                        editions: schema.record(schema.string(), schema.number()),
                     }),
                     tables: schema.array(
                         schema.looseObject({
@@ -321,6 +322,7 @@ test("refuse damaged and foreign files", async () => {
                     { ...described, table: { ...described.table, name } },
                 ];
                 snapshot.rows.tables[name] = [page];
+                snapshot.rows.editions[name] = 1;
                 const written = new TextEncoder().encode(JSON.stringify(snapshot));
                 yield TarballEntry.of(`blob/${page.blob}`, bytes);
                 yield TarballEntry.of(`snapshot/${await Digest.of(written, crypto)}`, written);
@@ -364,7 +366,7 @@ test("refuse damaged and foreign files", async () => {
         other: await read(new Blob(["no file of a space".repeat(100)]).stream()),
         changed: await read(new Blob([changed]).stream()),
         blob: await read(Pipe.through(new Blob([flipped]).stream(), compression.compress("gzip"))),
-        newer: await read(change((_path, text) => text.replace("archive/1", "archive/2"))),
+        newer: await read(change((_path, text) => text.replace("archive/2", "archive/3"))),
         title: await read(change((_path, text) => text.replace("Before the trip", "After it"))),
         none: await read(await forge(table, [])),
         space: await read(await forge(secretVersion.table, [])),
@@ -384,7 +386,7 @@ test("refuse damaged and foreign files", async () => {
         newer: [
             "NOT_IMPLEMENTED",
             "ARCHIVE_UNSUPPORTED",
-            "file format 'destack.machine.archive/2' is not supported",
+            "file format 'destack.machine.archive/3' is not supported",
         ],
         title: [
             "BAD_REQUEST",

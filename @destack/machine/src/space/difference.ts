@@ -266,10 +266,9 @@ export class SpaceDifference {
         // map the identifiers of a file, and rewrite the rows with the present ones
         const { ancestors } = snapshots.wanted;
         const read = async (table: Table): Promise<JsonObject[]> => {
-            const pages = wanted.tables[table[TABLE].sqlName] ?? [];
-            const rows = pages.map((page) => SnapshotPage.encoded(blobs, page, environment));
+            const rows = DatabaseSnapshot.encoded(blobs, wanted, table, environment);
 
-            return (await Promise.all(rows)).flat();
+            return (await Array.fromAsync(rows)).flat();
         };
         const [own] = await Scope.read(database.snapshot(), [space.id]);
         const identifiers =

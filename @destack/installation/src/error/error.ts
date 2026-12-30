@@ -97,6 +97,9 @@ export const InstallationError = defineErrorFamily({
         REDIRECT_EXHAUSTED: {},
 
         // unsupported
+        BACKUP_UNSUPPORTED: {
+            description: t`This backup is from another version of Destack and cannot be restored.`,
+        },
         BINDABLE_UNSUPPORTED: {},
         PROCESS_UNSUPPORTED: {},
         RELEASE_UNSUPPORTED: {},

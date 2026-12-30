@@ -100,7 +100,7 @@ const machineError = defineErrorFamily({
         RUN_EXHAUSTED: {},
 
         // unsupported
-        ARCHIVE_UNSUPPORTED: {},
+        ARCHIVE_UNSUPPORTED: { data: schema.object({ age: schema.enum(["older", "newer"]) }) },
         METHOD_UNSUPPORTED: {},
         RUNNER_UNSUPPORTED: {},
         RUNTIME_UNSUPPORTED: {},

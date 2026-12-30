@@ -287,6 +287,7 @@ test("undo an import", async () => {
     const empty = await DatabaseSnapshot.write(store, {
         position: await other.database.log.position(),
         tables: {},
+        editions: {},
     });
     const before = await DatabaseHandle.snapshot(other.handle, store);
     await DatabaseHandle.restore(other.handle, digest, store, undefined, empty);

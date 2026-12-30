@@ -232,7 +232,7 @@ export class SpaceExport {
         const read = await this.#encryptPages(rows, tables, header.space, own);
 
         // refuse other content than its header, which a person confirms, but for Destack's own types
-        const content = await this.#contentOf({ ...snapshot, space: header.space }, rows.tables);
+        const content = await this.#contentOf({ ...snapshot, space: header.space }, rows);
         const { builtins } = this.#space.machine.distribution;
         const [shown, actual] = [header, content].map(
             ({ contents, installations, people: named }) =>
@@ -250,7 +250,14 @@ export class SpaceExport {
 
         // seal the keys of people
         const keys = { [personalKey[TABLE].sqlName]: await this.#seal(people, own) };
-        const written = { ...rows, tables: { ...read, ...keys } };
+        const written = {
+            ...rows,
+            tables: { ...read.tables, ...keys },
+            editions: {
+                ...read.editions,
+                [personalKey[TABLE].sqlName]: personalKey[TABLE].edition,
+            },
+        };
         const digest = await SpaceSnapshot.write(store, {
             ...snapshot,
             space: header.space,
@@ -272,11 +279,11 @@ export class SpaceExport {
 
     /** Write the rows of a file with values encrypted for this space, and without other access. */
     async #encryptPages(
-        { tables }: DatabaseSnapshot,
+        snapshot: DatabaseSnapshot,
         states: readonly TableState[],
         source: string,
         store: Pick<ContentStore, "fetch">,
-    ): Promise<DatabaseSnapshot["tables"]> {
+    ): Promise<Pick<DatabaseSnapshot, "tables" | "editions">> {
         // describe the tables as the space does, and those that it lacks as the file does
         const { blobs, database } = this.#space;
         const { environment } = database.state;
@@ -286,7 +293,8 @@ export class SpaceExport {
         );
         const writer = new PageWriter(store, environment);
         const written: DatabaseSnapshot["tables"] = {};
-        for (const [name, pages] of Object.entries(tables)) {
+        const editions = { ...snapshot.editions };
+        for (const [name, pages] of Object.entries(snapshot.tables)) {
             // refuse a table that no file has
             const table = described.get(name);
             if (table === undefined || !isArchived(table)) {
@@ -302,8 +310,12 @@ export class SpaceExport {
             // write the rows of the others
             const encrypt = (row: JsonObject) => this.#encrypt(table, row);
             const read = async function* () {
-                for (const page of pages) {
-                    const encoded = await SnapshotPage.encoded(blobs, page, environment);
+                for await (const encoded of DatabaseSnapshot.encoded(
+                    blobs,
+                    snapshot,
+                    table,
+                    environment,
+                )) {
                     yield encoded
                         .filter((row) => !isShare(table, row, source))
                         .map((row) => Table.decode(table, encrypt(row)));
@@ -313,10 +325,11 @@ export class SpaceExport {
             for await (const page of SnapshotPage.split(table, read())) {
                 written[name].push(await writer.write(page));
             }
+            editions[name] = table[TABLE].edition;
         }
         await writer.flush();
 
-        return written;
+        return { tables: written, editions };
     }
 
     /** Write a row of a file with encrypted values, refusing one that has no readable value. */
@@ -388,7 +401,8 @@ export class SpaceExport {
             ancestors: source,
             ...snapshot
         } = await SpaceSnapshot.read(blobs, digest);
-        const { position, tables } = await DatabaseSnapshot.read(blobs, rows);
+        const stored = await DatabaseSnapshot.read(blobs, rows);
+        const { position, tables } = stored;
         const states = await DatabaseHandle.states(database);
         const applied = new Map(states.map((state) => [state.table.name, Table.describe(state)]));
         const ancestors = source ?? (await this.#ancestors());
@@ -401,19 +415,19 @@ export class SpaceExport {
             title: backup.title,
             createdAt: backup.copiedAt ?? backup.createdAt,
             size: await blobs.size(backup.blobs),
-            ...(await this.#contentOf(
-                snapshot,
-                Object.fromEntries(
+            ...(await this.#contentOf(snapshot, {
+                ...stored,
+                tables: Object.fromEntries(
                     Object.entries(tables).filter(([name]) => {
                         const table = applied.get(name);
 
                         return table !== undefined && isArchived(table);
                     }),
                 ),
-            )),
+            })),
             omitted: [
-                ...(await this.#omitted(tables)),
-                ...(await this.#shared(snapshot, ancestors, tables)),
+                ...(await this.#omitted(stored)),
+                ...(await this.#shared(snapshot, ancestors, stored)),
             ],
         };
         const encoder = new TextEncoder();
@@ -422,6 +436,7 @@ export class SpaceExport {
 
         // write the pages with encrypted values and access anew
         const written: DatabaseSnapshot["tables"] = {};
+        const editions = { ...stored.editions };
         const replaced = new Set<Digest>([digest, rows]);
         for (const [name, pages] of Object.entries(tables)) {
             // leave out a table that belongs to the space alone
@@ -430,13 +445,22 @@ export class SpaceExport {
                 pages.forEach(({ blob }) => replaced.add(blob));
                 continue;
             }
-            written[name] = isConverted(table) ? [] : pages;
-            for (const page of isConverted(table) ? pages : []) {
-                const encoded = await SnapshotPage.encoded(blobs, page, environment);
+            if (!isConverted(table)) {
+                written[name] = pages;
+                continue;
+            }
+            written[name] = [];
+            editions[name] = table[TABLE].edition;
+            pages.forEach(({ blob }) => replaced.add(blob));
+            for await (const encoded of DatabaseSnapshot.encoded(
+                blobs,
+                stored,
+                table,
+                environment,
+            )) {
                 const changed = encoded
                     .filter((row) => !isShare(table, row, snapshot.space))
                     .map((row) => this.#decrypt(table, row));
-                replaced.add(page.blob);
                 if (changed.length > 0) {
                     const text = canonicalize(changed);
                     const copy = await SnapshotPage.compress({ text }, environment);
@@ -459,9 +483,9 @@ export class SpaceExport {
         const content = {
             header: await Digest.json(header, environment.crypto),
             ...snapshot,
-            rows: { position, tables: written },
+            rows: { position, tables: written, editions },
             tables: states.filter(({ table }) => Object.hasOwn(written, table.name)),
-            people: await this.#people(tables[personalKey[TABLE].sqlName] ?? []),
+            people: await this.#people(stored),
         } satisfies ArchiveSnapshot;
         const last = encoder.encode(JSON.stringify(content));
         const path = `${SNAPSHOT_PATH}${await Digest.of(last, environment.crypto)}`;
@@ -471,7 +495,7 @@ export class SpaceExport {
     /** List what a person sees of the rows of a file: the objects, the apps, and who is named. */
     async #contentOf(
         { space, types }: Pick<SpaceSnapshot, "space" | "types">,
-        tables: DatabaseSnapshot["tables"],
+        rows: DatabaseSnapshot,
     ): Promise<Pick<ExportHeader, "contents" | "installations" | "people">> {
         // read the apps first without those every space has, as they and the space are no people
         const { blobs, database, machine } = this.#space;
@@ -479,8 +503,13 @@ export class SpaceExport {
         const { builtins } = machine.distribution;
         const installations: ExportInstallation[] = [];
         const own = new Set<string>([space]);
-        for (const page of tables[installation.table[TABLE].sqlName] ?? []) {
-            for (const row of await SnapshotPage.encoded(blobs, page, environment)) {
+        for await (const page of DatabaseSnapshot.encoded(
+            blobs,
+            rows,
+            installation.table,
+            environment,
+        )) {
+            for (const row of page) {
                 own.add(schema.string().parse(row["id"]));
                 const isBuiltin = builtins.has(PackageId.parse(row["packageId"]));
                 const listed = SpaceDifference.installation(row);
@@ -489,6 +518,18 @@ export class SpaceExport {
                 );
             }
         }
+
+        // read a table that this engine declares at its edition, and another one as it was written
+        const read = async function* (name: string, table: Table | undefined) {
+            if (table !== undefined) {
+                yield* DatabaseSnapshot.encoded(blobs, rows, table, environment);
+
+                return;
+            }
+            for (const page of rows.tables[name] ?? []) {
+                yield await SnapshotPage.encoded(blobs, page, environment);
+            }
+        };
 
         // count the objects of each type, and an object once for each that has access by a field
         const { objects } = await this.#space.store();
@@ -501,8 +542,8 @@ export class SpaceExport {
             const isRelationship = name === accessRelationship[TABLE].sqlName;
             const fields = served === undefined ? undefined : AccessField.of(served);
             let count = 0;
-            for (const page of tables[name] ?? []) {
-                for (const row of await SnapshotPage.encoded(blobs, page, environment)) {
+            for await (const page of read(name, served?.table)) {
+                for (const row of page) {
                     count += (row["deletedAt"] ?? null) === null ? 1 : 0;
                     const named = fields?.map((each) => each.principal(row));
                     for (const id of new Set(isRelationship ? [] : (named ?? principalsOf(row)))) {
@@ -533,23 +574,15 @@ export class SpaceExport {
     }
 
     /** List the connections and secrets whose values a file lacks. */
-    async #omitted(tables: DatabaseSnapshot["tables"]): Promise<BackupOmission[]> {
+    async #omitted(snapshot: DatabaseSnapshot): Promise<BackupOmission[]> {
         // read the secrets with a value
         const { blobs, database } = this.#space;
+        const { environment } = database.state;
         const read = async (table: Table): Promise<Row[]> => {
-            const rows: Row[] = [];
-            for (const page of tables[table[TABLE].sqlName] ?? []) {
-                rows.push(
-                    ...(await SnapshotPage.read(
-                        blobs,
-                        page,
-                        table[TABLE].ciphertext,
-                        database.state.environment,
-                    )),
-                );
-            }
+            const { ciphertext } = table[TABLE];
+            const rows = DatabaseSnapshot.rows(blobs, snapshot, ciphertext, environment);
 
-            return rows;
+            return (await Array.fromAsync(rows)).flat();
         };
         const versions = await read(secretVersion.table);
         const valued = new Set(
@@ -586,18 +619,20 @@ export class SpaceExport {
     async #shared(
         { space, types }: Pick<SpaceSnapshot, "space" | "types">,
         ancestors: readonly string[],
-        tables: DatabaseSnapshot["tables"],
+        rows: DatabaseSnapshot,
     ): Promise<BackupOmission[]> {
         // group the access by object, without what the space and its own person have
         const { blobs, database } = this.#space;
         const { environment } = database.state;
-        const read = async (name: string): Promise<JsonObject[]> => {
-            const pages = tables[name] ?? [];
-            const encoded = pages.map((page) => SnapshotPage.encoded(blobs, page, environment));
+        const applied = new Map(
+            (await DatabaseHandle.applied(database)).map((table) => [table[TABLE].sqlName, table]),
+        );
+        const read = async (table: Table): Promise<JsonObject[]> => {
+            const encoded = DatabaseSnapshot.encoded(blobs, rows, table, environment);
 
-            return (await Promise.all(encoded)).flat();
+            return (await Array.fromAsync(encoded)).flat();
         };
-        const access = await read(accessRelationship[TABLE].sqlName);
+        const access = await read(accessRelationship);
         const own = new Set([space, ...ancestors]);
         const shares = access
             .filter((row) => isShare(accessRelationship, row, space))
@@ -622,7 +657,8 @@ export class SpaceExport {
                 (row) => row.objectType === type.type && row.objectPackageId === type.packageId,
             );
             const objects = Map.groupBy(ofType, (row) => row.objectId);
-            for (const row of objects.size === 0 ? [] : await read(name)) {
+            const table = applied.get(name);
+            for (const row of objects.size === 0 || table === undefined ? [] : await read(table)) {
                 const object = schema.string().parse(row["id"]);
                 const granted = objects.get(object);
                 if (granted !== undefined) {
@@ -644,13 +680,13 @@ export class SpaceExport {
     }
 
     /** Read the keys of people. */
-    async #people(pages: readonly SnapshotPage[]): Promise<PersonKey[]> {
+    async #people(rows: DatabaseSnapshot): Promise<PersonKey[]> {
         // read the keys
         const { blobs, database } = this.#space;
         const { environment } = database.state;
         const people: PersonKey[] = [];
-        for (const page of pages) {
-            for (const row of await SnapshotPage.read(blobs, page, personalKey, environment)) {
+        for await (const page of DatabaseSnapshot.rows(blobs, rows, personalKey, environment)) {
+            for (const row of page) {
                 const stored = Table.completeRow(personalKey, row);
                 const { subject, id, createdAt } = stored;
                 const key = (await this.#personal.unseal(stored)).toBase64();

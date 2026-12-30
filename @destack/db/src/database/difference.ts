@@ -931,15 +931,24 @@ async function* merge(
     const wanted = snapshot.tables[sqlName] ?? [];
     const { environment } = database.state;
 
-    // read the selected rows of the pages that only one of both has
+    // read the selected rows of the pages that only one of both has at its edition
+    const isSameEdition = from.editions[sqlName] === snapshot.editions[sqlName];
     const rowsOf = async function* (
+        source: DatabaseSnapshot,
         pages: readonly SnapshotPage[],
         others: readonly SnapshotPage[],
         select: (row: Row) => Promise<Row | undefined>,
     ): AsyncGenerator<StoredRow> {
-        const same = new Set(others.map((page) => page.rows));
-        for (const page of pages.filter((each) => !same.has(each.rows))) {
-            for (const encoded of await SnapshotPage.encoded(store, page, environment)) {
+        const same = new Set(isSameEdition ? others.map((page) => page.rows) : []);
+        const read = pages.filter((each) => !same.has(each.rows));
+        for await (const rows of DatabaseSnapshot.encoded(
+            store,
+            source,
+            table,
+            environment,
+            read,
+        )) {
+            for (const encoded of rows) {
                 const entries = names.map((name) => [name, encoded[name] ?? null] as const);
                 const key = Table.decode(table, Object.fromEntries(entries));
                 if (selection === undefined) {
@@ -953,10 +962,10 @@ async function* merge(
             }
         }
     };
-    const lefts = rowsOf(base, wanted, async (row) =>
+    const lefts = rowsOf(from, base, wanted, async (row) =>
         selection?.has(table, row) === false ? undefined : row,
     );
-    const rights = rowsOf(wanted, base, async (row) => await selection?.read(table, row));
+    const rights = rowsOf(snapshot, wanted, base, async (row) => await selection?.read(table, row));
     const decode = ({ encoded, selected }: StoredRow) => selected ?? Table.decode(table, encoded);
 
     // yield the row with the lower key, or both rows of one key

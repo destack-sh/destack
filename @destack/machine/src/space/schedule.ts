@@ -120,9 +120,12 @@ async function advance(
     digest: Digest,
     checkpoint: number,
 ): Promise<boolean> {
-    // start where it is for a backup of another log
-    const { database: rows } = await SpaceSnapshot.read(blobs, digest);
-    const { position } = await DatabaseSnapshot.read(blobs, rows);
+    // count a backup of another format as changed, and start where it is for another log
+    const snapshot = await SpaceSnapshot.find(blobs, digest);
+    if (snapshot === undefined) {
+        return true;
+    }
+    const { position } = await DatabaseSnapshot.read(blobs, snapshot.database);
     const current = await database.log.position();
     const isSame = position.log === current.log && position.epoch === current.epoch;
     let after = isSame ? Math.max(position.sequence, checkpoint) : checkpoint;

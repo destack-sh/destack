@@ -1,4 +1,4 @@
-import { canonicalize, Digest, type JsonObject, present, schema } from "@destack/schema";
+import { canonicalize, Digest, Edition, type JsonObject, present, schema } from "@destack/schema";
 import { Pipe } from "@destack/environment";
 import type { ContentStore } from "@destack/resource";
 import { LogPosition } from "../log/position.ts";
@@ -136,19 +136,7 @@ export const SnapshotPage = Object.assign(pageSchema, {
         return { page, bytes };
     },
 
-    /** Read a page's rows from a store. */
-    async read(
-        store: Pick<ContentStore, "read">,
-        page: SnapshotPage,
-        table: Table,
-        environment: PageEnvironment,
-    ): Promise<Row[]> {
-        const rows = await SnapshotPage.encoded(store, page, environment);
-
-        return rows.map((row) => Table.decode(table, row));
-    },
-
-    /** Read a page's encoded rows from a store. */
+    /** Read a page's encoded rows from a store, of the edition that they were written at. */
     async encoded(
         store: Pick<ContentStore, "read">,
         page: SnapshotPage,
@@ -173,12 +161,20 @@ export const SnapshotPage = Object.assign(pageSchema, {
 });
 
 /** A snapshot of a database's rows at one moment. */
-const snapshotSchema = schema.object({
-    /** The position of the database's log at the moment. */
-    position: LogPosition,
-    /** The pages of each table in key order, by its SQL name. */
-    tables: schema.record(schema.string(), schema.array(pageSchema)),
-});
+const snapshotSchema = schema
+    .object({
+        /** The position of the database's log at the moment. */
+        position: LogPosition,
+        /** The pages of each table in key order, by its SQL name. */
+        tables: schema.record(schema.string(), schema.array(pageSchema)),
+        /** The edition of each table's rows, by its SQL name. */
+        editions: schema.record(schema.string(), Edition),
+    })
+    .refine(
+        ({ tables, editions }) =>
+            Object.keys(tables).every((name) => Object.hasOwn(editions, name)),
+        { error: "snapshot is invalid: a table lacks its edition" },
+    );
 /** A snapshot of a database's rows at one moment. */
 export type DatabaseSnapshot = schema.Infer<typeof snapshotSchema>;
 
@@ -199,12 +195,34 @@ export const DatabaseSnapshot = Object.assign(snapshotSchema, {
     /** Read a table's rows of a snapshot, a page at a time. */
     async *rows(
         store: Pick<ContentStore, "read">,
-        { tables }: DatabaseSnapshot,
+        snapshot: Pick<DatabaseSnapshot, "tables" | "editions">,
         table: Table,
         environment: PageEnvironment,
     ): AsyncGenerator<Row[]> {
-        for (const page of tables[table[TABLE].sqlName] ?? []) {
-            yield await SnapshotPage.read(store, page, table, environment);
+        for await (const rows of DatabaseSnapshot.encoded(store, snapshot, table, environment)) {
+            yield rows.map((row) => Table.decode(table, row));
+        }
+    },
+
+    /** Read a table's encoded rows at its edition, all pages or those given, a page at a time. */
+    async *encoded(
+        store: Pick<ContentStore, "read">,
+        { tables, editions }: Pick<DatabaseSnapshot, "tables" | "editions">,
+        table: Table,
+        environment: PageEnvironment,
+        pages: readonly SnapshotPage[] = tables[table[TABLE].sqlName] ?? [],
+    ): AsyncGenerator<JsonObject[]> {
+        // skip a table that the snapshot lacks
+        const { sqlName } = table[TABLE];
+        if (pages.length === 0) {
+            return;
+        }
+
+        // upgrade the rows of each page
+        const edition = present(editions[sqlName], `the edition of '${sqlName}'`);
+        for (const page of pages) {
+            const rows = await SnapshotPage.encoded(store, page, environment);
+            yield rows.map((row) => table[TABLE].upgrade(row, edition));
         }
     },
 
@@ -236,6 +254,7 @@ export const DatabaseSnapshot = Object.assign(snapshotSchema, {
         // split each table's rows again, as pages end by the keys they have
         const writer = new PageWriter(store, environment);
         const written = { ...snapshot.tables };
+        const editions = { ...snapshot.editions };
         for (const table of tables) {
             const rows = DatabaseSnapshot.rows(store, snapshot, table, environment);
             const pages: SnapshotPage[] = [];
@@ -243,10 +262,11 @@ export const DatabaseSnapshot = Object.assign(snapshotSchema, {
                 pages.push(await writer.write(page));
             }
             written[table[TABLE].sqlName] = pages;
+            editions[table[TABLE].sqlName] = table[TABLE].edition;
         }
         await writer.flush();
 
-        return { ...snapshot, tables: written };
+        return { ...snapshot, tables: written, editions };
     },
 });
 

@@ -1,7 +1,7 @@
 import { space } from "@destack/account/object";
 import { source } from "@destack/bridge/object";
 import { connection, loan } from "@destack/connection/object";
-import { eq, sql, TABLE } from "@destack/db";
+import { eq, Expression, sql, TABLE } from "@destack/db";
 import { DatabaseHandle } from "@destack/db/database";
 import { argument, plural, t } from "@destack/locale";
 import {
@@ -13,13 +13,15 @@ import {
     type ObjectType,
     ResourceState,
 } from "@destack/object";
+import { ObjectFileClient } from "@destack/object/client";
 import { defineServer } from "@destack/object/server";
 import { testBuild, testIdentity } from "@destack/object/test";
 import { PackageVersion } from "@destack/package";
-import { schema } from "@destack/schema";
+import { type Identifier, present, schema } from "@destack/schema";
 import { expect, test, vi } from "@destack/test";
 import { testHost } from "@destack/test/host";
 import {
+    backup,
     Database,
     databaseState,
     installation,
@@ -27,6 +29,7 @@ import {
 } from "@destack/installation/object";
 import installationPackage from "@destack/installation/package";
 import { TestSpace } from "../test/index.ts";
+import { SpaceExport } from "./export.ts";
 import { ReleaseTypes } from "./index.ts";
 import { ADDED_COLUMN, stageEarlierEngine } from "../test/engine.ts";
 
@@ -77,6 +80,32 @@ const coloredCard = defineObject(
 const numberedCard = defineObject(
     { ...CARD, fields: { title: field.string(), note: field.integer() } },
     (method) => ({ get: method.get() }),
+    { package: LATER_BOARD },
+);
+
+/** A card whose note became its label. */
+const labeledCard = defineObject(
+    {
+        ...CARD,
+        fields: { title: field.string(schema.string().min(1)), label: field.string() },
+        convert: { 2: { label: Expression.column("note") } },
+    },
+    (method) => ({
+        create: method.create({ permission: "write" }),
+        get: method.get(),
+        update: method.update({ permission: "write" }),
+    }),
+    { package: LATER_BOARD },
+);
+
+/** A card without its note. */
+const plainCard = defineObject(
+    { ...CARD, fields: { title: field.string(schema.string().min(1)) }, convert: { 2: {} } },
+    (method) => ({
+        create: method.create({ permission: "write" }),
+        get: method.get(),
+        update: method.update({ permission: "write" }),
+    }),
     { package: LATER_BOARD },
 );
 
@@ -141,6 +170,146 @@ test("change a space's tables before a new release reads them", async () => {
         color: "gray",
         colors: ["gray"],
         notes: ["In May"],
+    });
+});
+
+test("restore and import a backup of an earlier edition", async () => {
+    // back up two cards of the first release, and export them
+    const { fixture, id } = await openBoard();
+    await using _ = fixture;
+    const spaceId = fixture.id;
+    const { card: cards } = fixture.person(fixture.owner).client(boardPackage);
+    const lost = await cards.create({ spaceId, title: "Pack", note: "In June" });
+    const elevated = async () =>
+        fixture.person(await fixture.universe.elevate(fixture.owner)).client(installationPackage);
+    const backupsOf = async () =>
+        await fixture.database.select().from(backup.table).orderBy(backup.table.createdAt);
+    const first = await (await elevated()).backup.create({ spaceId, title: "Before" });
+    await fixture.simulation.idle();
+    const [made] = await backupsOf();
+    const file = await new Response(
+        new SpaceExport(await fixture.space).write(present(made, "the backup")),
+    ).blob();
+
+    // start the release with labels, change a card and delete the other
+    const laterPackage = definePackage(
+        { ...testIdentity, objects: [labeledCard] },
+        { package: LATER_BOARD },
+    );
+    await fixture.restart({
+        servers: [defineServer(laterPackage, {})],
+        builtins: [await testBuild(laterPackage, testHost().crypto)],
+    });
+    const { table } = labeledCard;
+    const read = async () =>
+        (await fixture.database.select().from(table).orderBy(table.title)).map(
+            ({ title, label }) => ({ title, label }),
+        );
+    const upgraded = await read();
+    await fixture
+        .person(fixture.owner)
+        .client(laterPackage)
+        .card.update({ spaceId, id, label: "In July" });
+    await fixture.database.transaction(async (transaction) => {
+        await transaction.delete(table).where(eq(table.id, lost.id));
+    });
+    const changed = await read();
+
+    // restore the backup, then undo it
+    const restore = async (each: Identifier<"backup">) => {
+        await (await elevated()).backup.restore({ spaceId, id: each });
+        await fixture.simulation.idle();
+
+        return await read();
+    };
+    const restored = await restore(first.id);
+    const [, copy] = await backupsOf();
+    const undone = await restore(present(copy, "the copy").id);
+
+    // import the file
+    const owner = fixture.person(await fixture.universe.elevate(fixture.owner));
+    const { url, fetch } = owner.endpoint(installationPackage);
+    const { environment } = fixture;
+    const files = new ObjectFileClient({ url: schema.string().parse(url), fetch, environment });
+    const named = { name: "board.destack", type: "application/octet-stream" };
+    const uploaded = await files.upload(file, named).done;
+    const imported = await (await elevated()).backup.import({ spaceId, file: uploaded });
+    await fixture.simulation.idle();
+
+    // expect the labels that the release converted
+    expect({ upgraded, changed, restored, undone, brought: await restore(imported.id) }).toEqual({
+        upgraded: [
+            { title: "Launch", label: "In May" },
+            { title: "Pack", label: "In June" },
+        ],
+        changed: [{ title: "Launch", label: "In July" }],
+        restored: upgraded,
+        undone: changed,
+        brought: upgraded,
+    });
+});
+
+test("restore a backup with a field that a release dropped", async () => {
+    // back up a card of the first release
+    const { fixture, id } = await openBoard();
+    await using _ = fixture;
+    const spaceId = fixture.id;
+    const elevated = async () =>
+        fixture.person(await fixture.universe.elevate(fixture.owner)).client(installationPackage);
+    const backupsOf = async () =>
+        await fixture.database.select().from(backup.table).orderBy(backup.table.createdAt);
+    const first = await (await elevated()).backup.create({ spaceId, title: "Before" });
+    await fixture.simulation.idle();
+
+    // start the release without notes, and rename the card
+    const laterPackage = definePackage(
+        { ...testIdentity, objects: [plainCard] },
+        { package: LATER_BOARD },
+    );
+    const start = async () => {
+        await fixture.restart({
+            servers: [defineServer(laterPackage, {})],
+            builtins: [await testBuild(laterPackage, testHost().crypto)],
+        });
+    };
+    const { table } = plainCard;
+    const read = async () =>
+        (await fixture.database.select().from(table)).map(({ title }) => title);
+    await start();
+    await fixture
+        .person(fixture.owner)
+        .client(laterPackage)
+        .card.update({ spaceId, id, title: "Landing" });
+    const changed = await read();
+
+    // restore the backup, undo it, and start again after each
+    const restore = async (each: Identifier<"backup">) => {
+        await (await elevated()).backup.restore({ spaceId, id: each });
+        await fixture.simulation.idle();
+        await start();
+
+        return await read();
+    };
+    const restored = await restore(first.id);
+    const [, copy] = await backupsOf();
+    const undone = await restore(present(copy, "the copy").id);
+
+    // export the first backup and one of the present state, and read both files
+    const last = await (await elevated()).backup.create({ spaceId, title: "After" });
+    await fixture.simulation.idle();
+    const exported = new SpaceExport(await fixture.space);
+    const rows = (await backupsOf()).filter((row) => [first.id, last.id].includes(row.id));
+    const files: (string | null)[] = [];
+    for (const row of rows) {
+        const file = await new Response(exported.write(row)).blob();
+        files.push((await exported.read(file.stream())).header.title);
+    }
+
+    expect({ changed, restored, undone, files }).toEqual({
+        changed: ["Landing"],
+        restored: ["Launch"],
+        undone: ["Landing"],
+        files: ["Before", "After"],
     });
 });
 

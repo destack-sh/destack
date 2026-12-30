@@ -11,7 +11,7 @@ import { Format, schema } from "@destack/schema";
 import { MachineError } from "../error/index.ts";
 
 /** The format of a space's file, raised when its entries change. */
-export const ARCHIVE_FORMAT = new Format("@destack/machine", "archive", { current: 1, oldest: 1 });
+export const ARCHIVE_FORMAT = new Format("@destack/machine", "archive", { current: 2, oldest: 2 });
 
 /** The path of the first entry, which describes the file. */
 export const HEADER_PATH = "space.json";
@@ -87,11 +87,15 @@ export const ExportHeader = Object.assign(exportHeader, {
             throw foreign();
         }
 
-        // refuse another format
-        if (ARCHIVE_FORMAT.compare(tagged.format) !== "readable") {
+        // refuse another format, and an older or a newer one of a space
+        const age = ARCHIVE_FORMAT.compare(tagged.format);
+        if (age === undefined) {
+            throw foreign();
+        } else if (age !== "readable") {
             throw MachineError.of(
                 "ARCHIVE_UNSUPPORTED",
                 `file format '${tagged.format}' is not supported`,
+                { data: { age } },
             );
         }
 

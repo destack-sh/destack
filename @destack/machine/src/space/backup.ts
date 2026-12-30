@@ -17,7 +17,7 @@ import {
     type ObjectServer,
 } from "@destack/object";
 import type { MountFetch } from "@destack/object/server";
-import { type Identifier, present, schema } from "@destack/schema";
+import { type Digest, type Identifier, present, schema } from "@destack/schema";
 import { Subject } from "@destack/sync";
 import { SpaceExport } from "./export.ts";
 import { SpaceDifference } from "./difference.ts";
@@ -65,8 +65,9 @@ export function backupServer(space: Space): ObjectServer<typeof backup> {
                 // require a person, a finished backup, and a space without another restore
                 const { id } = call.target;
                 requirePerson(call.caller, id);
-                requireFinished(call.target);
+                const digest = requireFinished(call.target);
                 await requireIdle(space, id, call.transaction.database);
+                await SpaceSnapshot.read(space.blobs, digest);
 
                 // record the request, which the space works on as it opens
                 const requestedAt = call.environment.clock.now();
@@ -87,7 +88,7 @@ export function backupServer(space: Space): ObjectServer<typeof backup> {
             },
             compare: async (call) => {
                 // compare the backup with the space as it is, whose files count on their own
-                requireFinished(call.target);
+                await SpaceSnapshot.read(space.blobs, requireFinished(call.target));
                 const caller = Subject.object(present(call.caller.subject, "the person"));
                 const { digest } = await SpaceSnapshot.create(space, { isDatabaseOnly: true });
                 const difference = await new SpaceRestore(space, call.target).difference(digest, {
@@ -129,7 +130,7 @@ export function backupServer(space: Space): ObjectServer<typeof backup> {
             export: async (call) => {
                 // require a person and a finished backup
                 requirePerson(call.caller, call.id);
-                requireFinished(call.target);
+                await SpaceSnapshot.read(space.blobs, requireFinished(call.target));
 
                 return null;
             },
@@ -267,8 +268,11 @@ async function create(
                     orderBy: { createdAt: "desc" },
                 });
 
-            // count what changed since, leaving out types that no person sees
-            const base = before?.snapshot ?? null;
+            // count what changed since a readable one, leaving out types that no person sees
+            const former = before?.snapshot ?? null;
+            const isReadable =
+                former !== null && (await SpaceSnapshot.find(space.blobs, former)) !== undefined;
+            const base = isReadable ? former : null;
             const counts =
                 base === null
                     ? null
@@ -284,10 +288,10 @@ async function create(
 
             // count what it has, going on from the backup before
             const known = before?.contents ?? null;
-            const former =
+            const start =
                 base === null || known === null ? undefined : { snapshot: base, contents: known };
             const contents = presentable(
-                await SpaceSnapshot.contents(space, digest, former),
+                await SpaceSnapshot.contents(space, digest, start),
                 store.objects,
                 space,
             );
@@ -314,11 +318,13 @@ async function create(
     return outcome;
 }
 
-/** Refuse a backup without a snapshot. */
-function requireFinished({ id, snapshot }: Backup): void {
+/** Read the snapshot of a backup, refusing one without any. */
+function requireFinished({ id, snapshot }: Backup): Digest {
     if (snapshot === null) {
         throw InstallationError.of("BACKUP_BLOCKED", `cannot restore backup '${id}': not finished`);
     }
+
+    return snapshot;
 }
 
 /** Refuse to change a backup during a restore, which reads its copy and those that it undoes. */

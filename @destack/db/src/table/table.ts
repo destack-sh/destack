@@ -250,8 +250,7 @@ export class Table<
                 isAppendOnly: state.log?.appendOnly === true,
                 window: undefined,
                 generation: undefined,
-                moved: {},
-                convert: {},
+                ...describeUpgrades(state),
                 dependents: [],
                 tags: undefined,
                 parents: [],
@@ -526,6 +525,8 @@ export class TableDefinition<
     #personal: ReadonlyMap<string, schema.Redaction> | undefined;
     /** The constraints by dialect, collected on first use. */
     readonly #constraints = new Map<Dialect, readonly TableConstraint[]>();
+    /** How rows of earlier editions are upgraded, described on first use. */
+    #upgrades: TableUpgrades | undefined;
     /** The built statements by name. */
     readonly #statements = new Map<string, Statement>();
     /** The table's descriptions by dialect, described on first use. */
@@ -612,6 +613,76 @@ export class TableDefinition<
     /** Read a property's SQL name, or return the SQL name of a column that the table had before. */
     columnName(property: string): string {
         return this.columns[property]?.definition.name ?? property;
+    }
+
+    /** The edition of the rows: one more with each conversion. */
+    get edition(): number {
+        return Edition.of(this.convert);
+    }
+
+    /** Upgrade an encoded row to the table's edition, refusing one of a later edition. */
+    upgrade(row: JsonObject, edition: number): JsonObject {
+        // return a row of this edition as it is
+        if (edition === this.edition) {
+            return row;
+        }
+        // refuse a later one, whose conversions are unknown
+        else if (edition > this.edition) {
+            throw DatabaseError.of(
+                "SNAPSHOT_UNSUPPORTED",
+                `edition '${edition}' of '${this.sqlName}' is not supported: this reads up to '${this.edition}'`,
+            );
+        }
+
+        // read the renamed columns under their new names, as a migration renames them first
+        const { names, convert } = (this.#upgrades ??= this.#describeUpgrades());
+        const renamed = { ...row };
+        for (const [former, property] of names) {
+            const value = row[former];
+            if (value !== undefined && !Object.hasOwn(renamed, property)) {
+                renamed[property] = value;
+            }
+        }
+
+        // convert it, and drop the columns that the table lacks
+        const converted = Expression.upgrade(convert, renamed, edition, this.edition);
+
+        return Object.fromEntries(
+            Object.entries(converted).filter(([property]) => Object.hasOwn(this.columns, property)),
+        );
+    }
+
+    /** Describe the renames and conversions over the properties of encoded rows. */
+    #describeUpgrades(): TableUpgrades {
+        // map the property of each former column to the present one, the latest name first
+        const formerOf = (name: string) =>
+            Object.hasOwn(this.columns, name)
+                ? name
+                : name.replaceAll(/_([a-z0-9])/gu, (_, letter: string) => letter.toUpperCase());
+        const { columns: moved = {} } = this.moved;
+        const names = new Map<string, string>();
+        for (const property of Object.keys(this.columns)) {
+            let name = moved[property];
+            while (name !== undefined && !names.has(formerOf(name))) {
+                names.set(formerOf(name), property);
+                name = moved[name];
+            }
+        }
+
+        // read and assign the present ones
+        const nameOf = (name: string) => names.get(formerOf(name)) ?? formerOf(name);
+        const convert: Record<number, Record<string, Expression>> = {};
+        for (const [edition, assignments] of Object.entries(this.convert)) {
+            const converted: Record<string, Expression> = {};
+            for (const [property, expression] of Object.entries(assignments)) {
+                if (expression !== undefined) {
+                    converted[nameOf(property)] = Expression.rename(expression, nameOf);
+                }
+            }
+            convert[Number(edition)] = converted;
+        }
+
+        return { names, convert };
     }
 
     /** Where the rows live. */
@@ -1336,6 +1407,14 @@ export type RowConversion<Columns = ColumnMap> = {
     readonly [Property in keyof Columns]?: Expression;
 };
 
+/** How encoded rows of earlier editions are upgraded, over their properties. */
+interface TableUpgrades {
+    /** The present property of each former one, the latest former one first. */
+    readonly names: ReadonlyMap<string, string>;
+    /** The conversions by the edition each leads to. */
+    readonly convert: Readonly<Record<number, Readonly<Record<string, Expression>>>>;
+}
+
 /** The previous names of a table and its columns. */
 export interface TableMove {
     /** The table's previous name within its package. */
@@ -1827,6 +1906,37 @@ export function alias<Definition extends Table, Name extends string>(
     return Object.assign(definition, columns);
 }
 
+/** Describe an applied table's previous column names and conversions by property. */
+function describeUpgrades({
+    properties,
+    moved,
+    conversions = {},
+}: TableState): Pick<TableDeclaration, "moved" | "convert"> {
+    const propertyOf = (name: string) => properties[name] ?? name;
+
+    return {
+        moved: {
+            columns: Object.fromEntries(
+                Object.entries(moved?.columns ?? {}).map(([name, previous]) => [
+                    propertyOf(name),
+                    previous,
+                ]),
+            ),
+        },
+        convert: Object.fromEntries(
+            Object.entries(conversions).map(([edition, assignments]) => [
+                edition,
+                Object.fromEntries(
+                    Object.entries(assignments).map(([name, expression]) => [
+                        propertyOf(name),
+                        Expression.rename(expression, propertyOf),
+                    ]),
+                ),
+            ]),
+        ),
+    };
+}
+
 /** Build a table whose encrypted columns read and write their ciphertext as text. */
 function ciphertextOf(table: Table): Table {
     // take the text of each encrypted column, and the others as declared
@@ -1850,8 +1960,8 @@ function ciphertextOf(table: Table): Table {
             isAppendOnly: declared.isAppendOnly,
             window: declared.window,
             generation: declared.generation,
-            moved: {},
-            convert: {},
+            moved: declared.moved,
+            convert: declared.convert,
             dependents: [],
             tags: undefined,
             parents: [],
