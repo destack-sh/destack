@@ -258,10 +258,10 @@ export function planTables(input: PlanInput): TablePlan {
         );
 
         // delete its dependents in the staying tables, as a drop fires no trigger
-        const staying = dependents.filter(
-            ({ source }) => input.existing.includes(source) && !leaving.has(source),
-        );
-        dropping.push(...staying.map((each) => deletionStep(each, declared, dialect)));
+        const deletions = dependents
+            .filter(({ source }) => input.existing.includes(source) && !leaving.has(source))
+            .map((each) => deletionStep(each, declared, dialect));
+        dropping.push(...deletions);
 
         // drop the table with its full text and its state
         const statements = [
