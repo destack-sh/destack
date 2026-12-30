@@ -134,9 +134,15 @@ export class SystemdService implements AutostartRegistration {
             this.#systemctl(["show", "-p", "NRestarts", "--value", `${this.name}.service`]),
             { timeout: SERVICE_MILLISECONDS },
         );
-        const count = Number.parseInt(output.trim(), 10);
+        const trimmed = output.trim();
+        if (!/^\d+$/u.test(trimmed)) {
+            throw MachineError.of(
+                "SERVER_BROKEN",
+                `invalid restart count for '${this.name}': '${trimmed}'`,
+            );
+        }
 
-        return Number.isNaN(count) ? 0 : count;
+        return Number.parseInt(trimmed, 10);
     }
 
     /** Poll `readyUrl` until ready, failing at once on down or a systemd restart. */

@@ -220,7 +220,7 @@ test.skipIf(testHost().host.os !== "darwin")(
 /** Create a system systemd service with a simulated clock, probe handler and restart counter. */
 async function probeService(
     answer: (elapsed: number) => HealthState,
-    restarts: (elapsed: number) => number = () => 0,
+    restarts: (elapsed: number) => string = () => "0",
 ) {
     // build a simulated linux host whose clock advances on sleep and whose systemctl answers NRestarts
     const { commands } = await autostart("linux");
@@ -261,7 +261,7 @@ async function probeService(
     return { service, elapsed: () => now };
 }
 
-test("wait through starting for 60 s until ready", async () => {
+test("wait through starting until ready", async () => {
     // answer starting for 60 s, then up
     const { service, elapsed } = await probeService((now) =>
         now < 60_000
@@ -273,7 +273,7 @@ test("wait through starting for 60 s until ready", async () => {
     expect(elapsed()).toBe(60_000);
 });
 
-test("fail waitReady at once when down", async () => {
+test("fail waitReady on down", async () => {
     // fail immediately when the probe reports down
     const { service, elapsed } = await probeService(() => ({
         status: "down",
@@ -286,12 +286,12 @@ test("fail waitReady at once when down", async () => {
     expect(elapsed()).toBe(0);
 });
 
-test("fail waitReady at once when systemd restarts the service", async () => {
+test("fail waitReady on restart", async () => {
     // fail as soon as NRestarts grows during startup
     let calls = 0;
     const { service } = await probeService(
         () => ({ status: "starting", reason: "it starts" }),
-        () => (calls++ >= 2 ? 1 : 0),
+        () => (calls++ >= 2 ? "1" : "0"),
     );
 
     await expect(service.waitReady("http://127.0.0.1:443/readyz")).rejects.toThrow(
@@ -299,7 +299,19 @@ test("fail waitReady at once when systemd restarts the service", async () => {
     );
 });
 
-test("fail waitReady after 10 minutes of starting", async () => {
+test("fail waitReady on invalid restart count", async () => {
+    // fail loudly when systemctl returns a non-numeric restart count
+    const { service } = await probeService(
+        () => ({ status: "up", reason: "ok" }),
+        () => "not-a-number",
+    );
+
+    await expect(service.waitReady("http://127.0.0.1:443/readyz")).rejects.toThrow(
+        "invalid restart count for 'destack-machine': 'not-a-number'",
+    );
+});
+
+test("fail waitReady after starting cap", async () => {
     // fail once the 10 minute starting cap expires
     const { service, elapsed } = await probeService(() => ({
         status: "starting",
