@@ -139,3 +139,40 @@ export const labelledLane = defineObject(
     (method) => ({ create: method.create(), update: method.update() }),
     { package: LANES_NEXT },
 );
+
+/** The first release's lanes with an estimate and a note, which copy. */
+export const estimatedLane = defineObject(
+    {
+        name: "lane",
+        plural: "lanes",
+        title: t`${plural(argument("count"), { one: "lane", other: "lanes" })}`,
+        scope: space,
+        fields: {
+            title: field.string(),
+            estimate: field.integer(),
+            note: field.string().optional(),
+        },
+        traits: [shareable({})],
+    },
+    (method) => ({ create: method.create(), update: method.update(), copy: method.copy() }),
+    { package: LANES },
+);
+
+/** The later release's lanes without notes, whose estimate became an effort. */
+export const effortLane = defineObject(
+    {
+        name: "lane",
+        plural: "lanes",
+        title: t`${plural(argument("count"), { one: "lane", other: "lanes" })}`,
+        scope: space,
+        convert: { 2: { effort: Expression.column("estimate") } },
+        fields: {
+            title: field.string(),
+            effort: field.integer(),
+            requester: field.string().optional(),
+        },
+        traits: [shareable({})],
+    },
+    (method) => ({ create: method.create(), update: method.update() }),
+    { package: LANES_NEXT },
+);

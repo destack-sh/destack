@@ -122,6 +122,8 @@ import { testBuiltin, testLocal } from "../test/server.ts";
 import { relationship } from "../access/relationship.ts";
 import {
     closingLane,
+    effortLane,
+    estimatedLane,
     closingPackage,
     LANES,
     LANES_NEXT,
@@ -5778,11 +5780,17 @@ test("take a transition input a later release adds", async () => {
 });
 
 /** Define the database of a space serving a release's lanes. */
-function laneTables(lane: ObjectType) {
+function laneTables(...lanes: readonly ObjectType[]) {
     return defineDatabase({
         name: "main",
         ...tablesOf({
-            packages: [objectPackage, { objects: { lane }, tables: [] }],
+            packages: [
+                objectPackage,
+                {
+                    objects: Object.fromEntries(lanes.map((lane) => [lane.name, lane])),
+                    tables: [],
+                },
+            ],
             follows: [],
             tables: [],
         }),
@@ -6053,19 +6061,20 @@ test("load the rows a later release refuses from their home", async () => {
     });
 });
 
-test("read rows again after a later release", async () => {
+/** Serve lanes at a home in one release, followed by a device, until the home releases another. */
+async function openReleases(first: readonly ObjectType[], second: readonly ObjectType[]) {
     // serve lanes at the home in a first release
     const simulation = testSimulation();
     const world = simulation.environment("test");
     const firstPackage = definePackage(
-        { ...testIdentity, objects: [sourcedLane] },
+        { ...testIdentity, objects: [...first] },
         { package: LANES },
     );
     const secondPackage = definePackage(
-        { ...testIdentity, objects: [notedLane] },
+        { ...testIdentity, objects: [...second] },
         { package: LANES_NEXT },
     );
-    const storage = await TestDatabase.create(laneTables(sourcedLane), {
+    const storage = await TestDatabase.create(laneTables(...first), {
         environment: world,
         isMigrated: true,
     });
@@ -6105,11 +6114,40 @@ test("read rows again after a later release", async () => {
     const tasks = new TaskGroup();
     tasks.run((signal) => client.$follow(signal));
     onTestFinished(() => tasks.close());
-    const former = served.as(users.alice).client(firstPackage).lane;
+    await simulation.wait(client.$declare(first.map((type) => type.typeReference)));
+
+    return {
+        simulation,
+        client,
+        database: local.database,
+        link,
+        tasks,
+        served,
+        /** Release the later lanes at the home. */
+        release: async () => {
+            await storage.database.migrate(laneTables(...second).tables, { scope: TEST_SCOPE });
+            served.apply([testLocal(defineServer(secondPackage, {}))]);
+        },
+        /** Run until the device and the home rest. */
+        settle: async () => {
+            await simulation.sleep(20_000);
+            await simulation.idle();
+        },
+    };
+}
+
+test("read rows again after a later release", async () => {
+    // follow the lanes of a home on a device, pushing later
+    const opened = await openReleases([sourcedLane], [notedLane]);
+    const { simulation, client, link, tasks, served, settle } = opened;
+    const former = served
+        .as(users.alice)
+        .client(
+            definePackage({ ...testIdentity, objects: [sourcedLane] }, { package: LANES }),
+        ).lane;
     const one = await simulation.wait(
         former.create({ spaceId, title: "One", source: { kind: "file" } }),
     );
-    await simulation.wait(client.$declare([sourcedLane.typeReference]));
 
     // count the lanes by title, as the home measures them
     const counted = client
@@ -6151,7 +6189,11 @@ test("read rows again after a later release", async () => {
     await simulation.wait(subscription.ready);
 
     // read the lanes on the device and at the home
-    const home = served.as(users.alice).client(secondPackage).lane;
+    const home = served
+        .as(users.alice)
+        .client(
+            definePackage({ ...testIdentity, objects: [notedLane] }, { package: LANES_NEXT }),
+        ).lane;
     const stored = async () => {
         const { table } = client.$type(sourcedLane.typeReference);
         const lanes = await client.$database.select().from(table);
@@ -6167,15 +6209,10 @@ test("read rows again after a later release", async () => {
         (await simulation.wait(home.findMany({ scope: spaceId })))
             .map(laneFields)
             .toSorted(byTitle);
-    const settle = async () => {
-        await simulation.sleep(20_000);
-        await simulation.idle();
-    };
 
     // show the first release while the home is off
     link.disconnect();
-    await storage.database.migrate(laneTables(notedLane).tables, { scope: TEST_SCOPE });
-    served.apply([testLocal(defineServer(secondPackage, {}))]);
+    await opened.release();
     await simulation.wait(home.update({ spaceId, id: one.id, note: "New" }));
     await simulation.wait(home.create({ spaceId, title: "Two", source: { kind: "web" } }));
     await settle();
@@ -6233,6 +6270,42 @@ test("read rows again after a later release", async () => {
         home: last,
         snapshots: 1,
     });
+});
+
+test("answer repeated calls after a release", async () => {
+    // push a creation and a copy to the first release
+    const opened = await openReleases([estimatedLane], [effortLane]);
+    const { simulation, served } = opened;
+    const id = "lane-01996ab0-0000-7000-8000-000000000001";
+    const connection = () =>
+        served
+            .as(users.alice)
+            .connect(
+                definePackage({ ...testIdentity, objects: [estimatedLane] }, { package: LANES }),
+                {
+                    scope: spaceId,
+                },
+            );
+    const calls = [
+        estimatedLane.call("create", { spaceId, id, title: "One", estimate: 1 }),
+        estimatedLane.call("copy", { spaceId, id, title: "One again" }),
+    ];
+    const mutations = calls.map((call) => ({
+        id: RequestId.create(simulation.environment("test")),
+        calls: [call],
+    }));
+    const push = async () => {
+        const { outcomes } = await simulation.wait(
+            connection().push(spaceId, { mutations, chain: [spaceId] }),
+        );
+
+        return outcomes.map(({ outcome }) => ("value" in outcome ? outcome.value : outcome.error));
+    };
+    const first = await push();
+
+    // push them again to the later release
+    await opened.release();
+    expect(await push()).toEqual(first);
 });
 
 /** Define a release of files that a permission alone lets its owner write. */

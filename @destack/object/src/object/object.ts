@@ -3439,11 +3439,14 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         return ProcedureMetadata.edition(this.conversions(name));
     }
 
+    /** Report whether the type declares a method, whose name a call from elsewhere may give. */
+    hasMethod(name: string): boolean {
+        return Object.hasOwn(this.methods, name);
+    }
+
     /** Read a declared method by name, refusing a name the type does not declare. */
     method(name: string): Method {
-        const declared = Object.hasOwn(this.methods, name)
-            ? ObjectType.#methodsOf(this)[name]
-            : undefined;
+        const declared = this.hasMethod(name) ? ObjectType.#methodsOf(this)[name] : undefined;
         if (declared === undefined) {
             throw new TypeError(`object '${this.name}' has no method '${name}'`);
         }

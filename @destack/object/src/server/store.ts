@@ -4141,6 +4141,23 @@ export class ObjectStore {
                 calls: pushed.calls.map((call) => this.#place(call, scope)),
             };
             try {
+                // answer one that ran before a release changed its methods
+                const ran = mutation.calls.every((call) => this.#isCurrent(call))
+                    ? undefined
+                    : await this.#journal?.replay({
+                          caller: Caller.key(caller),
+                          scope,
+                          requestId: mutation.id,
+                      });
+                if (ran !== undefined) {
+                    const watermark = await this.watermark(scope);
+                    outcomes.push({
+                        id: mutation.id,
+                        outcome: { value: JsonValue.of(ran), watermark },
+                    });
+                    continue;
+                }
+
                 // require the mutation to act in the pushed scope
                 const leading = nth(mutation.calls, 0);
                 const site = CallSite.of(caller);
@@ -4403,6 +4420,16 @@ export class ObjectStore {
             method.mutates &&
             method.handler === undefined &&
             this.database.replicates(object.table)
+        );
+    }
+
+    /** Report whether the store has a call's method in the edition of the call. */
+    #isCurrent(call: sync.Call): boolean {
+        const object = this.typeOf(call);
+
+        return (
+            object?.hasMethod(call.method) === true &&
+            object.inputEdition(call.method) === call.edition
         );
     }
 

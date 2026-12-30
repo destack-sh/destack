@@ -311,10 +311,10 @@ export class Journal {
         return { caller, request: Journal.#request({ scope: execution.context.scope, requestId }) };
     }
 
-    /** Answer a request a previous replica recorded, with its results or its failure. */
+    /** Answer a request a previous replica recorded, comparing its input by a given fingerprint. */
     async replay(
         request: RequestIdentity,
-        fingerprint: string,
+        fingerprint?: string,
         database: DatabaseConnection = this.database,
     ): Promise<unknown[] | undefined> {
         return this.#instruments.span("destack.journal.replay", {}, async () => {
@@ -377,9 +377,9 @@ export class Journal {
     }
 
     /** Replay a request's recorded calls: their results, or the failure that ended them. */
-    static #replay(calls: readonly ReplayEntry[], fingerprint: string): unknown[] {
+    static #replay(calls: readonly ReplayEntry[], fingerprint: string | undefined): unknown[] {
         // refuse other input
-        if (calls.some((entry) => entry.digest !== fingerprint)) {
+        if (fingerprint !== undefined && calls.some((entry) => entry.digest !== fingerprint)) {
             throw ObjectError.of(
                 "REQUEST_BLOCKED",
                 "cannot record the request: its identifier has already been used",
