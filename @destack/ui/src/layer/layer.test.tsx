@@ -347,3 +347,47 @@ test("show an overlay once its content is ready", () => {
         [true, true],
     ]);
 });
+
+test("hide hints as manual popovers", () => {
+    // follow a hint in a browser that reads it as manual
+    const hint = document.createElement("div");
+    hint.setAttribute("popover", "hint");
+    Object.defineProperty(hint, "popover", { value: "manual" });
+    document.body.append(hint);
+    onTestFinished(() => hint.remove());
+    const hides: string[] = [];
+    let step = "";
+    hint.hidePopover = () => void hides.push(step);
+    const dismissal = new Dismissal();
+    onTestFinished(() => dismissal.stop());
+    dismissal.start(hint);
+
+    // press inside and outside
+    const press = (name: string, element: Element) => {
+        step = name;
+        element.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
+    };
+    press("inside", hint);
+    press("outside", document.body);
+
+    // press keys, one of them used already
+    const key = (name: string, isUsed: boolean): boolean => {
+        step = name;
+        const event = new KeyboardEvent("keydown", { key: name, bubbles: true, cancelable: true });
+        if (isUsed) {
+            event.preventDefault();
+        }
+        document.body.dispatchEvent(event);
+
+        return event.defaultPrevented;
+    };
+    const used = [key("ArrowDown", false), key("Escape", false)];
+    key("Escape", true);
+
+    // press once stopped
+    dismissal.stop();
+    press("stopped", document.body);
+
+    // expect Escape to stay with the hint
+    expect({ hides, used }).toEqual({ hides: ["outside", "Escape"], used: [false, true] });
+});
