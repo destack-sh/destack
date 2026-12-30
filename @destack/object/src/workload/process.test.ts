@@ -1,9 +1,10 @@
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { Forwarded } from "@destack/environment";
 import { expect, test } from "@destack/test";
 import { testHost } from "@destack/test/host";
 import { WORKLOAD_FORMAT } from "./start.ts";
-import { cloudflarePeerMatcher, runWorkload } from "./process.ts";
+import { endpointProxy, runWorkload, serveProcess } from "./process.ts";
 
 /** The child that serves until its parent disconnects, then tells its parent it closed. */
 const SERVER = `
@@ -87,22 +88,76 @@ test("refuse a start in a format the runner does not speak", async () => {
     ]);
 });
 
-test("trust non-loopback peers as Cloudflare only when a client CA is configured", () => {
-    const withoutTls = cloudflarePeerMatcher(undefined);
-    const withoutCa = cloudflarePeerMatcher({ cert: "CERT", key: "KEY" });
-    const withCa = cloudflarePeerMatcher({ cert: "CERT", key: "KEY", ca: "CA" });
+test("trust Cloudflare only with a client CA", () => {
+    const plain = endpointProxy({});
+    const withoutCa = endpointProxy({ tls: { cert: "CERT", key: "KEY" } });
+    const withCa = endpointProxy({ tls: { cert: "CERT", key: "KEY", ca: "CA" } });
+    const direct = endpointProxy({ tls: { cert: "CERT", key: "KEY", ca: "CA" }, isDirect: true });
 
     expect({
-        withoutTls,
-        withoutCa,
-        loopbackV4: withCa?.("127.0.0.1"),
-        loopbackV6: withCa?.("::1"),
-        edgePeer: withCa?.("173.245.48.1"),
+        plainEdge: plain("173.245.48.1"),
+        plainLoopback: plain("127.0.0.1"),
+        withoutCaEdge: withoutCa("173.245.48.1"),
+        withCaLoopbackV4: withCa("127.0.0.1"),
+        withCaLoopbackV6: withCa("::1"),
+        withCaEdge: withCa("173.245.48.1"),
+        directLoopback: direct("127.0.0.1"),
+        directEdge: direct("173.245.48.1"),
     }).toEqual({
-        withoutTls: undefined,
-        withoutCa: undefined,
-        loopbackV4: false,
-        loopbackV6: false,
-        edgePeer: true,
+        plainEdge: undefined,
+        plainLoopback: "proxy",
+        withoutCaEdge: undefined,
+        withCaLoopbackV4: "proxy",
+        withCaLoopbackV6: "proxy",
+        withCaEdge: "cloudflare",
+        directLoopback: undefined,
+        directEdge: undefined,
+    });
+});
+
+test("read the peer of a direct endpoint", async () => {
+    // serve a direct loopback endpoint and send proxy headers from loopback
+    const host = testHost();
+    const stopping = new AbortController();
+    const ready = Promise.withResolvers<URL>();
+    let observedClient: string | undefined;
+    const serving = serveProcess({
+        endpoints: [
+            {
+                hostname: "127.0.0.1",
+                port: 0,
+                isDirect: true,
+                fetch: (request) => {
+                    observedClient = Forwarded.first(request).for;
+
+                    return new Response("ok");
+                },
+            },
+        ],
+        environment: host,
+        signal: stopping.signal,
+        shutdown: () => stopping.abort(),
+        close: async () => {},
+        ready: async ([address]) => {
+            if (address !== undefined) {
+                ready.resolve(address);
+            }
+        },
+    });
+    const url = await ready.promise;
+    const answer = await host.network.fetch(
+        new Request(url, {
+            headers: {
+                "x-forwarded-for": "203.0.113.5",
+                "cf-connecting-ip": "203.0.113.9",
+            },
+        }),
+    );
+    stopping.abort();
+    await serving;
+
+    expect({ status: answer.status, observedClient }).toEqual({
+        status: 200,
+        observedClient: "127.0.0.1",
     });
 });

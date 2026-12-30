@@ -37,6 +37,8 @@ export type ProcessEndpoint = (
     readonly sockets?: SocketHost;
     /** Optional TLS certificate, key and client CA for HTTPS/mTLS termination. */
     readonly tls?: ServerTls;
+    /** Ignore proxy forwarding headers on this endpoint, using the socket peer directly. */
+    readonly isDirect?: boolean;
 };
 
 /** The endpoints and lifecycle of one process. */
@@ -106,16 +108,39 @@ export async function serveProcess(options: ProcessOptions): Promise<void> {
     }
 }
 
-/** Build the Cloudflare peer matcher from listener TLS: trust non-loopback peers only with a CA. */
-export function cloudflarePeerMatcher(tls?: ServerTls): ((peer: string) => boolean) | undefined {
-    return tls?.ca === undefined ? undefined : (peer: string) => !HostAddress.isLoopback(peer);
+/** Choose how an endpoint classifies a socket peer for proxy forwarding headers. */
+export function endpointProxy(
+    endpoint: Pick<ProcessEndpoint, "tls" | "isDirect">,
+): (peer: string) => "cloudflare" | "proxy" | undefined {
+    // ignore proxy forwarding headers on a direct endpoint
+    if (endpoint.isDirect === true) {
+        return () => undefined;
+    }
+
+    // trust Cloudflare headers from non-loopback peers only with a client CA, and loopback proxies
+    const hasCa = endpoint.tls?.ca !== undefined;
+
+    return (peer: string) => {
+        // trust Cloudflare headers from authenticated non-loopback peers
+        if (hasCa && !HostAddress.isLoopback(peer)) {
+            return "cloudflare";
+        }
+        // trust standard proxy headers from loopback
+        else if (HostAddress.isLoopback(peer)) {
+            return "proxy";
+        }
+        // ignore proxy headers from all other peers
+        else {
+            return undefined;
+        }
+    };
 }
 
 /** Listen on an endpoint's socket or port, keeping the WebSockets its answers accept. */
 function listen(server: Server, endpoint: ProcessEndpoint): Pick<Listener, "url" | "stop"> {
-    // trust Cloudflare headers only when a client CA authenticates non-loopback peers
+    // classify the endpoint's proxy peers once, then open its HTTP or WebSocket listener
     const { sockets } = endpoint;
-    const isCloudflareProxy = cloudflarePeerMatcher(endpoint.tls);
+    const proxy = endpointProxy(endpoint);
     const tls = endpoint.tls === undefined ? {} : { tls: endpoint.tls };
     const address =
         "unix" in endpoint
@@ -124,7 +149,7 @@ function listen(server: Server, endpoint: ProcessEndpoint): Pick<Listener, "url"
     if (sockets === undefined) {
         return server.http({
             ...address,
-            fetch: (request, peer) => endpoint.fetch(received(request, peer, isCloudflareProxy)),
+            fetch: (request, peer) => endpoint.fetch(Forwarded.receive(request, peer, proxy)),
         });
     }
 
@@ -133,7 +158,7 @@ function listen(server: Server, endpoint: ProcessEndpoint): Pick<Listener, "url"
 
     return server.http({
         ...address,
-        fetch: (request, peer) => listening.fetch(received(request, peer, isCloudflareProxy)),
+        fetch: (request, peer) => listening.fetch(Forwarded.receive(request, peer, proxy)),
         websocket: listening.websocket,
     });
 }
@@ -229,19 +254,4 @@ async function startRunnerTelemetry(
     observeProcess(telemetry, options, environment);
 
     return telemetry;
-}
-
-/** Take a request as the front door receives it, trusting loopback and Cloudflare peers. */
-function received(
-    request: Request,
-    peer: string | undefined,
-    isCloudflareProxy?: (peer: string) => boolean,
-): Request {
-    return Forwarded.receive(request, peer, (address) =>
-        isCloudflareProxy?.(address) === true
-            ? "cloudflare"
-            : HostAddress.isLoopback(address)
-              ? "proxy"
-              : undefined,
-    );
 }
