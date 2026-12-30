@@ -163,6 +163,11 @@
             "locations": ["src/catalog/export.ts"],
             "translation": "copiando"
         },
+        "2g5op3c67e2k7": {
+            "source": "Comparing with {$space}",
+            "locations": ["src/catalog/restore.ts"],
+            "translation": "Comparando com {$space}"
+        },
         "2hp299pv97mgt": {
             "source": "As {$role} of {$object}",
             "locations": ["src/terminal/explanation.ts"],
@@ -283,6 +288,11 @@
             "locations": ["src/catalog/setting.ts"],
             "translation": "desativado"
         },
+        "3ee3y6l1f5u6h": {
+            "source": "{$space} has other content and stays",
+            "locations": ["src/catalog/import.ts"],
+            "translation": "{$space} tem outro conteúdo e fica"
+        },
         "3h4c6mqdmku2r": {
             "source": "“{$name}” has no changes to publish",
             "locations": ["src/checkout/dev.ts"],
@@ -314,11 +324,6 @@
             "context": "label",
             "locations": ["src/catalog/import.ts"],
             "translation": "lendo"
-        },
-        "3p1y5r0btanoc": {
-            "source": "Create {$space}?",
-            "locations": ["src/catalog/import.ts"],
-            "translation": "Criar {$space}?"
         },
         "3p5mj5a5wkw66": {
             "source": "Could not find the app “{$name}”",

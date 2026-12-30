@@ -94,6 +94,9 @@ const PARTIAL = t`Restored in part`;
 /** The line after a person stops watching a restore. */
 const CONTINUING = t`The restore of ${argument("space")} continues`;
 
+/** The line while a backup is compared, and the apps of a file are read. */
+const COMPARING = t`Comparing with ${argument("space")}`;
+
 /** What a command that restores a backup says. */
 export interface RestoreDialog {
     /** The question before it. */
@@ -203,14 +206,15 @@ export class Restore {
         await this.#write(comparison, result);
     }
 
-    /** Restore it into a new space, which a person confirmed already. */
-    async create(result: RestoreResult): Promise<void> {
-        await this.#write(await this.#compare(), result);
-    }
-
     /** Count what the backup changes in its space. */
     async #compare(): Promise<BackupComparison> {
-        const { id, spaceId, remote, dialog } = this.#options;
+        // read the title of the space
+        const { id, spaceId, remote, dialog, isJson } = this.#options;
+        const space = await this.#context.spaceTitle(spaceId);
+
+        // draw a line until it answers
+        const comparing = { ...COMPARING, values: { space } };
+        await using _progress = new Progress(comparing, this.#context, isJson);
         try {
             return BackupComparison.parse(await remote.run(backup, "compare", { id }));
         } catch (error) {
@@ -218,7 +222,6 @@ export class Restore {
             if (Failure.find(error)?.reason !== "DISK_EXHAUSTED") {
                 throw error;
             }
-            const space = await this.#context.spaceTitle(spaceId);
             const { localization } = this.#context.terminal;
             const values = { space, reason: localization.render(DISK_FULL) };
             const detail = localization.render(UNDONE);
@@ -296,7 +299,7 @@ export class Restore {
 }
 
 /** Ask a person, and cancel the command after a no. */
-export async function requireYes(
+async function requireYes(
     { question, action, declined }: Pick<RestoreDialog, "question" | "action" | "declined">,
     space: string,
     isApproved: boolean,
@@ -319,7 +322,7 @@ function reasonOf({ reason, message }: { readonly reason: string; readonly messa
 }
 
 /** Write a row for each kind of content that changes, what people do not know in the last. */
-export async function changeRows(
+async function changeRows(
     comparison: BackupComparison,
     context: CommandContext,
 ): Promise<TableRow[]> {

@@ -1,16 +1,17 @@
 import { join } from "node:path";
 import { principal } from "@destack/access";
-import { Table } from "@destack/db";
+import { Table, TABLE } from "@destack/db";
 import { DatabaseDifference } from "@destack/db/database";
 import { FileSystemError, TerminalSize } from "@destack/environment";
 import { GitStorage } from "@destack/git/host";
 import { Worktree } from "@destack/git/test";
-import { bucket, gitStorage } from "@destack/installation/object";
-import { SpaceSnapshot } from "@destack/machine";
+import { bucket, gitStorage, installation } from "@destack/installation/object";
+import { Space, SpaceSnapshot } from "@destack/machine";
 import { ChangeCount } from "@destack/resource";
-import { Identifier, schema } from "@destack/schema";
+import { Identifier, present, schema } from "@destack/schema";
 import { Scope } from "@destack/sync";
 import { expect, test, vi } from "@destack/test";
+import { secret, secretVersion, vault } from "@destack/vault/object";
 import { create, open } from "../test/catalog.ts";
 import { TERMINAL_NODE, type TerminalInput, type TestCli } from "../test/cli.ts";
 import { boardHome } from "../test/home.ts";
@@ -92,7 +93,10 @@ async function confirmed(terminal: TestCli, words: readonly string[], input: Ter
     // start it
     const { world } = terminal.computer;
     let opened = terminal.links().length;
-    const job = terminal.start(["--space", "home", ...words], input);
+    const job = terminal.start(
+        [...(words.includes("--space") ? [] : ["--space", "home"]), ...words],
+        input,
+    );
     const state = { isEnded: false };
     const ended = job.result.finally(() => (state.isEnded = true));
     const isNext = () => state.isEnded || terminal.links().length > opened;
@@ -305,9 +309,17 @@ test("export a space and import the file", async () => {
         created: [
             0,
             "  Copy   today 00:00   <size>   new address",
-            "     cards   +1",
-            "     apps    work",
-            "     apps    forge, home, observability   part of Destack",
+            "     cards                     +1",
+            "     settings and other data   +1  ~2",
+            "     apps                      work",
+            "     work                      Isolated from other apps, as its publisher is not",
+            "                               verified",
+            "                               Templates: Can create",
+            "                               Spaces: Can see members (For each person)",
+            "                               Relationships: Can view (For its own objects, For",
+            "                               each person)",
+            "                               Invitations: Can view (For its own objects, For",
+            "                               each person)",
             "  ✓  Copy imported",
             `  →  destack switch @${home}/copy`,
         ],
@@ -348,6 +360,10 @@ test("import a file on a full disk", async () => {
         await run("--name", "Copy");
     }
     {
+        using _ = vi.spyOn(SpaceSnapshot, "create").mockRejectedValue(full);
+        await run("--name", "Copy");
+    }
+    {
         using written = vi.spyOn(DatabaseDifference.prototype, "write");
         written.mockRejectedValueOnce(full);
         await run("--name", "Copy");
@@ -371,10 +387,182 @@ test("import a file on a full disk", async () => {
             ],
             [1, "  ✕  Copy not imported: the disk is full", "     Nothing changed"],
             [1, "  ✕  Copy not imported: the disk is full", "     Nothing changed"],
+            [1, "  ✕  Copy not imported: the disk is full", "     Nothing changed"],
             [1, `  ✕  ${home} not imported: the disk is full`, "     Nothing changed"],
             [0, "  ✓  Copy imported", `  →  destack switch @${home}/copy`],
         ],
         captured: new Set([full.message]),
         spaces: `${home}\n`,
+    });
+});
+
+test("stop an import into a new space", async () => {
+    // export a space
+    const terminal = await open(boardHome);
+    const { world } = terminal.computer;
+    const { files } = world.simulation.environment(TERMINAL_NODE);
+    const directory = await files.makeTemporaryDirectory("export-");
+    const path = files.join(directory, "trip.destack");
+    await create(terminal, "Plans");
+    await confirmed(terminal, ["export", path]);
+
+    // answer no, after something happened in the new space
+    const decline = async (happen: () => Promise<unknown>) => {
+        const answer = {
+            pull: async (controller: ReadableStreamDefaultController<Uint8Array>) => {
+                await happen();
+                controller.enqueue(new TextEncoder().encode("n\n"));
+                controller.close();
+            },
+        };
+        const stdin = new ReadableStream<Uint8Array>(answer, { highWaterMark: 0 });
+        const words = ["import", path, "--name", "Copy"];
+        const shown = await shownOf(terminal, directory, words, { ...PERSON, stdin });
+
+        return [shown[0], ...shown.filter((line) => /[○✕]/u.test(String(line)))];
+    };
+    const spaces = async () => (await terminal.run(["spaces", "--fields", "title"])).output;
+    const nothing = await decline(async () => {});
+    const deleted = await spaces();
+    const agent = ["agent", "new", "--name", "Writer", "--json"];
+    const created = schema
+        .looseObject({ id: schema.string() })
+        .parse(JSON.parse((await terminal.run(agent)).output));
+    const shares: unknown[] = [];
+    const shared = await decline(async () => {
+        const words = ["space", "copy", "share", created.id, "--role", "viewer"];
+        const { code, error } = await terminal.run(words);
+        shares.push(code, error);
+    });
+    const remaining = await spaces();
+    await terminal.run(["space", "copy", "delete", "--yes"]);
+    const saved = await decline(async () => {
+        await confirmed(terminal, ["--space", "copy", "backup", "new", "Mine"]);
+    });
+    expect({ nothing, deleted, shares, shared, remaining, saved, left: await spaces() }).toEqual({
+        nothing: [130, "  ○  Nothing imported"],
+        deleted: `${world.owner.handle}\n`,
+        shares: [0, ""],
+        shared: [130, "  ○  Nothing imported", "  ○  Copy has other content and stays"],
+        remaining: `${world.owner.handle}\nCopy\n`,
+        saved: [130, "  ○  Nothing imported", "  ○  Copy has other content and stays"],
+        left: `${world.owner.handle}\nCopy\n`,
+    });
+});
+
+test("show what an import leaves out", async () => {
+    // connect an account, whose credential the vault has
+    const terminal = await open(boardHome);
+    const { world, machine } = terminal.computer;
+    const environment = world.simulation.environment(TERMINAL_NODE);
+    const { home } = world.owner;
+    const { database } = await machine.space(home);
+    const now = environment.clock.now();
+    const own = {
+        scope: home,
+        createdAt: now,
+        updatedAt: now,
+        owner: principal.space.reference(Scope.universe.id, home),
+        definitionPackageId: bucket.package.id,
+        definitionVersion: bucket.package.version,
+        name: "calendar",
+    };
+    const connection = present(
+        database.tables.find((table) => table[TABLE].sqlName === "destack__connection__connection"),
+        "the connections",
+    );
+    const [keys] = await database.select().from(vault.table);
+    const id = Identifier.create("connection", environment);
+    await database.transaction(async (transaction) => {
+        const connected = Table.values(connection, {
+            ...own,
+            id,
+            title: "ada@example.org",
+            definitionName: "calendar",
+            spec: {
+                resource: "https://example.org",
+                scopes: [],
+                protocol: { kind: "key", header: "authorization", scheme: "Bearer" },
+            },
+        });
+        await transaction.insert(connection).values(Table.completeRow(connection, connected));
+        for (const [name, secretId] of [
+            ["token", Identifier.create("secret", environment)],
+            ["calendar", Identifier.derive("secret", Identifier.uuid(id))],
+        ] as const) {
+            const parent = vault.reference(home, present(keys, "the vault").id);
+            const times = { scope: home, createdAt: now, updatedAt: now };
+            const row = Table.values(secret.table, { ...times, id: secretId, parent, name });
+            await transaction.insert(secret.table).values(Table.completeRow(secret.table, row));
+            const versionId = Identifier.create("secret-version", environment);
+            const version = Table.values(secretVersion.table, {
+                ...times,
+                id: versionId,
+                parent: secret.reference(home, secretId),
+                number: 1,
+                content: {
+                    secret: secretId,
+                    version: versionId,
+                    value: { kind: "text", text: "blue" },
+                },
+            });
+            const { table } = secretVersion;
+            await transaction.insert(table).values(Table.completeRow(table, version));
+        }
+    });
+
+    // export the space
+    const directory = await environment.files.makeTemporaryDirectory("export-");
+    const path = environment.files.join(directory, "trip.destack");
+    await create(terminal, "Plans");
+    const narrow = { terminal: { columns: 60, rows: 24 } };
+    const exported = await shownOf(terminal, directory, ["export", path], narrow);
+
+    // import it on a narrow terminal, where the code of an app does not load
+    const apps = await database.select().from(installation.table);
+    const { packageId, source } = present(
+        apps.find(({ name }) => name === "work"),
+        "the app",
+    );
+    if (source.kind !== "release") {
+        throw new TypeError("the source of the app is not a release");
+    }
+    const released = await machine.cache.release(packageId, source);
+    const { image } = present(released, "the release");
+    using _release = vi.spyOn(machine.cache, "release").mockResolvedValue(undefined);
+    // oxlint-disable-next-line typescript/unbound-method -- the spy calls it on each space
+    const { isLoadable } = Space.prototype;
+    using _loadable = vi.spyOn(Space.prototype, "isLoadable").mockImplementation(async function (
+        this: Space,
+        digest,
+    ) {
+        return digest !== image && (await isLoadable.call(this, digest));
+    });
+    const words = ["import", path, "--name", "Copy", "--yes"];
+    const imported = await shownOf(terminal, directory, words, narrow);
+    expect({ exported, imported }).toEqual({
+        exported: [
+            0,
+            "  ✓  trip.destack   <size>",
+            "     cards      1",
+            "     left out   1 connection, 1 password",
+            "     not encrypted",
+        ],
+        imported: [
+            0,
+            "  Copy   today 00:00   <size>   new address",
+            "     settings and other data   +2  ~3",
+            "     connections               ada@example.org",
+            "                               Sign-ins are not in files.",
+            "                               Connect again.",
+            "     passwords                 token",
+            "                               Passwords are not in files.",
+            "                               Enter them again.",
+            "     missing apps              work",
+            "                               The app cannot run here, so",
+            "                               its objects are left out.",
+            "  ✓  Copy imported",
+            `  →  destack switch @${world.owner.handle}/copy`,
+        ],
     });
 });
