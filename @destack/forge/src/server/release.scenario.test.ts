@@ -4,7 +4,7 @@ import { fixtureBuild } from "../../tests/fixture/build.ts";
 import { describePackage } from "@destack/object/inspect";
 import { auditedCalls, testIdentity } from "@destack/object/test";
 import type { TestPerson } from "@destack/account/test";
-import { eq } from "@destack/db";
+import { blobTable, eq } from "@destack/db";
 import { Digest, found, Identifier, present } from "@destack/schema";
 import { PackageVersion, PackageId } from "@destack/package";
 import { BuildImage, BuildManifest } from "@destack/package/manifest";
@@ -219,6 +219,48 @@ test("publish packages of the space's account alone", async () => {
             `package '${packageId}' is forbidden: scope '${forge.space}' cannot write it for another owner`,
         ],
         listed: kept,
+    });
+});
+
+test("publish the releases of public packages alone", async () => {
+    // read the packages, channels, releases and files at the universe
+    const forge = await TestForge.open();
+    const { packageId, release: published } = await forge.publish(
+        (await fixtureBuild("answer")).reader,
+    );
+    const { database } = forge.home.universe.storage;
+    const { channel, release } = registryPackage.objects;
+    const read = async () => {
+        await forge.home.settle();
+        const channels = await database.select().from(channel.table);
+
+        return {
+            packages: (await database.select().from(packageObject.table)).map((row) => row.id),
+            channels: channels.map((row) => [row.name, row.releaseId]),
+            releases: (await database.select().from(release.table)).map((row) => row.id),
+            files: await database
+                .select({ digest: blobTable.digest })
+                .from(blobTable)
+                .where(eq(blobTable.digest, published.image)),
+        };
+    };
+    const states = {
+        unlisted: await read(),
+        public: await forge.home.visibility(packageId, "public").then(read),
+        private: await forge.home.visibility(packageId, "private").then(read),
+    };
+
+    // expect the rows without the image while public, and none otherwise
+    const none = { packages: [], channels: [], releases: [], files: [] };
+    expect(states).toEqual({
+        unlisted: none,
+        public: {
+            packages: [packageId],
+            channels: [[LATEST_CHANNEL, published.id]],
+            releases: [published.id],
+            files: [],
+        },
+        private: none,
     });
 });
 

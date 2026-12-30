@@ -9,7 +9,7 @@ import type { ObjectClient } from "@destack/object/client";
 import { RegistryError } from "../error/index.ts";
 import type { channel } from "./channel.ts";
 import { Candidate, packageObject } from "./package.ts";
-import { nested, type ReleaseSource } from "@destack/object";
+import { nested, published, type ReleaseSource } from "@destack/object";
 import { argument, plural, t } from "@destack/locale";
 
 /** The longest deprecation message: 1 KiB, a paragraph. */
@@ -74,7 +74,10 @@ export const release = defineObject(
         access: {
             permissions: { read: through("parent", "read"), publish: through("parent", "publish") },
         },
-        traits: [nested({ in: packageObject, add: "publish", delete: "restrict" })],
+        traits: [
+            nested({ in: packageObject, add: "publish", delete: "restrict" }),
+            published({ to: "universe" }),
+        ],
     },
     (method) => ({
         get: method.get(),
@@ -173,7 +176,7 @@ export const Release = {
         packageId: PackageId | undefined,
     ): Promise<Release | undefined> {
         // read the package's releases
-        const published =
+        const releases =
             packageId === undefined
                 ? []
                 : await client.release.findMany({
@@ -181,7 +184,7 @@ export const Release = {
                       where: { parent: { id: packageId } },
                   });
 
-        return published.toSorted((left, right) => Version.compare(right.version, left.version))[0];
+        return releases.toSorted((left, right) => Version.compare(right.version, left.version))[0];
     },
 
     /** Read the version a package's next release takes, this month's first before its first. */

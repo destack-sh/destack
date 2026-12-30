@@ -2,7 +2,7 @@ import { through } from "@destack/access";
 import { space } from "@destack/account/object";
 import type { SelectRecord } from "@destack/db";
 import { argument, plural, t } from "@destack/locale";
-import { ChannelName, defineObject, field, nested } from "@destack/object";
+import { ChannelName, defineObject, field, nested, published } from "@destack/object";
 import { packageObject } from "./package.ts";
 import { release } from "./release.ts";
 
@@ -25,7 +25,7 @@ export const channel = defineObject(
         access: {
             permissions: { read: through("parent", "read"), publish: through("parent", "publish") },
         },
-        traits: [nested({ in: packageObject, add: "publish" })],
+        traits: [nested({ in: packageObject, add: "publish" }), published({ to: "universe" })],
     },
     (method) => ({
         get: method.get(),
