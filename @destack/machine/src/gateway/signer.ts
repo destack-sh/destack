@@ -186,6 +186,15 @@ export class OriginSigner {
         return parsed.data;
     }
 
+    /** Report whether a page of the origin sends a request, by its origin or fetch metadata. */
+    static isSameOrigin(request: Request, url: URL): boolean {
+        const origin = request.headers.get("origin");
+
+        return origin === null
+            ? request.headers.get("sec-fetch-site") === "same-origin"
+            : origin === url.origin;
+    }
+
     /** Refuse a cookie-authenticated call from any origin other than its own. */
     static requireSameOrigin(request: Request, url: URL): void {
         // allow bearer calls, which browsers never attach automatically
@@ -193,13 +202,8 @@ export class OriginSigner {
             return;
         }
 
-        // compare the request's origin or fetch metadata
-        const origin = request.headers.get("origin");
-        const isSame =
-            origin === null
-                ? request.headers.get("sec-fetch-site") === "same-origin"
-                : origin === url.origin;
-        if (!isSame) {
+        // refuse a request of another origin
+        if (!OriginSigner.isSameOrigin(request, url)) {
             throw MachineError.of(
                 "ORIGIN_DENIED",
                 "page origin is forbidden: can only be called from the page itself",
