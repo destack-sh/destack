@@ -831,35 +831,13 @@ class ObjectConnectionSocket {
         }
 
         // go offline at an answer that names no return, or once the outage goes on
-        const isLasting = this.#outage.fail();
+        this.#outage.fail();
         const isRefused = ObjectConnectionState.refusal(offline) !== undefined;
         const { retryAfter } = Failure.of(error);
         const isAnswered = !SyncError.is(error, "CONNECTION_UNAVAILABLE");
         const isFinal = isRefused || (isAnswered && retryAfter === undefined);
         const isOffline = isFinal || this.#outage.elapsed >= OUTAGE_WAIT;
         this.#change(isOffline ? offline : ObjectConnectionState.connecting, url);
-
-        // report the outage once it lasts
-        if (isLasting) {
-            this.#report(Failure.of(error));
-        }
-    }
-
-    /** Report the outage as an error. */
-    #report(failure: Failure): void {
-        const scope = TelemetryScope.of(
-            import.meta.destack.package,
-            this.#options.environment.telemetry,
-        );
-        scope.captureException(Failure.error(failure), {
-            level: "error",
-            attributes: {
-                ...(this.#options.scope === undefined
-                    ? {}
-                    : { "destack.scope": this.#options.scope }),
-                "destack.connection.failures": this.#outage.failures,
-            },
-        });
     }
 
     /** Read a URL without its query. */

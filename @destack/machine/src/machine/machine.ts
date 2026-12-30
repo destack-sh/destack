@@ -22,12 +22,14 @@ import {
     type TokenBinding,
 } from "@destack/account/client";
 import { AccountError } from "@destack/account/error";
+import { Failure } from "@destack/error";
 import {
     Bookmark,
     type ObjectClient,
     type ObjectsOf,
     ObjectConnection,
     ObjectCollection,
+    type Observable,
 } from "@destack/object/client";
 import { IdentityRegistry } from "@destack/account/identity";
 import * as accountObject from "@destack/account/object";
@@ -49,7 +51,9 @@ import {
     copyRequest,
     Deadline,
     HostAddress,
+    LASTING_FAILURE_MILLISECONDS,
     Once,
+    TaskGroup,
     abortable,
     type Telemetry,
     WebSocketUpgrade,
@@ -60,6 +64,7 @@ import {
     ClaimLookup,
     claimTable,
     type Fetch,
+    type ObjectConnectionState,
     type ObjectType,
     Shape,
     type MethodInput,
@@ -327,6 +332,8 @@ export class Machine implements AsyncDisposable {
     readonly #connections = new Map<string, ObjectConnection>();
     /** The connection to the account package at each universe origin, shared across spaces. */
     readonly #universeConnections = new Map<string, ObjectConnection>();
+    /** The watches of the universe connections, stopped as they close. */
+    #watches = new AbortController();
     /** Settles once the machine's own job read an enrollment, renewed when it drains. */
     #enrolling = Promise.withResolvers<void>();
     /** Whether the machine started its spaces since it last drained. */
@@ -531,6 +538,44 @@ export class Machine implements AsyncDisposable {
     /** Locate a space's blobs directory below the machine's data directory. */
     spaceBlobsDirectory(space: Identifier<"space">): string {
         return join(this.data, BLOBS_DIRECTORY, space);
+    }
+
+    /** Report each outage of a connection that lasts a minute while this machine is online. */
+    async #watch(
+        connection: Observable<ObjectConnectionState>,
+        signal: AbortSignal,
+    ): Promise<void> {
+        const { clock, network } = this.environment;
+        while (!signal.aborted) {
+            // wait for an outage, then for the network
+            await connection.until(({ status }) => status === "offline", signal);
+            if (!network.isOnline) {
+                await network.online(signal);
+            }
+
+            // wait until the outage ends or lasts a minute
+            const timeout = clock.timeout(LASTING_FAILURE_MILLISECONDS);
+            const isOnline = ({ status }: ObjectConnectionState) => status === "online";
+            const isEnded = await connection
+                .until(isOnline, AbortSignal.any([signal, timeout]))
+                .then(
+                    () => true,
+                    (error: unknown) => {
+                        if (error !== timeout.reason) {
+                            throw error;
+                        }
+
+                        return false;
+                    },
+                );
+
+            // report a lasting outage, then wait for its end
+            const state = connection.value;
+            if (!isEnded && state.status === "offline" && network.isOnline) {
+                this.#capture(Failure.error(state.failure));
+                await connection.until(isOnline, signal);
+            }
+        }
     }
 
     /** Capture a failure no request answers, as escaping the machine's background work. */
@@ -1287,6 +1332,11 @@ export class Machine implements AsyncDisposable {
         });
         this.#universeConnections.set(origin, connection);
 
+        // report its outages until it closes
+        TaskGroup.detached(this.#watches.signal).run((signal) =>
+            this.#watch(connection.connection, signal),
+        );
+
         return connection;
     }
 
@@ -1713,6 +1763,8 @@ export class Machine implements AsyncDisposable {
             connection.close("the machine stopped serving");
         }
         this.#universeConnections.clear();
+        this.#watches.abort();
+        this.#watches = new AbortController();
     }
 
     /** Stop the alarm scheduler and close every active space. */

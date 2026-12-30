@@ -1,4 +1,4 @@
-import { TEST_UNIVERSE } from "@destack/universe/test";
+import { TEST_UNIVERSE, UNIVERSE_NODE } from "@destack/universe/test";
 import { eq } from "@destack/db";
 import * as accountObject from "@destack/account/object";
 import { PackageMount, SpaceMount } from "@destack/object";
@@ -10,7 +10,9 @@ import { expect, test, vi } from "@destack/test";
 import { TestComputer } from "../computer/test/index.ts";
 import { DOCUMENT } from "../gateway/test/origin.ts";
 import { ids, TestSpace } from "../test/index.ts";
-import { TestWorld } from "../test/world.ts";
+import { HOME, TestWorld } from "../test/world.ts";
+import * as scenarios from "../scenario/home.ts";
+import { OWNER_EMAIL } from "@destack/machine/computer/test";
 
 test("keep the origin on rename", async () => {
     // serve a computer routing its names through the region's relay
@@ -224,4 +226,63 @@ test("wake an evicted space when its alarm comes due", async () => {
         isEvicted: true,
         isAwakeAfterAlarm: true,
     });
+});
+
+/** Open a computer with several spaces, counting its reports of a lost universe. */
+async function openReporting() {
+    // open two team spaces beside the owner's own
+    const world = await TestWorld.open(scenarios.home);
+    const home = await world.computer(HOME);
+    const { simulation } = world;
+    const login = await home.signIn(OWNER_EMAIL);
+    const spaces = [
+        world.owner.home,
+        await home.space(login.id, world.owner.account, "first"),
+        await home.space(login.id, world.owner.account, "second"),
+    ];
+
+    // call every space each half minute for some minutes, then count the machine's reports
+    const pass = async (minutes: number) => {
+        for (let call = 0; call < minutes * 2; call += 1) {
+            await simulation.wait(Promise.all(spaces.map((space) => home.machine.space(space))));
+            await simulation.sleep(30_000);
+        }
+        world.telemetry.take();
+
+        return simulation.telemetry.logs.filter(
+            ({ eventName, instrumentationScope, attributes }) =>
+                eventName === "exception" &&
+                instrumentationScope.name === "@destack/machine" &&
+                attributes["destack.error.reason"] === "CONNECTION_UNAVAILABLE",
+        ).length;
+    };
+
+    return { home, network: simulation.network, pass };
+}
+
+test("report a lost universe once for all spaces", async () => {
+    // lose the universe for two minutes, twice
+    const { network, pass } = await openReporting();
+    network.isolate(UNIVERSE_NODE);
+    const first = await pass(2);
+    network.rejoin(UNIVERSE_NODE);
+    const between = await pass(1);
+    network.isolate(UNIVERSE_NODE);
+
+    // expect one report of each outage
+    expect([first, between, await pass(2)]).toEqual([1, 1, 2]);
+});
+
+test("report a lost universe after the network returns", async () => {
+    // lose the network, and the universe with it
+    const { home, network, pass } = await openReporting();
+    network.isolate(home.node);
+    network.isolate(UNIVERSE_NODE);
+    const offline = await pass(2);
+
+    // bring back the network alone
+    network.rejoin(home.node);
+
+    // expect a report only then
+    expect([offline, await pass(2)]).toEqual([0, 1]);
 });

@@ -53,9 +53,6 @@ const SIGNED_OUT: Refusal = [
     "authentication required: signed out",
 ];
 
-/** The reason of a lost connection in a world without a machine for the region. */
-const UNSERVED = "CONNECTION_UNAVAILABLE";
-
 /** End a login in the account of the world's owner. */
 async function endLogin(
     world: TestWorld,
@@ -948,7 +945,7 @@ test("end a login once the network returns", async () => {
         offline,
         after: await proved(computer, row),
         captured: reasonsOf(computer),
-    }).toEqual({ offline: "done", after: SIGNED_OUT, captured: [UNSERVED] });
+    }).toEqual({ offline: "done", after: SIGNED_OUT, captured: [] });
 });
 
 test("sign out of a login the account ended", async () => {
@@ -1000,6 +997,6 @@ test("sign in again after a login ended", async () => {
         isSame: true,
         after: "done",
         login: row.id,
-        captured: [UNSERVED],
+        captured: [],
     });
 });

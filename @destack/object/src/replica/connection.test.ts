@@ -20,6 +20,7 @@ import {
 } from "@destack/sync";
 import { type JsonValue, present, schema, type UuidEnvironment } from "@destack/schema";
 import { Failure } from "@destack/error";
+import { SpanStatusCode } from "@destack/telemetry";
 import { TestDatabase } from "@destack/db/test";
 import { DeviceReplica } from "../device/index.ts";
 import { expect, onTestFinished, refusal, type Refusal, test } from "@destack/test";
@@ -220,6 +221,34 @@ test("fail follows of a dropped socket", async () => {
         ],
         sockets: 2,
         log: first.done === true ? undefined : first.value.position.log,
+    });
+});
+
+test("capture nothing of a dropped socket", async () => {
+    // follow three times over one socket, then drop it
+    const { served, connection, close } = await connect();
+    const stopping = new AbortController();
+    const follows = ["first", "second", "third"].map((name) =>
+        connection.stream(access(name), stopping.signal)[Symbol.asyncIterator](),
+    );
+    await Promise.all(follows.map((pages) => pages.next()));
+    const telemetry = worldTelemetry(served.environment);
+    telemetry.take();
+    close(0, WebSocketClosure.internalError, "upstream lost");
+    await Promise.all(
+        follows.map((pages) => refusal(complete({ [Symbol.asyncIterator]: () => pages }))),
+    );
+    stopping.abort();
+
+    // read how each follow's span ended
+    const lost = served.simulation.telemetry.spans
+        .filter((span) => span.attributes["destack.error.reason"] === "CONNECTION_UNAVAILABLE")
+        .map((span) => [span.name, span.status.code, span.events.length]);
+
+    // expect three ended follows without an error or an exception
+    expect({ lost, captured: telemetry.take() }).toEqual({
+        lost: Array.from({ length: 3 }, () => ["store/stream", SpanStatusCode.UNSET, 0]),
+        captured: [],
     });
 });
 
@@ -495,61 +524,6 @@ test("refuse the connection after a revoked session", async () => {
         state: "offline",
         refusal: "SESSION_UNAUTHENTICATED",
     });
-});
-
-test("report a lasting loss once", async () => {
-    // connect alice through a credential exchange that never answers
-    const served = await serveNotes();
-    const connection = ObjectConnection.open({
-        scope: spaceId,
-        url: TEST_CONNECTION_URL,
-        authorize: async () => {
-            throw ObjectError.of("SERVER_UNAVAILABLE", "server is unavailable: it is starting");
-        },
-        network: served.network(users.alice),
-        environment: served.environment,
-    });
-
-    // call every 10 s for two minutes, taking the reports after each call
-    const telemetry = worldTelemetry(served.environment);
-    const reports: number[] = [];
-    for (let call = 0; call < 12; call += 1) {
-        await connection.store.watermark({ scope: spaceId, homes: [] }).catch(() => undefined);
-        reports.push(telemetry.take().length);
-        await served.simulation.jump(served.clock.now() + 10_000);
-    }
-    connection.close("the test finished");
-
-    // expect one report once a minute passed
-    expect(reports).toEqual([0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0]);
-});
-
-test("skip losses while offline", async () => {
-    // connect alice through a credential exchange that never answers
-    const served = await serveNotes({ node: "device" });
-    const connection = ObjectConnection.open({
-        scope: spaceId,
-        url: TEST_CONNECTION_URL,
-        authorize: async () => {
-            throw ObjectError.of("SERVER_UNAVAILABLE", "server is unavailable: it is starting");
-        },
-        network: served.network(users.alice),
-        environment: served.environment,
-    });
-
-    // take the device offline, then call every 10 s for two minutes
-    served.simulation.network.isolate("device");
-    const telemetry = worldTelemetry(served.environment);
-    const reports: number[] = [];
-    for (let call = 0; call < 12; call += 1) {
-        await connection.store.watermark({ scope: spaceId, homes: [] }).catch(() => undefined);
-        reports.push(telemetry.take().length);
-        await served.simulation.jump(served.clock.now() + 10_000);
-    }
-    connection.close("the test finished");
-
-    // expect no report
-    expect(reports).toEqual([0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
 });
 
 test("connect again until the losses last", async () => {
