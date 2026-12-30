@@ -1203,6 +1203,30 @@ test("forward the keybindings on beside a place that fails, which its part shows
     });
 });
 
+test("follow a toast's button until the app dismisses it", async () => {
+    const { frame, element, closing } = frameApp();
+    const { channel } = connect(element.contentWindow, APP_ORIGIN, closing.signal);
+    const toast = {
+        id: "note",
+        type: "default",
+        title: "Archived",
+        description: null,
+        isLasting: false,
+    } as const;
+
+    // show one without a button, then one with it, which the shell answers at once
+    await channel.request("toast.show", { ...toast, button: null });
+    const plain = frame.isOffering();
+    await channel.request("toast.show", { ...toast, button: "Undo" });
+    const answered = frame.isOffering();
+
+    // dismiss it once the button ran
+    channel.notify("toast.dismiss", { id: "note" });
+    await vi.waitFor(() => expect(frame.isOffering()).toBe(false));
+
+    expect({ plain, answered }).toEqual({ plain: false, answered: true });
+});
+
 test("follow an object past the owner that created the frame", async () => {
     // create the frame under an owner of its own
     let app: ReturnType<typeof frameApp> | undefined;

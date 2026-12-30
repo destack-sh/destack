@@ -8,7 +8,7 @@ export interface ToastButton {
     /** The text of the button. */
     readonly label: ToastText;
     /** Handle a click. */
-    readonly onClick: () => void;
+    readonly onClick: () => Promise<void> | void;
 }
 
 /** The options of a toast. */
@@ -238,7 +238,7 @@ export class ToastManager {
 
         // run its button, then dismiss it
         if (outcome === "pressed") {
-            action?.onClick();
+            await action?.onClick();
         }
         this.#leave(shown);
     }

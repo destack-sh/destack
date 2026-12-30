@@ -37,6 +37,7 @@ import {
     useContext,
     useEnvironment,
     reload,
+    ActionRegistry,
     useActions,
     useLocale,
     useOutdated,
@@ -54,7 +55,7 @@ import { Spinner } from "../spinner/index.ts";
 import { Hover, Swipe, TOUCH } from "../interaction/index.ts";
 import { TopLayer } from "../layer/index.ts";
 import type { Side } from "../position/index.ts";
-import { type Toast, ToastManager, type ToastOptions } from "./manager.ts";
+import { type Toast, type ToastButton, ToastManager, type ToastOptions } from "./manager.ts";
 import {
     type ComponentProperties,
     type RenderProperties,
@@ -138,6 +139,20 @@ export function useToast(): ToastManager {
 /** Read the nearest toasts, null outside a toaster. */
 export function useToastMaybe(): ToastManager | null {
     return useContext(ToastContext);
+}
+
+/** Read the button of a toast that undoes the page's latest change. */
+export function useUndoButton(): ToastButton {
+    const actions = useActions();
+
+    return {
+        label: undo.title,
+        onClick: async () => {
+            await actions.run(undo, null).catch((error: unknown) => {
+                actions.fail(ActionRegistry.change(undo, {}, null), error);
+            });
+        },
+    };
 }
 
 /** The styles of a toaster and its toasts. */
@@ -481,6 +496,7 @@ export const Toaster = defineComponent({
 
         // tell the person how a change ended
         const actions = useActions();
+        const undoing = useUndoButton();
         const navigation = useContext(ObjectNavigationContext);
         const isTouch = createMediaQuery(TOUCH);
         const [offered, setOffered] = createSignal<
@@ -523,9 +539,7 @@ export const Toaster = defineComponent({
             }
             // tell a removal, and a finger's run of an app's action, offering to undo it
             else if (isOffered(result.run.action, untrack(isTouch))) {
-                const onClick = () => actions.start(undo, null);
-                const action = { label: undo.title, onClick };
-                manager.show(result.message("success"), { id: result.key, action });
+                manager.show(result.message("success"), { id: result.key, action: undoing });
                 setOffered({ key: result.key, run: result.run });
             }
         });
@@ -1026,7 +1040,7 @@ function ToastButtons(properties: {
                         data-slot="toast-action"
                         xstyle={[styles.action, properties.isLine && styles.lineAction]}
                         onClick={() => {
-                            action().onClick();
+                            Promise.resolve(action().onClick()).catch(reportError);
                             properties.onDismiss();
                         }}
                     >

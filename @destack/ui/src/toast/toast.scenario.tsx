@@ -97,7 +97,7 @@ function Archive(): JSX.Element {
         <Button
             onClick={() =>
                 toast.show("Note archived", {
-                    action: { label: "Undo", onClick: () => toast.show("Note restored") },
+                    action: { label: "Undo", onClick: () => void toast.show("Note restored") },
                 })
             }
         >
@@ -156,7 +156,7 @@ function Archived(): JSX.Element {
     onSettled(() => {
         toast.show("Note archived", {
             isLasting: true,
-            action: { label: "Undo", onClick: () => toast.show("Note restored") },
+            action: { label: "Undo", onClick: () => void toast.show("Note restored") },
         });
     });
 
@@ -170,12 +170,12 @@ function Stacked(): JSX.Element {
         toast.success("Note saved", { isLasting: true });
         toast.show("Moved to Trips", {
             isLasting: true,
-            action: { label: "Undo", onClick: () => toast.show("Moved back") },
+            action: { label: "Undo", onClick: () => void toast.show("Moved back") },
         });
         toast.error("Upload failed", {
             description:
                 "The file quarterly-report-final-version-2026.pdf is 214 MB. A file may have up to 100 MB in this space.",
-            action: { label: "Try again", onClick: () => toast.show("Uploading") },
+            action: { label: "Try again", onClick: () => void toast.show("Uploading") },
         });
     });
 
@@ -193,7 +193,7 @@ function Members(): JSX.Element {
             action: {
                 label: "Undo",
                 onClick: () =>
-                    setMembers((current) =>
+                    void setMembers((current) =>
                         MEMBERS.filter((member) => member === name || current.includes(member)),
                     ),
             },

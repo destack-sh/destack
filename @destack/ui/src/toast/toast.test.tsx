@@ -183,12 +183,12 @@ test("run actions and replace by id", () => {
     const undone: string[] = [];
     const { container, toast } = drawToaster(1000);
     const id = toast.show("Moved to Trips", {
-        action: { label: "Undo", onClick: () => undone.push("undo") },
+        action: { label: "Undo", onClick: () => void undone.push("undo") },
     });
     toast.info("Moved to Work", { id });
     flush();
     const replaced = shown(container);
-    toast.show("Deleted", { action: { label: "Undo", onClick: () => undone.push("delete") } });
+    toast.show("Deleted", { action: { label: "Undo", onClick: () => void undone.push("delete") } });
     flush();
     container.querySelector<HTMLElement>("[data-slot=toast-action]")?.click();
     flush();

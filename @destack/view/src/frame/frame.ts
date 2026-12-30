@@ -135,6 +135,8 @@ export class Frame {
     readonly isShown: Accessor<boolean>;
     /** Whether a dialog or sheet of the app covers it. */
     readonly isCovered: Accessor<boolean>;
+    /** Whether the frame stays for a toast with a button that the app runs. */
+    readonly isOffering: Accessor<boolean>;
     /** The menu the app opened over the window, null while none is open. */
     readonly menu: Accessor<FrameMenu | null>;
     /** What the shell does for the app. */
@@ -153,6 +155,7 @@ export class Frame {
         readonly hasContent: (hasContent: boolean) => void;
         readonly isTogether: (isTogether: Accessor<boolean>) => void;
         readonly isCovered: (isCovered: boolean) => void;
+        readonly offers: (next: (ids: readonly string[]) => readonly string[]) => void;
         readonly menu: (menu: FrameMenu | null) => void;
     };
     /** The installation as the person's space presents it, sent to each new channel once set. */
@@ -235,6 +238,7 @@ export class Frame {
             frameSignal("isTogether"),
         );
         const [isCovered, setCovered] = createSignal(false, frameSignal("isCovered"));
+        const [offers, setOffers] = createSignal<readonly string[]>([], frameSignal("offers"));
         const [menu, setMenu] = createSignal<FrameMenu | null>(null, frameSignal("menu"));
         this.document = document;
         this.actions = actions;
@@ -249,6 +253,7 @@ export class Frame {
         this.hasContent = hasContent;
         this.isShown = () => hasContent() && isTogether()();
         this.isCovered = isCovered;
+        this.isOffering = () => offers().length > 0;
         this.menu = menu;
         this.#set = {
             document: (next) => void setDocument(next),
@@ -263,6 +268,7 @@ export class Frame {
             hasContent: (next) => void setContent(next),
             isTogether: (next) => void setTogether(() => next),
             isCovered: (next) => void setCovered(next),
+            offers: (next) => void setOffers(next),
             menu: (next) => void setMenu(next),
         };
     }
@@ -373,6 +379,13 @@ export class Frame {
                 this.statuses.hide(status),
             "sync.set": (sync: FrameSync) => this.#set.sync(sync),
             "toast.show": async (toast: FrameToast) => {
+                // follow whether its button waits for the app
+                const { id, button } = toast;
+                this.#set.offers((ids) => [
+                    ...ids.filter((each) => each !== id),
+                    ...(button === null ? [] : [id]),
+                ]);
+
                 // show it until the app closes
                 const { signal } = await this.#channel.promise;
                 const outcome = await this.#shell.toast(toast, signal);
@@ -384,7 +397,10 @@ export class Frame {
 
                 return { outcome };
             },
-            "toast.dismiss": ({ id }: { readonly id: string }) => this.#shell.dismiss(id),
+            "toast.dismiss": ({ id }: { readonly id: string }) => {
+                this.#set.offers((ids) => ids.filter((each) => each !== id));
+                this.#shell.dismiss(id);
+            },
             "content.show": () => {
                 // show the app and log it
                 this.reveal();
@@ -591,6 +607,7 @@ export class Frame {
         this.#set.failure(null);
         this.#set.hasContent(false);
         this.#set.isCovered(false);
+        this.#set.offers(() => []);
         this.statuses.clear();
         this.#set.actions([]);
         this.#set.menu(null);
