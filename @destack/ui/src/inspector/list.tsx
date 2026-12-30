@@ -26,7 +26,6 @@ import {
     Show,
     untrack,
     useClient,
-    useLocale,
     useContext,
     useLocationState,
     useLocation,
@@ -44,6 +43,7 @@ import { contentOr } from "../render/index.ts";
 import { ItemGroup } from "../item/index.ts";
 import { ObjectFilter, useObjectFilter } from "../object-filter/index.ts";
 import { SkeletonText } from "../skeleton/index.ts";
+import { ObjectLayoutTitle } from "../object-layout/index.ts";
 import {
     ObjectFieldLabel,
     ObjectProperties,
@@ -87,6 +87,8 @@ export class InspectorListState {
     readonly list: Accessor<LocationList>;
     /** The layout the page's address picks, else the first. */
     readonly layout: Accessor<Layout>;
+    /** The name of that layout. */
+    readonly name: Accessor<string>;
     /** The lifecycle phase the list shows, undefined for the live objects. */
     readonly phase: Accessor<QueryPhase | undefined>;
     /** How many objects the filter leaves. */
@@ -106,6 +108,9 @@ export class InspectorListState {
 
             return this.catalog.layout(name ?? present(first, `a layout of '${object.name}'`).name);
         });
+
+        // read the layout's name
+        this.name = () => this.layout().name;
 
         // count the objects the filter leaves, without the layout's groups
         const client = useClient({ object }, this.scoped());
@@ -247,15 +252,17 @@ function InspectorListRoot(properties: {
 
 /** Render the header of a list: its layout's icon and title. */
 export function InspectorListHeader(): JSX.Element {
-    const locale = useLocale();
-    const { object, layout } = useInspectorList();
+    const state = useInspectorList();
+    const { object, layout } = state;
 
     return (
         <FrameHeader>
             <HeaderIcon>
                 <Icon icon={layout().icon ?? object.declared.icon ?? "layers"} />
             </HeaderIcon>
-            <HeaderTitle>{locale().render(layout().title)}</HeaderTitle>
+            <HeaderTitle>
+                <ObjectLayoutTitle query={state} />
+            </HeaderTitle>
         </FrameHeader>
     );
 }

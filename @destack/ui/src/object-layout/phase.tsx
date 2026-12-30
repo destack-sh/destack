@@ -30,7 +30,7 @@ export const LAYOUT_PHASES: Readonly<
 /** Render the title of a layout's objects: the phase, the layout, else the type's plural. */
 export function ObjectLayoutTitle<Row extends ObjectRow>(properties: {
     /** The objects the layout shows. */
-    readonly query: LayoutQuery<Row>;
+    readonly query: Pick<LayoutQuery<Row>, "catalog" | "name" | "phase">;
 }): JSX.Element {
     // read the title of what the address picks
     const locale = useLocale();
