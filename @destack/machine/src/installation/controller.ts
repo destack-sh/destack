@@ -49,7 +49,7 @@ import {
     AWAITING_APPROVAL,
 } from "@destack/object";
 import { KNOWN_TYPES } from "@destack/installation/stack";
-import { ObjectTypeReference, Scope, type Subject } from "@destack/sync";
+import { ObjectTypeReference, replicaKey, Scope, type Subject } from "@destack/sync";
 import { Setting } from "@destack/setting";
 import { SettingValue } from "@destack/setting/object";
 import { DeclarationReference } from "@destack/package/declare";
@@ -248,22 +248,22 @@ export class InstallationController {
         await this.#span("deploy", () => this.#deployRevision(call, revision, image));
     }
 
-    /** Follow each installation's channel: its package's claim, then the channel at its home. */
+    /** Follow each installation's channel: at the universe, else at its publisher's home. */
     static channelShapes(host: Subject): readonly RowShape[] {
         return [
-            // follow the package's claim at the universe as the host to find its publisher
+            // follow the channel and its package's claim at the universe as the host
             Shape.per(installation, {
                 parameters: async () => undefined,
                 where: CHANNEL_INSTALLATIONS,
-                shape: async (row) => InstallationTarget.claimShape(row, host),
+                shape: async (row) => InstallationTarget.universeShape(row, host),
             }),
-            // follow the channel at the publisher's home
+            // follow a channel the universe lacks at the publisher's home
             Shape.per(installation, {
                 parameters: async () => undefined,
-                reads: [claimTable],
+                reads: [claimTable, channel.table, replicaKey],
                 where: CHANNEL_INSTALLATIONS,
                 shape: async (row, _parameters, view) =>
-                    await InstallationTarget.channelShape(row, view),
+                    await InstallationTarget.homeShape(row, host, view),
             }),
         ];
     }

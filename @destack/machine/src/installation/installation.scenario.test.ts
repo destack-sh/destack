@@ -4,9 +4,9 @@ import {
     installationRevision,
     PLANNED_CONDITION,
 } from "@destack/installation/object";
-import { type ObjectReference, Scope, Subject } from "@destack/sync";
+import { type ObjectReference, replicaKey, Scope, Subject } from "@destack/sync";
 import { expect, refusal, test } from "@destack/test";
-import { eq } from "@destack/db";
+import { eq, TABLE } from "@destack/db";
 import { Identifier, present, Digest, schema } from "@destack/schema";
 import { InstallationId, principal } from "@destack/access";
 import type { InstallationSource, InstanceOf } from "@destack/object";
@@ -22,6 +22,7 @@ import {
     causeOf,
 } from "../test/index.ts";
 import installationPackage from "@destack/installation/package";
+import { channel } from "@destack/registry/object";
 
 test("install as the owner", async () => {
     const fixture = await TestSpace.open();
@@ -290,6 +291,42 @@ test("stay on a release until the engine runs the next one", async () => {
         running: { release: first.id, planned: ["Synced", ""], waiting: null },
         staying: { release: first.id, planned: needed, waiting: null },
         updated: { release: next.id, planned: ["Synced", ""], waiting: null },
+    });
+});
+
+test("follow a public channel at the universe", async () => {
+    // follow latest of an unlisted package
+    const fixture = await TestSpace.open();
+    await fixture.serve();
+    const first = await publishNotes(fixture, "2026.12.1", ">=2026.1.0");
+    const id = await installNotes(fixture, { kind: "channel", channel: "latest" });
+    const read = async () => {
+        const { release } = await readPlan(fixture, id);
+        const rows = await fixture.database
+            .select({ scope: replicaKey.scope })
+            .from(replicaKey)
+            .where(eq(replicaKey.table, channel.table[TABLE].sqlName));
+
+        return { release, scopes: rows.map((row) => row.scope) };
+    };
+    const unlisted = await read();
+
+    // make it public, then publish its next release
+    await fixture.visibility(ids.package, "public");
+    const listed = await read();
+    const next = await publishNotes(fixture, "2026.12.2", ">=2026.1.0");
+    const moved = await read();
+
+    // make it unlisted again
+    await fixture.visibility(ids.package, "unlisted");
+    const withdrawn = await read();
+
+    // expect the channel from the universe while public, and from the publisher otherwise
+    expect({ unlisted, listed, moved, withdrawn }).toEqual({
+        unlisted: { release: first.id, scopes: [first.scope] },
+        listed: { release: first.id, scopes: [Scope.universe.id] },
+        moved: { release: next.id, scopes: [Scope.universe.id] },
+        withdrawn: { release: next.id, scopes: [first.scope] },
     });
 });
 

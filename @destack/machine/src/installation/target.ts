@@ -18,15 +18,18 @@ import type { Machine } from "../machine/machine.ts";
 import type { Space } from "../space/space.ts";
 import type { ReleaseTypes } from "../space/database.ts";
 import { BOOTSTRAP_PACKAGES, MAIN_DATABASE } from "@destack/installation/declare";
+import { Key, TABLE } from "@destack/db";
 import { type BlobStore, BlobUpload, type Snapshot } from "@destack/db/database";
 import {
     claimTable,
+    DURABLE_PUBLICATION,
     EVERY_SCOPE,
     InstallationBindingSpec,
     type InstallationBindingState,
     InstallationKind,
     InstallationSource,
     ObjectDescription,
+    type ObjectQueryInput,
     type ObjectType,
     type Decision,
     type MethodCallOf,
@@ -42,7 +45,7 @@ import {
 } from "@destack/package";
 import { type BuildReader, BuildImage, BuildManifest } from "@destack/package/manifest";
 import { Digest, type DigestCrypto, Identifier, present, schema, Version } from "@destack/schema";
-import { ObjectReference, Scope, type Subject } from "@destack/sync";
+import { ObjectReference, replicaKey, Scope, type Subject } from "@destack/sync";
 import { channel, packageObject, type Release, release } from "@destack/registry/object";
 import { principal } from "@destack/access";
 import registryPackage from "@destack/registry/package";
@@ -197,46 +200,72 @@ export class InstallationTarget {
         return { "destack.space.id": this.row.scope, "destack.id": this.row.id };
     }
 
-    /** Shape the claim of a followed channel's package, read at the universe as the host. */
-    static claimShape(row: Installation, host: Subject): Shape | undefined {
-        return InstallationSource.channel(row.source) === undefined
+    /** Shape a followed channel at the universe, with the claim naming its package's publisher. */
+    static universeShape(row: Installation, host: Subject): Shape | undefined {
+        const name = InstallationSource.channel(row.source);
+
+        return name === undefined
             ? undefined
             : {
                   scope: Scope.universe.id,
                   subject: host,
                   queries: [
                       claim.query({ scope: EVERY_SCOPE, where: { objectId: row.packageId } }),
+                      InstallationTarget.#channelQuery(row.packageId, name),
                   ],
               };
     }
 
-    /** Shape a followed channel at its publisher's home, absent for an unclaimed package. */
-    static async channelShape(
+    /** Shape a followed channel at its publisher's home, absent while the universe has it. */
+    static async homeShape(
         row: Installation,
+        host: Subject,
         view: Pick<Snapshot, "read">,
     ): Promise<Shape | undefined> {
         // read the active claim of a followed channel's package
+        const { packageId } = row;
         const name = InstallationSource.channel(row.source);
         if (name === undefined) {
             return undefined;
         }
         const claimed = await view.read(claimTable).findFirst({
-            where: { objectId: row.packageId, state: "active" },
+            where: { objectId: packageId, state: "active" },
         });
+        if (claimed === undefined) {
+            return undefined;
+        }
 
-        return claimed === undefined
-            ? undefined
-            : {
+        // read whether the universe sent the channel
+        const found = await view.read(channel.table).findFirst({
+            where: { parent: { id: packageId }, name },
+        });
+        const sent =
+            found === undefined
+                ? undefined
+                : await view.read(replicaKey).findFirst({
+                      where: {
+                          name: Shape.replicaName(DURABLE_PUBLICATION, host),
+                          scope: Scope.universe.id,
+                          table: channel.table[TABLE].sqlName,
+                          key: Key.name(channel.table, found),
+                      },
+                  });
+
+        return sent === undefined
+            ? {
                   scope: Account.home(account.identifier(claimed.owner)),
-                  queries: [
-                      // with the package and release it refers to, required by its row
-                      channel.query({
-                          scope: EVERY_SCOPE,
-                          where: { parent: { id: row.packageId }, name },
-                          with: { parent: true, release: true },
-                      }),
-                  ],
-              };
+                  queries: [InstallationTarget.#channelQuery(packageId, name)],
+              }
+            : undefined;
+    }
+
+    /** Query a package's channel with the package and release its row requires. */
+    static #channelQuery(packageId: PackageId, name: string): ObjectQueryInput {
+        return channel.query({
+            scope: EVERY_SCOPE,
+            where: { parent: { id: packageId }, name },
+            with: { parent: true, release: true },
+        });
     }
 
     /** Report whether the space read what its source follows, or was refused it. */
@@ -253,12 +282,14 @@ export class InstallationTarget {
                 return true;
             }));
 
-        // ask for the claim of a followed channel's package, then for the channel at its publisher's home
+        // require the channel at the universe, then at the publisher's home while the universe lacks it
         const host = principal.machine.reference(Scope.universe.id, machine.id);
 
         return (
-            (await isAnswered(InstallationTarget.claimShape(this.row, host))) &&
-            (await isAnswered(await InstallationTarget.channelShape(this.row, database.snapshot())))
+            (await isAnswered(InstallationTarget.universeShape(this.row, host))) &&
+            (await isAnswered(
+                await InstallationTarget.homeShape(this.row, host, database.snapshot()),
+            ))
         );
     }
 
