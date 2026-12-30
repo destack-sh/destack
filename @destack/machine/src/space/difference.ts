@@ -23,11 +23,11 @@ import {
 } from "@destack/installation/object";
 import installationPackage from "@destack/installation/package";
 import { branch, counter, InstallationSource, type ObjectType } from "@destack/object";
-import { DeclarationName, PackageId } from "@destack/package";
 import { type ChangeCount, ResourceId } from "@destack/resource";
 import { Digest, type DigestCrypto, type JsonObject, present, schema } from "@destack/schema";
 import { Scope, Subject } from "@destack/sync";
 import { SpaceExport } from "./export.ts";
+import { InstallationRow } from "./install.ts";
 import { cascadingBlobs, presentable, SpaceSnapshot } from "./snapshot.ts";
 import type { Space } from "./space.ts";
 
@@ -44,20 +44,6 @@ const PRINCIPALS: ReadonlySet<unknown> = new Set(
 
 /** The fields with the authors of an object, who have no access by them. */
 const AUTHORS = new Set(["createdById", "updatedById", "deletedById"]);
-
-/** What a person learns of an installation in a file. */
-const InstallationRow = schema.looseObject({
-    /** Its identifier. */
-    id: schema.identifier("installation"),
-    /** Its name. */
-    name: DeclarationName,
-    /** The package that it runs. */
-    packageId: PackageId,
-    /** Where its code comes from. */
-    source: InstallationSource,
-    /** When it was removed, null for a present one. */
-    deletedAt: schema.number().nullable(),
-});
 
 /** How a restore writes a difference, and for whom. */
 interface RestoreOptions {

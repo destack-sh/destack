@@ -9,14 +9,16 @@ import {
     installationRevision,
 } from "@destack/installation/object";
 import { InstallationSource } from "@destack/object";
-import { PackageId } from "@destack/package";
+import { DeclarationName, PackageId } from "@destack/package";
 import { Digest, present, schema } from "@destack/schema";
 import { Scope } from "@destack/sync";
 
 /** An installation in a file. */
 export const InstallationRow = schema.looseObject({
     /** Its identifier. */
-    id: schema.string(),
+    id: schema.identifier("installation"),
+    /** Its name. */
+    name: DeclarationName,
     /** The package that it runs. */
     packageId: PackageId,
     /** Where its code comes from. */
@@ -25,6 +27,8 @@ export const InstallationRow = schema.looseObject({
     currentId: schema.string().nullable().default(null),
     /** The revision that it deployed, null for none. */
     deployedId: schema.string().nullable().default(null),
+    /** When it was removed, null for a present one. */
+    deletedAt: schema.number().nullable().default(null),
 });
 
 /** A revision in a file. */
@@ -46,14 +50,6 @@ export const BuildRow = schema.looseObject({
 });
 /** A build in a file. */
 export type BuildRow = schema.Infer<typeof BuildRow>;
-
-/** How a space installs what a file has. */
-export interface InstalledExport {
-    /** The source and the trust of each installation. */
-    readonly installations: ReadonlyMap<string, Pick<Installation, "source" | "trust">>;
-    /** The builds of releases, which the space records again. */
-    readonly builds: ReadonlySet<unknown>;
-}
 
 /** The columns of each object that a file sets: names, places, versions, authors and times. */
 const OBJECT_COLUMNS = [
@@ -126,17 +122,85 @@ const RESOURCE_COLUMNS = [
     "ownerId",
 ] as const satisfies readonly (keyof Select<typeof database.table> | "access")[];
 
-/** Report whether an import writes rows of a table as an install does. */
-export function isInstalled(table: Table): boolean {
-    const tables: readonly Table[] = [
-        installation.table,
-        installationRevision.table,
-        build.table,
-        Scope.table,
-        accessRelationship,
-    ];
+/** How a space installs what a file has. */
+export class InstalledExport {
+    /** The source and the trust of each installation. */
+    readonly installations: ReadonlyMap<string, Pick<Installation, "source" | "trust">>;
+    /** The builds of releases, which the space records again. */
+    readonly builds: ReadonlySet<unknown>;
 
-    return isResource(table) || tables.some((each) => isTable(table, each));
+    /** Set what the space decided. */
+    constructor({ installations, builds }: Pick<InstalledExport, "installations" | "builds">) {
+        this.installations = installations;
+        this.builds = builds;
+    }
+
+    /** Report whether an import writes rows of a table as an install does. */
+    static has(table: Table): boolean {
+        const tables: readonly Table[] = [
+            installation.table,
+            installationRevision.table,
+            build.table,
+            Scope.table,
+            accessRelationship,
+        ];
+
+        return isResource(table) || tables.some((each) => isTable(table, each));
+    }
+
+    /** Follow a build by its release, and a checkout by the build that ran last. */
+    static source(
+        source: InstallationSource,
+        last: BuildRow | undefined,
+        builds: ReadonlyMap<string, BuildRow>,
+    ): InstallationSource {
+        // leave a release
+        if (source.kind !== "build" && source.kind !== "checkout") {
+            return source;
+        }
+
+        // find the build
+        const built = source.kind === "build" ? builds.get(source.build) : last;
+        if (built === undefined) {
+            return source;
+        }
+
+        return built.source.kind === "release"
+            ? { kind: "release", version: built.source.version }
+            : { kind: "build", build: built.id };
+    }
+
+    /** Write a row as an install does, none for one that a controller writes. */
+    row(table: Table, row: Row): Row | undefined {
+        // evaluate each build again
+        if (isTable(table, installationRevision.table)) {
+            return undefined;
+        }
+        // record a release again, with its scope
+        else if (isTable(table, build.table) || isTable(table, Scope.table)) {
+            const id = isTable(table, build.table) ? row["id"] : row["scope"];
+
+            return this.builds.has(id) ? undefined : row;
+        }
+        // leave out the access of installations
+        else if (isTable(table, accessRelationship)) {
+            return row["subjectType"] === principal.installation.name ? undefined : row;
+        }
+        // install an installation
+        else if (isTable(table, installation.table)) {
+            const id = schema.string().parse(row["id"]);
+            const decided = present(this.installations.get(id), `the source of '${id}'`);
+            const columns = pick(row, INSTALLATION_COLUMNS);
+
+            return Table.completeRow(table, { ...columns, ...UNDEPLOYED, ...decided });
+        }
+        // provision a resource
+        else if (isResource(table)) {
+            return Table.completeRow(table, { ...pick(row, RESOURCE_COLUMNS), ...CONTROLLED });
+        }
+
+        return row;
+    }
 }
 
 /** Report whether a table has resources. */
@@ -149,65 +213,7 @@ function isTable(table: Table, other: Table): boolean {
     return table[TABLE].sqlName === other[TABLE].sqlName;
 }
 
-/** Write a row as an install does, none for one that a controller writes. */
-export function installRow(
-    table: Table,
-    row: Row,
-    { installations, builds }: InstalledExport,
-): Row | undefined {
-    // evaluate each build again
-    if (isTable(table, installationRevision.table)) {
-        return undefined;
-    }
-    // record a release again, with its scope
-    else if (isTable(table, build.table) || isTable(table, Scope.table)) {
-        const id = isTable(table, build.table) ? row["id"] : row["scope"];
-
-        return builds.has(id) ? undefined : row;
-    }
-    // leave out the access of installations
-    else if (isTable(table, accessRelationship)) {
-        return row["subjectType"] === principal.installation.name ? undefined : row;
-    }
-    // install an installation
-    else if (isTable(table, installation.table)) {
-        const id = schema.string().parse(row["id"]);
-        const decided = present(installations.get(id), `the source of '${id}'`);
-        const columns = pick(row, INSTALLATION_COLUMNS);
-
-        return Table.completeRow(table, { ...columns, ...UNDEPLOYED, ...decided });
-    }
-    // provision a resource
-    else if (isResource(table)) {
-        return Table.completeRow(table, { ...pick(row, RESOURCE_COLUMNS), ...CONTROLLED });
-    }
-
-    return row;
-}
-
 /** Copy some columns of a row that has them. */
 function pick(row: Row, columns: readonly string[]): Row {
     return Object.fromEntries(Object.entries(row).filter(([name]) => columns.includes(name)));
-}
-
-/** Follow a build by its release, and a checkout by the build that ran last. */
-export function sourceOf(
-    source: InstallationSource,
-    last: BuildRow | undefined,
-    builds: ReadonlyMap<string, BuildRow>,
-): InstallationSource {
-    // leave a release
-    if (source.kind !== "build" && source.kind !== "checkout") {
-        return source;
-    }
-
-    // find the build
-    const built = source.kind === "build" ? builds.get(source.build) : last;
-    if (built === undefined) {
-        return source;
-    }
-
-    return built.source.kind === "release"
-        ? { kind: "release", version: built.source.version }
-        : { kind: "build", build: built.id };
 }

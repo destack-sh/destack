@@ -47,15 +47,7 @@ import {
     invalid,
     textOf,
 } from "./header.ts";
-import {
-    BuildRow,
-    InstallationRow,
-    type InstalledExport,
-    installRow,
-    isInstalled,
-    RevisionRow,
-    sourceOf,
-} from "./install.ts";
+import { BuildRow, InstallationRow, InstalledExport, RevisionRow } from "./install.ts";
 import { presentable, SpaceSnapshot } from "./snapshot.ts";
 import type { Space } from "./space.ts";
 
@@ -320,7 +312,7 @@ export class SpaceExport {
             }
 
             // leave the pages of a table that a file has as it is
-            if (!isConverted(table) && !isInstalled(table)) {
+            if (!isConverted(table) && !InstalledExport.has(table)) {
                 written[name] = pages;
                 continue;
             }
@@ -333,7 +325,7 @@ export class SpaceExport {
                     yield encoded
                         .filter((row) => !isShare(table, row, source))
                         .map((row) => Table.decode(table, encrypt(row)))
-                        .map((row) => installRow(table, row, installed))
+                        .map((row) => installed.row(table, row))
                         .filter((row) => row !== undefined);
                 }
             };
@@ -372,7 +364,12 @@ export class SpaceExport {
                 const { id, packageId, currentId, deployedId } = row;
                 const last = ran.get(currentId ?? deployedId ?? "");
 
-                return { id, packageId, last, source: sourceOf(row.source, last, byId) };
+                return {
+                    id,
+                    packageId,
+                    last,
+                    source: InstalledExport.source(row.source, last, byId),
+                };
             }),
         );
 
@@ -386,7 +383,10 @@ export class SpaceExport {
             ({ id, source }) => source.kind === "release" && !retained.has(id),
         );
 
-        return { installations: releases, builds: new Set(recorded.map(({ id }) => id)) };
+        return new InstalledExport({
+            installations: releases,
+            builds: new Set(recorded.map(({ id }) => id)),
+        });
     }
 
     /** Find the release of each installation, or the build that ran where nobody has it. */
