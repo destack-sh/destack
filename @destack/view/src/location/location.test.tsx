@@ -95,6 +95,7 @@ function show(
                     base: "",
                     root: ViewDescription.root(view.name, view),
                     universe: "https://destack.app",
+                    pages: "https://destack.app",
                     catalogs: [],
                     locale: "en",
                     timeZone: "UTC",

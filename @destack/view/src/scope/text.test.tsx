@@ -179,6 +179,7 @@ async function render(
                     base: "",
                     root: "/notes",
                     universe: "https://destack.app",
+                    pages: "https://destack.app",
                     catalogs: [],
                     locale: "en",
                     timeZone: "UTC",

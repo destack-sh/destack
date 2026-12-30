@@ -170,6 +170,7 @@ test("show and leave a presence, telling the person of no refusal", async () => 
                     base: "",
                     root: "/articles",
                     universe: "https://destack.app",
+                    pages: "https://destack.app",
                     catalogs: [],
                     locale: "en",
                     timeZone: "UTC",

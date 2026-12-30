@@ -771,6 +771,7 @@ function renderPage(
                     base: "",
                     root: "",
                     universe: "https://destack.app",
+                    pages: "https://destack.app",
                     catalogs: [],
                     locale: "en",
                     timeZone: "UTC",

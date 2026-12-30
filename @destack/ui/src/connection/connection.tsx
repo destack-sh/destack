@@ -357,7 +357,7 @@ function ConnectionSignIn(): JSX.Element {
             const { url } = await client.connection.authorize({
                 scope: values.target.scope,
                 id: connections.connection.identifier(values.target.id),
-                redirectUri: connections.Connection.redirectUri(view().universe),
+                redirectUri: connections.Connection.redirectUri(view().pages),
             });
             navigation.assign(url);
         },

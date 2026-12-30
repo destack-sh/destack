@@ -20,6 +20,7 @@ const CONTEXT = ViewContext.parse({
     root: "/tasks",
     user: principal.user.reference(Scope.universe.id, "user-01a0c80b-614e-739e-a21a-66fd749e17cb"),
     universe: "https://destack.example",
+    pages: "https://destack.example",
     catalogs: [],
     locale: "en",
     timeZone: "UTC",
