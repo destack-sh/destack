@@ -12,13 +12,14 @@ const TASKS: LocationList = {
     filter: {},
 };
 
-test("keep an entry's list through a step away and back", () => {
+test("keep an entry's list through a step away and back", async () => {
     // follow the entry of a page
     const navigation = new MemoryNavigation("https://tasks.example.test/");
     const { result: entry } = renderHook(useLocationState, {
         environment: { ...testBrowser(), navigation },
     });
-    const list = () => {
+    const list = async () => {
+        await Promise.resolve();
         flush();
 
         return entry.state().list;
@@ -26,14 +27,14 @@ test("keep an entry's list through a step away and back", () => {
 
     // filter its list, open a task, then step back
     const filtered = { ...TASKS, filter: { status: "started" } };
-    const before = list();
+    const before = await list();
     entry.change({ list: filtered });
-    const changed = list();
+    const changed = await list();
     navigation.navigate("https://tasks.example.test/task-1");
-    const opened = list();
+    const opened = await list();
     navigation.back();
 
-    expect({ before, changed, opened, back: list() }).toEqual({
+    expect({ before, changed, opened, back: await list() }).toEqual({
         before: undefined,
         changed: filtered,
         opened: undefined,

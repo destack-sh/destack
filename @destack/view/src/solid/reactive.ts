@@ -26,6 +26,7 @@ export {
     NotReadyError,
     omit,
     onCleanup,
+    onFlush,
     onSettled,
     reconcile,
     refresh,

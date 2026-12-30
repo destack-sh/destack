@@ -15,6 +15,7 @@ export {
     ViewMount,
     ViewMountContext,
 } from "./context.ts";
+export { PageEntry, PageEntryContext, usePageEntry } from "./entry.ts";
 export { PageRoot, type PageRootProperties } from "./root.ts";
 export { ViewBoundary, ViewContent } from "./mount.ts";
 export {

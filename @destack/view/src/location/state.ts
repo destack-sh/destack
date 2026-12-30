@@ -1,6 +1,7 @@
 import { type LocationChange, LocationState } from "./location.ts";
 import { useEnvironment } from "../page/context.ts";
-import { type Accessor, createMemo, createSignal, onCleanup, untrack } from "../solid/reactive.ts";
+import { usePageEntry } from "../page/entry.ts";
+import { type Accessor, createMemo, untrack } from "../solid/reactive.ts";
 
 /** Follow the state of the entry the app shows: its own, or the focused tab's in a panel. */
 export function useLocationState(): {
@@ -13,9 +14,8 @@ export function useLocationState(): {
 } {
     // follow the entry the page shows, which a panel's shell sends as its tab's
     const { navigation } = useEnvironment();
-    const [entry, setEntry] = createSignal(navigation.currentEntry, { ownedWrite: true });
-    const listening = navigation.on((change) => setEntry(change.entry));
-    onCleanup(() => listening[Symbol.dispose]());
+    const { shown } = usePageEntry();
+    const entry = () => shown().entry;
 
     return {
         key: createMemo(() => entry().key),

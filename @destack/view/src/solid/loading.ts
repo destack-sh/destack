@@ -21,7 +21,12 @@ export interface LoadingProperties {
     readonly children: JSX.Element;
 }
 
-/** Render children, showing their fallback marked busy while they load, as `aria-busy` marks. */
+/**
+ * Render children, showing their fallback marked busy while they load, as `aria-busy` marks.
+ *
+ * A keyed `Show` inside it shows the content before until the next one loaded.
+ * What a press writes waits with it, so write the value in `onFlush`, as a page's move does.
+ */
 export function Loading(properties: LoadingProperties): JSX.Element {
     // mark the fallback busy
     const shell = solid.useContext(ShellContext);

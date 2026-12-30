@@ -19,6 +19,7 @@ import { Failure } from "@destack/error";
 import { ViewState } from "../declare/state.ts";
 import { Errored } from "../solid/flow.ts";
 import { EnvironmentContext, useEnvironment, useMount, type ViewHost } from "../page/context.ts";
+import { PageEntry, PageEntryContext } from "../page/entry.ts";
 import { useLocale } from "../page/locale.ts";
 import { useSync, type SyncState } from "../scope/sync.ts";
 import { createComponent, type JSX } from "../solid/component.ts";
@@ -935,14 +936,19 @@ export function ShellRoot(properties: {
                     return createComponent(EnvironmentContext, {
                         value: { ...environment, navigation: shell.navigation },
                         get children() {
-                            return createComponent(Errored, {
-                                fallback: (thrown: () => unknown) => {
-                                    shell.fail(Failure.of(thrown()));
-
-                                    return null;
-                                },
+                            return createComponent(PageEntryContext, {
+                                value: new PageEntry(shell.navigation),
                                 get children() {
-                                    return properties.children;
+                                    return createComponent(Errored, {
+                                        fallback: (thrown: () => unknown) => {
+                                            shell.fail(Failure.of(thrown()));
+
+                                            return null;
+                                        },
+                                        get children() {
+                                            return properties.children;
+                                        },
+                                    });
                                 },
                             });
                         },

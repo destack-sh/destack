@@ -6,6 +6,7 @@ import type { BrowserEnvironment } from "@destack/environment/browser";
 import { setContext } from "@solidjs/signals";
 import { createComponent, createRoot, flush } from "solid-js";
 import { ActionRegistry } from "../page/action.ts";
+import { PageEntry, PageEntryContext } from "../page/entry.ts";
 import {
     ActionRegistryContext,
     EnvironmentContext,
@@ -217,6 +218,7 @@ export function createPageRoot<Result>(
     return createRoot((dispose) => {
         // provide the environment, the telemetry, the actions and the icons' sprite a page root provides
         setContext(EnvironmentContext, environment);
+        setContext(PageEntryContext, new PageEntry(environment.navigation));
         setContext(
             TelemetryContext,
             TelemetryScope.of(import.meta.destack.package, environment.telemetry),

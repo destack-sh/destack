@@ -5,7 +5,7 @@ import type { Navigation, NavigationEntry } from "@destack/environment/browser";
 import { canonicalize, present, schema } from "@destack/schema";
 import { Condition } from "@destack/db";
 import { ObjectReference, ObjectTypeReference } from "@destack/sync";
-import { type Accessor, createMemo, createSignal, onCleanup, untrack } from "solid-js";
+import { type Accessor, createMemo, untrack } from "solid-js";
 import { ViewPath, ViewRoute } from "@destack/package/manifest";
 import {
     ViewQuery,
@@ -18,6 +18,7 @@ import {
 import { HOSTED_PARAMETERS } from "../declare/context.ts";
 import { ViewError } from "../error/error.ts";
 import { useEnvironment, useMount, ViewHost } from "../page/context.ts";
+import { usePageEntry } from "../page/entry.ts";
 
 /** The most objects one entry selects: a large canvas whole, about 1 MB of references. */
 const SELECTION_LENGTH = 10_000;
@@ -237,12 +238,9 @@ export function useLocation<State extends schema.Object>(
         };
     };
 
-    // follow each history entry in the browser, and the requested one on the server
-    const [entry, setEntry] = createSignal(navigation.currentEntry, { ownedWrite: true });
-    if (!isServer) {
-        const subscription = navigation.on(({ entry: next }) => setEntry(next));
-        onCleanup(() => subscription[Symbol.dispose]());
-    }
+    // follow the history entry of the page
+    const page = usePageEntry();
+    const entry = () => page.shown().entry;
 
     // read the location again only as the entry's address or objects change
     const url = createMemo(() => entry().url);
@@ -382,6 +380,8 @@ export function useLocation<State extends schema.Object>(
         href: <Declared extends RouteParameters>(destination: ViewDestination<State, Declared>) =>
             locate(destination).href,
         current: () => {
+            // follow each move, also while the page waits for it
+            page.current();
             const { url: address, state } = navigation.currentEntry;
 
             return read(address, LocationState.read({ state }).objects);
