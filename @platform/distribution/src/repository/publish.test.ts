@@ -1,4 +1,4 @@
-import { LocalBucket } from "@destack/bucket/file";
+import { CatalogueBucket } from "@destack/bucket/catalogue";
 import { S3Server } from "@destack/bucket/s3";
 import { present } from "@destack/schema";
 import { expect, onTestFinished, test } from "@destack/test";
@@ -68,7 +68,7 @@ async function open() {
 
     // serve the bucket over S3, and its files at the feed's origin
     const storage = simulation.environment("storage");
-    const bucket = await LocalBucket.open(join(directory, "bucket"), "releases", storage);
+    const bucket = await CatalogueBucket.open(join(directory, "bucket"), "releases", storage);
     onTestFinished(() => bucket[Symbol.asyncDispose]());
     const lost = new Set<string>();
     const requests: string[] = [];
@@ -145,7 +145,7 @@ async function open() {
     const signed = join(directory, "signed");
     const common = { target: TARGET, version: "2026.9.1", commit: COMMIT };
     const distributions: Distribution[] = [
-        { ...common, kind: "release", directory: release },
+        { ...common, kind: "release", directory: release, formats: {} },
         { ...common, kind: "toolchain", directory: toolchain, manifest },
     ];
     await ReleaseRepository.create(signed, 2, root, keys, distributions, environment);
