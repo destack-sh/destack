@@ -20,9 +20,6 @@ import { render, stubPopovers, testWorld, wait } from "@destack/view/test";
 /** The milliseconds past a toast's end, its 5000 and some. */
 const PAST_DURATION = 5100;
 
-/** The milliseconds past a dismissed toast's slide out, its 200 and some. */
-const PAST_LEAVING = 250;
-
 /** The milliseconds past the end of a toast with an action, its 8000 and some. */
 const PAST_ACTION = 8100;
 
@@ -160,7 +157,7 @@ test("run a framed toast's button in its app", async () => {
     const archived = shown(container);
     const icon = container.querySelector("[data-slot=toast-mark] use")?.getAttribute("href");
     container.querySelector<HTMLElement>("[data-slot=toast-action]")?.click();
-    await vi.waitFor(() => expect(app.leaving().has("note")).toBe(true));
+    await vi.waitFor(() => expect(app.toasts()).toEqual([]));
     app.show("Deleted", { id: "other", action: undo });
     app.error("Upload failed");
     flush();
@@ -285,7 +282,7 @@ test("show the region only with toasts", async () => {
     const leaving = stack?.hasAttribute("data-popover-open");
 
     // the stack stays while the toast slides out, and leaves the top layer once it unmounted
-    await testWorld().simulation.sleep(PAST_LEAVING);
+    await wait(0);
     flush();
     expect([
         empty,
@@ -527,16 +524,14 @@ test("leave the reload to a part of the page that offers it", () => {
     flush();
     const releases = [toast.mute(OUTDATED_TOAST), toast.mute(OUTDATED_TOAST)];
     flush();
-    const seen = [[...toast.leaving()]];
+    const list = () => toast.toasts().map(({ id }) => id);
+    const seen = [list()];
 
     // expect the toast after both unmount
     for (const release of releases) {
         release();
         flush();
-        seen.push([...toast.leaving()]);
+        seen.push(list());
     }
-    expect([seen, shown(container)]).toEqual([
-        [["outdated"], ["outdated"], []],
-        ["default: New version"],
-    ]);
+    expect([seen, shown(container)]).toEqual([[[], [], ["outdated"]], ["default: New version"]]);
 });

@@ -53,14 +53,10 @@ type ToastShell = Pick<Shell, "toast" | "dismiss">;
 
 /** The toasts of a toaster. */
 export class ToastManager {
-    /** The toasts, newest first, the dismissed ones until they have slid out. */
+    /** The toasts, newest first. */
     readonly toasts: Accessor<readonly Toast[]>;
-    /** The ids of the dismissed toasts still sliding out. */
-    readonly leaving: Accessor<ReadonlySet<string>>;
     /** Replace the toasts. */
     readonly #setToasts: Setter<readonly Toast[]>;
-    /** Replace the ids of the toasts sliding out. */
-    readonly #setLeaving: Setter<ReadonlySet<string>>;
     /** The ids of muted toasts, one entry per caller. */
     readonly #muted: Accessor<readonly string[]>;
     /** Set the muted ids. */
@@ -80,14 +76,9 @@ export class ToastManager {
 
         // start without toasts
         const [toasts, setToasts] = createSignal<readonly Toast[]>([], { ownedWrite: true });
-        const [leaving, setLeaving] = createSignal<ReadonlySet<string>>(new Set(), {
-            ownedWrite: true,
-        });
         const [muted, setMuted] = createSignal<readonly string[]>([], { ownedWrite: true });
         this.toasts = toasts;
-        this.leaving = leaving;
         this.#setToasts = setToasts;
-        this.#setLeaving = setLeaving;
         this.#muted = muted;
         this.#setMuted = setMuted;
     }
@@ -161,7 +152,7 @@ export class ToastManager {
         });
 
         // dismiss it with the app its button runs in
-        const close = () => this.#leave(shown);
+        const close = () => this.#end(shown);
         if (button !== null) {
             signal.addEventListener("abort", close, { once: true });
         }
@@ -169,14 +160,13 @@ export class ToastManager {
         return await outcome.finally(() => signal.removeEventListener("abort", close));
     }
 
-    /** Dismiss a toast, or every toast without an id, sliding each out and telling it. */
+    /** Dismiss a toast, or every toast without an id, running what each does then. */
     dismiss(id?: string): void {
-        // skip toasts already sliding out
-        const leaving = untrack(this.leaving);
+        // remove them, and run what each does once dismissed
         const dismissed = untrack(this.toasts).filter(
-            (entry) => (id === undefined || entry.id === id) && !leaving.has(entry.id),
+            (entry) => id === undefined || entry.id === id,
         );
-        this.#setLeaving((ids) => new Set([...ids, ...dismissed.map((entry) => entry.id)]));
+        this.#setToasts((toasts) => toasts.filter((entry) => !dismissed.includes(entry)));
         for (const entry of dismissed) {
             this.#shell?.dismiss(this.#idOf(entry));
             entry.onDismiss?.();
@@ -197,16 +187,6 @@ export class ToastManager {
         return this.#muted().includes(id);
     }
 
-    /** Remove a dismissed toast once it has slid out, unless it was shown again meanwhile. */
-    remove(id: string): void {
-        // leave a toast shown again in place
-        if (!this.leaving().has(id)) {
-            return;
-        }
-        this.#setLeaving((ids) => new Set([...ids].filter((each) => each !== id)));
-        this.#setToasts((toasts) => toasts.filter((entry) => entry.id !== id));
-    }
-
     /** Add a toast first, or replace the one with the same id in place. */
     #add(title: ToastText, type: ToastType, options: ToastOptions = {}): Toast {
         // take the id given, else the next one
@@ -216,7 +196,6 @@ export class ToastManager {
 
         // replace the one with its id, or add it
         const replaced = untrack(this.toasts).find((entry) => entry.id === id);
-        this.#setLeaving((ids) => new Set([...ids].filter((each) => each !== id)));
         this.#setToasts((toasts) =>
             toasts.some((entry) => entry.id === id)
                 ? toasts.map((entry) => (entry.id === id ? shown : entry))
@@ -252,11 +231,11 @@ export class ToastManager {
         if (outcome === "pressed") {
             await action?.onClick();
         }
-        this.#leave(shown);
+        this.#end(shown);
     }
 
     /** Dismiss a toast, unless another one replaced it. */
-    #leave(shown: Toast): void {
+    #end(shown: Toast): void {
         if (untrack(this.toasts).includes(shown)) {
             this.dismiss(shown.id);
         }

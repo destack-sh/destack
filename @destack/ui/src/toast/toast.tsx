@@ -43,6 +43,7 @@ import {
 import { createMediaQuery } from "@destack/view/primitives/media";
 import { ViewState } from "@destack/view/declare";
 import { type ToastType, useShell } from "@destack/view/frame";
+import { ListTransition } from "@destack/view/motion";
 import { usePageVisibility } from "@destack/view/primitives/page-visibility";
 import { createResizeObserver } from "@destack/view/primitives/resize-observer";
 import { Timeout } from "@destack/view/primitives/timer";
@@ -70,9 +71,6 @@ const ACTION_DURATION = 8000;
 
 /** The most toasts a toaster shows at once. */
 const VISIBLE_TOASTS = 3;
-
-/** The time a dismissed toast slides out before it unmounts, in milliseconds. */
-const LEAVING_TIME = 200;
 
 /** How far each older toast stands out above a newer one, in pixels. */
 const PEEK = 10;
@@ -562,30 +560,32 @@ export const Toaster = defineComponent({
         let region: HTMLElement | undefined;
         let stack: HTMLElement | undefined;
 
-        // place the newest toasts and the ones sliding out, unless a shell draws them
+        // place the newest toasts, unless a shell draws them
         const toasts = () => (shell === null ? manager.toasts() : []);
-        const staying = createMemo(
-            () => toasts().filter((entry) => !manager.leaving().has(entry.id)),
-            { equals: isSameList },
-        );
-        const inView = createMemo(() => staying().slice(0, VISIBLE_TOASTS), {
-            equals: isSameList,
-        });
+        const inView = createMemo(() => toasts().slice(0, VISIBLE_TOASTS), { equals: isSameList });
 
-        // render as many past them, which fade out and come back as newer ones leave
+        // render as many past them, which fade out and come back, and the ones sliding out
+        const transitions = new ListTransition(toasts, (entry) => entry.id);
+        const isLeaving = (entry: Toast) => transitions.motion(entry.id) === "leave";
         const shown = createMemo(
             () => {
-                const rendered = new Set(staying().slice(0, 2 * VISIBLE_TOASTS));
+                const rendered = new Set(toasts().slice(0, 2 * VISIBLE_TOASTS));
 
-                return toasts().filter(
-                    (entry) => rendered.has(entry) || manager.leaving().has(entry.id),
-                );
+                return transitions
+                    .items()
+                    .filter((entry) => rendered.has(entry) || isLeaving(entry));
             },
             { equals: isSameList },
         );
         const places = new ToastStack(
             () => inView().map((entry) => entry.id),
             () => shown().map((entry) => entry.id),
+        );
+
+        // cover the page below a toast that leaves, as a second press may follow the first
+        const isClosing = () => shown().some(isLeaving);
+        const height = createMemo((before: number = 0) =>
+            isClosing() ? Math.max(before, places.total()) : places.total(),
         );
         const hover = new Hover({
             onHoverStart: () => places.setHovered(true),
@@ -594,16 +594,6 @@ export const Toaster = defineComponent({
 
         // move the focus to the toasts and back with F6
         const focus = new ToasterFocus(() => region);
-
-        // unmount each dismissed toast once it has slid out
-        const { clock } = environment;
-        createEffect(manager.leaving, (ids, before) => {
-            for (const id of ids) {
-                if (before?.has(id) !== true) {
-                    clock.setTimeout(() => manager.remove(id), LEAVING_TIME);
-                }
-            }
-        });
 
         // show the stack in the top layer while toasts exist, inside the topmost modal while one is open
         let isShown = false;
@@ -625,7 +615,7 @@ export const Toaster = defineComponent({
             }
 
             // raise a connected stack above newer layers
-            isShown = untrack(toasts).length > 0 && region.isConnected;
+            isShown = untrack(shown).length > 0 && region.isConnected;
             if (isShown) {
                 stack.showPopover();
             }
@@ -655,7 +645,7 @@ export const Toaster = defineComponent({
             region?.remove();
         });
         createEffect(
-            () => toasts()[0]?.id,
+            () => shown()[0]?.id,
             () => raise(region === undefined ? undefined : TopLayer.of(region).top()),
         );
 
@@ -704,14 +694,15 @@ export const Toaster = defineComponent({
                         {...style.attrs(
                             styles.toaster,
                             keyboard() > 0 && styles.raised(`${String(keyboard())}px`),
-                            places.isOpen() && styles.open,
-                            styles.height(`${String(places.total())}px`),
+                            (places.isOpen() || isClosing()) && styles.open,
+                            styles.height(`${String(height())}px`),
                         )}
                     >
                         <For each={shown()} keyed={(entry) => entry.id}>
                             {(entry) => (
                                 <ToastItem
                                     toast={entry()}
+                                    transitions={transitions}
                                     manager={manager}
                                     stack={places}
                                     focus={focus}
@@ -834,6 +825,8 @@ function durationOf(entry: Toast): number {
 function ToastItem(properties: {
     /** The toast. */
     readonly toast: Toast;
+    /** The toasts joining and leaving the stack. */
+    readonly transitions: ListTransition<Toast>;
     /** The toasts. */
     readonly manager: ToastManager;
     /** The places of the toasts. */
@@ -843,17 +836,16 @@ function ToastItem(properties: {
 }): JSX.Element {
     // dismiss it, moving the focus off it first
     const locale = useLocale();
-    const { manager, stack } = properties;
+    const { manager, stack, transitions } = properties;
     const entry = () => properties.toast;
-    let element: HTMLElement | undefined;
     const dismiss = () => {
-        properties.focus.release(element);
+        properties.focus.release(untrack(content));
         manager.dismiss(entry().id);
     };
 
     // count down its time while the stack is closed, the page is visible and it is in view
     const isVisible = usePageVisibility();
-    const isLeaving = () => manager.leaving().has(entry().id);
+    const isLeaving = () => transitions.motion(entry().id) === "leave";
     const isLimited = () => !isLeaving() && stack.isLimited(entry().id);
     const isPaused = createMemo(() => isLeaving() || stack.isOpen() || !isVisible() || isLimited());
     followTime(entry, isPaused, dismiss);
@@ -908,12 +900,11 @@ function ToastItem(properties: {
 
     return (
         <li
-            ref={(created) => (element = created)}
+            {...transitions.attributes(entry().id)}
             data-slot="toast"
             data-type={entry().type}
-            data-leaving={isLeaving() ? "" : undefined}
             data-limited={isLimited() ? "" : undefined}
-            inert={isLimited()}
+            inert={isLeaving() || isLimited()}
             onKeyDown={(event) => {
                 if (event.key === "Escape") {
                     event.preventDefault();
