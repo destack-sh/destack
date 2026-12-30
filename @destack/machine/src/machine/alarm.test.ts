@@ -584,7 +584,7 @@ test("run alarms beside hanging openings", async () => {
     }
 });
 
-test("back off after repeated destroy failures until destroy succeeds", async () => {
+test("back off after failed destroys", async () => {
     // fail destroy three times through MachineAlarm.retry, verify backoff gaps, then succeed on fourth try
     const simulation = testSimulation();
     const environment = simulation.environment("machine");

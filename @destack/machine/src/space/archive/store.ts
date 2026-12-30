@@ -728,7 +728,7 @@ export class SpaceArchiveStore {
             if (!writeEmptyCommit(handle)) {
                 return null;
             }
-            const started = await pinWalHeader(handle, database.filePath, files, this.#spaceId);
+            const started = await readLogStart(handle, database.filePath, files, this.#spaceId);
             started.release();
             cursors.set(database.name, started.cursor);
         }
@@ -1132,8 +1132,8 @@ function writeEmptyCommit(handle: Database): boolean {
     }
 }
 
-/** Pin a read transaction and read the WAL header cursor, releasing on any error. */
-async function pinWalHeader(
+/** Start a read transaction and read the WAL header cursor, releasing on error. */
+async function readLogStart(
     handle: Database,
     sourcePath: string,
     files: Environment<"files">["files"],
@@ -1195,7 +1195,7 @@ async function startLog(
             continue;
         }
 
-        return await pinWalHeader(handle, sourcePath, files, spaceId);
+        return await readLogStart(handle, sourcePath, files, spaceId);
     }
 
     return null;

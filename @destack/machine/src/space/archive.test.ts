@@ -514,6 +514,18 @@ async function openSimulatedNode(options: {
                 items: items.toSorted((left, right) => left.key.localeCompare(right.key)),
             };
         },
+        async waitClean(
+            host: ReturnType<typeof testHost>,
+            stepMs = ARCHIVE_INTERVAL_MILLISECONDS,
+            maxSteps = 8,
+        ) {
+            for (let attempt = 0; attempt < maxSteps && archive.isDirty; attempt += 1) {
+                await advanceClock(simulation, host, stepMs);
+            }
+            if (archive.isDirty) {
+                throw new Error("archive stayed dirty after waiting for clean");
+            }
+        },
         async close(flush = true) {
             let isClean = false;
             if (flush) {
@@ -577,9 +589,7 @@ test("retry failed segment upload", async () => {
     // fail the next segment upload, write n2, let the loop fail and then retry after backoff
     bucket.shouldFailNextSegment = true;
     await nodeA.writeNote("n2", "must-survive-retry", "att-2");
-    for (let step = 0; step < 8 && nodeA.archive.isDirty; step += 1) {
-        await advanceClock(simulation, host, ARCHIVE_INTERVAL_MILLISECONDS);
-    }
+    await nodeA.waitClean(host);
     await nodeA.close(false);
 
     // restore on server B and verify n2 and att-2 were NOT lost
@@ -633,7 +643,7 @@ test("archive concurrent write during upload", async () => {
         universeContactAt: () => simulation.clock.now(),
     });
     await nodeA.writeNote("n1", "first");
-    await advanceClock(simulation, host, ARCHIVE_INTERVAL_MILLISECONDS + 1000);
+    await nodeA.waitClean(host, ARCHIVE_INTERVAL_MILLISECONDS + 1000);
 
     // inject n3 WHILE n2's segment upload is in flight, then wait until n3 is written and archived
     const injected = { isDone: false };
@@ -645,6 +655,8 @@ test("archive concurrent write during upload", async () => {
     for (let step = 0; step < 20 && (!injected.isDone || nodeA.archive.isDirty); step += 1) {
         await advanceClock(simulation, host, ARCHIVE_INTERVAL_MILLISECONDS + 1000);
     }
+    expect(injected.isDone).toBe(true);
+    expect(nodeA.archive.isDirty).toBe(false);
     await nodeA.close(false);
 
     // restore on server B and verify n3 + att-3 arrived without needing another write
@@ -748,16 +760,16 @@ test("recover from lost index answer", async () => {
         universeContactAt: () => simulation.clock.now(),
     });
     await nodeA.writeNote("n1", "first");
-    await advanceClock(simulation, host, ARCHIVE_INTERVAL_MILLISECONDS + 1000);
+    await nodeA.waitClean(host, ARCHIVE_INTERVAL_MILLISECONDS + 1000);
 
     // drop the answer of n2's index.json put (bucket updated, client has stale etag)
     bucket.shouldDropNextIndexAnswer = true;
     await nodeA.writeNote("n2", "answer-lost");
-    await advanceClock(simulation, host, ARCHIVE_INTERVAL_MILLISECONDS * 3 + 1000);
+    await nodeA.waitClean(host, ARCHIVE_INTERVAL_MILLISECONDS + 1000, 12);
 
     // subsequent write n3 must recover from stale etag without fencing or sticking
     await nodeA.writeNote("n3", "after-lost-answer");
-    await advanceClock(simulation, host, ARCHIVE_INTERVAL_MILLISECONDS * 2 + 1000);
+    await nodeA.waitClean(host, ARCHIVE_INTERVAL_MILLISECONDS + 1000, 12);
     expect(nodeA.isFenced()).toBe(false);
     await nodeA.close(false);
 
@@ -884,12 +896,12 @@ test("archive closed app bucket", async () => {
         universeContactAt: () => simulation.clock.now(),
     });
     await nodeA.writeNote("n1", "base", "att-1");
-    await advanceClock(simulation, host, ARCHIVE_INTERVAL_MILLISECONDS + 1000);
+    await nodeA.waitClean(host, ARCHIVE_INTERVAL_MILLISECONDS + 1000);
 
     // write to the real CatalogueBucket and close it so SQLite checkpoints and deletes its -wal file
     await nodeA.appBucket.put("att-closed", new TextEncoder().encode("blob:att-closed"));
     await nodeA.closeAppBucket();
-    await advanceClock(simulation, host, ARCHIVE_INTERVAL_MILLISECONDS * 2 + 1000);
+    await nodeA.waitClean(host, ARCHIVE_INTERVAL_MILLISECONDS + 1000);
     await nodeA.archive.abort();
     await nodeA.database.close();
 
@@ -1104,10 +1116,7 @@ test("fence stale owner and purge expired archives", async () => {
     // write unlogged meta + second note with attachment and let loop ship segment
     await nodeA1.writeUnloggedMeta("cursor", 42);
     await nodeA1.writeNote("n2", "world", "att-2");
-    for (let attempt = 0; attempt < 8 && nodeA1.archive.isDirty; attempt += 1) {
-        await advanceClock(simulation, host, 1000);
-    }
-    expect(nodeA1.archive.isDirty).toBe(false);
+    await nodeA1.waitClean(host, 1000);
     await nodeA1.close(false);
 
     // 2. Restore older disk snapshot on A at the SAME epoch (1): must detect sequence lag and restore
@@ -1166,10 +1175,7 @@ test("fence stale owner and purge expired archives", async () => {
     });
     expect(nodeA3.source.kind).toBe("file");
     await nodeA3.writeNote("n3", "after-cancel", "att-3");
-    for (let attempt = 0; attempt < 8 && nodeA3.archive.isDirty; attempt += 1) {
-        await advanceClock(simulation, host, 1000);
-    }
-    expect(nodeA3.archive.isDirty).toBe(false);
+    await nodeA3.waitClean(host, 1000);
 
     // 4. Failover to server B at epoch 4: restores from bucket and fences cut-off A
     const nodeB = await openSimulatedNode({
@@ -1190,7 +1196,7 @@ test("fence stale owner and purge expired archives", async () => {
     await advanceClock(simulation, host, ARCHIVE_INTERVAL_MILLISECONDS * 2 + 1000);
     expect(nodeA3.isFenced()).toBe(true);
 
-    // verify writes to main DB and app bucket are still refused while fenced space is closing (#36)
+    // verify writes to main DB and app bucket are still refused while fenced space is closing
     await nodeA3.archive.abort();
     let mainWhileClosing = "";
     try {
@@ -1515,18 +1521,7 @@ test("preserve durability across seeded simulation walks", async () => {
                 else if (action === 9) {
                     bucket.isCutOff = !bucket.isCutOff;
                     if (!bucket.isCutOff) {
-                        for (let attempt = 0; attempt < 8 && active.archive.isDirty; attempt += 1) {
-                            await advanceClock(
-                                simulation,
-                                host,
-                                ARCHIVE_INTERVAL_MILLISECONDS * 10,
-                            );
-                        }
-                        if (active.archive.isDirty) {
-                            throw new Error(
-                                `seed '${seed}' archive stayed dirty after bucket rejoin after '${steps.join(" -> ")}'`,
-                            );
-                        }
+                        await active.waitClean(host, ARCHIVE_INTERVAL_MILLISECONDS * 10, 8);
                     } else if (isUniverseCutOff) {
                         await advanceClock(simulation, host, ARCHIVE_LEASE_MILLISECONDS + 1000);
                     }
@@ -1970,7 +1965,7 @@ test("push a base after a WAL fold following a base", async () => {
     expect(state.items.map((item) => item.key)).toEqual(["att-0", "att-1", "att-2"]);
 });
 
-test("report unclean close when final archive upload fails", async () => {
+test("report an unclean close", async () => {
     // cut off the bucket during close so final flush fails, then reopen and verify clean recovery
     const host = testHost();
     const { files } = host;
