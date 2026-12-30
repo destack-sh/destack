@@ -17,6 +17,7 @@ import {
     IconSpriteDocument,
     type JSX,
     onCleanup,
+    type QueryStatus,
     useActions,
     ViewMount,
 } from "@destack/view";
@@ -241,6 +242,7 @@ function Tree(): JSX.Element {
                 <ObjectTree
                     type={page}
                     rows={rows()}
+                    status="complete"
                     order="ascending"
                     toggle="hover"
                     creation={page.creation()}
@@ -336,6 +338,7 @@ test("open the rows above each row shown, leaving them as a person folds them", 
                 <ObjectTree
                     type={page}
                     rows={rows()}
+                    status="complete"
                     order="ascending"
                     toggle="always"
                     creation={undefined}
@@ -372,5 +375,46 @@ test("open the rows above each row shown, leaving them as a person folds them", 
         // the guide stays folded while the same page is shown
         rewritten: closed,
         sibling: opened,
+    });
+});
+
+test("show a page without its parent", () => {
+    // show the setup without the guide around it, then give the guide
+    const others = PAGES.slice(1);
+    let arrive: () => void = refuse;
+    let complete: () => void = refuse;
+    const element = renderTree(() => {
+        const [rows, setRows] = createSignal<readonly Page[]>(others);
+        const [status, setStatus] = createSignal<QueryStatus>("pending");
+        complete = () => void setStatus("complete");
+        arrive = () => void setRows(PAGES);
+
+        return (
+            <FrameContext value={view}>
+                <ObjectTree
+                    type={page}
+                    rows={rows()}
+                    status={status()}
+                    order="ascending"
+                    toggle="always"
+                    creation={undefined}
+                    current={SETUP}
+                    onPick={refuse}
+                />
+            </FrameContext>
+        );
+    });
+    const pending = rowsOf(element);
+    complete();
+    flush();
+    const absent = rowsOf(element);
+    arrive();
+    flush();
+
+    expect({ pending, absent, arrived: rowsOf(element) }).toEqual({
+        pending: ["Changelog", "FAQ"],
+        absent: ["Setup", "Changelog", "FAQ"],
+        // open the guide, as the page inside it is shown
+        arrived: ["Guide", "  Setup", "Changelog", "FAQ"],
     });
 });
