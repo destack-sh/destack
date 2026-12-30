@@ -247,6 +247,16 @@ export const arrangeShapes = defineAction({
     input: { order: ORDERS },
 });
 
+/** Comment on the selected shapes, else on a point. */
+export const commentShapes = defineAction({
+    name: "canvas.comment",
+    title: t.context("action")`Comment`,
+    icon: "message-square",
+    category: t.context("title")`Canvas`,
+    keybinding: "mod+shift+m",
+    input: { point: CanvasPoint.exactOptional() },
+});
+
 /** Write the selected shape's text. */
 export const editShape = defineAction({
     name: "canvas.edit",

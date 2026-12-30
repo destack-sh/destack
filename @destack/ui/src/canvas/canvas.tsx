@@ -10,6 +10,7 @@ import { autofocus } from "@destack/view/primitives/focus";
 import {
     alignShapes,
     arrangeShapes,
+    commentShapes,
     copyImage,
     copyLook,
     copyShapes,
@@ -762,6 +763,7 @@ export function CanvasViewport(properties: CanvasViewportProperties): JSX.Elemen
     // follow the pen on the view, and create the canvas's menu
     let pen: "unused" | "up" | "down" = "unused";
     const menu = new MenuState(null, {}, useMenuSearch(null));
+    const [menuPoint, setMenuPoint] = createSignal<CanvasPoint>({ x: 0, y: 0 });
 
     // pan and zoom by two fingers or a pinch, dropping what the first finger started
     let isPinched = false;
@@ -985,6 +987,8 @@ export function CanvasViewport(properties: CanvasViewportProperties): JSX.Elemen
             element: event.currentTarget,
             payload: undefined,
         });
+        const at = canvas.toCanvas(pointOf(event, event.currentTarget));
+        setMenuPoint({ x: Math.round(at.x), y: Math.round(at.y) });
         menu.open("first", change, { x: event.clientX, y: event.clientY });
         if (event.buttons !== 0) {
             menu.release.await(event);
@@ -1134,7 +1138,10 @@ export function CanvasViewport(properties: CanvasViewportProperties): JSX.Elemen
             {/* Menu of the selection, else of the canvas */}
             <Menu state={menu}>
                 <MenuContent>
-                    <Show when={canvas.selection().length > 0} fallback={<CanvasItems />}>
+                    <Show
+                        when={canvas.selection().length > 0}
+                        fallback={<CanvasItems point={menuPoint()} />}
+                    >
                         <SelectionItems />
                     </Show>
                 </MenuContent>
@@ -1144,9 +1151,16 @@ export function CanvasViewport(properties: CanvasViewportProperties): JSX.Elemen
 }
 
 /** Render the items of a menu on the whole canvas. */
-function CanvasItems(): JSX.Element {
+function CanvasItems(properties: {
+    /** The point the menu opened at, undefined for a menu beside the canvas. */
+    readonly point: CanvasPoint | undefined;
+}): JSX.Element {
     return (
         <>
+            <MenuAction
+                action={commentShapes}
+                given={properties.point === undefined ? {} : { point: properties.point }}
+            />
             <MenuAction action={pasteShapes} />
             <MenuAction action={selectAll} />
             <MenuAction action={searchShapes} />
@@ -1173,8 +1187,9 @@ function SelectionItems(): JSX.Element {
             <MenuAction action={duplicateItems} />
             <MenuSeparator />
 
-            {/* Text and look */}
+            {/* Text, comment and look */}
             <MenuAction action={editShape} />
+            <MenuAction action={commentShapes} />
             <MenuAction action={copyLook} />
             <MenuAction action={pasteLook} />
             <MenuSeparator />
@@ -2427,7 +2442,7 @@ function CanvasMenu(): JSX.Element {
                     </For>
                     <DropdownMenuSeparator />
                 </Show>
-                <CanvasItems />
+                <CanvasItems point={undefined} />
             </DropdownMenuContent>
         </DropdownMenu>
     );
