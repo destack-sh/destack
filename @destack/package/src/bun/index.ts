@@ -10,7 +10,6 @@ export {
     AFTER_TRANSFORM_SYMBOL,
     type AfterTransform,
     applyAfterTransforms,
-    modulePlugin,
     registerAfterTransform,
 } from "./plugin.ts";
 export * from "./workspace.ts";
