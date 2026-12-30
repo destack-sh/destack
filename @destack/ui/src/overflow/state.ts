@@ -587,6 +587,7 @@ export class OverflowState {
         const inset = this.#inset(overflow);
 
         return this.#visible(container).map((each) => {
+            // widen the element by its margins
             const start = startWithin(each, overflow, isInline) - inset;
             const end = start + (isInline ? each.offsetWidth : each.offsetHeight);
             const margins = marginsOf(each, isInline);

@@ -32,6 +32,11 @@ function rowOf(element: Element): Element {
     return element.closest("[data-slot=overflow]") ?? element;
 }
 
+/** Read the margin set on an element, the same on every side. */
+function margin(element: Element): number {
+    return element instanceof HTMLElement ? Number.parseFloat(element.style.margin) || 0 : 0;
+}
+
 /** Give every row room for some steps, each shown one taking one, and a menu as many as given. */
 function measureSteps(room: number, menu = 1, onRead: () => void = () => undefined): void {
     // lay the shown steps of a row out one after the other
@@ -41,8 +46,6 @@ function measureSteps(room: number, menu = 1, onRead: () => void = () => undefin
 
         return isEmpty ? 0 : step.matches("[data-slot=overflow-menu-trigger]") ? menu * 10 : 10;
     };
-    const margin = (step: Element) =>
-        step instanceof HTMLElement ? Number.parseFloat(step.style.margin) || 0 : 0;
     const sizes = {
         clientWidth: (element: Element) => {
             // size the row by its content, up to the room
