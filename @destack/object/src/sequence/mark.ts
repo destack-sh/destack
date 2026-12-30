@@ -1,4 +1,4 @@
-import type { Excerpt } from "@destack/db";
+import { Excerpt } from "@destack/db";
 import { type JsonValue, present, schema } from "@destack/schema";
 import { TextAnchor } from "./anchor.ts";
 import { NODE_CHARACTER, TextNode, type TextInlineNode } from "./element.ts";
@@ -84,6 +84,13 @@ export const TextSpan = Object.assign(TextSpanSchema, {
         return spans.flatMap((span) =>
             "node" in span && !TextNode.isBlock(span.node) ? [span.node] : [],
         );
+    },
+
+    /** Cut the start of a text, from its first line with words, undefined for none. */
+    start(spans: readonly TextSpan[]): TextSpan[] | undefined {
+        const start = Excerpt.start(TextSpan.lines(spans));
+
+        return start === undefined ? undefined : TextSpan.excerpt(start, TextSpan.nodes(spans));
     },
 
     /** Read an excerpt as spans, each U+FFFC as the next of a text's inline nodes. */

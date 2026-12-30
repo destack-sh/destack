@@ -47,6 +47,17 @@ const task = defineObject({
     ],
 });
 
+/** Remarks on a project, with a text and no title. */
+const remark = defineObject({
+    name: "remark",
+    plural: "remarks",
+    title: t`${plural(argument("count"), { one: "remark", other: "remarks" })}`,
+    scope: space,
+    fields: { project: field.reference(project), body: field.text() },
+    access: { permissions: { read: through("scope", "read"), write: through("scope", "read") } },
+    traits: [presentable({ card: ["project"] })],
+});
+
 /** The open tasks on a board, as a page declares them. */
 const OPEN = Layout.of({
     name: "open",
@@ -632,4 +643,26 @@ test("label an object without a key by its title", () => {
             ObjectAppearance.label(campaign, { name: "Launch", key }, SOURCE),
         ),
     ).toEqual(["Launch", "LAUNCH"]);
+});
+
+test("title an object by its first words", () => {
+    // read a text of two lines with a node, and one without words
+    const body = [
+        { node: { type: "paragraph", value: null, depth: 0 } },
+        { text: "Ship " },
+        { text: "on Friday", marks: { bold: true } },
+        { node: { type: "paragraph", value: null, depth: 0 } },
+        { text: "Then rest" },
+    ];
+    const read = [{ body }, { body: [] }, {}].map((row) => {
+        const { title, isUntitled } = ObjectAppearance.of(remark, row, CONTEXT, SOURCE);
+
+        return { title, isUntitled };
+    });
+
+    expect(read).toEqual([
+        { title: "Ship on Friday", isUntitled: false },
+        { title: "Untitled", isUntitled: true },
+        { title: "Untitled", isUntitled: true },
+    ]);
 });

@@ -26,7 +26,6 @@ import {
     OrderBy,
     Row,
     type Scalar,
-    Excerpt,
     Expression,
     LogPosition,
     Search,
@@ -4449,9 +4448,9 @@ function excerptOf(type: ObjectType, search: Search, row: JsonObject): TextSpan[
 
     // cut the start of the first text with words where none matches
     for (const spans of texts) {
-        const start = Excerpt.start(TextSpan.lines(spans));
+        const start = TextSpan.start(spans);
         if (start !== undefined) {
-            return TextSpan.excerpt(start, TextSpan.nodes(spans));
+            return start;
         }
     }
 
