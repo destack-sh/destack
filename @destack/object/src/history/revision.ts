@@ -1,7 +1,7 @@
 import { RequestId, Subject } from "@destack/sync";
 import { schema } from "@destack/schema";
 import { argument, plural, t } from "@destack/locale";
-import { intersection, readersOf, resource, through, union } from "@destack/access";
+import { intersection, principal, readersOf, resource, through, union } from "@destack/access";
 import { LogPosition, type RecordImage } from "@destack/db";
 import { field } from "../field/field.ts";
 import type { ObjectTable } from "../object/table.ts";
@@ -67,8 +67,16 @@ export type RevisionTable = ObjectTable<
     { readonly nested: { readonly in: "any"; readonly add: "revision" } }
 >;
 
-/** The condition of a space's timeline, where a restore is one entry: the creation of its copy. */
-export const REVISION_TIMELINE = { kind: { ne: "restore" } } as const;
+/**
+ * The condition of a space's timeline: what people and the space did.
+ *
+ * A restore is one entry, the creation of its copy.
+ * What an installation does by itself is in the history of its objects.
+ */
+export const REVISION_TIMELINE = {
+    kind: { ne: "restore" },
+    caller: { type: { ne: principal.installation.name } },
+} as const;
 
 /** The revisions of a scope, one per writer's session of changes to an object. */
 export const revision = defineObject({
