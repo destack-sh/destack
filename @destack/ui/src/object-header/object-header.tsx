@@ -90,9 +90,9 @@ const styles = style.create({
     header: {
         position: "relative",
     },
-    // sit above the header, or below a cover, and leave a touch screen to the panel
+    // sit above the header, or below a cover
     adds: {
-        display: { default: "none", [media.hover]: "flex" },
+        display: "flex",
         gap: space[1],
         position: { default: "absolute", [style.when.ancestor(COVERED, headerMarker)]: "static" },
         insetBlockEnd: "100%",
@@ -106,6 +106,8 @@ const styles = style.create({
     },
     // show the button on hover
     add: {
+        // leave a touch screen to the menu
+        display: { default: "none", [media.hover]: "inline-flex" },
         color: color.mutedForeground,
         opacity: {
             default: 0,
@@ -114,16 +116,22 @@ const styles = style.create({
             [style.when.ancestor(":hover", headerMarker)]: { default: 0, [media.hover]: 1 },
         },
     },
-    // show the reaction button on hover too
+    // show the reaction button on hover too, and always on a touch screen
     react: {
         display: "flex",
         // set its glyph at the title's edge when alone
-        marginInlineStart: { default: null, ":first-child": space[1] },
+        marginInlineStart: {
+            default: space[1],
+            [media.hover]: { default: null, ":first-child": space[1] },
+        },
         opacity: {
-            default: 0,
-            ":focus-within": 1,
-            ":has([aria-expanded=true])": 1,
-            [style.when.ancestor(":hover", headerMarker)]: 1,
+            default: 1,
+            [media.hover]: {
+                default: 0,
+                ":focus-within": 1,
+                ":has([aria-expanded=true])": 1,
+                [style.when.ancestor(":hover", headerMarker)]: 1,
+            },
         },
     },
     // stretch a cover across the header

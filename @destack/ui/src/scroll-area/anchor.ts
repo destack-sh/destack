@@ -119,10 +119,12 @@ export function useEntryScroll(scroller: Accessor<HTMLElement | undefined>): Anc
         const measure = () => [...element.children].forEach((child) => resizes.observe(child));
         measure();
 
-        // observe the content again, which reports it once a frame
+        // observe the content again while it stays at a place, which reports it once a frame
         const arrivals = new MutationObserver(() => {
-            resizes.disconnect();
-            measure();
+            if (target !== null) {
+                resizes.disconnect();
+                measure();
+            }
         });
         arrivals.observe(element, { childList: true, subtree: true });
         for (const type of PERSON_EVENTS) {
