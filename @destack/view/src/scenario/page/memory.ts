@@ -954,6 +954,7 @@ export class MemorySpace {
                 describe: async () => await this.describe(context.space),
                 // confirm nothing, as no person leaves a scenario's page
                 consent: () => false,
+                authorization: null,
                 context,
                 clients: () => this.clients,
                 relations: view.relations,

@@ -1,3 +1,4 @@
+import type { PageAuthorization } from "../browser/authorization.ts";
 import { Keyboard, t } from "@destack/locale";
 import {
     type Choice,
@@ -139,6 +140,8 @@ export class Shell {
     ) => void;
     /** The app's sync, through which the shell dismisses and retries its changes. */
     readonly #sync = Promise.withResolvers<SyncState>();
+    /** The confirmation the shell's page returned with, null for none. */
+    readonly #confirmation = Promise.withResolvers<string | null>();
     /** The menu the shell shows for the app, null while none is open. */
     #menu: ShellMenu | null = null;
     /** The number of open dialogs and sheets covering the app. */
@@ -259,6 +262,7 @@ export class Shell {
             "setting.preview": ({ values }) => preview.replace(values),
             "window.set": ({ size, bottom, isInspecting }) =>
                 pageWindow.follow(size, bottom, isInspecting),
+            "confirmation.return": ({ confirmation }) => this.#confirmation.resolve(confirmation),
             "sync.dismiss": async ({ id }) => {
                 // dismiss through the app's sync, once it follows
                 const sync = await this.#sync.promise;
@@ -351,6 +355,16 @@ export class Shell {
         const address = URL.parse(href);
 
         return address?.origin === this.origin ? ObjectPath.from(address.pathname) : undefined;
+    }
+
+    /** Leave the shell's page for the app's requests to its person. */
+    authorize(authorization: PageAuthorization): void {
+        // request without an installation, which the shell knows by the frame
+        authorization.connect(
+            ({ installation: _, ...request }) =>
+                this.#channel.notify("confirmation.request", { request }),
+            this.#confirmation.promise,
+        );
     }
 
     /** Tell the shell what the app shows. */
@@ -898,7 +912,7 @@ export function ShellRoot(properties: {
     const { signal } = closing;
     const { host } = properties;
     const environment = useEnvironment();
-    const context = untrack(useMount()).context;
+    const { context, authorization } = untrack(useMount());
     const shell = new Shell(
         host,
         context,
@@ -910,6 +924,9 @@ export function ShellRoot(properties: {
     );
 
     // connect the app to its shell
+    if (authorization !== null) {
+        shell.authorize(authorization);
+    }
     const sync = useSync();
     connect(shell, host, sync, signal);
 

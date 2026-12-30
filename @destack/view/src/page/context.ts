@@ -4,6 +4,7 @@ import type { Failure } from "@destack/error";
 import type { TelemetryScope } from "@destack/telemetry";
 import type {
     ClientOptions,
+    ElevatedMutation,
     Endpoint,
     ObjectReplica,
     ObjectConnection,
@@ -21,6 +22,8 @@ import {
 import type { View, ViewCover, ViewErroredProperties } from "../declare/view.ts";
 import type { Component } from "../solid/component.ts";
 import type { ObjectLookup } from "../scope/lookup.ts";
+import type { RefusedChange } from "../scope/sync.ts";
+import type { PageAuthorization } from "../browser/authorization.ts";
 import type { ActionRegistry } from "./action.ts";
 import type { Action } from "@destack/object";
 import type { PageDeclarations } from "./view.ts";
@@ -44,8 +47,10 @@ export interface ViewMount {
     readonly packages: ReadonlyMap<string, ClientOptions>;
     /** Address a path below the page's origin with the page's credential. */
     readonly origin: (path: string) => Endpoint;
-    /** Ask the page's person to lift a refusal on the page itself, answering whether it left. */
-    readonly consent: (refusal: Failure, change?: string) => boolean;
+    /** Leave the page for its person to lift a refusal, then send its call, false if it stays. */
+    readonly consent: (refusal: Failure, sending?: ElevatedMutation | RefusedChange) => boolean;
+    /** The page's requests to its person, null off a browser page. */
+    readonly authorization: PageAuthorization | null;
     /** Connect to a scope at the store below a path of the page's origin, as the page. */
     readonly connect: (path: string, scope: string) => ObjectConnection;
     /** The mount's lifetime, ending as the view unmounts or its render passes its deadline. */
@@ -94,6 +99,7 @@ export const ViewMount = {
             origin: requireBrowser("origin"),
             connect: requireBrowser("connect"),
             consent: requireBrowser("consent"),
+            authorization: null,
             attach: null,
         };
     },

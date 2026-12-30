@@ -32,6 +32,9 @@ export const CATEGORY_PARAMETER = "category";
 /** The query parameter of a framed page with the panel of its view its shell opens. */
 export const PANEL_PARAMETER = "panel";
 
+/** The query parameter with the confirmation a person returns to its page with. */
+export const CONFIRMATION_PARAMETER = "confirmation";
+
 /** The query parameter with an extra window's identifier. */
 export const WINDOW_PARAMETER = "window";
 
@@ -58,6 +61,7 @@ export const HOSTED_PARAMETERS: ReadonlySet<string> = new Set([
     HOST_PARAMETER,
     CATEGORY_PARAMETER,
     PANEL_PARAMETER,
+    CONFIRMATION_PARAMETER,
     LOG_PARAMETER,
     BUILD_PARAMETER,
     ...SCENARIO_PARAMETERS,

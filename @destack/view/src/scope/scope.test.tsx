@@ -50,7 +50,7 @@ import { deviceSetting, setting } from "@destack/setting/object";
 import { openSettingStore, settingReplica } from "@destack/setting/test";
 import { openOfflineReplica } from "@destack/object/test";
 import { changed, frame, render } from "../test/dom.ts";
-import { refusedChange, RETRY, type SyncState } from "./sync.ts";
+import { refusedChange, type SyncState } from "./sync.ts";
 import { type Environment, TaskGroup, waitAborted, yieldToEventLoop } from "@destack/environment";
 import { ActionRegistry, type ActionResult } from "../page/action.ts";
 import { IconSpriteDocument } from "../page/sprite.ts";
@@ -278,7 +278,7 @@ function Synced(properties: { readonly onSync: (sync: SyncState) => void }) {
     return <p>{sync.sync().push.refusals.length}</p>;
 }
 
-test("retry a refused change at once, or once the person returns from confirming it", async () => {
+test("retry a refused change unless the page leaves", async () => {
     // show the sync of a client whose home refused a card for a grant the app lacks
     const { simulation, tab } = testWorld();
     const client = await openClient(simulation.environment("view"));
@@ -306,9 +306,9 @@ test("retry a refused change at once, or once the person returns from confirming
         },
     });
     const retried: string[] = [];
-    vi.spyOn(client, "$retry").mockImplementation(async (change) => void retried.push(change));
+    vi.spyOn(client, "$retry").mockImplementation(async (each) => void retried.push(each));
     const answers = [false, true];
-    const asked: (readonly [string, string | undefined])[] = [];
+    const asked: (readonly [string, unknown])[] = [];
     const open = () => {
         // open the page anew in the same tab
         let sync: SyncState | undefined;
@@ -324,14 +324,10 @@ test("retry a refused change at once, or once the person returns from confirming
                     <MountRoot
                         mount={{
                             ...mount,
-                            consent: ({ reason }, change) => {
-                                asked.push([reason, change]);
-                                const isLeaving = answers.shift() ?? false;
-                                if (isLeaving && change !== undefined) {
-                                    tab.storage.session.setItem(RETRY, change);
-                                }
+                            consent: ({ reason }, sending) => {
+                                asked.push([reason, sending]);
 
-                                return isLeaving;
+                                return answers.shift() ?? false;
                             },
                         }}
                     >
@@ -355,13 +351,6 @@ test("retry a refused change at once, or once the person returns from confirming
     await first.sync.retry(id);
     first.unmount();
 
-    // come back twice, which sends it once
-    const second = open();
-    await expect.poll(() => retried).toEqual([id, id]);
-    second.unmount();
-    const third = open();
-    await expect.poll(() => third.sync.sync().push.refusals.length).toBe(1);
-
     // find the change by its refusal, as an action that a home refused does
     const clients = new Map<string, ObjectReplica>([[SPACE_ID, client]]);
     const found = [
@@ -369,14 +358,15 @@ test("retry a refused change at once, or once the person returns from confirming
         refusedChange(clients, Failure.of(other)),
     ];
 
+    const change = { scope: SPACE_ID, change: id };
     expect({ asked, staying, retried, found }).toEqual({
-        found: [id, undefined],
+        found: [change, undefined],
         asked: [
-            ["GRANT_DENIED", id],
-            ["GRANT_DENIED", id],
+            ["GRANT_DENIED", change],
+            ["GRANT_DENIED", change],
         ],
         staying: [id],
-        retried: [id, id],
+        retried: [id],
     });
 });
 

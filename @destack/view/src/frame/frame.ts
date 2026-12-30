@@ -22,6 +22,7 @@ import { useObjectAppearance } from "../scope/appearance.ts";
 import type { ActionAnswer, ActionPage, ActionRegistry } from "../page/action.ts";
 import { StatusRegistry, type StatusEntry } from "../status/status.ts";
 import type { SettingPreview } from "../setting/preview.ts";
+import type { PageAuthorization } from "../browser/authorization.ts";
 import type { PageWindow, WindowSize } from "../page/window.ts";
 import { type Choice, Keybinding, ObjectSync } from "@destack/object";
 import { MenuChoice } from "../page/menu.ts";
@@ -191,6 +192,10 @@ export class Frame {
     #isOpen = false;
     /** Follow whether the app opened a channel, for what waits on the first. */
     readonly #isConnected: Accessor<boolean>;
+    /** The page that leaves for the app's requests to its person, null off a browser page. */
+    #authorization: PageAuthorization | null = null;
+    /** The name of the app's installation, null for the page's own. */
+    #installationName: string | null = null;
     /** The app's failures since it last showed, null before the page adopts the frame. */
     #outage: Outage | null = null;
     /** The edge the focus enters the app at once it shows, none while nothing waits. */
@@ -274,6 +279,12 @@ export class Frame {
         );
     }
 
+    /** Leave the page for the app's requests to its person, as its installation. */
+    authorize(authorization: PageAuthorization | null, installation: string | null): void {
+        this.#authorization = authorization;
+        this.#installationName = installation;
+    }
+
     /** Read the element framing the app, null before it attaches. */
     get element(): HTMLElement | null {
         return this.#element ?? null;
@@ -300,6 +311,8 @@ export class Frame {
             },
             "navigation.traverse": ({ delta }) => this.#shell.traverse(delta),
             "navigation.leave": ({ url, history }) => this.#shell.leave(url, history),
+            "confirmation.request": ({ request }) =>
+                this.#authorization?.forward(request, this.#installationName),
             "document.set": (document: FrameDocument) => this.#set.document(document),
             "actions.set": ({ actions }: { readonly actions: readonly ActionEntry[] }) =>
                 this.#set.actions(actions),
@@ -585,6 +598,9 @@ export class Frame {
             channel.notify("installation.set", this.#installation);
         }
         channel.notify("badges.set", { objects: this.#badges });
+        this.#authorization?.returned
+            .then((confirmation) => channel.notify("confirmation.return", { confirmation }))
+            .catch(reportError);
         if (this.#entry !== undefined) {
             channel.notify("navigation.entry", this.#entry);
         }

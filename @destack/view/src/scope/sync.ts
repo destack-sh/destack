@@ -2,15 +2,19 @@ import { ObjectConnectionState, type ObjectRefusal, type ObjectSync } from "@des
 import { canonicalize } from "@destack/schema";
 import { Observable, type ObjectReplica } from "@destack/object/client";
 import type { Failure } from "@destack/error";
-import { useEnvironment, useMount } from "../page/context.ts";
+import { useMount } from "../page/context.ts";
 import { useLocale } from "../page/locale.ts";
 import { useFrames } from "../frame/frame.ts";
 import type { FrameRefusal, FrameSync } from "../frame/method.ts";
-import { createEffect } from "../solid/effect.ts";
 import { type Accessor, createMemo, onCleanup } from "../solid/reactive.ts";
 
-/** The key of the change to retry once the person returns, in the tab's session storage. */
-export const RETRY = "destack.sync.retry";
+/** A change that a device retains with its refusal. */
+export interface RefusedChange {
+    /** The scope whose replica made it. */
+    readonly scope: string;
+    /** The change's identifier. */
+    readonly change: string;
+}
 
 /** The sync of the view's replicas and frames. */
 export interface SyncState {
@@ -88,22 +92,6 @@ export function useSync(): SyncState {
         { equals: (one, other) => canonicalize(one) === canonicalize(other), name: "view sync" },
     );
 
-    // retry the change that waited for the person on the page they return to, once
-    const { storage } = useEnvironment();
-    createEffect(
-        () => replicas().flatMap((each) => each.push.refusals.map(({ id }) => id)),
-        (refused) => {
-            const waiting = storage.session.getItem(RETRY);
-            if (waiting !== null && refused.includes(waiting)) {
-                storage.session.removeItem(RETRY);
-                const replica = [...mount().clients().values()].find((each) =>
-                    isListed(each.$sync.value, waiting),
-                );
-                replica?.$retry(waiting).catch(reportError);
-            }
-        },
-    );
-
     // find where a change was made, once each: the replicas and the frames listing it
     const listing = (id: string) => ({
         replicas: [...mount().clients().values()].filter((replica) =>
@@ -136,7 +124,8 @@ export function useSync(): SyncState {
 
             // leave the page where the person lifts its refusal, else retry it at once
             const refusal = replica.$sync.value.push.refusals.find((each) => each.id === id);
-            if (refusal === undefined || !mount().consent(refusal.error, id)) {
+            const change = { scope: replica.$scope, change: id };
+            if (refusal === undefined || !mount().consent(refusal.error, change)) {
                 await replica.$retry(id);
             }
         },
@@ -147,13 +136,17 @@ export function useSync(): SyncState {
 export function refusedChange(
     clients: ReadonlyMap<string, ObjectReplica>,
     refusal: Failure,
-): string | undefined {
+): RefusedChange | undefined {
     const { reason, data = null } = refusal;
     const key = canonicalize([reason, data]);
 
     return [...clients.values()]
-        .flatMap((replica) => replica.$sync.value.push.refusals)
-        .findLast(({ error }) => canonicalize([error.reason, error.data ?? null]) === key)?.id;
+        .flatMap(({ $scope: scope, $sync: sync }) =>
+            sync.value.push.refusals.map(({ id, error }) => ({ scope, change: id, error })),
+        )
+        .filter(({ error }) => canonicalize([error.reason, error.data ?? null]) === key)
+        .map(({ scope, change }) => ({ scope, change }))
+        .at(-1);
 }
 
 /** Report whether a sync lists a change as refused or failing. */

@@ -1,3 +1,8 @@
+import { BrowserSimulation } from "@destack/environment/browser/simulation";
+import { testSimulation } from "@destack/test/world";
+import { PageAuthorization } from "../browser/authorization.ts";
+import { activate } from "../test/activation.ts";
+import type { ConfirmationRequest } from "../declare/confirmation.ts";
 import { Failure } from "@destack/error";
 import { ObjectReference } from "@destack/sync";
 import { TelemetryScope } from "@destack/telemetry";
@@ -124,6 +129,7 @@ async function connect(actions: ActionRegistry, panel: string | null = null) {
         readonly history: "push" | "replace";
         readonly state: LocationState | null;
     }[] = [];
+    const requests: ConfirmationRequest[] = [];
     const traversed: number[] = [];
     const prompted: FrameQuestion[] = [];
     const toasted: (FrameToast | string)[] = [];
@@ -140,6 +146,7 @@ async function connect(actions: ActionRegistry, panel: string | null = null) {
             "navigation.traverse": ({ delta }) => void traversed.push(delta),
             "navigation.update": () => undefined,
             "navigation.leave": ignore,
+            "confirmation.request": ({ request }) => void requests.push(request),
             "document.set": ignore,
             "location.show": ignore,
             "object.open": (open) => {
@@ -195,6 +202,7 @@ async function connect(actions: ActionRegistry, panel: string | null = null) {
         shell,
         channel,
         opened,
+        requests,
         ran,
         navigated,
         traversed,
@@ -208,6 +216,25 @@ async function connect(actions: ActionRegistry, panel: string | null = null) {
         isOpened: isOpened.promise,
     };
 }
+
+test("request a confirmation of the shell", async () => {
+    // refuse an elevated call of the app in the person's gesture
+    activate(true);
+    const { shell, channel, requests } = await connect(new ActionRegistry());
+    const simulation = testSimulation();
+    const tab = new BrowserSimulation(simulation).environment("page");
+    const authorization = new PageAuthorization("https://tasks.example.test", null, "tasks", tab);
+    shell.authorize(authorization);
+    authorization.forward({ assurance: "2" }, null);
+
+    // return as the shell
+    const confirmation = "3f0c5a52-7f0e-4c53-9d0e-6f1f0f6f3a11";
+    channel.notify("confirmation.return", { confirmation });
+    const seen = await authorization.returned;
+    await expect.poll(() => requests.length).toBe(1);
+
+    expect({ requests, seen }).toEqual({ requests: [{ assurance: "2" }], seen: confirmation });
+});
 
 test("run the shell's action with its objects", async () => {
     // mark at once, copy the link of an object

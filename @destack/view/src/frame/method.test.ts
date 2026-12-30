@@ -20,8 +20,29 @@ test("digest the frame protocol beside its format", async () => {
 
     // compare the digest beside the tag: a changed protocol takes a raised number and a new digest
     expect(await FRAME_FORMAT.describe(described, crypto)).toEqual({
-        format: "destack.view.frame/61",
-        oldest: 61,
-        digest: "98a2dfac7e3d35203c1dc09db32b3b0b2f30094bdb455b6bc253698b8bdd4824",
+        format: "destack.view.frame/62",
+        oldest: 62,
+        digest: "812f9764f12aec1870fba0385e6acd8413fed7bbb050c9733063093836556cf0",
     });
+});
+
+test("refuse a request with a field of the page", () => {
+    // name another installation and another return in an app's request
+    const { parameters } = FRAME_METHODS["confirmation.request"];
+    const refused = [{ installation: "mail" }, { return: "/mail" }].map((field) => {
+        const { error } = parameters.safeParse({ request: { assurance: "2", ...field } });
+
+        return error?.issues.map(({ code, path, message }) => ({ code, path, message }));
+    });
+
+    expect(refused).toEqual([
+        [
+            {
+                code: "unrecognized_keys",
+                path: ["request"],
+                message: 'Unrecognized key: "installation"',
+            },
+        ],
+        [{ code: "unrecognized_keys", path: ["request"], message: 'Unrecognized key: "return"' }],
+    ]);
 });

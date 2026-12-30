@@ -73,6 +73,8 @@ import {
     ValueType,
 } from "@destack/object";
 import {
+    ElevatedError,
+    type ElevatedMutation,
     Observable,
     type ObjectReplica,
     type Submission,
@@ -596,7 +598,7 @@ export interface ActionRegistryOptions {
     /** The page's environment, whose display paints each run's result, absent off a page. */
     readonly environment?: BrowserEnvironment;
     /** Ask the page's person to lift a refusal, answering whether the page left for it. */
-    readonly consent?: (refusal: Failure) => boolean;
+    readonly consent?: (refusal: Failure, sending?: ElevatedMutation) => boolean;
     /** The error families of the packages the view calls, beside the builtin ones. */
     readonly errors?: readonly PackageErrors[];
 }
@@ -672,7 +674,7 @@ export class ActionRegistry {
     /** The page's telemetry scope, absent off a page. */
     readonly #telemetry: TelemetryScope | undefined;
     /** Ask the page's person to lift a refusal, absent off a page. */
-    readonly #consent: ((refusal: Failure) => boolean) | undefined;
+    readonly #consent: ActionRegistryOptions["consent"];
     /** The strokes a person types of shortcuts pressed after one another. */
     readonly sequence = new ShortcutSequence();
     /** Another page's keybindings, which this page runs there after its own. */
@@ -3649,7 +3651,10 @@ export class ActionRegistry {
     static #isAnswerable(error: unknown): boolean {
         const state = ViewState.of(Failure.of(error));
 
-        return Failure.isRefusal(error) && state !== "unauthorized" && state !== "ungranted";
+        return (
+            Failure.isRefusal(error) &&
+            !["unauthorized", "unconfirmed", "ungranted"].includes(state)
+        );
     }
 
     /** Answer a submission's prediction if any, and tell the person once it is refused. */
@@ -3882,7 +3887,7 @@ export class ActionRegistry {
 
     /** Request what lifts a refusal, answering whether the page left for it. */
     #request(error: unknown): boolean {
-        return this.#consent?.(Failure.of(error)) ?? false;
+        return this.#consent?.(Failure.of(error), ElevatedError.mutation(error)) ?? false;
     }
 
     /** Read an action as the change it makes over some values, by title for one titled object. */

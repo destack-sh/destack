@@ -49,7 +49,7 @@ test("read the state and the request of a failure", () => {
 
     expect(failures.map((failure) => [ViewState.of(failure), ViewState.request(failure)])).toEqual([
         ["ungranted", { installation: "tasks" }],
-        ["unauthorized", { assurance: "2" }],
+        ["unconfirmed", { assurance: "2" }],
         ["forbidden", undefined],
         ["unauthorized", { assurance: "1" }],
     ]);

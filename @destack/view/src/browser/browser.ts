@@ -11,11 +11,12 @@ import { Scope } from "@destack/sync";
 import { type Endpoint, ObjectConnection, type ObjectReplica } from "@destack/object/client";
 import { LineExporter } from "@destack/environment/line";
 import { startTelemetry } from "@destack/telemetry/browser";
+import { nth, present } from "@destack/schema";
 import { OtlpExporter } from "@destack/telemetry/otlp";
 import { TelemetryMeterProvider } from "@destack/telemetry/sdk";
 import { CONTEXT_SCOPES, LOG_PARAMETER, type ViewContext } from "../declare/context.ts";
 import { PageDevice } from "./device.ts";
-import { ScopePath } from "@destack/object";
+import { ObjectType, ScopePath } from "@destack/object";
 import { ViewState } from "../declare/state.ts";
 import { untrack } from "../solid/reactive.ts";
 import { ViewError } from "../error/error.ts";
@@ -43,7 +44,7 @@ interface MountedScopes {
     /** The context scopes' replicas, by scope identifier. */
     readonly scopes: Map<string, ChannelReplica>;
     /** Open another scope over the device while a caller needs it. */
-    readonly open: ViewMount["open"];
+    readonly open: (scope: string, signal: AbortSignal) => Promise<ChannelReplica>;
     /** Describe the space's store once for the window. */
     readonly describe: ViewMount["describe"];
     /** Reconnect the device's sockets. */
@@ -62,6 +63,8 @@ class BrowserMount {
     readonly scopes: Promise<MountedScopes>;
     /** The connections, by path. */
     readonly #connections: Map<string, ObjectConnection>;
+    /** The object types the view opens. */
+    readonly #objects: readonly ObjectType[];
     /** The page device this mount runs on. */
     readonly #device: PageDevice;
     /** Whether this mount owns the device and closes it on unmount. */
@@ -72,6 +75,7 @@ class BrowserMount {
         mounted: ViewMount,
         scopes: Promise<MountedScopes>,
         connections: Map<string, ObjectConnection>,
+        objects: readonly ObjectType[],
         device: PageDevice,
         isOwner: boolean,
     ) {
@@ -79,6 +83,7 @@ class BrowserMount {
         this.mount = mounted;
         this.scopes = scopes;
         this.#connections = connections;
+        this.#objects = objects;
         this.#device = device;
         this.#isOwner = isOwner;
     }
@@ -152,8 +157,9 @@ class BrowserMount {
             describe: async () => await (await scopes).describe(),
             packages: mountPackages(view.packages, context.space, call),
             origin: call,
-            consent: (refusal, change) =>
-                authorization.request(refusal, change ?? refusedChange(clients(), refusal)),
+            consent: (refusal, sending) =>
+                authorization.request(refusal, sending ?? refusedChange(clients(), refusal)),
+            authorization,
             connect,
             signal,
             host,
@@ -171,7 +177,7 @@ class BrowserMount {
                 ),
         };
 
-        return new BrowserMount(mounted, scopes, connections, device, isOwner);
+        return new BrowserMount(mounted, scopes, connections, view.objects, device, isOwner);
     }
 
     /** Open each scope a view's context needs over the page's device. */
@@ -253,7 +259,7 @@ class BrowserMount {
 
         // open another scope once while any component asks, closing it when the last stops
         const dynamic = new Map<string, { readonly replica: ChannelReplica; count: number }>();
-        const open: ViewMount["open"] = async (scope, signal) => {
+        const open: MountedScopes["open"] = async (scope, signal) => {
             // reuse an already-open context scope
             const shared = scopes.get(scope);
             if (shared !== undefined) {
@@ -342,7 +348,53 @@ class BrowserMount {
         const opened = await this.scopes;
         actions.attach({ ...page, clients: opened.scopes, open: opened.open }, signal);
 
+        // send what the person confirmed
+        this.#confirm(opened, actions, signal).catch((error: unknown) => {
+            if (!signal.aborted) {
+                reportError(error);
+            }
+        });
+
         return opened;
+    }
+
+    /** Send what waited for the confirmation the person returned with, once. */
+    async #confirm(
+        { open }: MountedScopes,
+        actions: ActionRegistry,
+        signal: AbortSignal,
+    ): Promise<void> {
+        // redeem it for this return alone
+        const { authorization } = this.mount;
+        const returned = (await authorization?.returned) ?? null;
+        const sending = authorization?.redeem(returned, this.#objects);
+        if (sending === undefined) {
+            return;
+        }
+
+        // push a change the device retains
+        const replica = await open(sending.scope, signal);
+        await replica.$ready;
+        if ("change" in sending) {
+            await replica.$retry(sending.change);
+            return;
+        }
+
+        // send elevated calls, and show the person why one failed
+        const calls = sending.calls.map((call) => ({
+            call,
+            object: present(ObjectType.find(this.#objects, call), `type '${call.type.type}'`),
+        }));
+        const { call: first, object } = nth(calls, 0);
+        const submission = replica.$mutation(async (mutation) => {
+            for (const { call, object: type } of calls) {
+                await mutation.call(type, call.method, call.input, call);
+            }
+        }, sending.mutation);
+        await submission.then(undefined, (error: unknown) => {
+            const message = object.message(first.method, "failure", object.amount(calls.length));
+            actions.fail({ key: first.method, message: () => message }, error);
+        });
     }
 
     /** Close the connections, scopes and device when owned. */
@@ -411,7 +463,7 @@ async function attach(
         module,
         device,
         context,
-        new PageAuthorization(root, page.session, environment),
+        new PageAuthorization(root, page.session, context.installation.name, environment),
         host,
         false,
         signal,
@@ -577,14 +629,22 @@ export async function mount(
                 .register(`${context.base}${OriginPath.service}`, `${context.base}/`)
                 .catch(record);
 
+            // leave for its person's sign-in on the page itself, unless its shell does
+            const host = ViewHost.read(new URL(navigation.currentEntry.url));
+            const { name } = context.installation;
+            const authorization = new PageAuthorization(root, null, name, environment);
+            if (host === null) {
+                authorization.navigate();
+            }
+
             // open the view's scopes
             let windowStyle: PersonStyle | undefined;
             const opened = BrowserMount.open(
                 module,
                 device,
                 context,
-                new PageAuthorization(root, null, environment),
-                ViewHost.read(new URL(navigation.currentEntry.url)),
+                authorization,
+                host,
                 true,
                 stopping.signal,
                 update,

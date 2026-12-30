@@ -5,6 +5,7 @@ import { GrantDenial, InstallationName } from "@destack/object";
 import { schema } from "@destack/schema";
 import type { TelemetryScope } from "@destack/telemetry";
 import { ViewError } from "../error/error.ts";
+import type { ConfirmationRequest } from "./confirmation.ts";
 
 /** The lowest assurance: one factor. */
 export const LOWEST_ASSURANCE = 1;
@@ -18,6 +19,7 @@ export type ViewState =
     | "not-found"
     | "forbidden"
     | "unauthorized"
+    | "unconfirmed"
     | "ungranted"
     | "outdated"
     | "unsupported"
@@ -57,6 +59,10 @@ const STATES = {
     unauthorized: {
         title: t.context("title")`You are signed out`,
         description: t`Sign in to continue.`,
+    },
+    unconfirmed: {
+        title: t.context("title")`Confirm it’s you`,
+        description: t`Sign in again to continue.`,
     },
     ungranted: {
         title: t.context("title")`This app needs your permission`,
@@ -169,7 +175,7 @@ export const ViewState = {
     },
 
     /** Write the request that lifts a refusal from the page's person, if any. */
-    request(refusal: Pick<Failure, "reason" | "data">): Record<string, string> | undefined {
+    request(refusal: Pick<Failure, "reason" | "data">): ConfirmationRequest | undefined {
         // ask for a permission a grant lacks by its package, type and name
         const grant = GrantDenial.safeParse(refusal.data);
         const stepUp = AssuranceDenial.safeParse(refusal.data);
@@ -211,6 +217,10 @@ export const ViewState = {
         const isRequestable = ViewState.request(failure) !== undefined;
         if (isRequestable && failure.code === "FORBIDDEN") {
             return "ungranted";
+        }
+        // the person's sign-in is too weak or too old for the call
+        else if (isRequestable && failure.reason === "ASSURANCE_UNAUTHENTICATED") {
+            return "unconfirmed";
         }
         // a newer build, frame format or Home revision is open
         else if (

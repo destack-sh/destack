@@ -113,6 +113,7 @@ export function FrameElement(properties: FrameElementProperties): JSX.Element {
     }));
     frames.adopt(frame, source, closing.signal);
     const mount = useMount();
+    frame.authorize(untrack(mount).authorization, source.installation);
     const actions = useActions();
     const environment = useEnvironment();
     const { log } = TelemetryScope.of(import.meta.destack.package, environment.telemetry);

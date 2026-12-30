@@ -177,6 +177,11 @@
             "locations": ["src/declare/action.ts", "src/frame/shell.tsx"],
             "translation": "Modifica"
         },
+        "293lybkajylwf": {
+            "source": "Sign in again to continue.",
+            "locations": ["src/declare/state.ts"],
+            "translation": "Accedi di nuovo per continuare."
+        },
         "29cs396xpu45w": {
             "source": "Largest",
             "context": "option",
@@ -245,6 +250,12 @@
             "context": "title",
             "locations": ["src/static/failure.ts"],
             "translation": "Accedi"
+        },
+        "2syun91k991uz": {
+            "source": "Confirm it’s you",
+            "context": "title",
+            "locations": ["src/declare/state.ts"],
+            "translation": "Conferma che sei tu"
         },
         "2t59yxdldtkaq": {
             "source": "Forward",

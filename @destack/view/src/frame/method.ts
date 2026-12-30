@@ -6,6 +6,7 @@ import { PackageId } from "@destack/package";
 import { DeclarationReference } from "@destack/package/declare";
 import { Format, schema } from "@destack/schema";
 import { ViewPath } from "@destack/package/manifest";
+import { ConfirmationRequest } from "../declare/confirmation.ts";
 import { LocationChange, LocationState } from "../location/location.ts";
 import { ActionAnswer } from "../page/action.ts";
 import { MenuChoice, MenuEntry } from "../page/menu.ts";
@@ -17,7 +18,7 @@ import { FramePlacement } from "./placement.ts";
 export { FramePlacement };
 
 /** The format of the protocol both sides of a frame speak. */
-export const FRAME_FORMAT = new Format("@destack/view", "frame", { current: 61, oldest: 61 });
+export const FRAME_FORMAT = new Format("@destack/view", "frame", { current: 62, oldest: 62 });
 
 /** A side of a frame: the framed app, or the shell around it. */
 export type FrameSide = "frame" | "shell";
@@ -434,6 +435,18 @@ export const FRAME_METHODS = {
             url: schema.url(),
             history: schema.enum(["push", "replace"]),
         }),
+    }),
+    /** Leave the top page for a request to its person, then return to it. */
+    "confirmation.request": FrameMethod.define({
+        from: "frame",
+        parameters: schema.object({
+            request: ConfirmationRequest.omit({ installation: true }),
+        }),
+    }),
+    /** Return to the app with the confirmation of the top page's address, null for none. */
+    "confirmation.return": FrameMethod.define({
+        from: "shell",
+        parameters: schema.object({ confirmation: schema.uuid().nullable() }),
     }),
     /** Set what the app shows. */
     "document.set": FrameMethod.define({ from: "frame", parameters: FrameDocument }),

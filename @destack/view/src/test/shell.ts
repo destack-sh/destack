@@ -48,6 +48,7 @@ export async function frameShell(path: string) {
             "navigation.traverse": ignore,
             "navigation.update": ignore,
             "navigation.leave": ignore,
+            "confirmation.request": ignore,
             "document.set": (described) => void documents.push(described),
             "object.open": ignore,
             "location.show": (asked) => void locations.push(asked),

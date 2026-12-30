@@ -1,3 +1,5 @@
+import { BrowserSimulation } from "@destack/environment/browser/simulation";
+import { testSimulation } from "@destack/test/world";
 import { t } from "@destack/locale";
 import { PackageId } from "@destack/package";
 import { DeclarationReference } from "@destack/package/declare";
@@ -40,6 +42,8 @@ import {
     type FrameQuestion,
 } from "./method.ts";
 import type { FrameBadge } from "./badge.ts";
+import { activate } from "../test/activation.ts";
+import { PageAuthorization } from "../browser/authorization.ts";
 
 /** A refused mutation the shell dismisses. */
 const REFUSED = "01996ab0-0000-7000-8000-00000000000a";
@@ -207,6 +211,7 @@ function connect(
     const asked: string[] = [];
     const failed: { object: ObjectReference; message: string }[] = [];
     const previewed: { action: DeclarationReference; input: JsonObject | null }[] = [];
+    const confirmations: (string | null)[] = [];
     const called = {
         keys,
         lifecycles,
@@ -223,6 +228,7 @@ function connect(
         asked,
         failed,
         previewed,
+        confirmations,
     };
     const channel = new FrameChannel<"frame">(
         port1,
@@ -232,6 +238,8 @@ function connect(
             "setting.preview": () => {},
             "window.set": ({ size }) => void called.sizes.push(size),
             "navigation.entry": (entry) => void called.entries.push(entry),
+            "confirmation.return": ({ confirmation }) =>
+                void called.confirmations.push(confirmation),
             "action.follow": ({ action }) => void called.asked.push(`follow ${action.name}`),
             "action.unfollow": ({ action }) => void called.asked.push(`unfollow ${action.name}`),
             "action.set": ({ action, isEnabled }) =>
@@ -399,6 +407,7 @@ test("follow what a frame's own app says, and do what it asks of the shell", asy
                 asked: [],
                 failed: [],
                 previewed: [],
+                confirmations: [],
             },
         });
 });
@@ -907,6 +916,7 @@ test("set the app's lifecycle, header inset and presentation once it opens a cha
             asked: [],
             failed: [],
             previewed: [],
+            confirmations: [],
         });
 });
 
@@ -1105,6 +1115,38 @@ test("forward changed keybindings alone to each frame", () => {
         ["first", ["mod+k", "mod+m"]],
         ["second", ["mod+k", "mod+m"]],
     ]);
+});
+
+test("forward an app's confirmation", async () => {
+    // request a sign-in from the app on its page
+    activate(true);
+    const tab = new BrowserSimulation(testSimulation(), { url: `${APP_ORIGIN}/board` }).environment(
+        "page",
+    );
+    const id = "3f0c5a52-7f0e-4c53-9d0e-6f1f0f6f3a11";
+    const show = (installation: string) => {
+        const { element, frame, closing } = frameApp();
+        const authorization = new PageAuthorization(APP_ORIGIN, null, "home", tab);
+        authorization.navigate();
+        frame.authorize(authorization, installation);
+
+        return connect(element.contentWindow, APP_ORIGIN, closing.signal);
+    };
+    const app = show("tasks");
+    app.channel.notify("confirmation.request", { request: { assurance: "2", confirmation: id } });
+    const { navigation } = tab;
+    await expect.poll(() => new URL(navigation.currentEntry.url).search).not.toBe("");
+    const left = navigation.currentEntry.url;
+
+    // return to the page, which shows the app again
+    navigation.navigate(`${APP_ORIGIN}/board?confirmation=${id}`);
+    const returned = show("tasks");
+    await expect.poll(() => returned.called.confirmations.length).toBe(1);
+
+    expect({ left, confirmations: returned.called.confirmations }).toEqual({
+        left: `${APP_ORIGIN}/.destack/request?assurance=2&confirmation=${id}&installation=tasks&return=%2Fboard`,
+        confirmations: [id],
+    });
 });
 
 test("forward the keybindings on beside a place that fails, which its part shows", () => {
