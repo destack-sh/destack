@@ -1478,6 +1478,12 @@
             "locations": ["src/file-item/limits.ts"],
             "translation": "texte"
         },
+        "1kr9o3v9vzta6": {
+            "source": "Comments",
+            "context": "option",
+            "locations": ["src/inspector/inspector.tsx"],
+            "translation": "Commentaires"
+        },
         "1kt0xi2rx739x": {
             "source": "Filter",
             "context": "title",
@@ -3880,7 +3886,8 @@
             "locations": [
                 "src/composer/composer.tsx",
                 "src/dropzone/dropzone.tsx",
-                "src/input/input.tsx"
+                "src/input/input.tsx",
+                "src/toggle/toggle.tsx"
             ],
             "translation": "Simple"
         },
@@ -4998,6 +5005,11 @@
             "locations": ["src/value-field/shadow.tsx"],
             "translation": "Ombre {$p0}"
         },
+        "2rok3d902ey7p": {
+            "source": "A word in a heading, muted until it is on.",
+            "locations": ["src/toggle/toggle.tsx"],
+            "translation": "Un mot dans un titre, atténué jusqu’à ce qu’il soit activé."
+        },
         "2rpeulnzcq74p": {
             "source": "Search icons",
             "context": "label",
@@ -5847,6 +5859,7 @@
             "context": "option",
             "locations": [
                 "src/event-calendar/repeat-dialog.tsx",
+                "src/inspector/inspector.tsx",
                 "src/object-layout-options/object-layout-options.tsx"
             ],
             "translation": "Tous"
@@ -9395,6 +9408,7 @@
         "iyjiebdsa18g": {
             "source": [".input {$count :number}", ".match $count", "one {{trip}}", "* {{trips}}"],
             "locations": [
+                "src/inspector/activity.browser.scenario.tsx",
                 "src/inspector/files.browser.scenario.tsx",
                 "src/inspector/section.browser.scenario.tsx"
             ],

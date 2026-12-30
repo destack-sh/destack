@@ -84,7 +84,12 @@ export interface ObjectActivityProperties {
     readonly row: ObjectRow;
     /** The selected objects in it, whose threads alone show, absent for the whole object. */
     readonly selected?: readonly ObjectReference[] | undefined;
+    /** Which entries show, all by default. */
+    readonly filter?: ObjectActivityFilter | undefined;
 }
+
+/** Which entries of an object's activity show: all, or its comments alone. */
+export type ObjectActivityFilter = "all" | "comments";
 
 /** A thread or a session of changes in one object's activity. */
 export type ObjectActivityEntry =
@@ -148,7 +153,11 @@ export function useObjectActivity(properties: ObjectActivityProperties): ObjectA
             : threadRows().filter(({ first }) => isOn(first.selection, selected));
     };
 
-    // place each thread at its first comment, and each session of the whole object at its start
+    // list the sessions of the whole object, unless its comments alone show
+    const changes = () =>
+        properties.selected === undefined && properties.filter !== "comments" ? sessions() : [];
+
+    // place each thread at its first comment, and each session at its start
     const entries = createMemo(() =>
         ActivityEntry.order<ObjectActivityEntry>([
             ...shown().map((row) => ({
@@ -157,7 +166,7 @@ export function useObjectActivity(properties: ObjectActivityProperties): ObjectA
                 time: row.first.createdAt,
                 row,
             })),
-            ...(properties.selected === undefined ? sessions() : []).map((row) => ({
+            ...changes().map((row) => ({
                 kind: "session" as const,
                 key: `session ${row.id}`,
                 time: row.startedAt,

@@ -272,8 +272,10 @@ const styles = style.create({
     clipEnd: {
         "::before": { insetBlockEnd: { default: 0, ":last-child": `calc(100% - ${space[4]})` } },
     },
+    // begin a feed as far from its heading as a comment does
     condensed: {
-        paddingBlock: space[1],
+        paddingBlockStart: { default: space[1], ":first-child": space[3] },
+        paddingBlockEnd: space[1],
     },
     badge: {
         position: "relative",

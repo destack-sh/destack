@@ -1,5 +1,6 @@
 import { state } from "@destack/theme/state";
 import * as style from "@destack/style";
+import { media } from "@destack/style/media.stylex";
 import { surface } from "@destack/theme/surface";
 import {
     mergeProperties,
@@ -33,6 +34,10 @@ const VARIANTS = {
         title: t.context("option")`Segmented`,
         description: t`One segment of a track, raised while it is on.`,
     },
+    plain: {
+        title: t.context("option")`Plain`,
+        description: t`A word in a heading, muted until it is on.`,
+    },
 };
 
 /** The heights and paddings of a toggle. */
@@ -64,6 +69,10 @@ const styles = style.create({
     off: {
         color: `color-mix(in oklab, ${color.foreground} 68%, transparent)`,
     },
+    // show a word that is on by its color alone, filled in high contrast
+    word: {
+        backgroundColor: { default: "transparent", [media.forcedColors]: "Highlight" },
+    },
 });
 
 /** The border of each variant. */
@@ -71,6 +80,7 @@ const variants = style.create({
     default: {},
     outline: { borderColor: color.input },
     segmented: { flex: "1 1 0", minWidth: 0, overflow: "hidden", borderRadius: radius[2] },
+    plain: { backgroundColor: "transparent", fontWeight: weight.regular },
 });
 
 /** The height and padding of each size. */
@@ -182,6 +192,7 @@ function toggleVariants(look: ToggleLook): style.Styles {
         look.variant !== "default" && !look.pressed && styles.off,
         look.pressed && state.on,
         look.variant === "segmented" && look.pressed && surface.segment,
+        look.variant === "plain" && (look.pressed ? styles.word : state.hoverText),
     ];
 }
 

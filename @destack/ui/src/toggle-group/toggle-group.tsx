@@ -30,11 +30,15 @@ const orientations = style.create({
     vertical: { display: "flex", flexDirection: "column", gap: space[1] },
 });
 
-/** The room a segmented group keeps around its items on its track. */
+/** The room between and around the items of a variant that sets its own. */
 const variants = style.create({
     segmented: {
         gap: 0,
         padding: stroke.ring,
+    },
+    plain: {
+        flexWrap: "wrap",
+        gap: 0,
     },
 });
 
@@ -149,6 +153,7 @@ export const ToggleGroup = defineComponent({
                     () => [
                         orientations[properties.orientation],
                         properties.variant === "segmented" && [surface.track, variants.segmented],
+                        properties.variant === "plain" && variants.plain,
                     ],
                     {
                         get id() {

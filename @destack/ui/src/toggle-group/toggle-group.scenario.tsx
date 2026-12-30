@@ -69,6 +69,28 @@ export const toggleGroupSegmented = defineScenario({
     ],
 });
 
+/** A filter in a heading as plain words, the chosen one in the full color. */
+export const toggleGroupPlain = defineScenario({
+    of: ToggleGroup,
+    name: "plain",
+    render: (properties) => (
+        <ToggleGroup {...properties}>
+            <ToggleGroupItem value="all">All</ToggleGroupItem>
+            <ToggleGroupItem value="comments">Comments</ToggleGroupItem>
+        </ToggleGroup>
+    ),
+    when: [
+        {
+            set: {
+                defaultValue: "all",
+                variant: "plain",
+                size: "sm",
+                "aria-label": "Activity",
+            },
+        },
+    ],
+});
+
 /** Move through a toggle group with the arrow keys. */
 export const toggleGroupMoveWithArrowKeys = defineScenario({
     of: ToggleGroup,

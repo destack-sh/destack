@@ -22,6 +22,7 @@ import {
     type Accessor,
     createDeferred,
     createMemo,
+    createSignal,
     createUniqueId,
     onCleanup,
     For,
@@ -55,7 +56,8 @@ import { InspectorRowsContext } from "./field.tsx";
 import { contentOr, type ElementProperties, renderElement } from "../render/index.ts";
 import { ObjectDetailLines, ObjectSectionList } from "../object-properties/index.ts";
 import { ObjectTag, ObjectTagRemove } from "../object-tags/index.ts";
-import { ObjectActivity } from "../object-activity/index.ts";
+import { ObjectActivity, type ObjectActivityFilter } from "../object-activity/index.ts";
+import { ToggleGroup, ToggleGroupItem } from "../toggle-group/index.ts";
 import { ActionButton, ActionMenuButton } from "../action/index.ts";
 import { Cluster } from "../cluster/index.ts";
 import { ObjectNavigationContext } from "../object-chip/index.ts";
@@ -138,9 +140,12 @@ const styles = style.create({
         flexShrink: 0,
         marginBlockStart: space[4],
     },
+    // wrap its controls below the heading in a narrow pane
     header: {
         display: "flex",
+        flexWrap: "wrap",
         alignItems: "center",
+        columnGap: space[2],
         minHeight: size[1],
     },
     // line the icon up with those of the sections above
@@ -156,6 +161,10 @@ const styles = style.create({
         flexGrow: 1,
         margin: 0,
         fontWeight: weight.regular,
+    },
+    // line the last word up with the pane's content
+    filter: {
+        marginInlineEnd: `calc(-1 * ${space.controlSm})`,
     },
     // leave the zone's box to its section
     zone: {
@@ -606,7 +615,10 @@ export function InspectorActivity(properties: {
     /** What else a person adds to it, beside a comment. */
     readonly add?: Action;
     /** The activity, the object's comments and changes by default. */
-    readonly children?: (object: Accessor<LookupObject>) => JSX.Element;
+    readonly children?: (
+        object: Accessor<LookupObject>,
+        filter: Accessor<ObjectActivityFilter>,
+    ) => JSX.Element;
 }): JSX.Element {
     // find the one object, of a type with activity
     const found = useObjects(() => properties.objects);
@@ -617,6 +629,15 @@ export function InspectorActivity(properties: {
 
         return found().length === 1 && hasActivity ? first : undefined;
     };
+
+    // filter the activity of a type with both comments and changes
+    const [chosen, setChosen] = createSignal<ObjectActivityFilter>("all");
+    const isFilterable = () => {
+        const type = one()?.type;
+
+        return type !== undefined && type.attaches(comment) && type.has(tracked);
+    };
+    const filter = () => (isFilterable() ? chosen() : "all");
 
     // title the section
     const locale = useLocale();
@@ -631,6 +652,26 @@ export function InspectorActivity(properties: {
                         <h3 id={id} {...style.attrs(text.sm, styles.heading)}>
                             {locale().render(t.context("title")`Activity`)}
                         </h3>
+                        <Show when={isFilterable()}>
+                            <ToggleGroup
+                                variant="plain"
+                                size="sm"
+                                xstyle={styles.filter}
+                                disallowEmptySelection
+                                aria-label={locale().render(t.context("title")`Activity`)}
+                                value={filter()}
+                                onValueChange={(value) =>
+                                    setChosen(value === "comments" ? "comments" : "all")
+                                }
+                            >
+                                <ToggleGroupItem value="all">
+                                    {locale().render(t.context("option")`All`)}
+                                </ToggleGroupItem>
+                                <ToggleGroupItem value="comments">
+                                    {locale().render(t.context("option")`Comments`)}
+                                </ToggleGroupItem>
+                            </ToggleGroup>
+                        </Show>
                         <Show when={properties.add} keyed>
                             {(add) => (
                                 <ActionButton
@@ -646,8 +687,12 @@ export function InspectorActivity(properties: {
                     </div>
 
                     {/* Comments and changes */}
-                    {properties.children?.(object) ?? (
-                        <ObjectActivity object={object().type} row={object().row} />
+                    {properties.children?.(object, filter) ?? (
+                        <ObjectActivity
+                            object={object().type}
+                            row={object().row}
+                            filter={filter()}
+                        />
                     )}
                 </section>
             )}
