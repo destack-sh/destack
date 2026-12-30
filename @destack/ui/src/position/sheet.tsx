@@ -1,5 +1,6 @@
 import * as style from "@destack/style";
 import { transition } from "@destack/theme/motion";
+import { fade } from "@destack/theme/motion.stylex";
 import * as typography from "@destack/theme/text";
 import { t } from "@destack/locale";
 import { color, icon, motion, radius, size, space, weight } from "@destack/theme/tokens.stylex";
@@ -17,6 +18,7 @@ import {
     useLocale,
     usePageWindow,
 } from "@destack/view";
+import { scrim } from "../dialog/scrim.stylex.ts";
 import { Icon } from "../icon/index.ts";
 import { Swipe } from "../interaction/index.ts";
 import { type ElementProperties, renderElement } from "../render/index.ts";
@@ -27,6 +29,12 @@ import { touch } from "./touch.ts";
 
 /** The share of a compact window a sheet grows to at most, as drawers leave content to tap. */
 const SHEET_EXTENT = "80dvh";
+
+/** A sheet that is open, as a popover or as a modal. */
+const SHOWN = ":is(:popover-open, :modal)";
+
+/** The fade of a sheet's backdrop, as long as the sheet's own. */
+const FADE = `max(${motion.durationMedium}, ${fade.reduced})`;
 
 /** The styles of a sheet at the bottom edge of the window. */
 const styles = style.create({
@@ -49,12 +57,20 @@ const styles = style.create({
         borderEndEndRadius: 0,
         paddingBlockStart: 0,
         [inset.top]: "0px",
+        // fade the backdrop with the sheet, both ways
+        [scrim.opacity]: { default: "0", [SHOWN]: "1" },
+        [scrim.fade]: {
+            default: `calc(${FADE} * 2 / 3)`,
+            [SHOWN]: FADE,
+            ":is([data-instant])": "0s",
+        },
         "::backdrop": {
             backgroundColor: color.scrim,
-            opacity: { default: 1, "@starting-style": 0 },
-            transitionProperty: "opacity",
-            transitionDuration: motion.durationMedium,
+            opacity: { default: scrim.opacity, "@starting-style": 0 },
+            transitionProperty: "opacity, display, overlay",
+            transitionDuration: scrim.fade,
             transitionTimingFunction: motion.easingStandard,
+            transitionBehavior: "allow-discrete",
         },
     },
     // cover the sheet it opened from, whose scrim already dims the page
