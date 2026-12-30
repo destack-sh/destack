@@ -128,6 +128,14 @@ async function importFile(target: TestSpace, file: Blob) {
     };
 }
 
+/** List the titles of the notes that the owner of a space sees. */
+async function titlesOf(fixture: TestSpace): Promise<string[]> {
+    const { note } = fixture.as(fixture.owner.subject).client(journal);
+    const notes = await note.findMany({ scope: fixture.id });
+
+    return notes.map(({ title }) => title).toSorted();
+}
+
 /** List the events of a space by kind, without identifiers that only it has. */
 async function eventsOf(fixture: TestSpace): Promise<ReadonlyMap<string, readonly Event[]>> {
     const { events } = await fixture.space;
@@ -486,6 +494,47 @@ test("import a release without its registry", async () => {
         ready,
         apps: apps.map((row) => [row.source.kind, row.trust, row.currentId !== null]),
     }).toEqual({ ready: "true", apps: [["build", "untrusted", true]] });
+});
+
+test("import a suspended app", async () => {
+    // suspend an app with objects
+    const { fixture } = await openSpace();
+    const { fixture: source } = await openHome(fixture, "ada@example.org");
+    await source.install(JOURNAL_PACKAGE.build);
+    await fill(source);
+    await source.simulation.idle();
+    const titles = await titlesOf(source);
+    const { table } = object.installation;
+    await source.database.transaction(async (transaction) => {
+        await transaction
+            .update(table)
+            .set({ status: "suspended" })
+            .where(eq(table.packageId, journal.id));
+    });
+    await source.simulation.idle();
+    const file = await exportSpace(source);
+
+    // import it as it was, with its objects
+    const { fixture: target } = await openHome(fixture, "bob@example.org");
+    const { ready, omitted } = await importFile(target, file);
+    const apps = await target.database.select().from(table).where(eq(table.packageId, journal.id));
+
+    // resume it, and read its objects
+    const { id } = present(apps[0], "the app");
+    const { installation } = target.as(target.owner.subject).client(installationPackage);
+    await installation.update({ scope: target.id, id, status: "enabled" });
+    await target.simulation.idle();
+    expect({
+        ready,
+        omitted,
+        titles: await titlesOf(target),
+        apps: apps.map(({ status, deletedAt }) => [status, deletedAt]),
+    }).toEqual({
+        ready: "true",
+        omitted: [["secret", "token", 1]],
+        titles,
+        apps: [["suspended", null]],
+    });
 });
 
 test("import a space without the code of an app", async () => {

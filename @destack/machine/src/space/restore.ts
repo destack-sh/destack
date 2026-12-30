@@ -536,6 +536,7 @@ export class SpaceRestore {
         return (await this.#installations()).some(
             (row) =>
                 row.deletedAt === null &&
+                row.status === "enabled" &&
                 row.waits === null &&
                 row.current === null &&
                 installation.progress(row) === "waiting",
@@ -597,15 +598,20 @@ export class SpaceRestore {
         // find those that the space does not run
         const { database } = this.#space;
         const listed = new Set((await difference.installations()).map(({ id }) => id));
-        const unserved = (await this.#installations()).filter(
+        const absent = (await this.#installations()).filter(
             ({ id, current }) => listed.has(id) && current === null,
         );
-        if (unserved.length === 0) {
+        if (absent.length === 0) {
             return [];
         }
 
-        // fail with one that has a release, as its code may load later
+        // leave a suspended one that has code
         const omissions = await difference.omissions();
+        const unserved = absent.filter(
+            ({ packageId, status }) => status === "enabled" || omissions.has(packageId),
+        );
+
+        // fail with one that has a release, as its code may load later
         const waiting = unserved.find(({ packageId }) => !omissions.has(packageId));
         if (waiting !== undefined) {
             throw InstallationError.of(
