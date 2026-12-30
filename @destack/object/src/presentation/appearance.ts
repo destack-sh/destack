@@ -7,6 +7,7 @@ import type { ObjectType } from "../object/object.ts";
 import { Numbered } from "../trait/numbered.ts";
 import { Icon, Presentation, type PropertyTones, type ValueTone } from "../trait/presentable.ts";
 import { Choice } from "./choice.ts";
+import { TextSpan } from "../sequence/mark.ts";
 import { ChoiceValue } from "../field/choice.ts";
 import { ValueType } from "./value.ts";
 
@@ -278,9 +279,20 @@ export const ObjectAppearance = {
             : field.choice(ChoiceValue.parse(value), localization);
     },
 
+    /** Read the first words of a type's text, such as a comment's, none for a type with a title. */
+    excerpt(type: ObjectType, row: JsonObject): string | undefined {
+        const [name] = type.presentation.title === undefined ? type.text : [];
+        const spans = name === undefined ? [] : schema.array(TextSpan).parse(row[name] ?? []);
+
+        return TextSpan.start(spans)
+            ?.flatMap((span) => ("text" in span ? [span.text.trim()] : []))
+            .join(" ")
+            .trim();
+    },
+
     /** Read an object's title, else untitled. */
     title(type: ObjectType, row: JsonObject, localization: Localization): string {
-        // read an untitled object nested in another type as its type, such as a comment
+        // read an object without a title or words as its type where another type nests it
         const titled = ObjectAppearance.titled(type, row, localization);
         if (titled === undefined && type.parent !== undefined && type.parent.object !== type) {
             return localization.capitalize(localization.render(type.title));
@@ -309,7 +321,7 @@ export const ObjectAppearance = {
         return localization.render(UNTITLED);
     },
 
-    /** Read an object's own title, key, type and number or identifier, none without one. */
+    /** Read an object's own title, key, type and number, identifier or first words. */
     titled(type: ObjectType, row: JsonObject, localization: Localization): string | undefined {
         // read the title, the key and the number it has
         const title = Presentation.title(type.presentation, row, localization);
@@ -334,8 +346,10 @@ export const ObjectAppearance = {
         else if (type.numbering !== undefined && typeof number === "number") {
             return ObjectAppearance.identifier(type, row);
         }
-
-        return undefined;
+        // read the first words
+        else {
+            return ObjectAppearance.excerpt(type, row);
+        }
     },
 
     /** Read the label people read for an object: its key, else its title. */
