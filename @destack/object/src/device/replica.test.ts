@@ -5931,22 +5931,38 @@ test("upgrade once for homes of different releases", async () => {
         }),
     );
 
-    // open a device that has the earlier lanes
-    const local = await TestDatabase.create(DeviceReplica.tables({ draft }), {
+    // open a device that has the earlier lanes and a local type of their package
+    const laneFilter = defineObject(
+        {
+            name: "lane-filter",
+            plural: "laneFilters",
+            title: t`${plural(argument("count"), { one: "lane filter", other: "lane filters" })}`,
+            scope: device,
+            storage: "local",
+            fields: { text: field.string() },
+            permissions: [],
+        },
+        () => ({}),
+        { package: titledLane.package },
+    );
+    const browser = principal.device.reference("universe", Identifier.create("device", world));
+    const objects = { draft, laneFilter };
+    const local = await TestDatabase.create(DeviceReplica.tables(objects), {
         environment: world,
         dialect: "sqlite",
         storage: "file",
     });
     onTestFinished(() => local.close());
-    await DeviceReplica.migrate(local.database, spaceId, { draft });
+    await DeviceReplica.migrate(local.database, spaceId, objects);
 
     // connect it to a home, and read the release it stored and its lane's columns
     const connect = async (remote: ObjectRemote) => {
         const client = await DeviceReplica.open({
             environment: world,
             database: local.database,
-            objects: { draft },
+            objects,
             scope: spaceId,
+            device: browser,
             caller: principal.user.reference("universe", users.alice),
             remote,
         });

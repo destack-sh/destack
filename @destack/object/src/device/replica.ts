@@ -971,8 +971,10 @@ export class DeviceReplica<
         remote: ObjectRemote,
         scope: string,
     ): Promise<void> {
-        // read the descriptions of the later packages
-        const earlier = this.#types.filter((type) => type.compare(packages) === "earlier");
+        // read the descriptions of the later packages, whose local types the home lacks
+        const earlier = this.#types.filter(
+            (type) => type.storage !== "local" && type.compare(packages) === "earlier",
+        );
         const types = earlier.map((type) => type.typeReference);
         if (types.length > 0) {
             await this.$upgrade(await remote.types(scope, { types }, this.#closing.signal));
