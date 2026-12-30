@@ -11,7 +11,7 @@ const DIALOG: RestoreDialog = {
     running: t`Restoring ${argument("space")}`,
     done: t`${argument("space")} restored`,
     declined: t.context("title")`Nothing changed`,
-    failed: t`${argument("space")} not restored: ${argument("reason")}`,
+    failed: t`${argument("space")} not restored`,
 };
 
 /** Build the commands of backups, whose creation waits and whose restore shows what changes. */

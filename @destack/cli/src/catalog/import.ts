@@ -6,15 +6,18 @@ import { FileSystemError } from "@destack/environment";
 import { Failure } from "@destack/error";
 import {
     backup,
-    type BackupComparison,
-    type ExportInstallation,
+    BACKUP_OMISSIONS,
+    ISOLATED,
+    type BackupInstallation,
     type BackupOmission,
+    Backup,
     READY_CONDITION,
 } from "@destack/installation/object";
-import { argument, type Message, t } from "@destack/locale";
+import { exportTitle } from "@destack/installation/package";
+import { argument, BYTES, type Message, t } from "@destack/locale";
 import { ExportHeader } from "@destack/machine/export";
 import { MachineError } from "@destack/machine/error";
-import { EVERY_SCOPE, FileSize, type ObjectFile, ObjectFilePart } from "@destack/object";
+import { AccessPresentation, EVERY_SCOPE, type ObjectFile, ObjectFilePart } from "@destack/object";
 import type { ObjectConnection } from "@destack/object/client";
 import { type Identifier, schema } from "@destack/schema";
 import { RequestId } from "@destack/sync";
@@ -26,22 +29,9 @@ import { CliError } from "../error/index.ts";
 import { Cell } from "../terminal/cell.ts";
 import { Progress } from "../terminal/progress.ts";
 import type { TableRow } from "../terminal/terminal.ts";
-import { accessRows } from "./access.ts";
-import { EXTENSION, OMISSIONS } from "./export.ts";
-import {
-    BackupRow,
-    changeRows,
-    isInstallation,
-    isRole,
-    requireYes,
-    Restore,
-    type RestoreDialog,
-} from "./restore.ts";
+import { BackupRow, Restore, type RestoreDialog } from "./restore.ts";
 import { ObjectWatch } from "./status.ts";
 import { readRange, YES_OPTION } from "./type.ts";
-
-/** The date at the end of a file's name, and the number of one written the same day. */
-const DATED = /-\d{4}-\d{2}-\d{2}(?:-\d+)?$/u;
 
 /** The directory below the device's home with the parts sent of each file. */
 const UPLOAD_DIRECTORY = "upload";
@@ -65,11 +55,11 @@ const DIALOG: RestoreDialog = {
     running: t`Importing into ${argument("space")}`,
     done: t`${argument("space")} imported`,
     declined: t.context("title")`Nothing imported`,
-    failed: t`${argument("space")} not imported: ${argument("reason")}`,
+    failed: t`${argument("space")} not imported`,
 };
 
-/** The question before a new space. */
-const NEW_SPACE = t`Create ${argument("space")}?`;
+/** The line after a no, when a new space has got other content. */
+const RETAINED = t`${argument("space")} has other content and stays`;
 
 /** What a new space means for links and access keys. */
 const NEW_ADDRESS = t.context("label")`new address`;
@@ -122,6 +112,9 @@ export const importCommand: CommandBody = {
     },
 };
 
+/** What a space answers for a file that it reads. */
+const BackupReference = schema.looseObject({ id: schema.identifier("backup") });
+
 /** A file to import, and how. */
 interface ImportOptions {
     /** The path of the file. */
@@ -144,6 +137,8 @@ class Import {
     readonly #size: number;
     /** The command. */
     readonly #context: CommandContext;
+    /** The backup of the file, absent before a space has it. */
+    #id: Identifier<"backup"> | undefined;
 
     /** Import a file in a command. */
     private constructor(
@@ -218,25 +213,45 @@ class Import {
 
     /** Import it into the person's space, or into a new one, after one question. */
     async run(): Promise<void> {
-        // ask before a new space, or send the file, whose question follows
+        // create a space, unless the person has one for the file
         const { isApproved, isJson, name } = this.#options;
-        const present = name === undefined ? await this.#space() : undefined;
-        const spaceId = present ?? (await this.#create());
-        const { address } = await this.#context.place(spaceId);
-        const remote = await (await BackupRow.noun(this.#context)).client(this.#context, spaceId);
-        const { id, omitted } = await this.#send(spaceId, address, remote);
+        const context = this.#context;
+        const selected = name === undefined ? await this.#space() : undefined;
+        const spaceId = selected ?? (await this.#create());
+        const isCreated = selected === undefined;
+        const { address } = await context.place(spaceId);
+        const remote = await (await BackupRow.noun(context)).client(context, spaceId);
 
-        // restore it
-        const restore = new Restore({ id, spaceId, remote, isJson, dialog: DIALOG }, this.#context);
-        const json = { space: spaceId, address, omitted };
-        await (present === undefined
-            ? restore.create({ json, next: `destack switch ${shellWord(address)}` })
-            : restore.run({
-                  isApproved,
-                  json,
-                  details: this.#details(),
-                  rowsOf: ({ file }) => this.#rows(file, [...omitted, ...(file?.omitted ?? [])]),
-              }));
+        // send the file, and restore it after a yes
+        let restore: Restore | undefined;
+        try {
+            const { id, omitted } = await this.#send(spaceId, remote);
+            restore = new Restore({ id, spaceId, remote, isJson, dialog: DIALOG }, context);
+            await restore.run({
+                isApproved,
+                json: { space: spaceId, address, omitted },
+                details: this.#details(isCreated),
+                rowsOf: ({ file }) => [
+                    ...this.#installations(file?.installations ?? []),
+                    ...(file?.installations ?? []).flatMap((each) => this.#access(each)),
+                    ...this.#omissions([...omitted, ...(file?.omitted ?? [])]),
+                ],
+                ...(isCreated ? { next: `destack switch ${shellWord(address)}` } : {}),
+            });
+        } catch (error) {
+            // delete what it left, unless the restore wrote something
+            if (restore?.isUnchanged !== false && isCreated) {
+                await this.#remove(spaceId, address, remote, error);
+            } else if (restore?.isUnchanged === true) {
+                await this.#delete(remote);
+            }
+            throw error;
+        }
+
+        // delete a file that changes nothing
+        if (restore.isUnchanged) {
+            await this.#delete(remote);
+        }
     }
 
     /** Find the person's space for the file: the one selected, its own, or a home for a home. */
@@ -266,22 +281,17 @@ class Import {
         return isHome ? Account.home(await context.account()) : undefined;
     }
 
-    /** Create a space after a yes, with the identifier of the file's where that is free. */
+    /** Create a space, with the identifier of the file's where that is free. */
     async #create(): Promise<Identifier<"space">> {
         // select a free name, by default the file's
         const context = this.#context;
-        const { path, name: option, isApproved, isJson } = this.#options;
+        const { path, name: option, isJson } = this.#options;
         const accountId = await context.account();
         const accounts = (await context.session()).client(accountPackage);
-        const title = option ?? basename(path).replace(EXTENSION, "").replace(DATED, "");
+        const title = option ?? exportTitle(basename(path));
         const others = await accounts.space.findMany({ scope: accountId });
         const slug = SpaceName.slug(title) || "space";
         const name = SpaceName.free(slug, new Set(others.map((each) => each.name)));
-
-        // show what the file has, and ask
-        await (isJson ? undefined : this.#show(title, accountId));
-        const question = { ...DIALOG, question: NEW_SPACE, action: "Create" };
-        await requireYes(question, title, isApproved, context);
 
         // create it, under another identifier where someone has the file's
         await using progress = new Progress(
@@ -309,58 +319,83 @@ class Import {
         return id;
     }
 
-    /** Show what a new space gets, which the space checks against the content of the file. */
-    async #show(title: string, accountId: string): Promise<void> {
-        // count the objects as added ones, and people where the account stays the same
-        const { terminal } = this.#context;
-        const { contents, installations, people, ancestors, omitted } = this.#header;
-        const { subject } = (await this.#context.signedIn()).row;
-        const isMoved = ancestors[0] !== accountId;
-        const others = people.filter(({ id }) => id !== subject.id && !ancestors.includes(id));
-        const changes = contents
-            .filter((each) => !isInstallation(each) && !isRole(each))
-            .map(({ count, ...type }) => ({
-                ...type,
-                added: count,
-                changed: 0,
-                trashed: 0,
-                deleted: 0,
-            }));
-        const rows = [
-            ...(await changeRows(changes, this.#context)),
-            ...(await accessRows(isMoved ? [] : others, this.#context)),
-            ...this.#rows({ installations, omitted: [] }, omitted),
-        ];
+    /** Delete a new space after a no or a failure, or write the command that does. */
+    async #remove(
+        spaceId: Identifier<"space">,
+        address: string,
+        remote: ObjectConnection,
+        cause: unknown,
+    ): Promise<void> {
+        const context = this.#context;
+        try {
+            // leave a space with other content, without the file
+            const isNew = schema.boolean().parse(await remote.run(backup, "isNew", {}));
+            if (!isNew) {
+                const { terminal } = context;
+                const values = { space: await context.spaceTitle(spaceId) };
+                await terminal.print(terminal.line("waiting", { ...RETAINED, values }));
+                await this.#delete(remote);
 
-        // print them below the title
-        const address = terminal.localization.render(NEW_ADDRESS);
-        await terminal.print(terminal.heading(title, ...this.#details(), address));
-        await terminal.print(terminal.table(rows));
+                return;
+            }
+
+            // delete it, which frees its address
+            const accounts = (await context.session()).client(accountPackage);
+            await accounts.space.delete({ accountId: await context.account(), id: spaceId });
+        } catch (error) {
+            // write the command that deletes it
+            const values = { file: basename(this.#options.path) };
+            const next = `destack space ${shellWord(address)} delete`;
+            throw new SentenceError(
+                { ...FAILED, values },
+                next,
+                new AggregateError([cause, error], "the new space is not deleted"),
+            );
+        }
     }
 
-    /** Write when the file was made, and its size. */
-    #details(): string[] {
+    /** Delete the backup of the file, if the space has it. */
+    async #delete(remote: ObjectConnection): Promise<void> {
+        if (this.#id !== undefined) {
+            await remote.run(backup, "delete", { id: this.#id });
+        }
+    }
+
+    /** The command that imports the file again. */
+    get #retry(): string {
+        // name the new space, else the one that the command line selects
+        const { path, name } = this.#options;
+        const { spaceOption } = this.#context;
+        if (name !== undefined) {
+            return `destack import ${shellWord(path)} --name ${shellWord(name)}`;
+        }
+        const selected = spaceOption === undefined ? "" : `--space ${shellWord(spaceOption)} `;
+
+        return `destack ${selected}import ${shellWord(path)}`;
+    }
+
+    /** Write when the file was made and its size, and that a new space has another address. */
+    #details(isCreated: boolean): string[] {
         const { terminal, environment } = this.#context;
 
         return [
             Cell.moment(this.#header.createdAt, terminal, environment.clock.now()),
-            FileSize.write(this.#size, terminal.localization.number),
+            terminal.localization.number(this.#size, BYTES),
+            ...(isCreated ? [terminal.localization.render(NEW_ADDRESS)] : []),
         ];
     }
 
     /** Send the file to a space, and wait until it has read it as a backup. */
     async #send(
         spaceId: Identifier<"space">,
-        address: string,
         remote: ObjectConnection,
     ): Promise<{ readonly id: Identifier<"backup">; readonly omitted: readonly BackupOmission[] }> {
-        // name the file and the command that tries again
+        // name the file
         const context = this.#context;
         const { path, isJson } = this.#options;
         const values = { file: basename(path) };
-        const next = `destack --space ${address} import ${shellWord(path)}`;
 
-        return await SentenceError.wrap({ ...FAILED, values }, next, async () => {
+        return await SentenceError.wrap({ ...FAILED, values }, this.#retry, async () => {
             // upload it
             using interrupted = new Interrupt(context.environment.process);
             await using progress = new Progress({ ...IMPORTING, values }, context, isJson);
@@ -374,7 +409,8 @@ class Import {
                 requestId: RequestId.create(context.environment),
                 ...(this.#header.title === null ? { title: values.file } : {}),
             });
-            const { id, omitted } = await this.#finish(remote, created);
+            this.#id = BackupReference.parse(created).id;
+            const { id, omitted } = await this.#finish(remote, created, progress);
             interrupted.require();
 
             return { id, omitted: omitted ?? [] };
@@ -382,18 +418,35 @@ class Import {
     }
 
     /** Wait until the space has read the file, refusing a damaged one. */
-    async #finish(remote: ObjectConnection, created: unknown): Promise<BackupRow> {
+    async #finish(
+        remote: ObjectConnection,
+        created: unknown,
+        progress: Progress,
+    ): Promise<BackupRow> {
         const noun = await BackupRow.noun(this.#context);
         try {
-            return await BackupRow.finish(noun, remote, created, this.#context);
+            return await BackupRow.finish(noun, remote, created, this.#context, (reason) => {
+                progress.step(reason ?? READING);
+            });
         } catch (error) {
             // tell a damaged file from another failure
-            const { id } = schema.looseObject({ id: schema.string() }).parse(created);
+            const { id } = BackupReference.parse(created);
             const { row } = await noun.get(remote, id);
             const condition = BackupRow.parse(row).conditions[READY_CONDITION];
-            throw condition?.reason === "FILE_INVALID"
-                ? Import.#refuse(this.#options.path, "DAMAGED", Failure.of(error).message)
-                : error;
+            if (condition?.reason === "FILE_INVALID") {
+                throw Import.#refuse(this.#options.path, "DAMAGED", Failure.of(error).message);
+            }
+
+            // say why nothing was imported
+            const remedy = Backup.remedy(condition?.reason);
+            if (remedy !== undefined) {
+                const { path } = this.#options;
+                const values = { file: basename(path) };
+                const { localization } = this.#context.terminal;
+                const detail = [remedy, DIALOG.declined].map((each) => localization.render(each));
+                throw new SentenceError({ ...FAILED, values }, this.#retry, error, detail);
+            }
+            throw error;
         }
     }
 
@@ -450,45 +503,71 @@ class Import {
         }
     }
 
-    /** Write the apps, and what the file lacks. */
-    #rows(file: BackupComparison["file"], omitted: readonly BackupOmission[]): TableRow[] {
-        // write the apps, a row for each place their code comes from
-        const { localization } = this.#context.terminal;
-        const { installations = [] } = file ?? {};
-        const appsOf = (code: ExportInstallation["code"]) =>
-            installations.filter((each) => each.code === code).map(({ name }) => name);
+    /** Write the apps, a row for each place their code comes from. */
+    #installations(installations: readonly BackupInstallation[]): TableRow[] {
+        const appsOf = (code: BackupInstallation["code"]) =>
+            installations.filter((each) => each.code === code).map((each) => this.#title(each));
 
-        // write what it lacks by kind, the members as a number
-        const omissions = [...Map.groupBy(omitted, ({ kind }) => kind)].map(([kind, each]) => {
+        return [
+            this.#row(APPS, appsOf("release")),
+            this.#row(APPS, appsOf("destack"), DESTACK_CODE),
+            this.#row(APPS, appsOf("file"), FILE_CODE),
+        ].flat();
+    }
+
+    /** Write what the file lacks by kind. */
+    #omissions(omitted: readonly BackupOmission[]): TableRow[] {
+        const { localization } = this.#context.terminal;
+
+        const shown = omitted.filter(({ kind }) => kind !== "event");
+
+        return [...Map.groupBy(shown, ({ kind }) => kind)].flatMap(([kind, each]) => {
             // write the members as a number and the others by title
-            const { label, amount, action } = OMISSIONS[kind];
+            const { title: label, amount, reason } = BACKUP_OMISSIONS[kind];
             const count = each[0]?.count ?? 0;
             const values =
                 kind === "member"
                     ? [localization.render(amount, { count })]
                     : each.map(({ title }) => title);
 
-            return this.#row(label, values, action);
+            return this.#row(label, values, reason);
         });
-
-        return [
-            this.#row(APPS, appsOf("release")),
-            this.#row(APPS, appsOf("destack"), DESTACK_CODE),
-            this.#row(APPS, appsOf("file"), FILE_CODE),
-            ...omissions,
-        ].flat();
     }
 
-    /** Write a row of values with what to know about them, none without values. */
+    /** Write what an app may do, and whether the space isolates it. */
+    #access(row: BackupInstallation): TableRow[] {
+        // write each access as a request for it does
+        const { access, trust } = row;
+        const { localization } = this.#context.terminal;
+        const lines = access.map((each) => AccessPresentation.write(each, localization));
+        const texts = trust === "untrusted" ? [localization.render(ISOLATED), ...lines] : lines;
+
+        return this.#lines(this.#title(row), texts);
+    }
+
+    /** Write the title of an app. */
+    #title({ title }: BackupInstallation): string {
+        return typeof title === "string"
+            ? title
+            : this.#context.terminal.localization.render(title);
+    }
+
+    /** Write a row of values, with what to know about them below, none without values. */
     #row(label: Message, values: readonly string[], action?: Message): TableRow[] {
         // separate them by commas alone
         const { localization } = this.#context.terminal;
-        const value = Cell.plain(localization.list(values, { type: "unit" }));
-        const actions = action === undefined ? [] : [Cell.plain(localization.render(action))];
-        const [note] = actions;
-        const cells = note === undefined ? ([value] as const) : ([value, note] as const);
+        const value = localization.list(values, { type: "unit" });
+        const texts = [value, ...(action === undefined ? [] : [localization.render(action)])];
 
-        return values.length === 0 ? [] : [{ label: localization.render(label), cells }];
+        return values.length === 0 ? [] : this.#lines(localization.render(label), texts);
+    }
+
+    /** Write a row for each text, the first one with the label. */
+    #lines(label: string, texts: readonly string[]): TableRow[] {
+        return texts.map((text, index) => ({
+            label: index === 0 ? label : "",
+            cells: [Cell.plain(text)] as const,
+        }));
     }
 }
 

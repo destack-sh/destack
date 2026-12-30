@@ -12,18 +12,6 @@
             "locations": ["src/checkout/dev.ts"],
             "translation": "Publicado: “{$name}”"
         },
-        "13e23klfw7mgn": {
-            "source": "shares",
-            "context": "label",
-            "locations": ["src/catalog/export.ts"],
-            "translation": "compartilhamentos"
-        },
-        "15748rtbesi2u": {
-            "source": "code",
-            "context": "label",
-            "locations": ["src/catalog/restore.ts"],
-            "translation": "código"
-        },
         "15ylx2w2zxspr": {
             "source": "Could not open “{$target}”",
             "locations": ["src/device/open.ts"],
@@ -44,35 +32,10 @@
             "locations": ["src/checkout/new.ts"],
             "translation": "Criando “{$name}”"
         },
-        "1bc0vtx9rzdb6": {
-            "source": [
-                ".input {$count :number}",
-                ".match $count",
-                "one {{{$count} app}}",
-                "* {{{$count} apps}}"
-            ],
-            "locations": ["src/catalog/export.ts"],
-            "translation": [
-                ".input {$count :number}",
-                ".match $count",
-                "one {{{$count} app}}",
-                "* {{{$count} apps}}"
-            ]
-        },
-        "1bs2ktcie5xh6": {
-            "source": [
-                ".input {$count :number}",
-                ".match $count",
-                "one {{{$count} connection}}",
-                "* {{{$count} connections}}"
-            ],
-            "locations": ["src/catalog/export.ts"],
-            "translation": [
-                ".input {$count :number}",
-                ".match $count",
-                "one {{{$count} conexão}}",
-                "* {{{$count} conexões}}"
-            ]
+        "1dbcqfc17wusy": {
+            "source": "{$name}",
+            "locations": ["src/catalog/restore.ts"],
+            "translation": "{$name}"
         },
         "1fgqgbdzk8ws": {
             "source": "“{$name}” stays as it is",
@@ -104,18 +67,6 @@
             "source": "“{$name}” built",
             "locations": ["src/checkout/dev.ts"],
             "translation": "“{$name}” compilado"
-        },
-        "1j3u4zy3a7bfx": {
-            "source": "writing",
-            "context": "label",
-            "locations": ["src/catalog/restore.ts"],
-            "translation": "gravando"
-        },
-        "1jwgyhmigkdkd": {
-            "source": "enter again",
-            "context": "action",
-            "locations": ["src/catalog/export.ts"],
-            "translation": "inserir novamente"
         },
         "1oyxytsdxaaph": {
             "source": "access",
@@ -153,11 +104,6 @@
             "locations": ["src/catalog/package.ts"],
             "translation": "Adicionado a {$space}: “{$title}”"
         },
-        "1ujssjvp37jeu": {
-            "source": "{$space} not restored: {$reason}",
-            "locations": ["src/catalog/backup.ts"],
-            "translation": "{$space} não restaurado: {$reason}"
-        },
         "1v3yp2wp9kzdl": {
             "source": "none",
             "context": "label",
@@ -179,11 +125,6 @@
             "source": "Could not export {$space}",
             "locations": ["src/catalog/export.ts"],
             "translation": "Não foi possível exportar {$space}"
-        },
-        "25vuyhi9mmua2": {
-            "source": "files in {$name}",
-            "locations": ["src/catalog/restore.ts"],
-            "translation": "arquivos em {$name}"
         },
         "280ebbr2cbmtz": {
             "source": "Exporting {$space}",
@@ -214,8 +155,13 @@
         "2fdp4sehlhjmi": {
             "source": "copying",
             "context": "label",
-            "locations": ["src/catalog/export.ts", "src/catalog/restore.ts"],
+            "locations": ["src/catalog/export.ts"],
             "translation": "copiando"
+        },
+        "2g5op3c67e2k7": {
+            "source": "Comparing with {$space}",
+            "locations": ["src/catalog/restore.ts"],
+            "translation": "Comparando com {$space}"
         },
         "2hp299pv97mgt": {
             "source": "As {$role} of {$object}",
@@ -237,22 +183,15 @@
             "locations": ["src/catalog/export.ts"],
             "translation": "“{$file}” já existe"
         },
-        "2kb0akuuegx1v": {
-            "source": "other",
-            "context": "label",
-            "locations": ["src/catalog/restore.ts"],
-            "translation": "outros"
+        "2k4nss41hn5kg": {
+            "source": "{$space} not imported",
+            "locations": ["src/catalog/import.ts"],
+            "translation": "{$space} não importado"
         },
         "2pmimjswqhrvw": {
             "source": "{$objects} is back as it was",
             "locations": ["src/catalog/undo.ts"],
             "translation": "{$objects} voltou a ser como era"
-        },
-        "2s2hjno1qqhjb": {
-            "source": "passwords",
-            "context": "label",
-            "locations": ["src/catalog/export.ts"],
-            "translation": "senhas"
         },
         "2sfq2kujembid": {
             "source": "“{$file}” is from a newer Destack",
@@ -268,11 +207,6 @@
             "source": "{$space} imported",
             "locations": ["src/catalog/import.ts"],
             "translation": "{$space} importado"
-        },
-        "2t15jmir66jgm": {
-            "source": "rows in {$name}",
-            "locations": ["src/catalog/restore.ts"],
-            "translation": "linhas em {$name}"
         },
         "2vyviui0xn3lw": {
             "source": "This sign-in does not cover it",
@@ -335,7 +269,7 @@
         "34qgj4cmsdlur": {
             "source": "apps",
             "context": "label",
-            "locations": ["src/catalog/import.ts", "src/catalog/restore.ts"],
+            "locations": ["src/catalog/import.ts"],
             "translation": "apps"
         },
         "36pg8k2bdvmp4": {
@@ -349,20 +283,15 @@
             "locations": ["src/catalog/setting.ts"],
             "translation": "desativado"
         },
-        "3gesk58ims7ru": {
-            "source": [
-                ".input {$count :number}",
-                ".match $count",
-                "one {{{$count} share}}",
-                "* {{{$count} shares}}"
-            ],
-            "locations": ["src/catalog/export.ts"],
-            "translation": [
-                ".input {$count :number}",
-                ".match $count",
-                "one {{{$count} compartilhamento}}",
-                "* {{{$count} compartilhamentos}}"
-            ]
+        "3ee3y6l1f5u6h": {
+            "source": "{$space} has other content and stays",
+            "locations": ["src/catalog/import.ts"],
+            "translation": "{$space} tem outro conteúdo e fica"
+        },
+        "3enor615w8yby": {
+            "source": "{$space} not restored",
+            "locations": ["src/catalog/backup.ts"],
+            "translation": "{$space} não restaurado"
         },
         "3h4c6mqdmku2r": {
             "source": "“{$name}” has no changes to publish",
@@ -373,11 +302,6 @@
             "source": "Destack stopped before the command ended. Check what changed.",
             "locations": ["src/error/error.ts"],
             "translation": "O Destack parou antes de o comando terminar. Verifique o que mudou."
-        },
-        "3kzx1j6ulggvw": {
-            "source": "{$space} not imported: {$reason}",
-            "locations": ["src/catalog/import.ts"],
-            "translation": "{$space} não importado: {$reason}"
         },
         "3m3knlxqvfrko": {
             "source": "not encrypted",
@@ -390,11 +314,6 @@
             "context": "label",
             "locations": ["src/catalog/import.ts"],
             "translation": "lendo"
-        },
-        "3p1y5r0btanoc": {
-            "source": "Create {$space}?",
-            "locations": ["src/catalog/import.ts"],
-            "translation": "Criar {$space}?"
         },
         "3p5mj5a5wkw66": {
             "source": "Could not find the app “{$name}”",
@@ -436,67 +355,10 @@
             "locations": ["src/catalog/package.ts"],
             "translation": "Removido de {$space}: “{$title}”"
         },
-        "490t24apydcy": {
-            "source": [
-                ".input {$count :number}",
-                ".match $count",
-                "one {{{$count} member}}",
-                "* {{{$count} members}}"
-            ],
-            "locations": ["src/catalog/export.ts"],
-            "translation": [
-                ".input {$count :number}",
-                ".match $count",
-                "one {{{$count} membro}}",
-                "* {{{$count} membros}}"
-            ]
-        },
-        "4mq81obnldhe": {
-            "source": "members",
-            "context": "label",
-            "locations": ["src/catalog/export.ts"],
-            "translation": "membros"
-        },
         "5fvrods9auqf": {
             "source": "This folder has no app",
             "locations": ["src/error/error.ts"],
             "translation": "Esta pasta não tem nenhum app"
-        },
-        "6hzvqnioc1qi": {
-            "source": [
-                ".input {$count :number}",
-                ".match $count",
-                "one {{{$count} password}}",
-                "* {{{$count} passwords}}"
-            ],
-            "locations": ["src/catalog/export.ts"],
-            "translation": [
-                ".input {$count :number}",
-                ".match $count",
-                "one {{{$count} senha}}",
-                "* {{{$count} senhas}}"
-            ]
-        },
-        "7vw3ughlmzc2": {
-            "source": "events",
-            "context": "label",
-            "locations": ["src/catalog/export.ts"],
-            "translation": "eventos"
-        },
-        "b2n7bpf123xk": {
-            "source": [
-                ".input {$count :number}",
-                ".match $count",
-                "one {{{$count} event}}",
-                "* {{{$count} events}}"
-            ],
-            "locations": ["src/catalog/export.ts"],
-            "translation": [
-                ".input {$count :number}",
-                ".match $count",
-                "one {{{$count} evento}}",
-                "* {{{$count} eventos}}"
-            ]
         },
         "b538isdsbeps": {
             "source": [
@@ -532,12 +394,6 @@
             "source": "“{$name}” signed out",
             "locations": ["src/device/login.ts"],
             "translation": "Sessão encerrada: “{$name}”"
-        },
-        "fnwar5bamnkr": {
-            "source": "missing apps",
-            "context": "label",
-            "locations": ["src/catalog/export.ts"],
-            "translation": "apps em falta"
         },
         "fpj7s6xb001g": {
             "source": "Several {$types} are called “{$title}”",
@@ -589,7 +445,7 @@
         "p04bmwwjop5c": {
             "source": "Nothing changed",
             "context": "title",
-            "locations": ["src/catalog/backup.ts", "src/catalog/restore.ts"],
+            "locations": ["src/catalog/backup.ts"],
             "translation": "Nada mudou"
         },
         "q11s5bmu101i": {
@@ -607,40 +463,10 @@
             "locations": ["src/checkout/new.ts"],
             "translation": "Criado: “{$name}”"
         },
-        "qr4tu2wtvile": {
-            "source": "recording",
-            "context": "label",
-            "locations": ["src/catalog/restore.ts"],
-            "translation": "registrando"
-        },
-        "qspfmx3pmgys": {
-            "source": "connections",
-            "context": "label",
-            "locations": ["src/catalog/export.ts"],
-            "translation": "conexões"
-        },
-        "s2jpdtbe33nz": {
-            "source": "undoing",
-            "context": "label",
-            "locations": ["src/catalog/restore.ts"],
-            "translation": "desfazendo"
-        },
         "shrl1juyr4j6": {
             "source": "part of Destack",
             "locations": ["src/catalog/import.ts"],
             "translation": "parte do Destack"
-        },
-        "u5mj4b2txi6h": {
-            "source": "connect again",
-            "context": "action",
-            "locations": ["src/catalog/export.ts"],
-            "translation": "conectar novamente"
-        },
-        "vnan3ug2gzgs": {
-            "source": "share again",
-            "context": "action",
-            "locations": ["src/catalog/export.ts"],
-            "translation": "compartilhar novamente"
         },
         "w5iv27g1p08f": {
             "source": "As its {$role}",

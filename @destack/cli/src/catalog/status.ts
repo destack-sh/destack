@@ -4,7 +4,7 @@ import { Installation, installation } from "@destack/installation/object";
 import installationPackage from "@destack/installation/package";
 import objectPackage from "@destack/object/package";
 import { type Row, Table } from "@destack/db";
-import { argument, t } from "@destack/locale";
+import { argument, type Message, t } from "@destack/locale";
 import { schema } from "@destack/schema";
 import type { DeviceClient } from "@destack/object/device";
 import type { CommandContext } from "../command/context.ts";
@@ -41,7 +41,12 @@ export class ObjectWatch {
     }
 
     /** Wait until the object is current, or removed when deleting, else refuse what blocks it. */
-    async settle(isDelete: boolean, json: boolean, title?: string): Promise<void> {
+    async settle(
+        isDelete: boolean,
+        json: boolean,
+        title?: string,
+        progress?: (reason: Message | undefined) => void,
+    ): Promise<void> {
         // follow the object's row until the command ends
         const { type, objects, id, context } = this;
         const { terminal } = context;
@@ -86,6 +91,9 @@ export class ObjectWatch {
                 ...(cause === null ? {} : { "destack.object.condition": cause.name }),
                 ...(reason === undefined ? {} : { "destack.object.reason": reason }),
             });
+            const { title: awaited, reasons } = type.controlled.conditions[cause?.name ?? ""] ?? {};
+            const known = reasons?.[reason ?? ""];
+            progress?.(known);
             const now = context.environment.clock.now();
             const label = Cell.title(type, row, terminal, now);
             const message = cause?.condition?.message;
@@ -110,8 +118,7 @@ export class ObjectWatch {
             // show a person the condition it waits on
             const named = terminal.sentence(type.titled(title ?? label));
             if (cause !== null && terminal.isTerminal && !json) {
-                const { title: awaited, reasons } = type.controlled.conditions[cause.name] ?? {};
-                const waited = reasons?.[reason ?? ""] ?? (isDelete ? undefined : awaited);
+                const waited = known ?? (isDelete ? undefined : awaited);
                 const step =
                     waited === undefined
                         ? []

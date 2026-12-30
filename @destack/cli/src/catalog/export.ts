@@ -2,13 +2,17 @@ import { basename } from "node:path";
 import { PlacementEndpoint } from "@destack/account/object";
 import { Pipe } from "@destack/environment";
 import { Failure } from "@destack/error";
-import { backup, type BackupOmission, type TypeCount } from "@destack/installation/object";
-import installationPackage, { EXPORT_PATH } from "@destack/installation/package";
-import { argument, type Message, plural, t } from "@destack/locale";
+import {
+    backup,
+    BACKUP_OMISSIONS,
+    type BackupOmission,
+    type TypeCount,
+} from "@destack/installation/object";
+import installationPackage, { EXPORT_EXTENSION, EXPORT_PATH } from "@destack/installation/package";
+import { argument, BYTES, t } from "@destack/locale";
 import { ExportHeader } from "@destack/machine/export";
-import { FileSize } from "@destack/object";
 import type { ObjectConnection } from "@destack/object/client";
-import { type Identifier, present, TimeZone } from "@destack/schema";
+import { Duration, type Identifier, present, Retention, TimeZone } from "@destack/schema";
 import { RequestId } from "@destack/sync";
 import type { CommandBody, CommandCall } from "../command/command.ts";
 import { type CommandContext, UNRESOLVED_ORIGIN } from "../command/context.ts";
@@ -21,53 +25,8 @@ import type { TableRow } from "../terminal/terminal.ts";
 import { BackupRow, countRows } from "./restore.ts";
 import { type DiscoveryType, saveFile } from "./type.ts";
 
-/** The end of the name of a space's file. */
-export const EXTENSION = ".destack";
-
-/** What a file lacks, by its kind: its label, its count, and what a person does about it. */
-export const OMISSIONS: Readonly<
-    Record<
-        BackupOmission["kind"],
-        { readonly label: Message; readonly amount: Message<"count">; readonly action: Message }
-    >
-> = {
-    secret: {
-        label: t.context("label")`passwords`,
-        amount: t`${plural(argument("count"), { one: "# password", other: "# passwords" })}`,
-        action: t.context("action")`enter again`,
-    },
-    connection: {
-        label: t.context("label")`connections`,
-        amount: t`${plural(argument("count"), { one: "# connection", other: "# connections" })}`,
-        action: t.context("action")`connect again`,
-    },
-    member: {
-        label: t.context("label")`members`,
-        amount: t`${plural(argument("count"), { one: "# member", other: "# members" })}`,
-        action: t.context("action")`share again`,
-    },
-    share: {
-        label: t.context("label")`shares`,
-        amount: t`${plural(argument("count"), { one: "# share", other: "# shares" })}`,
-        action: t.context("action")`share again`,
-    },
-    installation: {
-        label: t.context("label")`missing apps`,
-        amount: t`${plural(argument("count"), { one: "# app", other: "# apps" })}`,
-        action: t.context("label")`left out`,
-    },
-    event: {
-        label: t.context("label")`events`,
-        amount: t`${plural(argument("count"), { one: "# event", other: "# events" })}`,
-        action: t.context("label")`left out`,
-    },
-};
-
 /** The path that means the standard output. */
 const PIPE = "-";
-
-/** How long a backup made for a file is stored: a day, as its file is written at once. */
-const BACKUP_MILLISECONDS = 86_400_000;
 
 /** The line while a file is written. */
 const EXPORTING = t`Exporting ${argument("space")}`;
@@ -158,7 +117,7 @@ export class Export {
             const result = { file: path, size, backup: id, contents, omitted };
             await terminal.print(JSON.stringify(result));
         } else {
-            const written = FileSize.write(size, terminal.localization.number);
+            const written = terminal.localization.number(size, BYTES);
             const table = terminal.table(await this.#rows(contents, omitted));
             const text = `${terminal.line("done", path, written)}\n${table}`;
             await (isPiped ? terminal.printDiagnostic(text) : terminal.print(text));
@@ -172,7 +131,9 @@ export class Export {
         const path = this.#options.call.arguments["file"] ?? "";
         const name = present(address.slice(1).split("/").at(-1), "the name of the space");
 
-        return path === "" ? `${name}-${TimeZone.date(timeZone, clock.now())}${EXTENSION}` : path;
+        return path === ""
+            ? `${name}-${TimeZone.date(timeZone, clock.now())}${EXPORT_EXTENSION}`
+            : path;
     }
 
     /** Refuse a path with a file, with the command that writes beside it. */
@@ -184,7 +145,7 @@ export class Export {
         }
 
         // find the next number that no file has
-        const end = path.endsWith(EXTENSION) ? EXTENSION : "";
+        const end = path.endsWith(EXPORT_EXTENSION) ? EXPORT_EXTENSION : "";
         const start = path.slice(0, path.length - end.length);
         let count = 2;
         while (await files.exists(`${start}-${count}${end}`)) {
@@ -213,7 +174,7 @@ export class Export {
         using interrupted = new Interrupt(environment.process);
         const input = {
             reason: "export",
-            expiresAt: environment.clock.now() + BACKUP_MILLISECONDS,
+            expiresAt: environment.clock.now() + Duration.milliseconds(Retention.week),
             requestId: RequestId.create(environment),
         };
         const created =
@@ -287,7 +248,7 @@ export class Export {
         const amounts = [...Map.groupBy(omitted, ({ kind }) => kind)].map(([kind, each]) => {
             const count = kind === "member" ? (each[0]?.count ?? 0) : each.length;
 
-            return localization.render(OMISSIONS[kind].amount, { count });
+            return localization.render(BACKUP_OMISSIONS[kind].amount, { count });
         });
         const value = Cell.plain(localization.list(amounts, { type: "unit" }));
         const missing = { label: localization.render(OMITTED), cells: [value] as const };

@@ -94,11 +94,16 @@ export class SentenceError extends Error {
     readonly title: Message;
     /** The command that helps, absent where none does. */
     readonly next: string | undefined;
-    /** What to know about it, empty for nothing, absent where the cause's reason tells. */
-    readonly detail: string | undefined;
+    /** The lines about it, empty for none, absent for the reason of the cause. */
+    readonly detail: string | readonly string[] | undefined;
 
     /** Set the sentence, the command and the detail over the cause. */
-    constructor(title: Message, next: string | undefined, cause: unknown, detail?: string) {
+    constructor(
+        title: Message,
+        next: string | undefined,
+        cause: unknown,
+        detail?: string | readonly string[],
+    ) {
         // describe the failure for a log
         super("the command failed", { cause });
 
@@ -327,7 +332,7 @@ export class CommandFailure {
 
         // write the reason and its other causes below the sentence
         const lines = [
-            ...(hasReason || own !== undefined ? [own?.detail ?? reason] : []),
+            ...(hasReason || own !== undefined ? [own?.detail ?? reason].flat() : []),
             ...(isOwn ? [] : this.causes)
                 .filter((cause) => cause !== this.message)
                 .map((cause) => sentenceOf(cause, terminal)),
