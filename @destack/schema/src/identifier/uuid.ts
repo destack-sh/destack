@@ -18,6 +18,15 @@ const COUNTER_LIMIT = 0xfff;
 /** The largest counter a millisecond starts at, its top bit clear (RFC 9562 6.2). */
 const COUNTER_START_LIMIT = 0x7ff;
 
+/** The random bits after a UUID's variant, rand_b of a UUIDv7 (RFC 9562 5.7). */
+const RANDOM_BITS = 62;
+
+/** The variant above the random bits (RFC 9562 4.1). */
+const VARIANT = 0b10n << BigInt(RANDOM_BITS);
+
+/** The position of the group with the variant in a UUID's text form (RFC 9562 4.1). */
+const VARIANT_POSITION = 19;
+
 /** The clock a UUIDv7 orders by. */
 export interface UuidClock {
     /** Read the time, in UTC epoch milliseconds. */
@@ -109,6 +118,18 @@ export const Uuid = {
         view.setUint16(6, sequence.counter);
 
         return print(bytes, 0x70);
+    },
+
+    /** Add an offset to a UUID's last 62 bits, so its time and its counter stay. */
+    shift(uuid: string, offset: bigint): string {
+        // add it to the bits after the variant
+        const bits = BigInt(`0x${uuid.slice(VARIANT_POSITION).replace("-", "")}`);
+        const shifted = VARIANT | BigInt.asUintN(RANDOM_BITS, bits + offset);
+
+        // write them in two groups
+        const hex = shifted.toString(16);
+
+        return `${uuid.slice(0, VARIANT_POSITION)}${hex.slice(0, 4)}-${hex.slice(4)}`;
     },
 
     /** Hash a namespace's bytes and a name into a UUIDv8 by SHA-256 (RFC 9562 B.2). */
