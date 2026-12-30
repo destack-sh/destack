@@ -16,6 +16,9 @@ const family = defineErrorFamily(
             // denied
             PERMISSION_DENIED: {},
 
+            // exhausted
+            DISK_EXHAUSTED: {},
+
             // broken
             FILE_SYSTEM_BROKEN: {},
         },
@@ -36,6 +39,8 @@ export const FileSystemError = Object.assign(family, {
             return family.of("FILE_EXISTS", message, options);
         } else if (code === "EACCES" || code === "EPERM") {
             return family.of("PERMISSION_DENIED", message, options);
+        } else if (code === "ENOSPC" || code === "EDQUOT") {
+            return family.of("DISK_EXHAUSTED", message, options);
         } else {
             return family.of("FILE_SYSTEM_BROKEN", message, options);
         }
