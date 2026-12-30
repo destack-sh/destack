@@ -53,6 +53,7 @@ import {
     ActivityTimeline,
 } from "../activity/index.ts";
 import { Loader } from "../loader/index.ts";
+import { anchor } from "../shell/bands.stylex.ts";
 import { ObjectMentionMenu } from "../object-mention/index.ts";
 import { ObjectReactionProvider } from "../reaction/index.ts";
 
@@ -60,6 +61,8 @@ import { ObjectReactionProvider } from "../reaction/index.ts";
 const styles = style.create({
     // stick the comment field to the panel's bottom edge
     composer: {
+        // stack toasts above the field while its panel is open
+        anchorName: { default: anchor.field, ":is([inert] *)": "none" },
         position: "sticky",
         insetBlockEnd: 0,
         // cover the entries that scroll below it
