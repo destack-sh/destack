@@ -279,22 +279,23 @@ export function RevisionRow(properties: ObjectListItemProperties<ActivitySession
         { equals: (one, other) => ObjectReference.isSame(one, other) },
     );
 
-    // read the title before a change of the title alone
-    const former = (): string | undefined => {
+    // read both titles of a change of the title alone
+    const renamed = (): { readonly before: string; readonly after: string } | undefined => {
         // read the one line of the change
         const object = changed();
         const fields = object === undefined ? {} : objects.properties(object.type);
         const [first, ...others] = object?.type.lines(item(), fields) ?? [];
-        const isTitle =
-            first !== undefined &&
-            "field" in first &&
-            first.field === object?.type.presentation.title;
+        if (first === undefined || !("before" in first) || others.length > 0) {
+            return undefined;
+        }
 
-        return isTitle &&
-            others.length === 0 &&
-            "before" in first &&
-            typeof first.before === "string"
-            ? first.before
+        // read a title before and after
+        const { field, before, after } = first;
+        const isTitle = field === object?.type.presentation.title;
+        const isWritten = typeof before === "string" && typeof after === "string";
+
+        return isTitle && isWritten && before !== "" && after !== ""
+            ? { before, after }
             : undefined;
     };
     const value = (name: string) => ({
@@ -315,12 +316,16 @@ export function RevisionRow(properties: ObjectListItemProperties<ActivitySession
                 <ObjectListItemTitle xstyle={styles.title}>
                     <ObjectAvatar size="xs" reference={reference()} />
                     <span {...style.attrs(styles.words)}>
-                        <Show when={former()}>
-                            {(title) => (
-                                <span {...style.attrs(styles.former)}>{`${title()} → `}</span>
+                        <Show when={renamed()} fallback={<ObjectTitle reference={reference()} />}>
+                            {(titles) => (
+                                <>
+                                    <span {...style.attrs(styles.former)}>
+                                        {`${titles().before} → `}
+                                    </span>
+                                    {titles().after}
+                                </>
                             )}
                         </Show>
-                        <ObjectTitle reference={reference()} />
                     </span>
                 </ObjectListItemTitle>
 
@@ -329,7 +334,7 @@ export function RevisionRow(properties: ObjectListItemProperties<ActivitySession
                     <Show when={changed()?.type}>
                         {(object) => (
                             <>
-                                <Show when={former() === undefined}>
+                                <Show when={renamed() === undefined}>
                                     <ObjectListItemSubtitle xstyle={styles.subtitle}>
                                         <RevisionChange
                                             object={object()}
