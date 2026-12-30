@@ -26,7 +26,7 @@ import { copyRequest } from "./request.ts";
 import type { SimulatedClock } from "../clock/simulated.ts";
 import type { Scheduler } from "../scheduler/scheduler.ts";
 import type { SimulationEvent } from "../simulation/simulation.ts";
-import { WebSocketClosure, MemoryWebSocket, WebSocketUpgrade } from "./websocket.ts";
+import { WebSocketClosure, MemoryWebSocket, HostWebSocket, WebSocketUpgrade } from "./websocket.ts";
 
 /** The scheme of a WebSocket over a Unix socket: `ws+unix://<path>:<route>`. */
 const UNIX_WEBSOCKET = "ws+unix:";
@@ -363,11 +363,32 @@ export class SimulatedNetwork {
 
                 return this.#connect(node, address, options);
             },
-            websocket: (url, protocols) =>
+            websocket: (url, protocols, options) => {
                 // open a Unix socket's WebSocket on the host
-                url.startsWith(UNIX_WEBSOCKET)
-                    ? this.#runtime.network.websocket(url, protocols)
-                    : this.#websocket(node, url, protocols, new Headers()),
+                if (url.startsWith(UNIX_WEBSOCKET)) {
+                    return this.#runtime.network.websocket(url, protocols, options);
+                }
+
+                // open directly when public-only enforcement is not requested
+                if (options?.isPublicOnly !== true) {
+                    return this.#websocket(node, url, protocols, new Headers());
+                }
+
+                // refuse non-public literals synchronously, then verify resolution before opening
+                const { hostname } = new URL(url);
+                if (!HostAddress.isPublic(hostname)) {
+                    throw NetworkError.of(
+                        "ADDRESS_PRIVATE_DENIED",
+                        `host '${hostname}' is forbidden: outside the public network`,
+                    );
+                }
+
+                return new HostWebSocket(url, async () => {
+                    await Network.requirePublic(this.of(node), hostname);
+
+                    return this.#websocket(node, url, protocols, new Headers());
+                });
+            },
             forward: (upgrade, url) => {
                 // forward a Unix socket's WebSocket on the host
                 if (url.startsWith(UNIX_WEBSOCKET)) {

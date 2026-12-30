@@ -1,3 +1,7 @@
+import { execFileSync } from "node:child_process";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { NDJSON_TYPE } from "../pipe/ndjson.ts";
 import { expect, test } from "@destack/test";
 import { BunNetwork } from "../network/bun.ts";
@@ -215,5 +219,163 @@ test("discard waiting sends once a socket closes", async () => {
         expect(await sent.promise).toEqual("discarded");
     } finally {
         await listener.stop(true);
+    }
+});
+
+test("require a trusted client certificate when ca is set", async () => {
+    // generate server cert, trusted client CA + cert, and untrusted client CA + cert
+    const directory = mkdtempSync(join(tmpdir(), "destack-mtls-"));
+    const openssl = (...arguments_: string[]) =>
+        execFileSync("openssl", arguments_, { cwd: directory, stdio: "pipe" });
+    try {
+        openssl(
+            "req",
+            "-x509",
+            "-newkey",
+            "rsa:2048",
+            "-nodes",
+            "-keyout",
+            "server.key",
+            "-out",
+            "server.crt",
+            "-days",
+            "1",
+            "-subj",
+            "/CN=127.0.0.1",
+            "-addext",
+            "subjectAltName=IP:127.0.0.1",
+        );
+        openssl(
+            "req",
+            "-x509",
+            "-newkey",
+            "rsa:2048",
+            "-nodes",
+            "-keyout",
+            "trusted-ca.key",
+            "-out",
+            "trusted-ca.crt",
+            "-days",
+            "1",
+            "-subj",
+            "/CN=TrustedCA",
+        );
+        openssl(
+            "req",
+            "-newkey",
+            "rsa:2048",
+            "-nodes",
+            "-keyout",
+            "client-ok.key",
+            "-out",
+            "client-ok.csr",
+            "-subj",
+            "/CN=client-ok",
+        );
+        openssl(
+            "x509",
+            "-req",
+            "-in",
+            "client-ok.csr",
+            "-CA",
+            "trusted-ca.crt",
+            "-CAkey",
+            "trusted-ca.key",
+            "-CAcreateserial",
+            "-out",
+            "client-ok.crt",
+            "-days",
+            "1",
+        );
+        openssl(
+            "req",
+            "-x509",
+            "-newkey",
+            "rsa:2048",
+            "-nodes",
+            "-keyout",
+            "other-ca.key",
+            "-out",
+            "other-ca.crt",
+            "-days",
+            "1",
+            "-subj",
+            "/CN=OtherCA",
+        );
+        openssl(
+            "req",
+            "-newkey",
+            "rsa:2048",
+            "-nodes",
+            "-keyout",
+            "client-bad.key",
+            "-out",
+            "client-bad.csr",
+            "-subj",
+            "/CN=client-bad",
+        );
+        openssl(
+            "x509",
+            "-req",
+            "-in",
+            "client-bad.csr",
+            "-CA",
+            "other-ca.crt",
+            "-CAkey",
+            "other-ca.key",
+            "-CAcreateserial",
+            "-out",
+            "client-bad.crt",
+            "-days",
+            "1",
+        );
+
+        const read = (name: string) => readFileSync(join(directory, name), "utf8");
+        const serverCert = read("server.crt");
+        const serverKey = read("server.key");
+        const trustedCa = read("trusted-ca.crt");
+        const listener = BunServer.http({
+            hostname: "127.0.0.1",
+            port: 0,
+            tls: { cert: serverCert, key: serverKey, ca: trustedCa },
+            fetch: () => new Response("verified"),
+        });
+
+        // verify missing cert and wrong-CA cert are rejected while trusted-CA cert succeeds
+        const probe = async (client?: { readonly cert: string; readonly key: string }) => {
+            try {
+                const response = await fetch(listener.url, {
+                    tls: {
+                        ca: serverCert,
+                        ...(client === undefined ? {} : { cert: client.cert, key: client.key }),
+                    },
+                });
+
+                return `${response.status}:${await response.text()}`;
+            } catch {
+                return "rejected";
+            }
+        };
+        try {
+            const withoutCert = await probe();
+            const wrongCa = await probe({
+                cert: read("client-bad.crt"),
+                key: read("client-bad.key"),
+            });
+            const trusted = await probe({
+                cert: read("client-ok.crt"),
+                key: read("client-ok.key"),
+            });
+
+            expect({ withoutCert, wrongCa, trusted }).toEqual({
+                withoutCert: "rejected",
+                wrongCa: "rejected",
+                trusted: "200:verified",
+            });
+        } finally {
+            await listener.stop(true);
+        }
+    } finally {
+        rmSync(directory, { recursive: true, force: true });
     }
 });

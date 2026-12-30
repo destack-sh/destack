@@ -3,6 +3,9 @@ import { copyRequest } from "./request.ts";
 /** The header a proxy writes the hops of a request into (RFC 7239). */
 const FORWARDED_HEADER = "forwarded";
 
+/** The header Cloudflare sets with the visitor's IP address when proxying to an origin. */
+const CLOUDFLARE_IP_HEADER = "cf-connecting-ip";
+
 /** A token of RFC 7230, which a parameter value need not quote. */
 const TOKEN = /^[!#$%&'*+\-.^_`|~0-9A-Za-z]+$/u;
 
@@ -11,6 +14,9 @@ const PARAMETERS = ["for", "host", "proto"] as const;
 
 /** The names of the parameters this codec reads. */
 const PARAMETER_NAMES: ReadonlySet<string> = new Set(PARAMETERS);
+
+/** The trust level a front door grants a connecting peer address. */
+type ForwardedPeer = "proxy" | "cloudflare" | undefined;
 
 /** One hop of a forwarded request: its client, the host it asked for and its protocol. */
 export interface ForwardedElement {
@@ -92,20 +98,43 @@ export const Forwarded = {
         return copyRequest(request, { headers }, url.href);
     },
 
-    /** Copy a request as a front door receives it: a trusted peer's hop, else the peer alone. */
+    /** Copy a request as a front door receives it: Cloudflare's header, a trusted hop, or peer. */
     receive(
         request: Request,
         peer: string | undefined,
-        isTrusted: (peer: string) => boolean,
+        trust: (peer: string) => ForwardedPeer,
     ): Request {
-        // keep the last hop a trusted proxy appended, as earlier ones are its client's to forge
-        if (peer === undefined || isTrusted(peer)) {
-            const last = Forwarded.parse(request.headers.get(FORWARDED_HEADER)).at(-1);
+        // classify the peer once so proxy and Cloudflare paths are mutually exclusive
+        const kind = peer === undefined ? "proxy" : trust(peer);
 
-            return last === undefined ? request : Forwarded.replace(request, last);
+        // take cf-connecting-ip alone from Cloudflare peers, always dropping any visitor Forwarded
+        if (peer !== undefined && kind === "cloudflare") {
+            const visitor = request.headers.get(CLOUDFLARE_IP_HEADER)?.trim();
+            if (visitor !== undefined && visitor !== "") {
+                const host = request.headers.get("host") ?? undefined;
+                const proto = request.headers.get("x-forwarded-proto") ?? undefined;
+
+                return Forwarded.replace(request, {
+                    for: visitor,
+                    ...(host === undefined ? {} : { host }),
+                    ...(proto === undefined ? {} : { proto }),
+                });
+            }
+
+            return Forwarded.replace(request, { for: peer });
         }
 
-        return Forwarded.replace(request, { for: peer });
+        // keep the last hop a trusted proxy appended, else record the peer address
+        if (kind === "proxy") {
+            const last = Forwarded.parse(request.headers.get(FORWARDED_HEADER)).at(-1);
+            if (last !== undefined) {
+                return Forwarded.replace(request, last);
+            }
+
+            return peer === undefined ? request : Forwarded.replace(request, { for: peer });
+        }
+
+        return peer === undefined ? request : Forwarded.replace(request, { for: peer });
     },
 
     /** Copy a request with its header replaced by one hop, as its front door writes it. */

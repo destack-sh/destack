@@ -5,10 +5,17 @@ import {
     Network,
     type RelaySocket,
     SystemSocket,
+    type WebSocketOptions,
 } from "./network.ts";
-import type { ConnectOptions, Socket, SocketAddress } from "./socket/socket.ts";
+import { NetworkError } from "./error.ts";
+import {
+    type ConnectOptions,
+    HostAddress,
+    type Socket,
+    type SocketAddress,
+} from "./socket/socket.ts";
 import { copyRequest } from "./request.ts";
-import { WebSocketUpgrade } from "./websocket.ts";
+import { HostWebSocket, WebSocketUpgrade } from "./websocket.ts";
 import { waitAborted } from "../clock/wait.ts";
 import { connectError, connectSocket, resolveHostname } from "./socket/bun.ts";
 
@@ -26,8 +33,8 @@ export class BunNetwork implements Network {
 
     /** Send a request, presenting a client certificate and through a Unix socket when given. */
     async fetch(request: Request, options?: FetchOptions): Promise<Response> {
-        // present the certificate, send through the socket, and pass the encoding and protocol given
-        const { certificate, unix, decompress, isPublicOnly, protocol } = options ?? {};
+        // present the certificate, send through the socket, and pass the encoding given
+        const { certificate, unix, decompress, isPublicOnly } = options ?? {};
         const presented =
             certificate === undefined
                 ? {}
@@ -35,7 +42,6 @@ export class BunNetwork implements Network {
         const sent = {
             ...(unix === undefined ? {} : { unix }),
             ...(decompress === undefined ? {} : { decompress }),
-            ...(protocol === undefined ? {} : { protocol }),
         };
         if (isPublicOnly !== true) {
             return await this.#send(request, { ...sent, tls: presented });
@@ -74,10 +80,42 @@ export class BunNetwork implements Network {
         return connectSocket(address, options);
     }
 
-    /** Open a WebSocket at a URL, offering subprotocols. */
-    websocket(url: string, protocols?: string | readonly string[]): ClientSocket {
-        return this.#open(url, {
-            protocols: typeof protocols === "string" ? [protocols] : [...(protocols ?? [])],
+    /** Open a WebSocket at a URL, offering subprotocols and optional public-only enforcement. */
+    websocket(
+        url: string,
+        protocols?: string | readonly string[],
+        options?: WebSocketOptions,
+    ): ClientSocket {
+        // open directly when public-only enforcement is not requested
+        const list = typeof protocols === "string" ? [protocols] : [...(protocols ?? [])];
+        if (options?.isPublicOnly !== true) {
+            return this.#open(url, { protocols: list });
+        }
+
+        // refuse non-public literals synchronously, then verify DNS resolution before dialing
+        const parsed = new URL(url);
+        if (!HostAddress.isPublic(parsed.hostname)) {
+            throw NetworkError.of(
+                "ADDRESS_PRIVATE_DENIED",
+                `host '${parsed.hostname}' is forbidden: outside the public network`,
+            );
+        }
+
+        return new HostWebSocket(url, async () => {
+            // resolve once, refuse private addresses, and pin the connection to the verified IP
+            const address = await Network.requirePublic(this, parsed.hostname);
+            const pinned = new URL(url);
+            pinned.hostname = address.includes(":") ? `[${address}]` : address;
+
+            return this.#open(pinned.href, {
+                protocols: list,
+                headers: { host: parsed.host },
+                tls: {
+                    serverName: parsed.hostname,
+                    checkServerIdentity: (_host, peer) =>
+                        checkServerIdentity(parsed.hostname, peer),
+                },
+            });
         });
     }
 
@@ -119,6 +157,13 @@ export class BunNetwork implements Network {
         options: {
             readonly protocols: readonly string[];
             readonly headers?: Record<string, string>;
+            readonly tls?: {
+                readonly serverName: string;
+                readonly checkServerIdentity: (
+                    host: string,
+                    peer: Parameters<typeof checkServerIdentity>[1],
+                ) => ReturnType<typeof checkServerIdentity>;
+            };
         },
     ): RelaySocket {
         // construct with Bun's options form, which the web's WebSocket type leaves out
@@ -128,6 +173,7 @@ export class BunNetwork implements Network {
             {
                 protocols: [...options.protocols],
                 ...(options.headers === undefined ? {} : { headers: options.headers }),
+                ...(options.tls === undefined ? {} : { tls: options.tls }),
                 ...(proxy === undefined ? {} : { proxy }),
             },
         ]);
