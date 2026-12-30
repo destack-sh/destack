@@ -419,6 +419,7 @@ export class GridListState<Item> {
             scrollElement: viewport,
             scrollMargin: margin,
             initialRect: { width: 0, height: UNMEASURED_ROWS * rowHeight },
+            initialOffset: options.initialOffset ?? 0,
         });
 
         // keep a row scrolled to out from under the heading that sticks over it
@@ -1029,10 +1030,10 @@ export class GridListState<Item> {
 
     /** The rows the viewport shows with some to spare by their places, every row without one. */
     shown(): readonly number[] {
-        // show the rows in view, a first few until a viewport that will come is measured
+        // show the rows in view, a first few at the start until a viewport that will come is measured
         const items = this.#virtualizer.items();
         const count = this.delegate.rows().length;
-        if (this.#viewport() !== undefined && items.length > 0) {
+        if (this.#isPlaced() && items.length > 0) {
             return items.map((item) => item.index).filter((index) => index < count);
         }
         const length = this.#isObserved ? Math.min(count, UNMEASURED_ROWS) : count;
@@ -1042,14 +1043,19 @@ export class GridListState<Item> {
 
     /** The first of the rows in view, after the persisted ones before them. */
     start(): number {
-        return this.#viewport() === undefined ? 0 : this.#virtualizer.runStart();
+        return this.#isPlaced() ? this.#virtualizer.runStart() : 0;
     }
 
     /** The height in pixels of the rows before and after the window, which spacers stand in for. */
     spacers(): { readonly before: number; readonly after: number } {
-        return this.#viewport() === undefined
-            ? { before: 0, after: 0 }
-            : this.#virtualizer.spacers();
+        return this.#isPlaced() ? this.#virtualizer.spacers() : { before: 0, after: 0 };
+    }
+
+    /** Report whether the viewport mounted, or will start past the first row. */
+    #isPlaced(): boolean {
+        const isPast = this.#isObserved && (this.#options.initialOffset ?? 0) > 0;
+
+        return this.#viewport() !== undefined || isPast;
     }
 
     /** Measure a row's element whenever it mounts, and stop as it unmounts. */
@@ -1266,6 +1272,8 @@ export interface GridListOptions<Item> extends CollectionOptions<Item> {
     readonly gap?: number;
     /** The height a row is estimated at before it is measured, in pixels, 36 by default. */
     readonly rowHeight?: number;
+    /** Where the rows are scrolled to at first, in pixels, the start by default. */
+    readonly initialOffset?: number;
     /** The search field that drives the focus, which the items take themselves without one. */
     readonly autocomplete?: AutocompleteState | undefined;
     /** The selection, absent on a grid list that selects nothing. */

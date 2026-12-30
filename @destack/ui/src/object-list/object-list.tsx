@@ -65,7 +65,12 @@ import {
     GridListViewport,
 } from "../grid-list/index.ts";
 import { Icon } from "../icon/index.ts";
-import { ANCHOR_SCROLLER, AnchorContext, useEntryScroll } from "../scroll-area/anchor.ts";
+import {
+    ANCHOR_SCROLLER,
+    AnchorContext,
+    useEntryScroll,
+    useEntryTop,
+} from "../scroll-area/anchor.ts";
 import type { Scroll } from "../scroll-area/scroller.ts";
 import { ObjectGroupTitle } from "../object-group/index.ts";
 import { Value } from "../value-field/index.ts";
@@ -488,6 +493,7 @@ export class ObjectListState<Row extends ObjectRow> {
                 onValueChange: (ids) => selection.select(ids.map((id) => this.reference(id))),
             },
             rowHeight: ROW_HEIGHT,
+            initialOffset: useEntryTop(),
             hasEmptySections: true,
             hasStickyHeadings: true,
             shouldFocusOnHover: true,
