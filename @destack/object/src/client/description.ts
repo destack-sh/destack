@@ -290,8 +290,16 @@ export class ObjectStoreDescription {
         let read = this.#builds.get(key);
         if (read === undefined) {
             const reader = present(this.#reader, `the reader of build ${build}`);
-            read = reader.declarations(build, identity);
-            this.#builds.set(key, read);
+            const reading = reader.declarations(build, identity);
+            this.#builds.set(key, reading);
+            read = reading;
+
+            // read them again after a failure
+            reading.catch(() => {
+                if (this.#builds.get(key) === reading) {
+                    this.#builds.delete(key);
+                }
+            });
         }
 
         return kind.select(await read);
