@@ -19,7 +19,7 @@ import type { SchemaIssue } from "@orpc/contract";
 import { defineAction } from "../declare/action.ts";
 import { refuseInput } from "../error/error.ts";
 import { Field, field, type VariantValue } from "../field/field.ts";
-import { OBJECT_SCHEMAS } from "../trait/presentable.ts";
+import { OBJECT_SCHEMAS, presentable } from "../trait/presentable.ts";
 import type { MethodCall } from "../method/call.ts";
 import { ObjectTypePool } from "../object/description.ts";
 import { defineObject, type ObjectType } from "../object/object.ts";
@@ -214,15 +214,15 @@ export const property = defineObject(
         scope: [principal.space],
         fields: {
             /** The type whose objects hold the property. */
-            of: field.type().immutable(),
+            of: field.type().immutable().hidden(),
             /** The key its values are stored under. */
-            key: field.string(PropertyKey).immutable(),
+            key: field.string(PropertyKey).immutable().hidden(),
             /** The property's name. */
             name: field
                 .string(schema.string().min(1).max(NAME_LENGTH))
                 .labeled(t.context("label")`name`),
             /** The field its values meet, as builder calls whose builder stays fixed. */
-            field: field.json(PropertyField),
+            field: field.json(PropertyField).hidden(),
         },
         constraints: {
             key: { kind: "index", on: ["scope", "of", "key"], unique: true },
@@ -230,7 +230,11 @@ export const property = defineObject(
         access: {
             permissions: { read: through("scope", "read"), write: through("scope", "manage") },
         },
-        traits: [orderable({ within: "of", move: "write" }), archivable({ by: "write" })],
+        traits: [
+            presentable({ title: "name" }),
+            orderable({ within: "of", move: "write" }),
+            archivable({ by: "write" }),
+        ],
     },
     (method) => ({
         create: method.create(),
