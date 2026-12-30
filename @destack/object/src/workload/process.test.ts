@@ -1,6 +1,7 @@
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { Forwarded } from "@destack/environment";
+import { PackageId } from "@destack/package";
 import { MemoryBuild } from "@destack/package/manifest";
 import { expect, onTestFinished, test } from "@destack/test";
 import { testHost } from "@destack/test/host";
@@ -173,7 +174,7 @@ test("write the causes of a failed workload", async () => {
         {
             role: "app",
             package: {
-                id: "package-01996ab0-0000-7000-8000-0000000000e7",
+                id: PackageId.parse("package-01996ab0-0000-7000-8000-0000000000e7"),
                 name: "@example/notes",
                 version: "2026.9.0",
             },
@@ -181,7 +182,10 @@ test("write the causes of a failed workload", async () => {
         },
         host.crypto,
     );
-    await host.files.writeTextFile(join(directory, "manifest.json"), JSON.stringify(build.manifest));
+    await host.files.writeTextFile(
+        join(directory, "manifest.json"),
+        JSON.stringify(build.manifest),
+    );
 
     // capture stderr while running a workload whose report receives nested and circular causes
     const lines: string[] = [];
@@ -226,7 +230,7 @@ test("write the causes of a failed workload", async () => {
 
             return {
                 signal: controller.signal,
-                fetch: () => new Response("ok"),
+                fetch: async () => new Response("ok"),
                 shutdown: () => controller.abort(),
                 close: async () => {},
                 [Symbol.asyncDispose]: async () => {},
