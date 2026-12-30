@@ -1,14 +1,10 @@
 import { Database } from "bun:sqlite";
 import { createHash } from "node:crypto";
 import { dirname, join } from "node:path";
-import { Readable } from "node:stream";
-import { pipeline } from "node:stream/promises";
-import { promisify } from "node:util";
-import { createZstdCompress, createZstdDecompress, zstdCompress, zstdDecompress } from "node:zlib";
 import { Bucket, type BucketFileBody } from "@destack/bucket";
 import { BucketError } from "@destack/bucket/error";
 import { Wal } from "@destack/db/sqlite";
-import { FileSystemError, type Environment } from "@destack/environment";
+import { FileSystemError, Pipe, type Compression, type Environment } from "@destack/environment";
 import { Digest, type Identifier, Retention, schema, Uuid } from "@destack/schema";
 import type { TelemetryScope } from "@destack/telemetry";
 import { MachineError } from "../../error/index.ts";
@@ -23,11 +19,8 @@ import {
 } from "./source.ts";
 import { SpaceArchiveWal, type SpaceArchiveCursor, type SpaceArchiveFrameSet } from "./wal.ts";
 
-/** Async zstd compressor running on the native thread pool so serving stays unblocked. */
-const compressZstd = promisify(zstdCompress);
-
-/** Async zstd decompressor running on the native thread pool. */
-const decompressZstd = promisify(zstdDecompress);
+/** The compression of an archive's bases and segments. */
+const ARCHIVE_COMPRESSION = "zstd";
 
 /** Wait after marking `closing` before unilateral takeover: 15 s lease + 5 s clock/pause margin. */
 export const TAKEOVER_WAIT_MILLISECONDS = 20_000;
@@ -484,8 +477,13 @@ export class SpaceArchiveStore {
         }
 
         // pack and compress the multi-database WAL segment
-        const { crypto } = this.#environment;
-        const compressed = new Uint8Array(await compressZstd(SpaceArchiveWal.pack(options.frames)));
+        const { compression, crypto } = this.#environment;
+        const packed = new Blob([SpaceArchiveWal.pack(options.frames)]).stream();
+        const compressed = new Uint8Array(
+            await new Response(
+                Pipe.through(packed, compression.compress(ARCHIVE_COMPRESSION)),
+            ).arrayBuffer(),
+        );
         const sha256 = await Digest.of(compressed, crypto);
         const key = this.segmentKey(
             current.position.epoch,
@@ -544,7 +542,7 @@ export class SpaceArchiveStore {
         this.wal.closeAll();
 
         // prepare an isolated staging directory after sweeping any orphaned .restore-* dirs under the space lock
-        const { files, random, clock } = this.#environment;
+        const { files, random, clock, compression } = this.#environment;
         const { entry, mainPath, spaceDirectory } = options;
         const runRestore = async (): Promise<readonly string[]> => {
             // sweep orphaned .restore-* and .snapshot-* leftovers under the space lock, then stage
@@ -577,7 +575,7 @@ export class SpaceArchiveStore {
                     await streamDownloadBase(
                         object,
                         stagedPath,
-                        files,
+                        this.#environment,
                         this.#spaceId,
                         database.sha256,
                     );
@@ -643,8 +641,12 @@ export class SpaceArchiveStore {
                                     `cannot restore space '${this.#spaceId}': segment '${key}' checksum mismatch`,
                                 );
                             }
+                            const packed = Pipe.through(
+                                new Blob([compressed]).stream(),
+                                compression.decompress(ARCHIVE_COMPRESSION),
+                            );
                             const frameSets = SpaceArchiveWal.unpack(
-                                new Uint8Array(await decompressZstd(compressed)),
+                                await new Response(packed).bytes(),
                             );
 
                             return { key, frameSets };
@@ -894,7 +896,7 @@ export class SpaceArchiveStore {
         readonly sha256: string;
         readonly cursor: SpaceArchiveCursor;
     }> {
-        const { files, random } = this.#environment;
+        const { files, random, compression } = this.#environment;
         const run = async () => {
             // copy under a short read mark so S3 upload latency never blocks WAL truncation
             const started = await this.wal.start(sourcePath, 50);
@@ -913,7 +915,12 @@ export class SpaceArchiveStore {
                 }
                 await using snapshot = await files.open(snapshotPath, { read: true });
                 const { size } = await snapshot.stat();
-                const sha256 = await streamUploadBase(this.#bucket, key, snapshot.readable());
+                const sha256 = await streamUploadBase(
+                    this.#bucket,
+                    key,
+                    snapshot.readable(),
+                    compression,
+                );
 
                 return { bytes: size, sha256, cursor: started.cursor };
             } finally {
@@ -1072,16 +1079,15 @@ async function streamUploadBase(
     bucket: Bucket,
     key: string,
     readable: ReadableStream<Uint8Array>,
+    compression: Compression,
 ): Promise<string> {
     // compress through zstd while hashing compressed chunks and uploading via Bucket.putStream
     const hash = createHash("sha256");
-    const compressed = Readable.from(readable).pipe(createZstdCompress());
+    const compressed = Pipe.through(readable, compression.compress(ARCHIVE_COMPRESSION));
     const hashed = async function* () {
         for await (const chunk of compressed) {
-            if (chunk instanceof Uint8Array && chunk.byteLength > 0) {
-                hash.update(chunk);
-                yield chunk;
-            }
+            hash.update(chunk);
+            yield chunk;
         }
     };
     await Bucket.putStream(bucket, key, hashed(), {
@@ -1096,7 +1102,7 @@ async function streamUploadBase(
 async function streamDownloadBase(
     object: BucketFileBody,
     destination: string,
-    files: Environment<"files">["files"],
+    { compression, files }: Pick<Environment<"files">, "compression" | "files">,
     spaceId: Identifier<"space">,
     recordedSha: string,
 ): Promise<void> {
@@ -1113,21 +1119,10 @@ async function streamDownloadBase(
         create: true,
         truncate: true,
     });
-    const writer = output.writable().getWriter();
-    await pipeline(Readable.from(hashed()), createZstdDecompress(), async (source) => {
-        // write decompressed chunks to the staged file and close the writer cleanly
-        try {
-            for await (const chunk of source) {
-                if (chunk instanceof Uint8Array && chunk.byteLength > 0) {
-                    await writer.write(chunk);
-                }
-            }
-            await writer.close();
-        } catch (error) {
-            await writer.abort(error);
-            throw error;
-        }
-    });
+    await Pipe.to(
+        Pipe.through(hashed(), compression.decompress(ARCHIVE_COMPRESSION)),
+        output.writable(),
+    );
 
     // verify sha256 checksum after streaming finishes
     if (hash.digest("hex") !== recordedSha) {
