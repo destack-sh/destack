@@ -3,6 +3,7 @@ import { ObjectError } from "@destack/object";
 import { expect, test, vi } from "@destack/test";
 import { createSignal, flush, type JSX, OutdatedContext, ViewMountContext } from "@destack/view";
 import { ViewState } from "@destack/view/declare";
+import { ViewError } from "@destack/view/error";
 import { framedMount, render, testBrowser, testMount } from "@destack/view/test";
 import { ViewErrored, ViewLoading, ViewStateRoot } from "./index.ts";
 
@@ -326,4 +327,26 @@ test("draw a page-wide failure that reaches the root", () => {
 
     // expect the drawn state's text
     expect(shown).toEqual(draw(revoked).container.textContent);
+});
+
+test("follow the network while a server does not answer", () => {
+    // lose a module's server while the computer is online
+    const lost = Failure.of(ViewError.of("MODULE_UNREACHABLE", "could not load '/board.js'"));
+    const { container } = render(() => <ViewErrored failure={lost} retry={null} />);
+    const texts = [container.textContent];
+
+    // disconnect the computer, then connect it
+    for (const change of ["offline", "online"]) {
+        globalThis.dispatchEvent(new Event(change));
+        flush();
+        texts.push(container.textContent);
+    }
+
+    const answerless =
+        "Cannot reach DestackDestack does not answer. This page tries again by itself.Try again";
+    expect(texts).toEqual([
+        answerless,
+        "Cannot reach DestackCheck your internet connection.Try again",
+        answerless,
+    ]);
 });

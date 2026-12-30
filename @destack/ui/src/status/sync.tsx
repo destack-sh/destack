@@ -19,6 +19,7 @@ import {
 import { ViewState } from "@destack/view/declare";
 import type { FrameRefusal } from "@destack/view/frame";
 import { writeClipboard } from "@destack/view/primitives/clipboard";
+import { useConnectivitySignal } from "@destack/view/primitives/connectivity";
 
 /** The view's sync status. */
 export const sync = defineStatus({ name: "sync", title: t.context("title")`Sync` });
@@ -124,6 +125,7 @@ export function SyncStatus(): JSX.Element {
 
     // read an older page's refusal as its build, and an older computer's as its own
     const isOutdated = useOutdated();
+    const isOnline = useConnectivitySignal();
     const refusedState = (failure: Failure) =>
         ViewState.of(Failure.of(ViewState.error(Failure.error(failure), isOutdated())));
     const isTooOld = (failure: Failure) =>
@@ -219,7 +221,9 @@ export function SyncStatus(): JSX.Element {
         // out of date, with the cause
         else if (pulling !== undefined) {
             const cause = ViewState.of(pulling);
-            const reason = ViewState.description(cause, true) ?? ViewState.describe(cause).title;
+            const reason =
+                ViewState.description(cause, { isRecovering: true, isOnline: isOnline() }) ??
+                ViewState.describe(cause).title;
 
             return {
                 text: locale().render(t.context("label")`Not up to date`),

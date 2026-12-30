@@ -106,6 +106,9 @@ export function FramePane(properties: FrameElementProperties): JSX.Element {
         return isPanelGrant ? null : failed;
     };
 
+    // give no retry to a frame that opens again by itself
+    const retry = () => (properties.frame.wait() === null ? () => properties.frame.retry() : null);
+
     return (
         <div {...style.attrs(styles.pane, properties.xstyle)}>
             {/* Frame */}
@@ -129,14 +132,9 @@ export function FramePane(properties: FrameElementProperties): JSX.Element {
                     <div {...style.attrs(styles.layer)}>
                         <Show
                             when={properties.panel === undefined}
-                            fallback={
-                                <ViewErrored
-                                    failure={failed}
-                                    retry={() => properties.frame.retry()}
-                                />
-                            }
+                            fallback={<ViewErrored failure={failed} retry={retry()} />}
                         >
-                            <PageErrored failure={failed} retry={() => properties.frame.retry()} />
+                            <PageErrored failure={failed} retry={retry()} />
                         </Show>
                     </div>
                 )}

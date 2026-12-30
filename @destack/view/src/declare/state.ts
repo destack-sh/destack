@@ -95,6 +95,12 @@ const STATES = {
 /** The description of a failure that recovers by itself. */
 const RECOVERING = t`This comes back by itself.`;
 
+/** The description of a server that does not answer while the computer is online. */
+const UNANSWERED = t`Destack does not answer. Try again in a moment.`;
+
+/** The description of a server without an answer that the page requires again by itself. */
+const REPEATING = t`Destack does not answer. This page tries again by itself.`;
+
 /** The states a failure leaves a page in. */
 export const ViewState = {
     /** Read a view's failure, reporting an unexpected one in a browser. */
@@ -288,7 +294,14 @@ export const ViewState = {
     },
 
     /** Read the description of a state, for a failure that recovers by itself or not. */
-    description(state: ViewState, isRecovering: boolean): Message | null {
+    description(
+        state: ViewState,
+        { isRecovering, isOnline }: { readonly isRecovering: boolean; readonly isOnline: boolean },
+    ): Message | null {
+        // describe a server without an answer by itself
+        if (state === "unreachable" && isOnline) {
+            return isRecovering ? REPEATING : UNANSWERED;
+        }
         const isPlain = state === "failed" || state === "unavailable";
 
         return isRecovering && isPlain ? RECOVERING : STATES[state].description;

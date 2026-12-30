@@ -171,6 +171,11 @@
             "locations": ["src/setting/display.ts"],
             "translation": "Inter"
         },
+        "2805dmk0q0xwc": {
+            "source": "Destack does not answer. This page tries again by itself.",
+            "locations": ["src/declare/state.ts"],
+            "translation": "Destack antwortet nicht. Diese Seite versucht es von selbst erneut."
+        },
         "281tq0zsf8l1z": {
             "source": "Edit",
             "context": "title",
@@ -280,6 +285,11 @@
             "context": "title",
             "locations": ["src/setting/layout.ts"],
             "translation": "Abschnitte"
+        },
+        "2yxsuvpy59q91": {
+            "source": "Destack does not answer. Try again in a moment.",
+            "locations": ["src/declare/state.ts"],
+            "translation": "Destack antwortet nicht. Versuche es gleich noch einmal."
         },
         "31oipoblimnv9": {
             "source": "Sections open as you left them.",

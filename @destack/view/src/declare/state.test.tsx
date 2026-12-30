@@ -93,3 +93,20 @@ test("read the state of an outage", () => {
         "unavailable",
     ]);
 });
+
+test("describe a server without an answer", () => {
+    // read the words with and without a network, as the page tries again by itself or not
+    const described = [false, true].flatMap((isOnline) =>
+        [false, true].map(
+            (isRecovering) =>
+                ViewState.description("unreachable", { isRecovering, isOnline })?.source,
+        ),
+    );
+
+    expect(described).toEqual([
+        "Check your internet connection.",
+        "Check your internet connection.",
+        "Destack does not answer. Try again in a moment.",
+        "Destack does not answer. This page tries again by itself.",
+    ]);
+});

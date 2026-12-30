@@ -22,6 +22,7 @@ import {
     ViewErroredContext,
     ViewLoadingContext,
 } from "@destack/view";
+import { useConnectivitySignal } from "@destack/view/primitives/connectivity";
 import { Timeout } from "@destack/view/primitives/timer";
 import { createVisibilityObserver } from "@destack/view/primitives/intersection-observer";
 import { type ViewErroredProperties, ViewState } from "@destack/view/declare";
@@ -135,6 +136,7 @@ function Errored(
     const locale = useLocale();
     const environment = useEnvironment();
     const actions = useActions();
+    const isOnline = useConnectivitySignal();
     const shown = () => ViewState.of(properties.failure);
     const isPassing = () =>
         shown() === "failed" || (shown() !== "starting" && Failure.isTransient(properties.failure));
@@ -158,7 +160,10 @@ function Errored(
         // describe it by its own words, else by its state
         const own = isSignedOut()
             ? SIGN_IN.description
-            : ViewState.description(shown(), properties.retry === null);
+            : ViewState.description(shown(), {
+                  isRecovering: properties.retry === null,
+                  isOnline: isOnline(),
+              });
 
         return declared.description !== null
             ? locale().render(declared.description, declared.arguments)
