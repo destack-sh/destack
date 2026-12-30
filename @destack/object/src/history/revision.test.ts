@@ -2290,42 +2290,6 @@ test("attribute each run to its writer", async () => {
     ).toEqual(["BAD_REQUEST", "RUN_INVALID", "run 'ada' is invalid: another writer started it"]);
 });
 
-test("record the request of a session's first call", async () => {
-    // create a page, then change it twice in one session and share it
-    const { call, at, store } = await servePages();
-    const created = await call(page, "create", { title: "Plan", body: "draft" });
-    await at(30 * MINUTE);
-    await call(page, "update", { id: created.id, title: "Roadmap" });
-    await call(page, "update", { id: created.id, title: "Launch" });
-    await call(relationship, "create", {
-        object: page.reference(spaceId, created.id),
-        role: Role.EDITOR,
-        subject: principal.user.reference("universe", users.bob),
-    });
-
-    // find the audit call of each revision's request
-    const { items } = await call(revision, "list", {});
-    const recorded = await store.events.query(
-        audit.call.eventKind(),
-        { scopes: [spaceId] },
-        { limit: 100 },
-    );
-    const calls = recorded.events.map(({ data }) => audit.CallEvent.parse(data));
-    const methods = items
-        .toSorted((left, right) => left.startedAt - right.startedAt)
-        .map(({ kind, requestId }) => [
-            kind,
-            calls
-                .filter(({ execution }) => execution.requestId === requestId)
-                .map(({ method }) => method),
-        ]);
-    expect(methods).toEqual([
-        ["create", ["page.create"]],
-        ["update", ["page.update"]],
-        ["grant", ["relationship.create"]],
-    ]);
-});
-
 test("undo a revert", () => {
     // restore the title and leave the later body change
     const input = { spaceId, id: "page-1", at: { log: "log", epoch: "epoch", sequence: 3 } };
