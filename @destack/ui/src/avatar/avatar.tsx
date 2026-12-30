@@ -311,7 +311,16 @@ export function AvatarImage(properties: AvatarImageProperties): JSX.Element {
                 "avatar-image",
                 rest,
                 () => [styles.image, avatar.status() === "loading" && styles.loading],
-                { onLoad: () => report("loaded"), onError: () => report("error") },
+                {
+                    // report an image that loaded before the page hydrated, whose event has passed
+                    ref: (image: HTMLImageElement) => {
+                        if (image.complete && image.naturalWidth > 0) {
+                            report("loaded");
+                        }
+                    },
+                    onLoad: () => report("loaded"),
+                    onError: () => report("error"),
+                },
             )}
         </Show>
     );

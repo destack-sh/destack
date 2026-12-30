@@ -265,6 +265,7 @@ export function Emblem(properties: EmblemProperties): JSX.Element {
             onClick={answer}
             viewBox="0 0 100 100"
             data-slot="emblem"
+            data-icon={JSON.stringify(properties.icon)}
             {...style.attrs(
                 styles.emblem,
                 styles.ground(look().ground),

@@ -1,6 +1,13 @@
 import * as style from "@destack/style";
 import { space } from "@destack/theme/tokens.stylex";
-import { createSignal, type JSX, onSettled, untrack, useEnvironment } from "@destack/view";
+import {
+    createEffect,
+    createSignal,
+    type JSX,
+    onSettled,
+    untrack,
+    useEnvironment,
+} from "@destack/view";
 import { createMutationObserver } from "@destack/view/primitives/mutation-observer";
 import { createResizeObserver } from "@destack/view/primitives/resize-observer";
 import { type BackdropSize, fit, resolve } from "./host.ts";
@@ -48,7 +55,7 @@ export function Backdrop<Name extends string>(properties: BackdropProperties<Nam
         const element = untrack(canvas);
         const target = element === undefined ? undefined : fit(element, size);
         if (element !== undefined && target !== undefined) {
-            const { painter } = properties;
+            const painter = untrack(() => properties.painter);
             if (colors === undefined || source !== painter) {
                 colors = resolve(element, painter.colors);
                 source = painter;
@@ -63,6 +70,12 @@ export function Backdrop<Name extends string>(properties: BackdropProperties<Nam
 
         return () => clock.clearInterval(interval);
     });
+
+    // repaint once the painter changes
+    createEffect(
+        () => properties.painter,
+        () => paint(box),
+    );
 
     // paint from ResizeObserver without forcing synchronous layout
     createResizeObserver(canvas, (rectangle) => {

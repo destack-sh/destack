@@ -14,6 +14,12 @@ export interface ArrowHead {
     readonly isFilled: boolean;
 }
 
+/** The heads an arrow draws at its ends. */
+export type ArrowEnds = Pick<
+    Extract<CanvasForm, { readonly kind: "arrow" }>,
+    "kind" | "startHead" | "endHead"
+>;
+
 /** The paths an arrow draws: its line, and a head at each end. */
 export const ArrowPath = {
     /** Run a line through an elbow's corners, else one curve through the middle. */
@@ -27,7 +33,7 @@ export const ArrowPath = {
     },
 
     /** List the heads of an arrow's ends, each aimed along the line that arrives there. */
-    heads(form: CanvasForm, line: CanvasLine): readonly ArrowHead[] {
+    heads(form: CanvasForm | ArrowEnds, line: CanvasLine): readonly ArrowHead[] {
         // aim by the curve's pull, or by an elbow's nearest corners
         if (form.kind !== "arrow") {
             return [];
