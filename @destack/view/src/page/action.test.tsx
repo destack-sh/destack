@@ -1772,6 +1772,78 @@ test("offer to add what the home alone attaches to a memo", async () => {
     expect((await host.permits(check, asking.signal).next()).value).toBe(true);
 });
 
+test("list actions of attachments in declared order", async () => {
+    // declare memos with marks, then flags
+    const [mark, flag] = (["mark", "flag"] as const).map((name) =>
+        defineObject(
+            {
+                name,
+                plural: `${name}s`,
+                title: t`${plural(argument("count"), { one: "mark", other: "marks" })}`,
+                scope: board,
+                fields: { tone: field.enum(["calm", "urgent"]).labeled(t`tone`) },
+                access: {
+                    permissions: {
+                        read: through("parent", "read"),
+                        write: through("parent", "write"),
+                    },
+                },
+                traits: [nested({ in: "any", add: "write" })],
+            },
+            (method) => ({ create: method.create({ title: t`Add mark` }) }),
+        ),
+    );
+    const [marks, flags] = [present(mark, "the marks"), present(flag, "the flags")];
+    const memo = defineObject(
+        {
+            name: "memo",
+            plural: "memos",
+            title: t`${plural(argument("count"), { one: "memo", other: "memos" })}`,
+            scope: board,
+            fields: { owner: field.reference(principal.user).caller() },
+            attachments: [marks.attach({ by: "write" }), flags.attach({ by: "write" })],
+            access: {
+                permissions: { read: relation("owner"), write: relation("owner") },
+                reserved: ["read", "write"],
+            },
+        },
+        (method) => ({ list: method.list(), create: method.create({ permission: "read" }) }),
+    );
+    const [client] = await openBoards({ memo }, [marks, flags]);
+    await client.$declare([marks.typeReference, flags.typeReference]);
+    const actions = new ActionRegistry();
+    const attaching = new AbortController();
+    onTestFinished(() => attaching.abort());
+    actions.attach(
+        {
+            open: ActionHost.closed,
+            clients: new Map([[client.$scope, client]]),
+            scope: client.$scope,
+            installation: "installation-1",
+            person: PERSON,
+        },
+        attaching.signal,
+    );
+
+    // stand on a memo
+    const { id } = await client.memo.create({});
+    const element = document.createElement("section");
+    document.body.append(element);
+    onTestFinished(() => element.remove());
+    const reference = memo.policy.reference(client.$scope, id);
+    actions.place(() => new Place().with(selected(memo), () => [reference]), element);
+
+    // list them before and after the page offers those of the flags
+    const list = async () => (await actions.on(element)).map(({ name }) => name);
+    const before = await list();
+    actions.offer(flags.action("create", memo));
+
+    expect([before, await list()]).toEqual([
+        ["memo.mark.create", "memo.flag.create"],
+        ["memo.mark.create", "memo.flag.create"],
+    ]);
+});
+
 test("enable an action once home has one to pick", async () => {
     // declare memos with marks, which the device does not follow
     const mark = defineObject(
