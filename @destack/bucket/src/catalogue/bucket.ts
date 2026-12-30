@@ -622,7 +622,7 @@ export class CatalogueBucket implements S3Bucket, AsyncDisposable {
         });
     }
 
-    /** Delete what interrupted writes left, answering false when writers kept it from finishing. */
+    /** Delete what interrupted writes left on this disk, answering false while others may write. */
     prune(): Promise<boolean> {
         return this.#storage.trace("prune", {}, () => this.#storage.prune());
     }
@@ -755,6 +755,11 @@ function openedStorage(
             indexed = new BlobStore({ storage: blobs, database: opened, environment, ...grace });
         },
         reclaim: async (deletion) => {
+            // leave a regional bucket's packs, as another machine may write them
+            if (provider === "bucket") {
+                return false;
+            }
+
             // delete blobs only while this process alone holds the bucket, sharing it again after
             if (!(await lock.tryExclusive())) {
                 return false;

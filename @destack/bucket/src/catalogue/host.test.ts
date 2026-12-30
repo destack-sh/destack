@@ -4,6 +4,8 @@ import { join } from "node:path";
 import { setImmediate } from "node:timers/promises";
 import { present, schema } from "@destack/schema";
 import { expect, refusal, test } from "@destack/test";
+import { BucketBlobStorage } from "../blob/storage.ts";
+import { MemoryBucket } from "../bucket/memory.ts";
 import { BucketError } from "../error/index.ts";
 import { S3Location, S3Server, S3Signature } from "../s3/index.ts";
 import { CatalogueBucketHost } from "./host.ts";
@@ -103,6 +105,37 @@ test("prune on open", async () => {
     await buckets.open({ bucketId });
     const kept = (await world.files.readDirectory(files)).map((entry) => entry.name);
     expect({ kept, count: stored.length }).toEqual({ kept: stored, count: 1 });
+});
+
+test("leave packs of another host", async () => {
+    // serve one bucket's blobs from two hosts with catalogues of their own
+    await using simulation = testSimulation();
+    const world = simulation.environment("host");
+    const directory = await world.files.makeTemporaryDirectory("buckets-");
+    const regional = new MemoryBucket(world);
+    const hostOf = (name: string) =>
+        new CatalogueBucketHost({
+            environment: world,
+            directory: join(directory, name),
+            endpoint: new URL("http://s3.localhost:4200"),
+            region: "local",
+            credentials: async () => ({ accessKeyId: "HOST", secretAccessKey: "host-secret" }),
+            blobs: ({ bucketId }) =>
+                new BucketBlobStorage(regional, `buckets/${bucketId}/`, world, { kind: "file" }),
+        });
+    await using source = hostOf("source");
+    await using target = hostOf("target");
+    const bucket = { bucketId: schema.identifier("bucket").parse(BUCKET_ID) };
+
+    // write on the first host, then open the bucket on the second
+    const served = await source.open(bucket, "space-test");
+    await served.put("notes/a.txt", "first");
+    const stored = (await regional.list()).files.map((file) => file.key);
+    await target.open(bucket, "space-test");
+    const left = (await regional.list()).files.map((file) => file.key);
+
+    expect({ left, count: stored.length }).toEqual({ left: stored, count: 1 });
+    expect(await (await served.get("notes/a.txt"))?.text()).toBe("first");
 });
 
 test("reopen after failure", async () => {

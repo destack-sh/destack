@@ -78,7 +78,7 @@ export interface Catalogue extends DatabaseHandle {
     readonly provider: CatalogueProvider;
     /** The clock, randomness, network and telemetry the catalogue's writes run on. */
     readonly environment: CatalogueEnvironment;
-    /** Prune blobs while no other process has the catalogue open, answering whether it ran. */
+    /** Prune blobs while no other host or process may write them, answering whether it ran. */
     readonly reclaim: (deletion: () => Promise<void>) => Promise<boolean>;
     /** Close the catalogue's connection, which the catalogue owns. */
     readonly close: () => Promise<void>;
@@ -256,9 +256,9 @@ export class CatalogueStorage implements AsyncDisposable {
         });
     }
 
-    /** Delete what interrupted writes left, while no other process has the catalogue open. */
+    /** Delete what interrupted writes left, while no other host or process may write. */
     async prune(): Promise<boolean> {
-        // prune only while no other process may write a blob, and no writer here runs
+        // prune only while no other host or process may write a blob, and no writer here runs
         let isPruned = false;
         const isAlone = await this.#catalogue.reclaim(async () => {
             isPruned = await this.exclusive(async () => {
