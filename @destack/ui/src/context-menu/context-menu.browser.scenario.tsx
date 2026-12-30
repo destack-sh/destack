@@ -1,5 +1,6 @@
 import { defineScenario } from "@destack/scenario";
 import * as style from "@destack/style";
+import type { JSX } from "@destack/view";
 import { viewInteraction } from "@destack/view/scenario";
 import {
     ContextMenu,
@@ -12,6 +13,19 @@ import {
 const styles = style.create({
     list: { inlineSize: "100vw", blockSize: "100dvh" },
 });
+
+/** Render a list with a menu. */
+function Groceries(): JSX.Element {
+    return (
+        <ContextMenu>
+            <ContextMenuTrigger xstyle={styles.list}>Groceries</ContextMenuTrigger>
+            <ContextMenuContent>
+                <ContextMenuItem>Open</ContextMenuItem>
+                <ContextMenuItem>Delete</ContextMenuItem>
+            </ContextMenuContent>
+        </ContextMenu>
+    );
+}
 
 /** The list a person right clicks. */
 const LIST = { css: "[data-slot=context-menu-trigger]" };
@@ -28,15 +42,7 @@ export const contextMenuCorner = defineScenario({
     interaction: viewInteraction,
     name: "corner",
     layout: "fullscreen",
-    render: () => (
-        <ContextMenu>
-            <ContextMenuTrigger xstyle={styles.list}>Groceries</ContextMenuTrigger>
-            <ContextMenuContent>
-                <ContextMenuItem>Open</ContextMenuItem>
-                <ContextMenuItem>Delete</ContextMenuItem>
-            </ContextMenuContent>
-        </ContextMenu>
-    ),
+    render: () => <Groceries />,
     when: [
         {
             click: LIST,
@@ -60,6 +66,37 @@ export const contextMenuCorner = defineScenario({
                 { style: "top", of: MENU, is: "724px" },
                 { count: FIRST, is: 1 },
             ],
+        },
+    ],
+});
+
+/** Close the menu by Escape right after the click that opened it. */
+export const contextMenuEscape = defineScenario({
+    of: ContextMenu,
+    interaction: viewInteraction,
+    name: "escape",
+    from: contextMenuCorner,
+    when: [{ press: "Escape", then: [{ count: MENU, is: 0 }] }],
+});
+
+/** Leave the menu open as the finger lifts, then close it by a tap outside. */
+export const contextMenuFinger = defineScenario({
+    of: ContextMenu,
+    interaction: viewInteraction,
+    name: "finger",
+    layout: "fullscreen",
+    globals: { device: "tablet" },
+    render: () => <Groceries />,
+    when: [
+        { pointerMove: LIST, position: { x: 20, y: 20 } },
+        { pointerDown: {} },
+        { wait: 600, then: [{ count: MENU, is: 1 }] },
+        { pointerUp: {}, then: [{ count: MENU, is: 1 }] },
+        { wait: 500 },
+        {
+            click: LIST,
+            position: { x: 600, y: 600 },
+            then: [{ count: MENU, is: 0 }],
         },
     ],
 });
