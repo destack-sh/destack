@@ -15,11 +15,11 @@ import { openSpace } from "../../tests/fixture/content.ts";
 import { journal, JOURNAL_PACKAGE } from "../../tests/fixture/journal.ts";
 import type { TestSpace } from "../test/index.ts";
 
-/** The seeds of the regular run: each opens a space for about 4 s and plays its rounds. */
-const SEEDS = [1, 2, 3];
+/** The seeds of the regular run: six seeds of three rounds, 18 restores in total. */
+const SEEDS = [1, 2, 3, 4, 5, 6];
 
 /** The restores of one seed. */
-const ROUNDS = 6;
+const ROUNDS = 3;
 
 /** How long the store fails: longer than a restore waits before it undoes itself. */
 const OUTAGE_MINUTES = 12;
