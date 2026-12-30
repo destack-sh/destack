@@ -17,6 +17,7 @@ import {
 } from "@destack/schema";
 import {
     Backoff,
+    LASTING_FAILURE_MILLISECONDS,
     OUTAGE_RETRY,
     OUTAGE_WAIT,
     abortable,
@@ -621,13 +622,22 @@ export class ObjectConnection implements ObjectRemote {
         // run the call as a scheduler task
         const { environment, consent } = this.#options;
         const options = signal === undefined ? {} : { signal };
-        const call = async () => {
+        const until = environment.clock.now() + LASTING_FAILURE_MILLISECONDS;
+        const call = async (): Promise<Value> => {
             // wait for the next opening outside the task, as a task has no time of its own
             await this.#socket.wait(signal);
+            try {
+                return await environment.scheduler.task(
+                    async () => await this.#send((store) => send(store, options)),
+                );
+            } catch (error) {
+                // call again after the wait of a store that starts, which did not get the call
+                if (!this.#socket.isStarting(error) || environment.clock.now() >= until) {
+                    throw error;
+                }
 
-            return await environment.scheduler.task(
-                async () => await this.#send((store) => send(store, options)),
-            );
+                return await call();
+            }
         };
         try {
             return await call();
@@ -700,6 +710,8 @@ class ObjectConnectionSocket {
     readonly #closes = new WeakMap<ClientSocket, Error>();
     /** The socket the opening above opened, which alone clears it as it closes. */
     #live: ClientSocket | undefined;
+    /** Ends the opening under way once the socket is dropped. */
+    #dropping = new AbortController();
     /** The failures since a socket last stayed open. */
     readonly #outage: Outage;
     /** The waits between openings since a socket last stayed open. */
@@ -797,20 +809,36 @@ class ObjectConnectionSocket {
         const { clock } = this.#options.environment;
         const openedAt = this.#openedAt;
         this.#openedAt = undefined;
+        const startingWait = ObjectConnectionSocket.#startingWait(error);
         if (openedAt !== undefined && clock.now() - openedAt >= OUTAGE_RETRY.maximumInterval) {
             this.#outage.reset();
             this.#backoff.reset();
+        }
+        // wait as long as a starting store states
+        else if (startingWait > 0) {
+            this.#loss = error;
+            this.#rest(clock.sleep(startingWait, this.#closing.signal));
         }
         // wait after any other loss, until the socket closes for good
         else if (openedAt !== undefined || SyncError.is(error, "CONNECTION_UNAVAILABLE")) {
             this.#loss = error;
             this.#backoff.fail();
-            this.#pause = this.#backoff.wait(this.#closing.signal).catch((reason: unknown) => {
-                if (!this.#closing.signal.aborted) {
-                    throw reason;
-                }
-            });
+            this.#rest(this.#backoff.wait(this.#closing.signal));
         }
+    }
+
+    /** Pause the openings during a wait, until the socket closes for good. */
+    #rest(waiting: Promise<void>): void {
+        this.#pause = waiting.catch((reason: unknown) => {
+            if (!this.#closing.signal.aborted) {
+                throw reason;
+            }
+        });
+    }
+
+    /** Report whether the last opening failed with an error of a store that starts. */
+    isStarting(error: unknown): boolean {
+        return this.#loss === error && ObjectConnectionSocket.#startingWait(error) > 0;
     }
 
     /** Wait until the next opening may start, or a call aborts. */
@@ -902,6 +930,7 @@ class ObjectConnectionSocket {
     reconnect(reason: string): void {
         // drop the socket and end the wait before the next one
         this.#drop(reason);
+        this.#outage.reset();
         this.#backoff.reset();
         this.#backoff.wake();
 
@@ -917,6 +946,9 @@ class ObjectConnectionSocket {
         const live = this.#live;
         this.#live = undefined;
         this.#opened = undefined;
+        this.#dropping.abort(
+            ObjectConnectionSocket.#unavailable(`connection is unavailable: closed as '${reason}'`),
+        );
         live?.close(WebSocketClosure.normal, reason);
     }
 
@@ -924,8 +956,7 @@ class ObjectConnectionSocket {
     #requireOpen(): void {
         // refuse with the reason it closed
         if (this.#closure !== undefined) {
-            throw SyncError.of(
-                "CONNECTION_UNAVAILABLE",
+            throw ObjectConnectionSocket.#unavailable(
                 `connection is unavailable: closed as '${this.#closure}'`,
             );
         }
@@ -968,12 +999,56 @@ class ObjectConnectionSocket {
         return await this.#waitOpened(signal);
     }
 
-    /** Open a socket with a fresh credential, settling once it opens. */
+    /** Open a socket, ending the opening without an answer or as the network changes. */
     async #open(): Promise<Opened> {
-        // open where the store is now, offering its protocol and the caller's bearer token
+        // begin the outage with the first opening, unless one goes on
         this.#requireOpen();
+        this.#outage.begin();
+        const dropping = new AbortController();
+        this.#dropping = dropping;
+        const silent = ObjectConnectionSocket.#unavailable(
+            "connection is unavailable: the store does not answer",
+        );
+
+        // open anew once the network returned, as earlier packets may be lost
+        const { clock, network } = this.#options.environment;
+        const settled = new AbortController();
+        const { signal } = settled;
+        const watching = [
+            runAfter(network.online(signal), signal, () => this.reconnect("the network returned")),
+            runAfter(network.offline(signal), signal, () =>
+                dropping.abort(
+                    ObjectConnectionSocket.#unavailable(
+                        "connection is unavailable: the network is down",
+                    ),
+                ),
+            ),
+            // go offline once the outage goes on, as starting if the last answer said so
+            runAfter(clock.sleep(OUTAGE_WAIT - this.#outage.elapsed, signal), signal, () => {
+                const reason = this.isStarting(this.#loss) ? this.#loss : silent;
+                if (!ObjectConnectionState.isOffline(this.connection.value)) {
+                    this.#change(ObjectConnectionState.offline(reason), undefined);
+                }
+            }),
+            // end the opening past the time after which an outage lasts
+            runAfter(clock.sleep(LASTING_FAILURE_MILLISECONDS, signal), signal, () =>
+                dropping.abort(silent),
+            ),
+        ];
+        try {
+            return await this.#attempt(dropping.signal);
+        } finally {
+            settled.abort();
+            await Promise.all(watching);
+        }
+    }
+
+    /** Open one socket with a fresh credential, settling once it opens or the attempt ends. */
+    async #attempt(signal: AbortSignal): Promise<Opened> {
+        // open where the store is now, offering its protocol and the caller's bearer token
         const { environment } = this.#options;
-        const located = await this.#locate().catch((error: unknown) => {
+        const locating = abortable(this.#locate(), signal);
+        const located = await locating.catch((error: unknown) => {
             // read a question lost on the network as a lost connection
             if (NetworkError.is(error, "FETCH_UNAVAILABLE")) {
                 throw SyncError.of(
@@ -984,10 +1059,10 @@ class ObjectConnectionSocket {
             }
             throw error;
         });
-        const credential = await ObjectConnectionSocket.#credential(
-            located,
-            this.#options.authorize,
-        ).catch((error: unknown) => {
+        const signing = ObjectConnectionSocket.#credential(located, this.#options.authorize);
+        const credential = await abortable(signing, signal).catch((error: unknown) => {
+            signal.throwIfAborted();
+
             // read an exchange that failed without a refusal, such as over a lost network, as a lost connection
             if (!Failure.isRefusal(error)) {
                 // keep the wait the exchange stated, such as a starting server's
@@ -1009,9 +1084,6 @@ class ObjectConnectionSocket {
             ...(token === undefined ? [] : [BearerProtocol.write(token)]),
         ];
         const { network = environment.network } = this.#options;
-
-        // refuse a socket once the connection closed during the waits above
-        this.#requireOpen();
         const socket = network.websocket(located, protocols);
         this.#live = socket;
 
@@ -1115,12 +1187,13 @@ class ObjectConnectionSocket {
         });
 
         // settle once the socket opens speaking the store's protocol, failing with its refusal or loss once it closes first
-        return new Promise<Opened>((resolve, reject) => {
+        const opening = new Promise<Opened>((resolve, reject) => {
             socket.addEventListener(
                 "open",
                 () => {
                     if (formats.includes(socket.protocol)) {
                         isOpened = true;
+                        this.#loss = undefined;
                         this.#openedAt = environment.clock.now();
                         resolve({ url: located, socket, peer, probe });
                     }
@@ -1132,6 +1205,14 @@ class ObjectConnectionSocket {
                 (event) => reject(refused ?? ObjectConnectionSocket.#lost(located, event)),
                 { once: true },
             );
+        });
+
+        // close the socket of an attempt that ends before it opens
+        return await abortable(opening, signal).catch((error: unknown) => {
+            if (signal.aborted) {
+                abandon("the opening ended");
+            }
+            throw error;
         });
     }
 
@@ -1349,6 +1430,19 @@ class ObjectConnectionSocket {
         }
 
         return refused;
+    }
+
+    /** Read the wait a starting store states, 0 for a draining one and any other error. */
+    static #startingWait(error: unknown): number {
+        const { code, retryAfter = 0 } = Failure.of(error);
+        const isAnswered = !SyncError.is(error, "CONNECTION_UNAVAILABLE");
+
+        return isAnswered && code === "SERVICE_UNAVAILABLE" ? retryAfter : 0;
+    }
+
+    /** Refuse the connection as unavailable with a message, for its caller to resume. */
+    static #unavailable(message: string): Error {
+        return SyncError.of("CONNECTION_UNAVAILABLE", message);
     }
 
     /** Fail a call or follow whose socket closed, for its caller to resume. */

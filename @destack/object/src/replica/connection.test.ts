@@ -2,7 +2,7 @@ import { Caller, principal } from "@destack/access";
 import { TOKEN_LIFETIME_MILLISECONDS } from "@destack/access/token";
 import {
     type ClientSocket,
-    type MemoryWebSocket,
+    MemoryWebSocket,
     NetworkError,
     OUTAGE_RETRY,
     OUTAGE_WAIT,
@@ -96,6 +96,64 @@ function untilStatus(connection: ObjectConnection, status: ObjectConnectionState
         (state) => state.status === status,
         new AbortController().signal,
     );
+}
+
+/** Connect alice where the first opening is silent at a step, for good or for a time. */
+async function openSilent(step: "address" | "credential" | "socket", milliseconds?: number) {
+    // leave the first opening without an answer at the step
+    const served = await serveNotes({ node: "device" });
+    const { simulation, clock, environment } = served;
+    let isSilent = true;
+    const answer = async (at: typeof step) => {
+        if (at === step && isSilent) {
+            isSilent = false;
+            await (milliseconds === undefined
+                ? new Promise<void>(() => {})
+                : clock.sleep(milliseconds));
+        }
+    };
+
+    // connect through the three steps, counting the sockets
+    const network = served.network(users.alice);
+    const authorize = served.authorize(users.alice);
+    const opened: ClientSocket[] = [];
+    const connection = ObjectConnection.open({
+        scope: spaceId,
+        locate: async () => {
+            await answer("address");
+
+            return TEST_CONNECTION_URL;
+        },
+        authorize: async (request) => {
+            await answer("credential");
+
+            return await authorize(request);
+        },
+        network: {
+            ...network,
+            websocket: (url, protocols) => {
+                const isUnanswered = step === "socket" && opened.length === 0;
+                const socket = isUnanswered
+                    ? new MemoryWebSocket(
+                          url,
+                          () => {},
+                          () => {},
+                      )
+                    : network.websocket(url, protocols);
+                opened.push(socket);
+
+                return socket;
+            },
+        },
+        environment,
+    });
+
+    // record each status with its time
+    const openedAt = clock.now();
+    const states: (readonly [string, number])[] = [];
+    connection.connection.listen(({ status }) => states.push([status, clock.now() - openedAt]));
+
+    return { connection, simulation, clock, opened, states };
 }
 
 /** Follow alice's access rows of the space under a name, from a snapshot. */
@@ -307,6 +365,92 @@ test("push once after a sleep", async () => {
         waited: 3000,
         pushed: [mutation.id],
         rows: [{ title: "woken" }],
+        sockets: 2,
+    });
+});
+
+test.each(["address", "credential", "socket"] as const)("give up a silent %s", async (step) => {
+    // call through a silent opening, then again after its wait
+    const { connection, simulation, clock, opened, states } = await openSilent(step);
+    const calledAt = clock.now();
+    const failed = await simulation.wait(
+        refusal(connection.store.watermark({ scope: spaceId, homes: [] })),
+    );
+    const waited = clock.now() - calledAt;
+    await simulation.sleep(OUTAGE_RETRY.maximumInterval);
+    await connection.store.watermark({ scope: spaceId, homes: [] });
+
+    // expect offline after ten seconds, and the attempt over after a minute
+    expect({
+        failed,
+        waited,
+        states,
+        sockets: opened.length,
+    }).toEqual({
+        failed: [
+            "SERVICE_UNAVAILABLE",
+            "CONNECTION_UNAVAILABLE",
+            "connection is unavailable: the store does not answer",
+        ],
+        waited: 60_000,
+        states: [
+            ["offline", 10_000],
+            ["online", 60_000 + OUTAGE_RETRY.maximumInterval],
+        ],
+        sockets: step === "socket" ? 2 : 1,
+    });
+});
+
+test("open after fifteen seconds", async () => {
+    // answer the first credential exchange late
+    const { connection, simulation, opened, states } = await openSilent("credential", 15_000);
+    await simulation.wait(connection.store.watermark({ scope: spaceId, homes: [] }));
+
+    expect({ states, sockets: opened.length }).toEqual({
+        states: [
+            ["offline", 10_000],
+            ["online", 15_000],
+        ],
+        sockets: 1,
+    });
+});
+
+test("go offline during an opening", async () => {
+    // disconnect the network during a silent opening
+    const { connection, simulation, states } = await openSilent("socket");
+    const called = refusal(connection.store.watermark({ scope: spaceId, homes: [] }));
+    await simulation.sleep(1000);
+    simulation.network.isolate("device");
+    const failed = await simulation.wait(called);
+
+    expect({ failed, states }).toEqual({
+        failed: [
+            "SERVICE_UNAVAILABLE",
+            "CONNECTION_UNAVAILABLE",
+            "connection is unavailable: the network is down",
+        ],
+        states: [["offline", 1000]],
+    });
+});
+
+test("open anew as the network returns", async () => {
+    // begin a silent opening without a network, which returns five seconds later
+    const { connection, simulation, opened, states } = await openSilent("socket");
+    simulation.network.isolate("device");
+    const called = refusal(connection.store.watermark({ scope: spaceId, homes: [] }));
+    await simulation.sleep(5000);
+    simulation.network.rejoin("device");
+    const failed = await simulation.wait(called);
+
+    // call again at once
+    await simulation.wait(connection.store.watermark({ scope: spaceId, homes: [] }));
+    expect({ failed, states, sockets: opened.length }).toEqual({
+        failed: [
+            "SERVICE_UNAVAILABLE",
+            "CONNECTION_UNAVAILABLE",
+            "connection is unavailable: closed as 'the network returned'",
+        ],
+        states: [["online", 5000]],
         sockets: 2,
     });
 });
@@ -768,6 +912,136 @@ test("go offline at once at an answer without a wait", async () => {
 
     // expect the answer as the state's failure
     expect(state).toEqual(ObjectConnectionState.offline(off));
+});
+
+/** Connect alice to a store that starts for some time, counting its sockets and states. */
+async function openStarting(milliseconds: number) {
+    // refuse each socket with a second's wait until the store serves
+    const served = await serveNotes();
+    const { clock } = served.environment;
+    const openedAt = clock.now();
+    const starting = new CallError("SERVICE_UNAVAILABLE", {
+        reason: "SPACE_UNAVAILABLE",
+        domain: "@destack/machine",
+        message: "space is unavailable: starting",
+        retryAfter: STARTING_RETRY_MILLISECONDS,
+    });
+    const host = new SocketHost(
+        async () => new Response(null, { status: 204 }),
+        served.environment.telemetry,
+    );
+    const refusing = host.network(async () =>
+        Response.json(starting.toJSON(), { status: starting.status }),
+    );
+    const serving = served.network(users.alice);
+    const opened: number[] = [];
+    const connection = ObjectConnection.open({
+        scope: spaceId,
+        url: TEST_CONNECTION_URL,
+        authorize: served.authorize(users.alice),
+        network: {
+            ...serving,
+            websocket: (url, protocols) => {
+                const elapsed = clock.now() - openedAt;
+                opened.push(elapsed);
+
+                return (elapsed < milliseconds ? refusing : serving).websocket(url, protocols);
+            },
+        },
+        environment: served.environment,
+    });
+
+    // record each state with its time and the answer's wait
+    const states: (readonly [string, number, number?])[] = [];
+    connection.connection.listen((state) => {
+        const elapsed = clock.now() - openedAt;
+        const wait = state.status === "offline" ? state.failure.retryAfter : undefined;
+        states.push(wait === undefined ? [state.status, elapsed] : [state.status, elapsed, wait]);
+    });
+
+    return { ...served, connection, clock, openedAt, opened, states };
+}
+
+test("wait for a starting store", async () => {
+    // make ten calls at once during a start of twelve seconds
+    const { connection, simulation, opened, states } = await openStarting(12_000);
+    const calls = Array.from({ length: 10 }, () => connection.types(spaceId));
+    await simulation.wait(Promise.all(calls));
+    connection.close("the test finished");
+
+    // expect one socket a second for all calls, and the starting state after ten seconds
+    expect({ opened, states }).toEqual({
+        opened: Array.from({ length: 13 }, (_, index) => index * STARTING_RETRY_MILLISECONDS),
+        states: [
+            ["offline", OUTAGE_WAIT, STARTING_RETRY_MILLISECONDS],
+            ["online", 12_000],
+        ],
+    });
+});
+
+test("fail a call after a minute of starting", async () => {
+    // call a store that goes on starting
+    const { connection, simulation, environment, clock, openedAt } = await openStarting(Infinity);
+    const failed = await simulation.wait(refusal(connection.types(spaceId)));
+    const waited = clock.now() - openedAt;
+    connection.close("the test finished");
+
+    // expect the store's own answer, and one report of the outage
+    const reports = worldTelemetry(environment)
+        .take()
+        .map(({ message }) => message);
+    expect({ failed, waited, reports }).toEqual({
+        failed: ["SERVICE_UNAVAILABLE", "SPACE_UNAVAILABLE", "space is unavailable: starting"],
+        waited: 60_000,
+        reports: ["space is unavailable: starting"],
+    });
+});
+
+test("fail an opening at a draining store", async () => {
+    // refuse each socket as a draining server does, which states no wait
+    const served = await serveNotes();
+    const draining = new CallError("SERVICE_UNAVAILABLE", {
+        reason: "SERVER_UNAVAILABLE",
+        domain: "@destack/object",
+        message: "server 'notes' is unavailable: draining",
+        retryAfter: 0,
+    });
+    const host = new SocketHost(
+        async () => new Response(null, { status: 204 }),
+        served.environment.telemetry,
+    );
+    const refusing = host.network(async () =>
+        Response.json(draining.toJSON(), { status: draining.status }),
+    );
+    const opened: string[] = [];
+    const connection = ObjectConnection.open({
+        scope: spaceId,
+        url: TEST_CONNECTION_URL,
+        authorize: served.authorize(users.alice),
+        network: {
+            ...served.network(users.alice),
+            websocket: (url, protocols) => {
+                opened.push(url);
+
+                return refusing.websocket(url, protocols);
+            },
+        },
+        environment: served.environment,
+    });
+
+    // fail the call with the server's answer after one socket
+    const calling = refusal(connection.types(spaceId));
+    const failed = await served.simulation.wait(calling);
+    connection.close("the test finished");
+
+    expect({ failed, sockets: opened.length }).toEqual({
+        failed: [
+            "SERVICE_UNAVAILABLE",
+            "SERVER_UNAVAILABLE",
+            "server 'notes' is unavailable: draining",
+        ],
+        sockets: 1,
+    });
 });
 
 test("connect again after a lost question for the address", async () => {

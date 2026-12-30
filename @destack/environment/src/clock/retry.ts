@@ -178,7 +178,7 @@ export class Outage {
     /** The failures since the last success. */
     #failures = 0;
 
-    /** When the first failure happened, null after a success. */
+    /** When the first attempt without an answer began, null after a success. */
     #start: number | null = null;
 
     /** Whether a failure told that they last. */
@@ -205,11 +205,16 @@ export class Outage {
         return this.elapsed >= this.#lastingFor && this.#failures >= LASTING_FAILURE_ATTEMPTS;
     }
 
+    /** Begin at an attempt without an answer yet, unless failures go on. */
+    begin(): void {
+        this.#start ??= this.#clock.now();
+    }
+
     /** Count a failure, returning true for the first one that lasts. */
     fail(): boolean {
         // count it
         this.#failures += 1;
-        this.#start ??= this.#clock.now();
+        this.begin();
 
         // tell once that the failures last
         const isFirst = this.isLasting && !this.#isTold;
