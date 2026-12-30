@@ -107,23 +107,21 @@ export async function loadExtensions(
         );
     }
 
-    // import each declared extension in name order
-    const extensions: LoadedExtension[] = [];
-    for (const name of [...packages.keys()].toSorted()) {
+    // import each declared extension, in name order
+    const declared = [...packages.keys()].toSorted().flatMap((name) => {
         const found = present(packages.get(name), `the package ${name}`);
-        if (found.definition.build === undefined) {
-            continue;
-        }
-        const extension = await importExtension(
-            name,
-            found.directory,
-            found.definition.build,
-            files,
-        );
-        extensions.push({ directory: found.directory, extension });
-    }
 
-    return extensions;
+        return found.definition.build === undefined
+            ? []
+            : [{ name, directory: found.directory, build: found.definition.build }];
+    });
+
+    return await Promise.all(
+        declared.map(async ({ name, directory: installed, build }) => ({
+            directory: installed,
+            extension: await importExtension(name, installed, build, files),
+        })),
+    );
 }
 
 /** Load the dependency closure extensions' module transforms for development. */
