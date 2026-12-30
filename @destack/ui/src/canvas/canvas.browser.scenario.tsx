@@ -197,6 +197,45 @@ export const canvasPen = defineScenario({
     ],
 });
 
+/** Draw a stroke to the edge without scrolling, a second beside it, then frame that one. */
+export const canvasStrokes = defineScenario({
+    of: Canvas,
+    interaction: viewInteraction,
+    name: "strokes",
+    layout: "fullscreen",
+    render: () => <Plan />,
+    when: [
+        { focus: PLANE },
+        { press: "d" },
+        { pointerMove: PLANE, position: { x: 120, y: 690 } },
+        { pointerDown: {} },
+        { pointerMove: PLANE, position: { x: 220, y: 760 } },
+        { wait: 100 },
+        {
+            pointerUp: {},
+            then: [
+                { count: { css: "[data-shape=shape-1]" }, is: 1 },
+                {
+                    style: "transform",
+                    of: { css: "[data-slot=canvas-world]" },
+                    is: "matrix(0.993103, 0, 0, 0.993103, 64, 251.034)",
+                },
+            ],
+        },
+        { pointerMove: PLANE, position: { x: 260, y: 690 } },
+        { pointerDown: {} },
+        { pointerMove: PLANE, position: { x: 360, y: 730 } },
+        {
+            pointerUp: {},
+            then: [
+                { count: { css: "[data-shape=shape-2]" }, is: 1 },
+                { count: { css: "[data-handle]" }, is: 0 },
+            ],
+        },
+        { press: "v", then: [{ count: { css: "[data-handle=top-left]" }, is: 1 }] },
+    ],
+});
+
 /** Write the plan as an SVG document on request, shown as an image. */
 function Picture(): JSX.Element {
     // write the plan from the canvas around it

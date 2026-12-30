@@ -4,7 +4,7 @@ import type { CanvasPen, CanvasPoint } from "./state.ts";
 const PRESSURE_RATE = 0.275;
 
 /** The milliseconds of a frame at 60 Hz, which the pressure's rate counts in. */
-export const FRAME_TIME = 1000 / 60;
+const FRAME_TIME = 1000 / 60;
 
 /** The least milliseconds between two points, as a 1,000 Hz mouse reads them. */
 const SAMPLE_TIME = 1;

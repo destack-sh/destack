@@ -42,7 +42,7 @@ import {
 import { ArrowPath } from "./arrow.ts";
 import { backdropFill } from "./backdrop.ts";
 import { CanvasSvg } from "./svg.ts";
-import { FRAME_TIME, Ink, type InkSample, InkStroke } from "./ink.ts";
+import { Ink, type InkSample, InkStroke } from "./ink.ts";
 import { Outline } from "./outline.ts";
 import { CanvasPath } from "./path.ts";
 import {
@@ -3416,7 +3416,7 @@ function pressWith(
     else if (tool === "eraser") {
         eraseFrom(event, canvas, display);
     }
-    // draw freehand with ink or a highlighter, from where the pen went down
+    // draw freehand with ink or a highlighter, on a canvas that stays in place
     else if (tool === "draw" || tool === "highlighter") {
         const pen: CanvasPen = tool === "draw" ? "ink" : "highlighter";
         const { zoom } = canvas.camera();
@@ -3454,8 +3454,7 @@ function pressWith(
             event,
             canvas,
             (point, step) => {
-                // follow every point the device read since the last event, or one a frame of scrolling
-                const isScroll = step === drawn;
+                // follow every point the device read since the last event
                 const placed = (each: PointerEvent, elapsed: number) =>
                     sampleOf(
                         {
@@ -3466,14 +3465,14 @@ function pressWith(
                         elapsed,
                     );
                 let read = drawn.timeStamp;
-                for (const each of isScroll ? [step] : samplesOf(step, "getCoalescedEvents")) {
-                    line.move(placed(each, isScroll ? FRAME_TIME : each.timeStamp - read));
+                for (const each of samplesOf(step, "getCoalescedEvents")) {
+                    line.move(placed(each, each.timeStamp - read));
                     read = each.timeStamp;
                 }
                 drawn = step;
 
                 // draw ahead to where the browser expects the pen, without keeping those points
-                const ahead = isScroll ? [] : samplesOf(step, "getPredictedEvents");
+                const ahead = samplesOf(step, "getPredictedEvents");
                 canvas.draw(strokeOf(line.points(ahead.map((each) => placed(each, 0)))));
             },
             (_isMoved, step) => {
@@ -3496,7 +3495,7 @@ function pressWith(
                     Math.hypot(endX - startX, endY - startY) * zoom < CLOSE_DISTANCE;
                 canvas.create(strokeOf(points, isClosed));
             },
-            display,
+            undefined,
             0,
         );
 
