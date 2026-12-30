@@ -1,5 +1,5 @@
 import { Failure } from "@destack/error";
-import { Answer, HandlerServer } from "@destack/object";
+import { Answer, ObjectHandlerServer } from "@destack/object";
 import { present } from "@destack/schema";
 import type { ObjectHandler, Package } from "@destack/object";
 
@@ -23,7 +23,7 @@ export function serveHandlers(
         const stack = server.at(installationPackage.name);
 
         // answer the store's requests, sending theirs in each mutation's session
-        const running = new HandlerServer({
+        const running = new ObjectHandlerServer({
             handlers,
             packages,
             server,

@@ -195,7 +195,7 @@ import type { RevisionShare } from "../history/line.ts";
 import { Settlement } from "./settlement.ts";
 import { TelemetryScope } from "@destack/telemetry";
 import type { Execution } from "../method/execution.ts";
-import { type HandlerClient, HandlerHost } from "../handler/client.ts";
+import { type ObjectHandlerClient, ObjectHandlerHost } from "../handler/client.ts";
 import type { MountFetch, ObjectPackage, PackageSource } from "./implementation.ts";
 import * as lists from "../query/list.ts";
 import { ObjectFile } from "../file/file.ts";
@@ -486,7 +486,7 @@ export type ObjectStoreOptions = Omit<
         /** The package sources, the first one running the store's controllers. */
         readonly servers: readonly PackageSource[];
         /** The handler clients of the installations whose packages run here without a workload. */
-        readonly handlerClients?: readonly HandlerClient[];
+        readonly handlerClients?: readonly ObjectHandlerClient[];
         /** Open a package's release a scope runs, or a given version, absent for none. */
         readonly release?: ObjectStore["release"];
         /** The machine running the servers' provisioned resources, which providers require. */
@@ -730,7 +730,7 @@ export class ObjectStore {
     /** Each row shape's last listing. */
     readonly #rowListings = new Map<RowShape, RowListing>();
     /** The host of the handlers that run in isolates. */
-    readonly handlerHost = new HandlerHost();
+    readonly handlerHost = new ObjectHandlerHost();
     /** The options each catalog compiles with, apart from the servers and handler clients. */
     readonly #compiling: Omit<CatalogOptions, "servers" | "handlerClients">;
     /** The policies of described types no server here serves yet. */
@@ -959,7 +959,7 @@ export class ObjectStore {
     /** Compile a catalog of servers and handler clients, with the policies they leave. */
     #compile(
         servers: readonly PackageSource[],
-        handlerClients: readonly HandlerClient[],
+        handlerClients: readonly ObjectHandlerClient[],
         established: readonly Policy[],
         cause: CatalogCause,
     ): { readonly catalog: Catalog; readonly established: readonly Policy[] } {
@@ -1030,7 +1030,7 @@ export class ObjectStore {
     /** Serve other servers and handler clients, keeping the packages read before. */
     apply(
         servers: readonly PackageSource[],
-        handlerClients: readonly HandlerClient[],
+        handlerClients: readonly ObjectHandlerClient[],
     ): readonly (PackageHandler & { readonly objects: ObjectStore })[] {
         // skip recompilation when the servers and handler clients are unchanged
         const before = this.#sources;
@@ -1069,7 +1069,7 @@ export class ObjectStore {
     }
 
     /** The handler clients the store serves the installations of. */
-    get handlerClients(): readonly HandlerClient[] {
+    get handlerClients(): readonly ObjectHandlerClient[] {
         return this.#catalog.handlerClients;
     }
 
@@ -1594,7 +1594,7 @@ export class ObjectStore {
 
     /** Read the dependency builds of a served package or isolate. */
     static async #dependenciesOf(
-        source: PackageSource | HandlerClient,
+        source: PackageSource | ObjectHandlerClient,
     ): Promise<readonly BuildReader[]> {
         // open an isolate's, then a builtin's or an installation's
         if (!("kind" in source)) {
@@ -1611,7 +1611,7 @@ export class ObjectStore {
     }
 
     /** Read the build a served package runs from, refusing local code, which has none. */
-    static #build(source: PackageSource | HandlerClient): BuildReader {
+    static #build(source: PackageSource | ObjectHandlerClient): BuildReader {
         // read an isolate's build, then a builtin's or an installation's
         if (!("kind" in source)) {
             return source.server.build;

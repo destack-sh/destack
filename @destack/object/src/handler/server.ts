@@ -20,8 +20,8 @@ import { ObjectType } from "../object/object.ts";
 import {
     type CallRecord,
     Answer,
-    HandlerRequest,
-    HandlerResult,
+    ObjectHandlerRequest,
+    ObjectHandlerResult,
     RehearsedRow,
     type StoreRequest,
 } from "./record.ts";
@@ -29,7 +29,7 @@ import { ObjectError } from "../error/index.ts";
 import type { ObjectHandler } from "../declare/handler.ts";
 
 /** An installation's object handlers, run in its isolate for its space's store. */
-export class HandlerServer implements NonNullable<WorkloadImplementation["handler"]> {
+export class ObjectHandlerServer implements NonNullable<WorkloadImplementation["handler"]> {
     /** The types whose handlers the server runs. */
     readonly types: readonly ObjectType[];
     /** The relations between the types the handlers' calls may name. */
@@ -67,13 +67,13 @@ export class HandlerServer implements NonNullable<WorkloadImplementation["handle
 
     /** Answer a request to run a handler over HTTP. */
     async fetch(request: Request): Promise<Response> {
-        const asked = HandlerRequest.parse(await request.json());
+        const asked = ObjectHandlerRequest.parse(await request.json());
 
         return Response.json(await this.answer(asked));
     }
 
     /** Run a handler of a call its store sends, answering its result or its failure. */
-    answer(request: HandlerRequest): Promise<Answer> {
+    answer(request: ObjectHandlerRequest): Promise<Answer> {
         return Answer.of(async () => {
             // find the type's method and the code of the phase
             const { call: record, phase, run } = request;
@@ -101,12 +101,12 @@ export class HandlerServer implements NonNullable<WorkloadImplementation["handle
             // change rows, the wrapped behaviour run at the store
             else if (phase.name === "handle" && code?.handle !== undefined) {
                 const next = async (changed: MethodCall = call) =>
-                    HandlerResult.decode(
+                    ObjectHandlerResult.decode(
                         call,
                         await this.#request(run, { kind: "next", input: changed.input }),
                     );
 
-                return HandlerResult.encode(call, await code.handle(call, next));
+                return ObjectHandlerResult.encode(call, await code.handle(call, next));
             }
             // refuse a phase the type does not implement
             else {

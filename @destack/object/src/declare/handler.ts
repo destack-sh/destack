@@ -1,6 +1,6 @@
 import { ModuleMetadata, type PackageVersion } from "@destack/package";
 import type { ObjectServer, ObjectType } from "../object/object.ts";
-import type { HandlerDescription } from "./description.ts";
+import type { ObjectHandlerDescription } from "./description.ts";
 
 /** The code of an object type's methods, which every store of the objects runs. */
 export class ObjectHandler<Self extends ObjectType = ObjectType> {
@@ -24,8 +24,8 @@ export class ObjectHandler<Self extends ObjectType = ObjectType> {
     }
 
     /** Describe the phases it attaches to each method. */
-    describe(): HandlerDescription {
-        const phases: HandlerDescription["phases"] = {};
+    describe(): ObjectHandlerDescription {
+        const phases: ObjectHandlerDescription["phases"] = {};
         for (const [method, listed] of Object.entries(this.object.phases)) {
             phases[method] = [...listed];
         }

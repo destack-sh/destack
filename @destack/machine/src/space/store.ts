@@ -18,7 +18,7 @@ import {
     EVERY_SCOPE,
     grant,
     type ObjectType,
-    type HandlerClient,
+    type ObjectHandlerClient,
     Provisioned,
     relationship,
     type RowShape,
@@ -89,7 +89,10 @@ export class SpaceStore {
     }
 
     /** Open the partition's store over its servers and handler clients. */
-    open(servers: readonly PackageSource[], handlerClients: readonly HandlerClient[]): ObjectStore {
+    open(
+        servers: readonly PackageSource[],
+        handlerClients: readonly ObjectHandlerClient[],
+    ): ObjectStore {
         // open the partition's object store over its servers, volume and machine config
         const space = this.#space;
         const start = this.#start;

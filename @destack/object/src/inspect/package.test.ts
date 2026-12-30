@@ -24,7 +24,7 @@ import {
     comment,
     defineObject,
     field,
-    HandlerClient,
+    ObjectHandlerClient,
     OBJECT_KIND,
     ObjectDescription,
     ObjectType,
@@ -517,8 +517,8 @@ async function isolated(
     id: Identifier<"installation">,
     declarations: readonly Declaration[],
     environment: Environment,
-): Promise<HandlerClient> {
-    return new HandlerClient({
+): Promise<ObjectHandlerClient> {
+    return new ObjectHandlerClient({
         server: { ...(await testServerContext(owner, spaceId, environment)), installation: id },
         declarations,
         send: () => Promise.reject(new TypeError("the installation does not have handlers")),

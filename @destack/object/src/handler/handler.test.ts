@@ -12,9 +12,9 @@ import {
     definePackage,
     field,
     HANDLER_KIND,
-    HandlerClient,
-    HandlerRequest,
-    HandlerServer,
+    ObjectHandlerClient,
+    ObjectHandlerRequest,
+    ObjectHandlerServer,
     type MethodCall,
     nested,
     OBJECT_KIND,
@@ -197,7 +197,7 @@ async function open(isIsolated: boolean) {
     const context = await testServerContext(list.package, SPACE.id, environment);
 
     // pass each message through JSON
-    const server = new HandlerServer({
+    const server = new ObjectHandlerServer({
         handlers: [handler],
         packages: [lists],
         server: context,
@@ -207,9 +207,9 @@ async function open(isIsolated: boolean) {
             return await objects.store.handlerHost.answer(client.subject, asked);
         },
     });
-    const sent: HandlerRequest[] = [];
-    const connect = (): HandlerClient =>
-        new HandlerClient({
+    const sent: ObjectHandlerRequest[] = [];
+    const connect = (): ObjectHandlerClient =>
+        new ObjectHandlerClient({
             server: context,
             declarations: [
                 ...[list, task].map((type) => ({
@@ -221,7 +221,7 @@ async function open(isIsolated: boolean) {
                 { symbol, ...PACKAGE_KIND.identity, description: describePackage(lists) },
             ],
             send: async (request) => {
-                const received = HandlerRequest.parse(travel(request));
+                const received = ObjectHandlerRequest.parse(travel(request));
                 sent.push(received);
                 await asked?.(received);
 
@@ -229,7 +229,7 @@ async function open(isIsolated: boolean) {
             },
         });
     const client = connect();
-    let asked: ((request: HandlerRequest) => Promise<void>) | undefined;
+    let asked: ((request: ObjectHandlerRequest) => Promise<void>) | undefined;
     const tables: readonly Table[] = [...list.tables, ...task.tables];
     const objects = await TestObjectStore.open({
         simulation,
@@ -271,7 +271,7 @@ async function open(isIsolated: boolean) {
         /** Serve the package by a new client, as an update does. */
         replace: () => objects.store.apply(objects.store.servers, [connect()]),
         /** Run something while a handler runs, in its run. */
-        during: (run: (request: HandlerRequest) => Promise<void>) => {
+        during: (run: (request: ObjectHandlerRequest) => Promise<void>) => {
             asked = run;
         },
     };

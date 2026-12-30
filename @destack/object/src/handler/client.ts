@@ -30,15 +30,15 @@ import {
     CreationRecord,
     type EventRequest,
     Answer,
-    type HandlerRequest,
-    HandlerResult,
+    type ObjectHandlerRequest,
+    ObjectHandlerResult,
     type StoreRequest,
 } from "./record.ts";
 
 /** A mutation's call whose handler runs in the isolate, with the behaviour a handle phase wraps. */
-export interface HandlerSession {
+export interface ObjectHandlerSession {
     /** The client that runs the handler. */
-    readonly client: HandlerClient;
+    readonly client: ObjectHandlerClient;
     /** The call. */
     readonly context: MethodCall;
     /** Run the behaviour the handler wraps, absent outside a handle phase. */
@@ -53,7 +53,7 @@ const ISOLATED_PHASES: readonly MethodPhase[] = METHOD_PHASES.filter(
 );
 
 /** An installation's object handlers, run in its isolate and answered in their sessions. */
-export class HandlerClient {
+export class ObjectHandlerClient {
     /** The server context of the installation the isolate runs as. */
     readonly server: ServerContext;
     /** The declarations of the installation's followed build, its object types among them. */
@@ -62,7 +62,7 @@ export class HandlerClient {
         "symbol" | "kind" | "kindPackageId" | "description"
     >[];
     /** Send a request to run a handler to the isolate. */
-    readonly #send: (request: HandlerRequest) => Promise<Answer>;
+    readonly #send: (request: ObjectHandlerRequest) => Promise<Answer>;
     /** The types the installation serves, whose rows its handlers read, by their SQL names. */
     readonly #types = new Map<string, ObjectType>();
 
@@ -76,7 +76,7 @@ export class HandlerClient {
             "symbol" | "kind" | "kindPackageId" | "description"
         >[];
         /** Send a request to run a handler to the isolate. */
-        readonly send: (request: HandlerRequest) => Promise<Answer>;
+        readonly send: (request: ObjectHandlerRequest) => Promise<Answer>;
     }) {
         this.server = options.server;
         this.declarations = options.declarations;
@@ -91,7 +91,7 @@ export class HandlerClient {
     }
 
     /** Serve a type as the installation, the phases its handler describes run in the isolate. */
-    implement(type: ObjectType, host: HandlerHost): ObjectType {
+    implement(type: ObjectType, host: ObjectHandlerHost): ObjectType {
         // let the handlers read the rows of every type the installation serves
         this.#types.set(type.table[TABLE].sqlName, type);
 
@@ -116,7 +116,10 @@ export class HandlerClient {
     }
 
     /** Answer a handler's request in its session. */
-    async answer(session: HandlerSession, asked: StoreRequest["request"]): Promise<JsonValue> {
+    async answer(
+        session: ObjectHandlerSession,
+        asked: StoreRequest["request"],
+    ): Promise<JsonValue> {
         // run a call as the handler's caller or as the installation, allowing the package's own methods
         const { context } = session;
         if (asked.kind === "call") {
@@ -156,7 +159,7 @@ export class HandlerClient {
         }
         // read events of a type the installation serves
         else if (asked.kind === "events") {
-            return HandlerClient.#events(
+            return ObjectHandlerClient.#events(
                 context.events(this.#type(asked.table).eventKind()),
                 asked.read,
             );
@@ -224,7 +227,7 @@ export class HandlerClient {
         }
         // run the behaviour a handle phase wraps with the handler's input
         else if (session.next !== undefined) {
-            return HandlerResult.encode(
+            return ObjectHandlerResult.encode(
                 context,
                 await session.next(context.with({ input: asked.input })),
             );
@@ -316,7 +319,7 @@ export class HandlerClient {
         type: ObjectType,
         name: string,
         phases: readonly string[],
-        host: HandlerHost,
+        host: ObjectHandlerHost,
     ): MethodHandler {
         // refuse a phase the isolate does not run
         const unknown = phases.find((phase) => !ISOLATED_PHASES.some((each) => each === phase));
@@ -330,8 +333,8 @@ export class HandlerClient {
         const listed = new Set(phases);
         const run = (
             context: MethodCall,
-            phase: HandlerRequest["phase"],
-            next?: HandlerSession["next"],
+            phase: ObjectHandlerRequest["phase"],
+            next?: ObjectHandlerSession["next"],
         ) =>
             this.#run(
                 { client: this, context, ...(next === undefined ? {} : { next }) },
@@ -365,7 +368,7 @@ export class HandlerClient {
             ...(listed.has("handle")
                 ? {
                       handle: async (context, next) =>
-                          HandlerResult.decode(
+                          ObjectHandlerResult.decode(
                               context,
                               await run(context, { name: "handle" }, async (changed) => {
                                   // refuse streaming methods in an isolate
@@ -386,9 +389,9 @@ export class HandlerClient {
 
     /** Run one phase of a call in the isolate, answering its requests in a session meanwhile. */
     async #run(
-        session: HandlerSession,
-        phase: HandlerRequest["phase"],
-        host: HandlerHost,
+        session: ObjectHandlerSession,
+        phase: ObjectHandlerRequest["phase"],
+        host: ObjectHandlerHost,
     ): Promise<JsonValue> {
         // open the session while the handler runs
         const run = Uuid.v4(this.server.environment.random);
@@ -410,9 +413,9 @@ export class HandlerClient {
 }
 
 /** The sessions of a store's handlers, open while an update replaces their client. */
-export class HandlerHost {
+export class ObjectHandlerHost {
     /** The sessions of the handlers running now, by their tokens. */
-    readonly sessions = new Map<string, HandlerSession>();
+    readonly sessions = new Map<string, ObjectHandlerSession>();
 
     /** Answer a request that a handler of an installation sends in its session. */
     answer(subject: Subject, { run, request }: StoreRequest): Promise<Answer> {

@@ -37,7 +37,7 @@ import {
     CallFrame,
     Egress,
     Answer,
-    type HandlerRequest,
+    type ObjectHandlerRequest,
     InstallationBindingSpec,
     InstallationKind,
     InstallationMount,
@@ -953,7 +953,7 @@ export class Gateway {
     /** Run a handler in an installation's sandbox, at its newest handler instance. */
     async handle(
         installationId: Identifier<"installation">,
-        request: HandlerRequest,
+        request: ObjectHandlerRequest,
     ): Promise<Answer> {
         // pick the newest running instance of the handler workload
         const newest = await this.#newest(

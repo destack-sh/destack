@@ -45,7 +45,7 @@ import {
     CallKey,
     type CursorPage,
     Egress,
-    HandlerClient,
+    ObjectHandlerClient,
     InstallationBinding,
     InstallationMount,
     OBJECT_KIND,
@@ -254,7 +254,7 @@ interface InstallationRun {
           }
         | {
               readonly kind: "client";
-              readonly client: HandlerClient;
+              readonly client: ObjectHandlerClient;
               /** Starts what renders a trusted package's views in the store's process. */
               readonly views: (() => Promise<WorkloadImplementation["view"]>) | undefined;
           }
@@ -1169,8 +1169,8 @@ export class Space {
         row: Installation,
         server: ServerContext,
         declarations: readonly graph.Declaration[],
-    ): HandlerClient {
-        return new HandlerClient({
+    ): ObjectHandlerClient {
+        return new ObjectHandlerClient({
             server,
             declarations,
             send: async (request) => (await this.gateway()).handle(row.id, request),
@@ -2098,12 +2098,12 @@ export class Space {
         start: SpaceStart,
         serve?: (
             servers: readonly PackageSource[],
-            handlerClients: readonly HandlerClient[],
+            handlerClients: readonly ObjectHandlerClient[],
             started: ReadonlySet<Identifier<"installation">>,
         ) => void,
     ): Promise<{
         readonly servers: readonly PackageSource[];
-        readonly handlerClients: readonly HandlerClient[];
+        readonly handlerClients: readonly ObjectHandlerClient[];
         readonly serving: ReadonlyMap<Identifier<"installation">, InstallationOutcome>;
     }> {
         // keep this start's runs from before, by installation, revision and image
@@ -2276,7 +2276,7 @@ export class Space {
     /** Split started installations into the store's servers and the handler clients, in order. */
     static #collect(started: readonly { readonly outcome: InstallationRun["outcome"] }[]): {
         readonly servers: readonly PackageSource[];
-        readonly handlerClients: readonly HandlerClient[];
+        readonly handlerClients: readonly ObjectHandlerClient[];
     } {
         return {
             servers: started.flatMap(({ outcome }) =>

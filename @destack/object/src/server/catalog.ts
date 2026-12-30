@@ -28,7 +28,7 @@ import type { ExternalStorage } from "./external.ts";
 import { Provisioned } from "../trait/provisioned.ts";
 import { ResourceController, type ResourceControllerOptions } from "./provisioned.ts";
 import { TrackedHistory } from "./tracked.ts";
-import type { HandlerClient, HandlerHost } from "../handler/client.ts";
+import type { ObjectHandlerClient, ObjectHandlerHost } from "../handler/client.ts";
 import type { PackageSource, ObjectPackage, PackageImplementation } from "./implementation.ts";
 import { mapInstalledPackages } from "../installation/package.ts";
 
@@ -70,9 +70,9 @@ export interface CatalogOptions {
     /** The packages the store serves, as builtins, installations or local code. */
     readonly servers: readonly PackageSource[];
     /** The handler clients of the installations whose packages run here without a workload. */
-    readonly handlerClients?: readonly HandlerClient[];
+    readonly handlerClients?: readonly ObjectHandlerClient[];
     /** The host of the handlers that the clients run. */
-    readonly handlerHost: HandlerHost;
+    readonly handlerHost: ObjectHandlerHost;
     /** The principal of the store's work. */
     readonly principal: Subject;
     /** The device the store runs on, whose partition stores device-scoped local objects. */
@@ -104,7 +104,7 @@ export class Catalog {
     /** The package sources it compiled from. */
     readonly servers: readonly PackageSource[];
     /** The handler clients it compiled from. */
-    readonly handlerClients: readonly HandlerClient[];
+    readonly handlerClients: readonly ObjectHandlerClient[];
     /** The served packages, each with its code, its types and the installation serving it. */
     readonly served: readonly {
         /** The package. */
@@ -116,7 +116,7 @@ export class Catalog {
         /** The installation serving the package, absent for a builtin. */
         readonly server: ServerContext | undefined;
         /** The server or isolate the package was read from, which a later compile reuses it for. */
-        readonly source: PackageSource | HandlerClient;
+        readonly source: PackageSource | ObjectHandlerClient;
     }[];
     /** The types the packages declare, without the text types serving their text. */
     readonly declared: readonly ObjectType[];
@@ -286,7 +286,9 @@ export class Catalog {
         }
 
         // compile the store's own packages
-        const left = new Set<PackageSource | HandlerClient>(installed.map(({ source }) => source));
+        const left = new Set<PackageSource | ObjectHandlerClient>(
+            installed.map(({ source }) => source),
+        );
         const refused: CatalogExclusion[] = [];
         const compile = () =>
             Catalog.#compile(
@@ -327,7 +329,7 @@ export class Catalog {
     ): Catalog {
         // read each server's package, reusing a previous catalog's read of the same server
         const { servers, handlerClients = [], machine, database } = given;
-        const reused = (source: PackageSource | HandlerClient) =>
+        const reused = (source: PackageSource | ObjectHandlerClient) =>
             previous?.served.filter((entry) => entry.source === source) ?? [];
         const implementations = servers.map(
             (each) => reused(each)[0] ?? Catalog.#packageOf(each, given.blobs),
@@ -922,9 +924,9 @@ export class Catalog {
 
     /** Serve an installation's package, running the code of its types in its isolate. */
     static #clientPackages(
-        client: HandlerClient,
+        client: ObjectHandlerClient,
         known: Iterable<KnownDeclaration>,
-        handlerHost: HandlerHost,
+        handlerHost: ObjectHandlerHost,
     ): Served[] {
         // declare the installation's types and index them beside the known ones by reference
         const { declarations, server } = client;

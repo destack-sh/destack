@@ -122,7 +122,7 @@ export const CallRecord = Object.assign(callRecord, {
 });
 
 /** A store's request to an installation's sandbox to run one handler of a call. */
-export const HandlerRequest = schema.object({
+export const ObjectHandlerRequest = schema.object({
     /** The run of the handler, which its requests to the store present. */
     run: schema.string().min(1),
     /** The call the handler runs for. */
@@ -137,7 +137,7 @@ export const HandlerRequest = schema.object({
     ]),
 });
 /** A store's request to an installation's sandbox to run one handler of a call. */
-export type HandlerRequest = schema.Infer<typeof HandlerRequest>;
+export type ObjectHandlerRequest = schema.Infer<typeof ObjectHandlerRequest>;
 
 /** The schema of an answer to a request. */
 const answerSchema = schema.union([
@@ -415,7 +415,7 @@ export const StoreRequest = schema.object({
 export type StoreRequest = schema.Infer<typeof StoreRequest>;
 
 /** A method's result as JSON: its object's row, its page of rows, or its value. */
-export const HandlerResult = {
+export const ObjectHandlerResult = {
     /** Write a call's result as JSON. */
     encode(context: MethodCall, value: unknown): JsonValue {
         // write a value as it is

@@ -7,7 +7,11 @@ import type {
     Plugin,
 } from "@destack/package/build";
 import { OBJECT_KIND, ObjectDescription } from "../object/description.ts";
-import { HANDLER_KIND, HandlerDescription, PackageDescription } from "../declare/description.ts";
+import {
+    HANDLER_KIND,
+    ObjectHandlerDescription,
+    PackageDescription,
+} from "../declare/description.ts";
 
 /** The entrypoint exporting a package's object types, which its device worker imports. */
 export const OBJECTS_ENTRYPOINT = "./objects";
@@ -86,7 +90,7 @@ function objectsPlugin(
     const types = declared.map((declaration) => {
         // locate the declaring export, importing it the first time
         const handler = handlers.find(({ description }) => {
-            const { type } = HandlerDescription.parse(description);
+            const { type } = ObjectHandlerDescription.parse(description);
 
             return (
                 type.type === declaration.name && type.packageId === declaration.symbol.package.id

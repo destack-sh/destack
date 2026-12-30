@@ -204,17 +204,17 @@ export const PackageDescription = Object.assign(packageDescription, {
 export type PackageDescription = schema.Infer<typeof PackageDescription>;
 
 /** The code of an object type's methods, by the phases it attaches to each. */
-export const HandlerDescription = schema.object({
+export const ObjectHandlerDescription = schema.object({
     /** The object type. */
     type: ObjectTypeReference,
     /** The phases with code, by method name. */
     phases: schema.record(schema.string().min(1), schema.array(schema.string().min(1))),
 });
 /** The code of an object type's methods, by the phases it attaches to each. */
-export type HandlerDescription = schema.Infer<typeof HandlerDescription>;
+export type ObjectHandlerDescription = schema.Infer<typeof ObjectHandlerDescription>;
 
 /** The handler declaration kind, which object defines. */
-export const HANDLER_KIND = defineKind({ name: "handler", description: HandlerDescription });
+export const HANDLER_KIND = defineKind({ name: "handler", description: ObjectHandlerDescription });
 
 /** An operation people invoke, as menus and the command palette offer it. */
 export const ActionDescription = schema.object({

@@ -43,7 +43,7 @@ import { testLocal } from "./server.ts";
 import { EphemeralStorage } from "../server/ephemeral.ts";
 import type { TestTelemetry } from "@destack/telemetry/test";
 import { ObjectStore } from "../server/store.ts";
-import type { HandlerClient } from "../handler/client.ts";
+import type { ObjectHandlerClient } from "../handler/client.ts";
 import objectPackage from "../package.ts";
 import { TestBearer } from "./bearer.ts";
 import { TestCaller, type TestScope } from "./caller.ts";
@@ -116,7 +116,7 @@ export interface TestObjectStoreOptions {
     /** Open the release of a package a scope runs, none by default. */
     readonly release?: ObjectStore["release"];
     /** The installations whose packages run here without a workload, none by default. */
-    readonly handlerClients?: readonly HandlerClient[];
+    readonly handlerClients?: readonly ObjectHandlerClient[];
 }
 
 /** An object store serving packages in one space over a test database, called as its users. */

@@ -8,9 +8,9 @@ import {
     defineObject,
     field,
     Answer,
-    HandlerRequest,
-    HandlerClient,
-    HandlerServer,
+    ObjectHandlerRequest,
+    ObjectHandlerClient,
+    ObjectHandlerServer,
     ObjectController,
     ObjectDescription,
     type ObjectHandler,
@@ -222,7 +222,7 @@ async function serveCards(
     // run the handlers in an isolate called by the store
     const context = await testServerContext(card.package, spaceId, world);
     const started: { store?: ObjectStore } = {};
-    const server = new HandlerServer({
+    const server = new ObjectHandlerServer({
         handlers,
         packages: [cards],
         server: context,
@@ -241,11 +241,11 @@ async function serveCards(
             return answer;
         },
     });
-    const client = new HandlerClient({
+    const client = new ObjectHandlerClient({
         server: context,
         declarations: [...declarationsOf(cards, handlers), dependency],
         send: async (message) => {
-            const sent = HandlerRequest.parse(travel(message));
+            const sent = ObjectHandlerRequest.parse(travel(message));
             const { call } = sent;
             exchange.push([
                 session(sent.run),
@@ -1070,7 +1070,7 @@ test("refuse two installations of a package", async () => {
     });
     const installed = await testServerContext(card.package, spaceId, world);
     const client = (id: Identifier<"installation">) =>
-        new HandlerClient({
+        new ObjectHandlerClient({
             server: { ...installed, installation: id },
             declarations: declarationsOf(cards),
             send: () => Promise.reject(new TypeError("the cards do not have handlers")),
@@ -1170,7 +1170,7 @@ test("serve the others beside an installation whose types fail the store", async
 
     // install the books before the stickers
     const client = async (handle: Package & PackageIdentity, last: string) =>
-        new HandlerClient({
+        new ObjectHandlerClient({
             server: {
                 ...(await testServerContext(handle, spaceId, world)),
                 installation: schema
@@ -1277,7 +1277,7 @@ test("serve platform and package cards", async () => {
         objects: [card],
     });
     const installed = { ...card.package, id: OTHER_PACKAGE, name: "@app/cards" };
-    const client = new HandlerClient({
+    const client = new ObjectHandlerClient({
         server: await testServerContext(installed, spaceId, world),
         declarations: declarationsOf(cards).map((entry) => moved(entry, installed)),
         send: () => Promise.reject(new TypeError("the cards do not have handlers")),
@@ -1334,7 +1334,7 @@ test("describe both packages", async () => {
         objects: [card],
     });
     const installed = { ...card.package, id: OTHER_PACKAGE, name: "@app/cards" };
-    const client = new HandlerClient({
+    const client = new ObjectHandlerClient({
         server: await testServerContext(installed, spaceId, world),
         declarations: declarationsOf(cards).map((entry) => moved(entry, installed)),
         send: () => Promise.reject(new TypeError("the cards do not have handlers")),
@@ -1463,7 +1463,7 @@ test("describe a view-only installation", async () => {
         ...(await testServerContext(pagesVersion, spaceId, world)),
         build: await MemoryBuild.of(pagesVersion, [view], world.crypto),
     };
-    const client = new HandlerClient({
+    const client = new ObjectHandlerClient({
         server: installed,
         declarations: [],
         send: () => Promise.reject(new TypeError("the pages do not have handlers")),
@@ -2523,7 +2523,7 @@ async function editorApp(
     },
     categories: readonly "main"[],
     environment: Environment,
-): Promise<HandlerClient> {
+): Promise<ObjectHandlerClient> {
     // compile the editor into the app's browser output
     const version = PackageVersion.parse({
         ...ADDRESSES,
@@ -2578,7 +2578,7 @@ async function editorApp(
         build,
     };
 
-    return new HandlerClient({
+    return new ObjectHandlerClient({
         server,
         declarations: [],
         send: () => Promise.reject(new TypeError(`'${name}' does not have handlers`)),
