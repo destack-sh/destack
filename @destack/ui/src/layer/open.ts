@@ -156,7 +156,10 @@ export class OpenState<Payload = unknown> {
         // follow the owner's state, else its own
         this.#id = id;
         this.#count = 0;
-        const [own, setOwn] = createSignal(untrack(() => properties.defaultOpen === true));
+        const [own, setOwn] = createSignal(
+            untrack(() => properties.defaultOpen === true),
+            { ownedWrite: true },
+        );
         const [turns, setTurns] = createSignal(0, { ownedWrite: true });
         this.#isInstant = false;
         this.#turn = () => setTurns((count) => count + 1);
