@@ -4,7 +4,6 @@ import { t } from "@destack/locale";
 import { space, user } from "@destack/account/object";
 import { defineObject, field, review } from "@destack/object";
 import { PackageId, PackageVersion } from "@destack/package";
-import { abortable } from "@destack/environment";
 import { Digest } from "@destack/schema";
 import { Scope } from "@destack/sync";
 import { expect, test } from "@destack/test";
@@ -185,7 +184,7 @@ test("follow an object again within one task", async () => {
                 opened.push(scope);
             }
 
-            return await abortable(new Promise<never>(() => {}), signal);
+            return await new Promise<never>(() => {});
         },
     });
     const lookup = createRoot(() => new ObjectLookup(mount, testBrowser().scheduler));

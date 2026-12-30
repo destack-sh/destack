@@ -1,3 +1,4 @@
+import { abortable } from "@destack/environment";
 import type { ObjectType } from "@destack/object";
 import type { ObjectReplica } from "@destack/object/client";
 import type { ObjectTypeReference } from "@destack/sync";
@@ -63,8 +64,9 @@ export async function openTypes(
     references: readonly ObjectTypeReference[],
     signal: AbortSignal,
 ): Promise<ObjectReplica> {
-    // take the open replica of the scope, else open it
-    const replica = mount.clients().get(scope) ?? (await mount.open(scope, signal));
+    // take the open replica of the scope, else open it until the signal aborts
+    const replica =
+        mount.clients().get(scope) ?? (await abortable(mount.open(scope, signal), signal));
 
     // declare the types, then their extensions when any exist
     if (references.length > 0) {
