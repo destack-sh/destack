@@ -1,5 +1,4 @@
-import { accessRelationship, InstallationId, principal, TableMapping } from "@destack/access";
-import { Account } from "@destack/account/object";
+import { accessRelationship, principal, TableMapping } from "@destack/access";
 import { type Row, Table, TABLE } from "@destack/db";
 import {
     DatabaseDifference,
@@ -35,18 +34,13 @@ import {
 } from "@destack/object";
 import { planAccess } from "@destack/object/inspect";
 import { type ChangeCount, ResourceId } from "@destack/resource";
-import { Digest, type DigestCrypto, type JsonObject, present, schema } from "@destack/schema";
+import { Digest, type JsonObject, present, schema } from "@destack/schema";
 import { Scope, Subject } from "@destack/sync";
 import { SpaceExport } from "./export.ts";
 import { BuildRow, InstallationRow } from "./install.ts";
+import { IdentifierMap } from "./identifier.ts";
 import { cascadingBlobs, presentable, SpaceSnapshot } from "./snapshot.ts";
 import type { Space } from "./space.ts";
-
-/** The characters of an identifier after its type: a hyphen and a UUID. */
-const UUID_CHARACTERS = 37;
-
-/** Match an identifier with all words before its UUID, or a digest. */
-const IDENTIFIER = /(?:[a-z]+-)+[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}|[0-9a-f]{64}/gu;
 
 /** The types of the principals that a field gives access to. */
 const PRINCIPALS: ReadonlySet<unknown> = new Set(
@@ -196,7 +190,7 @@ export class SpaceDifference {
     /** What the rows are compared with. */
     readonly #comparison: Omit<DatabaseDifferenceOptions, "selection">;
     /** The present identifiers by those of the snapshot. */
-    readonly #identifiers: ReadonlyMap<string, string>;
+    readonly #identifiers: IdentifierMap;
     /** What a restore to undo added. */
     readonly #additions: Additions;
     /** Whether the space lacks the history of the snapshot. */
@@ -212,7 +206,7 @@ export class SpaceDifference {
         options: SpaceDifferenceOptions,
         snapshots: { readonly base: SpaceSnapshot; readonly wanted: SpaceSnapshot },
         comparison: Omit<DatabaseDifferenceOptions, "selection">,
-        identifiers: ReadonlyMap<string, string>,
+        identifiers: IdentifierMap,
         additions: Additions,
         isHistoryAbsent: boolean,
     ) {
@@ -237,7 +231,6 @@ export class SpaceDifference {
     static async of(space: Space, options: SpaceDifferenceOptions): Promise<SpaceDifference> {
         // read both
         const { blobs, database } = space;
-        const { environment } = database.state;
         const snapshots = {
             base: await SpaceSnapshot.read(blobs, options.base),
             wanted: await SpaceSnapshot.read(blobs, options.wanted),
@@ -246,24 +239,8 @@ export class SpaceDifference {
         const wanted = await DatabaseSnapshot.read(blobs, snapshots.wanted.database);
 
         // map the identifiers of a file, and rewrite the rows with the present ones
-        const { ancestors } = snapshots.wanted;
-        const read = async (table: Table): Promise<JsonObject[]> => {
-            const pages = wanted.tables[table[TABLE].sqlName] ?? [];
-            const rows = pages.map((page) => SnapshotPage.encoded(blobs, page, environment));
-
-            return (await Promise.all(rows)).flat();
-        };
-        const [own] = await Scope.read(database.snapshot(), [space.id]);
-        const identifiers =
-            ancestors === null
-                ? new Map<string, string>()
-                : await identifiersBetween(
-                      [snapshots.wanted.space, ...ancestors],
-                      [space.id, ...(own?.ancestors ?? [])],
-                      read,
-                      environment.crypto,
-                  );
-        const isMoved = identifiers.size > 0;
+        const identifiers = await IdentifierMap.of(space, snapshots.wanted, wanted);
+        const { isMoved } = identifiers;
         const comparison = {
             base,
             snapshot: wanted,
@@ -274,7 +251,7 @@ export class SpaceDifference {
                     ),
                 ),
             ]),
-            rewrite: async (table: Table, row: Row) => rewrite(table, row, identifiers),
+            rewrite: async (table: Table, row: Row) => identifiers.rewrite(table, row),
         };
         const { restore } = options;
         if (restore === null) {
@@ -343,12 +320,7 @@ export class SpaceDifference {
 
     /** Whether the wanted snapshot is of another space. */
     get isMoved(): boolean {
-        return (
-            this.isFile &&
-            [this.#wanted.space, ...(this.#wanted.ancestors ?? [])].some((id) =>
-                this.#identifiers.has(id),
-            )
-        );
+        return this.#identifiers.isMoved;
     }
 
     /** Whether it undoes a restore, before which the space had what it lacks now. */
@@ -375,7 +347,7 @@ export class SpaceDifference {
 
     /** Write the present identifiers into a text of the wanted snapshot. */
     replace(text: string): string {
-        return replaceIdentifiers(text, this.#identifiers);
+        return this.#identifiers.replace(text);
     }
 
     /** Compare some tables, as a restore writes them if there is one. */
@@ -494,7 +466,10 @@ export class SpaceDifference {
                 continue;
             }
 
-            const counts = await snapshotter.compare(resident, snapshot, blobs, copiedAt);
+            const counts = await snapshotter.compare(resident, snapshot, blobs, {
+                copiedAt,
+                rename: (text) => this.replace(text),
+            });
             if (counts.added + counts.changed + counts.deleted > 0) {
                 differences.push({ type: resource.type, id, name, ...counts });
             }
@@ -629,7 +604,7 @@ export class SpaceDifference {
         const pages = DatabaseSnapshot.rows(blobs, this.wanted, build.table, environment);
         const rows = (await Array.fromAsync(pages)).flat().map((row) => BuildRow.parse(row));
 
-        return new Map(rows.map((row) => [row.id, row]));
+        return new Map(rows.map((row) => [this.replace(row.id), row]));
     }
 
     /** Find the image that an app of a file runs here, none without code. */
@@ -880,7 +855,7 @@ export function principalsOf(row: JsonObject): string[] {
         if (typeof value !== "string" || !key.endsWith("Id") || AUTHORS.has(key)) {
             return [];
         }
-        const type = row[key.replace(/Id$/u, "Type")] ?? typeOf(value);
+        const type = row[key.replace(/Id$/u, "Type")] ?? IdentifierMap.type(value);
 
         return PRINCIPALS.has(type) ? [value] : [];
     });
@@ -913,33 +888,12 @@ function isAppended(table: Table): boolean {
     return isObject && table[TABLE].restore === "missing";
 }
 
-/** Write the present identifiers into a row, wherever its values contain them. */
-function rewrite(table: Table, row: Row, identifiers: ReadonlyMap<string, string>): Row {
-    // replace them in each value
-    let isChanged = false;
-    const written = identifiers.size === 0 ? {} : table[TABLE].encode(row);
-    for (const [property, value] of Object.entries(written)) {
-        const isText = typeof value === "string";
-        if (!isText && (typeof value !== "object" || value === null)) {
-            continue;
-        }
-        const text = isText ? value : JSON.stringify(value);
-        const replaced = replaceIdentifiers(text, identifiers);
-        if (replaced !== text) {
-            written[property] = isText ? replaced : schema.json().parse(JSON.parse(replaced));
-            isChanged = true;
-        }
-    }
-
-    return isChanged ? Table.decode(table, written) : row;
-}
-
 /** Map the installations and resources of a snapshot that the space has anew. */
 async function addAliases(
     { database }: Space,
     tables: readonly Table[],
     comparison: Omit<DatabaseDifferenceOptions, "selection">,
-    identifiers: Map<string, string>,
+    identifiers: IdentifierMap,
 ): Promise<void> {
     // compare again after each find, as a resource is known by its installation
     for (;;) {
@@ -960,9 +914,6 @@ async function addAliases(
 
         // map what maps to an identifier found now to the present one too
         for (const [id, other] of found) {
-            [...identifiers]
-                .filter(([, mapped]) => mapped === id)
-                .forEach(([before]) => identifiers.set(before, other));
             identifiers.set(id, other);
         }
     }
@@ -1116,73 +1067,6 @@ async function isHistoryAbsentIn(
         wanted.some(({ expiresAt }) => expiresAt > now) &&
         current.every(({ from }) => from > latest)
     );
-}
-
-/**
- * Map the identifiers of a space's file to those of the space that imports it, none for its own.
- *
- * A personal account is below its person, so a person becomes another one only between two.
- */
-async function identifiersBetween(
-    source: readonly string[],
-    target: readonly string[],
-    read: (table: Table) => Promise<readonly JsonObject[]>,
-    crypto: DigestCrypto,
-): Promise<Map<string, string>> {
-    // map the space and the scopes above it to those in the same place
-    const identifiers = new Map<string, string>();
-    const add = (id: string, other: string) => {
-        if (id !== other) {
-            identifiers.set(id, other);
-        }
-    };
-    for (const [index, id] of source.entries()) {
-        const other = target[index];
-        if (other === undefined || typeOf(id) !== typeOf(other)) {
-            continue;
-        }
-        if (typeOf(id) === "account" && !identifiers.has(Account.home(id))) {
-            add(Account.home(id), Account.home(other));
-        }
-        add(id, other);
-    }
-    const [space, place] = [source[0], target[0]];
-    if (identifiers.size === 0 || space === undefined || place === undefined) {
-        return identifiers;
-    }
-
-    // map the installations, which their names identify in a space
-    for (const row of await read(installation.table)) {
-        const { id, name } = InstallationRow.parse(row);
-        if (id === (await InstallationId.of({ id: space }, name, crypto))) {
-            add(id, await InstallationId.of({ id: place }, name, crypto));
-        }
-    }
-
-    return identifiers;
-}
-
-/** Replace the identifiers in a text by those they map to. */
-function replaceIdentifiers(text: string, identifiers: ReadonlyMap<string, string>): string {
-    return text.length < UUID_CHARACTERS
-        ? text
-        : text.replaceAll(IDENTIFIER, (matched) => {
-              // look for the identifier after any words before it
-              for (let start = 0; start <= matched.length - UUID_CHARACTERS;) {
-                  const other = identifiers.get(matched.slice(start));
-                  if (other !== undefined) {
-                      return `${matched.slice(0, start)}${other}`;
-                  }
-                  start = matched.indexOf("-", start) + 1 || matched.length;
-              }
-
-              return matched;
-          });
-}
-
-/** Read the type of an identifier. */
-function typeOf(id: string): string {
-    return id.slice(0, -UUID_CHARACTERS);
 }
 
 /** Add up some counts, one in the trash as deleted. */

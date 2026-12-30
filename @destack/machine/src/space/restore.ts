@@ -155,8 +155,9 @@ export class SpaceRestore {
 
         // write the objects, then each resource
         await this.#writeObjects(difference, migrate);
+        const rename = (name: string) => difference.replace(name);
         for (const resource of resources.filter(({ id }) => pending.includes(id))) {
-            await this.#writeResource(resource, buckets);
+            await this.#writeResource(resource, buckets, rename);
             pending = pending.filter((id) => id !== resource.id);
             const next: BackupRestore = { ...restore, step: "write", pending };
             await database.transaction((transaction) => this.#advance(transaction, next));
@@ -186,7 +187,10 @@ export class SpaceRestore {
             // replace the people of another space before anyone else reads the objects
             const copy = await this.#describe(await this.#copy(restore), store);
             const difference = await this.difference(snapshotOf(copy), restore);
-            const omitted = [...this.#backup.omitted];
+            const omitted = this.#backup.omitted.map((each) => ({
+                ...each,
+                id: difference.replace(each.id),
+            }));
             if (difference.isMoved) {
                 await this.#replacePeople(difference, store.objects, restore.caller);
                 omitted.push(
@@ -227,8 +231,9 @@ export class SpaceRestore {
             constraints: "deferred",
         });
         await this.#writeObjects(difference, migrate);
+        const rename = (name: string) => difference.replace(name);
         for (const resource of difference.resources()) {
-            await this.#writeResource(resource, buckets);
+            await this.#writeResource(resource, buckets, rename);
         }
     }
 
@@ -523,6 +528,7 @@ export class SpaceRestore {
     async #writeResource(
         { id, snapshot, base }: SpaceResourceDifference,
         buckets: CatalogueBucketHost,
+        rename: (name: string) => string,
     ): Promise<void> {
         // find its row and a provider here
         const { blobs, database, machine } = this.#space;
@@ -565,6 +571,7 @@ export class SpaceRestore {
             base,
             mode: "add",
             copiedAt: copiedAt ?? createdAt,
+            rename,
         });
     }
 

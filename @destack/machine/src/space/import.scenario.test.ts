@@ -1,6 +1,6 @@
 import { principal, Role } from "@destack/access";
 import { space } from "@destack/account/object";
-import { eq, TABLE } from "@destack/db";
+import { eq, inArray, TABLE } from "@destack/db";
 import { BuildError } from "@destack/build/error";
 import { BlobStore, DatabaseHandle } from "@destack/db/database";
 import type { Event } from "@destack/event";
@@ -8,7 +8,7 @@ import * as object from "@destack/installation/object";
 import { Build } from "@destack/installation/object";
 import installationPackage from "@destack/installation/package";
 import { Localization, SOURCE_LOCALE } from "@destack/locale";
-import { AccessPresentation, field, InstallationBindings } from "@destack/object";
+import { AccessPresentation, field, InstallationBindings, revision } from "@destack/object";
 import { ObjectFileClient } from "@destack/object/client";
 import objectPackage from "@destack/object/package";
 import { canonicalize, Digest, Identifier, present, schema } from "@destack/schema";
@@ -16,6 +16,7 @@ import { Scope } from "@destack/sync";
 import { expect, refusal, test, vi } from "@destack/test";
 import { contentOf, openHome, openSpace } from "../../tests/fixture/content.ts";
 import { fill, journal, JOURNAL_PACKAGE } from "../../tests/fixture/journal.ts";
+import { Worktree } from "@destack/git/test";
 import { causeOf, ids, type TestSpace } from "../test/index.ts";
 import { main, notesBuild, noteType, requesting } from "../test/deployment.ts";
 import { SpaceExport } from "./export.ts";
@@ -36,6 +37,23 @@ async function exportSpace(fixture: TestSpace): Promise<Blob> {
     return await new Response(
         new SpaceExport(await fixture.space).write(present(row, "the backup")),
     ).blob();
+}
+
+/** List the identifiers of the objects of a space that its file has. */
+async function objectsOf(fixture: TestSpace): Promise<string[]> {
+    const { database } = await fixture.space;
+    const listed: string[] = [];
+    for (const table of await DatabaseHandle.applied(database)) {
+        const { restore, columns } = table[TABLE];
+        if (restore === "none" || !Object.hasOwn(columns, "id") || !("scope" in columns)) {
+            continue;
+        }
+        const rows: Record<string, unknown>[] = await database.select().from(table);
+        const own = rows.filter(({ scope }) => scope === fixture.id);
+        listed.push(...own.map(({ id }) => String(id)));
+    }
+
+    return listed;
 }
 
 /** List the texts of every row and event of a space that contain one of some identifiers. */
@@ -154,7 +172,7 @@ async function eventsOf(fixture: TestSpace): Promise<ReadonlyMap<string, readonl
 test("import the space of another person", async () => {
     // fill a home, and share a note with a guest who has a diary there
     const { fixture } = await openSpace();
-    const { fixture: source } = await openHome(fixture, "ada@example.org");
+    const { fixture: source, bucket, storage } = await openHome(fixture, "ada@example.org");
     await source.install(JOURNAL_PACKAGE.build);
     await fill(source);
     const guest = await fixture.universe.signIn("cleo@example.org");
@@ -192,6 +210,12 @@ test("import the space of another person", async () => {
         });
     }
 
+    // store a file and a repository under the identifier of a note
+    const worktree = await Worktree.open();
+    await worktree.commit("README.md", "one\n");
+    await worktree.push(await storage.create(shared.id), "main");
+    await (await bucket()).put(`notes/${shared.id}.txt`, "first");
+
     // record walks of the owner
     for (const place of ["Lake", "Hill", "Shore"]) {
         const id = Identifier.create("walk", source.environment);
@@ -204,7 +228,8 @@ test("import the space of another person", async () => {
     const history = await eventsOf(source);
 
     // import it into the home of another person
-    const { fixture: target } = await openHome(fixture, "bob@example.org");
+    const opened = await openHome(fixture, "bob@example.org");
+    const { fixture: target } = opened;
     const ended = {
         notes: 4,
         installations: [["journal", "destack"]],
@@ -235,9 +260,25 @@ test("import the space of another person", async () => {
     expect(await asGuest.diary.findMany({ scope: target.id })).toEqual([]);
 
     // leave no identifier of the source
-    const identifiers = [source.id, source.owner.account, source.owner.subject.id, agent.id];
+    const { account, subject } = source.owner;
+    const objects = await objectsOf(source);
+    const identifiers = [source.id, account, subject.id, agent.id];
     expect((await mentionsOf(source, identifiers)).length).toBeGreaterThan(0);
     expect(await mentionsOf(target, identifiers)).toEqual([]);
+
+    // leave none of its objects, but in events those of the walks and what the file lacks
+    const left = (await mentionsOf(target, objects)).map((mention) => {
+        const name = mention.slice(0, mention.indexOf(": "));
+
+        return `${name.split("/").at(-1)} ${/[a-z-]+(?=-[0-9a-f-]{36}$)/u.exec(mention)?.[0]}`;
+    });
+    expect([...new Set(left)].toSorted()).toEqual([
+        "call relationship",
+        "call secret-version",
+        "destack__event__segment relationship",
+        "destack__event__segment secret-version",
+        "walk walk",
+    ]);
 
     // move each event once, with the places of the walks
     const moved = await eventsOf(target);
@@ -309,6 +350,34 @@ test("import the space of another person", async () => {
     expect(sizesOf(await eventsOf(stopped))).toEqual(sizesOf(moved));
     const { rows } = await contentOf(stopped);
     expect(sizesOf(rows)).toEqual(sizesOf((await contentOf(target)).rows));
+
+    // name the file and the repository by the new identifier of the note
+    const { note: imported } = target.as(target.owner.subject).client(journal);
+    const [copied] = await imported.findMany({ scope: target.id, where: { title: "Shared" } });
+    const { id: copiedId } = present(copied, "the note");
+    expect(await opened.storage.list()).toEqual([copiedId]);
+    const stored = await (await opened.bucket()).get(`notes/${copiedId}.txt`);
+    expect(await stored?.text()).toBe("first");
+
+    // add nothing in another import of the file but the history of its backup and copy
+    const earlier = new Set(await objectsOf(target));
+    expect(await importFile(target, file)).toEqual({
+        ...ended,
+        notes: undefined,
+        installations: [],
+    });
+    const added = (await objectsOf(target)).filter((id) => !earlier.has(id));
+    const { table: revisions } = revision;
+    const entries = await target.database
+        .select()
+        .from(revisions)
+        .where(inArray(revisions.id, Identifier.filter("revision", added)))
+        .orderBy(revisions.parentType, revisions.kind);
+    expect(entries.map(({ parentType, kind }) => [parentType, kind])).toEqual([
+        ["backup", "create"],
+        ["backup", "create"],
+        ["backup", "update"],
+    ]);
 });
 
 test("import an app as a new installation", async () => {
@@ -362,8 +431,13 @@ test("import an app as a new installation", async () => {
     // import it with the values of the new space
     const { fixture: target } = await openHome(fixture, "bob@example.org");
     const { ready } = await importFile(target, file);
+    const { table: builds } = object.build;
+    const recorded = await target.database.select({ id: builds.id }).from(builds);
+    const known = new Set<string>(recorded.map((row) => row.id));
     const apps = (await read(target)).map((row) => ({
-        source: row.source,
+        source: row.source.kind,
+        isRecorded: row.source.kind === "build" && known.has(row.source.build),
+        isShared: row.source.kind === "build" && row.source.build === build,
         trust: row.trust,
         directories: row.directories,
         rollout: row.rollout,
@@ -375,7 +449,9 @@ test("import an app as a new installation", async () => {
         ready: "true",
         apps: [
             {
-                source: { kind: "build", build },
+                source: "build",
+                isRecorded: true,
+                isShared: false,
                 trust: "untrusted",
                 directories: [],
                 rollout: null,
@@ -591,12 +667,12 @@ test("import a space without the code of an app", async () => {
     const [app] = await reader
         .read(installation.table)
         .findMany({ where: { packageId: journal.id } });
-    const revision = await reader
+    const deployed = await reader
         .read(installationRevision.table)
         .findFirst({ where: { id: present(app?.current, "the revision").id } });
     const built = await reader
         .read(build.table)
-        .findFirst({ where: { id: present(revision, "the revision").build.id } });
+        .findFirst({ where: { id: present(deployed, "the revision").build.id } });
     const image = Build.image(present(built, "the build"));
 
     // import it where the code does not load, then where the app has no release
