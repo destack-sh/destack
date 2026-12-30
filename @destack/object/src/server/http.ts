@@ -3,7 +3,7 @@ import { type DigestCrypto, present, Uuid } from "@destack/schema";
 import type { PackageId } from "@destack/package";
 import { type Health, STARTING_RETRY_MILLISECONDS } from "./health.ts";
 import { ObjectError } from "../error/error.ts";
-import { RequestHandler, type HandlerOptions, type Router } from "./handler.ts";
+import { RequestHandler, type RequestHandlerOptions, type Router } from "./handler.ts";
 import { isProcedure } from "@orpc/server";
 import { ProcedureMetadata } from "../procedure/procedure.ts";
 import { type Authentication, Caller, Credential, LinkSecret } from "@destack/access";
@@ -869,7 +869,7 @@ export type Voucher = (call: Request) => Promise<Authentication | undefined>;
 
 /** The procedures and enforcement of a package. */
 export interface PackageHandler extends Omit<
-    HandlerOptions<RequestContext>,
+    RequestHandlerOptions<RequestContext>,
     "health" | "environment"
 > {
     /** The procedures, or a factory building them on first HTTP procedure dispatch. */

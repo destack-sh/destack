@@ -15,14 +15,14 @@ import { EDITION_HEADER, Procedure, VERSION_HEADER, eventIterator } from "../pro
 import { fixturePackage } from "../test/fixture.ts";
 import { space } from "../test/space.ts";
 import { testSimulation } from "../test/world.ts";
-import { implement, RequestHandler, type HandlerOptions } from "./handler.ts";
+import { implement, RequestHandler, type RequestHandlerOptions } from "./handler.ts";
 import { FileSystemError } from "@destack/environment";
 import { startTelemetry } from "@destack/telemetry/bun";
 import { TelemetryMeterProvider } from "@destack/telemetry/sdk";
 
 /** Hide the notes from carol, and refuse everyone else but alice. */
 const authorize: NonNullable<
-    HandlerOptions<{ caller: string; request: Request }>["authorize"]
+    RequestHandlerOptions<{ caller: string; request: Request }>["authorize"]
 > = async ({ request: state, access }) => {
     // conceal the denial from carol
     const denial = CallError.http("FORBIDDEN", {

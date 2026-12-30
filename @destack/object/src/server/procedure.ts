@@ -2,7 +2,7 @@ import type { AuditOutcome } from "../audit/execution.ts";
 import type { Context } from "@orpc/server";
 import { AsyncIteratorClass } from "@orpc/shared";
 import type { ProcedureAccess } from "../procedure/index.ts";
-import type { HandlerOptions } from "./handler.ts";
+import type { RequestHandlerOptions } from "./handler.ts";
 import { CallError } from "../error/index.ts";
 
 /** The context of one call of a procedure, as the server runs it. */
@@ -37,12 +37,12 @@ export class ProcedureCall<State extends Context> {
     /** The call's context. */
     readonly context: ProcedureContext<State>;
     /** The handler's authorize and audit options. */
-    readonly #options: Pick<HandlerOptions<State>, "authorize" | "audit" | "environment">;
+    readonly #options: Pick<RequestHandlerOptions<State>, "authorize" | "audit" | "environment">;
 
     /** Create a call. */
     constructor(
         context: ProcedureContext<State>,
-        options: Pick<HandlerOptions<State>, "authorize" | "audit" | "environment">,
+        options: Pick<RequestHandlerOptions<State>, "authorize" | "audit" | "environment">,
     ) {
         this.context = context;
         this.#options = options;

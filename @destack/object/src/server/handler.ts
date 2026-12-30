@@ -66,7 +66,7 @@ export class RequestHandler<State extends RequestState> extends OpenAPIHandler<S
     readonly #connectionOptions:
         | {
               readonly router: Router<ProcedureRouter, State>;
-              readonly options: HandlerOptions<State>;
+              readonly options: RequestHandlerOptions<State>;
               readonly versions: Map<string, Version | undefined>;
           }
         | undefined;
@@ -88,7 +88,7 @@ export class RequestHandler<State extends RequestState> extends OpenAPIHandler<S
     }
 
     /** Create the handler. */
-    constructor(router: Router<ProcedureRouter, State>, options: HandlerOptions<State>) {
+    constructor(router: Router<ProcedureRouter, State>, options: RequestHandlerOptions<State>) {
         // reject missing enforcement, and collect the payloads and each procedure's requirements
         const metas = new Map<string, ProcedureEntry>();
         const versions = new Map<string, Version | undefined>();
@@ -129,7 +129,7 @@ export class RequestHandler<State extends RequestState> extends OpenAPIHandler<S
     /** Build the handler of a connection's calls, checked and traced as requests are. */
     static forConnections<State extends RequestState>(
         connections: Router<ProcedureRouter, State>,
-        options: HandlerOptions<State>,
+        options: RequestHandlerOptions<State>,
         versions: Map<string, Version | undefined> = new Map(),
     ): StandardRPCHandler<State> {
         // reject missing enforcement, and collect each procedure's requirements
@@ -225,7 +225,7 @@ export class RequestHandler<State extends RequestState> extends OpenAPIHandler<S
 
     /** Trace each call with the caller's release, and check access before its handler. */
     static #callInterceptors<State extends RequestState>(
-        options: HandlerOptions<State>,
+        options: RequestHandlerOptions<State>,
         metas: ReadonlyMap<string, ProcedureEntry>,
         versions: Map<string, Version | undefined>,
     ): NonNullable<OpenAPIHandlerOptions<State>["clientInterceptors"]> {
@@ -393,7 +393,7 @@ export class RequestHandler<State extends RequestState> extends OpenAPIHandler<S
     /** Require enforcement for every procedure, recording its requirements by path. */
     static #checkAccess<State extends Context>(
         router: Lazyable<AnyRouter>,
-        options: Pick<HandlerOptions<State>, "authorize" | "audit">,
+        options: Pick<RequestHandlerOptions<State>, "authorize" | "audit">,
         path: readonly string[],
         ancestors: Set<object>,
         metas: Map<string, ProcedureEntry>,
@@ -451,7 +451,7 @@ export class RequestHandler<State extends RequestState> extends OpenAPIHandler<S
 export type RequestState = Context & { readonly request: Request };
 
 /** The options of a request handler. */
-export interface HandlerOptions<State extends Context> extends OpenAPIHandlerOptions<State> {
+export interface RequestHandlerOptions<State extends Context> extends OpenAPIHandlerOptions<State> {
     /** The package the handler serves, with the release callers must use. */
     package: Package;
     /** The health. */
