@@ -128,7 +128,7 @@ export function backupServer(space: Space): ObjectServer<typeof backup> {
                     file,
                 };
             },
-            isNew: async (call) => await SpaceRestore.isNew(space, call.input.importId),
+            isNew: async () => await SpaceRestore.isNew(space),
             export: async (call) => {
                 // require a person and a finished backup
                 requirePerson(call.caller, call.id);

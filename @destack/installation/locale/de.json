@@ -315,6 +315,12 @@
             "locations": ["src/object/installation.ts"],
             "translation": "Einrichtung von {$objects} neu gestartet"
         },
+        "22d2ptxn8lse3": {
+            "source": "Disk full",
+            "context": "label",
+            "locations": ["src/object/backup.ts"],
+            "translation": "Speicher voll"
+        },
         "22ehi64tkvd2m": {
             "source": "Backups",
             "context": "title",
@@ -535,6 +541,12 @@
             "locations": ["src/object/backup.ts"],
             "translation": "Zeilen in {$name}"
         },
+        "2u3p0ref6wmje": {
+            "source": "File damaged",
+            "context": "label",
+            "locations": ["src/object/backup.ts"],
+            "translation": "Datei beschädigt"
+        },
         "2u9cd64y3tzkl": {
             "source": "Backing up",
             "context": "label",
@@ -686,6 +698,12 @@
             "context": "title",
             "locations": ["src/package.ts"],
             "translation": "Stack"
+        },
+        "3dgjn8d1p12nq": {
+            "source": "Registry not reachable",
+            "context": "label",
+            "locations": ["src/object/backup.ts"],
+            "translation": "Registry nicht erreichbar"
         },
         "3ewao7bsdnr9": {
             "source": "Automatic backups",

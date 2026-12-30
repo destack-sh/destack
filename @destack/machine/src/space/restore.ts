@@ -64,11 +64,8 @@ export class SpaceRestore {
         this.#backup = backupRow;
     }
 
-    /** Report whether nobody did anything in the space besides an import. */
-    static async isNew(
-        { database, events, id }: Space,
-        importId: Identifier<"backup"> | undefined,
-    ): Promise<boolean> {
+    /** Report whether nobody did anything in the space besides its imports. */
+    static async isNew({ database, events, id }: Space): Promise<boolean> {
         // require the calls since its creation, which the space retains for a year
         const reader = database.snapshot();
         const row = await reader.read(accountObject.space.table).findFirst({ where: { id } });
@@ -79,13 +76,14 @@ export class SpaceRestore {
         }
 
         // find a call of anyone but the space and its apps, whose install is a call
+        const imports = await reader.read(backup.table).findMany({ where: { reason: "import" } });
         const { events: calls } = await events.query(
             call.eventKind(),
             {
                 scopes: [id],
                 where: {
                     category: "activity",
-                    ...(importId === undefined ? {} : { target: { ne: importId } }),
+                    target: { notIn: imports.map((each) => each.id) },
                     NOT: {
                         actor: {
                             type: { in: [principal.space.name, principal.installation.name] },

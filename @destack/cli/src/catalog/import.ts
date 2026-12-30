@@ -15,12 +15,7 @@ import {
 import { argument, BYTES, type Message, t } from "@destack/locale";
 import { ExportHeader } from "@destack/machine/export";
 import { MachineError } from "@destack/machine/error";
-import {
-    AccessPresentation,
-    EVERY_SCOPE,
-    type ObjectFile,
-    ObjectFilePart,
-} from "@destack/object";
+import { AccessPresentation, EVERY_SCOPE, type ObjectFile, ObjectFilePart } from "@destack/object";
 import type { ObjectConnection } from "@destack/object/client";
 import { type Identifier, schema } from "@destack/schema";
 import { RequestId } from "@destack/sync";
@@ -326,8 +321,7 @@ class Import {
         const context = this.#context;
         try {
             // leave a space with other content, without the file
-            const imported = this.#id === undefined ? {} : { importId: this.#id };
-            const isNew = schema.boolean().parse(await remote.run(backup, "isNew", imported));
+            const isNew = schema.boolean().parse(await remote.run(backup, "isNew", {}));
             if (!isNew) {
                 const { terminal } = context;
                 const values = { space: await context.spaceTitle(spaceId) };

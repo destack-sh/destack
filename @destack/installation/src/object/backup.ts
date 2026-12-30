@@ -3,7 +3,7 @@ import { sudo } from "@destack/account/authentication";
 import { space } from "@destack/account/object";
 import { Condition, type SelectRecord } from "@destack/db";
 import type { Snapshot } from "@destack/db/database";
-import { argument, type Message, plural, t } from "@destack/locale";
+import { argument, BYTES, type Message, plural, t } from "@destack/locale";
 import {
     AccessPresentation,
     controlled,
@@ -86,11 +86,22 @@ export const BACKUP_PHASES = {
 /** How far a backup or its restore is. */
 export type BackupPhase = keyof typeof BACKUP_PHASES;
 
-/** What a person can do about a failure whose reason they can change. */
-const BACKUP_FAILURES: Readonly<Record<string, Message>> = {
-    DISK_EXHAUSTED: t`The disk is full. Free some space, then try again.`,
-    FILE_INVALID: t`The file is incomplete or damaged. Choose another one.`,
-    REGISTRY_UNAVAILABLE: t`The registry cannot be reached. Try again later.`,
+/** A failure whose reason a person can change: its title, and what to do. */
+const BACKUP_FAILURES: Readonly<
+    Record<string, { readonly title: Message; readonly description: Message }>
+> = {
+    DISK_EXHAUSTED: {
+        title: t.context("label")`Disk full`,
+        description: t`The disk is full. Free some space, then try again.`,
+    },
+    FILE_INVALID: {
+        title: t.context("label")`File damaged`,
+        description: t`The file is incomplete or damaged. Choose another one.`,
+    },
+    REGISTRY_UNAVAILABLE: {
+        title: t.context("label")`Registry not reachable`,
+        description: t`The registry cannot be reached. Try again later.`,
+    },
 };
 
 /** A restore of a backup under way. */
@@ -253,7 +264,7 @@ const APPS = t.context("label")`apps`;
 const CODE = t.context("label")`code`;
 
 /** The title of what belongs to no app and is attached to no object. */
-const OTHER = t.context("label")`settings and other data`;
+export const BACKUP_OTHER = t.context("label")`settings and other data`;
 
 /** The titles of the resources with files or rows, by their type. */
 const RESOURCES: Readonly<Record<string, Message<"name">>> = {
@@ -267,6 +278,8 @@ export interface BackupChange {
     readonly title: Message;
     /** The type of the objects, absent for other content. */
     readonly type?: ObjectTypeReference;
+    /** Whether it counts what people do not know. */
+    readonly isOther: boolean;
     /** The counts. */
     readonly count: ChangeCount;
 }
@@ -326,7 +339,7 @@ export const BackupComparison = Object.assign(backupComparison, {
             } else if (title === undefined) {
                 rest.push(count);
             } else {
-                add(ObjectTypeReference.key(type), { title, type, count });
+                add(ObjectTypeReference.key(type), { title, type, isOther: false, count });
             }
         }
 
@@ -335,12 +348,13 @@ export const BackupComparison = Object.assign(backupComparison, {
             const isCode = type === gitStorage.name;
             const source = RESOURCES[type] ?? t`${argument("name")}`;
             const title = isCode ? CODE : { ...source, values: { name } };
-            add(isCode ? type : `${type} ${name}`, { title, count: { added, changed, deleted } });
+            const count = { added, changed, deleted };
+            add(isCode ? type : `${type} ${name}`, { title, isOther: false, count });
         }
 
         // count what people do not know
         for (const count of rest.filter((each) => each.added + each.changed + each.deleted > 0)) {
-            add("other", { title: OTHER, count });
+            add("other", { title: BACKUP_OTHER, isOther: true, count });
         }
 
         return [...listed.values()];
@@ -417,6 +431,7 @@ export const backup = defineObject(
             size: field
                 .integer()
                 .optional()
+                .formatted(BYTES)
                 .labeled(t.context("label")`size`),
             /** What changed since the backup before it, absent for a space's first one. */
             changes: field
@@ -463,6 +478,7 @@ export const backup = defineObject(
                     "contents",
                     "size",
                     "changes",
+                    "undoes",
                     "undoesSnapshot",
                     "requestId",
                     "restore",
@@ -540,15 +556,11 @@ export const backup = defineObject(
             output: BackupComparison,
         }),
 
-        /** Report whether the space has nothing besides an import, so a no can delete it. */
+        /** Report whether the space has nothing besides its imports, so a no can delete it. */
         isNew: method.query({
             isHidden: true,
-            permission: "restore",
+            permission: "read",
             target: "scope",
-            input: schema.object({
-                /** The import, absent before the space has it. */
-                importId: schema.identifier("backup").exactOptional(),
-            }),
             output: schema.boolean(),
         }),
 
@@ -612,6 +624,13 @@ export const Backup = {
         }
     },
 
+    /** Read why a backup or its restore failed in a few words, absent for another reason. */
+    failure(row: Pick<SelectRecord<typeof backup.table>, "conditions">): Message | undefined {
+        const condition = row.conditions[READY_CONDITION];
+
+        return condition?.status === "false" ? BACKUP_FAILURES[condition.reason]?.title : undefined;
+    },
+
     /** Read what a person can do about a failure, absent without one. */
     remedy(
         row: Pick<SelectRecord<typeof backup.table>, "copiedAt" | "restore" | "conditions">,
@@ -625,7 +644,7 @@ export const Backup = {
 
         return phase === BACKUP_PHASES.partial
             ? phase.description
-            : (BACKUP_FAILURES[reason] ?? phase.description);
+            : (BACKUP_FAILURES[reason] ?? phase).description;
     },
 
     /** List the counts of the objects that people know, without the apps and the roles. */
