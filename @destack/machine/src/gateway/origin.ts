@@ -1667,7 +1667,7 @@ export class Origin {
         mount: ViewMount,
     ): { readonly token: string | undefined; readonly sender: string | undefined } {
         // read Home by its cookie where its page sends a request of a mounted installation
-        const bearer = OriginSigner.bearer(request.headers);
+        const session = OriginSigner.bearer(request.headers);
         const cookie = new OriginCookie(SESSION_COOKIE, url).read(request);
         const isMounted =
             mount.kind === "space" &&
@@ -1676,8 +1676,8 @@ export class Origin {
             OriginSigner.isSameOrigin(request, url);
 
         return isMounted
-            ? { token: cookie, sender: bearer }
-            : { token: bearer ?? cookie, sender: undefined };
+            ? { token: cookie, sender: session }
+            : { token: session ?? cookie, sender: undefined };
     }
 
     /** Read the person of a page's session, anonymous on a page load without a valid one. */
