@@ -89,19 +89,13 @@ async function glyphOf(name: IconName, side: number, library: IconLibrary): Prom
     const offset = String((FAVICON_SIDE - side) / 2);
     const frame = `<svg x="${offset}" y="${offset}" width="${String(side)}" height="${String(side)}" viewBox="0 0 24 24"`;
 
-    // read a package's own drawing as declared
-    if (typeof name !== "string") {
-        return `${frame}>${library.get(name).body}</svg>`;
-    }
-    // read a catalog icon from its sheet, its symbol turned into the frame
-    else {
-        await library.load(name);
+    // turn its symbol into the frame
+    await library.load(name);
 
-        return library
-            .symbol(name)
-            .replace(/^<symbol id="[^"]*" viewBox="[^"]*"/u, frame)
-            .replace(/<\/symbol>$/u, "</svg>");
-    }
+    return library
+        .symbol(name)
+        .replace(/^<symbol id="[^"]*" viewBox="[^"]*"/u, frame)
+        .replace(/<\/symbol>$/u, "</svg>");
 }
 
 /** Read the rail tile's corner radius in a theme, scaled to the favicon's side. */

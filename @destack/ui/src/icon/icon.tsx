@@ -76,16 +76,12 @@ export const Icon = defineComponent({
     name: "icon",
     properties: {},
     render(properties: RenderProperties<IconAttributes, {}>): JSX.Element {
-        // read a declared icon from the page's library, and a named one's symbol from its sprite
+        // read a drawing given as the icon
         const sprite = useContext(IconSpriteContext);
         const drawing = createMemo(() => {
             const { icon } = properties;
 
-            return typeof icon === "string"
-                ? undefined
-                : "package" in icon
-                  ? sprite.library.get(icon)
-                  : icon;
+            return typeof icon === "string" || "package" in icon ? undefined : icon;
         });
 
         // size the icon by its font size, so 1em inside it is its rendered size
@@ -124,7 +120,9 @@ export const Icon = defineComponent({
         const symbol = () => {
             const { icon } = properties;
 
-            return typeof icon === "string" ? `#${sprite.use(icon)}` : undefined;
+            return typeof icon === "string" || "package" in icon
+                ? `#${sprite.use(icon)}`
+                : undefined;
         };
         const id = createUniqueId();
         const body = () => {
