@@ -7,6 +7,7 @@ import {
     defineObject,
     field,
     nested,
+    ObjectError,
     presentable,
 } from "@destack/object";
 import { ObjectRemote } from "@destack/object/client";
@@ -1005,7 +1006,7 @@ function typeDigit(key: string): void {
     search.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }));
 }
 
-/** A sketch, which deletes for good. */
+/** A sketch, whose question names its space. */
 const sketch = defineObject(
     {
         name: "sketch",
@@ -1014,7 +1015,12 @@ const sketch = defineObject(
         scope: Scope.universe.id,
         fields: { title: field.string(schema.string()).labeled(t`title`) },
     },
-    (method) => ({ create: method.create(), delete: method.delete() }),
+    (method) => ({
+        create: method.create(),
+        delete: method.delete({
+            question: t`Delete ${argument("objects")} from ${argument("space")}?`,
+        }),
+    }),
 );
 
 /** A board, whose deletion leaves its sketches. */
@@ -1032,7 +1038,8 @@ const board = defineObject(
     }),
 );
 
-test("describe a removal before it runs", async () => {
+/** Open a device with sketches and boards whose server never answers, for a page's actions. */
+async function openBoards() {
     // keep both types on a device whose server never answers
     stubPopovers();
     const environment = testWorld().simulation.environment("view");
@@ -1056,10 +1063,7 @@ test("describe a removal before it runs", async () => {
         await storage.close();
     });
 
-    const plan = await client.sketch.create({ title: "Plan" }).predicted;
-    const wall = await client.board.create({ title: "Wall" }).predicted;
-
-    // confirm each type's deletion while its object loads, cancelling it
+    // run the page's actions there
     const actions = new ActionRegistry();
     const attaching = new AbortController();
     onTestFinished(() => attaching.abort());
@@ -1073,6 +1077,15 @@ test("describe a removal before it runs", async () => {
         },
         attaching.signal,
     );
+
+    return { actions, client };
+}
+
+test("describe a removal before it runs", async () => {
+    // confirm each type's deletion while its object loads, cancelling it
+    const { actions, client } = await openBoards();
+    const plan = await client.sketch.create({ title: "Plan" }).predicted;
+    const wall = await client.board.create({ title: "Wall" }).predicted;
     render(
         () => (
             <MountRoot mount={{ ...testMount(null), open: () => new Promise(() => {}) }}>
@@ -1111,6 +1124,53 @@ test("describe a removal before it runs", async () => {
     expect([await describe(board, wall.id), await describe(sketch, plan.id)]).toEqual([
         "Its sketches stay.",
         "You cannot undo this.",
+    ]);
+});
+
+test("confirm a removal without the space", async () => {
+    // refuse the page its space while the server is away
+    const refusal = ObjectError.of("SERVER_UNAVAILABLE", "server is unavailable: it starts");
+    const { actions, client } = await openBoards();
+    const wall = await client.board.create({ title: "Wall" }).predicted;
+    const plan = await client.sketch.create({ title: "Plan" }).predicted;
+    render(
+        () => (
+            <MountRoot
+                mount={{
+                    ...testMount(null),
+                    clients: () => new Map([[Scope.universe.id, client]]),
+                    open: async () => await Promise.reject(refusal),
+                }}
+            >
+                <ActionDialog />
+            </MountRoot>
+        ),
+        { actions },
+    );
+
+    // read each question once the refusal arrived, then cancel it
+    const shown: (string | null | undefined)[] = [];
+    const targets = [
+        { remove: board.action("delete"), target: board.reference(Scope.universe.id, wall.id) },
+        { remove: sketch.action("delete"), target: sketch.reference(Scope.universe.id, plan.id) },
+    ];
+    for (const { remove, target } of targets) {
+        const run = actions.run(remove, null, JsonValue.object(remove.on([target])));
+        await vi.waitFor(() => {
+            flush();
+            present(document.querySelector("[data-slot=alert-dialog-title]"), "the question");
+        });
+        await settle();
+        shown.push(document.querySelector("[data-slot=alert-dialog-content]")?.textContent);
+        document.querySelector<HTMLButtonElement>("[data-slot=alert-dialog-cancel]")?.click();
+        await run;
+        flush();
+    }
+
+    // expect both questions, the one that names a space without its title
+    expect(shown).toEqual([
+        "Delete \u{2068}“\u{2068}Wall\u{2069}”\u{2069}?Its sketches stay.CancelDelete",
+        "Delete \u{2068}“\u{2068}Plan\u{2069}”\u{2069} from \u{2068}this space\u{2069}?You cannot undo this.CancelDelete",
     ]);
 });
 

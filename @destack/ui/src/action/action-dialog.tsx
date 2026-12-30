@@ -2,7 +2,7 @@ import * as style from "@destack/style";
 import { media } from "@destack/style/media.stylex";
 import { color, icon, size, space, text, weight } from "@destack/theme/tokens.stylex";
 import * as typography from "@destack/theme/text";
-import { argument, type Localization, plural, t } from "@destack/locale";
+import { argument, type Localization, Message, plural, t } from "@destack/locale";
 import {
     type Action,
     type ActionContext,
@@ -29,6 +29,7 @@ import {
     createEffect,
     createMemo,
     createSignal,
+    Errored,
     For,
     type JSX,
     onCleanup,
@@ -951,9 +952,15 @@ function ActionConfirm(properties: {
     const [only, ...others] = objects;
     const count = Math.max(objects.length, 1);
 
-    // word the question in the space it is about
-    const questioned = (title: string) =>
-        locale().render(action.message("question", values, question.title), { space: title });
+    // word the question, in the page's space if it names one
+    const message = action.message("question", values, question.title);
+    const lookup = Message.arguments(message).includes("space")
+        ? useContext(ObjectLookupContext)
+        : undefined;
+    const questioned = (title?: string) =>
+        locale().render(message, {
+            space: title ?? locale().render(t.context("label")`this space`),
+        });
 
     // read the method's description
     const description = action.call?.object.method(action.call.method).description;
@@ -980,20 +987,15 @@ function ActionConfirm(properties: {
 
                     {/* Question and what follows */}
                     <AlertDialogTitle>
-                        <Show
-                            when={useContext(ObjectLookupContext)}
-                            fallback={questioned(locale().render(t.context("label")`this space`))}
-                        >
-                            {(lookup) => (
-                                <Loading
-                                    fallback={questioned(
-                                        locale().render(t.context("label")`this space`),
-                                    )}
-                                >
-                                    <ActionConfirmSpace lookup={lookup()}>
-                                        {questioned}
-                                    </ActionConfirmSpace>
-                                </Loading>
+                        <Show when={lookup} fallback={questioned()}>
+                            {(shown) => (
+                                <Errored fallback={(_error) => questioned()}>
+                                    <Loading fallback={questioned()}>
+                                        <ActionConfirmSpace lookup={shown()}>
+                                            {questioned}
+                                        </ActionConfirmSpace>
+                                    </Loading>
+                                </Errored>
                             )}
                         </Show>
                     </AlertDialogTitle>
@@ -1044,21 +1046,14 @@ function ActionConfirm(properties: {
 function ActionConfirmSpace(properties: {
     /** The lookup of the page, which reads its space. */
     readonly lookup: ObjectLookup;
-    /** The words, by the space's title. */
-    readonly children: (space: string) => string;
+    /** The words, by the space's title if it has one here. */
+    readonly children: (space?: string) => string;
 }): JSX.Element {
     // read the space the page is in
-    const locale = useLocale();
     const reference = createMemo(async () => await properties.lookup.host().space());
     const appearance = useObjectAppearance(reference);
 
-    return (
-        <>
-            {properties.children(
-                appearance()?.title ?? locale().render(t.context("label")`this space`),
-            )}
-        </>
-    );
+    return <>{properties.children(appearance()?.title)}</>;
 }
 
 /** Render the icon of the one object an action removes, on its color. */
