@@ -199,6 +199,14 @@ test("import a file into an empty machine", async () => {
     expect(differencesOf(before, after)).toEqual({
         // grant the app its rows again
         destack__access__relationship: { added: 1, deleted: 1, changed: [] },
+        // record the build of the app again
+        destack__installation__build: { added: 1, deleted: 1, changed: [] },
+        destack__installation__installation_revision: {
+            added: 0,
+            deleted: 0,
+            changed: ["buildId"],
+        },
+        destack__sync__scope: { added: 1, deleted: 1, changed: [] },
         // deploy the app again
         destack__installation__database: {
             added: 0,
@@ -214,6 +222,7 @@ test("import a file into an empty machine", async () => {
                 "submittedByPackageId",
                 "submittedByScope",
                 "submittedByType",
+                "trust",
             ],
         },
         // build the branch again, and number later backups after the import
@@ -355,7 +364,16 @@ test("refuse damaged and foreign files", async () => {
     // add an app with code from the file, which the header does not show
     const hidden = {
         id: Identifier.create("installation", fixture.environment),
+        scope: fixture.id,
+        revision: 1,
         name: "hidden",
+        labels: {},
+        createdAt: 0,
+        updatedAt: 0,
+        status: "enabled",
+        compute: "awake",
+        kind: "application",
+        reclaim: "retain",
         packageId: journal.id,
         source: {
             kind: "build",

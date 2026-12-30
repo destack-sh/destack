@@ -22,7 +22,7 @@ import { Subject } from "@destack/sync";
 import { MachineError } from "../error/index.ts";
 import { SpaceExport } from "./export.ts";
 import { SpaceDifference } from "./difference.ts";
-import { READY, SpaceRestore } from "./restore.ts";
+import { READY, SpaceRestore, WAIT_MILLISECONDS } from "./restore.ts";
 import { presentable, SpaceSnapshot } from "./snapshot.ts";
 import type { Space } from "./space.ts";
 
@@ -307,9 +307,18 @@ async function create(
                 fields: { copiedAt, snapshot: digest, blobs, contents, size, changes },
             });
         } catch (error) {
-            // run it again after an error that may pass
+            // show that the registry does not answer, until the import ends
             const failure = Failure.of(error);
-            if (signal.aborted || Failure.isTransient(failure)) {
+            const { reason, message } = failure;
+            const isUnreached = reason === "REGISTRY_UNAVAILABLE";
+            const waitsUntil = row.createdAt + WAIT_MILLISECONDS;
+            const isLate = isUnreached && store.clock.now() >= waitsUntil;
+            if (isUnreached && !isLate && !signal.aborted) {
+                await observe(backup, row, { decision: { status: "unknown", reason, message } });
+            }
+
+            // run it again after an error that may pass
+            if (signal.aborted || (Failure.isTransient(failure) && !isLate)) {
                 throw error;
             }
 

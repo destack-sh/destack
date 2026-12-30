@@ -37,8 +37,8 @@ import { AccessField, SpaceDifference, type SpaceResourceDifference } from "./di
 import { presentable, SpaceSnapshot } from "./snapshot.ts";
 import type { Space } from "./space.ts";
 
-/** How long a restore waits for a store, a network or an app, as people wait too: 5 minutes. */
-const WAIT_MILLISECONDS = 5 * 60_000;
+/** How long a restore waits for a store, a network, an app or a registry: 5 minutes. */
+export const WAIT_MILLISECONDS = 5 * 60_000;
 
 /** The most rows written at once: 1024 keys of about 60 B are 60 kB. */
 const BATCH_ROWS = 1024;
@@ -163,7 +163,7 @@ export class SpaceRestore {
             const restore = present(this.#backup.restore, `the restore of '${this.#backup.id}'`);
             const now = database.state.environment.clock.now();
             const isOver = waitsUntil !== null && waitsUntil <= now;
-            if (!isOver && (await this.#isDeploying(store))) {
+            if (!isOver && (await this.#isDeploying())) {
                 if (waitsUntil === null) {
                     await this.#update({ waitsUntil: now + WAIT_MILLISECONDS });
                 }
@@ -178,7 +178,7 @@ export class SpaceRestore {
             if (difference.isMoved) {
                 await this.#replacePeople(difference, store.objects, restore.caller);
                 omitted.push(
-                    ...(await this.#omitInstallations(difference, store.objects, restore)),
+                    ...(await this.#omitInstallations(difference, restore)),
                     ...(await this.#moveEvents(difference)),
                 );
             }
@@ -531,15 +531,13 @@ export class SpaceRestore {
         });
     }
 
-    /** Report whether an app deploys whose types the space does not serve yet. */
-    async #isDeploying({ objects }: ObjectStore): Promise<boolean> {
-        const served = packagesOf(objects);
-
+    /** Report whether an app deploys that the space does not run yet. */
+    async #isDeploying(): Promise<boolean> {
         return (await this.#installations()).some(
             (row) =>
                 row.deletedAt === null &&
                 row.waits === null &&
-                !served.has(row.packageId) &&
+                row.current === null &&
                 installation.progress(row) === "waiting",
         );
     }
@@ -594,15 +592,13 @@ export class SpaceRestore {
     /** Remove the apps of a file that have no release here, with their rows. */
     async #omitInstallations(
         difference: SpaceDifference,
-        objects: readonly ObjectType[],
         { requestedAt }: BackupRestore,
     ): Promise<BackupOmission[]> {
-        // find those whose types the space does not serve
+        // find those that the space does not run
         const { database } = this.#space;
-        const served = packagesOf(objects);
         const listed = new Set((await difference.installations()).map(({ id }) => id));
         const unserved = (await this.#installations()).filter(
-            ({ id, packageId }) => listed.has(id) && !served.has(packageId),
+            ({ id, current }) => listed.has(id) && current === null,
         );
         if (unserved.length === 0) {
             return [];
@@ -725,9 +721,4 @@ export class SpaceRestore {
 /** Read the digest of a backup's snapshot. */
 function snapshotOf({ id, snapshot }: Backup): Digest {
     return present(snapshot, `the snapshot of '${id}'`);
-}
-
-/** List the packages of some types. */
-function packagesOf(objects: readonly ObjectType[]): ReadonlySet<string> {
-    return new Set(objects.map(({ typeReference }) => typeReference.packageId));
 }

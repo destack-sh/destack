@@ -1,4 +1,5 @@
 import { principal, Role } from "@destack/access";
+import { space } from "@destack/account/object";
 import { eq, TABLE } from "@destack/db";
 import { BuildError } from "@destack/build/error";
 import { BlobStore, DatabaseHandle } from "@destack/db/database";
@@ -6,14 +7,16 @@ import type { Event } from "@destack/event";
 import * as object from "@destack/installation/object";
 import { Build } from "@destack/installation/object";
 import installationPackage from "@destack/installation/package";
+import { field, InstallationBindings } from "@destack/object";
 import { ObjectFileClient } from "@destack/object/client";
 import objectPackage from "@destack/object/package";
-import { canonicalize, Identifier, present, schema } from "@destack/schema";
+import { canonicalize, Digest, Identifier, present, schema } from "@destack/schema";
 import { Scope } from "@destack/sync";
 import { expect, refusal, test, vi } from "@destack/test";
 import { contentOf, openHome, openSpace } from "../../tests/fixture/content.ts";
 import { fill, journal, JOURNAL_PACKAGE } from "../../tests/fixture/journal.ts";
-import type { TestSpace } from "../test/index.ts";
+import { causeOf, ids, type TestSpace } from "../test/index.ts";
+import { main, notesBuild, noteType, requesting } from "../test/deployment.ts";
 import { SpaceExport } from "./export.ts";
 import { Space } from "./space.ts";
 
@@ -68,8 +71,8 @@ async function mentionsOf(fixture: TestSpace, identifiers: readonly string[]): P
     return found;
 }
 
-/** Import a file into a home as its owner, and restore it. */
-async function importFile(target: TestSpace, file: Blob) {
+/** Send a file to a home as its owner, for a backup to read. */
+async function sendFile(target: TestSpace, file: Blob) {
     // upload it
     const owner = target.person(await target.universe.elevate(target.owner));
     const { url, fetch } = owner.endpoint(installationPackage);
@@ -82,10 +85,18 @@ async function importFile(target: TestSpace, file: Blob) {
     const named = { name: "ada.destack", type: "application/octet-stream" };
     const uploaded = await files.upload(source, named).done;
 
-    // import it as a backup, then restore that
+    // import it as a backup
     const { backup } = owner.client(installationPackage);
     const { id } = await backup.import({ spaceId: target.id, file: uploaded });
     await target.simulation.idle();
+
+    return { backup, id };
+}
+
+/** Import a file into a home as its owner, and restore it. */
+async function importFile(target: TestSpace, file: Blob) {
+    // read it as a backup, then restore that
+    const { backup, id } = await sendFile(target, file);
     const { changes, people, file: brought } = await backup.compare({ spaceId: target.id, id });
     await backup.restore({ spaceId: target.id, id });
     await target.simulation.idle();
@@ -222,9 +233,9 @@ test("import the space of another person", async () => {
     // move each event once, with the places of the walks
     const moved = await eventsOf(target);
     const missing = [...history].flatMap(([kind, events]) => {
-        const ids = new Set(moved.get(kind)?.map(({ id }) => id));
+        const known = new Set(moved.get(kind)?.map(({ id }) => id));
 
-        return events.filter(({ id }) => !ids.has(id)).map(({ id }) => `${kind} ${id}`);
+        return events.filter(({ id }) => !known.has(id)).map(({ id }) => `${kind} ${id}`);
     });
     expect(missing).toEqual([]);
     const walks = [...moved].find(([kind]) => kind.endsWith("/walk"))?.[1] ?? [];
@@ -289,6 +300,192 @@ test("import the space of another person", async () => {
     expect(sizesOf(await eventsOf(stopped))).toEqual(sizesOf(moved));
     const { rows } = await contentOf(stopped);
     expect(sizesOf(rows)).toEqual(sizesOf((await contentOf(target)).rows));
+});
+
+test("import an app as a new installation", async () => {
+    // run a build of an app with values that a space decides
+    const { fixture } = await openSpace();
+    const { fixture: source } = await openHome(fixture, "ada@example.org");
+    await source.install(JOURNAL_PACKAGE.build);
+    await source.simulation.idle();
+    const { table } = object.installation;
+    const read = async ({ database }: TestSpace) =>
+        await database.select().from(table).where(eq(table.packageId, journal.id));
+    const { id } = present((await read(source))[0], "the app");
+    const [built] = await source.database
+        .select({ id: object.installationRevision.table.buildId })
+        .from(object.installationRevision.table)
+        .where(eq(object.installationRevision.table.installationId, id));
+    const build = present(built, "the build").id;
+    const digest = Digest.parse("0".repeat(64));
+    await source.database.transaction(async (transaction) => {
+        await transaction
+            .update(table)
+            .set({
+                source: { kind: "build", build },
+                trust: "trusted",
+                directories: [{ path: "/shared", access: "write" }],
+                rollout: digest,
+                approvedPlan: digest,
+                bindings: InstallationBindings.parse({
+                    [journal.id]: {
+                        calendar: {
+                            target: { type: "installation", spaceId: fixture.id, name: "home" },
+                        },
+                    },
+                }),
+            })
+            .where(eq(table.id, id));
+    });
+    await source.database.transaction(async (transaction) => {
+        const checkout = {
+            kind: "checkout" as const,
+            machine: Identifier.create("machine", source.environment),
+            checkout: Identifier.create("checkout", source.environment),
+            package: journal.id,
+            declarations: digest,
+        };
+        const { table: builds } = object.build;
+        await transaction.update(builds).set({ source: checkout }).where(eq(builds.id, build));
+    });
+    const file = await exportSpace(source);
+
+    // import it with the values of the new space
+    const { fixture: target } = await openHome(fixture, "bob@example.org");
+    const { ready } = await importFile(target, file);
+    const apps = (await read(target)).map((row) => ({
+        source: row.source,
+        trust: row.trust,
+        directories: row.directories,
+        rollout: row.rollout,
+        approvedPlan: row.approvedPlan,
+        bindings: row.bindings,
+        isDeployed: row.currentId !== null,
+    }));
+    expect({ ready, apps }).toEqual({
+        ready: "true",
+        apps: [
+            {
+                source: { kind: "build", build },
+                trust: "untrusted",
+                directories: [],
+                rollout: null,
+                approvedPlan: null,
+                bindings: {},
+                isDeployed: true,
+            },
+        ],
+    });
+});
+
+test("approve an update after an import", async () => {
+    // run a build whose next release reads the space
+    const { fixture } = await openSpace();
+    const { fixture: source } = await openHome(fixture, "ada@example.org");
+    const { crypto } = fixture.environment;
+    const first = await notesBuild([main, requesting({})], crypto, {}, []);
+    const changed = noteType({ body: field.string().optional() }, { version: "2026.10.0" });
+    const request = requesting({ space: { space: [space.permission("read")] } });
+    const next = await notesBuild([changed, request], crypto, {}, [], {}, "2026.10.0");
+    const own = source.as(source.owner.subject).client(installationPackage);
+    const { id } = await own.installation.create({
+        scope: source.id,
+        packageId: ids.package,
+        name: "notes",
+        source: await source.recordBuild(first),
+    });
+    await source.simulation.idle();
+
+    // record the next release's declarations in the file
+    const { table: revisions } = object.installationRevision;
+    const { blobs } = await source.space;
+    const declarations = await blobs.writeJson(await next.declarations());
+    await source.database.transaction(async (transaction) => {
+        await transaction
+            .update(revisions)
+            .set({ release: "2026.10.0", declarations })
+            .where(eq(revisions.installationId, id));
+    });
+    const file = await exportSpace(source);
+
+    // import it, then deploy the next release
+    const { fixture: target } = await openHome(fixture, "bob@example.org");
+    const { ready } = await importFile(target, file);
+    const { installation: installed } = target.as(target.owner.subject).client(installationPackage);
+    const [before] = await installed.findMany({
+        scope: target.id,
+        where: { packageId: ids.package },
+    });
+    const imported = present(before, "the app");
+    await installed.update({
+        scope: target.id,
+        id: imported.id,
+        source: await target.recordBuild(next),
+    });
+    await target.simulation.idle();
+
+    // wait for the approval while the first release runs
+    const after = await installed.get({ scope: target.id, id: imported.id });
+    expect({
+        ready,
+        isDeployed: imported.current !== null,
+        isUnchanged: after.current?.id === imported.current?.id,
+        cause: causeOf(object.installation, after),
+    }).toEqual({
+        ready: "true",
+        isDeployed: true,
+        isUnchanged: true,
+        cause: { message: "waiting for approval of 1 step", reason: "AwaitingApproval" },
+    });
+});
+
+test("import a release without its registry", async () => {
+    // write a home with a release as a file
+    const { fixture } = await openSpace();
+    const { fixture: source } = await openHome(fixture, "ada@example.org");
+    await source.install(JOURNAL_PACKAGE.build);
+    await source.simulation.idle();
+    const { table } = object.installation;
+    await source.database.transaction(async (transaction) => {
+        await transaction
+            .update(table)
+            .set({ source: { kind: "release", version: "2026.10.0" } })
+            .where(eq(table.packageId, journal.id));
+    });
+    const file = await exportSpace(source);
+
+    // read it while the registry does not answer, until the import ends
+    const { fixture: target } = await openHome(fixture, "bob@example.org");
+    const { cache } = target.machine;
+    const conditionOf = async (id: Identifier<"backup">) => {
+        const { table: backups } = object.backup;
+        const [row] = await target.database.select().from(backups).where(eq(backups.id, id));
+        const { status, reason } = present(row?.conditions["ready"], "the condition");
+
+        return [status, reason];
+    };
+    {
+        using _ = vi
+            .spyOn(cache, "release")
+            .mockRejectedValue(BuildError.of("STORE_UNAVAILABLE", "store is unavailable: test"));
+        const { id } = await sendFile(target, file);
+        const waiting = await conditionOf(id);
+        await target.simulation.sleep(10 * 60_000);
+        expect([waiting, await conditionOf(id)]).toEqual([
+            ["unknown", "REGISTRY_UNAVAILABLE"],
+            ["false", "REGISTRY_UNAVAILABLE"],
+        ]);
+    }
+    target.takeRefusals();
+
+    // install the build of a release that no registry has
+    using _ = vi.spyOn(cache, "release").mockResolvedValue(undefined);
+    const { ready } = await importFile(target, file);
+    const apps = await target.database.select().from(table).where(eq(table.packageId, journal.id));
+    expect({
+        ready,
+        apps: apps.map((row) => [row.source.kind, row.trust, row.currentId !== null]),
+    }).toEqual({ ready: "true", apps: [["build", "untrusted", true]] });
 });
 
 test("import a space without the code of an app", async () => {

@@ -15,11 +15,7 @@ import { eventSegment } from "@destack/event";
 import {
     type ExportInstallation,
     type BackupOmission,
-    Binding,
-    build,
     installation,
-    InstallationRevision,
-    installationRevision,
     type ResourceDifference,
     type PersonCount,
     type SpaceSelection,
@@ -61,20 +57,6 @@ const InstallationRow = schema.looseObject({
     source: InstallationSource,
     /** When it was removed, null for a present one. */
     deletedAt: schema.number().nullable(),
-});
-
-/** What identifies a revision of an installation. */
-const RevisionRow = schema.looseObject({
-    /** The identifier. */
-    id: schema.identifier("installation-revision"),
-    /** The installation. */
-    installationId: schema.identifier("installation"),
-    /** The build it evaluates. */
-    buildId: schema.string(),
-    /** The targets that its package's declarations run with. */
-    bindings: schema.array(Binding),
-    /** The digest of the build's image and the bindings. */
-    digest: Digest,
 });
 
 /** How a restore writes a difference, and for whom. */
@@ -433,11 +415,14 @@ export class SpaceDifference {
             isDeleted: (table) => caller === null && !SpaceDifference.isInstalled(table),
         });
 
-        // deploy an installation that comes back again
+        // write each row
         return restricted.map((table, each) => {
+            // refuse a value of a file that is not encrypted
             if (this.isFile && each.kind !== "deleted") {
                 SpaceExport.requireEncrypted(this.#space, table, each.row);
             }
+
+            // deploy an installation that comes back again
             const isInstallation =
                 each.kind === "added" && table[TABLE].sqlName === installation.table[TABLE].sqlName;
 
@@ -1096,25 +1081,6 @@ async function identifiersBetween(
         if (id === (await InstallationId.of({ id: space }, name, crypto))) {
             add(id, await InstallationId.of({ id: place }, name, crypto));
         }
-    }
-
-    // map their revisions, which their content identifies, but for one without its build
-    const images = new Map(
-        (await read(build.table)).flatMap(({ id, image }) =>
-            typeof id === "string" && typeof image === "string" ? [[id, image] as const] : [],
-        ),
-    );
-    for (const row of await read(installationRevision.table)) {
-        const { id, buildId } = RevisionRow.parse(row);
-        const image = images.get(buildId);
-        if (image === undefined) {
-            continue;
-        }
-        const text = replaceIdentifiers(JSON.stringify(row), identifiers);
-        const { installationId, bindings, digest } = RevisionRow.parse(JSON.parse(text));
-        const other = await InstallationRevision.digest(Digest.parse(image), bindings, crypto);
-        add(digest, other);
-        add(id, await InstallationRevision.id(installationId, other, crypto));
     }
 
     return identifiers;
