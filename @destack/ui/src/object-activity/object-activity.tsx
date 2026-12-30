@@ -5,6 +5,7 @@ import {
     comment,
     type CommentSelection,
     NODE_CHARACTER,
+    reaction,
     revision,
     type Field,
     type ObjectRow,
@@ -60,7 +61,6 @@ import {
 } from "../activity/index.ts";
 import { Loader } from "../loader/index.ts";
 import { ObjectMentionMenu } from "../object-mention/index.ts";
-import { ObjectReactionProvider } from "../reaction/index.ts";
 
 /** The styles of an object's activity. */
 const styles = style.create({
@@ -97,8 +97,6 @@ export interface ObjectActivityState {
     readonly entries: Accessor<readonly ObjectActivityEntry[]>;
     /** The fields of the type's properties, as queries name them. */
     readonly properties: Accessor<Readonly<Record<string, Field>>>;
-    /** The ids of the object's comments and replies. */
-    readonly comments: Accessor<readonly string[]>;
     /** Whether a thread quotes the object's text. */
     readonly isQuoting: Accessor<boolean>;
     /** Whether the person may comment on the object now. */
@@ -112,7 +110,7 @@ export interface ObjectActivityState {
 /** Follow one object's comments and sessions of changes, and comment on it. */
 export function useObjectActivity(properties: ObjectActivityProperties): ObjectActivityState {
     // follow the object's comments and change sessions, oldest first
-    const client = useClient({ comment, revision });
+    const client = useClient({ comment, reaction, revision });
     const id = createMemo(() => properties.row.id);
     const parent = () => ({
         packageId: properties.object.package.id,
@@ -121,7 +119,11 @@ export function useObjectActivity(properties: ObjectActivityProperties): ObjectA
     });
     const ofObject = () => ({ parent: parent() });
     const comments = useQuery(() =>
-        client.comment.findMany({ where: ofObject(), orderBy: { createdAt: "asc" } }),
+        client.comment.findMany({
+            where: ofObject(),
+            orderBy: { createdAt: "asc" },
+            with: { reactions: { orderBy: { createdAt: "asc" } } },
+        }),
     );
     const sessions = useQuery(() =>
         client.revision.findMany({ where: ofObject(), orderBy: { startedAt: "asc" } }),
@@ -195,7 +197,6 @@ export function useObjectActivity(properties: ObjectActivityProperties): ObjectA
 
     return {
         entries,
-        comments: createMemo(() => comments().map((row) => row.id)),
         properties: () => catalog().properties(),
         isQuoting: createMemo(() => comments().some(({ selection }) => Comment.isText(selection))),
         isCommentable: () => threads.isAnswerable(),
@@ -370,7 +371,6 @@ export function ObjectActivityProvider(
         <ObjectThreadProvider
             object={properties.object}
             row={properties.row}
-            comments={properties.activity.comments()}
             threads={properties.activity.threads}
         >
             <Show when={properties.activity.isQuoting()} fallback={properties.children}>
@@ -386,11 +386,9 @@ export function ObjectActivityProvider(
     );
 }
 
-/** Provide the threads on an object with the reactions to their comments and its mentions. */
+/** Provide the threads on an object with its mentions. */
 export function ObjectThreadProvider(
     properties: Pick<ObjectActivityProperties, "object" | "row"> & {
-        /** The ids of the threads' comments and replies. */
-        readonly comments: readonly string[];
         /** The threads. */
         readonly threads: ActivityThreads;
         /** What shows them. */
@@ -408,11 +406,9 @@ export function ObjectThreadProvider(
 
     return (
         <ActivityMentionMenuContext value={mentions}>
-            <ObjectReactionProvider object={comment} ids={properties.comments}>
-                <ActivityThreadsContext value={properties.threads}>
-                    {properties.children}
-                </ActivityThreadsContext>
-            </ObjectReactionProvider>
+            <ActivityThreadsContext value={properties.threads}>
+                {properties.children}
+            </ActivityThreadsContext>
         </ActivityMentionMenuContext>
     );
 }

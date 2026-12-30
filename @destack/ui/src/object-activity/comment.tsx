@@ -1,5 +1,5 @@
 import { t } from "@destack/locale";
-import { comment, type CommentSelection, type TextSpan } from "@destack/object";
+import { comment, type CommentSelection, reaction, type TextSpan } from "@destack/object";
 import { present } from "@destack/schema";
 import * as style from "@destack/style";
 import { color, radius, space, stroke } from "@destack/theme/tokens.stylex";
@@ -208,11 +208,12 @@ function ObjectThread(properties: {
 }): JSX.Element {
     // follow the thread's replies, quoting nothing beside what it is on
     const locale = useLocale();
-    const client = useClient({ comment });
+    const client = useClient({ comment, reaction });
     const replies = useQuery(() =>
         client.comment.findMany({
             where: { thread: { id: comment.identifier(properties.thread.id) } },
             orderBy: { createdAt: "asc", id: "asc" },
+            with: { reactions: { orderBy: { createdAt: "asc" } } },
         }),
     );
     const threads = useObjectThreads(() => properties.object);
@@ -224,7 +225,6 @@ function ObjectThread(properties: {
         <ObjectThreadProvider
             object={properties.object.type}
             row={properties.object.row}
-            comments={[properties.thread.id, ...replies().map((row) => row.id)]}
             threads={threads}
         >
             {/* Comments, scrolling once they are many */}

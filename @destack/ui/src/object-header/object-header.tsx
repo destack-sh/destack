@@ -62,8 +62,8 @@ import { GlyphPickerTrigger } from "../glyph-picker/index.ts";
 import { Icon } from "../icon/index.ts";
 import {
     ObjectReactionButton,
-    ObjectReactionProvider,
     ObjectReactions,
+    useObjectReactions,
     useReactPermission,
 } from "../reaction/index.ts";
 import { Popover, PopoverContent, PopoverTrigger, usePopover } from "../popover/index.ts";
@@ -214,8 +214,10 @@ export function ObjectHeader(properties: ObjectHeaderProperties): JSX.Element {
     };
     const current = place(() => Place.current(reference()));
 
-    // follow whether the person may react
+    // follow the reactions, and whether the person may add the first
+    const reactions = useObjectReactions(object, () => properties.row.id);
     const isReacting = useReactPermission(reference);
+    const isReactable = () => isReacting() && reactions()?.length === 0;
 
     // lock every field from a person who may not write
     const iconField = glyph !== undefined && "field" in glyph ? glyph.field : undefined;
@@ -311,143 +313,146 @@ export function ObjectHeader(properties: ObjectHeaderProperties): JSX.Element {
     pageTitle?.follow(() => (!isBelow() ? "beside" : isTitled() ? "below" : "scrolled"));
 
     return (
-        <ObjectReactionProvider object={object} ids={[properties.row.id]}>
-            <PageHeader
-                {...omit(properties, "object", "row", "children", "xstyle")}
-                xstyle={[headerMarker, styles.header, properties.xstyle]}
-                ref={(element: HTMLElement) => {
-                    current(element);
-                    setHeader(element);
-                }}
-            >
-                <FilesContext value={files}>
-                    {/* Cover */}
-                    <Show when={shown()}>
-                        {(image) =>
-                            isCoverStored ? (
-                                <ObjectHeaderCover
-                                    value={properties.row[PresentableField.cover]}
-                                    isLocked={!isEditable(PresentableField.cover)}
-                                    onValueChange={(value) => set(PresentableField.cover, value)}
-                                />
-                            ) : (
-                                <PageCover
-                                    source={present(
-                                        lookup,
-                                        "the object lookup of a mounted view",
-                                    ).address(
-                                        { type: object, row: properties.row },
-                                        image().field,
-                                        image().file,
-                                    )}
-                                    focus={image().focus}
-                                />
-                            )
-                        }
-                    </Show>
-
-                    {/* Add buttons */}
-                    <Show when={writing.isPermitted() === true || isReacting()}>
-                        <div data-slot="object-header-add" {...style.attrs(styles.adds)}>
-                            <Show when={writing.isPermitted() === true}>
-                                <Show when={isIconAddable()}>
-                                    <ObjectIconInput object={object} row={properties.row}>
-                                        <ObjectIconAdd />
-                                    </ObjectIconInput>
-                                </Show>
-                                <Show when={isCoverAddable()}>
-                                    <ObjectCoverAdd
-                                        onValueChange={(value) =>
-                                            set(PresentableField.cover, value)
-                                        }
-                                    />
-                                </Show>
-                            </Show>
-                            <span {...style.attrs(styles.react)}>
-                                <ObjectReactionButton reference={reference()} isFirst />
-                            </span>
-                        </div>
-                    </Show>
-                </FilesContext>
-
-                {/* Icon */}
-                {glyph !== undefined && "fixed" in glyph && (
-                    <PageIcon>
-                        <Glyph glyph={{ icon: glyph.fixed }} size="lg" />
-                    </PageIcon>
-                )}
-                {iconField !== undefined && (
-                    <Show when={!isIconAddable()}>
-                        <PageIcon>
-                            <ObjectIconInput object={object} row={properties.row}>
-                                <GlyphPickerTrigger size="lg" xstyle={styles.icon} />
-                            </ObjectIconInput>
-                        </PageIcon>
-                    </Show>
-                )}
-
-                {/* Title, read-only while locked */}
-                <PageTitle
-                    ref={setTitle}
-                    aria-label={TITLE_LINE.plain(appearance(properties.row).title)}
-                >
-                    <ObjectTitleInput
-                        object={object}
-                        row={properties.row}
-                        autofocus={untrack(() => appearance(properties.row).isUntitled)}
-                    />
-                </PageTitle>
-
-                {/* Details of a narrow page */}
-                <Show when={isDetailed()}>
-                    <AsyncBoundary>
-                        <ObjectDetails object={object} of={properties.row.id}>
-                            {contentOr(properties, () => (
-                                <ObjectDetailLines object={object} rows={[properties.row]} />
-                            ))}
-                        </ObjectDetails>
-                    </AsyncBoundary>
+        <PageHeader
+            {...omit(properties, "object", "row", "children", "xstyle")}
+            xstyle={[headerMarker, styles.header, properties.xstyle]}
+            ref={(element: HTMLElement) => {
+                current(element);
+                setHeader(element);
+            }}
+        >
+            <FilesContext value={files}>
+                {/* Cover */}
+                <Show when={shown()}>
+                    {(image) =>
+                        isCoverStored ? (
+                            <ObjectHeaderCover
+                                value={properties.row[PresentableField.cover]}
+                                isLocked={!isEditable(PresentableField.cover)}
+                                onValueChange={(value) => set(PresentableField.cover, value)}
+                            />
+                        ) : (
+                            <PageCover
+                                source={present(
+                                    lookup,
+                                    "the object lookup of a mounted view",
+                                ).address(
+                                    { type: object, row: properties.row },
+                                    image().field,
+                                    image().file,
+                                )}
+                                focus={image().focus}
+                            />
+                        )
+                    }
                 </Show>
 
-                {/* Description */}
-                {subtitle !== undefined && (
-                    <Show when={isDescribed()}>
-                        <PageDescription>
-                            {object.fields[subtitle]?.type === "text" ? (
-                                <Show when={properties.row.id} keyed>
-                                    {(id) => (
-                                        <ObjectText
-                                            object={object}
-                                            scope={properties.row.scope}
-                                            id={id}
-                                            field={subtitle}
-                                            placeholder={placeholder()}
-                                            readonly={!isEditable(subtitle)}
-                                        />
-                                    )}
-                                </Show>
-                            ) : (
-                                <Editable
-                                    multiline
-                                    disabled={!isEditable(subtitle)}
-                                    placeholder={isEditable(subtitle) ? placeholder() : ""}
-                                    value={
-                                        schema.string().nullish().parse(properties.row[subtitle]) ??
-                                        ""
-                                    }
-                                    onValueCommitted={(value) => write(subtitle, value)}
+                {/* Add buttons */}
+                <Show when={writing.isPermitted() === true || isReactable()}>
+                    <div data-slot="object-header-add" {...style.attrs(styles.adds)}>
+                        <Show when={writing.isPermitted() === true}>
+                            <Show when={isIconAddable()}>
+                                <ObjectIconInput object={object} row={properties.row}>
+                                    <ObjectIconAdd />
+                                </ObjectIconInput>
+                            </Show>
+                            <Show when={isCoverAddable()}>
+                                <ObjectCoverAdd
+                                    onValueChange={(value) => set(PresentableField.cover, value)}
                                 />
-                            )}
-                        </PageDescription>
-                    </Show>
-                )}
+                            </Show>
+                        </Show>
+                        <span {...style.attrs(styles.react)}>
+                            <Show when={reactions()}>
+                                {(rows) => (
+                                    <ObjectReactionButton
+                                        reference={reference()}
+                                        reactions={rows()}
+                                        isFirst
+                                    />
+                                )}
+                            </Show>
+                        </span>
+                    </div>
+                </Show>
+            </FilesContext>
 
-                {/* Reactions */}
-                <AsyncBoundary fallback={null}>
-                    <ObjectReactions reference={reference()} />
+            {/* Icon */}
+            {glyph !== undefined && "fixed" in glyph && (
+                <PageIcon>
+                    <Glyph glyph={{ icon: glyph.fixed }} size="lg" />
+                </PageIcon>
+            )}
+            {iconField !== undefined && (
+                <Show when={!isIconAddable()}>
+                    <PageIcon>
+                        <ObjectIconInput object={object} row={properties.row}>
+                            <GlyphPickerTrigger size="lg" xstyle={styles.icon} />
+                        </ObjectIconInput>
+                    </PageIcon>
+                </Show>
+            )}
+
+            {/* Title, read-only while locked */}
+            <PageTitle
+                ref={setTitle}
+                aria-label={TITLE_LINE.plain(appearance(properties.row).title)}
+            >
+                <ObjectTitleInput
+                    object={object}
+                    row={properties.row}
+                    autofocus={untrack(() => appearance(properties.row).isUntitled)}
+                />
+            </PageTitle>
+
+            {/* Details of a narrow page */}
+            <Show when={isDetailed()}>
+                <AsyncBoundary>
+                    <ObjectDetails object={object} of={properties.row.id}>
+                        {contentOr(properties, () => (
+                            <ObjectDetailLines object={object} rows={[properties.row]} />
+                        ))}
+                    </ObjectDetails>
                 </AsyncBoundary>
-            </PageHeader>
-        </ObjectReactionProvider>
+            </Show>
+
+            {/* Description */}
+            {subtitle !== undefined && (
+                <Show when={isDescribed()}>
+                    <PageDescription>
+                        {object.fields[subtitle]?.type === "text" ? (
+                            <Show when={properties.row.id} keyed>
+                                {(id) => (
+                                    <ObjectText
+                                        object={object}
+                                        scope={properties.row.scope}
+                                        id={id}
+                                        field={subtitle}
+                                        placeholder={placeholder()}
+                                        readonly={!isEditable(subtitle)}
+                                    />
+                                )}
+                            </Show>
+                        ) : (
+                            <Editable
+                                multiline
+                                disabled={!isEditable(subtitle)}
+                                placeholder={isEditable(subtitle) ? placeholder() : ""}
+                                value={
+                                    schema.string().nullish().parse(properties.row[subtitle]) ?? ""
+                                }
+                                onValueCommitted={(value) => write(subtitle, value)}
+                            />
+                        )}
+                    </PageDescription>
+                </Show>
+            )}
+
+            {/* Reactions */}
+            <Show when={reactions()}>
+                {(rows) => <ObjectReactions reference={reference()} reactions={rows()} />}
+            </Show>
+        </PageHeader>
     );
 }
 

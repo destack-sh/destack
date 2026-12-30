@@ -1,23 +1,19 @@
 import { t } from "@destack/locale";
 import { type FindResult, type ObjectType, reaction } from "@destack/object";
 import * as style from "@destack/style";
-import { ObjectReference } from "@destack/sync";
+import type { ObjectReference } from "@destack/sync";
 import { space } from "@destack/theme/tokens.stylex";
 import {
-    createContext,
+    type Accessor,
     createDeferred,
-    createMemo,
     createSignal,
     For,
     type JSX,
     mapArray,
     Show,
-    untrack,
     useActions,
     useClient,
-    useContext,
     useLocale,
-    useMount,
     useObjectAppearance,
     useAction,
     useQuery,
@@ -49,36 +45,36 @@ const styles = style.create({
 });
 
 /** A reaction as its query finds it. */
-type ReactionRow = FindResult<typeof reaction, typeof reaction>;
+export type ReactionRow = FindResult<typeof reaction, typeof reaction>;
 
-/** The reactions to objects of one type, read together, and the verb that changes one's own. */
-interface ObjectReactionState {
-    /** The objects' type. */
-    readonly type: ObjectType;
-    /** The reactions to objects of another type around these, null for none. */
-    readonly outer: ObjectReactionState | null;
-    /** List the reactions to an object, oldest first. */
-    readonly of: (id: string) => readonly ReactionRow[];
-    /** Add the person's reaction with an emoji to an object, or take it back. */
-    readonly toggle: (object: ObjectReference, emoji: string) => void;
+/** The reactions to one object. */
+export interface ObjectReactionsProperties {
+    /** The object. */
+    readonly reference: ObjectReference;
+    /** The reactions to it, oldest first. */
+    readonly reactions: readonly ReactionRow[];
 }
 
-/** The reactions of the nearest provider, null where the objects take none. */
-const ObjectReactionContext = createContext<ObjectReactionState | null>(null);
+/** Follow the reactions to one object, undefined until known and where its type takes none. */
+export function useObjectReactions(
+    object: ObjectType,
+    id: Accessor<string>,
+): Accessor<readonly ReactionRow[] | undefined> {
+    // read none where the type takes no reactions
+    if (!object.attaches(reaction)) {
+        return () => undefined;
+    }
 
-/** Read the nearest reactions to objects of an object's type, null where they take none. */
-function useObjectReactions(object: () => ObjectReference): () => ObjectReactionState | null {
-    const nearest = useContext(ObjectReactionContext);
+    // follow them, oldest first
+    const client = useClient({ reaction });
+    const rows = useQuery(() =>
+        client.reaction.findMany({
+            where: { parent: { packageId: object.package.id, type: object.name, id: id() } },
+            orderBy: { createdAt: "asc" },
+        }),
+    );
 
-    return () => {
-        // look outward for the object's type
-        let state = nearest;
-        while (state !== null && !state.type.isTypeOf(object())) {
-            state = state.outer;
-        }
-
-        return state;
-    };
+    return createDeferred(rows, { loadingValue: undefined });
 }
 
 /** Follow whether the person may react to an object. */
@@ -92,66 +88,29 @@ export function useReactPermission(object: () => ObjectReference): () => boolean
     return () => adding.isPermitted() === true;
 }
 
-/** Read the reactions to objects of one type in one query, for the reactions shown inside. */
-export function ObjectReactionProvider(properties: {
-    /** The objects' type. */
-    readonly object: ObjectType;
-    /** The objects' ids. */
-    readonly ids: readonly string[];
-    /** What shows the objects. */
-    readonly children: JSX.Element;
-}): JSX.Element {
-    // read none where the type takes no reactions, or the view does not open them
-    const mount = useMount();
-    const isOpen = () =>
-        properties.object.attaches(reaction) &&
-        mount().relations.objects.some((type) => type.same(reaction));
-
-    return (
-        <Show when={isOpen()} fallback={properties.children}>
-            <ObjectReactionReader object={properties.object} ids={properties.ids}>
-                {properties.children}
-            </ObjectReactionReader>
-        </Show>
-    );
-}
-
-/** Follow the reactions to objects of a type that takes them. */
-function ObjectReactionReader(properties: Parameters<typeof ObjectReactionProvider>[0]) {
-    // follow the reactions, by the object they are on
-    const type = untrack(() => properties.object);
-    const outer = useContext(ObjectReactionContext);
-    const client = useClient({ reaction });
-    const rows = useQuery(() =>
-        client.reaction.findMany({
-            where: {
-                parent: {
-                    packageId: properties.object.package.id,
-                    type: properties.object.name,
-                    // ask the same question whatever order the objects are in
-                    id: { in: properties.ids.toSorted() },
-                },
-            },
-            orderBy: { createdAt: "asc" },
-        }),
-    );
-    const byObject = createMemo(() => Map.groupBy(rows(), (row) => row.parent.id));
-
-    // add the person's reaction, or take it back
+/** Add the person's reaction with an emoji to an object, or take it back. */
+function useReactionToggle(properties: ObjectReactionsProperties): (emoji: string) => void {
+    // write as the person
     const view = useView();
     const actions = useActions();
-    const toggle = (object: ObjectReference, emoji: string): void => {
-        const own = byObject()
-            .get(object.id)
-            ?.find((row) => row.emoji === emoji && row.author.id === view().user.id);
+    const client = useClient({ reaction });
+
+    return (emoji) => {
+        // take back a reaction with the emoji, else add one
+        const { reference, reactions } = properties;
+        const own = reactions.find(
+            (row) => row.emoji === emoji && row.author.id === view().user.id,
+        );
         const submission =
             own === undefined
-                ? client.reaction.create({ parent: object, emoji })
+                ? client.reaction.create({ parent: reference, emoji })
                 : client.reaction.delete({ id: own.id });
+
+        // report a refused change
         submission.then(undefined, (error: unknown) =>
             actions.fail(
                 {
-                    key: `reaction-${object.id}`,
+                    key: `reaction-${reference.id}`,
                     message: (which) =>
                         reaction.message(
                             own === undefined ? "create" : "delete",
@@ -163,45 +122,30 @@ function ObjectReactionReader(properties: Parameters<typeof ObjectReactionProvid
             ),
         );
     };
-
-    return (
-        <ObjectReactionContext
-            value={{ type, outer, of: (id) => byObject().get(id) ?? [], toggle }}
-        >
-            {properties.children}
-        </ObjectReactionContext>
-    );
 }
 
 /** Render the reactions to an object, once it has some, with a button adding another. */
-export function ObjectReactions(properties: {
-    /** The object. */
-    readonly reference: ObjectReference;
-}): JSX.Element {
+export function ObjectReactions(properties: ObjectReactionsProperties): JSX.Element {
     // gather the reactions by emoji, in the order each came first
-    const reactions = useObjectReactions(() => properties.reference);
-    const groups = () => [
-        ...Map.groupBy(reactions()?.of(properties.reference.id) ?? [], (row) => row.emoji),
-    ];
+    const groups = () => [...Map.groupBy(properties.reactions, (row) => row.emoji)];
     const isReacting = useReactPermission(() => properties.reference);
+    const toggle = useReactionToggle(properties);
 
     return (
-        <Show when={groups().length > 0 ? reactions() : null}>
-            {(state) => (
-                <ReactionGroup>
-                    <For each={groups()} keyed={([emoji]) => emoji}>
-                        {(group) => (
-                            <ObjectReaction
-                                emoji={group()[0]}
-                                rows={group()[1]}
-                                disabled={!isReacting()}
-                                onToggle={() => state().toggle(properties.reference, group()[0])}
-                            />
-                        )}
-                    </For>
-                    <ObjectReactionButton reference={properties.reference} />
-                </ReactionGroup>
-            )}
+        <Show when={groups().length > 0}>
+            <ReactionGroup>
+                <For each={groups()} keyed={([emoji]) => emoji}>
+                    {(group) => (
+                        <ObjectReaction
+                            emoji={group()[0]}
+                            rows={group()[1]}
+                            disabled={!isReacting()}
+                            onToggle={() => toggle(group()[0])}
+                        />
+                    )}
+                </For>
+                <ObjectReactionButton {...properties} />
+            </ReactionGroup>
         </Show>
     );
 }
@@ -238,59 +182,53 @@ function ObjectReaction(properties: {
 }
 
 /** Render the button that picks an emoji to react to an object with, nothing where none fit. */
-export function ObjectReactionButton(properties: {
-    /** The object. */
-    readonly reference: ObjectReference;
-    /** Whether it only starts the reactions, hidden once there are some. */
-    readonly isFirst?: boolean;
-}): JSX.Element {
+export function ObjectReactionButton(
+    properties: ObjectReactionsProperties & {
+        /** Whether it only starts the reactions, hidden once there are some. */
+        readonly isFirst?: boolean;
+    },
+): JSX.Element {
     // close the picker with the emoji picked
     const locale = useLocale();
-    const reactions = useObjectReactions(() => properties.reference);
     const isReacting = useReactPermission(() => properties.reference);
-
-    // hide the first one until the reactions are known
-    const count = createDeferred(() => reactions()?.of(properties.reference.id).length, {
-        loadingValue: undefined,
-    });
-    const isShown = () => isReacting() && (properties.isFirst !== true || count() === 0);
+    const toggle = useReactionToggle(properties);
+    const isShown = () =>
+        isReacting() && (properties.isFirst !== true || properties.reactions.length === 0);
     const [isOpen, setOpen] = createSignal(false);
 
     return (
-        <Show when={isShown() ? reactions() : null}>
-            {(state) => (
-                <Popover open={isOpen()} onOpenChange={(next) => void setOpen(next)}>
-                    <PopoverTrigger
-                        render={(attributes) => (
-                            <Button
-                                {...attributes}
-                                variant="quiet"
-                                size="sm"
-                                isIconOnly
-                                aria-label={locale().render(t.context("action")`Add reaction`)}
-                            >
-                                <Icon icon="smile-plus" />
-                            </Button>
-                        )}
-                    />
-                    <PopoverContent width="fit" align="end" xstyle={styles.picker}>
-                        <EmojiPicker
-                            onEmojiSelect={({ emoji }) => {
-                                setOpen(false);
-                                state().toggle(properties.reference, emoji);
-                            }}
+        <Show when={isShown()}>
+            <Popover open={isOpen()} onOpenChange={(next) => void setOpen(next)}>
+                <PopoverTrigger
+                    render={(attributes) => (
+                        <Button
+                            {...attributes}
+                            variant="quiet"
+                            size="sm"
+                            isIconOnly
+                            aria-label={locale().render(t.context("action")`Add reaction`)}
                         >
-                            <EmojiPickerSearch />
-                            <EmojiPickerCategories />
-                            <EmojiPickerContent />
-                            <EmojiPickerFooter>
-                                <EmojiPickerActive />
-                                <EmojiPickerSkinToneSelector />
-                            </EmojiPickerFooter>
-                        </EmojiPicker>
-                    </PopoverContent>
-                </Popover>
-            )}
+                            <Icon icon="smile-plus" />
+                        </Button>
+                    )}
+                />
+                <PopoverContent width="fit" align="end" xstyle={styles.picker}>
+                    <EmojiPicker
+                        onEmojiSelect={({ emoji }) => {
+                            setOpen(false);
+                            toggle(emoji);
+                        }}
+                    >
+                        <EmojiPickerSearch />
+                        <EmojiPickerCategories />
+                        <EmojiPickerContent />
+                        <EmojiPickerFooter>
+                            <EmojiPickerActive />
+                            <EmojiPickerSkinToneSelector />
+                        </EmojiPickerFooter>
+                    </EmojiPicker>
+                </PopoverContent>
+            </Popover>
         </Show>
     );
 }

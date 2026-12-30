@@ -5,6 +5,7 @@ import {
     type CommentSelection,
     type ObjectRow,
     type ObjectType,
+    reaction,
     TextSpan,
 } from "@destack/object";
 import { nth } from "@destack/schema";
@@ -306,7 +307,7 @@ function CanvasThreads(properties: {
     const canvas = useCanvas();
     const locale = useLocale();
     const selection = useSelection();
-    const client = useClient({ comment });
+    const client = useClient({ comment, reaction });
     const comments = useQuery(() => {
         const { type, row } = properties.object;
         const { packageId, type: name, id } = type.reference(row.scope, row.id);
@@ -318,6 +319,7 @@ function CanvasThreads(properties: {
                 resolvedAt: { isNull: true },
             },
             orderBy: { createdAt: "asc" },
+            with: { reactions: { orderBy: { createdAt: "asc" } } },
         });
     });
     // place them at this zoom on their shapes or their point, near ones beside each other

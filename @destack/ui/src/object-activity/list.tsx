@@ -1,5 +1,5 @@
 import { t } from "@destack/locale";
-import { comment, type ObjectRow, type ObjectType } from "@destack/object";
+import { comment, type ObjectRow, type ObjectType, reaction } from "@destack/object";
 import { present } from "@destack/schema";
 import {
     createContext,
@@ -21,7 +21,6 @@ import {
 import { Button } from "../button/index.ts";
 import { Icon } from "../icon/index.ts";
 import { ObjectMentionMenu } from "../object-mention/index.ts";
-import { ObjectReactionProvider } from "../reaction/index.ts";
 import { useCommentable, useObjectThreads } from "./object-activity.tsx";
 
 /** The comments on objects of one type, read together, and the one the person comments on. */
@@ -50,7 +49,7 @@ export function ObjectCommentProvider(properties: {
 }): JSX.Element {
     // follow the comments, by the object they are on
     const type = untrack(() => properties.object);
-    const client = useClient({ comment });
+    const client = useClient({ comment, reaction });
     const rows = useQuery(() =>
         client.comment.findMany({
             where: {
@@ -62,6 +61,7 @@ export function ObjectCommentProvider(properties: {
                 },
             },
             orderBy: { createdAt: "asc" },
+            with: { reactions: { orderBy: { createdAt: "asc" } } },
         }),
     );
     const byObject = createMemo(() => Map.groupBy(rows(), (row) => row.parent.id));
@@ -75,13 +75,7 @@ export function ObjectCommentProvider(properties: {
         setOpen: (id) => void setOpen(id),
     };
 
-    return (
-        <ObjectCommentContext value={state}>
-            <ObjectReactionProvider object={comment} ids={rows().map((row) => row.id)}>
-                {properties.children}
-            </ObjectReactionProvider>
-        </ObjectCommentContext>
-    );
+    return <ObjectCommentContext value={state}>{properties.children}</ObjectCommentContext>;
 }
 
 /** Render the comments on an object, and the field its button opens. */

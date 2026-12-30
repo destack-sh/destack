@@ -60,7 +60,7 @@ import { ObjectAvatar } from "../avatar/index.ts";
 import { Icon } from "../icon/index.ts";
 import { DisclosureCaret, indicator } from "../disclosure/index.ts";
 import { ObjectItemMedia } from "../object-item/index.ts";
-import { ObjectReactionButton, ObjectReactions } from "../reaction/index.ts";
+import { ObjectReactionButton, ObjectReactions, type ReactionRow } from "../reaction/index.ts";
 import { TextEditorGlyphMenu } from "../text-editor/index.ts";
 import { RelativeTime } from "../relative-time/index.ts";
 import { followElement } from "../scroll-area/index.ts";
@@ -180,6 +180,8 @@ export interface ActivityCommentRow {
     readonly resolvedAt: number | null;
     /** Who resolved its thread, null while open. */
     readonly resolvedBy: ObjectReference | null;
+    /** The reactions to it, oldest first. */
+    readonly reactions: readonly ReactionRow[];
 }
 
 /** Bring the point a thread comments on into view. */
@@ -544,6 +546,7 @@ export function ActivityThreadCard(properties: {
                                     {/* React, then reply */}
                                     <ObjectReactionButton
                                         reference={referenceOf(properties.first)}
+                                        reactions={properties.first.reactions}
                                         isFirst
                                     />
                                     <Button
@@ -578,7 +581,10 @@ export function ActivityThreadCard(properties: {
                     </ActivityLine>
                     <ActivityCommentQuote row={properties.first} />
                     <ActivityCommentBody body={properties.first.body} />
-                    <ObjectReactions reference={referenceOf(properties.first)} />
+                    <ObjectReactions
+                        reference={referenceOf(properties.first)}
+                        reactions={properties.first.reactions}
+                    />
 
                     {/* Replies and the reply field */}
                     <ActivityCommentList
@@ -678,11 +684,18 @@ function ActivityReply(properties: {
             </ActivityLine>
             <Show when={properties.isAnswerable}>
                 <ActivityActions>
-                    <ObjectReactionButton reference={referenceOf(properties.row)} isFirst />
+                    <ObjectReactionButton
+                        reference={referenceOf(properties.row)}
+                        reactions={properties.row.reactions}
+                        isFirst
+                    />
                 </ActivityActions>
             </Show>
             <ActivityCommentBody body={properties.row.body} />
-            <ObjectReactions reference={referenceOf(properties.row)} />
+            <ObjectReactions
+                reference={referenceOf(properties.row)}
+                reactions={properties.row.reactions}
+            />
         </div>
     );
 }
