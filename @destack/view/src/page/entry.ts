@@ -6,6 +6,7 @@ import {
     createSignal,
     onCleanup,
     onFlush,
+    runWithOwner,
     untrack,
     useContext,
 } from "solid-js";
@@ -42,7 +43,9 @@ export class PageEntry {
             }
             // show another entry in an update of its own, which waits for its page
             else {
-                onFlush(() => setShown({ ...change, entry: navigation.currentEntry }));
+                runWithOwner(null, () =>
+                    onFlush(() => setShown({ ...change, entry: navigation.currentEntry })),
+                );
             }
         });
         onCleanup(() => following[Symbol.dispose]());
