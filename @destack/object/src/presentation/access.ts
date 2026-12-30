@@ -23,6 +23,7 @@ const ACTIONS: Readonly<Record<string, Message>> = {
     publish: t.context("option")`publish`,
     record: t.context("option")`record`,
     receive: t.context("option")`receive`,
+    members: t.context("option")`see members`,
 };
 
 /** A title in the reader's words, or a plain name without any. */

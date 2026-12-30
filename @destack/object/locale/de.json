@@ -2247,6 +2247,12 @@
             "locations": ["src/error/error.ts"],
             "translation": "Du kannst diese Änderung nicht rückgängig machen."
         },
+        "3ruuhvj6pexnk": {
+            "source": "see members",
+            "context": "option",
+            "locations": ["src/presentation/access.ts"],
+            "translation": "Mitglieder sehen"
+        },
         "3s2emj67uweon": {
             "source": "Invitation to {$objects} sent",
             "locations": ["src/access/invitation.ts"],

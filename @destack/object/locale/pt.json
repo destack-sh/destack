@@ -2247,6 +2247,12 @@
             "locations": ["src/error/error.ts"],
             "translation": "Não podes anular esta alteração."
         },
+        "3ruuhvj6pexnk": {
+            "source": "see members",
+            "context": "option",
+            "locations": ["src/presentation/access.ts"],
+            "translation": "ver os membros"
+        },
         "3s2emj67uweon": {
             "source": "Invitation to {$objects} sent",
             "locations": ["src/access/invitation.ts"],

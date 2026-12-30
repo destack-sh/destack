@@ -2247,6 +2247,12 @@
             "locations": ["src/error/error.ts"],
             "translation": "No puedes deshacer este cambio."
         },
+        "3ruuhvj6pexnk": {
+            "source": "see members",
+            "context": "option",
+            "locations": ["src/presentation/access.ts"],
+            "translation": "ver los miembros"
+        },
         "3s2emj67uweon": {
             "source": "Invitation to {$objects} sent",
             "locations": ["src/access/invitation.ts"],

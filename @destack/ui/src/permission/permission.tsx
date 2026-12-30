@@ -42,6 +42,7 @@ import {
 } from "../item/index.ts";
 import { Skeleton } from "../skeleton/index.ts";
 import { Switch } from "../switch/index.ts";
+import { Hint } from "../tooltip/index.ts";
 import { TypeAccess } from "./access.ts";
 
 /** The icon of each level, that of the predefined role giving it. */
@@ -100,6 +101,7 @@ const styles = style.create({
     quiet: { color: color.mutedForeground },
     // stand in for a level's icon and word
     waiting: { width: size[4], height: space[4] },
+    mark: { display: "inline-flex", alignItems: "center", gap: space[1] },
 });
 
 /** Object types whose permissions a list shows together, such as those of a package. */
@@ -299,26 +301,55 @@ export function PermissionItem(properties: {
     );
 }
 
+/** Render what somebody may do with one kind of thing as its icon and the thing. */
+export function AccessMark(properties: {
+    /** The access. */
+    readonly access: AccessPresentation;
+}): JSX.Element {
+    // write the actions into the hint of the icon
+    const locale = useLocale();
+    const things = () => AccessPresentation.things(properties.access, locale());
+    const icon = () => {
+        const level = AccessLevel.of(properties.access.actions);
+
+        return level === undefined ? iconOf(properties.access) : LEVEL_ICONS[level];
+    };
+    const actions = () => {
+        const notes = AccessPresentation.notes(properties.access, locale());
+
+        return [AccessPresentation.actions(properties.access, locale()), ...notes].join(" · ");
+    };
+
+    return (
+        <Hint text={actions()}>
+            {(hint) => (
+                <span
+                    {...hint}
+                    role="img"
+                    tabindex="0"
+                    aria-label={`${things()}: ${actions()}`}
+                    {...style.attrs(styles.mark)}
+                >
+                    <Icon icon={icon()} />
+                    {things()}
+                </span>
+            )}
+        </Hint>
+    );
+}
+
 /** Render the level some actions give, else the actions themselves. */
 function ActionText(properties: { readonly access: AccessPresentation }): JSX.Element {
     // find the level that gives the same
     const locale = useLocale();
     const level = () => AccessLevel.of(properties.access.actions);
 
-    // take the icon of a single action
-    const icon = () => {
-        const [only, ...others] = properties.access.actions;
-        const known = only === undefined ? undefined : ACTION_ICONS[only];
-
-        return others.length > 0 || known === undefined ? LEVEL_ICONS.custom : known;
-    };
-
     return (
         <Show
             when={level()}
             fallback={
                 <span {...style.attrs(text.sm, styles.level)}>
-                    <Icon icon={icon()} />
+                    <Icon icon={iconOf(properties.access)} />
                     {AccessPresentation.actions(properties.access, locale())}
                 </span>
             }
@@ -326,6 +357,14 @@ function ActionText(properties: { readonly access: AccessPresentation }): JSX.El
             {(known) => <LevelText level={known()} />}
         </Show>
     );
+}
+
+/** Read the icon of a single action, the one of a custom level for others. */
+function iconOf({ actions }: AccessPresentation): IconName {
+    const [only, ...others] = actions;
+    const known = only === undefined ? undefined : ACTION_ICONS[only];
+
+    return others.length > 0 || known === undefined ? LEVEL_ICONS.custom : known;
 }
 
 /** Render the level of a group or a type, opening to the rows inside it. */
