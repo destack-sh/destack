@@ -915,8 +915,8 @@ test("send changes to a home while another one fails, reporting that one once", 
         refusal(client.preference.create({ name: "font", value: "serif" })),
     );
 
-    // go on failing for more than an hour
-    await simulation.wait(world.clock.sleep(2 * 3_600_000, new AbortController().signal));
+    // go on failing for more than an hour, with five attempts after it
+    await simulation.wait(world.clock.sleep(65 * 60_000, new AbortController().signal));
     const { value: sync } = client.$sync;
     const { failing } = sync.push;
 
