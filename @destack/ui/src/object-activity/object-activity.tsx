@@ -515,7 +515,7 @@ function wordsOf({ type, value, spans }: TextLine): string {
 export class ObjectActivityThreads implements ActivityThreads {
     /** The client of comments. */
     readonly #client: ObjectClient<{ readonly comment: typeof comment }>;
-    /** The actions that report a refusal. */
+    /** The actions that resolve a thread and report a refusal. */
     readonly #actions: ActionRegistry;
     /** The object. */
     readonly #host: Accessor<LookupObject>;
@@ -605,18 +605,20 @@ export class ObjectActivityThreads implements ActivityThreads {
 
     /** Resolve an open thread. */
     resolve(first: ActivityCommentRow): void {
-        const call = this.#client.comment.resolve({ ...comment.in(first.scope), id: first.id });
-        void call.then(undefined, (error: unknown) => this.#report("resolve", error));
+        this.#actions.start(comment.action("resolve"), null, {
+            id: comment.reference(first.scope, first.id),
+        });
     }
 
     /** Reopen a resolved thread. */
     reopen(first: ActivityCommentRow): void {
-        const call = this.#client.comment.reopen({ ...comment.in(first.scope), id: first.id });
-        void call.then(undefined, (error: unknown) => this.#report("reopen", error));
+        this.#actions.start(comment.action("reopen"), null, {
+            id: comment.reference(first.scope, first.id),
+        });
     }
 
     /** Report a refused call through the person's failed actions. */
-    #report(method: "create" | "reply" | "resolve" | "reopen", error: unknown): void {
+    #report(method: "create" | "reply", error: unknown): void {
         const change: ActionChange = {
             key: `comment-${method}`,
             message: (which) => comment.message(method, which, comment.amount(1)),
