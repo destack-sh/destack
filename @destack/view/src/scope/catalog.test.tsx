@@ -45,6 +45,7 @@ import { defineRoute, defineRoutes, defineView } from "../declare/view.ts";
 import { ShellContext } from "../frame/shell.tsx";
 import { frameShell } from "../test/shell.ts";
 import { Outlet, useLocation } from "../location/index.ts";
+import { useLocale } from "../page/locale.ts";
 import { ActionHost, ActionRegistry } from "../page/action.ts";
 import { Boundary } from "../page/boundary.ts";
 import { renderView } from "../page/mount.ts";
@@ -449,6 +450,31 @@ test("wait for a picked layout", async () => {
     );
     connection.set(ObjectConnectionState.offline(outage));
     await expect.poll(() => element.textContent).toBe("openopen");
+});
+
+/** Show the titles of the layouts of a type that declares none. */
+function Derived(): JSX.Element {
+    const catalog = new LayoutCatalog(layout);
+    const locale = useLocale();
+    const titles = () =>
+        catalog.layouts().map(({ name }) => {
+            const title = catalog.title(name);
+
+            return `${name}:${title === undefined ? "-" : locale().render(title)}`;
+        });
+
+    return <output>{titles().join(" ")}</output>;
+}
+
+test("skip an undeclared default title", async () => {
+    const space = await openClient(
+        testWorld().simulation.environment("view"),
+        { card, layout, property },
+        SPACE_ID,
+    );
+    const element = await renderSpace(() => <Derived />, space);
+
+    await expect.poll(() => element.textContent).toBe("table:- list:List gallery:Gallery");
 });
 
 /** List titles. */

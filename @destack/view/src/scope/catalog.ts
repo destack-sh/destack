@@ -238,12 +238,12 @@ export class LayoutCatalog {
         );
     }
 
-    /** Read the title of the layout an address picks, absent for a type's one undeclared layout. */
+    /** Read the title of the layout an address picks, absent for a type's undeclared default. */
     title(picked: string | undefined): Layout["title"] | undefined {
-        const isTitled =
-            this.#arranged().length > 1 || this.type.presentation.layouts !== undefined;
+        const { name, title } = this.shown(picked);
+        const { layout: first, presentation } = this.type;
 
-        return isTitled ? this.shown(picked).title : undefined;
+        return presentation.layouts === undefined && name === first.name ? undefined : title;
     }
 
     /** Find the layout an address shows: the one it picks, else the first. */
