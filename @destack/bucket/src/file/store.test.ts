@@ -1,12 +1,14 @@
 import { testSimulation } from "@destack/test/world";
-import { join } from "node:path";
+import { SimulatedRandom } from "@destack/environment/simulation";
+import { createHash } from "node:crypto";
+import { basename, join } from "node:path";
 import { expect, refusal, test } from "@destack/test";
-import { Digest, present } from "@destack/schema";
-import { BlobStore, gathered } from "@destack/db/database";
+import { Digest, nth, present } from "@destack/schema";
+import { BlobStore, BlobUpload, gathered } from "@destack/db/database";
 import { BLOB_TABLES, blobTable } from "@destack/db";
 import { connectBunSqlite } from "@destack/db/sqlite/host";
 import type { FileHandle, FileSyncTarget, OpenOptions } from "@destack/environment";
-import type { BlobPlacement } from "@destack/resource";
+import type { BlobPlacement, BlobStorage } from "@destack/resource";
 import { LocalBlobStorage } from "./store.ts";
 import { exerciseBlobStorage } from "../../tests/scenario/store.ts";
 import { CatalogueBucket } from "../catalogue/index.ts";
@@ -23,16 +25,19 @@ async function* bytesOf(content: string): AsyncIterable<Uint8Array> {
     yield new TextEncoder().encode(content);
 }
 
-/** Store some bytes as one blob, answering its digest. */
-async function written(store: LocalBlobStorage, body: AsyncIterable<Uint8Array>): Promise<Digest> {
+/** Store some bytes as one blob, answering where they lie. */
+async function written(
+    store: LocalBlobStorage,
+    body: AsyncIterable<Uint8Array>,
+): Promise<BlobPlacement> {
     const {
         placements: [placement],
     } = await store.write([{ body }], null);
 
-    return present(placement, "the written blob's placement").digest;
+    return present(placement, "the written blob's placement");
 }
 
-test("store bodies once by digest", async () => {
+test("store each body in a pack of its own", async () => {
     // store two blobs, write one's bytes again and delete the other twice
     await using simulation = testSimulation();
     const world = simulation.environment("host");
@@ -41,15 +46,94 @@ test("store bodies once by digest", async () => {
     const kept = await written(store, bytesOf("kept"));
     const dropped = await written(store, bytesOf("dropped"));
     const again = await written(store, bytesOf("kept"));
-    await store.delete(dropped);
-    await store.delete(dropped);
+    await store.delete(dropped.pack);
+    await store.delete(dropped.pack);
 
-    // list the one kept file, with no temporary file left
+    // list both files of the same digest, with no temporary file left
+    const packs = [kept.pack, again.pack].toSorted();
     expect({
-        again,
-        listed: await Array.fromAsync(store.packs()),
-        files: (await world.files.readDirectory(directory)).map((entry) => entry.name),
-    }).toEqual({ again: kept, listed: [kept], files: [kept] });
+        isSame: kept.digest === again.digest,
+        count: new Set(packs).size,
+        listed: (await Array.fromAsync(store.packs())).toSorted(),
+        files: (await world.files.readDirectory(directory)).map((entry) => entry.name).toSorted(),
+    }).toEqual({ isSame: true, count: 2, listed: packs, files: packs });
+});
+
+test("store bytes again as their pack goes", async () => {
+    // store in files and in a bucket
+    await using simulation = testSimulation();
+    const world = simulation.environment("host");
+    const directory = await world.files.makeTemporaryDirectory("again-");
+    await using bucket = await CatalogueBucket.open(join(directory, "bucket"), "space-test", world);
+    const storages = [
+        await LocalBlobStorage.open(join(directory, "files"), world, SYNCED),
+        new BucketBlobStorage(bucket, "space-1/blobs/", world, { kind: "file" }),
+    ];
+
+    // collect an unused blob, storing its bytes again right before its pack is deleted
+    const bytes = new TextEncoder().encode("again");
+    const upload = await BlobUpload.bytes(bytes, world.crypto);
+    const read = async (storage: BlobStorage) => {
+        await using database = await connectBunSqlite(":memory:", BLOB_TABLES, {
+            environment: world,
+        });
+        await database.migrate(BLOB_TABLES, { scope: "space-test" });
+        const store: BlobStore = new BlobStore({
+            storage: {
+                write: (bodies, lockedUntil) => storage.write(bodies, lockedUntil),
+                slice: (pack, offset, length) => storage.slice(pack, offset, length),
+                packs: () => storage.packs(),
+                clean: () => storage.clean(),
+                delete: async (pack) => {
+                    await store.put([upload]);
+                    await storage.delete(pack);
+                },
+            },
+            database,
+            environment: world,
+        });
+        await store.put([upload]);
+        await store.release([upload.digest]);
+        await store.collect(0);
+
+        return new TextDecoder().decode(await store.bytes(upload.digest));
+    };
+
+    // read the bytes of the later write from both
+    const texts: string[] = [];
+    for (const storage of storages) {
+        texts.push(await read(storage));
+    }
+    expect(texts).toEqual(["again", "again"]);
+});
+
+test("leave a stored pack of the same key", async () => {
+    // write to one directory from two storages that draw the same keys
+    await using simulation = testSimulation();
+    const { files, telemetry } = simulation.environment("host");
+    const directory = await files.makeTemporaryDirectory("drawn-");
+    const open = () =>
+        LocalBlobStorage.open(
+            directory,
+            { files, telemetry, random: new SimulatedRandom(1) },
+            SYNCED,
+        );
+    const first = await written(await open(), bytesOf("first"));
+    const store = await open();
+    const second = await written(store, bytesOf("second"));
+
+    // read both under keys of their own
+    const read = async ({ pack, size }: BlobPlacement) =>
+        new TextDecoder().decode(await gathered(store.slice(pack, 0, size)));
+    expect({
+        isSame: first.pack === second.pack,
+        read: [await read(first), await read(second)],
+        listed: (await Array.fromAsync(store.packs())).toSorted(),
+    }).toEqual({
+        isSame: false,
+        read: ["first", "second"],
+        listed: [first.pack, second.pack].toSorted(),
+    });
 });
 
 test("write a blob to the device before its row", async () => {
@@ -125,7 +209,7 @@ test("read unaligned ranges", async () => {
         SYNCED,
     );
     const bytes = new Uint8Array(160 * 1024).map((_, index) => index % 251);
-    const digest = await written(
+    const { pack } = await written(
         store,
         (async function* () {
             yield bytes;
@@ -133,8 +217,8 @@ test("read unaligned ranges", async () => {
     );
 
     // read a range starting mid-chunk and ending past the second chunk, and an empty one
-    const chunks = await Array.fromAsync(store.slice(digest, 1000, 70_000));
-    const empty = await Array.fromAsync(store.slice(digest, 1000, 0));
+    const chunks = await Array.fromAsync(store.slice(pack, 1000, 70_000));
+    const empty = await Array.fromAsync(store.slice(pack, 1000, 0));
     const joined = new Uint8Array(chunks.reduce((length, chunk) => length + chunk.length, 0));
     let offset = 0;
     for (const chunk of chunks) {
@@ -197,12 +281,53 @@ test("pack a write's bodies", async () => {
         placements: [
             [first.pack, 0, 5],
             [first.pack, 5, 6],
-            [alone.digest, 0, 5],
+            [alone.pack, 0, 5],
         ],
         read: ["first", "second", "alone"],
         copied: ["second", "alone"],
-        listed: [first.pack, alone.digest].toSorted(),
-        left: [alone.digest],
+        listed: [first.pack, alone.pack].toSorted(),
+        left: [alone.pack],
+    });
+});
+
+test("copy whole files and ranges", async () => {
+    // write an empty body before two others in one pack, then one alone
+    await using simulation = testSimulation();
+    const world = simulation.environment("host");
+    const { files } = world;
+    const directory = await files.makeTemporaryDirectory("copied-");
+    const store = await LocalBlobStorage.open(join(directory, "blobs"), world, SYNCED);
+    const { placements: packed } = await store.write(
+        ["", "first", "second"].map((text) => ({ body: bytesOf(text) })),
+        null,
+    );
+    const { placements: alone } = await store.write([{ body: bytesOf("alone") }], null);
+
+    // store a pack keyed by its digest, as an earlier engine did
+    const digest = Digest.parse(createHash("sha256").update("earlier").digest("hex"));
+    await files.writeTextFile(store.path(digest), "earlier");
+    const earlier = { digest, pack: digest, offset: 0, size: "earlier".length };
+
+    // copy each one, noting which files are cloned whole
+    const cloned: string[] = [];
+    const copyFile = files.copyFile.bind(files);
+    Object.assign(files, {
+        copyFile: async (source: string, target: string) => {
+            cloned.push(basename(target));
+            await copyFile(source, target);
+        },
+    });
+    const names = ["empty", "first", "second", "alone", "earlier"];
+    const copied: string[] = [];
+    for (const [index, placement] of [...packed, ...alone, earlier].entries()) {
+        const destination = join(directory, nth(names, index));
+        await store.copy(placement, destination);
+        copied.push(await files.readTextFile(destination));
+    }
+
+    expect({ copied, cloned }).toEqual({
+        copied: ["", "first", "second", "alone", "earlier"],
+        cloned: ["alone", "earlier"],
     });
 });
 
@@ -231,19 +356,16 @@ test("store large bodies alone", async () => {
         null,
     );
 
-    // place the large body under its digest, and each run of small bodies back to back in a pack
-    const [small, big, other] = around.map((placement) => present(placement, "a placement"));
+    // place the large body alone, and each run of small bodies back to back in a pack
     const [first, second] = together.map((placement) => present(placement, "a placement"));
     expect({
         order: around.map((placement) => placement.size),
-        isAlone: big?.pack === big?.digest,
-        isSplit: small?.pack !== other?.pack,
-        isShared: first?.pack === second?.pack && first?.pack !== first?.digest,
+        packs: new Set(around.map((placement) => placement.pack)).size,
+        isShared: first?.pack === second?.pack,
         offsets: [first?.offset, second?.offset],
     }).toEqual({
         order: [5, 1024 * 1024, 5],
-        isAlone: true,
-        isSplit: true,
+        packs: 3,
         isShared: true,
         offsets: [0, 5],
     });

@@ -101,11 +101,14 @@ export class LocalBlobStorage implements BlobStorage {
         }
     }
 
-    /** Copy a blob's bytes to a path, cloning the file of a blob alone, else writing its range. */
+    /** Copy a blob's bytes to a path, cloning the file it fills, else writing its range. */
     async copy(placement: BlobPlacement, destination: string): Promise<void> {
-        // clone the blocks of a blob stored alone
-        if (placement.pack === placement.digest) {
-            await this.#files.copyFile(this.path(placement.pack), destination);
+        // clone the blocks of a file the blob fills
+        const path = this.path(placement.pack);
+        const isWhole =
+            placement.offset === 0 && (await this.#files.stat(path)).size === placement.size;
+        if (isWhole) {
+            await this.#files.copyFile(path, destination);
         }
         // write the range of a blob in a pack of several
         else {
@@ -131,7 +134,7 @@ export class LocalBlobStorage implements BlobStorage {
         // write a pack per group, in order
         const placements: BlobPlacement[] = [];
         for (const pack of BlobPack.groups(bodies)) {
-            placements.push(...(await this.#writePack(pack, lockedUntil)));
+            placements.push(...(await this.#writePack(pack)));
         }
 
         // sync the directory once for the files renamed into it
@@ -142,47 +145,21 @@ export class LocalBlobStorage implements BlobStorage {
         return { placements, lockedUntil };
     }
 
-    /** Write bodies to a fresh temporary file, then rename it to its key unless stored. */
-    async #writePack(
-        bodies: readonly BlobBody[],
-        lockedUntil: number | null,
-    ): Promise<BlobPlacement[]> {
-        const { path: temporary, file } = await this.#temporary();
+    /** Write bodies to a fresh temporary file, then rename it to its key. */
+    async #writePack(bodies: readonly BlobBody[]): Promise<BlobPlacement[]> {
+        const { pack, path: temporary, file } = await this.#temporary();
         try {
             // write, hash and count the bodies into a temporary file this write created
             const blobs = await this.#written(file, bodies);
 
-            // key an unlocked pack by its content, a locked one by a fresh name
-            const pack = BlobPack.key(
-                blobs,
-                () =>
-                    lockedUntil === null
-                        ? LocalBlobStorage.#contentKey(blobs)
-                        : Uuid.v4(this.#random),
-                lockedUntil,
-            );
-
-            // store the file under its key once
-            if (await this.#files.exists(this.path(pack))) {
-                await this.#files.remove(temporary);
-            } else {
-                await this.#files.rename(temporary, this.path(pack));
-            }
+            // store the file under its key
+            await this.#files.rename(temporary, this.path(pack));
 
             return BlobPack.place(pack, blobs);
         } catch (error) {
             await this.#removed(temporary, error);
             throw error;
         }
-    }
-
-    /** Derive a pack's key from the blobs it has, so one key always has the same bytes. */
-    static #contentKey(
-        blobs: readonly { readonly digest: Digest; readonly size: number }[],
-    ): string {
-        const listed = JSON.stringify(blobs.map(({ digest, size }) => [digest, size]));
-
-        return createHash("sha256").update(listed).digest("hex");
     }
 
     /** Delete a pack's file, if stored. */
@@ -213,11 +190,16 @@ export class LocalBlobStorage implements BlobStorage {
         return this.#files.readDirectory(this.directory);
     }
 
-    /** Create a temporary file under a fresh name, drawing again once taken, as `mkstemp` does. */
-    async #temporary(): Promise<{ readonly path: string; readonly file: FileHandle }> {
+    /** Create the temporary file of a fresh pack, drawing a taken key again as `mkstemp` does. */
+    async #temporary(): Promise<{
+        readonly pack: string;
+        readonly path: string;
+        readonly file: FileHandle;
+    }> {
         for (;;) {
             // create the file only if no other writer did
-            const path = join(this.directory, `.${Uuid.v4(this.#random)}`);
+            const pack = BlobPack.key(Uuid.v4(this.#random));
+            const path = join(this.directory, `.${pack}`);
             const file = await this.#files
                 .open(path, { write: true, createNew: true, mode: 0o600 })
                 .catch((error: unknown) => {
@@ -226,8 +208,13 @@ export class LocalBlobStorage implements BlobStorage {
                     }
                     throw error;
                 });
-            if (file !== undefined) {
-                return { path, file };
+
+            // leave a stored pack of the key, removing the file for another draw
+            if (file !== undefined && (await this.#files.exists(this.path(pack)))) {
+                await file.close();
+                await this.#files.remove(path);
+            } else if (file !== undefined) {
+                return { pack, path, file };
             }
         }
     }

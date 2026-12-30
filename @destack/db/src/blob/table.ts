@@ -9,7 +9,7 @@ export const blobTable = defineTable(
     {
         /** The blob's digest. */
         digest: text("digest").validate(Digest).primaryKey(),
-        /** The key of its bytes' pack, its own digest for a blob stored alone. */
+        /** The key of its bytes' pack. */
         pack: text("pack").notNull(),
         /** Where its bytes start in the pack. */
         offset: integer("offset").notNull(),

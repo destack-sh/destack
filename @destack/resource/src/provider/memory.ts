@@ -34,17 +34,14 @@ export class MemoryBlobStorage implements BlobStorage {
     async write(bodies: readonly BlobBody[], lockedUntil: number | null): Promise<BlobWrite> {
         const placements: BlobPlacement[] = [];
         for (const group of BlobPack.groups(bodies)) {
-            placements.push(...(await this.#writePack(group, lockedUntil)));
+            placements.push(...(await this.#writePack(group)));
         }
 
         return { placements, lockedUntil };
     }
 
     /** Store bodies in one pack. */
-    async #writePack(
-        bodies: readonly BlobBody[],
-        lockedUntil: number | null,
-    ): Promise<readonly BlobPlacement[]> {
+    async #writePack(bodies: readonly BlobBody[]): Promise<readonly BlobPlacement[]> {
         // read, digest and verify each body's bytes
         const blobs: { readonly digest: Digest; readonly size: number }[] = [];
         const chunks: Uint8Array[] = [];
@@ -57,7 +54,8 @@ export class MemoryBlobStorage implements BlobStorage {
         }
 
         // store the pack under its key
-        const pack = BlobPack.key(bodies, () => String((this.#named += 1)), lockedUntil);
+        this.#named += 1;
+        const pack = BlobPack.key(String(this.#named));
         this.#packs.set(pack, joined(chunks));
 
         return BlobPack.place(pack, blobs);

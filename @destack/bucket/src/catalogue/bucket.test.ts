@@ -5,6 +5,7 @@ import { createHash } from "node:crypto";
 import { fileURLToPath } from "node:url";
 import { expect, onTestFinished, refusal, test } from "@destack/test";
 import { join } from "node:path";
+import type { Environment } from "@destack/environment";
 import { type UploadedPart, StorageClass } from "../bucket/index.ts";
 import { collectLater } from "../file/test/collect.ts";
 import { CatalogueBucket } from "./index.ts";
@@ -48,9 +49,7 @@ test("put read and delete files", async () => {
     // read every file as written, and leave the kept files' blobs
     expect({
         read,
-        blobs: (await world.files.readDirectory(join(directory, "files")))
-            .map((entry) => entry.name)
-            .toSorted(),
+        blobs: await blobsOf(world, directory),
     }).toEqual({
         read: keys.map((key) => `contents of ${key}`),
         blobs: kept.map((key) => digestOf(`contents of ${key}`)).toSorted(),
@@ -93,9 +92,7 @@ test("retain across reopen", async () => {
     const document = present(await restored.get("document"), "document");
     expect(await new Response(document.body).text()).toBe("original");
     expect(document.httpMetadata.contentType).toBe("text/plain");
-    expect(
-        (await world.files.readDirectory(join(directory, "files"))).map((entry) => entry.name),
-    ).toEqual([digestOf("original")]);
+    expect(await blobsOf(world, directory)).toEqual([digestOf("original")]);
 });
 
 test("recover after termination", async () => {
@@ -144,8 +141,7 @@ test("recover after termination", async () => {
     // reopen the bucket once the operating system releases the lock, keeping the interrupted write until a prune
     await using restored = await CatalogueBucket.open(directory, "space-test", world);
     const document = present(await restored.get("document"), "document");
-    const listed = async () =>
-        (await world.files.readDirectory(join(directory, "files"))).map((entry) => entry.name);
+    const listed = async () => await blobsOf(world, directory);
     const reopened = (await listed()).length;
     expect([
         new TextDecoder().decode(ready.value),
@@ -226,7 +222,8 @@ test("report reclamation failures", async () => {
     const directory = await world.files.makeTemporaryDirectory("bucket-collect-");
     await using bucket = await CatalogueBucket.open(directory, "space-test", world);
     await bucket.put("document", "original");
-    const path = join(directory, "files", digestOf("original"));
+    const [original] = await world.files.readDirectory(join(directory, "files"));
+    const path = join(directory, "files", present(original, "the original's file").name);
     const retained = `${path}.retained`;
 
     // prevent unlinking the old version without changing the published replacement
@@ -248,9 +245,7 @@ test("report reclamation failures", async () => {
     }
 
     await bucket.collect();
-    expect(
-        (await world.files.readDirectory(join(directory, "files"))).map((entry) => entry.name),
-    ).toEqual([digestOf("replacement")]);
+    expect(await blobsOf(world, directory)).toEqual([digestOf("replacement")]);
     await Promise.all([bucket[Symbol.asyncDispose](), bucket[Symbol.asyncDispose]()]);
 });
 
@@ -300,18 +295,14 @@ test("share copied contents", async () => {
         "cannot write the file: at least one of the preconditions did not hold",
     ]);
 
-    // keep the one blob, named by its digest, while any copy references it
+    // keep the one blob while any copy references it
     await bucket.delete(["source", "copy"]);
     await collectLater(simulation, bucket);
-    expect(
-        (await world.files.readDirectory(join(directory, "files"))).map((entry) => entry.name),
-    ).toEqual([digestOf("shared")]);
+    expect(await blobsOf(world, directory)).toEqual([digestOf("shared")]);
     expect(await present(await bucket.get("replaced"), "replaced").text()).toBe("shared");
     await bucket.delete("replaced");
     await collectLater(simulation, bucket);
-    expect(
-        (await world.files.readDirectory(join(directory, "files"))).map((entry) => entry.name),
-    ).toEqual([]);
+    expect(await blobsOf(world, directory)).toEqual([]);
 });
 
 test("record storage classes", async () => {
@@ -349,15 +340,11 @@ test("encrypt under customer keys", async () => {
 
     // store the file encrypted, and keep no plaintext on disk
     const stored = await bucket.put("sealed", text, { ssecKey });
-    const onDisk = await Promise.all(
-        (await world.files.readDirectory(join(directory, "files")))
-            .map((entry) => entry.name)
-            .map((name) => world.files.readTextFile(join(directory, "files", name))),
-    );
+    const blobs = await blobsOf(world, directory);
     expect([
         stored.ssecKeyMd5,
         present(await bucket.head("sealed"), "sealed").ssecKeyMd5,
-        onDisk.includes(text),
+        blobs.includes(digestOf(text)),
     ]).toEqual([md5, md5, false]);
 
     // read the whole file and an unaligned range with the key
@@ -415,6 +402,17 @@ test("encrypt under customer keys", async () => {
         await present(await bucket.get("parts", { ssecKey }), "parts").text(),
     ]).toEqual([md5, "parted contents"]);
 });
+
+/** Read the digests of a bucket's stored files, in order. */
+async function blobsOf(world: Environment<"files">, directory: string): Promise<string[]> {
+    const files = join(directory, "files");
+    const entries = await world.files.readDirectory(files);
+    const texts = await Promise.all(
+        entries.map((entry) => world.files.readTextFile(join(files, entry.name))),
+    );
+
+    return texts.map(digestOf).toSorted();
+}
 
 /** Name a blob by the SHA-256 digest of its text. */
 function digestOf(text: string): string {
@@ -514,9 +512,7 @@ test("share between processes", async () => {
     await bucket.delete(["child"]);
     const whileShared = {
         isPruned: await bucket.prune(),
-        blobs: (await world.files.readDirectory(join(directory, "files")))
-            .map((entry) => entry.name)
-            .toSorted(),
+        blobs: await blobsOf(world, directory),
     };
 
     // prune once the child closes the bucket, and collect the deleted blob once the latest lease ends, the child's on its own clock
@@ -528,9 +524,7 @@ test("share between processes", async () => {
         .database.select({ until: blobTable.leasedUntil })
         .from(blobTable);
     await collectLater(simulation, bucket, Math.max(...leases.map(({ until }) => until)));
-    const blobs = (await world.files.readDirectory(join(directory, "files")))
-        .map((entry) => entry.name)
-        .toSorted();
+    const blobs = await blobsOf(world, directory);
     expect({ reported, read, whileShared, code, isPruned, blobs }).toEqual({
         reported: `${JSON.stringify({ parent: "from parent" })}\n`,
         read: "from child",
@@ -654,17 +648,13 @@ test("resume multipart uploads", async () => {
         await using bucket = await CatalogueBucket.open(directory, "space-test", world);
         const file = await bucket.head("document");
         await collectLater(simulation, bucket);
-        expect(
-            (await world.files.readDirectory(join(directory, "files"))).map((entry) => entry.name),
-        ).toEqual([digestOf("replacement")]);
+        expect(await blobsOf(world, directory)).toEqual([digestOf("replacement")]);
         const aborted = await bucket.createMultipartUpload("document");
         await aborted.uploadPart(1, "discard");
         await aborted.abort();
         expect(await bucket.head("document")).toEqual(file);
         await collectLater(simulation, bucket);
-        expect(
-            (await world.files.readDirectory(join(directory, "files"))).map((entry) => entry.name),
-        ).toEqual([digestOf("replacement")]);
+        expect(await blobsOf(world, directory)).toEqual([digestOf("replacement")]);
     }
 });
 
@@ -715,9 +705,7 @@ test("reject undersized completions", async () => {
     // reopen the bucket, and collect the aborted upload's blobs once their leases end
     await using bucket = await CatalogueBucket.open(directory, "space-test", world);
     await collectLater(simulation, bucket);
-    expect(
-        (await world.files.readDirectory(join(directory, "files"))).map((entry) => entry.name),
-    ).toEqual([digestOf("original")]);
+    expect(await blobsOf(world, directory)).toEqual([digestOf("original")]);
 });
 
 test("reclaim expired uploads", async () => {
@@ -751,9 +739,7 @@ test("reclaim expired uploads", async () => {
     const file = present(await bucket.get("document"), "document");
     expect([await file.text(), await bucket.prune()]).toEqual(["retained", true]);
     await collectLater(simulation, bucket);
-    expect(
-        (await world.files.readDirectory(join(directory, "files"))).map((entry) => entry.name),
-    ).toEqual([digestOf("retained")]);
+    expect(await blobsOf(world, directory)).toEqual([digestOf("retained")]);
 });
 
 test("read across parts", async () => {
@@ -794,9 +780,7 @@ test("read across parts", async () => {
     expect(file.size).toBe(contents.length);
     await bucket.delete("document");
     await collectLater(simulation, bucket);
-    expect(
-        (await world.files.readDirectory(join(directory, "files"))).map((entry) => entry.name),
-    ).toEqual([digestOf("kept")]);
+    expect(await blobsOf(world, directory)).toEqual([digestOf("kept")]);
 });
 
 test("list and copy parts", async () => {

@@ -52,15 +52,15 @@ test("store blobs in packs", async () => {
     const other = await entry("other");
     expect({
         texts,
-        isPacked: first?.pack === second?.pack && pack !== first?.digest,
-        alone: [placed.pack === placed.digest, await read(alone)],
+        isPacked: first?.pack === second?.pack && pack !== placed.pack,
+        alone: await read(alone),
         packs: await Array.fromAsync(storage.packs()),
         deleted: await refusal(read(first)),
         mismatch: await refusal(storage.write([{ ...other, body: bytesOf("first") }], null)),
     }).toEqual({
         texts: ["first", "second"],
         isPacked: true,
-        alone: [true, "alone"],
+        alone: "alone",
         packs: [placed.pack],
         deleted: ["NOT_FOUND", "BLOB_NOT_FOUND", `pack '${pack}' not found`],
         mismatch: [

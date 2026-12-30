@@ -476,18 +476,18 @@ test("lock blobs under a locked lease", async () => {
         kept,
         left: await stateOf(database, storage),
     }).toEqual({
-        packs: ["pack-1", "pack-1"],
-        locked: [shared.digest, "pack-1"].toSorted(),
-        shorter: [shared.digest, "pack-1"].toSorted(),
+        packs: ["pack-2", "pack-2"],
+        locked: ["pack-1", "pack-2"],
+        shorter: ["pack-1", "pack-2"],
         kept: {
-            stored: ["pack-1", "pack-2"],
+            stored: ["pack-2", "pack-3"],
             blobs: [
-                { digest: audit.digest, pack: "pack-1" },
-                { digest: shared.digest, pack: "pack-2" },
+                { digest: audit.digest, pack: "pack-2" },
+                { digest: shared.digest, pack: "pack-3" },
             ].toSorted((first, second) => first.digest.localeCompare(second.digest)),
             locks: [
-                { pack: "pack-1", until },
-                { pack: "pack-2", until: longer },
+                { pack: "pack-2", until },
+                { pack: "pack-3", until: longer },
             ],
         },
         left: { stored: [], blobs: [], locks: [] },
@@ -519,7 +519,7 @@ test("keep retired blobs and moved packs for a custom grace window", async () =>
     await simulation.until(async () => (await stateOf(database, storage)).stored.length === 0);
 
     expect({ duringGrace, afterGrace: await stateOf(database, storage) }).toEqual({
-        duringGrace: [upload.digest, "pack-1"].toSorted(),
+        duringGrace: ["pack-1", "pack-2"],
         afterGrace: { stored: [], blobs: [], locks: [] },
     });
 });

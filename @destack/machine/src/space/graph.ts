@@ -95,8 +95,12 @@ export class GraphIndex implements ExternalStorage, AsyncDisposable {
         }
         const stored = cached?.file ?? (await this.#cache(index, store, key, environment));
 
+        // open the file of the index, stored alone
+        const [placement] = await store.blobs.placements([stored.digest]);
+        const { pack } = present(placement, `the index of build '${manifest}'`);
+        const database = new Database(storage.path(pack), { readonly: true });
+
         // read it as the build's rows: in its scope, made when it finished
-        const database = new Database(storage.path(stored.digest), { readonly: true });
         for (const table of BuildGraph.tables) {
             const { sqlName } = table[TABLE];
             database.run(

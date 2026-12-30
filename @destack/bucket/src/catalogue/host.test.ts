@@ -95,13 +95,14 @@ test("prune on open", async () => {
     const bucket = await buckets.open({ bucketId }, "space-test");
     await bucket.put("notes/a.txt", "kept");
     const files = join(buckets.path({ bucketId }), "files");
+    const stored = (await world.files.readDirectory(files)).map((entry) => entry.name);
     await world.files.writeTextFile(join(files, digestOf("abandoned")), "abandoned");
 
     // prune the abandoned pack no row points into once the bucket opens again, leaving the written one
     await buckets.close({ bucketId });
     await buckets.open({ bucketId });
     const kept = (await world.files.readDirectory(files)).map((entry) => entry.name);
-    expect(kept).toEqual([digestOf("kept")]);
+    expect({ kept, count: stored.length }).toEqual({ kept: stored, count: 1 });
 });
 
 test("reopen after failure", async () => {

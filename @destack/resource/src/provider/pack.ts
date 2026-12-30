@@ -2,7 +2,7 @@ import { Digest, nth } from "@destack/schema";
 import { ResourceError } from "../error/error.ts";
 import type { BlobBody, BlobPlacement } from "./provider.ts";
 
-/** The prefix of a pack of several blobs, a key no digest takes. */
+/** The prefix of a pack. */
 const PACK_PREFIX = "pack-";
 
 /** The size from which a blob gets a pack of its own: 1 MiB, copied in under 1 ms below it. */
@@ -36,20 +36,16 @@ export const BlobPack = {
         return (body.size ?? 0) >= LONE_BYTES;
     },
 
-    /** Key the pack of some blobs: an unlocked lone blob's digest if known, else a fresh name. */
-    key(
-        blobs: readonly Pick<BlobBody, "digest">[],
-        fresh: () => string,
-        lockedUntil: number | null,
-    ): string {
-        const [only] = blobs;
-
-        return blobs.length === 1 && only?.digest !== undefined && lockedUntil === null
-            ? only.digest
-            : `${PACK_PREFIX}${fresh()}`;
+    /**
+     * Key a pack by a fresh name.
+     *
+     * The deletion of a pack then never removes a later write of the same bytes.
+     */
+    key(fresh: string): string {
+        return `${PACK_PREFIX}${fresh}`;
     },
 
-    /** Report whether a name is a pack's key: a digest, or a pack of fresh name. */
+    /** Report whether a name is a pack's key, also one an earlier engine keyed by its digest. */
     isKey(name: string): boolean {
         return Digest.is(name) || PACK_KEY.test(name);
     },

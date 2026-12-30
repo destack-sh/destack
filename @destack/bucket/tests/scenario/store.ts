@@ -42,7 +42,7 @@ export async function exerciseBlobStorage(
     bucket: Bucket,
     environment: Pick<Environment, "clock" | "random">,
 ): Promise<void> {
-    // store a short body alone under its digest, and a long one in two parts
+    // store a short body alone, and a long one in two parts
     const store = new BucketBlobStorage(bucket, "bucket-source/", environment, { kind: "file" });
     const short = new TextEncoder().encode("short body");
     const long = new Uint8Array(PART_BYTES + 1024).map((_, index) => index % 251);
@@ -62,6 +62,7 @@ export async function exerciseBlobStorage(
         null,
     );
     const pack = packed[0]?.pack ?? "";
+    const shortPack = alone?.pack ?? "";
 
     // refuse a body read under another digest, leaving the packs as they were
     const before = (await Array.fromAsync(store.packs())).toSorted();
@@ -76,25 +77,27 @@ export async function exerciseBlobStorage(
             alone,
             longAlone?.digest,
             packed.map(({ digest, offset }) => [digest, offset]),
-            pack.startsWith("pack-"),
-            await joined(store.slice(SHORT_DIGEST, 0, short.byteLength)),
+            [pack.startsWith("pack-"), shortPack.startsWith("pack-")],
+            await joined(store.slice(shortPack, 0, short.byteLength)),
             await joined(store.slice(pack, short.byteLength + PART_BYTES - 2, 4)),
         ],
         [
-            { digest: SHORT_DIGEST, pack: SHORT_DIGEST, offset: 0, size: short.byteLength },
+            { digest: SHORT_DIGEST, pack: shortPack, offset: 0, size: short.byteLength },
             LONG_DIGEST,
             [
                 [SHORT_DIGEST, 0],
                 [LONG_DIGEST, short.byteLength],
             ],
-            true,
+            [true, true],
             short,
             long.subarray(PART_BYTES - 2, PART_BYTES + 2),
         ],
     );
 
-    // write a stored lone blob again, storing it once, then delete a pack and clear the prefix
-    await store.write(
+    // write a stored lone blob again under another key, then delete a pack and clear the prefix
+    const {
+        placements: [again],
+    } = await store.write(
         [{ body: chunked(short), digest: SHORT_DIGEST, size: short.byteLength }],
         null,
     );
@@ -103,8 +106,14 @@ export async function exerciseBlobStorage(
     const left = (await Array.fromAsync(store.packs())).toSorted();
     await store.clear();
     const longPack = longAlone?.pack ?? "";
+    const againPack = again?.pack ?? "";
+    assert.notStrictEqual(againPack, shortPack);
     assert.deepStrictEqual(
         [listed, left, (await bucket.list()).files.map((file) => file.key)],
-        [[pack, SHORT_DIGEST, longPack].toSorted(), [SHORT_DIGEST, longPack].toSorted(), []],
+        [
+            [pack, shortPack, againPack, longPack].toSorted(),
+            [shortPack, againPack, longPack].toSorted(),
+            [],
+        ],
     );
 }

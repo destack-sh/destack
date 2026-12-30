@@ -83,21 +83,15 @@ export class BucketBlobStorage implements BlobStorage {
 
     /** Store the bodies in one pack, uploaded in parts straight to its key, each body verified. */
     async #writePack(bodies: readonly BlobBody[], lockedUntil: number | null): Promise<BlobWrite> {
-        // leave a lone blob of known digest stored before, and lock a locked pack as the bucket locks
-        const pack = BlobPack.key(bodies, () => this.#fresh(lockedUntil), lockedUntil);
+        // lock a locked pack as the bucket locks
+        if (bodies.length === 0) {
+            return { placements: [], lockedUntil };
+        }
+        const pack = BlobPack.key(this.#fresh(lockedUntil));
         const isFileLocked = lockedUntil !== null && this.#locking.kind === "file";
         const locked = isFileLocked ? { retainUntil: new Date(lockedUntil) } : {};
         const key = this.#key(pack);
-        const [only] = bodies;
-        const known =
-            bodies.length === 1 && only?.digest !== undefined && only.size !== undefined
-                ? { digest: only.digest, size: only.size }
-                : undefined;
-        if (bodies.length === 0) {
-            return { placements: [], lockedUntil };
-        } else if (known !== undefined && (await this.#files.head(key)) !== null) {
-            return { placements: BlobPack.place(pack, [known]), lockedUntil };
-        }
+        const known = bodies.length === 1 ? bodies[0]?.digest : undefined;
 
         // stream verified bodies into one put or a multipart upload
         const blobs: { readonly digest: Digest; readonly size: number }[] = [];
@@ -107,7 +101,7 @@ export class BucketBlobStorage implements BlobStorage {
             verifiedBodies(bodies, (blob) => blobs.push(blob)),
             {
                 ...locked,
-                ...(known === undefined ? {} : { sha256: known.digest }),
+                ...(known === undefined ? {} : { sha256: known }),
                 partBytes: PART_BYTES,
             },
         );

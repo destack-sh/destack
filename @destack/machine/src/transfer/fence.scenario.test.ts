@@ -410,12 +410,14 @@ test("collect snapshot blobs", async () => {
         return digest;
     };
     const [taken] = [await put("taken"), await put("stray")];
+    const packsOf = async (digests: readonly Digest[]) =>
+        (await blobs.placements(digests)).map((placed) => placed.pack);
     const segmentPacks = async () => {
         const segments = await database.select({ digest: eventSegment.digest }).from(eventSegment);
-        const placements = await blobs.placements(segments.map((segment) => segment.digest));
 
-        return placements.map((placed) => placed.pack);
+        return await packsOf(segments.map((segment) => segment.digest));
     };
+    const takenPacks = await packsOf([taken]);
     await database.transaction(
         async (transaction) =>
             await transaction.insert(object.snapshot.table).values({
@@ -447,18 +449,17 @@ test("collect snapshot blobs", async () => {
         .select({ declarations: object.installationRevision.table.declarations })
         .from(object.installationRevision.table);
     const backups = await database.select().from(object.backup.table);
-    const backedUp = await blobs.placements(backups.flatMap((backup) => backup.blobs));
-    const kept = [
+    const kept = await packsOf([
         ...states.map((each) => each.state),
         ...revisions.map((revision) => revision.declarations),
-        ...backedUp.map((placed) => placed.pack),
-    ];
+        ...backups.flatMap((backup) => backup.blobs),
+    ]);
     expect({
         leased: leased.toSorted(),
         expired: (await Array.fromAsync(blobs.storage.packs())).toSorted(),
         snapshots: await database.select().from(object.snapshot.table),
     }).toEqual({
-        leased: [...new Set([taken, ...kept, ...flushed])].toSorted(),
+        leased: [...new Set([...takenPacks, ...kept, ...flushed])].toSorted(),
         expired: [...new Set([...kept, ...(await segmentPacks())])].toSorted(),
         snapshots: [],
     });

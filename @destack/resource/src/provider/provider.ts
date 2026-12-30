@@ -234,7 +234,7 @@ export interface BlobWrite {
 export interface BlobPlacement {
     /** The blob's digest. */
     readonly digest: Digest;
-    /** The key of its bytes' pack: its own digest for a blob stored alone. */
+    /** The key of its bytes' pack. */
     readonly pack: string;
     /** Where its bytes start in the pack. */
     readonly offset: number;
