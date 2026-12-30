@@ -1,9 +1,10 @@
 import { t } from "@destack/locale";
 import { field } from "@destack/object";
 import * as style from "@destack/style";
-import { color, radius, size, space, weight, width } from "@destack/theme/tokens.stylex";
+import { color, icon, radius, size, space, weight, width } from "@destack/theme/tokens.stylex";
 import { text } from "@destack/theme/text";
 import { type JSX, Match, omit, type QueryStatus, Switch, useLocale } from "@destack/view";
+import { icons } from "../icon/icons.stylex.ts";
 import { Icon } from "../icon/index.ts";
 import { Loader } from "../loader/index.ts";
 import { type ElementProperties, renderElement } from "../render/index.ts";
@@ -73,6 +74,8 @@ const medias = style.create({
         borderRadius: radius[4],
         backgroundColor: color.muted,
         color: color.foreground,
+        // draw the icon at half the tile
+        [icons.size]: icon.xl,
     },
 });
 
