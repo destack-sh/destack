@@ -112,6 +112,37 @@ test("retain old columns until a purge", async () => {
     expect(await hasColor()).toBe(false);
 });
 
+test("open spaces with renamed fields", async () => {
+    // run notes with a body and a color
+    const { fixture, approve } = await openSpace(TestRuntime);
+    const { crypto } = fixture.environment;
+    const first = noteType({ body: field.string().optional(), color: field.string().optional() });
+    await installNotes(fixture, ids.notes, await notesBuild([first], crypto));
+    await fixture.simulation.idle();
+
+    // deploy a release that renames the body and removes the color
+    const convert = { 2: { text: Expression.column("body") } };
+    const later = noteType({ text: field.string().optional() }, { convert });
+    await recordBuild(fixture, await notesBuild([later], crypto));
+    await approve(ids.notes);
+    await fixture.simulation.idle();
+
+    // start the space twice
+    const starts: unknown[] = [];
+    for (let count = 0; count < 2; count += 1) {
+        const refused = await TestSpace.refusals(fixture.restart({}));
+        await fixture.simulation.idle();
+        const columns = await fixture.database.all(
+            sql`SELECT name FROM pragma_table_info('example__notes__note') WHERE name IN ('body', 'color', 'text') ORDER BY name`,
+        );
+        starts.push({ refused, columns: columns.map(({ name }) => name) });
+    }
+
+    // expect every column until a purge
+    const opened = { refused: [], columns: ["body", "color", "text"] };
+    expect(starts).toEqual([opened, opened]);
+});
+
 test("wait for approval on a lossy type change", async () => {
     // run notes whose size is text
     const { fixture } = await openSpace(TestRuntime);

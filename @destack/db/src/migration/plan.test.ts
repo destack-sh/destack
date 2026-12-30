@@ -2427,6 +2427,97 @@ test("expand bridge and contract", async () => {
     ]);
 });
 
+test("retain renamed columns of ended releases", async () => {
+    // apply both releases, whose rows have the old and the new name
+    const database = await open([taskOne]);
+    await database.migrate([taskOne], { scope: TEST_SCOPE });
+    const both = mergeStates([stateOf([taskOne]), stateOf([taskTwo])]);
+    const expand = await database.plan(both, DATABASE_MANAGER);
+    await applyPlan(database, expand, DATABASE_MANAGER, TEST_SCOPE);
+    const name = sql.relation(table(taskTwo));
+    await database.transaction(
+        async (transaction) =>
+            await transaction.run(
+                sql`INSERT INTO ${name} (id, scope, title, urgent) VALUES ('a', 'inbox', 'Plan', 0)`,
+            ),
+    );
+
+    // set the database up for the later release alone, twice
+    const later = { ...mergeStates([stateOf([taskTwo])]), isRetaining: true };
+    const risks = [];
+    for (let count = 0; count < 2; count += 1) {
+        const plan = await database.plan(later, DATABASE_MANAGER);
+        risks.push(plan.steps.map(({ risk, detail }) => `${risk} ${detail}`));
+        await applyPlan(database, plan, DATABASE_MANAGER, TEST_SCOPE);
+    }
+
+    // expect no deletion, and a write of the later release under both names
+    await database.transaction(
+        async (transaction) =>
+            await transaction.run(sql`UPDATE ${name} SET title = 'Plan again' WHERE id = 'a'`),
+    );
+    expect({ risks, rows: await database.all(sql`SELECT name, title FROM ${name}`) }).toEqual({
+        risks: [
+            [
+                TestDatabase.target() === "sqlite"
+                    ? "fallible rebuild table: change title"
+                    : "fallible change column title",
+            ],
+            [],
+        ],
+        rows: [{ name: "Plan again", title: "Plan again" }],
+    });
+});
+
+/** Declare tasks of the next release with some further columns and renames. */
+function taskNext(columns: Record<string, ReturnType<typeof text>>, moved: Record<string, string>) {
+    return defineTable(
+        "task",
+        { id: text("id").primaryKey(), scope: text("scope").notNull(), ...columns },
+        { log: {}, moved: { columns: moved } },
+        NEXT_RELEASE,
+    );
+}
+
+test.for([
+    ["renames", taskNext({ heading: text("heading") }, { heading: "title" }), "heading"],
+    ["removes", taskNext({}, {}), undefined],
+] as const)("retain columns a later release %s", async ([, next, renamed]) => {
+    // rename the name to a title, then end the first release
+    const database = await open([taskOne]);
+    await database.migrate([taskOne], { scope: TEST_SCOPE });
+    const name = sql.relation(table(taskOne));
+    await database.transaction(
+        async (transaction) =>
+            await transaction.run(
+                sql`INSERT INTO ${name} (id, scope, name, urgent) VALUES ('a', 'inbox', 'Plan', 0)`,
+            ),
+    );
+
+    // deploy each release beside the one before it, then alone
+    const risks = [];
+    for (const releases of [[taskOne, taskTwo], [taskTwo], [taskTwo, next], [next]]) {
+        const states = mergeStates(releases.map((declared) => stateOf([declared])));
+        const plan = await database.plan({ ...states, isRetaining: true }, DATABASE_MANAGER);
+        risks.push(...plan.steps.map((step) => step.risk));
+        await applyPlan(database, plan, DATABASE_MANAGER, TEST_SCOPE);
+    }
+
+    // expect the value under every name and no deletion
+    const [row] = await database.all(sql`SELECT * FROM ${name}`);
+    expect({
+        isDeleting: risks.includes("destructive"),
+        name: row?.["name"],
+        title: row?.["title"],
+        renamed: renamed === undefined ? undefined : row?.[renamed],
+    }).toEqual({
+        isDeleting: false,
+        name: "Plan",
+        title: "Plan",
+        renamed: renamed === undefined ? undefined : "Plan",
+    });
+});
+
 test("list unapplied tables", async () => {
     const database = await open([taskOne]);
     const declared = defineDatabase({

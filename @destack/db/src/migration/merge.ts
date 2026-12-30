@@ -70,13 +70,17 @@ export function retainStates(
 
     // extend each declared table by its other applied columns
     const extended = declared.map((state) => {
-        // find its undeclared columns
-        const previous = previousOf(state, owned);
+        // find its undeclared columns, with the ones a bridge writes
+        const previous = previousOf(state, owned)?.state;
+        const bridges = (previous?.bridges ?? []).filter(
+            ({ to }) => state.moved?.columns[to] !== undefined,
+        );
+        const bridged = new Set(bridges.map(({ from }) => from));
         const known = new Set([
             ...state.table.columns.map((column) => column.name),
-            ...Object.values(state.moved?.columns ?? {}),
+            ...Object.values(state.moved?.columns ?? {}).filter((name) => !bridged.has(name)),
         ]);
-        const left = (previous?.state.table.columns ?? [])
+        const left = (previous?.table.columns ?? [])
             .filter((column) => !known.has(column.name) && column.generated === undefined)
             .map((column) => relax(column));
         if (left.length === 0) {
@@ -90,6 +94,7 @@ export function retainStates(
             ...state,
             table: { ...state.table, columns: [...state.table.columns, ...left] },
             properties: { ...state.properties, ...properties },
+            ...(bridges.length === 0 ? {} : { bridges: [...(state.bridges ?? []), ...bridges] }),
         };
     });
 
