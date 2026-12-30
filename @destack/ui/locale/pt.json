@@ -253,7 +253,8 @@
             "context": "label",
             "locations": [
                 "src/activity/entry.tsx",
-                "src/object-header/comment.tsx",
+                "src/object-activity/comment.tsx",
+                "src/object-activity/list.tsx",
                 "src/permission/permission.tsx"
             ],
             "translation": "Comentário"
@@ -1250,6 +1251,12 @@
             "locations": ["src/color-picker/state.ts", "src/inspector/panel.browser.scenario.tsx"],
             "translation": "Vermelho"
         },
+        "1i8clesidxtyr": {
+            "source": "Sketches",
+            "context": "title",
+            "locations": [],
+            "translation": "Esboços"
+        },
         "1i94o07ebul15": {
             "source": "Move up",
             "context": "action",
@@ -2007,7 +2014,7 @@
         "1rl48471jrj1t": {
             "source": "Reply",
             "context": "label",
-            "locations": ["src/activity/entry.tsx"],
+            "locations": ["src/activity/entry.tsx", "src/object-activity/comment.tsx"],
             "translation": "Responder"
         },
         "1rs3j3n8jpo2i": {
@@ -2799,6 +2806,16 @@
             "locations": ["src/value-field/value-field.scenario.tsx"],
             "translation": "forma"
         },
+        "22wcgdbte9p99": {
+            "source": [".input {$count :number}", ".match $count", "one {{box}}", "* {{boxes}}"],
+            "locations": [],
+            "translation": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{caixa}}",
+                "* {{caixas}}"
+            ]
+        },
         "22z3vvzxccyku": {
             "source": "Actions",
             "context": "title",
@@ -3148,6 +3165,12 @@
             "context": "action",
             "locations": ["src/diff/actions.ts"],
             "translation": "Aceitar"
+        },
+        "280mktufp8lpq": {
+            "source": "left",
+            "context": "label",
+            "locations": [],
+            "translation": "esquerda"
         },
         "281o1vmbyp5tn": {
             "source": "Notes by stage",
@@ -3804,6 +3827,21 @@
             "locations": ["src/bubble/bubble.tsx"],
             "translation": "Apenas texto na sua cor, como para uma resposta longa."
         },
+        "2fvmrk5a52mvx": {
+            "source": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{sketch}}",
+                "* {{sketches}}"
+            ],
+            "locations": [],
+            "translation": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{esboço}}",
+                "* {{esboços}}"
+            ]
+        },
         "2fxdvr57xpen1": {
             "source": "Motion",
             "context": "label",
@@ -3900,6 +3938,12 @@
             "context": "label",
             "locations": ["src/sort/sort.tsx"],
             "translation": "Ordenar por"
+        },
+        "2gymli9vwcfh5": {
+            "source": "Comment: {$text}",
+            "context": "label",
+            "locations": [],
+            "translation": "Comentário: {$text}"
         },
         "2h28anq1jsp83": {
             "source": "Indent",
@@ -5344,6 +5388,12 @@
             "locations": ["src/canvas/action.ts"],
             "translation": "Buscar na tela"
         },
+        "2zstm24r2imh0": {
+            "source": "Show spot",
+            "context": "action",
+            "locations": ["src/activity/entry.tsx"],
+            "translation": "Mostrar local"
+        },
         "2ztr7qtuf3d3a": {
             "source": "urgent",
             "context": "label",
@@ -5659,6 +5709,12 @@
             "source": "Whether the item stands bare, outlined or on a muted fill.",
             "locations": ["src/item/item.tsx"],
             "translation": "Se o item fica sem moldura, contornado ou num preenchimento atenuado."
+        },
+        "34i4c1zsxwgmn": {
+            "source": "sketch",
+            "context": "label",
+            "locations": [],
+            "translation": "esboço"
         },
         "34ikkrp0c9m0b": {
             "source": "{$subject} from {$before} to {$after}",
@@ -6853,6 +6909,12 @@
             "context": "option",
             "locations": ["src/sort/state.ts"],
             "translation": "Menor primeiro"
+        },
+        "3izhd1h1e5rvr": {
+            "source": "Thread",
+            "context": "label",
+            "locations": ["src/object-activity/comment.tsx"],
+            "translation": "Conversa"
         },
         "3j0rhvsh2gnug": {
             "source": "Reset link",
@@ -8940,6 +9002,12 @@
             "locations": ["src/stack/stack.tsx"],
             "translation": "Põe o espaço também entre os elementos aninhados nos empilhados."
         },
+        "gp0pgd94tfwz": {
+            "source": "On the canvas",
+            "context": "label",
+            "locations": ["src/activity/entry.tsx"],
+            "translation": "Na tela"
+        },
         "gpyfrher8if8": {
             "source": "Select",
             "context": "option",
@@ -9105,6 +9173,12 @@
             "source": "This {$type} is archived.",
             "locations": ["src/object-header/phase.tsx"],
             "translation": "Este item ({$type}) está arquivado."
+        },
+        "jow7wwxahd5c": {
+            "source": "Deleted",
+            "context": "label",
+            "locations": ["src/activity/entry.tsx"],
+            "translation": "Excluído"
         },
         "jrsuz9vvulap": {
             "source": "Volume",
@@ -9564,7 +9638,11 @@
         "pfr8upwomgnq": {
             "source": "Comment",
             "context": "action",
-            "locations": ["src/diff/actions.ts", "src/text-editor/actions.ts"],
+            "locations": [
+                "src/diff/actions.ts",
+                "src/object-activity/list.tsx",
+                "src/text-editor/actions.ts"
+            ],
             "translation": "Comentar"
         },
         "pllj4xqis037": {

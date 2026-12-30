@@ -185,7 +185,7 @@ export function TextImageBlock(properties: TextBlockProperties): JSX.Element {
                     </p>
                 }
             >
-                <img src={image().source} alt={image().alternative} />
+                <img data-slot="text-media" src={image().source} alt={image().alternative} />
             </Show>
         </TextVoid>
     );
@@ -245,6 +245,7 @@ export function TextEmbedBlock(properties: TextBlockProperties): JSX.Element {
                     >
                         {/* Picture, with a handle resizing it while editing */}
                         <div
+                            data-slot="text-media"
                             {...style.attrs(
                                 styles.frame,
                                 width() !== null && styles.frameFilled,
@@ -649,7 +650,7 @@ function TextEmbedCard(properties: {
         <Show
             when={isLinked()}
             fallback={
-                <div {...style.attrs(styles.card)}>
+                <div data-slot="text-media" {...style.attrs(styles.card)}>
                     <ObjectChip reference={properties.reference}>
                         <ObjectChipTrigger>
                             <ObjectChipIcon />
@@ -660,7 +661,7 @@ function TextEmbedCard(properties: {
                 </div>
             }
         >
-            <div {...style.attrs(styles.object)}>
+            <div data-slot="text-media" {...style.attrs(styles.object)}>
                 <ObjectCardLink reference={properties.reference}>
                     <ObjectCardCover />
                     <ObjectCardHeader>

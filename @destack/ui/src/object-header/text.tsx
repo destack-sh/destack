@@ -27,6 +27,7 @@ import {
     useContext,
     useAction,
     useMount,
+    useObjects,
     useTextField,
 } from "@destack/view";
 import { ChoiceIcon } from "../choice-icon/index.ts";
@@ -56,6 +57,7 @@ import { FileItemGroup } from "../file-item/index.ts";
 import { Prose } from "../prose/index.ts";
 import { SkeletonText } from "../skeleton/index.ts";
 import { ToolbarSeparator } from "../toolbar/index.ts";
+import { useCommentable } from "../object-activity/index.ts";
 import { type ObjectUpload, ObjectUploadItems, ObjectUploads } from "../object-upload/index.ts";
 import { ObjectTextCommentButton, ObjectTextComments } from "./comment.tsx";
 import { ObjectTextPresence } from "./presence.tsx";
@@ -161,15 +163,11 @@ function ObjectTextEditor(properties: ObjectTextProperties): JSX.Element {
             ? undefined
             : { action: writer, given: { id: reference() }, isFollowed: false },
     );
-    const commenting = useAction(() => ({
-        action: comment.action("create"),
-        given: { parent: reference() },
-        isFollowed: false,
-    }));
     const isShown = () => at !== undefined || properties.readonly === true;
     const isReadonly = () => isShown() || writing.isPermitted() === false;
-    const isCommentable = () =>
-        !isShown() && object.attaches(comment) && commenting.isPermitted() === true;
+    const hosts = useObjects(() => (isShown() || !object.attaches(comment) ? [] : [reference()]));
+    const host = () => hosts()[0];
+    const isCommentable = useCommentable(host);
     const label = object.field(field)?.label ?? field;
 
     return (
@@ -245,15 +243,12 @@ function ObjectTextEditor(properties: ObjectTextProperties): JSX.Element {
                             </Show>
 
                             {/* Threads on the text, in a type that takes comments */}
-                            <Show when={!isShown() && object.attaches(comment)}>
-                                <AsyncBoundary fallback={null}>
-                                    <ObjectTextComments
-                                        object={object}
-                                        scope={properties.scope}
-                                        id={id}
-                                        field={field}
-                                    />
-                                </AsyncBoundary>
+                            <Show when={host()}>
+                                {(commented) => (
+                                    <AsyncBoundary fallback={null}>
+                                        <ObjectTextComments object={commented()} field={field} />
+                                    </AsyncBoundary>
+                                )}
                             </Show>
 
                             {/* Others' carets, in a type that takes presences */}

@@ -3,7 +3,16 @@ import { type Direction, t } from "@destack/locale";
 import { state } from "@destack/theme/state";
 import * as style from "@destack/style";
 import { text } from "@destack/theme/text";
-import { color, motion, radius, shadow, size, space, stroke } from "@destack/theme/tokens.stylex";
+import {
+    color,
+    motion,
+    radius,
+    shadow,
+    size,
+    space,
+    stroke,
+    swatch,
+} from "@destack/theme/tokens.stylex";
 import {
     createContext,
     type JSX,
@@ -44,6 +53,9 @@ const TALLEST = `calc(48 * ${space[1]})`;
 
 /** The corners of the frame, a padding rounder than the cards inside, square where they are. */
 const CORNER = `calc(5 / 3 * ${radius[5]})`;
+
+/** A send button with nothing to send, or a disabled one. */
+const QUIET = ":is(:disabled, [aria-disabled=true])";
 
 /** The styles of a composer and its parts. */
 const styles = style.create({
@@ -131,13 +143,16 @@ const styles = style.create({
     submit: {
         // quiet a send with nothing to send to a neutral fill, instead of a faded accent
         backgroundColor: {
-            default: null,
-            ":disabled": `color-mix(in oklab, ${color.foreground} 10%, transparent)`,
+            default: swatch.accentSolid,
+            [QUIET]: `color-mix(in oklab, ${color.foreground} 10%, transparent)`,
         },
-        color: { default: null, ":disabled": color.mutedForeground },
-        opacity: { default: null, ":disabled": 1 },
+        color: { default: swatch.accentLabel, [QUIET]: color.mutedForeground },
+        opacity: 1,
         // show a bare frame's send only while the person writes in it
-        display: { default: null, ":is([data-variant=plain]:not(:focus-within) *)": "none" },
+        display: {
+            default: "inline-flex",
+            ":is([data-variant=plain]:not(:focus-within) *)": "none",
+        },
         marginInlineStart: "auto",
         transitionProperty: "opacity, background-color, transform",
         transitionDuration: motion.durationShort,

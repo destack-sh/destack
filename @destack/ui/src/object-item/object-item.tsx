@@ -100,8 +100,8 @@ export function ObjectItem(properties: ObjectItemProperties): JSX.Element {
     );
 }
 
-/** Render an object's picture as a thumbnail, else its icon. */
-function ObjectItemMedia(properties: Pick<ObjectItemProperties, "reference">): JSX.Element {
+/** Render an object's picture as a thumbnail in its chip, else its icon. */
+export function ObjectItemMedia(properties: Pick<ObjectItemProperties, "reference">): JSX.Element {
     const found = useObjects(() => [properties.reference]);
 
     return (

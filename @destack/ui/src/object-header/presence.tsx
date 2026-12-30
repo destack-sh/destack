@@ -77,6 +77,7 @@ function ObjectTextCarets(properties: ObjectTextPresenceProperties): JSX.Element
                           key: id,
                           anchor: selection.anchor,
                           head: selection.head,
+                          kind: selection.kind,
                           color,
                           title,
                       },
