@@ -27,10 +27,10 @@ type Notice = {
 /** What waits for your answer. */
 const ASKED: readonly Notice[] = [
     {
-        actor: "mira",
-        object: "TASK-5",
+        actor: "claude",
+        object: "TASK-4",
         text: t`asks for your review`,
-        quote: t`the stars look great, ready to go?`,
+        quote: null,
         minutes: 4,
     },
 ];
@@ -38,30 +38,23 @@ const ASKED: readonly Notice[] = [
 /** What you have not read. */
 const UNREAD: readonly Notice[] = [
     {
-        actor: "anna",
-        object: "TASK-8",
-        text: t`mentioned you in a comment`,
-        quote: t`@Florian the wheel is rounder now, promise`,
+        actor: "claude",
+        object: "TASK-6",
+        text: t`linked Introducing Destack`,
+        quote: null,
         minutes: 12,
     },
     {
-        actor: "jonas",
-        object: "mail-logo",
-        text: t`wrote you an email`,
+        actor: "claude",
+        object: "TASK-2",
+        text: t.context("label")`finished this`,
         quote: null,
         minutes: 38,
     },
     {
-        actor: "ben",
-        object: "welcome",
-        text: t`reacted with 🎉`,
-        quote: null,
-        minutes: 51,
-    },
-    {
-        actor: "emma",
-        object: "bookkeeping",
-        text: t`moved this to Friday`,
+        actor: "claude",
+        object: "TASK-3",
+        text: t.context("label")`finished this`,
         quote: null,
         minutes: 95,
     },

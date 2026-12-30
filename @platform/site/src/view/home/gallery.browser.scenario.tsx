@@ -1,24 +1,23 @@
 import { defineScenario } from "@destack/scenario";
-import { present, TimeZone } from "@destack/schema";
+import { present } from "@destack/schema";
 import * as style from "@destack/style";
 import { type ColorScheme, DEFAULT_DISPLAY } from "@destack/theme";
 import { THEMES } from "@destack/theme/declare";
 import { color } from "@destack/theme/tokens.stylex";
-import { untrack, useEnvironment, useLocale } from "@destack/view";
+import { untrack, useLocale } from "@destack/view";
 import { viewInteraction } from "@destack/view/scenario";
 import { AgentChat } from "./command/chat";
-import { chatOf } from "./stack/scene";
+import { conversationOf } from "./stack/scene";
 import { apps } from "../demo/app";
 import { Figure } from "../demo/browser.browser.scenario";
 import { Story, StoryContext } from "../demo/story";
 
 /** Draw every app and the chat side by side in one theme and scheme. */
 function Gallery(properties: { theme: string; scheme: ColorScheme }) {
-    // tell the story from the scenario's clock
-    const { clock, timeZone } = useEnvironment();
-    const story = Story.of(TimeZone.date(timeZone, clock.now()), timeZone);
+    // tell the story
+    const story = new Story();
     const locale = useLocale();
-    const chat = untrack(() => chatOf((message) => locale().render(message)));
+    const chat = untrack(() => conversationOf("Tasks").tell((message) => locale().render(message)));
 
     // paint the gallery in the theme's variables and the scheme
     const theme = present(
@@ -39,7 +38,7 @@ function Gallery(properties: { theme: string; scheme: ColorScheme }) {
                     </div>
                 ))}
                 <div {...style.attrs(styles.cell)}>
-                    <AgentChat title="Cancel my legacy SaaS" moment={chat.at(undefined)} />
+                    <AgentChat title="Publish the essay" moment={chat.at(undefined)} />
                 </div>
             </div>
         </StoryContext>

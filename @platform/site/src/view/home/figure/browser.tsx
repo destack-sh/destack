@@ -5,10 +5,7 @@ import { color, stroke } from "@destack/theme/tokens.stylex";
 import { chrome } from "./chrome.stylex";
 import { surfaces } from "@destack/theme/surface.stylex";
 
-/** A mock narrower than a phone screen, which then takes its phone layout. */
-const NARROW = "@container (max-width: 479px)";
-
-/** The chrome of a drawn browser: its frame, toolbar, address bar and viewport. */
+/** The chrome of a drawn window: its frame, a browser's tabs and address, and its page. */
 export const browserStyles = style.create({
     browser: {
         // paint the page area in the page colour, as a browser shows the site's background
@@ -28,23 +25,52 @@ export const browserStyles = style.create({
         minHeight: 0,
         overflow: "hidden",
     },
+    // drop the browser on phones, where the app fills the screen
+    bars: { display: { default: "block", [media.maxMd]: "none" }, minWidth: 0 },
+    tabs: {
+        alignItems: "center",
+        backgroundColor: color.muted,
+        color: color.mutedForeground,
+        display: "flex",
+        gap: "0.625rem",
+        height: "2.375rem",
+        paddingInline: "0.875rem",
+    },
+    // join the tab shown to the toolbar under it
+    tab: {
+        alignItems: "center",
+        alignSelf: "end",
+        backgroundColor: surfaces.ground,
+        borderStartEndRadius: "8px",
+        borderStartStartRadius: "8px",
+        color: color.foreground,
+        display: "flex",
+        gap: "0.5rem",
+        height: "2rem",
+        inlineSize: "13rem",
+        marginInlineStart: "0.5rem",
+        paddingInline: "0.625rem",
+    },
+    favicon: { blockSize: "1rem", borderRadius: "4px", flexShrink: 0, inlineSize: "1rem" },
     toolbar: {
         alignItems: "center",
         borderBottomColor: color.border,
         borderBottomStyle: "solid",
         borderBottomWidth: stroke.border,
-        // drop the browser on phones, where the app fills the screen
-        display: { default: "flex", [media.maxMd]: "none" },
+        display: "flex",
         gap: "0.875rem",
         height: chrome.toolbar,
         minWidth: 0,
         paddingInline: "0.875rem",
     },
-    desktopOnly: {
-        display: { default: "inline-flex", [NARROW]: "none" },
-    },
-    path: {
-        display: { default: "inline", [NARROW]: "none" },
+    // stand the window's buttons over the rail, as macOS does
+    lights: {
+        blockSize: "2.5rem",
+        display: { default: "flex", [media.maxMd]: "none" },
+        insetBlockStart: 0,
+        insetInlineStart: "0.75rem",
+        position: "absolute",
+        zIndex: 3,
     },
     tools: {
         alignItems: "center",
@@ -61,7 +87,7 @@ export const browserStyles = style.create({
         display: "flex",
         flexGrow: 1,
         gap: "0.5rem",
-        height: "1.875rem",
+        height: "1.75rem",
         minWidth: 0,
         paddingInline: "0.875rem",
     },
@@ -75,6 +101,12 @@ export const browserStyles = style.create({
     },
     host: {
         color: color.foreground,
+    },
+    // leave the window's buttons their room, as the desktop app does
+    native: {
+        "--titlebar-area-height": { default: "2.5rem", [media.maxMd]: "0px" },
+        "--titlebar-area-x": { default: "4.5rem", [media.maxMd]: "0px" },
+        gridRow: "1 / -1",
     },
     // measure the space inside as its size container
     viewport: {

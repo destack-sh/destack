@@ -1,45 +1,72 @@
 import { t } from "@destack/locale";
 import * as style from "@destack/style";
-import { font, motion } from "@destack/theme/tokens.stylex";
-import { For, Show, untrack, useLocale } from "@destack/view";
+import { font } from "@destack/theme/tokens.stylex";
+import { createEffect, createSignal, For, untrack, useLocale } from "@destack/view";
 import { browserStyles } from "../home/figure/browser";
 import { Cast } from "../home/figure/cast";
 import { ink } from "../home/command/terminal.stylex";
 import { TrafficLights } from "../layout/window";
 import { useDemo } from "./demo";
-import { TASK_STATES, type TaskState } from "./object";
+import { CommandLine, type Line, type Run } from "./line";
 
-/** The mark before each state, as the command line prints it. */
-const MARKS: Readonly<Record<TaskState, string>> = {
-    todo: "○",
-    started: "◐",
-    review: "◑",
-    done: "●",
-};
+/** The most commands the session keeps. */
+const RUN_LIMIT = 8;
 
-/** The task created on the command line. */
-const CREATED = "TASK-9";
+/** The command the session starts with, whose output follows the app beside. */
+const FIRST_COMMAND = "destack tasks --watch";
 
-/** Draw a terminal that watches your tasks, printing each change made in the browser. */
+/** Draw a terminal on your space: it lists what the app beside shows, and runs what you type. */
 export function Terminal() {
-    // follow the tasks, and what last changed
+    // run the command of each place shown
     const demo = useDemo();
     const locale = useLocale();
-    const tasks = () => demo().space.tasks.all();
-    const first = untrack(() => demo().space.changes.all().length);
-    const last = () => {
-        const change = demo().space.changes.all().slice(first).at(-1);
+    const line = new CommandLine(demo, (message) => locale().render(message));
+    const [runs, setRuns] = createSignal<readonly Run[]>([line.run(FIRST_COMMAND)], {
+        ownedWrite: true,
+    });
+    const run = (words: string) => {
+        const next = untrack(() => line.run(words));
+        setRuns((all) => [...all, next].slice(-RUN_LIMIT));
+    };
+    createEffect(
+        () => line.commandOf(demo().shot()),
+        (words) => {
+            if (words !== FIRST_COMMAND) {
+                run(words);
+            }
+        },
+    );
 
-        return change === undefined
-            ? undefined
-            : `${change.object} ${demo().space.contacts.find(change.by)?.title ?? ""} ${change.text}`;
+    // keep the last line in view
+    const [session, setSession] = createSignal<HTMLElement>();
+    createEffect(
+        () => [session(), runs()] as const,
+        ([element]) => {
+            element?.scrollTo({ top: element.scrollHeight });
+        },
+    );
+
+    // run what the reader typed
+    let field: HTMLInputElement | undefined;
+    const enter = (event: SubmitEvent) => {
+        event.preventDefault();
+        const words = field?.value.trim() ?? "";
+        if (field !== undefined && words !== "") {
+            field.value = "";
+            run(words);
+        }
     };
 
     return (
         <Cast>
             <div
                 data-component="Terminal"
-                data-note="terminal"
+                onClick={() => {
+                    // focus the prompt, unless the reader selects text
+                    if (getSelection()?.isCollapsed !== false) {
+                        field?.focus({ preventScroll: true });
+                    }
+                }}
                 {...style.attrs(browserStyles.browser, styles.window)}
             >
                 {/* Title bar */}
@@ -49,61 +76,66 @@ export function Terminal() {
                 </span>
 
                 {/* Session */}
-                <div dir="ltr" {...style.attrs(styles.session)}>
-                    <Prompt words="destack login" />
-                    <span {...style.attrs(styles.muted)}>
-                        {locale().render(t`signed in to destack.space/@florian`)}
-                    </span>
-                    <Show when={demo().space.tasks.find(CREATED)}>
-                        {(task) => (
+                <div ref={setSession} dir="ltr" {...style.attrs(styles.session)}>
+                    <For each={runs()}>
+                        {({ words, output }, index) => (
                             <>
-                                <Prompt words={`destack task new "${task().title}"`} />
-                                <span data-note="created" {...style.attrs(styles.created)}>
-                                    <span {...style.attrs(styles.done)}>✓</span>{" "}
-                                    {locale().render(t`${task().title} created`)}{" "}
-                                    <span {...style.attrs(styles.muted)}>{CREATED}</span>
+                                <span
+                                    data-note={
+                                        index() === runs().length - 1 ? "command" : undefined
+                                    }
+                                >
+                                    <span {...style.attrs(styles.accent)}>$</span> {words}
                                 </span>
+                                <div {...style.attrs(styles.output)}>
+                                    <For each={output()}>{(each) => <Output line={each} />}</For>
+                                </div>
                             </>
                         )}
-                    </Show>
-                    <Prompt words="destack tasks --watch" />
-                    <div data-note="table" {...style.attrs(styles.table)}>
-                        <For each={tasks()} keyed={({ id }) => id}>
-                            {(task) => (
-                                <>
-                                    <span {...style.attrs(styles.muted)}>{task().id}</span>
-                                    <span {...style.attrs(styles.line)}>{task().title}</span>
-                                    <span
-                                        {...style.attrs(
-                                            task().state === "done" ? styles.done : styles.muted,
-                                        )}
-                                    >
-                                        {MARKS[task().state]}{" "}
-                                        {locale().render(TASK_STATES[task().state].label)}
-                                    </span>
-                                </>
-                            )}
-                        </For>
-                    </div>
-                    <span {...style.attrs(styles.muted)}>{last()}</span>
-                    <span {...style.attrs(styles.cursor)} />
+                    </For>
+
+                    {/* Prompt */}
+                    <form data-note="prompt" onSubmit={enter} {...style.attrs(styles.prompt)}>
+                        <span {...style.attrs(styles.accent)}>$</span>
+                        <input
+                            ref={(element) => {
+                                field = element;
+                            }}
+                            aria-label={locale().render(t.context("label")`Command`)}
+                            placeholder={`destack task new --title "${locale().render(t`Redraw the teapot`)}"`}
+                            autocomplete="off"
+                            autocapitalize="off"
+                            spellcheck={false}
+                            {...style.attrs(styles.field)}
+                        />
+                    </form>
                 </div>
             </div>
         </Cast>
     );
 }
 
-/** Draw a command typed at the prompt. */
-function Prompt(properties: { readonly words: string }) {
+/** Draw a line a command prints: its cells, the last one at the end. */
+function Output(properties: { readonly line: Line }) {
     return (
-        <span data-note="command" {...style.attrs(styles.prompt)}>
-            <span {...style.attrs(styles.accent)}>$</span> {properties.words}
+        <span {...style.attrs(styles.line)}>
+            <For each={properties.line.cells}>
+                {(cell, index) => (
+                    <span
+                        {...style.attrs(
+                            index() === properties.line.wide ? styles.wide : styles.narrow,
+                            properties.line.tone === "done" && index() !== properties.line.wide
+                                ? styles.done
+                                : index() !== properties.line.wide && styles.muted,
+                        )}
+                    >
+                        {cell}
+                    </span>
+                )}
+            </For>
         </span>
     );
 }
-
-/** Blink a cursor. */
-const blink = style.keyframes({ "0%, 49%": { opacity: 1 }, "50%, 100%": { opacity: 0 } });
 
 /** The styles of the terminal. */
 const styles = style.create({
@@ -118,7 +150,7 @@ const styles = style.create({
     bar: {
         alignItems: "center",
         display: "grid",
-        gridTemplateColumns: "auto 1fr auto",
+        gridTemplateColumns: "3.25rem 1fr 3.25rem",
         paddingBlock: "0.625rem",
         paddingInline: "0.75rem",
     },
@@ -131,32 +163,39 @@ const styles = style.create({
     session: {
         alignContent: "start",
         display: "grid",
-        gap: "0.5rem",
-        overflow: "hidden",
+        gridTemplateColumns: "minmax(0, 1fr)",
+        overflowY: "auto",
         paddingBlockEnd: "1rem",
         paddingInline: "1rem",
+        scrollbarWidth: "none",
     },
-    prompt: { justifySelf: "start" },
-    created: { justifySelf: "start" },
+    command: { justifySelf: "start" },
+    output: { display: "grid", paddingBlockEnd: "0.75rem" },
+    line: { columnGap: "0.75rem", display: "flex", minWidth: 0 },
+    wide: {
+        flexGrow: 1,
+        minWidth: 0,
+        overflow: "hidden",
+        textOverflow: "ellipsis",
+        whiteSpace: "nowrap",
+    },
+    narrow: { flexShrink: 0 },
     accent: { color: ink.accent },
     muted: { color: ink.muted },
     done: { color: ink.done },
-    line: { overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" },
-    table: {
-        columnGap: "0.75rem",
-        display: "grid",
-        gridTemplateColumns: "auto minmax(0, 1fr) auto",
-    },
-    cursor: {
-        animationDuration: `calc(3 * ${motion.durationLong})`,
-        animationIterationCount: "infinite",
-        animationName: {
-            default: blink,
-            "@media (prefers-reduced-motion: reduce)": "none",
-        },
-        animationTimingFunction: motion.easingStandard,
-        backgroundColor: ink.text,
-        blockSize: "1.1em",
-        inlineSize: "0.55em",
+    prompt: { display: "flex", gap: "0.6em" },
+    field: {
+        "::placeholder": { color: ink.muted, opacity: 0.6 },
+        backgroundColor: "transparent",
+        borderWidth: 0,
+        caretColor: ink.accent,
+        color: "inherit",
+        flexGrow: 1,
+        font: "inherit",
+        // keep iOS from zooming in on a smaller field
+        fontSize: { default: "inherit", "@media (pointer: coarse)": "16px" },
+        minWidth: 0,
+        outlineStyle: "none",
+        padding: 0,
     },
 });

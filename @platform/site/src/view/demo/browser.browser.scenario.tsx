@@ -1,27 +1,25 @@
 import { defineScenario } from "@destack/scenario";
-import { present, TimeZone } from "@destack/schema";
 import * as style from "@destack/style";
-import { untrack, useEnvironment, useLocale } from "@destack/view";
+import { untrack, useLocale } from "@destack/view";
 import { viewInteraction } from "@destack/view/scenario";
-import { SpaceBrowser } from "./browser";
+import { SpaceWindow } from "./browser";
 import { contentsOf } from "./content";
 import { Demo, DemoContext } from "./demo";
-import { SCENES } from "./scene";
+import { FIRST_SCENE } from "./scene";
 import { Space } from "./space";
 import { Story, StoryContext } from "./story";
 
 /** Draw your space at a figure's size, an app shown, its story told from the scenario's today. */
 export function Figure(properties: { readonly app: string }) {
-    // tell the story from the scenario's clock
-    const { clock, timeZone } = useEnvironment();
-    const story = Story.of(TimeZone.date(timeZone, clock.now()), timeZone);
+    // tell the story
+    const story = new Story();
 
     // show the app in a space of its own
     const locale = useLocale();
     const demo = untrack(() => {
         const contents = contentsOf(story, (message) => locale().render(message));
 
-        return new Demo(new Space(contents), story, present(SCENES[0], "the first scene"), []);
+        return new Demo(new Space(contents), story, FIRST_SCENE.shot, []);
     });
     untrack(() => demo.show(properties.app));
 
@@ -29,7 +27,7 @@ export function Figure(properties: { readonly app: string }) {
         <StoryContext value={() => story}>
             <DemoContext value={() => demo}>
                 <div {...style.attrs(styles.figure)}>
-                    <SpaceBrowser />
+                    <SpaceWindow />
                 </div>
             </DemoContext>
         </StoryContext>
@@ -38,7 +36,7 @@ export function Figure(properties: { readonly app: string }) {
 
 /** Show Pages in your space. */
 export const pages = defineScenario({
-    of: SpaceBrowser,
+    of: SpaceWindow,
     interaction: viewInteraction,
     name: "pages",
     layout: "padded",
@@ -49,7 +47,7 @@ export const pages = defineScenario({
 
 /** Show Tasks in your space. */
 export const tasks = defineScenario({
-    of: SpaceBrowser,
+    of: SpaceWindow,
     interaction: viewInteraction,
     name: "tasks",
     layout: "padded",
@@ -60,7 +58,7 @@ export const tasks = defineScenario({
 
 /** Show Mail in your space. */
 export const mail = defineScenario({
-    of: SpaceBrowser,
+    of: SpaceWindow,
     interaction: viewInteraction,
     name: "mail",
     layout: "padded",
@@ -71,7 +69,7 @@ export const mail = defineScenario({
 
 /** Show Canvas in your space. */
 export const canvas = defineScenario({
-    of: SpaceBrowser,
+    of: SpaceWindow,
     interaction: viewInteraction,
     name: "canvas",
     layout: "padded",
@@ -82,7 +80,7 @@ export const canvas = defineScenario({
 
 /** Show Contacts in your space. */
 export const contacts = defineScenario({
-    of: SpaceBrowser,
+    of: SpaceWindow,
     interaction: viewInteraction,
     name: "contacts",
     layout: "padded",
@@ -93,7 +91,7 @@ export const contacts = defineScenario({
 
 /** Show Calendar in your space. */
 export const calendar = defineScenario({
-    of: SpaceBrowser,
+    of: SpaceWindow,
     interaction: viewInteraction,
     name: "calendar",
     layout: "padded",

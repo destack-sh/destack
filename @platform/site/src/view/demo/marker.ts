@@ -10,14 +10,17 @@ const TIP = 21;
 /** The pixels between one stroke and the next, less than the tip, so strokes lap. */
 const PITCH = 16;
 
-/** The filter of a felt tip: a frayed edge, and streaks where the ink runs dry. */
-const FELT = `<filter id="felt" x="-5%" y="-30%" width="110%" height="160%"><feTurbulence type="fractalNoise" baseFrequency="0.05 0.12" numOctaves="2" seed="4" result="edge"/><feDisplacementMap in="SourceGraphic" in2="edge" scale="7" xChannelSelector="R" yChannelSelector="G" result="frayed"/><feTurbulence type="fractalNoise" baseFrequency="0.006 0.35" numOctaves="2" seed="9" result="grain"/><feColorMatrix in="grain" values="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 2.2 0.05" result="dry"/><feComposite in="frayed" in2="dry" operator="in"/></filter>`;
-
 /** The pixels between the points an edge wavers at, about a wrist's movement. */
 const STEP = 46;
 
-/** The ink of one stroke, which adds up where strokes lap. */
-const INK = 0.6;
+/** The bristles of a tip: how far each is off the middle, how wide and how inky, as shares. */
+const BRISTLES = [
+    { off: 0, width: 0.72, ink: 0.55 },
+    { off: -0.36, width: 0.24, ink: 0.4 },
+    { off: 0.36, width: 0.24, ink: 0.4 },
+    { off: -0.14, width: 0.12, ink: 0.35 },
+    { off: 0.2, width: 0.1, ink: 0.35 },
+] as const;
 
 /** How round a ring's corners are, from 0 for a box to 1 for an ellipse. */
 const ROUNDING = 0.24;
@@ -37,6 +40,9 @@ const PHRASE = 240;
 /** A point of a stroke. */
 type Point = { readonly x: number; readonly y: number };
 
+/** The strokes drawn on each element, by what they were drawn for. */
+const DRAWN = new WeakMap<Element, string>();
+
 /** A marker in one hand's motion: the same seed draws the same strokes. */
 export class Marker {
     /** The state of the hand's random motion. */
@@ -55,6 +61,13 @@ export class Marker {
         const box = element.getBoundingClientRect();
         const width = element instanceof HTMLElement ? element.offsetWidth : box.width;
         const height = element instanceof HTMLElement ? element.offsetHeight : box.height;
+
+        // keep the strokes drawn at this size
+        const key = `${seed} ${String(width)} ${String(height)}`;
+        if (element.hasAttribute(HIGHLIGHT) && DRAWN.get(element) === key) {
+            return;
+        }
+        DRAWN.set(element, key);
 
         // draw the strokes at its size
         const isFilled = getComputedStyle(element).backgroundColor !== TRANSPARENT;
@@ -100,11 +113,7 @@ export class Marker {
             tip * 0.8,
         );
 
-        return Marker.#image(
-            width,
-            height,
-            `<g filter="url(#felt)">${[...strokes, again].join("")}</g>`,
-        );
+        return Marker.#image(width, height, [...strokes, again].join(""));
     }
 
     /** Draw a ring around an element whose end runs past its start, as a CSS image. */
@@ -135,26 +144,30 @@ export class Marker {
         );
     }
 
-    /** Draw one stroke of the tip along a bowed, wavering line. */
+    /** Draw one stroke of the tip along a bowed line, each bristle wavering on its own. */
     #stroke(from: Point, to: Point, tip: number): string {
-        // bow the line, and waver along the way
+        // draw every bristle along the same bow
         const count = Math.max(2, Math.round((to.x - from.x) / STEP));
         const bow = this.#between(-2.5, 2.5);
-        const points = Array.from({ length: count + 1 }, (_, index) => {
-            const share = index / count;
+        const drawn = BRISTLES.map(({ off, width, ink }) => {
+            // start and stop each bristle a little apart, so the ends fray
+            const start = { x: from.x + this.#between(-5, 5), y: from.y + off * tip };
+            const end = { x: to.x + this.#between(-7, 7), y: to.y + off * tip };
+            const points = Array.from({ length: count + 1 }, (_, index) => {
+                const share = index / count;
+                const level = start.y + (end.y - start.y) * share;
 
-            return {
-                x: from.x + (to.x - from.x) * share,
-                y:
-                    from.y +
-                    (to.y - from.y) * share +
-                    bow * Math.sin(share * Math.PI) +
-                    this.#between(-1, 1),
-            };
+                return {
+                    x: start.x + (end.x - start.x) * share,
+                    y: level + bow * Math.sin(share * Math.PI) + this.#between(-0.8, 0.8),
+                };
+            });
+            const size = (tip * width * this.#between(0.88, 1.06)).toFixed(1);
+
+            return `<path fill="none" stroke="#000" stroke-opacity="${String(ink)}" stroke-width="${size}" d="M${Marker.#curve(points)}"/>`;
         });
-        const width = (tip * this.#between(0.88, 1.06)).toFixed(1);
 
-        return `<path fill="none" stroke="#000" stroke-opacity="${INK}" stroke-width="${width}" d="M${Marker.#curve(points)}"/>`;
+        return drawn.join("");
     }
 
     /** Take the next random number in a range. */
@@ -197,7 +210,7 @@ export class Marker {
     /** Wrap shapes as a CSS image as large as the element with its bleed. */
     static #image(width: number, height: number, shapes: string): string {
         const size = `width="${String(width + 2 * BLEED)}" height="${String(height + 2 * BLEED)}"`;
-        const image = `<svg xmlns="http://www.w3.org/2000/svg" ${size}>${FELT}${shapes}</svg>`;
+        const image = `<svg xmlns="http://www.w3.org/2000/svg" ${size}>${shapes}</svg>`;
 
         return `url("data:image/svg+xml,${encodeURIComponent(image)}")`;
     }

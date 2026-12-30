@@ -93,10 +93,9 @@ export function Create() {
 
 /** Draw the dialog of a type: its title and text, its properties as chips, then its answers. */
 function CreateDialog(properties: { readonly type: CreatedType }) {
-    // start empty, or half filled in a scene
+    // start empty
     const demo = useDemo();
     const locale = useLocale();
-    const isScene = untrack(() => demo().scene() !== undefined);
     const empty = (): Draft => ({
         title: "",
         note: "",
@@ -105,30 +104,13 @@ function CreateDialog(properties: { readonly type: CreatedType }) {
         day: demo().story.date(1),
         links: [],
     });
-    const [draft, setDraft] = createSignal<Draft>(
-        untrack(() =>
-            isScene
-                ? {
-                      title: locale().render(t.context("title")`Order the first frames`),
-                      note: locale().render(t`Forty, in the new green.`),
-                      state: "todo",
-                      assignee: "anna",
-                      day: demo().story.date(3),
-                      links: ["weber"],
-                  }
-                : empty(),
-        ),
-    );
+    const [draft, setDraft] = createSignal<Draft>(untrack(empty));
     const edit = (fields: Partial<Draft>) => setDraft((all) => ({ ...all, ...fields }));
     const creation = () => CREATIONS[properties.type];
 
     // focus the title the reader opened, without scrolling the page
     let title: HTMLTextAreaElement | undefined;
-    onSettled(() => {
-        if (!isScene) {
-            title?.focus({ preventScroll: true });
-        }
-    });
+    onSettled(() => title?.focus({ preventScroll: true }));
 
     // create the object, then open it or start over
     const [isMore, setMore] = createSignal(false);

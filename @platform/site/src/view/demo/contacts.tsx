@@ -1,4 +1,4 @@
-import { t } from "@destack/locale";
+import { type Message, t } from "@destack/locale";
 import * as style from "@destack/style";
 import { text } from "@destack/theme/text";
 import { For, useLocale } from "@destack/view";
@@ -25,11 +25,13 @@ export function Contacts() {
     const groups = () => {
         const all = demo().space.contacts.all();
 
-        // yours, then the others
-        return [
+        // yours, then the others, each once it has a contact
+        const sections: readonly (readonly [Message, readonly Contact[]])[] = [
             [t.context("title")`You and your assistants`, all.filter(isOwn)],
             [t.context("title")`People`, all.filter((contact) => !isOwn(contact))],
-        ] as const;
+        ];
+
+        return sections.filter(([, contacts]) => contacts.length > 0);
     };
 
     // create a contact and open it

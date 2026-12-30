@@ -51,7 +51,7 @@ export function Pages() {
                     <span {...style.attrs(styles.following)}>
                         <ObjectFollowing />
                     </span>
-                    <People ids={["anna", "mira"]} />
+                    <People ids={["claude"]} />
                 </>
             }
             entries={

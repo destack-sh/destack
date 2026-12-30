@@ -20,11 +20,11 @@ bun run build
 
 ### Demo
 
-Each scene in `src/view/demo/scene.ts` shows an app in a state, with the comments on it.
-The page's address ends with the name of the scene, such as `destack.sh/#calendar`.
+The scenes and forms are in `src/view/demo/scene.ts`, and the comments on each place are in `src/view/demo/comment.ts`.
+The page's address ends with a scene and a form, such as `destack.sh/#builder/phone`.
 
 ```sh
-open https://destack.sh/#calendar
+open https://destack.sh/#builder/phone
 ```
 
 ### Content

@@ -5,7 +5,7 @@ import type { PlainDate } from "@destack/schema";
 import type { Hue } from "@destack/style";
 
 /** Who works in the space: you, or an assistant. */
-export type Author = "florian" | "claude" | "chatgpt";
+export type Author = "florian" | "claude";
 
 /** What every object has. */
 type ObjectFields<Type extends string> = {
@@ -46,6 +46,8 @@ export type Email = ObjectFields<"email"> & {
     readonly sender: string;
     /** The text. */
     readonly body: string;
+    /** The summary your agent has Mail write, empty before. */
+    readonly summary: string;
     /** The day it came. */
     readonly day: PlainDate;
     /** The time it came, empty for one of an earlier day. */
@@ -80,16 +82,76 @@ export type Contact = ObjectFields<"contact"> & {
     readonly mark: IconName | null;
 };
 
-/** Something seen in the night sky, the type your own app adds. */
-export type Sighting = ObjectFields<"sighting"> & {
-    /** The instant it was seen, or will be. */
-    readonly at: number;
-    /** What to look with. */
-    readonly note: string;
+/** A stretch of work in your time tracker, the title of its task as its title. */
+export type Entry = ObjectFields<"entry"> & {
+    /** The identifier of the task. */
+    readonly task: string;
+    /** The instant it starts. */
+    readonly start: number;
+    /** The instant it ends, none while the timer runs. */
+    readonly end: number | null;
+};
+
+/** An exercise of a workout. */
+export type Exercise = {
+    /** Its name. */
+    readonly name: string;
+    /** The weight in kilograms, zero for your own. */
+    readonly weight: number;
+    /** How many sets. */
+    readonly sets: number;
+    /** How many repetitions each. */
+    readonly repetitions: number;
+    /** How many sets you did. */
+    readonly done: number;
+};
+
+/** A workout of your training log. */
+export type Workout = ObjectFields<"workout"> & {
+    /** The day. */
+    readonly day: PlainDate;
+    /** The exercises. */
+    readonly exercises: readonly Exercise[];
+    /** Whether you did it. */
+    readonly isDone: boolean;
+};
+
+/** Where a book stands. */
+export type Shelf = "reading" | "next" | "finished";
+
+/** What the cover of a book shows. */
+export type Art =
+    | "dune"
+    | "door"
+    | "ice"
+    | "panels"
+    | "cities"
+    | "month"
+    | "hill"
+    | "rings"
+    | "stars"
+    | "leaf";
+
+/** A book of your shelf. */
+export type Book = ObjectFields<"book"> & {
+    /** The author. */
+    readonly author: string;
+    /** Where it stands. */
+    readonly shelf: Shelf;
+    /** The stars out of five, zero for none. */
+    readonly rating: number;
+    /** The hue of its cover. */
+    readonly cover: Hue;
+    /** The drawing on it. */
+    readonly art: Art;
+    /** The page you are on. */
+    readonly page: number;
+    /** How many pages it has. */
+    readonly pages: number;
 };
 
 /** Any object of the space. */
-export type SpaceObject = Page | Task | Email | Event | Contact | Sighting;
+export type SpaceObject = Page | Task | Email | Event | Contact | Entry | Workout | Book;
 
 /** The type of an object. */
 export type ObjectType = SpaceObject["type"];
@@ -133,12 +195,14 @@ export const TYPES: Readonly<
     email: { icon: "mail", hue: "blue", app: "Mail", label: t.context("label")`Email` },
     event: { icon: "calendar", hue: "red", app: "Calendar", label: t.context("label")`Event` },
     contact: { icon: "contact", hue: "blue", app: "Contacts", label: t.context("label")`Contact` },
-    sighting: {
-        icon: "telescope",
-        hue: "cyan",
-        app: "Observatory",
-        label: t.context("label")`Sighting`,
+    entry: { icon: "timer", hue: "cyan", app: "Time", label: t.context("label")`Time entry` },
+    workout: {
+        icon: "dumbbell",
+        hue: "pink",
+        app: "Workouts",
+        label: t.context("label")`Workout`,
     },
+    book: { icon: "book-open", hue: "yellow", app: "Books", label: t.context("label")`Book` },
 };
 
 /** Each task state with its name, icon and hue, in the order the lists group them. */
@@ -156,3 +220,13 @@ export const TASK_STATES: Readonly<
 
 /** The task states in the order the lists group them. */
 export const TASK_ORDER = ["started", "review", "todo", "done"] as const satisfies TaskState[];
+
+/** Each shelf with its name, in the order the books show. */
+export const SHELVES = {
+    reading: t.context("option")`Reading`,
+    next: t.context("option")`Want to read`,
+    finished: t.context("option")`Finished`,
+} as const satisfies Record<Shelf, Message>;
+
+/** The shelves in the order the books show. */
+export const SHELF_ORDER = ["reading", "next", "finished"] as const satisfies Shelf[];

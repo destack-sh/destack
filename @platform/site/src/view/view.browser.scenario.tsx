@@ -10,7 +10,7 @@ export const siteHome = defineScenario({
     parameters: {},
     when: [
         {
-            focus: { role: "link", name: "Open Destack" },
+            focus: { role: "link", name: "sign in" },
         },
     ],
 });

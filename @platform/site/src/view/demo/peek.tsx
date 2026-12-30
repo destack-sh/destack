@@ -16,7 +16,9 @@ import { Header, HeaderIcon, HeaderTitle } from "@destack/ui/header";
 import { Icon } from "@destack/ui/icon";
 import { createSignal, For, type JSX, Show, useLocale } from "@destack/view";
 import { useDemo } from "./demo";
-import { type SpaceObject, TASK_ORDER, TASK_STATES } from "./object";
+import { Summary } from "./mail";
+import { Stars } from "./stars";
+import { SHELVES, type SpaceObject, TASK_ORDER, TASK_STATES } from "./object";
 import { ContactFace, Face, iconOf, ObjectChip, part, Reactions, StateIcon } from "./part";
 
 /** Draw an object of any type: its title, fields, links and activity, and a field to comment. */
@@ -78,7 +80,7 @@ function ObjectFields(properties: { readonly object: SpaceObject }) {
             minute: "2-digit",
             timeZone: zone(),
         });
-    const fields = (): readonly (readonly [label: Message, value: JSX.Element])[] => {
+    const fields = (): readonly (readonly [label: Message | string, value: JSX.Element])[] => {
         const { object } = properties;
         switch (object.type) {
             case "task":
@@ -111,10 +113,29 @@ function ObjectFields(properties: { readonly object: SpaceObject }) {
                     ],
                 ];
             }
-            case "sighting":
+            case "entry":
                 return [
-                    [t.context("label")`When`, day(object.at)],
-                    [t.context("label")`How`, object.note],
+                    [t.context("label")`Start`, day(object.start)],
+                    [
+                        t.context("label")`End`,
+                        object.end === null
+                            ? locale().render(t.context("label")`running`)
+                            : day(object.end),
+                    ],
+                ];
+            case "workout":
+                return object.exercises.map(
+                    ({ name, weight: lifted, sets, repetitions }) =>
+                        [
+                            name,
+                            `${lifted === 0 ? "" : `${locale().number(lifted)} kg · `}${String(sets)} × ${String(repetitions)}`,
+                        ] as const,
+                );
+            case "book":
+                return [
+                    [t.context("label")`Author`, object.author],
+                    [t.context("label")`Shelf`, locale().render(SHELVES[object.shelf])],
+                    [t.context("label")`Rating`, <BookRating id={object.id} />],
                 ];
             case "email":
                 return [[t.context("label")`From`, object.sender]];
@@ -131,7 +152,9 @@ function ObjectFields(properties: { readonly object: SpaceObject }) {
                 <For each={fields()}>
                     {([label, value]) => (
                         <>
-                            <dt {...style.attrs(part.quiet)}>{locale().render(label)}</dt>
+                            <dt {...style.attrs(part.quiet)}>
+                                {typeof label === "string" ? label : locale().render(label)}
+                            </dt>
                             <dd {...style.attrs(styles.value)}>{value}</dd>
                         </>
                     )}
@@ -142,6 +165,9 @@ function ObjectFields(properties: { readonly object: SpaceObject }) {
             <Show when={email()}>
                 {(shown) => (
                     <div {...style.attrs(text.sm, styles.letter)}>
+                        <Show when={shown().summary}>
+                            {(summary) => <Summary>{summary()}</Summary>}
+                        </Show>
                         <p {...style.attrs(styles.paragraph)}>{shown().body}</p>
                         <For each={shown().replies}>
                             {(reply) => <p {...style.attrs(styles.reply)}>{reply}</p>}
@@ -151,6 +177,19 @@ function ObjectFields(properties: { readonly object: SpaceObject }) {
             </Show>
         </>
     );
+}
+
+/** Draw the stars of a book, which rate it. */
+function BookRating(properties: { readonly id: string }) {
+    // rate the book, and log it
+    const demo = useDemo();
+    const locale = useLocale();
+    const rate = (rating: number) => {
+        demo().space.books.update(properties.id, { rating });
+        demo().space.log(properties.id, "florian", locale().render(t.context("label")`rated this`));
+    };
+
+    return <Stars rating={demo().space.books.find(properties.id)?.rating ?? 0} onRate={rate} />;
 }
 
 /** Draw a task's state as a menu of the others. */
@@ -409,7 +448,7 @@ export function ObjectFollowing() {
     const demo = useDemo();
     const locale = useLocale();
     const [isFollowed, setFollowed] = createSignal(true);
-    const [shared, setShared] = createSignal<ReadonlySet<string>>(new Set(["anna"]));
+    const [shared, setShared] = createSignal<ReadonlySet<string>>(new Set(["claude"]));
     const share = (id: string, isShared: boolean) =>
         setShared((all) =>
             isShared ? new Set([...all, id]) : new Set([...all].filter((each) => each !== id)),

@@ -3,6 +3,7 @@ import { PlainDate } from "@destack/schema";
 import * as style from "@destack/style";
 import type { Hue } from "@destack/style";
 import { media } from "@destack/style/media.stylex";
+import { swatches } from "@destack/theme/swatch";
 import { text } from "@destack/theme/text";
 import { radius, space, swatch, weight } from "@destack/theme/tokens.stylex";
 import { Button } from "@destack/ui/button";
@@ -98,7 +99,9 @@ export function Mail() {
             }
         >
             <RowList>
-                <RowGroup>{locale().render(t.context("title")`Today`)}</RowGroup>
+                <Show when={emails().some(isToday)}>
+                    <RowGroup>{locale().render(t.context("title")`Today`)}</RowGroup>
+                </Show>
                 <For each={emails().filter(isToday)} keyed={(email) => email.id}>
                     {(email) => <EmailRow email={email()} />}
                 </For>
@@ -142,9 +145,16 @@ function EmailRow(properties: { readonly email: Email }) {
                 <span {...style.attrs(part.line, properties.email.isUnread && styles.strong)}>
                     {properties.email.title}
                 </span>
-                <span {...style.attrs(text.xs, part.line, part.quiet)}>
-                    {properties.email.sender} · {properties.email.body}
-                </span>
+                <Show
+                    when={properties.email.summary}
+                    fallback={
+                        <span {...style.attrs(text.xs, part.line, part.quiet)}>
+                            {properties.email.sender} · {properties.email.body}
+                        </span>
+                    }
+                >
+                    {(summary) => <Summary>{summary()}</Summary>}
+                </Show>
             </span>
             <span {...style.attrs(text.xs, part.quiet, part.fixed)}>
                 {properties.email.time === ""
@@ -155,7 +165,20 @@ function EmailRow(properties: { readonly email: Email }) {
     );
 }
 
-/** The styles of an email's row. */
+/** Draw the summary of an email, on a tint that sets it off from the text. */
+export function Summary(properties: { readonly children: string }) {
+    return (
+        <span
+            data-note="summary"
+            {...style.attrs(text.xs, styles.summary(swatches.blue.tint, swatches.blue.tintText))}
+        >
+            <Icon icon="text-quote" size={12} />
+            <span {...style.attrs(part.line)}>{properties.children}</span>
+        </span>
+    );
+}
+
+/** The styles of an email's row and its summary. */
 const styles = style.create({
     planned: { display: { default: "inline", [media.maxMd]: "none" } },
     mark: {
@@ -166,6 +189,19 @@ const styles = style.create({
     },
     unread: { backgroundColor: swatch.accentSolid },
     strong: { fontWeight: weight.semibold },
+    summary: (backgroundColor: string, ink: string) => ({
+        alignItems: "center",
+        backgroundColor,
+        borderRadius: radius[2],
+        color: ink,
+        display: "flex",
+        gap: space[1],
+        justifySelf: "start",
+        marginBlockStart: 2,
+        maxInlineSize: "100%",
+        paddingBlock: 2,
+        paddingInline: space[2],
+    }),
     text: {
         display: "grid",
         flexGrow: 1,

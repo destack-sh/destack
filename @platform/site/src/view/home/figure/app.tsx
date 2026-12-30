@@ -13,15 +13,19 @@ import {
     RailAction,
     RailContent,
     RailFooter,
+    RailGroup,
+    RailGroupContent,
+    RailGroupMark,
+    RailGroupTrigger,
     RailItem,
-    RailList,
     RailTile,
 } from "@destack/ui/rail";
 import { Mark } from "@destack/ui/mark";
+import type { Hue } from "@destack/style";
 import * as style from "@destack/style";
 import { color, radius } from "@destack/theme/tokens.stylex";
-import { type JSX, useLocale } from "@destack/view";
-import { t } from "@destack/locale";
+import { createEffect, createSignal, type JSX, useLocale } from "@destack/view";
+import { type Message, t } from "@destack/locale";
 import type { App } from "../../demo/app";
 import { windows } from "../../demo/window.stylex";
 import { Portrait } from "./portrait";
@@ -32,10 +36,13 @@ export function AppRail(properties: {
     unread: number;
     home: App;
     apps: readonly App[];
+    ownApps: readonly App[];
     settings: App;
     onOpen: (app: App) => void;
 }) {
+    // tell whether one of your own apps is open
     const locale = useLocale();
+    const isOwn = () => properties.ownApps.some(({ name }) => name === properties.open);
 
     return (
         <Rail aria-label={locale().render(t.context("label")`Apps`)} data-component="AppRail">
@@ -50,25 +57,27 @@ export function AppRail(properties: {
                         <Mark variant="tile" xstyle={styles.mark} />
                     </RailItem>
                 </RailTile>
-                <RailList data-note="apps-rail">
-                    {properties.apps.map((app) => (
-                        <RailItem
-                            data-app={app.name}
-                            aria-label={locale().render(app.title)}
-                            badge={
-                                app.name === "Mail" && properties.unread > 0
-                                    ? { count: properties.unread, isUrgent: false }
-                                    : undefined
-                            }
-                            active={app.name === properties.open}
-                            color={app.color}
-                            data-component="AppLink"
-                            onClick={() => properties.onOpen(app)}
-                        >
-                            <Emblem icon={app.icon} />
-                        </RailItem>
-                    ))}
-                </RailList>
+                {/* The standard apps and your own, each in a folder */}
+                <AppFolder
+                    title={t.context("title")`Standard apps`}
+                    note="standard-apps"
+                    color="orange"
+                    apps={properties.apps}
+                    open={properties.open}
+                    unread={properties.unread}
+                    isOpen={!isOwn()}
+                    onOpen={properties.onOpen}
+                />
+                <AppFolder
+                    title={t.context("title")`Your apps`}
+                    note="own-apps"
+                    color="green"
+                    apps={properties.ownApps}
+                    open={properties.open}
+                    unread={0}
+                    isOpen={isOwn()}
+                    onOpen={properties.onOpen}
+                />
 
                 {/* Adding an app */}
                 <RailAction aria-label={locale().render(t.context("action")`Add an app`)}>
@@ -90,6 +99,63 @@ export function AppRail(properties: {
                 </RailTile>
             </RailFooter>
         </Rail>
+    );
+}
+
+/** Draw apps in a folder of the rail, open at first as given, then by its tile. */
+function AppFolder(properties: {
+    title: Message;
+    note: string;
+    color: Hue;
+    apps: readonly App[];
+    open: string;
+    unread: number;
+    isOpen: boolean;
+    onOpen: (app: App) => void;
+}) {
+    // forget the reader's choice once another folder is in use
+    const locale = useLocale();
+    const [isToggled, setToggled] = createSignal<boolean | undefined>(undefined);
+    const isOpen = () => isToggled() ?? properties.isOpen;
+    createEffect(
+        () => properties.isOpen,
+        () => {
+            setToggled(undefined);
+        },
+    );
+
+    return (
+        <RailGroup data-note={properties.note} isOpen={isOpen()} color={properties.color}>
+            <RailGroupTrigger
+                aria-label={locale().render(properties.title)}
+                onClick={() => setToggled(!isOpen())}
+            >
+                {properties.apps.slice(0, 4).map((app) => (
+                    <RailGroupMark color={app.color}>
+                        <Emblem icon={app.icon} />
+                    </RailGroupMark>
+                ))}
+            </RailGroupTrigger>
+            <RailGroupContent>
+                {properties.apps.map((app) => (
+                    <RailItem
+                        data-app={app.name}
+                        aria-label={locale().render(app.title)}
+                        badge={
+                            app.name === "Mail" && properties.unread > 0
+                                ? { count: properties.unread, isUrgent: false }
+                                : undefined
+                        }
+                        active={app.name === properties.open}
+                        color={app.color}
+                        data-component="AppLink"
+                        onClick={() => properties.onOpen(app)}
+                    >
+                        <Emblem icon={app.icon} />
+                    </RailItem>
+                ))}
+            </RailGroupContent>
+        </RailGroup>
     );
 }
 

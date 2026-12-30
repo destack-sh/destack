@@ -22,13 +22,13 @@ import {
     PaletteTabs,
 } from "@destack/ui/palette";
 import { createMemo, createSignal, For, Show, useLocale } from "@destack/view";
-import { type App, apps, settings } from "./app";
+import { type App, apps, ownApps, settings } from "./app";
 import { useDemo } from "./demo";
 import { CREATED_TYPES, type SpaceObject, TASK_STATES, TYPES } from "./object";
 import { ContactFace, iconOf, ObjectChip, StateIcon } from "./part";
 
 /** The apps with a tab of their own in the search, those with the most objects. */
-const TABS: ReadonlySet<string> = new Set(["Pages", "Tasks", "Mail", "Calendar", "Observatory"]);
+const TABS: ReadonlySet<string> = new Set(["Pages", "Tasks", "Mail", "Calendar", "Time"]);
 
 /** Draw the command palette over your space while it is open. */
 export function Search() {
@@ -94,7 +94,7 @@ function SearchPalette() {
 
     // list the apps
     const places = (): readonly PaletteItem[] =>
-        [...apps, settings].map((app) => ({
+        [...apps, ...ownApps, settings].map((app) => ({
             id: app.name,
             title: locale().render(app.title),
             icon: app.icon,
@@ -151,7 +151,7 @@ function SearchPalette() {
     });
     const tabs = createMemo(() => [
         every(),
-        ...apps.filter(({ name }) => TABS.has(name)).map(pageOf),
+        ...[...apps, ...ownApps].filter(({ name }) => TABS.has(name)).map(pageOf),
     ]);
     const shown = () => tabs().find(({ id }) => id === tab()) ?? every();
 

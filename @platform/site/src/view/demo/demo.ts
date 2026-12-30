@@ -1,6 +1,6 @@
 import { type Accessor, createContext, createSignal, useContext } from "@destack/view";
 import { type CreatedType, type SpaceObject, TYPES } from "./object";
-import type { Scene } from "./scene";
+import type { Form, Shot } from "./scene";
 import type { Space, SpaceContents } from "./space";
 import type { Story } from "./story";
 
@@ -30,8 +30,8 @@ export class Demo {
     readonly search: Accessor<string | undefined>;
     /** The type of the object being created, undefined for none. */
     readonly creating: Accessor<CreatedType | undefined>;
-    /** The scene shown, undefined once the reader looks around. */
-    readonly scene: Accessor<Scene | undefined>;
+    /** The form the space is in. */
+    readonly form: Accessor<Form>;
 
     /** Replace the backups. */
     readonly #setBackups: (change: (all: readonly Backup[]) => readonly Backup[]) => void;
@@ -45,11 +45,17 @@ export class Demo {
     readonly #setSearch: (typed: string | undefined) => void;
     /** Start creating an object, or stop. */
     readonly #setCreating: (type: CreatedType | undefined) => void;
-    /** Show a scene, or none. */
-    readonly #setScene: (scene: Scene | undefined) => void;
+    /** Show the space in another form. */
+    readonly #setForm: (form: Form) => void;
 
-    /** Show a scene in a space, with the backups made of it. */
-    constructor(space: Space, story: Story, scene: Scene, backups: readonly Backup[]) {
+    /** Show a shot of a space in a form, with the backups made of the space. */
+    constructor(
+        space: Space,
+        story: Story,
+        shot: Shot,
+        backups: readonly Backup[],
+        form: Form = "browser",
+    ) {
         // set the space and its backups
         this.space = space;
         this.story = story;
@@ -58,14 +64,14 @@ export class Demo {
         this.#setBackups = (change) => void setAll(change);
 
         // follow what is shown
-        const [shown, setShown] = createSignal(scene.shot.app, { ownedWrite: true });
-        const [view, setView] = createSignal(scene.shot.view, { ownedWrite: true });
-        const [opened, setOpened] = createSignal(scene.shot.object, {
+        const [shown, setShown] = createSignal(shot.app, { ownedWrite: true });
+        const [view, setView] = createSignal(shot.view, { ownedWrite: true });
+        const [opened, setOpened] = createSignal(shot.object, {
             ownedWrite: true,
         });
-        const [search, setSearch] = createSignal(scene.shot.search, { ownedWrite: true });
-        const [creating, setCreating] = createSignal(scene.shot.creating, { ownedWrite: true });
-        const [playing, setPlaying] = createSignal<Scene | undefined>(scene, { ownedWrite: true });
+        const [search, setSearch] = createSignal(shot.search, { ownedWrite: true });
+        const [creating, setCreating] = createSignal(shot.creating, { ownedWrite: true });
+        const [taken, setTaken] = createSignal(form, { ownedWrite: true });
         this.app = shown;
         this.view = view;
         this.opened = opened;
@@ -76,34 +82,42 @@ export class Demo {
         this.#setOpened = (id) => void setOpened(id);
         this.#setSearch = (typed) => void setSearch(typed);
         this.#setCreating = (type) => void setCreating(type);
-        this.scene = playing;
-        this.#setScene = (next) => void setPlaying(next);
+        this.form = taken;
+        this.#setForm = (next) => void setTaken(next);
     }
 
-    /** Play a scene. */
-    play(scene: Scene): void {
-        // open the app of the scene
-        const { app, view, object, search, creating } = scene.shot;
+    /** Show a shot. */
+    play({ app, view, object, search, creating }: Shot): void {
+        // open the app, then what is over it
         this.show(app, view);
         this.#setOpened(object);
         this.#setSearch(search);
         this.#setCreating(creating);
-        this.#setScene(scene);
+    }
+
+    /** Read the shot shown. */
+    shot(): Shot {
+        return {
+            app: this.app(),
+            view: this.view(),
+            object: this.opened(),
+            search: this.search(),
+            creating: this.creating(),
+        };
+    }
+
+    /** Show the space in another form. */
+    setForm(form: Form): void {
+        this.#setForm(form);
     }
 
     /** Show another view of the app. */
     setView(view: string): void {
         this.#setView(view);
-        this.#setScene(undefined);
     }
 
     /** Type in the search, an empty text to open it. */
     find(typed: string): void {
-        // leave the scene once the search opens over it
-        if (this.search() === undefined) {
-            this.#setScene(undefined);
-        }
-
         this.#setCreating(undefined);
         this.#setSearch(typed);
     }
@@ -111,7 +125,6 @@ export class Demo {
     /** Close the search. */
     closeSearch(): void {
         this.#setSearch(undefined);
-        this.#setScene(undefined);
     }
 
     /** Start creating an object of a type. */
@@ -123,7 +136,6 @@ export class Demo {
     /** Stop creating. */
     closeCreation(): void {
         this.#setCreating(undefined);
-        this.#setScene(undefined);
     }
 
     /** Show an app in one of its views, its first one by default. */
@@ -155,7 +167,6 @@ export class Demo {
 
     /** Close the object open. */
     close(): void {
-        this.#setScene(undefined);
         this.#setOpened(undefined);
     }
 

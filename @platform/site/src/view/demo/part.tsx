@@ -46,7 +46,7 @@ export function RowList(properties: { readonly children: JSX.Element }) {
 
 /** Draw the heading of a group of rows, with its count. */
 export function RowGroup(properties: {
-    readonly count?: number;
+    readonly count?: number | string;
     readonly icon?: JSX.Element;
     readonly children: JSX.Element;
 }) {

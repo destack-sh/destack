@@ -2,193 +2,228 @@ import { t } from "@destack/locale";
 import * as style from "@destack/style";
 import { media } from "@destack/style/media.stylex";
 import { state } from "@destack/theme/state";
-import { swatches } from "@destack/theme/swatch";
-import { color, motion, radius, space, weight } from "@destack/theme/tokens.stylex";
+import { color, motion, space, swatch, weight } from "@destack/theme/tokens.stylex";
+import { Button } from "@destack/ui/button";
 import { Icon } from "@destack/ui/icon";
-import {
-    createEffect,
-    createSignal,
-    For,
-    onSettled,
-    Show,
-    untrack,
-    useEnvironment,
-    useLocale,
-} from "@destack/view";
+import { Popover, PopoverContent, PopoverTrigger } from "@destack/ui/popover";
+import { ToggleGroup, ToggleGroupItem } from "@destack/ui/toggle-group";
+import { createEffect, For, onSettled, useEnvironment, useLocale } from "@destack/view";
+import { createMediaQuery } from "@destack/view/primitives/media";
+import { LookPicker } from "../layout/look";
 import { useDemo } from "./demo";
-import { CHAPTERS, type Scene, SCENES } from "./scene";
+import { FIRST_SCENE, FORMS, isSameShot, type Scene, SCENES } from "./scene";
 
-/** Draw the story as one bar: its chapters as tabs, then the scene shown between two arrows. */
+/** The windows too narrow for a second window beside, where the space itself is the phone. */
+const NARROW_QUERY = "(width < 64rem)";
+
+/** Draw what the demo shows on one line: the scenes, then the forms and the themes. */
 export function SceneSwitcher() {
-    // open the scene the page's address ends with
+    // open the scene and the form the page's address ends with
     const demo = useDemo();
     const locale = useLocale();
     const { navigation } = useEnvironment();
+    const play = ({ shot, words }: Scene) => {
+        demo().play(shot);
+        if (words !== null) {
+            demo().find(locale().render(words));
+        }
+    };
     onSettled(() => {
-        const { hash } = new URL(navigation.currentEntry.url);
-        const linked = SCENES.find(({ name }) => `#${name}` === hash);
+        const [name, linkedForm] = new URL(navigation.currentEntry.url).hash.slice(1).split("/");
+        const linked = SCENES.find((scene) => scene.name === name);
         if (linked !== undefined) {
-            demo().play(linked);
+            play(linked);
+            demo().setForm(
+                FORMS.find((each) => each.name === linkedForm)?.name ?? linked.form ?? "browser",
+            );
         }
     });
 
-    // play a scene and link to it
-    const play = (scene: Scene | undefined) => {
-        if (scene !== undefined) {
-            demo().play(scene);
-            navigation.navigate(`#${scene.name}`, { history: "replace" });
-        }
+    // find the scene shown, none once the reader looks around
+    const shown = () =>
+        SCENES.find(
+            (scene) =>
+                isSameShot(scene.shot, demo().shot()) &&
+                (scene.form === null || scene.form === demo().form()),
+        );
+    const link = (scene: Scene | undefined) => {
+        const { name, form: own } = scene ?? FIRST_SCENE;
+        const suffix = demo().form() === (own ?? "browser") ? "" : `/${demo().form()}`;
+        navigation.navigate(`#${name}${suffix}`, { history: "replace" });
     };
 
-    // keep the chapter of the last scene open while the reader looks around
-    const [last, setLast] = createSignal(
-        untrack(() => demo().scene() ?? SCENES[0]),
-        { ownedWrite: true },
-    );
-    createEffect(
-        () => demo().scene(),
-        (scene) => {
-            if (scene !== undefined) {
-                setLast(scene);
-            }
-        },
-    );
-    const isOpen = (scenes: readonly Scene[]) => scenes.some((scene) => scene === last());
+    // keep the scene shown in sight where the scenes scroll
+    let scenes: HTMLElement | undefined;
+    createEffect(shown, (scene) => {
+        const tab = scenes?.querySelector<HTMLElement>(`[data-scene="${scene?.name ?? ""}"]`);
+        if (scenes !== undefined && tab !== null && tab !== undefined) {
+            scenes.scrollTo({
+                left: tab.offsetLeft - (scenes.clientWidth - tab.offsetWidth) / 2,
+                behavior: "smooth",
+            });
+        }
+    });
 
-    // step to the scene before or after the last one
-    const step = (by: 1 | -1) => {
-        const shown = last();
+    // show a narrow window's own app as the phone
+    const isNarrow = createMediaQuery(NARROW_QUERY);
+    const form = () => {
+        const own = demo().form();
 
-        return shown === undefined ? undefined : SCENES[SCENES.indexOf(shown) + by];
+        return isNarrow() && (own === "browser" || own === "desktop") ? "phone" : own;
     };
 
     return (
-        <nav aria-label={locale().render(t.context("label")`Scenes`)} {...style.attrs(styles.line)}>
-            {/* Chapters */}
-            <div {...style.attrs(styles.chapters)}>
-                <For each={CHAPTERS}>
-                    {({ title, scenes }) => (
+        <div {...style.attrs(styles.line)}>
+            {/* Scenes */}
+            <nav
+                ref={(element) => {
+                    scenes = element;
+                }}
+                aria-label={locale().render(t.context("label")`Scenes`)}
+                {...style.attrs(styles.scenes)}
+            >
+                <For each={SCENES}>
+                    {(scene) => (
                         <button
                             type="button"
-                            aria-current={isOpen(scenes) ? "true" : undefined}
-                            onClick={() => play(scenes[0])}
+                            data-scene={scene.name}
+                            aria-current={shown() === scene ? "true" : undefined}
+                            onClick={() => {
+                                // open the form the scene needs, and leave the one the last needed
+                                const isForced = shown()?.form === demo().form();
+                                demo().setForm(
+                                    scene.form ?? (isForced ? "browser" : demo().form()),
+                                );
+                                play(scene);
+                                link(scene);
+                            }}
                             {...style.attrs(
                                 state.focus,
-                                styles.chapter,
-                                isOpen(scenes) && styles.open,
+                                styles.scene,
+                                shown() === scene && styles.open,
                             )}
                         >
-                            {locale().render(title)}
+                            {locale().render(scene.title)}
                         </button>
                     )}
                 </For>
-            </div>
+            </nav>
 
-            {/* Scene shown, between the ones before and after */}
-            <div {...style.attrs(styles.stepper)}>
-                <button
-                    type="button"
-                    aria-label={locale().render(t.context("action")`Previous scene`)}
-                    disabled={step(-1) === undefined}
-                    onClick={() => play(step(-1))}
-                    {...style.attrs(state.focus, styles.step)}
-                >
-                    <Icon icon="chevron-left" size={18} />
-                </button>
-                <Show when={last()}>
-                    {(scene) => (
-                        <span {...style.attrs(styles.scene)}>
-                            <span {...style.attrs(styles.icon(swatches[scene().hue].mark))}>
-                                <Icon icon={scene().icon} size={18} />
-                            </span>
-                            {locale().render(scene().title)}
-                        </span>
+            {/* Forms */}
+            <ToggleGroup
+                aria-label={locale().render(t.context("label")`Shown in`)}
+                value={form()}
+                disallowEmptySelection
+                onValueChange={(name) => {
+                    const picked = FORMS.find((each) => each.name === name);
+                    if (picked !== undefined) {
+                        demo().setForm(picked.name);
+                        link(shown());
+                    }
+                }}
+                xstyle={styles.forms}
+            >
+                <For each={FORMS}>
+                    {({ name, icon, title }) => (
+                        <ToggleGroupItem
+                            value={name}
+                            isIconOnly
+                            aria-label={locale().render(title)}
+                            xstyle={[
+                                styles.form,
+                                form() === name && styles.open,
+                                (name === "browser" || name === "desktop") && styles.wide,
+                            ]}
+                        >
+                            <Icon icon={icon} size={18} />
+                        </ToggleGroupItem>
                     )}
-                </Show>
-                <button
-                    type="button"
-                    aria-label={locale().render(t.context("action")`Next scene`)}
-                    disabled={step(1) === undefined}
-                    onClick={() => play(step(1))}
-                    {...style.attrs(state.focus, styles.step)}
-                >
-                    <Icon icon="chevron-right" size={18} />
-                </button>
-            </div>
-        </nav>
+                </For>
+            </ToggleGroup>
+
+            {/* Themes */}
+            <Popover>
+                <PopoverTrigger
+                    render={(attributes) => (
+                        <Button
+                            {...attributes}
+                            isIconOnly
+                            variant="ghost"
+                            aria-label={locale().render(t.context("title")`Theme`)}
+                            xstyle={styles.form}
+                        >
+                            <Icon icon="palette" size={18} />
+                        </Button>
+                    )}
+                />
+                <PopoverContent align="end" width="wide">
+                    <LookPicker />
+                </PopoverContent>
+            </Popover>
+        </div>
     );
 }
 
 /** The styles of the switcher. */
 const styles = style.create({
-    // stand over the demo as one bar of its width
+    // stand on the sky, centered under the title
     line: {
-        alignItems: "stretch",
-        backgroundColor: color.background,
-        blockSize: "2.75rem",
-        borderRadius: radius[5],
-        boxSizing: "border-box",
+        alignItems: "center",
+        blockSize: "1.75rem",
+        color: color.foreground,
         display: "flex",
         gap: space[1],
         inlineSize: "100%",
-        padding: space[1],
+        justifyContent: "center",
     },
-    chapters: { display: "flex", flexGrow: 1, gap: space[1], minInlineSize: 0 },
-    chapter: {
-        backgroundColor: {
-            default: "transparent",
-            ":hover": { default: null, [media.hover]: color.muted },
-        },
-        borderRadius: radius[4],
+    // scroll the scenes that do not fit
+    scenes: {
+        blockSize: "100%",
+        display: "flex",
+        flexShrink: 1,
+        gap: { default: "clamp(0.5rem, 1.1vw, 1rem)", [media.maxLg]: space[4] },
+        minInlineSize: 0,
+        overflowX: "auto",
+        paddingInline: space[1],
+        position: "relative",
+        scrollbarWidth: "none",
+    },
+    scene: {
+        backgroundColor: "transparent",
         borderWidth: 0,
-        color: color.foreground,
+        boxShadow: {
+            default: "none",
+            ":hover": { default: null, [media.hover]: `inset 0 -2px 0 ${color.mutedForeground}` },
+        },
+        color: "inherit",
         cursor: "pointer",
-        flexGrow: 1,
+        flexShrink: 0,
         fontFamily: "inherit",
-        fontSize: { default: "0.9375rem", [media.maxMd]: "0.8125rem" },
-        fontWeight: weight.semibold,
-        paddingInline: { default: space[3], [media.maxMd]: space[1] },
-        transitionDuration: motion.durationMedium,
-        transitionProperty: "background-color, color",
+        fontSize: { default: "clamp(0.75rem, 1.05vw, 0.9375rem)", [media.maxLg]: "0.9375rem" },
+        fontWeight: weight.medium,
+        paddingInline: 0,
+        transitionDuration: motion.durationShort,
+        transitionProperty: "box-shadow",
         transitionTimingFunction: motion.easingStandard,
         whiteSpace: "nowrap",
     },
-    open: { backgroundColor: color.foreground, color: color.background },
-    // leave stepping to the comments on a phone
-    stepper: {
-        alignItems: "center",
-        borderInlineStartColor: color.border,
-        borderInlineStartStyle: "solid",
-        borderInlineStartWidth: "1px",
-        display: { default: "flex", [media.maxMd]: "none" },
-        marginInlineStart: space[1],
-        paddingInlineStart: space[2],
+    // underline what is shown, as the title underlines its first word
+    open: { boxShadow: `inset 0 -2px 0 ${swatch.accentSolid}` },
+    forms: {
+        backgroundColor: "transparent",
+        display: "flex",
+        flexShrink: 0,
+        gap: space[1],
+        marginInlineStart: { default: space[6], [media.maxLg]: "auto" },
+        padding: 0,
     },
-    step: {
-        alignItems: "center",
-        backgroundColor: {
-            default: "transparent",
-            ":hover": { default: null, [media.hover]: color.muted },
-        },
-        blockSize: "100%",
-        borderRadius: radius[4],
-        borderWidth: 0,
-        color: color.foreground,
-        cursor: { default: "pointer", ":disabled": "default" },
-        display: "inline-flex",
-        opacity: { default: 1, ":disabled": 0.3 },
-        paddingInline: space[2],
+    form: {
+        backgroundColor: "transparent",
+        blockSize: "1.75rem",
+        borderRadius: 0,
+        color: "inherit",
+        flexShrink: 0,
+        inlineSize: "2rem",
     },
-    // keep one width for every title, so the arrows stay in place
-    scene: {
-        alignItems: "center",
-        display: "inline-flex",
-        fontSize: "0.9375rem",
-        fontWeight: weight.medium,
-        gap: space[2],
-        inlineSize: "9.5rem",
-        justifyContent: "center",
-        whiteSpace: "nowrap",
-    },
-    icon: (hue: string) => ({ color: hue, display: "inline-flex" }),
+    wide: { display: { default: "inline-flex", [media.maxLg]: "none" } },
 });

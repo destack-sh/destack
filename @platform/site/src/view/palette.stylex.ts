@@ -20,4 +20,8 @@ export const palette = style.defineConsts({
     windowMinimize: "#febc2e",
     /** The zoom button of a window's title bar. */
     windowZoom: "#28c840",
+    /** The bezel around a phone's screen. */
+    bezel: "#0b0b0c",
+    /** The metal of a phone's frame and buttons. */
+    metal: "#5a5a60",
 });

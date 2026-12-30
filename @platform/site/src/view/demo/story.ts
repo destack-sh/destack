@@ -4,6 +4,12 @@ import { type Accessor, createContext, useContext } from "@destack/view";
 /** The time the story stands at on its Monday, after the morning's mail and messages. */
 const NOW = PlainTime.parse("10:36");
 
+/** The Monday of the week Destack 2026.12.206 came out and its essay goes live. */
+const MONDAY = PlainDate.parse("2026-12-28");
+
+/** The time zone Destack is made in. */
+const ZONE = "Europe/Zurich";
+
 /** The week the home page's demo plays in, from its Monday morning. */
 export class Story {
     /** The Monday the story plays on. */
@@ -13,20 +19,11 @@ export class Story {
     /** The instant the story stands at: the Monday at 10:36. */
     readonly now: number;
 
-    /** Tell the story in the week of a Monday, its times in a time zone. */
-    constructor(monday: PlainDate, zone: string) {
-        this.monday = monday;
-        this.zone = zone;
+    /** Tell the story in its own week. */
+    constructor() {
+        this.monday = MONDAY;
+        this.zone = ZONE;
         this.now = this.at(0, NOW);
-    }
-
-    /** Tell the story in the week of a day: its own week, or the next one on a weekend. */
-    static of(today: PlainDate, zone: string): Story {
-        // step back to Monday on a weekday, and on to the coming Monday at the weekend
-        const weekday = PlainDate.dayOfWeek(today);
-        const days = weekday >= 6 ? 8 - weekday : 1 - weekday;
-
-        return new Story(PlainDate.add(today, { days }), zone);
     }
 
     /** Read a day of the story, counted from its Monday, such as -3 for the Friday before. */
@@ -45,7 +42,7 @@ export class Story {
     }
 }
 
-/** The story the home page tells, which moves to the reader's week once the page loads. */
+/** The story the home page tells. */
 export const StoryContext = createContext<Accessor<Story> | null>(null);
 
 /** Read the story the home page tells, refusing a figure outside the home page. */

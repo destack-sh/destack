@@ -5,10 +5,12 @@ import type {
     Author,
     Change,
     Contact,
+    Book,
+    Entry,
+    Workout,
     Email,
     Event,
     Page,
-    Sighting,
     SpaceObject,
     Task,
 } from "./object";
@@ -27,8 +29,12 @@ export type SpaceContents = {
     readonly events: readonly Event[];
     /** The people and assistants. */
     readonly contacts: readonly Contact[];
-    /** The sightings. */
-    readonly sightings: readonly Sighting[];
+    /** The time entries. */
+    readonly entries: readonly Entry[];
+    /** The workouts. */
+    readonly workouts: readonly Workout[];
+    /** The books. */
+    readonly books: readonly Book[];
     /** The shapes of the canvas. */
     readonly shapes: readonly CanvasShape[];
     /** The pairs of linked objects. */
@@ -38,7 +44,15 @@ export type SpaceContents = {
 };
 
 /** The names of a space's lists of objects. */
-type ListName = "pages" | "tasks" | "emails" | "events" | "contacts" | "sightings";
+type ListName =
+    | "pages"
+    | "tasks"
+    | "emails"
+    | "events"
+    | "contacts"
+    | "entries"
+    | "workouts"
+    | "books";
 
 /** One list of a space's contents, whose items each have an identifier. */
 export class Collection<Item extends { readonly id: string }> {
@@ -89,8 +103,12 @@ export class Space {
     readonly events: Collection<Event>;
     /** The people and assistants. */
     readonly contacts: Collection<Contact>;
-    /** The sightings. */
-    readonly sightings: Collection<Sighting>;
+    /** The time entries. */
+    readonly entries: Collection<Entry>;
+    /** The workouts. */
+    readonly workouts: Collection<Workout>;
+    /** The books. */
+    readonly books: Collection<Book>;
     /** The shapes of the canvas. */
     readonly shapes: Collection<CanvasShape>;
     /** The activity, oldest first. */
@@ -110,7 +128,9 @@ export class Space {
         this.emails = new Collection(contents.emails);
         this.events = new Collection(contents.events);
         this.contacts = new Collection(contents.contacts);
-        this.sightings = new Collection(contents.sightings);
+        this.entries = new Collection(contents.entries);
+        this.workouts = new Collection(contents.workouts);
+        this.books = new Collection(contents.books);
         this.shapes = new Collection(contents.shapes);
         this.changes = new Collection(contents.changes);
         const [links, setLinks] = createSignal(contents.links, { ownedWrite: true });
@@ -125,7 +145,9 @@ export class Space {
             ...this.pages.all(),
             ...this.contacts.all(),
             ...this.events.all(),
-            ...this.sightings.all(),
+            ...this.entries.all(),
+            ...this.workouts.all(),
+            ...this.books.all(),
             ...this.emails.all(),
         ];
     }
@@ -172,7 +194,9 @@ export class Space {
             emails: this.emails.all(),
             events: this.events.all(),
             contacts: this.contacts.all(),
-            sightings: this.sightings.all(),
+            entries: this.entries.all(),
+            workouts: this.workouts.all(),
+            books: this.books.all(),
             shapes: this.shapes.all(),
             links: this.links(),
             changes: this.changes.all(),
@@ -189,7 +213,9 @@ export class Space {
             "emails",
             "events",
             "contacts",
-            "sightings",
+            "entries",
+            "workouts",
+            "books",
         ];
         const changed = names.flatMap((name) => {
             const before = new Set<SpaceObject>(earlier[name]);
@@ -220,7 +246,9 @@ export class Space {
         this.emails.change(() => earlier.emails);
         this.events.change(() => earlier.events);
         this.contacts.change(() => earlier.contacts);
-        this.sightings.change(() => earlier.sightings);
+        this.entries.change(() => earlier.entries);
+        this.workouts.change(() => earlier.workouts);
+        this.books.change(() => earlier.books);
         this.shapes.change(() => earlier.shapes);
         this.changes.change(() => earlier.changes);
         this.#setLinks(() => earlier.links);

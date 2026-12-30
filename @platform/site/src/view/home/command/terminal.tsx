@@ -156,7 +156,7 @@ function TerminalItem(properties: {
     // a tool the agent runs, then its result under it
     else if (item.kind === "call") {
         return (
-            <span data-note="call" {...style.attrs(styles.block)}>
+            <span data-note="step" {...style.attrs(styles.block)}>
                 <span>
                     <span {...style.attrs(properties.isRunning ? styles.muted : styles.done)}>
                         {words().step}

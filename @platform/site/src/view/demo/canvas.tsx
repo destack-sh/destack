@@ -3,6 +3,8 @@ import { Submission } from "@destack/object/client";
 import { present } from "@destack/schema";
 import * as style from "@destack/style";
 import { text } from "@destack/theme/text";
+import { brand } from "@destack/theme/brand.stylex";
+import { planet, type PlanetSize } from "@destack/theme/planet";
 import { swatches } from "@destack/theme/swatch";
 import { color, motion, radius, space, weight } from "@destack/theme/tokens.stylex";
 import {
@@ -15,24 +17,23 @@ import {
     CanvasToolbar,
     CanvasViewport,
 } from "@destack/ui/canvas";
-import { For, Show } from "@destack/view";
+import { createUniqueId, For, Show } from "@destack/view";
+import bull from "../../../content/blog/00-introducing-destack/picasso-bull.jpg?url";
+import { PLANETS } from "./content";
 import { useDemo } from "./demo";
 import { AppFrame, type AppView } from "./frame";
 import type { Task } from "./object";
 import { ContactFace, part, People, StateIcon } from "./part";
 
 /** Who draws on the canvas with you. */
-const DRAWING = [
-    { person: "anna", path: "wide" },
-    { person: "claude", path: "low" },
-] as const;
+const DRAWING = [{ person: "claude", path: "wide" }] as const;
 
 /** Your canvases. */
 const VIEWS: readonly AppView[] = [
-    { name: "weber", icon: "palette", title: t.context("title")`Weber Bikes catalogue` },
+    { name: "planet", icon: "palette", title: t.context("title")`The planet` },
 ];
 
-/** Draw Canvas on the plan of a catalogue, every tool at hand. */
+/** Draw Canvas on the drawings of the planet, every tool at hand. */
 export function Drawing() {
     // apply each change to the space's shapes
     const demo = useDemo();
@@ -50,7 +51,7 @@ export function Drawing() {
         <AppFrame views={VIEWS} actions={<People ids={DRAWING.map(({ person }) => person)} />}>
             <Canvas
                 shapes={demo().space.shapes.all()}
-                name="catalogue"
+                name="planet"
                 newId={() => demo().space.newId()}
                 onShapesChange={change}
                 xstyle={part.fill}
@@ -58,9 +59,17 @@ export function Drawing() {
                 <CanvasViewport>
                     <CanvasShapes>
                         {(shape) => (
-                            <Show when={taskOf(shape())}>
-                                {(task) => <TaskCard task={task()} />}
-                            </Show>
+                            <>
+                                <Show when={taskOf(shape())}>
+                                    {(task) => <TaskCard task={task()} />}
+                                </Show>
+                                <Show when={planetOf(shape())}>
+                                    {(drawing) => <Drawn size={drawing().size} />}
+                                </Show>
+                                <Show when={isBull(shape())}>
+                                    <img src={bull} alt="" {...style.attrs(styles.bull)} />
+                                </Show>
+                            </>
                         )}
                     </CanvasShapes>
                     <CanvasSelection />
@@ -114,6 +123,33 @@ function Pointers() {
     );
 }
 
+/** Find the drawing of the planet a shape embeds. */
+function planetOf({ form }: CanvasShape) {
+    return form.kind === "embed"
+        ? PLANETS.find(({ size }) => form.object.id === `planet-${size}`)
+        : undefined;
+}
+
+/** Report whether a shape embeds Picasso's bull, from the essay. */
+function isBull({ form }: CanvasShape): boolean {
+    return form.kind === "embed" && form.object.id === "bull";
+}
+
+/** Draw the planet as it shows at a size. */
+function Drawn(properties: { readonly size: PlanetSize }) {
+    const id = createUniqueId();
+    const drawing = () =>
+        planet.draw({
+            size: properties.size,
+            ring: "currentColor",
+            globe: brand.signal,
+            night: brand.space,
+            id,
+        });
+
+    return <svg viewBox="0 0 32 32" innerHTML={drawing()} {...style.attrs(styles.planet)} />;
+}
+
 /** Draw a task as a card on the canvas, live as in every app. */
 function TaskCard(properties: { readonly task: Task }) {
     return (
@@ -153,20 +189,12 @@ function changed(shapes: readonly CanvasShape[], change: CanvasChange): readonly
     );
 }
 
-/** Move a pointer around the headline and the photos, resting at each. */
+/** Move a pointer around the planets, resting at each. */
 const wide = style.keyframes({
     "0%, 12%": { insetBlockStart: "22%", insetInlineStart: "52%" },
     "30%, 44%": { insetBlockStart: "58%", insetInlineStart: "60%" },
     "60%, 76%": { insetBlockStart: "40%", insetInlineStart: "74%" },
     "100%": { insetBlockStart: "22%", insetInlineStart: "52%" },
-});
-
-/** Move a pointer between the note and the card. */
-const low = style.keyframes({
-    "0%, 18%": { insetBlockStart: "60%", insetInlineStart: "36%" },
-    "38%, 56%": { insetBlockStart: "20%", insetInlineStart: "34%" },
-    "74%, 88%": { insetBlockStart: "66%", insetInlineStart: "46%" },
-    "100%": { insetBlockStart: "60%", insetInlineStart: "36%" },
 });
 
 /** A reader who prefers reduced motion. */
@@ -181,17 +209,12 @@ const paths = style.create({
         insetBlockStart: "22%",
         insetInlineStart: "52%",
     },
-    low: {
-        animationDuration: `calc(32 * ${motion.durationLong})`,
-        animationName: { default: low, [REDUCED]: "none" },
-        animationTimingFunction: motion.easingStandard,
-        insetBlockStart: "60%",
-        insetInlineStart: "36%",
-    },
 });
 
 /** The styles of the canvas. */
 const styles = style.create({
+    bull: { blockSize: "100%", display: "block", inlineSize: "100%", objectFit: "cover" },
+    planet: { blockSize: "100%", display: "block", inlineSize: "100%", overflow: "visible" },
     pointers: { inset: 0, overflow: "clip", pointerEvents: "none", position: "absolute" },
     pointer: { animationIterationCount: "infinite", position: "absolute" },
     arrow: { blockSize: "1.25rem", display: "block", inlineSize: "1.25rem" },

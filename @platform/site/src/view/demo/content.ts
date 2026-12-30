@@ -2,19 +2,24 @@ import type { IconName } from "@destack/icon";
 import { type Message, t } from "@destack/locale";
 import { LocalTextBuffer, RICH_TEXT, TextSchema } from "@destack/object";
 import { Markdown } from "@destack/object/markdown";
-import type { JsonValue } from "@destack/schema";
 import type { CanvasForm, CanvasShape, CanvasStyle } from "@destack/ui/canvas";
+import { type JsonValue, present } from "@destack/schema";
 import type { Hue } from "@destack/style";
+import type { PlanetSize } from "@destack/theme/planet";
 import { ObjectMention } from "./mention";
 import type {
+    Art,
     Author,
     Change,
     Contact,
+    Book,
+    Entry,
+    Workout,
     Email,
     Event,
     ObjectType,
     Page,
-    Sighting,
+    Shelf,
     Task,
     TaskState,
 } from "./object";
@@ -25,277 +30,204 @@ import { type Story, wallTimeOf } from "./story";
 /** Render a message in the reader's language. */
 type Render = (message: Message) => string;
 
-/** A mention in a page's Markdown, such as @[contact:anna]. */
-const MENTION = /@\[(page|task|email|event|contact|sighting):([\w-]+)\]/gu;
+/** A mention in a page's Markdown, such as @[task:TASK-6]. */
+const MENTION = /@\[(page|task|email|event|contact|entry|workout|book):([\w-]+)\]/gu;
 
-/** The logos of the assistants, by contact. */
-const MARKS: Readonly<Record<string, IconName>> = {
-    claude: "logo/claude",
-    chatgpt: "logo/openai",
-};
-
-/** The people you work with, you and your assistants first. */
+/** The people of the space: you and your agent. */
 const CONTACTS: readonly (readonly [
-    id: string,
+    id: Author,
     name: string,
     role: Message,
-    address: string,
     hue: Hue,
+    mark: IconName | null,
 ])[] = [
-    ["florian", "Florian", t.context("label")`That's you`, "florian@destack.example", "cyan"],
-    ["claude", "Claude", t.context("label")`Assistant`, "", "orange"],
-    ["chatgpt", "ChatGPT", t.context("label")`Assistant`, "", "gray"],
-    ["anna", "Anna Keller", t.context("label")`Head of design`, "anna@studio.example", "pink"],
-    ["ben", "Ben Osei", t.context("label")`Freelance developer`, "ben@osei.example", "blue"],
-    [
-        "carla",
-        "Carla Rossi",
-        t.context("label")`Client, Rossi Interiors`,
-        "carla@rossi.example",
-        "orange",
-    ],
-    ["emil", "Emil Brandt", t.context("label")`Film editor`, "emil@brandt.example", "green"],
-    ["emma", "Emma Lind", t.context("label")`Accountant`, "emma@lind.example", "cyan"],
-    [
-        "jonas",
-        "Jonas Weber",
-        t.context("label")`Client, Weber Bikes`,
-        "jonas@weber.example",
-        "purple",
-    ],
-    ["mira", "Mira Sander", t.context("label")`Illustrator`, "mira@sander.example", "red"],
+    ["florian", "Florian", t.context("label")`That's you`, "cyan", null],
+    ["claude", "Claude", t.context("label")`Agent`, "orange", "logo/claude"],
 ];
 
-/** Your tasks, by their key. */
+/** The work on Destack and this website, by its key. */
 const TASKS: readonly (readonly [
     id: string,
     title: Message,
     state: TaskState,
-    assignee: string,
+    assignee: Author,
     due: number,
 ])[] = [
-    ["TASK-3", t.context("title")`Move my notes from Notion`, "started", "chatgpt", 1],
-    ["TASK-8", t.context("title")`New logo for Weber Bikes`, "started", "anna", 2],
-    ["TASK-5", t.context("title")`Make my first app`, "review", "florian", 2],
-    ["TASK-6", t.context("title")`Move my clients in`, "todo", "florian", 3],
-    ["TASK-7", t.context("title")`Cancel my legacy SaaS`, "todo", "claude", 4],
-    ["TASK-9", t.context("title")`Send the invoices`, "todo", "emma", 4],
-    ["TASK-1", t.context("title")`Bring my mail`, "done", "florian", -1],
-    ["TASK-2", t.context("title")`Import my tasks`, "done", "chatgpt", 0],
-    ["TASK-4", t.context("title")`Connect my agent`, "done", "florian", 0],
+    ["TASK-5", t.context("title")`Redesign the website`, "started", "claude", 3],
+    ["TASK-6", t.context("title")`Publish the essay`, "todo", "florian", 4],
+    ["TASK-4", t.context("title")`Translate the website`, "review", "claude", 2],
+    ["TASK-1", t.context("title")`Draw the icons`, "done", "claude", -1],
+    ["TASK-2", t.context("title")`Redraw the planet`, "done", "claude", 0],
+    ["TASK-3", t.context("title")`Draw the app emblems`, "done", "claude", 0],
 ];
 
-/** Your mail, newest first. */
-const EMAILS: readonly (readonly [
-    id: string,
-    sender: string,
-    subject: Message,
-    body: Message,
+/** The latest releases on GitHub: when each came out, and the first of its changes. */
+const RELEASES: readonly (readonly [
+    version: string,
     day: number,
-    time: string,
+    hour: number,
+    changes: readonly string[],
 ])[] = [
     [
-        "mail-logo",
-        "Jonas Weber",
-        t.context("title")`Our new logo`,
-        t`Hi Florian, we looked at the three drafts again and everyone likes the second one. Could Anna make the wheel a bit rounder? Then we print the first frames next week. Jonas`,
-        0,
-        "09:58",
+        "2026.12.206",
+        -1,
+        13.5,
+        [
+            "perf(@destack/machine): reuse SpacePartition.call in Origin",
+            "feat(@destack/build): instrument BuildStore.host",
+            "feat(@destack/machine): serve OriginPath.end in Origin",
+        ],
     ],
     [
-        "mail-table",
-        "Carla Rossi",
-        t.context("title")`Photos of the oak table`,
-        t`The table is ready and it looks wonderful in the morning light. Would Emil have time to film in the workshop on Wednesday? Carla`,
-        0,
-        "09:02",
+        "2026.12.204",
+        -1,
+        10,
+        [
+            "feat(@destack/installation): add relation guest to installation",
+            "feat(@destack/machine): add SpaceProjector.guests",
+        ],
     ],
     [
-        "mail-moved",
-        "Destack",
-        t.context("title")`Your mail moved in`,
-        t`Every folder and label is in Mail now.`,
-        0,
-        "08:58",
-    ],
-    [
-        "mail-year",
-        "Emma Lind",
-        t.context("title")`Receipts for the year`,
-        t`Two receipts are still missing: the camera and the train to Milan. Send them when you find them, no rush before Friday. Emma`,
-        -3,
-        "",
-    ],
-    [
-        "mail-cover",
-        "Mira Sander",
-        t.context("title")`First sketches for the cover`,
-        t`Three directions attached. My favourite is the one with the fox. Mira`,
-        -4,
-        "",
-    ],
-    [
-        "mail-notion",
-        "Notion",
-        t.context("title")`Your export is ready`,
-        t`Download your workspace export.`,
-        -4,
-        "",
-    ],
-    [
-        "mail-hetzner",
-        "Hetzner",
-        t.context("title")`Your invoice`,
-        t`Your invoice is ready to download.`,
-        -5,
-        "",
+        "2026.12.202",
+        -1,
+        6.5,
+        [
+            "perf(@destack/object): share the types of ObjectType.compose across stores",
+            "perf(@destack/build): share BuildLayer.lists in BuildStore",
+        ],
     ],
 ];
 
-/** The tools you moved off, which confirm once your agent cancels them. */
-const CANCELLED = [
-    "Notion",
-    "Linear",
-    "Miro",
-    "Slack",
-    "Superhuman",
-    "Calendly",
-    "Airtable",
-    "Zapier",
-    "Vercel",
-] as const;
+/** The hours a release takes in the calendar. */
+const RELEASE_HOURS = 0.5;
 
-/** Your week: each event's day, start and end hour, and title. */
-const EVENTS: readonly (readonly [
-    id: string,
+/** The first lines of the essay, in English as it is published. */
+const ESSAY = `> Destack is an **open-source software engine** for general purpose application software, just like Unity and Unreal are engines for games.
+
+To unify software, Destack **standardises software production and deployment**:
+
+1. **Build first-class custom software**, with your AI in a standardised pipeline.
+2. **Integrate every app and agent**: one account, one database, no walls.
+3. **Control your whole stack**: your data, your context, your machine.
+
+## The Software Engine
+
+General purpose software is now hitting similar issues that games have long solved.
+The principal components have ossified, but they're scattered and reconstituted a thousand different ways.
+Now, _all_ software needs a proper "software engine".
+`;
+
+/** The rules for our icons, in English as `@destack/icon` publishes them. */
+const DRAWING = `Draw each icon like a quick sketch by a good illustrator.
+Keep only the lines that make the thing recognisable, like Picasso's bull.
+
+1. Draw the shape most people already know.
+2. Cut every line the icon still reads without, and keep every line it needs to read at a glance.
+3. Draw it light, calm and simple, with clean curves.
+4. Check it at 16 px, next to its siblings.
+5. Give siblings the same detail, weight and viewpoint.
+6. Build it from the parts of our own icons, never from another set's shapes.
+`;
+
+/** The time tracked on tasks: the day, then the hours it starts and ends, the first one running. */
+const ENTRIES: readonly (readonly [
+    task: string,
     day: number,
     start: number,
-    end: number,
-    title: Message,
-    hue: Hue,
+    end: number | null,
 ])[] = [
-    ["focus-1", 0, 9, 11, t.context("title")`Focus`, "cyan"],
-    ["run-1", 0, 12.5, 13.5, t.context("title")`Run`, "green"],
-    ["call-weber", 0, 14, 15, t.context("title")`Call with Weber Bikes`, "orange"],
-    ["focus-2", 1, 9, 11, t.context("title")`Focus`, "cyan"],
-    ["app", 1, 14, 15.5, t.context("title")`Try the new app`, "purple"],
-    ["film", 2, 9.5, 12, t.context("title")`Film the oak table`, "orange"],
-    ["clients", 2, 15, 16, t.context("title")`Move clients`, "cyan"],
-    ["focus-3", 3, 10, 12, t.context("title")`Focus`, "cyan"],
-    ["run-2", 3, 12.5, 13.5, t.context("title")`Run`, "green"],
-    ["bookkeeping", 4, 9, 10, t.context("title")`Books with Emma`, "yellow"],
-    ["review", 4, 16, 17, t.context("title")`Weekly review`, "cyan"],
-    ["kickoff", -27, 14, 15, t.context("title")`Weber Bikes, first call`, "orange"],
-    ["sketches", -25, 10, 11, t.context("title")`Sketches with Anna`, "pink"],
-    ["run-3", -24, 12.5, 13.5, t.context("title")`Run`, "green"],
-    ["cover", -20, 11, 12, t.context("title")`Cover with Mira`, "yellow"],
-    ["drafts", -18, 15, 16, t.context("title")`Three drafts`, "orange"],
-    ["books-november", -17, 9, 10, t.context("title")`Books with Emma`, "yellow"],
-    ["workshop", -13, 9, 12, t.context("title")`Visit the workshop`, "orange"],
-    ["run-4", -12, 12.5, 13.5, t.context("title")`Run`, "green"],
-    ["cut", -10, 14, 16, t.context("title")`Cut the film with Emil`, "purple"],
-    ["dinner", -6, 19, 22, t.context("title")`Dinner with Ben`, "pink"],
+    ["TASK-5", 0, 9.75, null],
+    ["TASK-2", 0, 8.5, 9.5],
+    ["TASK-5", -1, 14, 16.25],
+    ["TASK-2", -1, 10, 12.5],
+    ["TASK-4", -2, 13, 15.5],
+    ["TASK-1", -2, 9, 12],
+    ["TASK-1", -3, 9.5, 12],
+    ["TASK-3", -3, 13, 14.5],
+    ["TASK-3", -5, 9, 11.5],
+    ["TASK-1", -5, 12.5, 16],
+    ["TASK-1", -6, 10, 12],
+    ["TASK-3", -6, 13, 17],
 ];
 
-/** Your pages: each emoji, title and text in Markdown. */
-const PAGES: readonly (readonly [id: string, emoji: string, title: Message, body: Message])[] = [
-    [
-        "welcome",
-        "🏡",
-        t.context("title")`Welcome to your Destack`,
-        t`> [!NOTE]
-> Destack is an **open-source software engine** for building and deploying general purpose software in one unified system, much like what Unreal Engine is for games.
+/** The exercises, by name. */
+const EXERCISES = {
+    squat: t.context("label")`Squat`,
+    deadlift: t.context("label")`Deadlift`,
+    bench: t.context("label")`Bench press`,
+    row: t.context("label")`Barbell row`,
+    press: t.context("label")`Overhead press`,
+    pullUp: t.context("label")`Pull-up`,
+} as const;
 
-Rewrite and unify all your software into **your personal software stack** that you can own, without any of the traditional hassle of ownership.
+/** The days of the workouts, from the one planned back over the last eight weeks. */
+const WORKOUT_DAYS = { lower: 2, upper: 0, week: 7 } as const;
 
-## Move in
+/** An example training log: the weights of each exercise by week, the next one first. */
+const TRAINING = {
+    lower: {
+        title: t.context("title")`Lower body`,
+        exercises: [
+            [EXERCISES.squat, 5, 5, [95, 92.5, 90, 87.5, 87.5, 82.5, 80, 77.5, 72.5]],
+            [EXERCISES.deadlift, 3, 5, [120, 117.5, 115, 110, 107.5, 107.5, 102.5, 100, 95]],
+            [EXERCISES.press, 4, 6, [47.5, 45, 45, 42.5, 42.5, 40, 40, 37.5, 35]],
+        ],
+    },
+    upper: {
+        title: t.context("title")`Upper body`,
+        exercises: [
+            [EXERCISES.bench, 5, 5, [72.5, 70, 70, 67.5, 65, 65, 62.5, 60]],
+            [EXERCISES.row, 4, 8, [65, 62.5, 60, 60, 57.5, 55, 55, 52.5]],
+            [EXERCISES.pullUp, 3, 8, [0, 0, 0, 0, 0, 0, 0, 0]],
+        ],
+    },
+} as const;
 
-- [x] @[task:TASK-1]
-- [x] @[task:TASK-2]
-- [x] @[task:TASK-4]
-- [ ] @[task:TASK-3]
-- [ ] @[task:TASK-6]
+/** The sets of the planned workout done so far. */
+const SETS_DONE = [3, 0, 0] as const;
 
-This page is yours to edit. Type / for blocks, or @ to mention anything.
-`,
-    ],
-    [
-        "weber",
-        "🚲",
-        t.context("title")`Weber Bikes`,
-        t`@[contact:jonas] builds city bikes in Winterthur, forty a month.
-
-## Agreed
-
-- Logo first, then the frames
-- @[contact:anna] draws, @[contact:mira] illustrates the catalogue
-- Print the first frames next week
-
-## Open
-
-- [ ] @[task:TASK-8]
-- [ ] Choose the green
-- [ ] Prices for the catalogue
-
-> Make the wheel rounder. Always make the wheel rounder.
-`,
-    ],
-    [
-        "observing",
-        "🔭",
-        t.context("title")`Observing plan`,
-        t`Thursday looks clear: @[event:clear-night].
-
-1. **Orion** at nine, bare eyes first
-2. **Jupiter** at ten, with the small telescope
-3. **Pleiades** whenever, they are worth it
-
-## Bring
-
-- [x] Red torch
-- [ ] Hot chocolate
-- [ ] A second pair of gloves
-`,
-    ],
-    [
-        "books",
-        "📚",
-        t.context("title")`Books to read`,
-        t`## Next
-
-- [ ] The Left Hand of Darkness
-- [ ] A Pattern Language
-- [ ] The Design of Everyday Things
-
-## Read
-
-- [x] Dune
-- [x] The Hitchhiker's Guide to the Galaxy
-`,
-    ],
+/** An example shelf: the author, where it stands, its stars, its cover and your page. */
+const BOOKS: readonly (readonly [
+    title: string,
+    author: string,
+    shelf: Shelf,
+    rating: number,
+    cover: Hue,
+    art: Art,
+    page: number,
+    pages: number,
+])[] = [
+    ["Dune", "Frank Herbert", "reading", 0, "orange", "dune", 312, 604],
+    ["The Design of Everyday Things", "Don Norman", "reading", 0, "yellow", "door", 84, 368],
+    ["The Left Hand of Darkness", "Ursula K. Le Guin", "next", 0, "cyan", "ice", 0, 304],
+    ["Understanding Comics", "Scott McCloud", "next", 0, "pink", "panels", 0, 224],
+    ["Invisible Cities", "Italo Calvino", "next", 0, "blue", "cities", 0, 165],
+    ["The Mythical Man-Month", "Fred Brooks", "finished", 4, "red", "month", 322, 322],
+    ["The Hobbit", "J. R. R. Tolkien", "finished", 5, "green", "hill", 310, 310],
+    ["Gödel, Escher, Bach", "Douglas Hofstadter", "finished", 5, "purple", "rings", 777, 777],
+    ["Cosmos", "Carl Sagan", "finished", 5, "blue", "stars", 365, 365],
 ];
 
 /** The objects linked at first. */
 const LINKS: SpaceContents["links"] = [
-    ["TASK-8", "jonas"],
-    ["TASK-8", "mail-logo"],
-    ["TASK-8", "weber"],
-    ["weber", "jonas"],
-    ["mail-logo", "jonas"],
-    ["call-weber", "jonas"],
-    ["TASK-6", "anna"],
-    ["mail-table", "carla"],
-    ["film", "carla"],
-    ["film", "emil"],
-    ["TASK-9", "emma"],
-    ["bookkeeping", "emma"],
-    ["mail-cover", "mira"],
-    ["orion", "clear-night"],
-    ["orion", "observing"],
-    ["orion", "anna"],
-    ["jupiter", "clear-night"],
-    ["observing", "clear-night"],
-    ["TASK-5", "observing"],
+    ["TASK-6", "essay"],
+    ["TASK-6", "launch"],
+    ["essay", "launch"],
+    ["TASK-5", "website"],
+    ["TASK-4", "website"],
+    ["TASK-1", "drawing"],
+    ["TASK-2", "entry-1"],
+    ["TASK-2", "entry-3"],
+    ["TASK-5", "entry-0"],
+    ["TASK-5", "entry-2"],
+    ["TASK-4", "entry-4"],
+    ["TASK-1", "entry-5"],
+    ["TASK-1", "entry-6"],
+    ["TASK-3", "entry-7"],
+    ["TASK-3", "entry-8"],
+    ["TASK-1", "entry-9"],
+    ["TASK-1", "entry-10"],
+    ["TASK-3", "entry-11"],
 ];
 
 /** The activity at first. */
@@ -304,19 +236,14 @@ const CHANGES: readonly (readonly [
     by: Author,
     text: Message,
     isComment: boolean,
-    reactions?: Change["reactions"],
 ])[] = [
-    ["TASK-8", "florian", t`created this from an email`, false],
-    ["TASK-8", "claude", t`linked the page Weber Bikes`, false],
-    ["TASK-8", "florian", t`second draft, rounder wheel please`, true, { "🚲": 3, "👍": 1 }],
-    ["TASK-5", "claude", t.context("label")`built Observatory`, false],
-    ["TASK-5", "claude", t`done, have a look at the stars`, true, { "🔭": 2 }],
-    ["TASK-6", "chatgpt", t`assigned this to you`, false],
-    ["TASK-3", "chatgpt", t`moved 214 of 380 pages`, false],
-    ["TASK-7", "florian", t`asked Claude to do this`, false],
-    ["orion", "claude", t`added this to Calendar`, false],
-    ["orion", "florian", t`Anna, bring the big telescope`, true],
-    ["clear-night", "chatgpt", t`added this from the weather`, false],
+    ["TASK-1", "claude", t.context("label")`finished this`, false],
+    ["TASK-2", "claude", t.context("label")`finished this`, false],
+    ["essay", "florian", t.context("label")`wrote this`, false],
+    ["TASK-6", "florian", t.context("label")`created this`, false],
+    ["TASK-6", "claude", t`linked Introducing Destack`, false],
+    ["TASK-4", "claude", t`translated the website into six languages`, false],
+    ["TASK-5", "claude", t`asked for your review`, false],
 ];
 
 /** The look of the canvas's shapes. */
@@ -333,16 +260,74 @@ const LOOK: CanvasStyle = {
     opacity: 1,
 };
 
+/** Read the title of a task. */
+function titleOf(id: string): Message {
+    const [, title] = present(
+        TASKS.find(([task]) => task === id),
+        `task ${id}`,
+    );
+
+    return title;
+}
+
+/** Write a page. */
+function pageOf(id: string, emoji: string, title: string, body: string): Page {
+    return { type: "page", id, emoji, title, body: bufferOf(body) };
+}
+
+/** Read the training log: the lower body planned, then both halves back over the weeks. */
+function workoutsOf(story: Story, render: Render): readonly Workout[] {
+    // write a half of the body in a week
+    const workoutOf = (half: "lower" | "upper", week: number): Workout => {
+        const day = WORKOUT_DAYS[half] - week * WORKOUT_DAYS.week;
+        const isDone = day <= 0;
+
+        return {
+            type: "workout",
+            id: `workout-${half}-${String(week)}`,
+            title: render(TRAINING[half].title),
+            day: story.date(day),
+            exercises: TRAINING[half].exercises.map(
+                ([name, sets, repetitions, weights], index) => ({
+                    name: render(name),
+                    weight: weights[week] ?? 0,
+                    sets,
+                    repetitions,
+                    done: isDone ? sets : (SETS_DONE[index] ?? 0),
+                }),
+            ),
+            isDone,
+        };
+    };
+
+    return TRAINING.lower.exercises[0][3].flatMap((_, week) =>
+        week < TRAINING.upper.exercises[0][3].length
+            ? [workoutOf("lower", week), workoutOf("upper", week)]
+            : [workoutOf("lower", week)],
+    );
+}
+
 /** Read the contents of the demo's space in the week of a story, in the reader's language. */
 export function contentsOf(story: Story, render: Render): SpaceContents {
-    // write each page's text
-    const pages = PAGES.map(([id, emoji, title, body]): Page => ({
-        type: "page",
-        id,
-        emoji,
-        title: render(title),
-        body: bufferOf(render(body)),
-    }));
+    // write the pages
+    const pages = [
+        pageOf("essay", "🪐", "Introducing Destack", ESSAY),
+        pageOf(
+            "website",
+            "🌍",
+            "destack.sh",
+            [
+                `## ${render(t.context("title")`Open`)}`,
+                "- [ ] @[task:TASK-5]",
+                "- [ ] @[task:TASK-6]",
+                "- [ ] @[task:TASK-4]",
+                `## ${render(t.context("title")`Done`)}`,
+                "- [x] @[task:TASK-2]",
+                "- [x] @[task:TASK-3]",
+            ].join("\n\n"),
+        ),
+        pageOf("drawing", "✏️", render(t.context("title")`How we draw icons`), DRAWING),
+    ];
 
     return {
         pages,
@@ -356,66 +341,72 @@ export function contentsOf(story: Story, render: Render): SpaceContents {
             due: story.date(due),
             description: "",
         })),
-        emails: EMAILS.map(([id, sender, subject, body, day, time]): Email => ({
+        emails: RELEASES.map(([version, day, , changes], index): Email => ({
             type: "email",
-            id,
-            title: render(subject),
-            sender,
-            body: render(body),
+            id: `mail-${version}`,
+            title: `Destack ${version}`,
+            sender: "GitHub",
+            body: changes.join("\n"),
+            summary: "",
             day: story.date(day),
-            time,
-            isUnread: day === 0,
+            time: "",
+            isUnread: index === 0,
             isArchived: false,
             replies: [],
         })),
         events: eventsOf(story, render),
-        contacts: CONTACTS.map(([id, name, role, address, hue]): Contact => ({
+        contacts: CONTACTS.map(([id, name, role, hue, mark]): Contact => ({
             type: "contact",
             id,
             title: name,
             role: render(role),
-            address,
+            address: "",
             hue,
-            mark: MARKS[id] ?? null,
+            mark,
         })),
-        sightings: [
-            sightingOf("orion", t.context("title")`Orion`, t`bare eyes, then binoculars`, 21),
-            sightingOf("jupiter", t.context("title")`Jupiter`, t`four moons, small telescope`, 22),
-            sightingOf("pleiades", t.context("title")`Pleiades`, t`most people count six`, 23),
-        ],
+        entries: ENTRIES.map(([task, day, start, end], index): Entry => ({
+            type: "entry",
+            id: `entry-${String(index)}`,
+            title: render(titleOf(task)),
+            task,
+            start: story.at(day, wallTimeOf(start)),
+            end: end === null ? null : story.at(day, wallTimeOf(end)),
+        })),
+        workouts: workoutsOf(story, render),
+        books: BOOKS.map(
+            ([title, author, shelf, rating, cover, art, page, length], index): Book => ({
+                type: "book",
+                id: `book-${String(index)}`,
+                title,
+                author,
+                shelf,
+                rating,
+                cover,
+                art,
+                page,
+                pages: length,
+            }),
+        ),
         shapes: shapesOf(render),
         links: LINKS,
-        changes: CHANGES.map(([object, by, text, isComment, reactions], index): Change => ({
+        changes: CHANGES.map(([object, by, text, isComment], index): Change => ({
             id: `change-${String(index)}`,
             object,
             by,
             text: render(text),
             isComment,
-            reactions: reactions ?? {},
+            reactions: {},
         })),
     };
-
-    /** Plan a sighting on the clear night. */
-    function sightingOf(id: string, title: Message, note: Message, hour: number): Sighting {
-        return {
-            type: "sighting",
-            id,
-            title: render(title),
-            note: render(note),
-            at: story.at(3, wallTimeOf(hour)),
-        };
-    }
 }
 
 /** Make the backups of a space at first: this morning's, last night's and last week's. */
 export function backupsOf(story: Story, contents: SpaceContents): readonly Backup[] {
-    // leave out today's mail
+    // leave out what Monday brought
     const night = {
         ...contents,
-        emails: contents.emails.filter(({ time }) => time === ""),
-        tasks: contents.tasks.map((task) =>
-            task.id === "TASK-1" ? { ...task, state: "started" as const } : task,
-        ),
+        tasks: contents.tasks.filter(({ id }) => id !== "TASK-6"),
+        changes: contents.changes.filter(({ object }) => object !== "TASK-6"),
     };
 
     return [
@@ -427,26 +418,12 @@ export function backupsOf(story: Story, contents: SpaceContents): readonly Backu
                 ...night,
                 tasks: night.tasks.slice(0, 5),
                 pages: contents.pages.slice(0, 2),
-                sightings: [],
+                entries: [],
+                workouts: [],
+                books: [],
             },
         },
     ];
-}
-
-/** Write the emails that confirm the cancelled tools. */
-export function cancellationsOf(story: Story, render: Render): readonly Email[] {
-    return CANCELLED.map((sender): Email => ({
-        type: "email",
-        id: `cancelled-${sender}`,
-        title: render(t.context("title")`Your subscription is cancelled`),
-        sender,
-        body: render(t`We are sorry to see you go.`),
-        day: story.date(0),
-        time: "10:35",
-        isUnread: true,
-        isArchived: false,
-        replies: [],
-    }));
 }
 
 /** Read a text in Markdown into a buffer to edit, its mentions as nodes. */
@@ -480,31 +457,31 @@ export function bufferOf(markdown: string): LocalTextBuffer {
     return buffer;
 }
 
-/** Read your week's events: over whole days, then over hours. */
+/** Read the events: the redesign, the day of the essay, and the releases. */
 function eventsOf(story: Story, render: Render): readonly Event[] {
     return [
         {
             type: "event",
-            id: "move-in",
-            title: render(t.context("title")`Move in`),
-            color: "yellow",
-            span: { start: story.date(0), end: story.date(4) },
+            id: "redesign",
+            title: render(t.context("title")`Website redesign`),
+            color: "purple",
+            span: { start: story.date(0), end: story.date(3) },
         },
         {
             type: "event",
-            id: "clear-night",
-            title: render(t.context("title")`Clear night`),
-            color: "cyan",
-            span: { start: story.date(3), end: story.date(3) },
+            id: "launch",
+            title: render(t.context("title")`Essay goes live`),
+            color: "orange",
+            span: { start: story.date(4), end: story.date(4) },
         },
-        ...EVENTS.map(([id, day, start, end, title, color]): Event => ({
+        ...RELEASES.map(([version, day, hour]): Event => ({
             type: "event",
-            id,
-            title: render(title),
-            color,
+            id: `release-${version}`,
+            title: `Destack ${version}`,
+            color: "green",
             span: {
-                start: story.at(day, wallTimeOf(start)),
-                end: story.at(day, wallTimeOf(end)),
+                start: story.at(day, wallTimeOf(hour)),
+                end: story.at(day, wallTimeOf(hour + RELEASE_HOURS)),
             },
         })),
     ];
@@ -532,35 +509,32 @@ function shape(
     };
 }
 
-/** Draw the plan of the Weber Bikes catalogue: its steps, arrows, a note and marks by hand. */
+/** The planet's three drawings, each with the size it shows at. */
+export const PLANETS: readonly {
+    /** The size, as the mark names it. */
+    readonly size: PlanetSize;
+    /** The sizes in pixels it shows at. */
+    readonly label: Message;
+}[] = [
+    { size: "large", label: t`from 80 px` },
+    { size: "small", label: t`below 80 px` },
+    { size: "tiny", label: t`at 16 px` },
+];
+
+/** The size of a planet on the canvas. */
+const PLANET_SIDE = 170;
+
+/** The distance from one planet to the next. */
+const PLANET_STEP = 240;
+
+/** Draw the planet's drawings side by side, the task about them under a headline. */
 function shapesOf(render: Render): readonly CanvasShape[] {
-    // size the steps
-    const box: CanvasForm = {
-        kind: "box",
-        width: 170,
-        height: 76,
-        outline: "rectangle",
-        radius: 8,
-    };
-
-    /** Join two shapes with an arrow. */
-    const arrow = (id: string, from: string, to: string): CanvasShape =>
-        shape(id, 0, 0, "", {
-            kind: "arrow",
-            start: { kind: "bound", shape: from, anchor: { x: 0.5, y: 0.5 } },
-            end: { kind: "bound", shape: to, anchor: { x: 0.5, y: 0.5 } },
-            bend: 0,
-            route: "arc",
-            startHead: "none",
-            endHead: "arrow",
-        });
-
     return [
         shape(
             "headline",
             0,
             -96,
-            render(t.context("title")`Weber Bikes catalogue`),
+            render(t.context("title")`The planet`),
             { kind: "text", width: 420 },
             { text: "large", align: "start", verticalAlign: "top" },
         ),
@@ -572,40 +546,39 @@ function shapesOf(render: Render): readonly CanvasShape[] {
             { kind: "stroke", points: WAVE, isClosed: false, pen: "highlighter" },
             { color: "yellow" },
         ),
-        shape("logo", 0, 0, "", {
+        ...PLANETS.flatMap(({ size, label }, index) => [
+            shape(`planet-${size}`, index * PLANET_STEP, 0, "", {
+                kind: "embed",
+                width: PLANET_SIDE,
+                height: PLANET_SIDE,
+                object: ObjectMention.reference("page", `planet-${size}`),
+            }),
+            shape(
+                `label-${size}`,
+                index * PLANET_STEP,
+                PLANET_SIDE + 12,
+                render(label),
+                { kind: "text", width: PLANET_SIDE },
+                { text: "small", verticalAlign: "top" },
+            ),
+        ]),
+        shape("task", 0, 250, "", {
             kind: "embed",
-            width: 190,
+            width: 200,
             height: 88,
-            object: ObjectMention.reference("task", "TASK-8"),
+            object: ObjectMention.reference("task", "TASK-2"),
         }),
-        shape("frames", 250, 0, render(t.context("title")`Print the frames`), box, {
-            color: "blue",
-            background: "blue",
+        shape("bull", PLANET_STEP, 250, "", {
+            kind: "embed",
+            width: 274,
+            height: 180,
+            object: ObjectMention.reference("page", "bull"),
         }),
-        shape("photos", 250, 150, render(t.context("title")`Photos`), box, {
-            color: "purple",
-            background: "purple",
-        }),
-        shape("print", 500, 75, render(t.context("title")`Catalogue`), box, {
-            color: "orange",
-            background: "orange",
-        }),
-        shape(
-            "remark",
-            0,
-            140,
-            render(t.context("label")`rounder wheel!`),
-            { kind: "note", width: 150, height: 110 },
-            { color: "yellow", background: "yellow", fill: "solid" },
-        ),
-        arrow("logo-frames", "logo", "frames"),
-        arrow("frames-print", "frames", "print"),
-        arrow("photos-print", "photos", "print"),
     ];
 }
 
 /** The points of a highlighter stroke under the headline, as x, y and pressure. */
-const WAVE: readonly number[] = Array.from({ length: 28 }, (_, index) => [
+const WAVE: readonly number[] = Array.from({ length: 18 }, (_, index) => [
     index * 10,
     Math.round(3 * Math.sin(index / 4)),
     0.5,

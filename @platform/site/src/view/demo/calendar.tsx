@@ -27,7 +27,7 @@ const VIEWS: readonly AppView[] = [
     { name: "agenda", icon: "list", title: t.context("title")`Agenda` },
 ];
 
-/** Draw Calendar: your events, and the days your open tasks are due. */
+/** Draw Calendar: your events, the days your open tasks are due, and your workouts. */
 export function Calendar() {
     // read the events, then the open tasks on their days
     const demo = useDemo();
@@ -44,6 +44,16 @@ export function Calendar() {
                 end: task.due,
                 color: "green" as const,
                 icon: "square-check" as const,
+            })),
+        ...demo()
+            .space.workouts.all()
+            .map((workout) => ({
+                key: workout.id,
+                title: workout.title,
+                start: workout.day,
+                end: workout.day,
+                color: "pink" as const,
+                icon: "dumbbell" as const,
             })),
     ];
 
@@ -64,6 +74,7 @@ export function Calendar() {
         } else if (typeof start === "string" && typeof end === "string") {
             store.events.update(changed.key, { span: { start, end } });
             store.tasks.update(changed.key, { due: end });
+            store.workouts.update(changed.key, { day: end });
         }
 
         // log the move

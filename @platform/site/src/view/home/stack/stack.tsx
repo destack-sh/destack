@@ -1,17 +1,16 @@
 import { media } from "@destack/style/media.stylex";
 import * as style from "@destack/style";
 import { t } from "@destack/locale";
-import { present } from "@destack/schema";
 import { createEffect, createMemo, createSignal, Show, untrack, useLocale } from "@destack/view";
 import { createReducedMotion } from "@destack/view/motion";
 import { createVisibilityObserver } from "@destack/view/primitives/intersection-observer";
 
-import { SpaceBrowser } from "../../demo/browser";
+import { SpaceWindow } from "../../demo/browser";
 import { backupsOf, contentsOf } from "../../demo/content";
 import { Demo, DemoContext } from "../../demo/demo";
-import { Notes } from "../../demo/note";
+import { NoteList, Notes, NoteState } from "../../demo/note";
 import { Phone } from "../../demo/phone";
-import { SCENES } from "../../demo/scene";
+import { FIRST_SCENE } from "../../demo/scene";
 import { Space } from "../../demo/space";
 import { type Story, useStory } from "../../demo/story";
 import { SceneSwitcher } from "../../demo/switcher";
@@ -21,18 +20,12 @@ import { lattice } from "../../layout/lattice.stylex";
 import { Heading, type SectionHeading } from "../heading/heading";
 import { type Assistant, AssistantContext, assistants } from "../figure/agent";
 import { AgentChat, AssistantItems, createBeat, Dock, DockDivider } from "../command/chat";
-import { type Conversation, CONVERSATIONS } from "./scene";
+import { type Conversation, conversationOf } from "./scene";
 
 /** The passage of the title drawn underlined. */
 const OWN = t.context("title")`own`;
 
-/** The scenes where an assistant works beside the browser. */
-const TALKING = ["agents", "build", "mcp"] as const;
-
-/** The scenes with a window beside the browser. */
-const BESIDE = [...TALKING, "terminal", "phone"] as const;
-
-/** Open the page: your apps in a browser, your agent beside, and notes on both. */
+/** Open the page: your space in the form the reader picks, with notes around. */
 export function Stack() {
     // write the title in the reader's language
     const locale = useLocale();
@@ -45,7 +38,7 @@ export function Stack() {
         };
     };
 
-    // fill a space for the week of the story, on the scene shown before
+    // fill a space for the week of the story, on the shot shown before
     const story = useStory();
     const demo = createMemo((previous: Demo | undefined) => {
         const week: Story = story();
@@ -56,8 +49,9 @@ export function Stack() {
             return new Demo(
                 new Space(contents),
                 week,
-                previous?.scene() ?? present(SCENES[0], "the first scene"),
+                previous?.shot() ?? FIRST_SCENE.shot,
                 backupsOf(week, contents),
+                previous?.form(),
             );
         });
     });
@@ -68,20 +62,16 @@ export function Stack() {
     const isShown = createVisibilityObserver(section, { initialValue: true });
     const [stage, setStage] = createSignal<HTMLElement>();
 
-    // show a window beside the browser while the scene is about it
-    const beside = () => BESIDE.find((name) => name === demo().scene()?.name);
-    const isBeside = () => beside() !== undefined;
-    const talking = () => TALKING.find((name) => name === beside());
-    const hasAgents = () => talking() !== undefined;
+    // show a phone, a terminal or an agent beside the browser
+    const form = () => demo().form();
+    const isBeside = () => form() !== "browser" && form() !== "desktop";
+    const hasAgent = () => form() === "agent";
+    const notes = new NoteState(demo, section);
 
-    // run each conversation once while it shows, then stay at its end
-    const conversation = createMemo((previous: Conversation | undefined): Conversation => {
-        const name = talking();
-
-        return name === undefined ? (previous ?? CONVERSATIONS.agents) : CONVERSATIONS[name];
-    });
+    // run the conversation about the app shown once, then stay at its end
+    const conversation = createMemo((): Conversation => conversationOf(demo().app()));
     const chat = createMemo(() => conversation().tell((message) => locale().render(message)));
-    const beat = createBeat(() => !isReduced() && isShown() && hasAgents(), chat);
+    const beat = createBeat(() => !isReduced() && isShown() && hasAgent(), chat);
     const played = () => Math.min(beat(), chat().length - 1);
     const moment = () => chat().at(isReduced() ? undefined : played());
 
@@ -94,7 +84,7 @@ export function Stack() {
     // bring the results into the space once the assistant replies
     const isAnswered = createMemo(() => moment().items.some((item) => item.kind === "reply"));
     createEffect(
-        () => [demo(), conversation(), hasAgents() && isAnswered()] as const,
+        () => [demo(), conversation(), hasAgent() && isAnswered()] as const,
         ([shown, { finish }, isDone]) => {
             if (isDone) {
                 untrack(() => finish(shown, (message) => locale().render(message)));
@@ -120,11 +110,8 @@ export function Stack() {
                         <Heading heading={heading()} isTitle />
                     </div>
 
-                    {/* Scenes */}
-                    <div
-                        data-head
-                        {...style.attrs(lattice.cell, styles.scenes, isBeside() && styles.across)}
-                    >
+                    {/* Scenes, forms and themes */}
+                    <div data-head {...style.attrs(lattice.cell, styles.scenes)}>
                         <SceneSwitcher />
                     </div>
 
@@ -136,14 +123,14 @@ export function Stack() {
                             lattice.figureCell,
                             styles.stage,
                             isBeside() ? styles.half : styles.whole,
-                            beside() === "phone" && styles.wide,
+                            form() === "phone" && styles.wide,
                         )}
                     >
-                        <SpaceBrowser />
+                        <SpaceWindow />
                     </div>
 
                     {/* Your agent, over the assistants to pick from */}
-                    <Show when={hasAgents()}>
+                    <Show when={hasAgent()}>
                         <div
                             data-note="chat"
                             {...style.attrs(lattice.cell, lattice.figureCell, styles.side)}
@@ -162,14 +149,14 @@ export function Stack() {
                     </Show>
 
                     {/* Your terminal */}
-                    <Show when={beside() === "terminal"}>
+                    <Show when={form() === "terminal"}>
                         <div {...style.attrs(lattice.cell, lattice.figureCell, styles.side)}>
                             <Terminal />
                         </div>
                     </Show>
 
                     {/* Your phone */}
-                    <Show when={beside() === "phone"}>
+                    <Show when={form() === "phone"}>
                         <div
                             {...style.attrs(
                                 lattice.cell,
@@ -183,7 +170,8 @@ export function Stack() {
                     </Show>
 
                     {/* Notes on both */}
-                    <Notes section={section()} />
+                    <Notes state={notes} />
+                    <NoteList state={notes} />
                 </AssistantContext>
             </DemoContext>
         </section>
@@ -205,8 +193,6 @@ const styles = style.create({
     },
     section: {
         gridTemplateRows: { default: "auto auto minmax(0, 1fr) auto", [media.maxLg]: "auto" },
-        // leave room for the note under the app
-        paddingBlockEnd: { default: null, [media.maxLg]: "12rem" },
         height: { default: `max(${measure.section}, 44rem)`, [media.maxLg]: "auto" },
     },
     // leave room for notes beside two windows
@@ -220,13 +206,15 @@ const styles = style.create({
         gridColumn: "1 / -1",
         minWidth: 0,
         boxSizing: "border-box",
-        inlineSize: { default: "clamp(46rem, 100vw - 31rem, 76rem)", [media.maxLg]: "100%" },
-        justifySelf: "center",
+        // run as wide as the header, over the notes beside the app
+        inlineSize: { default: "min(76rem, 100vw - 4rem)", [media.maxLg]: "100%" },
+        marginInline: {
+            default: "calc((100% - min(76rem, 100vw - 4rem)) / 2)",
+            [media.maxLg]: 0,
+        },
         paddingBlockEnd: "0.75rem",
-        paddingInline: { default: "1.25rem", [media.maxLg]: measure.inset },
+        paddingInline: { default: 0, [media.maxLg]: measure.inset },
     },
-    // run over both windows
-    across: { inlineSize: "100%", paddingInline: measure.inset },
     stage: {
         containerType: "inline-size",
         gridTemplateRows: { default: "minmax(0, 1fr)", [media.maxLg]: "27rem" },
@@ -240,16 +228,16 @@ const styles = style.create({
         paddingInlineEnd: { default: "1.25rem", [media.maxLg]: measure.inset },
         paddingInlineStart: { default: "1.25rem", [media.maxLg]: measure.inset },
     },
-    // stand beside your agent or your terminal, left out on a phone
+    // stand beside your agent or your terminal, left out in a narrow window
     half: {
         display: { default: "grid", [media.maxLg]: "none" },
         gridColumn: { default: "1 / 7", [media.maxLg]: "1 / -1" },
     },
-    // leave a phone its width
-    wide: { gridColumn: { default: "1 / 9", [media.maxLg]: "1 / -1" } },
+    // leave a phone its width, and stand in for it in a narrow window
+    wide: { display: "grid", gridColumn: { default: "1 / 8", [media.maxLg]: "1 / -1" } },
     slim: {
-        gridColumn: { default: "9 / -1", [media.maxLg]: "1 / -1" },
-        gridTemplateRows: { default: "minmax(0, 1fr)", [media.maxLg]: "34rem" },
+        display: { default: "grid", [media.maxLg]: "none" },
+        gridColumn: "8 / -1",
     },
     side: {
         gridColumn: { default: "7 / -1", [media.maxLg]: "1 / -1" },

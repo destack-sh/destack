@@ -6,8 +6,8 @@ import { For, Show, useLocale } from "@destack/view";
 import { useDemo } from "./demo";
 import { ContactFace, ObjectChip, part, RowGroup, RowList } from "./part";
 
-/** The revision of the first change shown, after the ones that moved your old apps in. */
-const FIRST_REVISION = 412;
+/** The revision of the first change. */
+const FIRST_REVISION = 1;
 
 /** Draw every change in every app, newest first, each with who made it and its object. */
 export function History() {

@@ -17,7 +17,7 @@ export type App = {
     readonly path: string;
 };
 
-/** The apps of your space, in the order the rail shows them: the standard apps, then your own. */
+/** The apps of your space, in the order the rail shows them. */
 export const apps: readonly App[] = [
     {
         name: "Pages",
@@ -55,12 +55,30 @@ export const apps: readonly App[] = [
         color: "blue",
         path: "/contacts",
     },
+];
+
+/** The apps you built yourself, in a folder of the rail. */
+export const ownApps: readonly App[] = [
     {
-        name: "Observatory",
-        title: t.context("title")`Observatory`,
-        icon: "telescope",
+        name: "Time",
+        title: t.context("title")`Time Tracker`,
+        icon: "timer",
         color: "cyan",
-        path: "/observatory",
+        path: "/time-tracker",
+    },
+    {
+        name: "Workouts",
+        title: t.context("title")`Workouts`,
+        icon: "dumbbell",
+        color: "pink",
+        path: "/workouts",
+    },
+    {
+        name: "Books",
+        title: t.context("title")`Books`,
+        icon: "book-open",
+        color: "yellow",
+        path: "/books",
     },
 ];
 
@@ -85,7 +103,7 @@ export const settings: App = {
 /** Find an app by its name, Home and the settings included. */
 export function appOf(name: string): App {
     return present(
-        [home, settings, ...apps].find((app) => app.name === name),
+        [home, settings, ...apps, ...ownApps].find((app) => app.name === name),
         `app ${name}`,
     );
 }

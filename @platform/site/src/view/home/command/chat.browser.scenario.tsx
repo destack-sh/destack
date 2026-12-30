@@ -1,20 +1,18 @@
 import { defineScenario } from "@destack/scenario";
-import { TimeZone } from "@destack/schema";
 import * as style from "@destack/style";
-import { createSignal, untrack, useEnvironment, useLocale } from "@destack/view";
+import { createSignal, untrack, useLocale } from "@destack/view";
 import { viewInteraction } from "@destack/view/scenario";
-import { chatOf } from "../stack/scene";
+import { conversationOf } from "../stack/scene";
 import { Story, StoryContext } from "../../demo/story";
 import { type Assistant, AssistantContext, assistants } from "../figure/agent";
 import { AgentChat, AssistantItems, Dock, DockDivider } from "./chat";
 
 /** Draw the chat at a figure's size over its dock, the whole conversation shown. */
 function Figure() {
-    // tell the story from the scenario's clock
-    const { clock, timeZone } = useEnvironment();
-    const story = Story.of(TimeZone.date(timeZone, clock.now()), timeZone);
+    // tell the story
+    const story = new Story();
     const locale = useLocale();
-    const chat = untrack(() => chatOf((message) => locale().render(message)));
+    const chat = untrack(() => conversationOf("Tasks").tell((message) => locale().render(message)));
 
     // show the assistant picked from the dock
     const [shown, setShown] = createSignal<Assistant>("Claude");
@@ -30,7 +28,7 @@ function Figure() {
         <StoryContext value={() => story}>
             <div ref={setFigure} {...style.attrs(styles.figure)}>
                 <AssistantContext value={shown}>
-                    <AgentChat title="Cancel my legacy SaaS" moment={chat.at(undefined)} />
+                    <AgentChat title="Publish the essay" moment={chat.at(undefined)} />
                     <Dock open={shown()} destack={figure()} onChoose={choose}>
                         <DockDivider />
                         <AssistantItems open={shown()} />
