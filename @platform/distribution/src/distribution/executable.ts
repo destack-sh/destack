@@ -1,6 +1,6 @@
 import type { Profile } from "@destack/update/release";
 import { createRequire } from "node:module";
-import { basename, join, resolve } from "node:path";
+import { basename, dirname, join, resolve } from "node:path";
 import type { Environment } from "@destack/environment";
 import type { Target } from "@destack/update/release";
 import { schema } from "@destack/schema";
@@ -151,10 +151,14 @@ async function sharedPlugin(
     }
 
     // record each shared specifier's resolved file
-    const shared = await Program.shared(
-        options.sharing,
-        new Resolver(environment.files, { source: import.meta.destack.package.version }),
-    );
+    const resolver = new Resolver(environment.files, {
+        source: import.meta.destack.package.version,
+    });
+    const shared = await Program.shared(options.sharing, resolver);
+    const builtins = new Map([
+        ...shared,
+        ...(await Program.shared(dirname(options.entrypoint), resolver)),
+    ]);
     const { workingDirectory } = environment.process;
     const files = new Map<string, Set<string>>();
     for (const imported of Object.values(graph.inputs).flatMap((input) => input.imports)) {
@@ -167,6 +171,13 @@ async function sharedPlugin(
             const resolved = files.get(specifier) ?? new Set<string>();
             files.set(specifier, resolved.add(resolve(workingDirectory, imported.path)));
         }
+    }
+
+    // add every builtin kind's declared compare module to SHARED_MODULES
+    const compares = await Program.comparisons(builtins, resolver);
+    for (const [specifier, file] of compares) {
+        const resolved = files.get(specifier) ?? new Set<string>();
+        files.set(specifier, resolved.add(file));
     }
 
     // load each on demand, refusing two copies of one

@@ -1,6 +1,7 @@
 import type { ModuleLoader } from "@destack/environment";
 import { present } from "@destack/schema";
 import { join } from "node:path";
+import { PackageDefinition } from "../definition/definition.ts";
 import { PackageJson, RuntimeRequirements } from "../definition/description.ts";
 import { DependencyName } from "../definition/package.ts";
 import type { Resolver } from "../resolver/index.ts";
@@ -97,6 +98,47 @@ export class Program {
         }
 
         return shared;
+    }
+
+    /** Resolve every declared `compare` module of builtin packages in `packages`. */
+    static async comparisons(
+        packages: ReadonlyMap<string, string>,
+        resolver: Resolver,
+    ): Promise<Map<string, string>> {
+        // walk builtin packages and resolve each declared kind's compare module
+        const compares = new Map<string, string>();
+        for (const [name, from] of packages) {
+            const root = await resolver.directory(name, from);
+            if (root === undefined) {
+                throw new Error(`cannot resolve shared package '${name}' from '${from}'`);
+            }
+            const definition = await resolver.definition(root);
+            if (definition?.role !== "builtin") {
+                continue;
+            }
+            for (const { compare } of PackageDefinition.comparisons(definition)) {
+                const separator = compare.indexOf("#");
+                const subpath = separator === -1 ? compare : compare.slice(0, separator);
+                const specifier = subpath === "." ? name : `${name}${subpath.slice(1)}`;
+                if (compares.has(specifier)) {
+                    continue;
+                }
+                try {
+                    const resolved = await resolver.resolve(specifier, from);
+                    if (resolved === undefined) {
+                        throw new Error(`package '${name}' not found from '${from}'`);
+                    }
+                    compares.set(specifier, resolved);
+                } catch (cause) {
+                    throw new Error(
+                        `cannot resolve builtin compare module '${specifier}' declared by '${name}'`,
+                        { cause },
+                    );
+                }
+            }
+        }
+
+        return compares;
     }
 
     /** Whether the program shares a module. */
