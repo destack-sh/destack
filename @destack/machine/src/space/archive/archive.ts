@@ -322,7 +322,7 @@ export class SpaceArchive {
         this.#loopAbort?.abort();
         await this.#loopDone;
         while (this.#inFlight !== undefined) {
-            await this.#inFlight;
+            await this.#inFlight.catch(() => {});
         }
         if (flush && !this.#isFenced && (this.#dirtySince !== undefined || this.#hasExtraWrite)) {
             await this.#flushOnce().catch((error: unknown) => {

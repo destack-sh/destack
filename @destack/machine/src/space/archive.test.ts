@@ -591,12 +591,16 @@ test("archive concurrent write during upload", async () => {
     await nodeA.writeNote("n1", "first");
     await advanceClock(simulation, host, ARCHIVE_INTERVAL_MILLISECONDS + 1000);
 
-    // inject n3 WHILE n2's segment upload is in flight, then write nothing else
+    // inject n3 WHILE n2's segment upload is in flight, then wait until n3 is written and archived
+    const injected = { isDone: false };
     bucket.onNextPut = async () => {
+        injected.isDone = true;
         await nodeA.writeNote("n3", "during-upload", "att-3");
     };
     await nodeA.writeNote("n2", "trigger");
-    await advanceClock(simulation, host, ARCHIVE_INTERVAL_MILLISECONDS * 3 + 1000);
+    for (let step = 0; step < 20 && (!injected.isDone || nodeA.archive.isDirty); step += 1) {
+        await advanceClock(simulation, host, ARCHIVE_INTERVAL_MILLISECONDS + 1000);
+    }
     await nodeA.close(false);
 
     // restore on server B and verify n3 + att-3 arrived without needing another write
