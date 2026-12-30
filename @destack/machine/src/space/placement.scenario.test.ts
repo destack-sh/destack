@@ -440,14 +440,15 @@ test("retry deleting a space after deleteSpace fails", async () => {
     const localPath = fixture.databasePath(created.id);
 
     // fail deleteSpace once, then delegate to the real removal
-    let deleteCalls = 0;
+    const deletions: ("failed" | "deleted")[] = [];
     const originalDeleteSpace = fixture.machine.deleteSpace.bind(fixture.machine);
     fixture.machine.deleteSpace = async (spaceId) => {
-        deleteCalls += 1;
-        if (deleteCalls === 1) {
+        if (deletions.length === 0) {
+            deletions.push("failed");
             throw new Error("simulated delete failure");
         }
         await originalDeleteSpace(spaceId);
+        deletions.push("deleted");
     };
 
     // mark the space deleted and remove its placement so the machine destroys it
@@ -476,11 +477,9 @@ test("retry deleting a space after deleteSpace fails", async () => {
         }
     });
 
-    // wait for the first destroy attempt to fail and arm its retry, then advance time for the retry
-    await fixture.simulation.idle();
-    await fixture.simulation.until(() => deleteCalls === 1);
+    // wait for the failure and its retry, then for any further one
+    await fixture.simulation.until(() => deletions.length >= 2);
     await fixture.simulation.sleep(10_000);
-    await fixture.simulation.until(() => deleteCalls === 2);
     await fixture.simulation.idle();
 
     // verify local files are gone, one deleted tag was published, and the first failure was captured
@@ -493,13 +492,13 @@ test("retry deleting a space after deleteSpace fails", async () => {
     const captured = fixture.telemetry.take().map(({ message }) => message);
 
     expect({
-        deleteCalls,
+        deletions,
         hasLocalAfterRetry,
         currentTag: index?.current?.tag,
         deletedTagCount: deletedTags.length,
         hasSimulatedFailure: captured.includes("simulated delete failure"),
     }).toEqual({
-        deleteCalls: 2,
+        deletions: ["failed", "deleted"],
         hasLocalAfterRetry: false,
         currentTag: "deleted",
         deletedTagCount: 1,
