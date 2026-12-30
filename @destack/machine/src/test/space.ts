@@ -274,6 +274,7 @@ const FIXTURE_DESCRIPTIONS: {
     roles: ({ roles }) => (roles === undefined ? null : [...roles]),
     isEnforcingEntitlements: ({ isEnforcingEntitlements }) => isEnforcingEntitlements ?? null,
     isServingHostnames: ({ isServingHostnames }) => isServingHostnames ?? null,
+    isPublicOnly: ({ isPublicOnly }) => isPublicOnly ?? null,
     destack: ({ destack }) => destack ?? null,
     isPublishingFixtures: ({ isPublishingFixtures }) => isPublishingFixtures ?? null,
     resources: ({ resources }) => (resources === undefined ? null : resources.toString()),
@@ -1468,7 +1469,13 @@ export class TestSpace implements AsyncDisposable, TestScope {
         const start = async (
             changes: Pick<
                 TestSpaceOptions,
-                "roles" | "isEnforcingEntitlements" | "runtime" | "servers" | "builtins" | "destack"
+                | "roles"
+                | "isEnforcingEntitlements"
+                | "isPublicOnly"
+                | "runtime"
+                | "servers"
+                | "builtins"
+                | "destack"
             >,
         ): Promise<Machine> => {
             // run the changed servers in place of the earlier ones
@@ -1550,7 +1557,7 @@ export class TestSpace implements AsyncDisposable, TestScope {
                 roles: changed.roles ?? ["host", "runner"],
                 isEnforcingEntitlements: changed.isEnforcingEntitlements ?? false,
                 isServingHostnames: options.isServingHostnames ?? true,
-                isPublicOnly: false,
+                isPublicOnly: changed.isPublicOnly ?? false,
                 domain: "localhost",
                 runtime,
                 instances: (instanceId, path, request) =>
@@ -2161,7 +2168,13 @@ export class TestSpace implements AsyncDisposable, TestScope {
     async start(
         changes: Pick<
             TestSpaceOptions,
-            "roles" | "isEnforcingEntitlements" | "runtime" | "servers" | "builtins" | "destack"
+            | "roles"
+            | "isEnforcingEntitlements"
+            | "isPublicOnly"
+            | "runtime"
+            | "servers"
+            | "builtins"
+            | "destack"
         >,
     ): Promise<void> {
         await this.stop();
@@ -2867,6 +2880,8 @@ export interface TestSpaceOptions {
     readonly isEnforcingEntitlements?: boolean;
     /** Whether the account's hostname requests reach the hosting machine, true by default. */
     readonly isServingHostnames?: boolean;
+    /** Whether the hosting machine restricts sandbox egress to public hosts, false by default. */
+    readonly isPublicOnly?: boolean;
     /** The version of Destack the hosting machine runs, this source's by default. */
     readonly destack?: string;
     /** The runtime the machine runs workloads on, given its scheduler and builds. */

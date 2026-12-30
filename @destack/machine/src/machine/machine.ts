@@ -133,6 +133,9 @@ import { OriginView } from "../gateway/view.ts";
 /** How long the machine's and its spaces' services drain accepted requests at a stop. */
 export const DRAIN_TIMEOUT_MILLISECONDS = 10000;
 
+/** Maximum time the startup sandbox probe may run before readiness reports down. */
+const SANDBOX_CHECK_TIMEOUT_MILLISECONDS = 15_000;
+
 /** The exports a machine imports into its process. */
 export const MACHINE_IMPORTS = [SERVER_EXPORT, VIEW_EXPORT] as const;
 
@@ -393,6 +396,8 @@ export class Machine implements AsyncDisposable {
     readonly archiveSemaphore = new Semaphore(2);
     /** Milliseconds since epoch of the last confirmed contact with the universe directory. */
     #lastUniverseContactAt = 0;
+    /** Readiness of the Linux server's sandbox startup probe. */
+    #sandboxState: HealthState;
 
     /** Milliseconds since epoch of the last confirmed contact with the universe directory. */
     get lastUniverseContactAt(): number {
@@ -572,6 +577,10 @@ export class Machine implements AsyncDisposable {
         this.isEnforcingEntitlements = options.isEnforcingEntitlements;
         this.isServingHostnames = options.isServingHostnames;
         this.isPublicOnly = options.isPublicOnly;
+        this.#sandboxState =
+            this.isPublicOnly && options.runtime.checkSandbox !== undefined
+                ? { status: "starting", reason: "it checks the sandbox" }
+                : { status: "up", reason: "sandbox check is not required" };
 
         // set the runtime and what the machine serves with it
         this.runtime = options.runtime;
@@ -1519,11 +1528,13 @@ export class Machine implements AsyncDisposable {
 
     /** Read whether the machine serves every space it started. */
     async #readiness(): Promise<HealthState> {
-        // read the machine's own state, then whether its spaces started
+        // read the machine's own state, then whether its sandbox and spaces started
         if (this.health.status !== "up") {
             return this.health.check();
         } else if (!this.#isSynced) {
             return { status: "starting", reason: "it starts its spaces" };
+        } else if (this.#sandboxState.status !== "up") {
+            return this.#sandboxState;
         }
 
         // read each started space, none while it starts or after it failed
@@ -1871,6 +1882,7 @@ export class Machine implements AsyncDisposable {
         const announced = this.#announceServing(signal);
         const sweeping = this.#sweepIdle(signal);
         const purging = this.#purgeDeletedLoop(signal);
+        const sandboxed = this.#checkSandbox(signal);
         try {
             // follow the replicas of this machine's status and the placements here until stopped
             const tables = [accountObject.machine.table, placement.table];
@@ -1916,9 +1928,54 @@ export class Machine implements AsyncDisposable {
         finally {
             try {
                 await this.#stopServing(tunnel, announced, sweeping, purging);
+                await sandboxed;
             } finally {
                 await partition?.[Symbol.asyncDispose]();
             }
+        }
+    }
+
+    /** Probe the server sandbox once at startup so `/readyz` stays down on failure. */
+    async #checkSandbox(signal: AbortSignal): Promise<void> {
+        // skip the probe when not required or already stopping
+        if (this.#sandboxState.status === "up" || signal.aborted) {
+            return;
+        }
+
+        // bound the probe by both shutdown and timeout so a hanging probe never blocks stop
+        const probeController = new AbortController();
+        let isTimedOut = false;
+        const onShutdown = () => probeController.abort(signal.reason);
+        signal.addEventListener("abort", onShutdown, { once: true });
+        const timeout = this.clock
+            .sleep(SANDBOX_CHECK_TIMEOUT_MILLISECONDS, probeController.signal)
+            .then(
+                () => {
+                    isTimedOut = true;
+                    probeController.abort(
+                        MachineError.of("SERVER_BROKEN", "sandbox probe timed out"),
+                    );
+                },
+                () => {},
+            );
+        try {
+            const probe = this.runtime.checkSandbox?.(probeController.signal) ?? Promise.resolve();
+            await abortable(probe, probeController.signal);
+            this.#sandboxState = { status: "up", reason: "its sandbox starts" };
+        } catch (error) {
+            if (signal.aborted && !isTimedOut) {
+                return;
+            }
+            const failure = isTimedOut
+                ? MachineError.of("SERVER_BROKEN", "sandbox probe timed out")
+                : error;
+            this.#capture(failure);
+            const detail = failure instanceof Error ? failure.message : String(failure);
+            this.#sandboxState = { status: "down", reason: detail };
+        } finally {
+            signal.removeEventListener("abort", onShutdown);
+            probeController.abort();
+            await timeout;
         }
     }
 

@@ -1,7 +1,7 @@
 import type { Program } from "@destack/package/bun";
 import { Answer, RequestBody } from "@destack/object";
 import { Authentication } from "@destack/access";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { Deadline, type Environment, Pipe, abortable } from "@destack/environment";
 import { BuildTree, type LocalBuildStore } from "@destack/build";
 import { DependencyName } from "@destack/package";
@@ -441,6 +441,60 @@ export class ProcessRuntime implements Runtime {
     /** Read the module specifier of a package's export, as the program shares it. */
     static #shared(name: string, specifier: string): string {
         return specifier === "." ? name : `${name}${specifier.slice(1)}`;
+    }
+
+    /** Probe that the Linux server sandbox can start a child process through the launcher. */
+    async checkSandbox(signal: AbortSignal): Promise<void> {
+        // skip the probe on personal computers, non-sandboxed runtimes, and non-Linux hosts
+        if (
+            !this.#isPublicOnly ||
+            this.#isolation !== "sandbox" ||
+            this.#environment.host.os !== "linux"
+        ) {
+            return;
+        }
+
+        // run one minimal expression through the same launcher apps use, stopping on abort
+        const executable = this.#environment.process.executable;
+        const temporary =
+            await this.#environment.files.makeTemporaryDirectory("destack-sandbox-check-");
+        try {
+            await using sandbox = await Sandbox.start(
+                {
+                    executable,
+                    arguments: ["--no-env-file", "--eval", "console.log('ok')"],
+                    directory: temporary,
+                    environment: { BUN_BE_BUN: "1" },
+                    read: [dirname(executable)],
+                    write: [],
+                    network: [],
+                    sockets: [],
+                    listening: "denied",
+                    isPublicOnly: true,
+                },
+                this.#environment,
+            );
+            const stopOnAbort = () => {
+                void sandbox.stop(0).catch(() => {});
+            };
+            signal.addEventListener("abort", stopOnAbort, { once: true });
+            try {
+                const [stdout, stderr, exit] = await Promise.all([
+                    new Response(sandbox.stdout).text(),
+                    new Response(sandbox.stderr).text(),
+                    sandbox.exited,
+                ]);
+                signal.throwIfAborted();
+                if (exit.code !== 0 || stdout.trim() !== "ok") {
+                    const detail = stderr.trim() || `exit ${exit.code ?? exit.signal ?? "unknown"}`;
+                    throw MachineError.of("SERVER_BROKEN", `sandbox probe failed: ${detail}`);
+                }
+            } finally {
+                signal.removeEventListener("abort", stopOnAbort);
+            }
+        } finally {
+            await this.#environment.files.remove(temporary, { recursive: true, force: true });
+        }
     }
 
     /** Call an export in a sandboxed process confined to the build, its closure and no network. */

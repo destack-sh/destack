@@ -10,7 +10,7 @@ import { expect, test, vi } from "@destack/test";
 import { TestComputer } from "../computer/test/index.ts";
 import { DOCUMENT } from "../gateway/test/origin.ts";
 import { DEFAULT_IDLE_MILLISECONDS } from "../space/pool.ts";
-import { ids, TestSpace } from "../test/index.ts";
+import { ids, TestRuntime, TestSpace } from "../test/index.ts";
 import { TestWorld } from "../test/world.ts";
 
 test("keep the origin on rename", async () => {
@@ -228,5 +228,48 @@ test("evict an idle space and wake it at its alarm", async () => {
         isAwakeInitially: true,
         isEvictedWhenIdle: true,
         isAwakeAfterAlarm: true,
+    });
+});
+
+test("stop and report readiness when sandbox probe hangs", async () => {
+    // open a public-only machine whose runtime sandbox probe never resolves
+    const fixture = await TestSpace.empty();
+    await fixture.stop();
+
+    // restart with a hanging probe: before timeout readiness reports starting, after 15 s it reports down, and stop finishes cleanly
+    await fixture.start({
+        isPublicOnly: true,
+        runtime: (context) => {
+            const inner = new TestRuntime(context);
+
+            return Object.assign(inner, {
+                checkSandbox: () => new Promise<void>(() => {}),
+            });
+        },
+    });
+    await fixture.simulation.idle();
+    const beforeTimeout = await fixture.machine.probe(new Request("http://127.0.0.1/readyz"));
+    const beforeBody = beforeTimeout === undefined ? undefined : await beforeTimeout.text();
+
+    await fixture.simulation.sleep(16_000);
+    await fixture.simulation.idle();
+    const afterTimeout = await fixture.machine.probe(new Request("http://127.0.0.1/readyz"));
+    const afterBody = afterTimeout === undefined ? undefined : await afterTimeout.text();
+
+    await fixture.stop();
+    const captured = fixture.telemetry.take().map(({ message }) => message);
+
+    expect({
+        beforeStatus: beforeTimeout?.status,
+        beforeBody,
+        afterStatus: afterTimeout?.status,
+        afterBody,
+        captured,
+    }).toEqual({
+        beforeStatus: 503,
+        beforeBody: "starting: it checks the sandbox\n",
+        afterStatus: 503,
+        afterBody: "down: sandbox probe timed out\n",
+        captured: ["sandbox probe timed out"],
     });
 });
