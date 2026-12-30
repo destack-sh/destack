@@ -64,6 +64,7 @@ import type {
     FramePlacement,
     FrameRect,
     FrameToast,
+    ToastOutcome,
 } from "./method.ts";
 
 /** How long an app loads before it shows as it is: 2.5 s, the Web Vitals' bound of a good LCP. */
@@ -622,9 +623,20 @@ export class Shell {
         this.#channel.notify("status.hide", { status });
     }
 
-    /** Show a toast of the app where the person is, in the place of one with the same id. */
-    toast(toast: FrameToast): void {
-        this.#channel.notify("toast.show", toast);
+    /** Show a toast of the app where the person is, answering how it left. */
+    async toast(toast: FrameToast): Promise<ToastOutcome> {
+        // dismiss the toast when its channel closes
+        const { signal } = this.#channel;
+        const request = this.#channel.request("toast.show", toast);
+        const { outcome } = await request.catch((error: unknown) => {
+            if (signal.aborted) {
+                return { outcome: "dismissed" as const };
+            }
+
+            throw error;
+        });
+
+        return outcome;
     }
 
     /** Dismiss a toast of the app. */
@@ -1030,13 +1042,15 @@ function connect(shell: Shell, host: ViewHost, sync: SyncState, signal: AbortSig
             await writeClipboard(new URL(path, shell.origin).href);
 
             // tell the person, in the place of the last such toast
-            shell.toast({
+            const toast = shell.toast({
                 id: copyLink.name,
                 type: "default",
                 title: t.context("title")`Link copied`,
                 description: null,
                 button: null,
+                isLasting: false,
             });
+            void toast.catch(reportError);
         },
     });
     signal.addEventListener("abort", stop, { once: true });

@@ -7,7 +7,7 @@ import { createMemo, createSignal, type JSX, Loading, omit, Show, useLocale } fr
 import { writeClipboard } from "@destack/view/primitives/clipboard";
 import { Timeout } from "@destack/view/primitives/timer";
 import { Button, type ButtonProperties } from "../button/index.ts";
-import { useToastShow } from "../toast/index.ts";
+import { useToastMaybe } from "../toast/index.ts";
 import type { RenderAttributes } from "../render/index.ts";
 import { Tooltip, TooltipContent, TooltipTrigger } from "../tooltip/index.ts";
 import { visuallyHiddenStyle } from "../visually-hidden/index.ts";
@@ -155,17 +155,14 @@ export type CommandCopy = (command: PromiseLike<string>) => void;
 
 /** Read how to copy a command where nothing shows it, telling it in a toast once copied. */
 export function useCommandCopy(): CommandCopy {
-    const show = useToastShow();
+    const toaster = useToastMaybe();
 
     return (command) => {
         // write the command, then show it in the place of the last one copied
         void writeClipboard(command).then(async () => {
-            show({
+            toaster?.show(t.context("title")`Copied command`, {
                 id: "command",
-                type: "default",
-                title: t.context("title")`Copied command`,
                 description: await command,
-                button: null,
             });
         }, reportError);
     };

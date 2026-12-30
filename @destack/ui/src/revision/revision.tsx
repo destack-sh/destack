@@ -50,7 +50,7 @@ import {
     ObjectListItemSubtitle,
     ObjectListItemTitle,
 } from "../object-list/index.ts";
-import { useToastShow } from "../toast/index.ts";
+import { useToastMaybe } from "../toast/index.ts";
 import { revertRevisions } from "./action.ts";
 
 /** The width of a time of the day, such as "12:30 PM", its 8 characters 7 pixels. */
@@ -184,7 +184,7 @@ export function RevisionLayout(properties: {
     // take back the rows, the newest first
     const actions = useActions();
     const locale = useLocale();
-    const show = useToastShow();
+    const toaster = useToastMaybe();
     const rowsById = createMemo(
         () => new Map<string, ActivitySessionRow>(rows().map((row) => [row.id, row])),
     );
@@ -214,15 +214,12 @@ export function RevisionLayout(properties: {
             return label === undefined ? [] : [locale().render(label)];
         });
         if (labels.length > 0) {
-            show({
-                id: `revision-${row.id}`,
-                type: "default",
-                title: locale().render(t`Not undone: ${argument("fields")}`, {
+            toaster?.show(
+                locale().render(t`Not undone: ${argument("fields")}`, {
                     fields: locale().capitalize(locale().list(labels)),
                 }),
-                description: null,
-                button: null,
-            });
+                { id: `revision-${row.id}` },
+            );
         }
     };
     const reverting = handle(revertRevisions, {

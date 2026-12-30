@@ -229,7 +229,7 @@ export function PaletteWindow(properties: {
         actions: async () => await palette.actions(focus()),
         principals,
         start: (reference) => palette.start(reference, focus()),
-        toast: (toast, run) => void toaster.receive(toast, run),
+        toast: async (toast, signal) => await toaster.receive(toast, signal),
         dismiss: (id) => toaster.dismiss(id),
         close: () => properties.onClose(),
         type: (text) => palette.type(text),

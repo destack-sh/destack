@@ -170,7 +170,11 @@ async function connect(actions: ActionRegistry, panel: string | null = null) {
             "size.set": ignore,
             "status.show": ignore,
             "status.hide": ignore,
-            "toast.show": (toast) => void toasted.push(toast),
+            "toast.show": async (toast) => {
+                toasted.push(toast);
+
+                return { outcome: "pressed" };
+            },
             "toast.dismiss": ({ id }) => void toasted.push(id),
             "sync.set": ignore,
             "content.show": ignore,
@@ -365,19 +369,20 @@ test("pass an app's revoked session up to its shell", async () => {
 test("show and dismiss the app's toasts at the shell", async () => {
     const { shell, toasted } = await connect(new ActionRegistry());
 
-    // show a toast offering undo, then dismiss it
+    // show a toast whose button the person presses, then dismiss it
     const toast: FrameToast = {
         id: "run-1",
         type: "default",
         title: "Task moved",
         description: null,
-        button: { label: undo.title, action: undo.reference },
+        button: undo.title,
+        isLasting: false,
     };
-    shell.toast(toast);
+    const outcome = await shell.toast(toast);
     shell.dismiss("run-1");
     await vi.waitFor(() => expect(toasted).toHaveLength(2));
 
-    expect(toasted).toEqual([toast, "run-1"]);
+    expect({ outcome, toasted }).toEqual({ outcome: "pressed", toasted: [toast, "run-1"] });
 });
 
 test("ask the shell for each move, and show each entry it sends", async () => {
@@ -647,7 +652,7 @@ test("show a mounted panel the entry its frame kept, and the objects kept in it 
         actions: async () => ({ actions: [], objects: [] }),
         principals: async () => [],
         start: ignore,
-        toast: ignore,
+        toast: async () => "dismissed",
         dismiss: ignore,
         close: ignore,
         type: ignore,
@@ -756,7 +761,7 @@ test("connect a mounted app to its frame over a port, focus staying in its eleme
         actions: async () => ({ actions: [], objects: [] }),
         principals: async () => [],
         start: ignore,
-        toast: ignore,
+        toast: async () => "dismissed",
         dismiss: ignore,
         close: ignore,
         type: (text) => void forwarded.push(text),

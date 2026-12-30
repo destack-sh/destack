@@ -465,7 +465,7 @@ function FramePanels(properties: {
                 actions: async () => await palette.actions(document.activeElement),
                 principals,
                 start: (reference) => palette.start(reference, document.activeElement),
-                toast: (toast, runAction) => void toaster.receive(toast, runAction),
+                toast: async (toast, signal) => await toaster.receive(toast, signal),
                 dismiss: (id) => toaster.dismiss(id),
                 type: (typed) => palette.type(typed),
                 close: () => shellState.fold(panel.region),

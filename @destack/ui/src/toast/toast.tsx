@@ -37,14 +37,13 @@ import {
     useContext,
     useEnvironment,
     reload,
-    type ActionRegistry,
     useActions,
     useLocale,
     useOutdated,
 } from "@destack/view";
 import { createMediaQuery } from "@destack/view/primitives/media";
 import { ViewState } from "@destack/view/declare";
-import { type FrameToast, type Shell, useShell } from "@destack/view/frame";
+import { type ToastType, useShell } from "@destack/view/frame";
 import { usePageVisibility } from "@destack/view/primitives/page-visibility";
 import { createResizeObserver } from "@destack/view/primitives/resize-observer";
 import { Timeout } from "@destack/view/primitives/timer";
@@ -55,7 +54,7 @@ import { Spinner } from "../spinner/index.ts";
 import { Hover, Swipe, TOUCH } from "../interaction/index.ts";
 import { TopLayer } from "../layer/index.ts";
 import type { Side } from "../position/index.ts";
-import { type Toast, ToastManager, type ToastType } from "./manager.ts";
+import { type Toast, ToastManager, type ToastOptions } from "./manager.ts";
 import {
     type ComponentProperties,
     type RenderProperties,
@@ -139,33 +138,6 @@ export function useToast(): ToastManager {
 /** Read the nearest toasts, null outside a toaster. */
 export function useToastMaybe(): ToastManager | null {
     return useContext(ToastContext);
-}
-
-/** Read how to show a toast: at the shell framing the page, else at the nearest toaster. */
-export function useToastShow(): (toast: FrameToast) => void {
-    // read the shell, the toaster and the actions a toast's button runs
-    const shell = useShell();
-    const manager = useContext(ToastContext);
-    const actions = useActions();
-
-    return (toast) => showToast(toast, shell, manager, actions);
-}
-
-/** Show a toast at the shell framing the page, else at a toaster, running its button here. */
-function showToast(
-    toast: FrameToast,
-    shell: Shell | null,
-    manager: ToastManager | null,
-    actions: ActionRegistry,
-): void {
-    // forward it to the shell
-    if (shell !== null) {
-        shell.toast(toast);
-    }
-    // else show it here, where a toaster is
-    else if (manager !== null) {
-        manager.receive(toast, (action) => actions.start(actions.require(action), null));
-    }
 }
 
 /** The styles of a toaster and its toasts. */
@@ -503,11 +475,12 @@ export const Toaster = defineComponent({
         // share the toasts with the page
         const toaster = merge(DEFAULTS, properties);
         const locale = useLocale();
-        const manager = new ToastManager();
-
-        // tell the person how a change ended, through the shell where it frames the page
-        const actions = useActions();
+        const environment = useEnvironment();
         const shell = useShell();
+        const manager = new ToastManager(shell, environment);
+
+        // tell the person how a change ended
+        const actions = useActions();
         const navigation = useContext(ObjectNavigationContext);
         const isTouch = createMediaQuery(TOUCH);
         const [offered, setOffered] = createSignal<
@@ -520,12 +493,16 @@ export const Toaster = defineComponent({
             // tell a failure with the text its reason declares
             if (result.kind === "failed") {
                 const { description: reason } = result;
-                const description =
+                const description: ToastOptions =
                     reason === null
-                        ? null
-                        : { ...reason, values: { ...reason.values, ...result.arguments } };
-                const title = result.message("failure");
-                show({ id: result.key, type: "error", title, description, button: null });
+                        ? {}
+                        : {
+                              description: {
+                                  ...reason,
+                                  values: { ...reason.values, ...result.arguments },
+                              },
+                          };
+                manager.error(result.message("failure"), { id: result.key, ...description });
             }
             // offer to share an object with a principal named on it who cannot see it
             else if (result.kind === "unshared") {
@@ -542,20 +519,16 @@ export const Toaster = defineComponent({
             }
             // tell a final removal, which the person confirmed and undo cannot take back
             else if (result.run.action.isDestructive) {
-                const title = result.message("success");
-                show({ id: result.key, type: "default", title, description: null, button: null });
+                manager.show(result.message("success"), { id: result.key });
             }
             // tell a removal, and a finger's run of an app's action, offering to undo it
             else if (isOffered(result.run.action, untrack(isTouch))) {
-                const title = result.message("success");
-                const button = { label: undo.title, action: undo.reference };
-                show({ id: result.key, type: "default", title, description: null, button });
+                const onClick = () => actions.start(undo, null);
+                const action = { label: undo.title, onClick };
+                manager.show(result.message("success"), { id: result.key, action });
                 setOffered({ key: result.key, run: result.run });
             }
         });
-
-        // show a toast here, or at the shell framing the page
-        const show = (toast: FrameToast): void => showToast(toast, shell, manager, actions);
 
         // close the offer once another change is the newest, which undo would take back instead
         createEffect(
@@ -567,27 +540,18 @@ export const Toaster = defineComponent({
                     : shown.key;
             },
             (stale) => {
-                // keep an offer that stays the newest
-                if (stale === undefined) {
-                    return;
-                }
-
-                // dismiss it at the shell framing the page
-                if (shell !== null) {
-                    shell.dismiss(stale);
-                }
-                // else dismiss it here
-                else {
+                if (stale !== undefined) {
                     manager.dismiss(stale);
                 }
             },
         );
         onCleanup(reporting);
 
-        // offer a reload, unless muted
+        // offer a reload where the page shows, unless muted
         const isOutdated = useOutdated();
         createEffect(
-            () => isOutdated() && !manager.isMuted(OUTDATED_TOAST),
+            () =>
+                isOutdated() && !manager.isMuted(OUTDATED_TOAST) && shell?.lifecycle() !== "hidden",
             (isOffering) => {
                 // wait for the change, and leave it to a shell in the same page
                 const isInShell = shell !== null && window.parent === window;
@@ -601,7 +565,7 @@ export const Toaster = defineComponent({
                 const described = ViewState.describe("outdated");
                 manager.show(described.title, {
                     id: OUTDATED_TOAST,
-                    duration: Number.POSITIVE_INFINITY,
+                    isLasting: true,
                     action: {
                         label: t.context("action")`Reload`,
                         onClick: () => void actions.run(reload, null).catch(reportError),
@@ -612,9 +576,10 @@ export const Toaster = defineComponent({
         let region: HTMLElement | undefined;
         let stack: HTMLElement | undefined;
 
-        // stand the newest toasts, the ones sliding out beside them
+        // stand the newest toasts, the ones sliding out beside them, unless a shell draws them
+        const toasts = () => (shell === null ? manager.toasts() : []);
         const staying = createMemo(
-            () => manager.toasts().filter((entry) => !manager.leaving().has(entry.id)),
+            () => toasts().filter((entry) => !manager.leaving().has(entry.id)),
             { equals: isSameList },
         );
         const inView = createMemo(() => staying().slice(0, toaster.visibleToasts), {
@@ -626,9 +591,9 @@ export const Toaster = defineComponent({
             () => {
                 const rendered = new Set(staying().slice(0, 2 * toaster.visibleToasts));
 
-                return manager
-                    .toasts()
-                    .filter((entry) => rendered.has(entry) || manager.leaving().has(entry.id));
+                return toasts().filter(
+                    (entry) => rendered.has(entry) || manager.leaving().has(entry.id),
+                );
             },
             { equals: isSameList },
         );
@@ -645,7 +610,7 @@ export const Toaster = defineComponent({
         const focus = new ToasterFocus(() => region);
 
         // unmount each dismissed toast once it has slid out
-        const { clock } = useEnvironment();
+        const { clock } = environment;
         createEffect(manager.leaving, (ids, before) => {
             for (const id of ids) {
                 if (before?.has(id) !== true) {
@@ -674,7 +639,7 @@ export const Toaster = defineComponent({
             }
 
             // raise a connected stack above newer layers
-            isShown = untrack(manager.toasts).length > 0 && region.isConnected;
+            isShown = untrack(toasts).length > 0 && region.isConnected;
             if (isShown) {
                 stack.showPopover();
             }
@@ -703,7 +668,7 @@ export const Toaster = defineComponent({
             region?.remove();
         });
         createEffect(
-            () => manager.toasts()[0]?.id,
+            () => toasts()[0]?.id,
             () => raise(region === undefined ? undefined : TopLayer.of(region).top()),
         );
 
@@ -853,11 +818,9 @@ function followTime(duration: number, isPaused: Accessor<boolean>, onEnd: () => 
     });
 }
 
-/** Read the time a toast shows: without end for an error or loading work, longer to act. */
+/** Read the time a toast shows: without end for one that stays, longer to act. */
 function durationOf(entry: Toast, duration: number): number {
-    if (entry.duration !== undefined) {
-        return entry.duration;
-    } else if (entry.type === "error" || entry.type === "loading") {
+    if (entry.isLasting === true || entry.type === "error" || entry.type === "loading") {
         return Number.POSITIVE_INFINITY;
     } else {
         return entry.action === undefined ? duration : Math.max(duration, ACTION_DURATION);
@@ -1062,8 +1025,8 @@ function ToastButtons(properties: {
                         size="sm"
                         data-slot="toast-action"
                         xstyle={[styles.action, properties.isLine && styles.lineAction]}
-                        onClick={(event) => {
-                            action().onClick(event);
+                        onClick={() => {
+                            action().onClick();
                             properties.onDismiss();
                         }}
                     >

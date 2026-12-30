@@ -55,7 +55,7 @@ function openPair(run: (action: DeclarationReference) => void) {
             "size.set": ignore,
             "status.show": ignore,
             "status.hide": ignore,
-            "toast.show": ignore,
+            "toast.show": async () => ({ outcome: "dismissed" as const }),
             "toast.dismiss": ignore,
             "sync.set": (sync) => void synced.push(sync),
             "content.show": ignore,

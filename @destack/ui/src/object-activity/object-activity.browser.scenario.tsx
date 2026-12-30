@@ -178,7 +178,7 @@ function NotePanel(): JSX.Element {
 function Archived(): JSX.Element {
     const toast = useToast();
     onSettled(() => {
-        toast.show("Note archived", { duration: Number.POSITIVE_INFINITY });
+        toast.show("Note archived", { isLasting: true });
     });
 
     return null;

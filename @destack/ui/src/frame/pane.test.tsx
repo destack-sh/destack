@@ -136,7 +136,7 @@ function showBoard(
         actions: async () => ({ actions: [], objects: [] }),
         principals: async () => [],
         start: () => {},
-        toast: () => {},
+        toast: async () => "dismissed",
         dismiss: () => {},
         close: () => {},
         type: () => {},

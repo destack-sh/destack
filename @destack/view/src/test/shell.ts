@@ -65,7 +65,7 @@ export async function frameShell(path: string) {
             "size.set": ignore,
             "status.show": ignore,
             "status.hide": ignore,
-            "toast.show": ignore,
+            "toast.show": async () => ({ outcome: "dismissed" }),
             "toast.dismiss": ignore,
             "sync.set": ignore,
             "content.show": () => void contents.push(document.body.textContent),

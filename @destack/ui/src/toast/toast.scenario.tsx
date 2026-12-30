@@ -155,7 +155,7 @@ function Archived(): JSX.Element {
     const toast = useToast();
     onSettled(() => {
         toast.show("Note archived", {
-            duration: Number.POSITIVE_INFINITY,
+            isLasting: true,
             action: { label: "Undo", onClick: () => toast.show("Note restored") },
         });
     });
@@ -167,9 +167,9 @@ function Archived(): JSX.Element {
 function Stacked(): JSX.Element {
     const toast = useToast();
     onSettled(() => {
-        toast.success("Note saved", { duration: Number.POSITIVE_INFINITY });
+        toast.success("Note saved", { isLasting: true });
         toast.show("Moved to Trips", {
-            duration: Number.POSITIVE_INFINITY,
+            isLasting: true,
             action: { label: "Undo", onClick: () => toast.show("Moved back") },
         });
         toast.error("Upload failed", {

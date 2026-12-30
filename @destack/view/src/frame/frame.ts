@@ -51,6 +51,7 @@ import type {
     FrameLocation,
     FrameRect,
     FrameToast,
+    ToastOutcome,
 } from "./method.ts";
 import { HEADER_INSET } from "./method.ts";
 import type { FrameBadge } from "./badge.ts";
@@ -89,8 +90,8 @@ export interface FrameShell {
     readonly principals: () => Promise<readonly Choice[]>;
     /** Add a package that the app needs to the space, false once the person declines. */
     readonly add: (id: PackageId) => Promise<boolean>;
-    /** Show a toast of the app where the person is, its button running an action in the app. */
-    readonly toast: (toast: FrameToast, run: (action: DeclarationReference) => void) => void;
+    /** Show a toast of the app where the person is, one with a button until the signal aborts. */
+    readonly toast: (toast: FrameToast, signal: AbortSignal) => Promise<ToastOutcome>;
     /** Dismiss a toast of the app. */
     readonly dismiss: (id: string) => void;
     /** Start an action of the shell where the person is, once the app closes. */
@@ -371,10 +372,18 @@ export class Frame {
             "status.hide": ({ status }: { readonly status: DeclarationReference }) =>
                 this.statuses.hide(status),
             "sync.set": (sync: FrameSync) => this.#set.sync(sync),
-            "toast.show": (toast: FrameToast) =>
-                this.#shell.toast(toast, (action) => {
-                    this.run(action, {}).catch((error: unknown) => globalThis.reportError(error));
-                }),
+            "toast.show": async (toast: FrameToast) => {
+                // show it until the app closes
+                const { signal } = await this.#channel.promise;
+                const outcome = await this.#shell.toast(toast, signal);
+
+                // move the focus into the app, which its button may open a form in
+                if (outcome === "pressed") {
+                    this.#element?.focus();
+                }
+
+                return { outcome };
+            },
             "toast.dismiss": ({ id }: { readonly id: string }) => this.#shell.dismiss(id),
             "content.show": () => {
                 // show the app and log it

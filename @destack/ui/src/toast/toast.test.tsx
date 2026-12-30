@@ -13,7 +13,7 @@ import {
     OutdatedContext,
     PageUndo,
 } from "@destack/view";
-import { OUTDATED_TOAST, Toaster, type ToastManager, useToast } from "./index.ts";
+import { OUTDATED_TOAST, Toaster, ToastManager, useToast } from "./index.ts";
 import { TopLayer } from "../layer/layer.ts";
 import { render, stubPopovers, testWorld, wait } from "@destack/view/test";
 
@@ -126,21 +126,57 @@ test("dismiss by time or button", async () => {
 });
 
 test("keep focused toasts", async () => {
-    const { container, toast } = drawToaster(1000);
-    toast.show("Archived", { duration: 30, action: { label: "Undo", onClick: () => {} } });
+    const { container, toast } = drawToaster(30);
+    toast.show("Archived", { action: { label: "Undo", onClick: () => {} } });
     flush();
     const stack = container.querySelector("[data-slot=toaster-stack]");
     const action = container.querySelector<HTMLElement>("[data-slot=toast-action]");
     stack?.dispatchEvent(new PointerEvent("pointerenter"));
     action?.focus();
     stack?.dispatchEvent(new PointerEvent("pointerleave"));
-    await testWorld().simulation.sleep(PAST_DURATION);
+    await testWorld().simulation.sleep(ACTION_TIME + PAST_DURATION);
     flush();
     const shownFirst = shown(container);
     action?.blur();
-    await testWorld().simulation.sleep(PAST_DURATION);
+    await testWorld().simulation.sleep(ACTION_TIME + PAST_DURATION);
     flush();
     expect([shownFirst, shown(container)]).toEqual([["default: Archived"], []]);
+});
+
+test("run a framed toast's button in its app", async () => {
+    // draw the toasts of an app in the window's toaster, as its frame does
+    const { container, toast } = drawToaster(1000);
+    const closing = new AbortController();
+    const app = new ToastManager(
+        {
+            toast: async (framed) => await toast.receive(framed, closing.signal),
+            dismiss: (id) => toast.dismiss(id),
+        },
+        testWorld().tab,
+    );
+    const run: string[] = [];
+    const undo = { label: "Undo", onClick: () => void run.push("undo") };
+
+    // press the first one's button, then close the app over a second and an error
+    app.show("Archived", { id: "note", action: undo });
+    flush();
+    const archived = shown(container);
+    container.querySelector<HTMLElement>("[data-slot=toast-action]")?.click();
+    await vi.waitFor(() => expect(app.leaving().has("note")).toBe(true));
+    app.show("Deleted", { id: "other", action: undo });
+    app.error("Upload failed");
+    flush();
+    const open = shown(container);
+    closing.abort();
+    flush();
+
+    // expect one undo, and the error without a button left
+    expect({ archived, run, open, closed: shown(container) }).toEqual({
+        archived: ["default: Archived"],
+        run: ["undo"],
+        open: ["error: Upload failed", "default: Deleted"],
+        closed: ["error: Upload failed"],
+    });
 });
 
 test("run actions and replace by id", () => {
