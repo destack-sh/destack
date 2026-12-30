@@ -990,7 +990,8 @@ export class TestComputer implements AsyncDisposable {
 
     /** Stop the computer and its listener. */
     async close(): Promise<void> {
-        await this.#stack.disposeAsync();
+        // move the world's time, as the last exports wait on it between attempts
+        await this.world.simulation.wait(this.#stack.disposeAsync());
     }
 
     /** Stop the computer and its listener once. */
