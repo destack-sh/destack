@@ -20,6 +20,12 @@ test("give an app each of its levels", () => {
         expect(given.level()).toBe(level);
         expect(given.level(article)).toBe(level);
     }
+
+    // write out full access, as a role stores each permission by its name
+    const names = [...new Set([...article.grantable, ...term.grantable])];
+    expect(access.withLevel("manager")).toEqual(
+        names.map((name) => ({ packageId, type: null, name })),
+    );
 });
 
 test("set a type apart from its app and back", () => {
@@ -84,7 +90,7 @@ test("give types of a shared package nothing beside them", () => {
     // give a level on one type of a package, leaving the package's others
     const access = new TypeAccess([article], null, []);
     const given = access.withLevel("manager");
-    expect(given).toEqual([{ ...article.typeReference, name: "*" }]);
+    expect(given).toEqual(article.grantable.map((name) => ({ ...article.typeReference, name })));
     expect(new TypeAccess([term], null, given).level()).toBe("none");
 
     // take it again, leaving a permission on another type

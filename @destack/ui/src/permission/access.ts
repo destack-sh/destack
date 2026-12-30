@@ -114,12 +114,17 @@ export class TypeAccess {
 
     /** Give every type some permissions, in place of what each has. */
     #withAll(names: readonly string[]): readonly RolePermission[] {
+        // write out a wildcard, as a role stores each permission by its name
+        const given = names.includes(WILDCARD)
+            ? [...new Set(this.types.flatMap(({ grantable }) => grantable))]
+            : names;
+
         // give them on the whole package, also on the types it adds later, else on each type
         const { packageId } = this;
         const own =
             packageId === null
-                ? this.types.flatMap((type) => onType(type, names))
-                : names.map((name): RolePermission => ({ packageId, type: null, name }));
+                ? this.types.flatMap((type) => onType(type, given))
+                : given.map((name): RolePermission => ({ packageId, type: null, name }));
 
         return [...this.value.filter((each) => !this.#covers(each)), ...own];
     }
@@ -165,10 +170,10 @@ function namesOf(permissions: readonly RolePermission[]): readonly string[] {
     return permissions.map(({ name }) => name);
 }
 
-/** Give a type those of some permissions it takes. */
+/** Give a type those of some permissions it takes, each by its name for a wildcard. */
 function onType(type: ObjectType, names: readonly string[]): readonly RolePermission[] {
-    return names
-        .filter((name) => name === WILDCARD || type.grantable.includes(name))
+    return type.grantable
+        .filter((name) => names.includes(WILDCARD) || names.includes(name))
         .map((name) => ({ ...type.typeReference, name }));
 }
 
