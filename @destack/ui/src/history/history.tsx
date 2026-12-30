@@ -1,5 +1,6 @@
 import type { LogPosition } from "@destack/db";
-import { AsyncShow } from "../boundary/index.ts";
+import type { ViewErroredProperties } from "@destack/view/declare";
+import { AsyncShow, BoundaryFailure } from "../boundary/index.ts";
 import { type Localization, t } from "@destack/locale";
 import {
     checkpoint,
@@ -29,6 +30,7 @@ import {
 import type { ObjectReference } from "@destack/sync";
 import {
     type Accessor,
+    Boundary,
     createContext,
     createMemo,
     createSignal,
@@ -71,7 +73,7 @@ import { margin } from "../shell/bands.stylex.ts";
 import { SkeletonText } from "../skeleton/index.ts";
 import { Banner, BannerAction, BannerDescription, BannerTitle } from "../banner/index.ts";
 import { Button } from "../button/index.ts";
-import { Empty, EmptyHeader, EmptyMedia, EmptyTitle } from "../empty/index.ts";
+import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "../empty/index.ts";
 import { Dialog, DialogContent, DialogTitle } from "../dialog/index.ts";
 import {
     ListBox,
@@ -307,12 +309,16 @@ export class HistoryState {
     readonly version: Accessor<HistoryVersion | undefined>;
     /** Whether the version the address selects is gone. */
     readonly isMissing: Accessor<boolean>;
+    /** Whether the log no longer reaches the version. */
+    readonly isUnreachable: Accessor<boolean>;
     /** Whether the window is compact. */
     readonly isCompact: Accessor<boolean>;
     /** Whether a compact window shows the preview. */
     readonly isPreviewing: Accessor<boolean>;
     /** Whether the history covers the window. */
     readonly isFull: Accessor<boolean>;
+    /** Set the key of the version that the log no longer reaches. */
+    readonly #setUnreachable: (key: string | undefined) => void;
     /** Set whether the history covers the window. */
     readonly #setFull: (isFull: boolean) => void;
     /** Set whether a compact window shows the preview. */
@@ -367,6 +373,12 @@ export class HistoryState {
         );
         this.isMissing = () => this.versions() !== undefined && this.version() === undefined;
 
+        // leave out the restore of a version that failed to open
+        const [unreachable, setUnreachable] = createSignal<string>();
+        this.isUnreachable = () =>
+            unreachable() !== undefined && unreachable() === this.version()?.key;
+        this.#setUnreachable = (next) => void setUnreachable(next);
+
         // start at the preview of a version an address opens
         const pageWindow = usePageWindow();
         const [isPreviewing, setPreviewing] = createSignal(true, { ownedWrite: true });
@@ -394,6 +406,11 @@ export class HistoryState {
     /** Cover the window, or stand over the page. */
     maximize(isFull: boolean): void {
         this.#setFull(isFull);
+    }
+
+    /** Mark the selected version as one that the log no longer reaches. */
+    refuse(): void {
+        this.#setUnreachable(untrack(this.version)?.key);
     }
 
     /** Select a version by its key. */
@@ -553,13 +570,15 @@ export function HistoryPreview<const Type extends ObjectType>(
                                         <HistoryMissing />
                                     ) : (
                                         <EntryScrollContext value={false}>
-                                            <HistoryObject
-                                                object={properties.object}
-                                                at={version.at}
-                                                onShow={() => preview()?.scrollTo({ top: 0 })}
-                                            >
-                                                {properties.children}
-                                            </HistoryObject>
+                                            <Boundary ungranted="ask" fallback={HistoryFailure}>
+                                                <HistoryObject
+                                                    object={properties.object}
+                                                    at={version.at}
+                                                    onShow={() => preview()?.scrollTo({ top: 0 })}
+                                                >
+                                                    {properties.children}
+                                                </HistoryObject>
+                                            </Boundary>
                                         </EntryScrollContext>
                                     )
                                 }
@@ -715,6 +734,37 @@ function HistoryMissing(): JSX.Element {
     );
 }
 
+/** Render the failure of a version, in words for one that the log no longer reaches. */
+function HistoryFailure(properties: ViewErroredProperties): JSX.Element {
+    // leave out its restore
+    const history = useHistory();
+    const locale = useLocale();
+    const isUnreachable = () => properties.failure.reason === "EPOCH_CONFLICT";
+    onSettled(() => {
+        if (isUnreachable()) {
+            history.refuse();
+        }
+    });
+
+    return (
+        <Show when={isUnreachable()} fallback={<BoundaryFailure {...properties} />}>
+            <Empty status="complete">
+                <EmptyHeader>
+                    <EmptyMedia>
+                        <Emblem icon="hourglass" look="bare" />
+                    </EmptyMedia>
+                    <EmptyTitle>
+                        {locale().render(t.context("title")`This version cannot be opened`)}
+                    </EmptyTitle>
+                    <EmptyDescription>
+                        {locale().render(t`This version is from before the space was imported.`)}
+                    </EmptyDescription>
+                </EmptyHeader>
+            </Empty>
+        </Show>
+    );
+}
+
 /** Render the bar above a compact preview. */
 function HistoryBar(): JSX.Element {
     const history = useHistory();
@@ -782,18 +832,22 @@ function HistoryBanner(): JSX.Element {
                         {locale().render(t.context("title")`Old version`)}
                     </BannerTitle>
                     <BannerDescription>{time(shown().version)}</BannerDescription>
-                    <BannerAction>
-                        <Button
-                            variant="outline"
-                            size="sm"
-                            aria-label={locale().render(action.title)}
-                            onClick={(event) => void restore(event.currentTarget, shown().at)}
-                        >
-                            {locale().render(
-                                history.isCompact() ? t.context("action")`Restore` : action.title,
-                            )}
-                        </Button>
-                    </BannerAction>
+                    <Show when={!history.isUnreachable()}>
+                        <BannerAction>
+                            <Button
+                                variant="outline"
+                                size="sm"
+                                aria-label={locale().render(action.title)}
+                                onClick={(event) => void restore(event.currentTarget, shown().at)}
+                            >
+                                {locale().render(
+                                    history.isCompact()
+                                        ? t.context("action")`Restore`
+                                        : action.title,
+                                )}
+                            </Button>
+                        </BannerAction>
+                    </Show>
                 </Banner>
             )}
         </Show>
