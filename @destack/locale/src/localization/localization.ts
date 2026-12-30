@@ -1,4 +1,4 @@
-import { type NumberFormat, NumberParser } from "../number/index.ts";
+import { ByteSize, type NumberFormat, NumberParser } from "../number/index.ts";
 import { MessageFormat, parseMessage, validate } from "messageformat";
 import { type Direction, Locale, type LocaleTag } from "../locale/locale.ts";
 import type { Catalog } from "../message/catalog.ts";
@@ -332,7 +332,12 @@ export const Localization = {
 
                 return placed(compiled, values);
             },
-            number: (value, options) => numbers(options).format(value),
+            number: (value, options) => {
+                // write bytes in their largest whole unit
+                const size = ByteSize.scale(value, options);
+
+                return numbers(size.format).format(size.amount);
+            },
             parseNumber: (text, options) => parsers(options).parse(text),
             money: (amount, currency) => money(amount, currency, numbers),
             date: (time, options) => dates(options).format(time),

@@ -9,9 +9,8 @@ import {
     type TypeCount,
 } from "@destack/installation/object";
 import installationPackage, { EXPORT_PATH } from "@destack/installation/package";
-import { argument, t } from "@destack/locale";
+import { argument, BYTES, t } from "@destack/locale";
 import { ExportHeader } from "@destack/machine/export";
-import { FileSize } from "@destack/object";
 import type { ObjectConnection } from "@destack/object/client";
 import { type Identifier, present, TimeZone } from "@destack/schema";
 import { RequestId } from "@destack/sync";
@@ -124,7 +123,7 @@ export class Export {
             const result = { file: path, size, backup: id, contents, omitted };
             await terminal.print(JSON.stringify(result));
         } else {
-            const written = FileSize.write(size, terminal.localization.number);
+            const written = terminal.localization.number(size, BYTES);
             const table = terminal.table(await this.#rows(contents, omitted));
             const text = `${terminal.line("done", path, written)}\n${table}`;
             await (isPiped ? terminal.printDiagnostic(text) : terminal.print(text));

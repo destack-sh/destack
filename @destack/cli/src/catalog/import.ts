@@ -12,13 +12,12 @@ import {
     type BackupOmission,
     READY_CONDITION,
 } from "@destack/installation/object";
-import { argument, type Message, t } from "@destack/locale";
+import { argument, BYTES, type Message, t } from "@destack/locale";
 import { ExportHeader } from "@destack/machine/export";
 import { MachineError } from "@destack/machine/error";
 import {
     AccessPresentation,
     EVERY_SCOPE,
-    FileSize,
     type ObjectFile,
     ObjectFilePart,
 } from "@destack/object";
@@ -379,7 +378,7 @@ class Import {
 
         return [
             Cell.moment(this.#header.createdAt, terminal, environment.clock.now()),
-            FileSize.write(this.#size, terminal.localization.number),
+            terminal.localization.number(this.#size, BYTES),
             ...(isCreated ? [terminal.localization.render(NEW_ADDRESS)] : []),
         ];
     }
