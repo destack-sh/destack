@@ -575,14 +575,14 @@ export class SpaceDifference {
         };
     }
 
-    /** List the installations that a file adds, without those in its trash. */
+    /** List the installations that a file adds by name, without those in its trash. */
     async installations(): Promise<ExportInstallation[]> {
         const listed: ExportInstallation[] = [];
         for await (const { kind, row } of this.rows(installation.table)) {
             listed.push(...(kind === "added" ? SpaceDifference.installation(row) : []));
         }
 
-        return listed;
+        return listed.toSorted((one, other) => one.name.localeCompare(other.name, "en"));
     }
 
     /** Find the apps that a file adds without a release here, by their package. */
@@ -620,7 +620,11 @@ export class SpaceDifference {
             omissions.set(packageId, { kind: "installation", id, title: name, count });
         }
 
-        return omissions;
+        return new Map(
+            [...omissions].toSorted(([, one], [, other]) =>
+                one.title.localeCompare(other.title, "en"),
+            ),
+        );
     }
 
     /** Count the principals that get access into a map, by unserved types and then by each row. */
