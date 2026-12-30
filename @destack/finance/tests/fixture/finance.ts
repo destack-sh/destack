@@ -77,7 +77,7 @@ export interface Offer {
 }
 
 /** The storage and hosting packages' releases, with the features, meters and SKUs each declares. */
-const RELEASES = [
+export const RELEASES = [
     [
         storage,
         [
