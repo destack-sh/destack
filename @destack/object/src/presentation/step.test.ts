@@ -133,7 +133,7 @@ test("describe a permission with what limits it", () => {
             "mailboxes",
             undefined,
             "read",
-            'Where {"color":"red"}',
+            "Only some items",
             "For each person",
             "In the whole account",
         ],

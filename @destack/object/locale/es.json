@@ -428,6 +428,12 @@
             "locations": ["src/property/property.ts"],
             "translation": "Mover opción"
         },
+        "1hpzb3qi6jqpb": {
+            "source": "Only some items",
+            "context": "label",
+            "locations": ["src/presentation/access.ts", "src/presentation/step.ts"],
+            "translation": "Solo algunos elementos"
+        },
         "1hqar127cxea7": {
             "source": "Get",
             "context": "action",
@@ -1056,11 +1062,6 @@
             "context": "label",
             "locations": ["src/presentation/access.ts"],
             "translation": "Pregunta antes de cambiar algo"
-        },
-        "29oqfa1m9dn48": {
-            "source": "Where {$p0}",
-            "locations": ["src/presentation/access.ts", "src/presentation/step.ts"],
-            "translation": "Solo si {$p0}"
         },
         "29uik54dnvtcr": {
             "source": "no",

@@ -58,7 +58,7 @@ export const AccessPresentation = Object.assign(accessPresentation, {
         const limits = [
             ...(objectId === undefined ? [] : [t.context("label")`One item`]),
             ...(method === undefined ? [] : [t`Through ${method}`]),
-            ...(where === undefined ? [] : [t`Where ${canonicalize(where)}`]),
+            ...(where === undefined ? [] : [t.context("label")`Only some items`]),
         ];
 
         // describe what it gives, and what of it asks first
