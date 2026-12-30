@@ -311,3 +311,9 @@ test("write file addresses below a store's mount", () => {
         `https://space.test/.destack/space-a/store/file/space-a/photo/${id}/image`,
     ]);
 });
+
+test("read the extension of a name", () => {
+    const names = ["dusk.png", "archive.tar.gz", "v1.2", ".env", "notes", "site.webmanifest"];
+
+    expect(names.map((name) => ObjectFile.extension(name))).toEqual(["png", "gz", "2", "", "", ""]);
+});

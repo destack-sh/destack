@@ -25,6 +25,9 @@ const IMAGE_TYPE = "image/";
 /** The longest file name, as file systems store it. */
 const MAX_NAME_LENGTH = 255;
 
+/** The longest extension that says a file's format, as `.webmanifest` would not. */
+const EXTENSION_LENGTH = 5;
+
 /** The longest media type, as RFC 6838 limits its two names. */
 const MAX_TYPE_LENGTH = 255;
 
@@ -71,6 +74,14 @@ const objectFile = schema
 export type ObjectFile = schema.Infer<typeof objectFile>;
 /** A file a field has: its parts in order, and what its reader learns without reading them. */
 export const ObjectFile = Object.assign(objectFile, {
+    /** Read the extension of a file's name without its dot, empty for a name without one. */
+    extension(name: string): string {
+        const dot = name.lastIndexOf(".");
+        const extension = dot > 0 ? name.slice(dot + 1) : "";
+
+        return extension.length > EXTENSION_LENGTH ? "" : extension;
+    },
+
     /** Decide whether a file is an image. */
     isImage(file: ObjectFile): boolean {
         return file.type.startsWith(IMAGE_TYPE);
