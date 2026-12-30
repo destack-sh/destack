@@ -407,6 +407,15 @@ export class Installer {
                 ...(previous === undefined ? {} : { previous }),
             }) + "\n";
         await this.#replace("current.json", current);
+
+        // keep the current symlink aligned with current.json, which decides, for systemd and SSM
+        if (!release.target.endsWith("pc-windows-msvc")) {
+            const link = join(this.directory, "current");
+            const temporary = join(this.directory, "current.next");
+            await files.remove(temporary, { force: true });
+            await files.symlink(join("versions", release.directory), temporary);
+            await files.rename(temporary, link);
+        }
         await files.remove(join(this.directory, "staged.json"), { force: true });
         await files.remove(join(this.directory, "activate.json"));
     }

@@ -200,11 +200,14 @@ test("roll back to the previous release and refuse incompatible formats", async 
             return staged;
         };
         const baseFormats = { database: { current: 3, oldest: 3 } };
+        const readCurrentLink = () => world.files.readLink(join(installer.directory, "current"));
         const first = await install("2026.12.1", "v1", baseFormats);
+        const linkAfterInstall = await readCurrentLink();
 
         // refuse rollback when no previous release is recorded
         const none = await refusal(installer.rollback());
         const second = await install("2026.12.2", "v2", baseFormats);
+        const linkAfterUpdate = await readCurrentLink();
 
         // simulate a crash after current.json was written before activate.json was removed
         await world.files.writeTextFile(
@@ -217,10 +220,12 @@ test("roll back to the previous release and refuse incompatible formats", async 
         );
         await installer.recover();
         const preservedPrevious = await installer.previous();
+        const linkAfterCrash = await readCurrentLink();
 
         // roll back cleanly when formats match, then refuse a second rollback
         const restored = await installer.rollback();
         const after = await installer.current();
+        const linkAfterRollback = await readCurrentLink();
         const repeated = await refusal(installer.rollback());
 
         // refuse rollback when the current release has no recorded formats
@@ -234,6 +239,12 @@ test("roll back to the previous release and refuse incompatible formats", async 
             after,
             repeated,
             missingFormats,
+            links: {
+                install: linkAfterInstall,
+                update: linkAfterUpdate,
+                crash: linkAfterCrash,
+                rollback: linkAfterRollback,
+            },
         }).toEqual({
             none: [
                 "PRECONDITION_FAILED",
@@ -253,6 +264,12 @@ test("roll back to the previous release and refuse incompatible formats", async 
                 "RELEASE_BLOCKED",
                 "cannot roll back to '2026.12.1': current release '2026.12.3' has no recorded formats",
             ],
+            links: {
+                install: join("versions", first.release.directory),
+                update: join("versions", second.release.directory),
+                crash: join("versions", second.release.directory),
+                rollback: join("versions", first.release.directory),
+            },
         });
     } finally {
         await world.files.remove(directory, { recursive: true });
