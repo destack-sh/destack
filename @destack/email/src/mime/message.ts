@@ -53,7 +53,7 @@ export interface Draft {
 
 /** A composed RFC 5322 message with MIME bodies, ready for SMTP DATA. */
 export class MimeMessage {
-    /** The author's mailbox as the From header writes it, such as `Destack <notices@destack.app>`. */
+    /** The author's mailbox as the From header writes it. */
     readonly from: string;
     /** The Message-ID, in angle brackets. */
     readonly messageId: string;
