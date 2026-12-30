@@ -23,7 +23,7 @@ import { BrowserMount, mount } from "./browser.ts";
 import { PageAuthorization } from "./authorization.ts";
 import { PageDevice } from "./device.ts";
 import { CatalogCache } from "./localization.ts";
-import { PageUpdate } from "./reload.ts";
+import { Reload } from "./reload.ts";
 import { ActionRegistry } from "../page/action.ts";
 import { DeviceRole } from "./request.ts";
 
@@ -270,7 +270,7 @@ test("send a confirmed call of a represented type once", async () => {
             null,
             true,
             closing.signal,
-            new PageUpdate(environment),
+            new Reload(environment),
             new CatalogCache(environment),
             environment,
         );

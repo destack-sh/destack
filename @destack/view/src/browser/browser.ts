@@ -35,7 +35,7 @@ import { refusedChange } from "../scope/sync.ts";
 import { PageAuthorization } from "./authorization.ts";
 import { PaletteContext, Palette } from "../palette/palette.ts";
 import { ActionRegistry } from "../page/action.ts";
-import { PageUpdate } from "./reload.ts";
+import { Reload } from "./reload.ts";
 import { IconSpriteDocument } from "../page/sprite.ts";
 import { CatalogCache, PageLocalization } from "./localization.ts";
 import { ViewPerson } from "../scope/person.ts";
@@ -98,7 +98,7 @@ export class BrowserMount {
         host: ViewHost | null,
         isOwner: boolean,
         signal: AbortSignal,
-        update: PageUpdate,
+        reload: Reload,
         catalogs: CatalogCache,
         environment: Environment<"workers" | BrowserCapability>,
         personStyle?: () => PersonStyle | undefined,
@@ -165,7 +165,7 @@ export class BrowserMount {
             signal,
             host,
             attach: (url, page, attaching) =>
-                attach(url, page, device, attaching, update, catalogs, environment, personStyle),
+                attach(url, page, device, attaching, reload, catalogs, environment, personStyle),
             catalogs: (packageId, locales) =>
                 catalogs.register(
                     locales.map((locale) => ({
@@ -421,7 +421,7 @@ async function attach(
     page: Parameters<ViewAttach>[1],
     parentDevice: PageDevice,
     signal: AbortSignal,
-    update: PageUpdate,
+    reload: Reload,
     catalogs: CatalogCache,
     environment: Environment<"workers" | BrowserCapability>,
     personStyle?: () => PersonStyle | undefined,
@@ -468,14 +468,14 @@ async function attach(
         host,
         false,
         signal,
-        update,
+        reload,
         catalogs,
         environment,
         personStyle,
     );
 
     // follow the attached view's own build
-    update.follow(`${root}${OriginPath.reload}`, context.link, view.package.version, signal);
+    reload.follow(`${root}${OriginPath.reload}`, context.link, view.package.version, signal);
     signal.addEventListener(
         "abort",
         () => {
@@ -496,7 +496,7 @@ async function attach(
     );
     const attaching = opened.follow(actions, signal);
     const telemetry = TelemetryScope.of(view.package, environment.telemetry);
-    const record = ViewState.recorder(telemetry, () => untrack(update.isOutdated));
+    const record = ViewState.recorder(telemetry, () => untrack(reload.isOutdated));
 
     // load the view's other pages once its objects are ready, so each opens at once
     attaching
@@ -536,11 +536,11 @@ async function attach(
                 environment,
                 theme: loaded.theme,
                 sprite: new IconSprite(loaded.icons, new IconSpriteDocument(document)),
-                isOutdated: update.isOutdated,
+                isOutdated: reload.isOutdated,
                 ...(inheritedStyle === undefined ? {} : { personStyle: inheritedStyle }),
             }),
         host.element,
-        { package: view.package, environment, isOutdated: update.isOutdated },
+        { package: view.package, environment, isOutdated: reload.isOutdated },
     );
     signal.addEventListener("abort", dispose, { once: true });
     for (const action of module.actions()) {
@@ -622,8 +622,8 @@ export async function mount(
             // open the view's scopes below the page's base, a person's own scope on this browser's device
             const root = `${address.origin}${context.base}`;
             const stopping = new AbortController();
-            const update = new PageUpdate(environment);
-            const record = ViewState.recorder(instruments, () => untrack(update.isOutdated));
+            const reload = new Reload(environment);
+            const record = ViewState.recorder(instruments, () => untrack(reload.isOutdated));
             const catalogs = new CatalogCache(environment);
 
             // answer files through the device's cache
@@ -649,7 +649,7 @@ export async function mount(
                 host,
                 true,
                 stopping.signal,
-                update,
+                reload,
                 catalogs,
                 environment,
                 () => windowStyle,
@@ -670,8 +670,8 @@ export async function mount(
             appendFaces(document, destackFonts);
 
             // count the page as open and follow the build the origin serves
-            update.stand(stopping.signal).catch(reportError);
-            update.follow(`${root}${OriginPath.reload}`, context.link, release, stopping.signal);
+            reload.stand(stopping.signal).catch(reportError);
+            reload.follow(`${root}${OriginPath.reload}`, context.link, release, stopping.signal);
 
             // read the language beside the view's code, loading only its root component before rendering
             //  report a failed load to the view's boundary
@@ -724,7 +724,7 @@ export async function mount(
                             value: palette,
                             get children() {
                                 return page.content(opened.mount, {
-                                    isOutdated: update.isOutdated,
+                                    isOutdated: reload.isOutdated,
                                     actions,
                                     localization,
                                     environment,
@@ -737,7 +737,7 @@ export async function mount(
                             },
                         }),
                     document.body,
-                    { package: view.package, environment, isOutdated: update.isOutdated },
+                    { package: view.package, environment, isOutdated: reload.isOutdated },
                 ),
             );
             performance.mark(INTERACTIVE_MARK);

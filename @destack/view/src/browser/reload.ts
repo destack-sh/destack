@@ -130,8 +130,8 @@ export class ReloadStream {
     }
 }
 
-/** A page's update: whether its origin serves a later build, and the reload to it. */
-export class PageUpdate {
+/** The reload of a page to the later build that its origin serves. */
+export class Reload {
     /** Whether the origin serves another build than one on the page. */
     readonly isOutdated: Accessor<boolean>;
     /** Mark the page outdated. */
