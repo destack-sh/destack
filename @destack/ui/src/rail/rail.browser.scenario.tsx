@@ -25,8 +25,8 @@ export const railShownColor = defineScenario({
         </Rail>
     ),
     then: [
-        { style: "background-color", of: { css: "[aria-label=Tasks]" }, is: "rgb(0, 120, 214)" },
-        { style: "background-color", of: { css: "[aria-label=Calendar]" }, is: "rgb(0, 120, 214)" },
+        { style: "background-color", of: { css: "[aria-label=Tasks]" }, is: "rgb(15, 135, 84)" },
+        { style: "background-color", of: { css: "[aria-label=Calendar]" }, is: "rgb(215, 60, 67)" },
         { style: "color", of: { css: "[aria-label=Tasks]" }, is: "rgb(255, 255, 255)" },
         {
             style: "background-color",
