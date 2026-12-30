@@ -347,6 +347,10 @@ export interface ObjectLayoutDisplayProperties<Row extends ObjectRow> {
     readonly onActiveChange?: (row: Row) => void;
     /** Render an object's row in a list and a narrow display, the type's default where absent. */
     readonly row?: (item: ObjectListItemProperties<Row>) => JSX.Element;
+    /** Report whether an object folds under the one before it in a list, none by default. */
+    readonly folds?: (row: Row, previous: Row) => boolean;
+    /** Find the object whose page a row of a list opens, the listed object by default. */
+    readonly page?: (row: Row) => ObjectReference;
     /** The parts that draw a display their own way, each other one by the default part. */
     readonly children?: JSX.Element;
 }
@@ -368,6 +372,8 @@ export function ObjectLayoutDisplay<Row extends ObjectRow>(
                 ? query.totals().groupCount(group)
                 : undefined,
         onLayoutChange: (layout) => void query.catalog.arrange(layout),
+        folds: (row, previous) => properties.folds?.(row, previous) ?? false,
+        page: (row) => properties.page?.(row) ?? object.page(row),
         ...(properties.onActiveChange === undefined
             ? {}
             : { onActiveChange: properties.onActiveChange }),

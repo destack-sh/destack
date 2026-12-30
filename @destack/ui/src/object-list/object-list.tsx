@@ -312,10 +312,36 @@ export interface ObjectListOptions<Row extends ObjectRow> {
     readonly groups: Accessor<readonly ObjectGroup<Row>[]>;
     /** Count the objects of a group, absent for one not measured, those listed by default. */
     readonly count?: (group: ObjectGroup<Row>) => number | undefined;
+    /**
+     * Report whether an object folds under the one before it in its group, none by default.
+     *
+     * Objects that fold in a row are a run, which shows its first one until a person unfolds it.
+     */
+    readonly folds?: (row: Row, previous: Row) => boolean;
+    /** Find the object whose page a row opens, the listed object by default. */
+    readonly page?: (row: Row) => ObjectReference;
     /** Change the layout, such as folding a group. */
     readonly onLayoutChange: (layout: Layout) => void;
     /** Handle another object taking the focus. */
     readonly onActiveChange?: (row: Row) => void;
+}
+
+/** Nest each object of a run under the run's first one. */
+function nestRuns<Row extends ObjectRow>(
+    rows: readonly Row[],
+    folds: ((row: Row, previous: Row) => boolean) | undefined,
+): { readonly row: Row; readonly isLast: readonly boolean[] }[] {
+    // nest an object under the run before it
+    const isNested = (index: number) => {
+        const [previous, row] = [rows[index - 1], rows[index]];
+
+        return previous !== undefined && row !== undefined && (folds?.(row, previous) ?? false);
+    };
+
+    return rows.map((row, index) => ({
+        row,
+        isLast: isNested(index) ? [!isNested(index + 1)] : [],
+    }));
 }
 
 /** A list of objects: its groups, how deep each object nests, what is folded and selected. */
@@ -328,8 +354,14 @@ export class ObjectListState<Row extends ObjectRow> {
     readonly #options: ObjectListOptions<Row>;
     /** How deep each object nests under others of its group, by identifier. */
     readonly #depths: Accessor<ReadonlyMap<string, number>>;
-    /** The identifiers of the objects others nest under. */
-    readonly #parents: Accessor<ReadonlySet<string>>;
+    /** How many objects nest under each object with others under it, by identifier. */
+    readonly #parents: Accessor<ReadonlyMap<string, number>>;
+    /** The objects of each run by its first one. */
+    readonly #runs: Accessor<ReadonlyMap<string, readonly string[]>>;
+    /** The last objects of the runs that a person unfolded, as a new one starts its run. */
+    readonly #unfoldedRuns: Accessor<ReadonlySet<string>>;
+    /** Replace the runs that a person unfolded. */
+    readonly #setUnfoldedRuns: (ids: ReadonlySet<string>) => void;
     /** The objects by identifier. */
     readonly #rows: Accessor<ReadonlyMap<string, Row>>;
     /** Every group, each before the groups inside it. */
@@ -349,6 +381,13 @@ export class ObjectListState<Row extends ObjectRow> {
         this.object = options.object;
         this.#options = options;
 
+        // fold each run until a person unfolds it
+        const [unfoldedRuns, setUnfoldedRuns] = createSignal<ReadonlySet<string>>(new Set(), {
+            ownedWrite: true,
+        });
+        this.#unfoldedRuns = unfoldedRuns;
+        this.#setUnfoldedRuns = (ids) => void setUnfoldedRuns(() => ids);
+
         // list every group, each before the groups inside it
         const groups = createMemo(() => options.groups().flatMap((each) => each.walk()));
         this.#groups = groups;
@@ -356,6 +395,7 @@ export class ObjectListState<Row extends ObjectRow> {
         // nest each innermost group's objects under their parents, where the layout shows a tree
         const nesting = () =>
             options.layout().children === "tree" ? options.object.nesting : undefined;
+        const { folds } = options;
         const nested = createMemo(
             () =>
                 new Map(
@@ -366,23 +406,41 @@ export class ObjectListState<Row extends ObjectRow> {
                         const each = nesting();
                         const rows =
                             each === undefined
-                                ? group.rows.map((row) => ({ row, isLast: [] }))
+                                ? nestRuns(group.rows, folds)
                                 : ObjectNesting.nest(each, group.rows);
 
                         return [[group.key, rows] as const];
                     }),
                 ),
         );
+        this.#runs = createMemo(() => {
+            // list each run of the groups without a tree
+            const runs = new Map<string, string[]>();
+            let run: string[] = [];
+            for (const { row, isLast } of nesting() === undefined
+                ? [...nested().values()].flat()
+                : []) {
+                // continue the run, else start one
+                if (isLast.length > 0) {
+                    run.push(row.id);
+                } else {
+                    run = [row.id];
+                    runs.set(row.id, run);
+                }
+            }
+
+            return new Map([...runs].filter(([, ids]) => ids.length > 1));
+        });
         this.#parents = createMemo(() => {
-            // take each object the next one in its group nests under
-            const parents = new Set<string>();
+            // count each object for the ones above it in its group
+            const parents = new Map<string, number>();
             for (const rows of nested().values()) {
-                rows.forEach((each, index) => {
-                    const next = rows[index + 1];
-                    if (next !== undefined && next.isLast.length > each.isLast.length) {
-                        parents.add(each.row.id);
-                    }
-                });
+                const above: string[] = [];
+                for (const { row, isLast } of rows) {
+                    above.length = isLast.length;
+                    above.forEach((id) => parents.set(id, (parents.get(id) ?? 0) + 1));
+                    above.push(row.id);
+                }
             }
 
             return parents;
@@ -511,7 +569,10 @@ export class ObjectListState<Row extends ObjectRow> {
             // open a row's page through the frame, none outside one
             ...(navigation === null
                 ? {}
-                : { onAction: (row: Row) => navigation.open(options.object.page(row), "here") }),
+                : {
+                      onAction: (row: Row) =>
+                          navigation.open(options.page?.(row) ?? options.object.page(row), "here"),
+                  }),
             onActiveChange: (row) => options.onActiveChange?.(row),
             onMove: move,
             // require a group that accepts the object
@@ -587,7 +648,16 @@ export class ObjectListState<Row extends ObjectRow> {
 
     /** Report whether the objects in a group or under an object are hidden, by its key. */
     isCollapsed(key: string): boolean {
-        return (this.layout.collapsed ?? []).includes(key);
+        const run = this.#runs().get(key);
+
+        return run === undefined
+            ? (this.layout.collapsed ?? []).includes(key)
+            : !run.some((id) => this.#unfoldedRuns().has(id));
+    }
+
+    /** Count the objects that nest under an object. */
+    nestedCount(id: string): number {
+        return this.#parents().get(id) ?? 0;
     }
 
     /** Whether any object nests under another. */
@@ -659,6 +729,20 @@ export class ObjectListState<Row extends ObjectRow> {
 
     /** Hide the objects in a group or under an object, or show them, as a change of the layout. */
     toggle(key: string): void {
+        // fold or unfold a run on this page alone
+        const run = this.#runs().get(key);
+        if (run !== undefined) {
+            const unfolded = new Set(this.#unfoldedRuns());
+            const isUnfolded = !this.isCollapsed(key);
+            run.forEach((id) => unfolded.delete(id));
+            this.#setUnfoldedRuns(
+                isUnfolded ? unfolded : unfolded.add(present(run.at(-1), "a run's last object")),
+            );
+
+            return;
+        }
+
+        // change the layout for the others
         const collapsed = this.layout.collapsed ?? [];
         this.#options.onLayoutChange({
             ...this.layout,
@@ -783,6 +867,8 @@ export interface ObjectListItemProperties<
     readonly depth: number;
     /** Whether other objects nest under it. */
     readonly isParent: boolean;
+    /** How many objects nest under it. */
+    readonly count: number;
     /** Whether any object of the list is selected. */
     readonly isSelecting: boolean;
     /** Whether any object of the list nests under another. */
@@ -845,6 +931,9 @@ export function ObjectListRows<Row extends ObjectRow>(
                     },
                     get isParent() {
                         return state().isParent(cell.item.id);
+                    },
+                    get count() {
+                        return state().nestedCount(cell.item.id);
                     },
                     get isSelecting() {
                         return isSelecting();
