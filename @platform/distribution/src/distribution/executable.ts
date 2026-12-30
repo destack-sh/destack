@@ -139,6 +139,7 @@ async function sharedPlugin(
         entrypoints: [options.entrypoint],
         target: "bun",
         external: [...external],
+        plugins: [modulePlugin(environment.files, options.version)],
         metafile: true,
         throw: false,
     });
