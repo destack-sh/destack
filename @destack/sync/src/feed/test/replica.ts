@@ -189,7 +189,9 @@ export class Follower {
         const applied =
             this.#persisted === undefined
                 ? pages
-                : this.#persisted.replica.apply(this.#persisted.database, pages);
+                : this.#persisted.replica.apply(this.#persisted.database, pages, {
+                      isHome: () => false,
+                  });
         this.#running = (async () => {
             try {
                 for await (const page of applied) {

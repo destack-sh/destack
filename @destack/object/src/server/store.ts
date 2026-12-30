@@ -1281,9 +1281,12 @@ export class ObjectStore {
     }
 
     /** Forget what belongs to the serving machine in a restored store. */
-    static async forgetMachine(database: DatabaseConnection): Promise<void> {
+    async forgetMachine(): Promise<void> {
         // drop every replica and its followed rows through @destack/sync
-        await dataflow.Replica.dropAll(database);
+        const { database } = this;
+        await dataflow.Replica.dropAll(database, {
+            isHome: (table, row) => this.isHome(table, row),
+        });
 
         // clear every table whose rows belong to the serving machine
         await database.transaction(async (transaction) => {
@@ -2029,6 +2032,17 @@ export class ObjectStore {
     /** Report whether a scope's rows live here: the principal's, the device's or the store's. */
     isOwn(scope: string): boolean {
         return scope === this.principal.id || scope === this.device?.id || scope === this.scope;
+    }
+
+    /** Report whether a row lives here: of the store's own partition, of a type it serves. */
+    isHome(table: Table, row: Row): boolean {
+        // read whether the store only copies the table's rows
+        const [own] = this.partitions;
+        const object = this.index.get(table);
+        const isCopied =
+            object === undefined ? this.database.replicates(table) : this.replicates(object);
+
+        return own !== undefined && row["scope"] === own && !isCopied;
     }
 
     /** List the access replicas a predicting store follows: one per scope of replicated rows. */
@@ -4130,7 +4144,8 @@ export class ObjectStore {
         const { audience } = this.source.publication(subscription);
         const pushed = { subscription, audience, direction: "push" } as const;
         await replica.register(this.database, pushed);
-        await Array.fromAsync(replica.apply(this.database, pages, pushed));
+        const isHome = (table: Table, row: Row) => this.isHome(table, row);
+        await Array.fromAsync(replica.apply(this.database, pages, { ...pushed, isHome }));
         const { after } = await replica.resume(this.database, subscription);
 
         return after === undefined ? {} : { position: after };

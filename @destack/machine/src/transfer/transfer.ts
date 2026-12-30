@@ -608,7 +608,11 @@ export class SpaceTransfer {
                         { signal: stop },
                     ),
                 following,
-                { synced: () => isSynced.resolve(), network: store.environment.network },
+                {
+                    synced: () => isSynced.resolve(),
+                    network: store.environment.network,
+                    isHome: () => false,
+                },
             )
             .catch((error: unknown) => halted.abort(error));
         try {
@@ -917,7 +921,7 @@ export class SpaceTransfer {
 
                 // drop a replica still following its source
                 if (await this.space.replica.isRecorded(database.snapshot())) {
-                    await Replica.drop(database, this.space.replica);
+                    await Replica.drop(database, this.space.replica, { isHome: () => false });
                 }
                 // delete the rows taken over
                 else {

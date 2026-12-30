@@ -723,10 +723,11 @@ export class ObjectSink {
                 }
                 // drop an unrequested replica and wait for a change
                 else {
-                    await dataflow.Replica.drop(this.store.database, {
-                        ...request.subscription,
-                        tables: [],
-                    });
+                    await dataflow.Replica.drop(
+                        this.store.database,
+                        { ...request.subscription, tables: [] },
+                        { isHome: (table, row) => this.store.isHome(table, row) },
+                    );
                     following.synced();
                     await waitAborted(until);
                 }
@@ -940,6 +941,7 @@ export class ObjectSink {
                     audience,
                     direction: "pull",
                     synced,
+                    isHome: (table, row) => this.store.isHome(table, row),
                     lag: this.store.authorizer.schema.lag,
                     network: this.store.environment.network,
                     received: (page) => this.store.receive(page),

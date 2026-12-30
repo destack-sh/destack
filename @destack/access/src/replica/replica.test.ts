@@ -357,5 +357,5 @@ async function replicate(
     }
 
     // apply them in order, which marks the replica live as a follow does
-    await Array.fromAsync(replica.apply(database, pages, {}));
+    await Array.fromAsync(replica.apply(database, pages, { isHome: () => false }));
 }

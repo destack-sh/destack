@@ -1184,7 +1184,7 @@ export class Space {
                     );
                     // clear machine-local replicas and leases once the store has declared every installed table
                     if (this.#needsForgetMachine) {
-                        await ObjectStore.forgetMachine(this.database);
+                        await store.forgetMachine();
                         this.#needsForgetMachine = false;
                     }
                     const started = Space.#started(serving);

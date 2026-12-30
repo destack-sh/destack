@@ -230,6 +230,7 @@ export async function openTasks(database: DatabaseConnection, replica: Replica, 
 ```
 
 `Replica.follow` resumes where it stopped after a restart, and `Replica.wait` waits until the copy reaches a position of its home.
+Its option `isHome` reports the rows that live in the database, which a copy never writes or deletes.
 
 ```ts excerpt src/replica/replica.ts
 export class Replica {
@@ -285,6 +286,7 @@ export class Replica {
     static async drop(
         database: DatabaseConnection,
         { name, scope, tables }: Pick<Replica, "name" | "scope" | "tables">,
+        { isHome }: Pick<ApplyOptions, "isHome">,
     ): Promise<void>;
 }
 ```

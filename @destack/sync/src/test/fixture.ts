@@ -386,7 +386,10 @@ export async function replicate(
     pages: readonly Page[],
     prediction?: Prediction,
 ): Promise<void> {
-    const applied = replica.apply(database, pages, prediction === undefined ? {} : { prediction });
+    const applied = replica.apply(database, pages, {
+        isHome: () => false,
+        ...(prediction === undefined ? {} : { prediction }),
+    });
     while ((await applied.next()).done !== true) {
         // apply each page in order
     }

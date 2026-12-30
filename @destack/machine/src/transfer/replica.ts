@@ -134,7 +134,8 @@ export class TransferReplica {
         // read the source's capture and apply it
         const pages = source.capture({ spaceId: this.spaceId, recipient: recipient.key });
         let isComplete = false;
-        for await (const page of this.replica.apply(this.database, pages, { open })) {
+        const applied = this.replica.apply(this.database, pages, { open, isHome: () => false });
+        for await (const page of applied) {
             isComplete = page.complete;
         }
 

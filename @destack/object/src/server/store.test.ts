@@ -29,6 +29,7 @@ import {
     TestObjectStore,
     testSimulation,
     testIdentity,
+    serversOf,
     testEvents,
     TestBearer,
     testBlobs,
@@ -2960,10 +2961,20 @@ test("acquire a lease after a takeover", async () => {
     const machineTwo = "machine-01996ab0-0000-7000-8000-000000000002";
     const now = environment.clock.now();
     const storage = await TestDatabase.create(
-        defineDatabase({ name: "store", tables: [...SYSTEM_TABLES] }),
+        defineDatabase({ name: "store", tables: [...SYSTEM_TABLES, card.table] }),
         { environment, isMigrated: true, scope: spaceId },
     );
     onTestFinished(() => storage.close());
+    const store = new ObjectStore({
+        chain: async () => undefined,
+        environment,
+        principal: spacePrincipal(spaceId),
+        servers: serversOf([card]),
+        callKey: testCallKey,
+        events: await testEvents(storage.database, environment),
+        origin: { package: card.package },
+        partitions: [spaceId],
+    });
 
     const firstAcquire = await Lease.acquire(storage.database, {
         name: "controller",
@@ -2994,7 +3005,7 @@ test("acquire a lease after a takeover", async () => {
         duration: LEASE_MILLISECONDS,
         now,
     });
-    await ObjectStore.forgetMachine(storage.database);
+    await store.forgetMachine();
     const secondAcquire = await Lease.acquire(storage.database, {
         name: "controller",
         key: spaceId,
