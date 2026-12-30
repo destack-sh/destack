@@ -141,6 +141,24 @@ export const revisionLayout = defineScenario({
     ],
 });
 
+/** Rename a note, with the title before and after on a short row. */
+export const revisionRename = defineScenario({
+    of: notebook,
+    interaction: viewInteraction,
+    name: "rename",
+    from: revisionCreation,
+    globals: { device: "tablet-small" },
+    parameters: {},
+    when: [
+        { wait: 3_600_000 },
+        { call: "note.update", as: "owner", input: { id: "$note", title: "Launch plan for May" } },
+    ],
+    then: [
+        { texts: ROWS, is: ["TitleOffsiteLaunch plan for May", "Created"] },
+        { visible: { css: "[data-slot=activity-field] del" }, is: true },
+    ],
+});
+
 /** Undo a change, which adds a change that can be undone. */
 export const revisionUndo = defineScenario({
     of: notebook,

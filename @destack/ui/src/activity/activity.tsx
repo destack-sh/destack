@@ -43,12 +43,6 @@ import { ObjectPropertyLabel, ObjectPropertyRow } from "../object-properties/ind
 /** The most lines an item shows of quoted words, or of a value. */
 const QUOTE_LINES = 2;
 
-/** The width of a history's list under which a change leaves out its value before. */
-const NARROW = "@container object-list (28rem < width <= 48rem)";
-
-/** The width of a history's list whose rows write both values of a change. */
-const WIDE = "@container object-list (width > 48rem)";
-
 /** The width of a history's list which writes a change after the title of its object. */
 const ROW = "@container object-list (width > 28rem)";
 
@@ -157,12 +151,7 @@ const styles = style.create({
         overflow: "hidden",
         textOverflow: "ellipsis",
     },
-    // leave out the value before from a short row, and its arrow
-    followed: {
-        display: { default: "-webkit-box", [NARROW]: "none", [WIDE]: "block" },
-    },
     arrow: {
-        display: { default: null, [NARROW]: "none" },
         flexShrink: 0,
         height: "1lh",
     },
@@ -708,7 +697,6 @@ export function ActivityFieldValue(
                                             isFollowed() ? styles.before : styles.removed,
                                             styles.shown,
                                             properties.xstyle,
-                                            isFollowed() && styles.followed,
                                         )}
                                     >
                                         {draw(value().value)}
