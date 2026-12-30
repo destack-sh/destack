@@ -23,21 +23,28 @@ test("fail over a space and fence server 1", async () => {
     );
     onTestFinished(() => sharedStorage[Symbol.asyncDispose]());
     const credentials = { accessKeyId: "test-key", secretAccessKey: "test-secret" };
-    const s3Server = new S3Server({
-        region: "eu-central-1",
-        environment: host,
-        open: async (name) => (name === "region-eu" ? sharedStorage : undefined),
-        credentials: async () => credentials,
-    });
-    const s3Listener = host.server.http({
-        hostname: "127.0.0.1",
-        port: 0,
-        fetch: (request) => s3Server.fetch(request),
-    });
-    onTestFinished(() => s3Listener.stop(true));
+    let s3Listener:
+        | { readonly url: URL; readonly stop: (isImmediate?: boolean) => void }
+        | undefined;
+    const makeS3Bucket = (world: Awaited<ReturnType<typeof openComputers>>["world"]) => {
+        // serve S3 inside the simulation network so HTTP I/O stays tracked by the simulated clock
+        const s3Environment = world.simulation.environment("s3");
+        if (s3Listener === undefined) {
+            const s3Server = new S3Server({
+                region: "eu-central-1",
+                environment: s3Environment,
+                open: async (name) => (name === "region-eu" ? sharedStorage : undefined),
+                credentials: async () => credentials,
+            });
+            s3Listener = s3Environment.server.http({
+                hostname: "s3.region-eu.test",
+                port: 443,
+                fetch: (request) => s3Server.fetch(request),
+            });
+            onTestFinished(() => s3Listener?.stop(true));
+        }
 
-    const makeS3Bucket = () =>
-        S3Client.of(
+        return S3Client.of(
             {
                 location: {
                     endpoint: s3Listener.url,
@@ -46,14 +53,15 @@ test("fail over a space and fence server 1", async () => {
                 },
                 credentials,
             },
-            host,
+            s3Environment,
         );
+    };
 
     const sharedKeyring = await LocalKeyring.read(LocalKeyring.generate(host), host);
     const { world, source, caller, call } = await openComputers({
         buckets: {
-            source: () => makeS3Bucket(),
-            caller: () => makeS3Bucket(),
+            source: (opened) => makeS3Bucket(opened),
+            caller: (opened) => makeS3Bucket(opened),
         },
         keyring: sharedKeyring,
     });

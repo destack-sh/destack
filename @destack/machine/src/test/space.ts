@@ -103,6 +103,7 @@ import {
 import { TransferHandoff } from "../transfer/handoff.ts";
 import * as object from "@destack/installation/object";
 import { SocketRegistry, type InstallationBuild } from "../index.ts";
+import { type ActivationPolicy } from "../space/pool.ts";
 import { MachineAlarm } from "../machine/alarm.ts";
 import { Machine } from "../machine/machine.ts";
 import { Space } from "../space/space.ts";
@@ -261,6 +262,15 @@ const FIXTURE_DESCRIPTIONS: {
     ) => JsonValue;
 } = {
     bucket: ({ bucket }) => bucket !== undefined,
+    activation: ({ activation }) =>
+        activation === undefined
+            ? null
+            : {
+                  kind: activation.kind,
+                  ...(activation.kind === "on-demand" && activation.idleMilliseconds !== undefined
+                      ? { idleMilliseconds: activation.idleMilliseconds }
+                      : {}),
+              },
     roles: ({ roles }) => (roles === undefined ? null : [...roles]),
     isEnforcingEntitlements: ({ isEnforcingEntitlements }) => isEnforcingEntitlements ?? null,
     isServingHostnames: ({ isServingHostnames }) => isServingHostnames ?? null,
@@ -1530,6 +1540,7 @@ export class TestSpace implements AsyncDisposable, TestScope {
                 databases: cluster,
                 data: directory,
                 ...(options.bucket === undefined ? {} : { bucket: options.bucket }),
+                ...(options.activation === undefined ? {} : { activation: options.activation }),
                 providers,
                 connectors,
                 socketRegistry,
@@ -2848,6 +2859,8 @@ export type SpaceFixtureOptions = Omit<TestSpaceOptions, "runtime">;
 export interface TestSpaceOptions {
     /** Optional regional bucket storing space snapshots, blobs and buckets. */
     readonly bucket?: Bucket;
+    /** Space pool activation policy, defaulting to on-demand. */
+    readonly activation?: ActivationPolicy;
     /** The roles the hosting machine serves, `["host", "runner"]` by default. */
     readonly roles?: readonly Machine["roles"][number][];
     /** Whether the hosting machine checks use against entitlements, false by default. */

@@ -204,9 +204,11 @@ test("wake a due space after restart and after drain then resume without a calle
     });
 });
 
-test("evict an idle space automatically and wake it again when its alarm comes due", async () => {
-    // open a real on-demand machine and schedule an alarm well past the idle window
-    const fixture = await TestSpace.open();
+test("evict an idle space and wake it at its alarm", async () => {
+    // open a real on-demand machine with an idle window and schedule an alarm past it
+    const fixture = await TestSpace.open({
+        activation: { kind: "on-demand", idleMilliseconds: DEFAULT_IDLE_MILLISECONDS },
+    });
     const start = fixture.machine.clock.now();
     const dueAt = start + DEFAULT_IDLE_MILLISECONDS * 3;
     await fixture.machine.alarm.alarm(ids.space).setAlarm(dueAt);
