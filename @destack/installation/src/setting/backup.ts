@@ -1,15 +1,15 @@
-import { t } from "@destack/locale";
+import { type Message, t } from "@destack/locale";
 import { schema } from "@destack/schema";
 import { defineSetting, defineSettingGroup } from "@destack/setting/declare";
 
 /** An hour in milliseconds. */
 const HOUR = 3_600_000;
 
-/** The length of each part of a schedule in milliseconds, the longest first. */
+/** Each part of a schedule, its length in milliseconds and how often it is, the longest first. */
 const PERIODS = [
-    ["weeks", 7 * 24 * HOUR],
-    ["days", 24 * HOUR],
-    ["hours", HOUR],
+    ["weeks", 7 * 24 * HOUR, t.context("label")`Weekly`],
+    ["days", 24 * HOUR, t.context("label")`Daily`],
+    ["hours", HOUR, t.context("label")`Hourly`],
 ] as const;
 
 /** For how many hours, days and weeks a space has a backup of each. */
@@ -29,6 +29,13 @@ export const BackupSchedule = Object.assign(scheduleSchema, {
     /** Read how long the first change waits for a backup, absent without a schedule. */
     interval(schedule: BackupSchedule): number | undefined {
         return PERIODS.findLast(([part]) => schedule[part] > 0)?.[1];
+    },
+
+    /** Read how often it makes a backup, in a word. */
+    title(schedule: BackupSchedule): Message {
+        const period = PERIODS.findLast(([part]) => schedule[part] > 0);
+
+        return period?.[2] ?? t.context("label")`Off`;
     },
 
     /** Read when a backup made now expires: the first of a week last, then the first of a day. */

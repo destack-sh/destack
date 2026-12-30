@@ -34,6 +34,17 @@ export const HANDLER_PATH = "/handlers";
 /** The path of the files of backups below the stack package's mount. */
 export const EXPORT_PATH = "/exports";
 
+/** The end of the name of a space's file. */
+export const EXPORT_EXTENSION = ".destack";
+
+/** The day that an export adds to a name, and the numbers of further files with it. */
+const EXPORT_SUFFIX = /(?:-\d{4}-\d{2}-\d{2}(?:-\d+)?)?(?: ?\(\d+\))?(?:\.destack)?$/iu;
+
+/** Read the title of a space from the name of its file. */
+export function exportTitle(name: string): string {
+    return name.replace(EXPORT_SUFFIX, "");
+}
+
 /** The handle spaces serve their stack through, and machines and people call it by. */
 export default definePackage({
     title: t.context("title")`Stack`,

@@ -81,6 +81,14 @@ export const ObjectTypeReference = Object.assign(
             return `${reference.packageId}:${reference.type}`;
         },
 
+        /** Report whether two references are of one type. */
+        isSame(
+            one: Pick<ObjectReference, "packageId" | "type">,
+            other: Pick<ObjectReference, "packageId" | "type">,
+        ): boolean {
+            return one.packageId === other.packageId && one.type === other.type;
+        },
+
         /** Take the type of an object's reference. */
         of(reference: Pick<ObjectReference, "packageId" | "type">): ObjectTypeReference {
             return { packageId: reference.packageId, type: reference.type };
