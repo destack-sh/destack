@@ -189,7 +189,7 @@ export class SpacePool<Entry extends SpaceEntry> {
         return starting;
     }
 
-    /** Close a space once, detaching it from active so callers await close then reopen. */
+    /** Close a space once, answering calls until its database is free. */
     #close(space: Identifier<"space">, entry: Entry): Promise<void> {
         // join a close under way
         const known = this.#closing.get(space);
@@ -197,9 +197,9 @@ export class SpacePool<Entry extends SpaceEntry> {
             return known;
         }
 
-        // detach from active before awaiting close so concurrent callers never receive a closing space
-        this.#forget(space);
+        // answer calls with the closing space until its database is free
         const closing = entry.close().finally(() => {
+            this.#forget(space);
             if (this.#closing.get(space) === closing) {
                 this.#closing.delete(space);
             }
@@ -337,7 +337,8 @@ export class SpacePool<Entry extends SpaceEntry> {
             return false;
         }
 
-        // close the idle space
+        // detach before closing so calls arriving during archive upload wait and reopen
+        this.#forget(space);
         await this.#close(space, entry);
 
         return true;
