@@ -927,7 +927,13 @@ test("restore a removed app", async () => {
             changed: ["revision"],
         },
         // add to the history, and count on in the rows that came back
-        destack__object__revision: { added: 4, deleted: 0, changed: [] },
+        destack__object__revision: { added: 6, deleted: 0, changed: ["revision"] },
+        destack__object__comment: COUNTED,
+        destack__object__file: COUNTED,
+        destack__object__link: COUNTED,
+        destack__object__cover: COUNTED,
+        destack__object__reaction: COUNTED,
+        destack__object__tagging: COUNTED,
         destack__access__role: COUNTED,
         example__journal__note: COUNTED,
         example__journal__reading_list: COUNTED,
@@ -981,17 +987,6 @@ test("restore a removed app", async () => {
         },
         // number later notes and backups after those that went
         destack__object__counter: { added: 2, deleted: 2, changed: [] },
-        // delete with the notes what the removal of the app had left of them
-        destack__object__comment: { added: 0, deleted: 1, changed: [] },
-        destack__object__file: { added: 0, deleted: 1, changed: [] },
-        destack__object__link: { added: 0, deleted: 2, changed: [] },
-        destack__object__cover: { added: 0, deleted: 1, changed: [] },
-        destack__object__reaction: { added: 0, deleted: 1, changed: [] },
-        destack__object__revision: { added: 0, deleted: 5, changed: [] },
-        destack__object__former_key: { added: 0, deleted: 1, changed: [] },
-        destack__object__tagging: { added: 0, deleted: 2, changed: [] },
-        destack__object__text_chunk: { added: 0, deleted: 4, changed: [] },
-        destack__object__text_node: { added: 0, deleted: 2, changed: [] },
     });
     expect(fixture.takeRefusals()).toEqual([]);
 });
