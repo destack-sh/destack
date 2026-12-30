@@ -64,6 +64,7 @@ import { frame } from "../test/dom.ts";
 import { LOADING_DELAY } from "../solid/loading.ts";
 import { render, wait } from "../test/index.ts";
 import { type SearchState, useSearch } from "../scope/index.ts";
+import { PageMenu } from "./menu.ts";
 import { useAction } from "./state.ts";
 
 /** Bold the selected text of an editor. */
@@ -757,6 +758,7 @@ test("describe actions as menu entries at an element", () => {
                 isDestructive: false,
                 isRemoval: false,
                 origin: { kind: "engine" },
+                isEnabled: true,
                 state: {
                     kind: "pick",
                     input: present(direction, "the direction").describe(),
@@ -772,6 +774,7 @@ test("describe actions as menu entries at an element", () => {
                 isDestructive: false,
                 isRemoval: false,
                 origin: { kind: "engine" },
+                isEnabled: true,
                 state: { kind: "enter", input: present(date, "the day").describe() },
             },
             {
@@ -782,6 +785,7 @@ test("describe actions as menu entries at an element", () => {
                 isDestructive: false,
                 isRemoval: false,
                 origin: { kind: "engine" },
+                isEnabled: true,
                 state: { kind: "check", isOn: true },
             },
             {
@@ -792,6 +796,7 @@ test("describe actions as menu entries at an element", () => {
                 isDestructive: true,
                 isRemoval: true,
                 origin: { kind: "engine" },
+                isEnabled: true,
                 state: { kind: "run" },
             },
         ],
@@ -1506,7 +1511,7 @@ async function openBoards<const Objects extends Readonly<Record<string, ObjectTy
         return client;
     };
 
-    return [await open(first.id), await open(second.id), open, home.scope] as const;
+    return [await open(first.id), await open(second.id), open, home.scope, home] as const;
 }
 
 /** Open a page with two boards and some cards on them, answering questions from a list. */
@@ -1765,6 +1770,107 @@ test("offer to add what the home alone attaches to a memo", async () => {
     onTestFinished(() => asking.abort());
 
     expect((await host.permits(check, asking.signal).next()).value).toBe(true);
+});
+
+test("enable an action once home has one to pick", async () => {
+    // declare memos with marks, which the device does not follow
+    const mark = defineObject(
+        {
+            name: "mark",
+            plural: "marks",
+            title: t`${plural(argument("count"), { one: "mark", other: "marks" })}`,
+            scope: board,
+            fields: { tone: field.enum(["calm", "urgent"]).labeled(t`tone`) },
+            constraints: { once: { kind: "unique", on: ["parent", "tone"] } },
+            access: {
+                permissions: { read: through("parent", "read"), write: through("parent", "write") },
+            },
+            traits: [nested({ in: "any", add: "write" })],
+        },
+        (method) => ({
+            create: method.create({ title: t`Add mark` }),
+            unmark: method.delete({ key: ["parent", "tone"], title: t`Remove mark` }),
+        }),
+    );
+    const memo = defineObject(
+        {
+            name: "memo",
+            plural: "memos",
+            title: t`${plural(argument("count"), { one: "memo", other: "memos" })}`,
+            scope: board,
+            fields: { owner: field.reference(principal.user).caller() },
+            attachments: [mark.attach({ by: "write" })],
+            access: {
+                permissions: { read: relation("owner"), write: relation("owner") },
+                reserved: ["read", "write"],
+            },
+        },
+        (method) => ({ list: method.list(), create: method.create({ permission: "read" }) }),
+    );
+    const [client, , , , home] = await openBoards({ memo }, [mark]);
+    await client.$declare([mark.typeReference]);
+    const actions = new ActionRegistry();
+    const attaching = new AbortController();
+    onTestFinished(() => attaching.abort());
+    actions.attach(
+        {
+            open: ActionHost.closed,
+            clients: new Map([[client.$scope, client]]),
+            scope: client.$scope,
+            installation: "installation-1",
+            person: PERSON,
+        },
+        attaching.signal,
+    );
+
+    // create a memo with a mark at home, and one without
+    const person = home
+        .as(PERSON)
+        .client(definePackage({ ...testIdentity, objects: [board, memo, mark] }));
+    const marked = await client.memo.create({});
+    const bare = await client.memo.create({});
+    await person.mark.create({
+        boardId: client.$scope,
+        parent: memo.policy.reference(client.$scope, marked.id),
+        tone: "calm",
+    });
+
+    // open a menu on the marked memo
+    const [first, second] = [marked, bare].map(({ id }) => {
+        const part = document.createElement("section");
+        document.body.append(part);
+        onTestFinished(() => part.remove());
+        const reference = memo.policy.reference(client.$scope, id);
+        actions.place(() => new Place().with(selected(memo), () => [reference]), part);
+
+        return part;
+    });
+    const [element, setElement] = createSignal(present(first, "the marked memo's part"));
+    const found = await actions.on(untrack(element));
+    const shown: unknown[] = [];
+    createRoot((dispose) => {
+        // record each state the menu shows
+        onTestFinished(dispose);
+        const menu = new PageMenu(actions, element, () => found);
+        createEffect(menu.entries, (entries) => {
+            shown.push(entries.map(({ title, isEnabled }) => ({ title, isEnabled })));
+        });
+    });
+    const create = { title: "Add mark", isEnabled: true };
+    const disabled = [create, { title: "Remove mark", isEnabled: false }];
+    const enabled = [create, { title: "Remove mark", isEnabled: true }];
+
+    // enable the removal once home answers with the mark, also after losing home
+    await vi.waitFor(() => expect(shown).toEqual([disabled, enabled]));
+    client.$source.connection.set(ObjectConnectionState.offline(new Error("network is down")));
+    await testWorld().simulation.sleep(100);
+    expect(shown).toEqual([disabled, enabled]);
+
+    // turn to the memo without a mark
+    setElement(present(second, "the bare memo's part"));
+    await vi.waitFor(() => expect(shown).toEqual([disabled, enabled, disabled]));
+    await testWorld().simulation.sleep(100);
+    expect(shown).toEqual([disabled, enabled, disabled]);
 });
 
 test("check a nested object by its parent, any possible one until it is chosen", async () => {

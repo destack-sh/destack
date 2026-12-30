@@ -942,28 +942,37 @@ export class ActionRegistry {
             places: this.targetAt(element)?.places ?? [],
         }));
 
-        // list those the rows allow, reading at once what the running ones have to pick
-        const [listed, ...pickable] = await Promise.all([
-            this.#allowed(running, element, places),
-            ...running.map(async (action) => await this.#isPickable(action, element)),
-        ]);
-        const known = new Map(running.map((action, index) => [action, pickable[index] === true]));
-
-        // leave out those with nothing to pick, reading it for the ones the rows added
-        const isPickable = await Promise.all(
-            listed.map(async (action) => known.get(action) ?? this.#isPickable(action, element)),
-        );
-
-        return listed.filter((_action, index) => isPickable[index] === true);
+        return await this.#allowed(running, element, places);
     }
 
-    /** Report whether an action picking an object under those at an element has one to pick. */
-    async #isPickable(action: Action, element: Element | null): Promise<boolean> {
-        const { child } = action;
-
-        return (
-            child === undefined || (await this.#children(action, child, element)).rows.length > 0
-        );
+    /** Follow whether an action has an object to pick under some others, no before the read. */
+    async *isPickable(
+        action: Action,
+        parents: readonly ObjectReference[],
+        signal: AbortSignal,
+    ): AsyncGenerator<boolean> {
+        // open the menu before they are read
+        yield false;
+        try {
+            // follow the ones on this device, which their home adds to
+            const input = present(action.child, `the input of '${action.name}'`);
+            const followed = await this.#follow(input, parents);
+            if (followed === undefined) {
+                return;
+            }
+            try {
+                for await (const rows of Subscription.values(followed.live, signal)) {
+                    yield rows.length > 0;
+                }
+            } finally {
+                await followed.live.close();
+            }
+        } catch (error) {
+            // leave the one action disabled, and report why
+            if (!signal.aborted) {
+                reportError(error);
+            }
+        }
     }
 
     /** Find the nearest target of actions around an element, undefined for none. */
@@ -1094,7 +1103,11 @@ export class ActionRegistry {
         return others.length === 0 ? first : undefined;
     }
 
-    /** Describe an action as a menu lists it at an element, undefined where it does not run. */
+    /**
+     * Describe an action as a menu lists it at an element, undefined where it does not run.
+     *
+     * One that picks an object under those here is disabled until `isPickable` finds one.
+     */
     entry<Inputs extends ActionInputs>(
         action: Action<Inputs>,
         element: Element | null,
@@ -1114,6 +1127,7 @@ export class ActionRegistry {
             isDestructive: action.isDestructive,
             isRemoval: action.isRemoval,
             origin: ActionRegistry.#origin(action, localization),
+            isEnabled: action.child === undefined,
             state: this.#state(action, element, localization, given),
         };
     }
@@ -1458,7 +1472,7 @@ export class ActionRegistry {
         }
 
         // leave the states open without objects
-        const on = this.#on(action, element);
+        const on = this.objectsOf(action, element);
         const [first] = on;
         if (first === undefined) {
             return undefined;
@@ -1497,7 +1511,7 @@ export class ActionRegistry {
         }
 
         // follow the object the action is on, then list who reads the space, for a new object
-        const [target] = this.#on(action, element);
+        const [target] = this.objectsOf(action, element);
         const host = present(this.#host, `the host of ${action.name}`);
         const members = (await host.subjects(await host.space(), "read", kinds)) ?? [];
         const readers =
@@ -1528,15 +1542,18 @@ export class ActionRegistry {
         localization: Localization,
     ): Promise<Choice[]> {
         // read them, then title each by itself, or by the object titling it
-        const { type, rows, client } = await this.#children(action, input, element);
-        if (type === undefined || client === undefined) {
+        const followed = await this.#follow(input, this.objectsOf(action, element));
+        if (followed === undefined) {
             return [];
         }
+        const { type, client, live } = followed;
+        const rows = await this.#read(live, client.$source.connection);
         const context = client.$context();
 
         return Promise.all(
-            rows.map(async (row) => {
+            rows.map(async (found) => {
                 // refer to the row, and read the object titling it if its type has one
+                const row = JsonValue.object(found);
                 const scope = schema.string().parse(row["scope"]);
                 const reference = type.reference(scope, schema.string().parse(row["id"]));
                 const by = type.titleReference(row);
@@ -1552,24 +1569,18 @@ export class ActionRegistry {
         );
     }
 
-    /** Read the objects an input takes under those an action is on, in their space. */
-    async #children(
-        action: Action,
+    /** Follow the objects to pick for an input under some others, undefined for none. */
+    async #follow(
         input: ActionInput,
-        element: Element | null,
-    ): Promise<{
-        readonly type: ObjectType | undefined;
-        readonly rows: readonly JsonObject[];
-        readonly client: ObjectReplica | undefined;
-    }> {
-        // find their type and the replica of the space of those the action is on
+        parents: readonly ObjectReference[],
+    ): Promise<FollowedChildren | undefined> {
+        // find their type and the replica of the space of those they are under
         const taken = input.type;
-        const on = this.#on(action, element);
         const [reference] = taken.kind !== "object" || taken.types === "any" ? [] : taken.types;
         const under = taken.kind === "object" ? taken.under : undefined;
-        const [first] = on;
+        const [first] = parents;
         if (reference === undefined || under === undefined || first === undefined) {
-            return { type: undefined, rows: [], client: undefined };
+            return undefined;
         }
         const client = present(
             this.#host?.clients.get(first.scope),
@@ -1578,19 +1589,18 @@ export class ActionRegistry {
         await client.$declare([reference]);
         const type = client.$type(reference);
 
-        // read those referring to them
-        const ids = on.map(({ id }) => id);
-        const live = client
+        // follow those referring to them
+        const ids = parents.map(({ id }) => id);
+        const live: Subscription<readonly object[]> = client
             .$collection(type)
             .findMany({ where: { [under]: { id: { in: ids } } } })
             .subscribe();
-        const rows = await this.#read(live, client.$source.connection);
 
-        return { type, rows: rows.map((row) => JsonValue.object(row)), client };
+        return { type, client, live };
     }
 
     /** List the objects an action is on: its targets, or the objects it attaches under. */
-    #on(action: Action, element: Element | null): ObjectReference[] {
+    objectsOf(action: Action, element: Element | null): ObjectReference[] {
         // read the input naming them
         const name = action.call?.target ?? action.call?.parent;
         if (name === undefined) {
@@ -4187,6 +4197,16 @@ function attached(
         current = element;
         stop = attach(actions, element);
     };
+}
+
+/** The objects an action picks from under those it is on, as the page follows them. */
+interface FollowedChildren {
+    /** Their type. */
+    readonly type: ObjectType;
+    /** The replica of their space. */
+    readonly client: ObjectReplica;
+    /** Their rows. */
+    readonly live: Subscription<readonly object[]>;
 }
 
 /** Decide which actions the caller may run on all of some objects, one check per permission. */

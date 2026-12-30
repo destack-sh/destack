@@ -12,7 +12,8 @@ import {
 import { DeclarationReference } from "@destack/package/declare";
 import { SwatchName } from "@destack/style";
 import { JsonValue, present, schema } from "@destack/schema";
-import { type Accessor, createMemo, latest, mapArray } from "solid-js";
+import { ObjectReference } from "@destack/sync";
+import { type Accessor, createMemo, latest, mapArray, onCleanup } from "solid-js";
 import { ActionRegistry } from "./action.ts";
 import { useLocale } from "./locale.ts";
 import { useAction } from "./state.ts";
@@ -87,6 +88,8 @@ export const MenuEntry = schema.object({
     isRemoval: schema.boolean(),
     /** Where it comes from, the engine for an entry of a page that does not say. */
     origin: MenuEntryOrigin.default({ kind: "engine" }),
+    /** Whether a person can press it. */
+    isEnabled: schema.boolean(),
     /** What the menu does with it. */
     state: MenuEntryState,
 });
@@ -212,7 +215,34 @@ export class PageMenu implements MenuSource {
                         Number(one.call?.isDeletion ?? false) -
                         Number(other.call?.isDeletion ?? false),
                 ),
-            (action) => createMemo(() => actions.entry(action, element(), locale(), given)),
+            (action) => {
+                // enable one that picks an object once those it is on have any
+                const entry = createMemo(() => actions.entry(action, element(), locale(), given));
+                const parents = createMemo(
+                    () =>
+                        entry()?.isEnabled === false ? actions.objectsOf(action, element()) : [],
+                    { equals: isSameReferences },
+                );
+                const isFilled = createMemo(() => {
+                    // follow nothing for any other action
+                    const on = parents();
+                    if (on.length === 0) {
+                        return false;
+                    }
+
+                    // follow them until the menu closes
+                    const following = new AbortController();
+                    onCleanup(() => following.abort());
+
+                    return actions.isPickable(action, on, following.signal);
+                });
+
+                return createMemo(() => {
+                    const own = entry();
+
+                    return own !== undefined && isFilled() ? { ...own, isEnabled: true } : own;
+                });
+            },
         );
         this.entries = createMemo(() => described().flatMap((entry) => entry() ?? []));
     }
@@ -325,4 +355,15 @@ export class PageMenu implements MenuSource {
 
         return present(this.#listed().get(key), `the action '${key}' of a menu entry`);
     }
+}
+
+/** Report whether two lists refer to the same objects in order. */
+function isSameReferences(
+    one: readonly ObjectReference[],
+    other: readonly ObjectReference[],
+): boolean {
+    return (
+        one.length === other.length &&
+        one.every((each, index) => ObjectReference.isSame(each, other[index]))
+    );
 }
