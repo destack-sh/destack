@@ -14,6 +14,7 @@ export const vault = defineObject(
         name: "vault",
         plural: "vaults",
         title: t`${plural(argument("count"), { one: "vault", other: "vaults" })}`,
+        restore: "missing",
         scope: [space, account, organization],
         fields: {},
         access: {
