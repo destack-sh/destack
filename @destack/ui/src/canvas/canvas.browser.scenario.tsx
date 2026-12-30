@@ -124,6 +124,40 @@ export const canvasShape = defineScenario({
     ],
 });
 
+/** Draw a line freehand and a dot, then point with the laser until its line faded. */
+export const canvasInk = defineScenario({
+    of: Canvas,
+    interaction: viewInteraction,
+    name: "ink",
+    layout: "fullscreen",
+    render: () => <Plan />,
+    when: [
+        // draw a line, thin at its end once the pen is up
+        { focus: PLANE },
+        { press: "d" },
+        { pointerMove: PLANE, position: { x: 120, y: 690 } },
+        { pointerDown: {} },
+        { pointerMove: PLANE, position: { x: 200, y: 760 } },
+        { pointerMove: PLANE, position: { x: 320, y: 700 } },
+        { pointerUp: {}, then: [{ count: { css: "[data-stroke=shape-1]" }, is: 1 }] },
+
+        // draw a dot
+        { click: PLANE, position: { x: 400, y: 700 } },
+
+        // point with the laser, which leaves nothing behind
+        { press: "k", then: [{ count: { css: "[data-stroke=shape-2]" }, is: 1 }] },
+        { pointerMove: PLANE, position: { x: 500, y: 690 } },
+        { pointerDown: {} },
+        {
+            pointerMove: PLANE,
+            position: { x: 640, y: 760 },
+            then: [{ count: { css: "[data-slot=canvas-laser]" }, is: 1 }],
+        },
+        { pointerUp: {} },
+        { wait: 1500, then: [{ count: { css: "[data-slot=canvas-laser]" }, is: 0 }] },
+    ],
+});
+
 /** Draw a closed path with the pen, move a point of it, add one and take it out again. */
 export const canvasPen = defineScenario({
     of: Canvas,
@@ -160,6 +194,41 @@ export const canvasPen = defineScenario({
         },
         { press: "Delete", then: [{ count: { css: "[data-handle$=':place']" }, is: 3 }] },
         { press: "Escape", then: [{ count: { css: "[data-handle^='node:']" }, is: 0 }] },
+    ],
+});
+
+/** Draw a stroke to the edge without scrolling, and a second beside it. */
+export const canvasStrokes = defineScenario({
+    of: Canvas,
+    interaction: viewInteraction,
+    name: "strokes",
+    layout: "fullscreen",
+    render: () => <Plan />,
+    when: [
+        { focus: PLANE },
+        { press: "d" },
+        { pointerMove: PLANE, position: { x: 120, y: 690 } },
+        { pointerDown: {} },
+        { pointerMove: PLANE, position: { x: 220, y: 760 } },
+        { wait: 100 },
+        {
+            pointerUp: {},
+            then: [
+                { count: { css: "[data-shape=shape-1]" }, is: 1 },
+                {
+                    style: "transform",
+                    of: { css: "[data-slot=canvas-world]" },
+                    is: "matrix(0.993103, 0, 0, 0.993103, 64, 251.034)",
+                },
+            ],
+        },
+        { pointerMove: PLANE, position: { x: 260, y: 690 } },
+        { pointerDown: {} },
+        { pointerMove: PLANE, position: { x: 360, y: 730 } },
+        {
+            pointerUp: {},
+            then: [{ count: { css: "[data-shape=shape-2]" }, is: 1 }],
+        },
     ],
 });
 

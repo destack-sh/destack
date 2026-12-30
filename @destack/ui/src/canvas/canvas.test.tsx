@@ -18,6 +18,7 @@ import {
     nudgeShapes,
 } from "./action.ts";
 import { Canvas, CanvasSelection, CanvasShapes, CanvasViewport } from "./canvas.tsx";
+import { Ink, InkStroke } from "./ink.ts";
 import {
     type CanvasChange,
     type CanvasEdit,
@@ -62,6 +63,9 @@ function boxAt(x: number): CanvasShape {
         form: { kind: "box", width: 40, height: 40, outline: "rectangle", radius: 8 },
     };
 }
+
+/** The milliseconds between two places a 125 Hz device reads. */
+const SAMPLE_INTERVAL = 8;
 
 test("show a shape written again over its removal while the owner settles both", async () => {
     // hold each write's answer until the test gives it, the owner keeping its box at 0
@@ -399,14 +403,18 @@ function openCanvas() {
     ));
     const view = present(container.querySelector("[data-slot=canvas-viewport]"), "the view");
 
-    // send an event as a device does, with the places between two events
+    // send an event as a device does, with the places between two events, 8 ms apart
+    let time = 0;
     const send = (
         type: string,
         { at, read = [], expected = [], ...pointer }: Touch,
         target: Element = view,
     ): void => {
-        const eventAt = ([clientX, clientY]: readonly [number, number]): PointerEvent =>
-            new PointerEvent(type, {
+        const eventAt = (
+            [clientX, clientY]: readonly [number, number],
+            timeStamp: number,
+        ): PointerEvent => {
+            const event = new PointerEvent(type, {
                 ...pointer,
                 clientX,
                 clientY,
@@ -415,9 +423,20 @@ function openCanvas() {
                 bubbles: true,
                 cancelable: true,
             });
-        const event = Object.assign(eventAt(at), {
-            getCoalescedEvents: () => read.map(eventAt),
-            getPredictedEvents: () => expected.map(eventAt),
+
+            return Object.defineProperty(event, "timeStamp", { value: timeStamp });
+        };
+        const start = time;
+        time += SAMPLE_INTERVAL * Math.max(1, read.length);
+        const coalesced = read.map((each, index) =>
+            eventAt(each, start + SAMPLE_INTERVAL * (index + 1)),
+        );
+        const predicted = expected.map((each, index) =>
+            eventAt(each, time + SAMPLE_INTERVAL * (index + 1)),
+        );
+        const event = Object.assign(eventAt(at, time), {
+            getCoalescedEvents: () => coalesced,
+            getPredictedEvents: () => predicted,
         });
         target.dispatchEvent(event);
         flush();
@@ -510,20 +529,41 @@ test("draw every point of a pen, without its palm or the expected points", () =>
     send("pointerdown", { pointerId: 3, pointerType: "touch", at: [400, 300] });
     send("pointerup", { ...pen, at: [140, 100] });
 
-    // show both read points and the expected one, each halfway from the one before
-    expect(shown).toEqual([[], [0, 0, 0.5, 10, 20, 0.5, 25, 10, 0.5, 42.5, -15, 0.5]]);
+    // show the line through both read points alone
+    const line = new InkStroke(new Ink(2, "ink"), 1, { x: 0, y: 0, time: 8, pressure: 0.5 });
+    line.move({ x: 20, y: 40, time: 16, pressure: 0.5 });
+    line.move({ x: 40, y: 0, time: 24, pressure: 0.5 });
+    const read = line.triples();
+    expect(shown).toEqual([[], read]);
 
-    // write one stroke to where the pen ended, without the read point on its straight run
+    // write the stroke as it showed
     expect(writes.map(({ added }) => added.map(({ form }) => form))).toEqual([
         [
             {
                 kind: "stroke",
-                points: [0, 0, 0.5, 10, 20, 0.5, 40, 0, 0.5],
+                points: read,
                 isClosed: false,
                 pen: "ink",
             },
         ],
     ]);
+});
+
+test("draw to where the pen came up", () => {
+    // move once more as the pen comes up
+    const { state, writes, send } = openCanvas();
+    const pen = { pointerId: 1, pointerType: "pen" } as const;
+    state.use("draw");
+    flush();
+    send("pointerdown", { ...pen, at: [100, 100] });
+    send("pointermove", { ...pen, at: [140, 100] });
+    send("pointerup", { ...pen, at: [160, 110] });
+
+    // end at the release
+    const ends = writes.flatMap(({ added }) =>
+        added.map(({ form }) => (form.kind === "stroke" ? form.points.slice(-3) : [])),
+    );
+    expect(ends).toEqual([[60, 10, 0.5]]);
 });
 
 test("pan by a finger once a pen draws", () => {

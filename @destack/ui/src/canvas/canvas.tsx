@@ -23,6 +23,7 @@ import {
     groupShapes,
     importShapes,
     laser,
+    type LaserPoint,
     lockShapes,
     lockTool,
     OUTLINES,
@@ -40,7 +41,7 @@ import {
 import { ArrowPath } from "./arrow.ts";
 import { backdropFill } from "./backdrop.ts";
 import { CanvasSvg } from "./svg.ts";
-import { Ink } from "./ink.ts";
+import { Ink, type InkSample, InkStroke } from "./ink.ts";
 import { Outline } from "./outline.ts";
 import { CanvasPath } from "./path.ts";
 import {
@@ -171,17 +172,14 @@ const GROUP_STARTS: ReadonlySet<CanvasTool> = new Set(["box", "pen", "frame"]);
 /** The layer a stroke draws on: beneath every shape, or in its own place. */
 type InkLayer = "under" | "over";
 
-/** The most screen pixels a kept stroke strays from the drawn one, half a pixel showing none. */
-const SIMPLIFY_DISTANCE = 0.5;
-
-/** The canvas pixels across the laser pointer's line. */
-const LASER_WIDTH = 4;
-
-/** The pressure of a device that reports none. */
-const HALF_PRESSURE = 0.5;
+/** The canvas pixels across the laser pointer's line at the pointer. */
+const LASER_WIDTH = 6;
 
 /** The milliseconds the laser pointer's line stays, long enough to circle a thing. */
 const LASER_TIME = 1000;
+
+/** The milliseconds of the laser's lines a presence shares: two intervals, to miss one. */
+const LASER_SHARED_TIME = 2 * PRESENCE_INTERVAL;
 
 /** The screen pixels a press moves before it drags, a hand's tremor. */
 const DRAG_DISTANCE = 3;
@@ -818,8 +816,17 @@ export function CanvasViewport(properties: CanvasViewportProperties): JSX.Elemen
             // read the pointer, none away from the canvas
             const at = canvas.pointer();
 
-            // share the pointer and the laser's line
-            const trail = canvas.trail();
+            // share the pointer and the end of the laser's line
+            const { time: drawnAt = 0 } = canvas.trail().at(-1) ?? {};
+            const trail = canvas
+                .trail()
+                .filter(({ time }) => drawnAt - time < LASER_SHARED_TIME)
+                .map(({ x, y, time, isStart }) => ({
+                    x: Math.round(x * 10) / 10,
+                    y: Math.round(y * 10) / 10,
+                    time: Math.round(time),
+                    isStart,
+                }));
             const pointed = at === null ? new Place() : new Place().with(pointer, () => at);
 
             // share the view, unless it is another person's
@@ -827,7 +834,7 @@ export function CanvasViewport(properties: CanvasViewportProperties): JSX.Elemen
             const place =
                 seen === undefined ? pointed : pointed.with(viewport, () => ({ ...seen }));
 
-            return trail.length === 0 ? place : place.with(laser, () => [...trail]);
+            return trail.length === 0 ? place : place.with(laser, () => trail);
         }, view);
 
         // pan by the wheel, leaving one that zooms to the zoom
@@ -1276,7 +1283,7 @@ function CanvasPointers(properties: CanvasPresenceProperties): JSX.Element {
     );
 
     // glide to where they look, as their view arrives a few times a second
-    const { display } = useEnvironment();
+    const environment = useEnvironment();
     let holder: HTMLElement | undefined;
     const target = createMemo(
         () => {
@@ -1309,7 +1316,7 @@ function CanvasPointers(properties: CanvasPresenceProperties): JSX.Element {
             if (elapsed === 1) {
                 cancel();
             }
-        }, display);
+        }, environment.display);
 
         return cancel;
     });
@@ -1345,10 +1352,25 @@ function CanvasPointers(properties: CanvasPresenceProperties): JSX.Element {
 
                     // place the pointer and the selection
                     const at = () => pointer.read([presence().place]);
-                    const trail = () =>
-                        (laser.read([presence().place]) ?? []).map((point) =>
-                            canvas.toScreen({ ...point, width: 0, height: 0 }),
-                        );
+                    const shared = () => laser.read([presence().place]) ?? [];
+                    const trail = createMemo((before: readonly LaserPoint[] = []) => {
+                        // join the points shared now to those before that still show
+                        const [first] = shared();
+                        const from = (first?.time ?? Infinity) - LASER_TIME;
+
+                        return first === undefined
+                            ? before
+                            : [
+                                  ...before.filter(({ time }) => time > from && time < first.time),
+                                  ...shared(),
+                              ];
+                    });
+                    const line = () =>
+                        trail().map(({ x, y, time, isStart }) => ({
+                            ...canvas.toScreen({ x, y, width: 0, height: 0 }),
+                            time,
+                            isStart,
+                        }));
                     const boxes = () =>
                         Place.selection([presence().place]).flatMap((reference) => {
                             const shape = canvas.byId().get(reference.id);
@@ -1379,7 +1401,11 @@ function CanvasPointers(properties: CanvasPresenceProperties): JSX.Element {
                                     </For>
 
                                     {/* Line of the laser */}
-                                    <LaserView trail={trail()} fill={tint().solid} />
+                                    <LaserView
+                                        trail={line()}
+                                        delay={PRESENCE_INTERVAL}
+                                        fill={tint().solid}
+                                    />
 
                                     {/* Pointer */}
                                     <Show when={at()}>
@@ -1488,7 +1514,12 @@ export function CanvasShapes(properties: CanvasShapesProperties): JSX.Element {
 
             {/* Path under the pen, and the line of the laser */}
             <SketchView pointer={canvas.pointer()} />
-            <LaserView trail={canvas.trail()} fill={swatches.red.solid} />
+            <LaserView
+                trail={canvas.trail()}
+                delay={0}
+                fill={swatches.red.solid}
+                onFaded={() => canvas.point([])}
+            />
         </div>
     );
 }
@@ -1990,19 +2021,75 @@ function SketchView(properties: {
     );
 }
 
-/** Draw the line a laser pointer left, thinner toward its end. */
+/** Draw the lines a laser pointer left, each point thinner by its age until none is left. */
 function LaserView(properties: {
-    /** The points of the line, from where it started. */
-    readonly trail: readonly CanvasPoint[];
+    /** The points of the lines, in the order of their time. */
+    readonly trail: readonly LaserPoint[];
+    /** The milliseconds each point shows late, so that points that come in turns move evenly. */
+    readonly delay: number;
     /** The color it draws in. */
     readonly fill: string;
+    /** Remove the points once all faded. */
+    readonly onFaded?: () => void;
 }): JSX.Element {
-    const ink = new Ink(LASER_WIDTH, "ink");
-    const line = () =>
-        Ink.path(ink.outline(properties.trail.flatMap(({ x, y }) => [x, y, HALF_PRESSURE])));
+    // read the frames' time as the points', absent without a point that shows
+    const environment = useEnvironment();
+    const [now, setNow] = createSignal<number | undefined>(undefined, { ownedWrite: true });
+    const drawnAt = createMemo(() => properties.trail.at(-1)?.time);
+    let stop: (() => void) | undefined;
+    onCleanup(() => stop?.());
+    createEffect(drawnAt, (first) => {
+        // go on with the frames under way
+        if (first === undefined || stop !== undefined) {
+            return;
+        }
+
+        // draw each frame until the last point is past its time
+        let start: number | undefined;
+        stop = loopFrames((time) => {
+            // show the first point at the first frame, after its delay
+            start ??= time - first + properties.delay;
+            const at = time - start;
+            const isFaded = at - (untrack(drawnAt) ?? 0) >= LASER_TIME;
+            setNow(isFaded ? undefined : at);
+
+            // stop once it faded
+            if (isFaded) {
+                stop?.();
+                stop = undefined;
+                untrack(() => properties.onFaded)?.();
+            }
+        }, environment.display);
+    });
+
+    // outline each line's points that show, thinner by their age
+    const line = createMemo(() => {
+        // read the points that show
+        const at = now() ?? 0;
+        const isShown = ({ time }: LaserPoint) => properties.delay === 0 || time <= at;
+        const points = properties.trail.filter(
+            (point) => isShown(point) && at - point.time < LASER_TIME,
+        );
+
+        // draw each line apart
+        const starts = points.flatMap(({ isStart }, index) =>
+            isStart || index === 0 ? [index] : [],
+        );
+
+        return starts
+            .map((start, index) => {
+                const drawn = points.slice(start, starts[index + 1]);
+                const radii = drawn.map(
+                    ({ time }) => (LASER_WIDTH / 2) * Math.min(1, 1 - (at - time) / LASER_TIME),
+                );
+
+                return Ink.path(Ink.ribbon(drawn, radii));
+            })
+            .join("");
+    });
 
     return (
-        <Show when={properties.trail.length > 0}>
+        <Show when={now() !== undefined && line() !== ""}>
             <svg data-slot="canvas-laser" {...style.attrs(styles.line)} aria-hidden="true">
                 <path d={line()} {...style.attrs(styles.laser(properties.fill))} />
             </svg>
@@ -2991,6 +3078,7 @@ function follow(
     move: (screen: CanvasPoint, step: PointerEvent) => void,
     end: (isMoved: boolean, step: PointerEvent) => void,
     display: Display | undefined,
+    tremor: number = DRAG_DISTANCE,
 ): void {
     // follow the drag from the press
     const view: HTMLElement = event.currentTarget;
@@ -3030,7 +3118,7 @@ function follow(
         (step) => {
             // ignore other pointers and small moves
             const point = pointOf(step, view);
-            const isMoving = Math.hypot(point.x - from.x, point.y - from.y) > DRAG_DISTANCE;
+            const isMoving = Math.hypot(point.x - from.x, point.y - from.y) > tremor;
             if (!isOwn(step) || (last === undefined && !isMoving)) {
                 return;
             }
@@ -3118,7 +3206,7 @@ function pressWith(
     }
     // point with the laser, whose line fades behind it
     else if (tool === "laser") {
-        pointFrom(event, canvas, display);
+        pointFrom(event, canvas);
     }
     // draw a path with the pen: a corner by a click, a curve by a drag
     else if (tool === "pen") {
@@ -3307,113 +3395,122 @@ function pressWith(
     else if (tool === "eraser") {
         eraseFrom(event, canvas, display);
     }
-    // draw freehand with ink or a highlighter, from where the pen went down
+    // draw freehand with ink or a highlighter, on a canvas that stays in place
     else if (tool === "draw" || tool === "highlighter") {
         const pen: CanvasPen = tool === "draw" ? "ink" : "highlighter";
-        const points: number[] = [0, 0, event.pressure];
-        const origin = canvas.startAt(start);
-        let last = start;
-        let drawn: PointerEvent | undefined;
+        const { zoom } = canvas.camera();
+        const { parent, x, y } = canvas.startAt(start);
+        const origin = { parent, x: Math.round(x), y: Math.round(y) };
         const drawnId = canvas.options.newId();
-        const strokeOf = (ahead: readonly number[] = []) => ({
+        const sampleOf = (at: CanvasPoint, step: PointerEvent, pressure: number): InkSample => {
+            // place it from the stroke's origin, with the pressure of a pen alone
+            const point = canvas.toCanvas(at);
+
+            return {
+                x: point.x - start.x + x - origin.x,
+                y: point.y - start.y + y - origin.y,
+                time: step.timeStamp,
+                pressure: step.pointerType === "pen" ? pressure : null,
+            };
+        };
+        const ink = new Ink(STROKES[canvas.style().stroke], pen);
+        const line = new InkStroke(
+            ink,
+            zoom,
+            sampleOf(pointOf(event, view), event, event.pressure),
+        );
+        const strokeOf = (points: readonly number[], isClosed = false) => ({
             id: drawnId,
             ...origin,
             rotation: 0,
             isLocked: false,
             style: canvas.style(),
             label: "",
-            form: {
-                kind: "stroke" as const,
-                points: [...points, ...ahead],
-                isClosed: false,
-                pen,
-            },
+            form: { kind: "stroke" as const, points, isClosed, pen },
         });
+        let { pressure } = event;
         follow(
             event,
             canvas,
             (point, step) => {
-                // add every point the device read since the last event, or the last one while scrolling
-                const read = step === drawn ? [step] : samplesOf(step, "getCoalescedEvents");
-                const add = (each: PointerEvent, to: number[]): void => {
-                    const at = {
+                // follow every point the device read since the last event
+                for (const each of samplesOf(step)) {
+                    const placed = {
                         x: point.x + each.clientX - step.clientX,
                         y: point.y + each.clientY - step.clientY,
                     };
-                    last = Ink.ease(last, canvas.toCanvas(at));
-                    to.push(last.x - start.x, last.y - start.y, each.pressure);
-                };
-                for (const each of read) {
-                    add(each, points);
+                    ({ pressure } = each);
+                    line.move(sampleOf(placed, each, pressure));
                 }
 
-                // draw ahead to where the browser expects the pen, without keeping those points
-                const ahead: number[] = [];
-                const reached = last;
-                for (const each of step === drawn ? [] : samplesOf(step, "getPredictedEvents")) {
-                    add(each, ahead);
-                }
-                last = reached;
-                drawn = step;
-                canvas.preview([strokeOf(ahead)]);
+                // draw what the pen would leave if it came up now
+                canvas.preview([strokeOf(line.triples())]);
             },
-            (isMoved, step) => {
-                // add the release point with the last pressure
-                if (isMoved) {
-                    const end = canvas.toCanvas(pointOf(step, view));
-                    points.push(end.x - start.x, end.y - start.y, points.at(-1) ?? 0);
-                }
+            (_isMoved, step) => {
+                // follow the pen to where it came up, with the pressure from before
+                line.move(sampleOf(pointOf(step, view), step, pressure));
 
-                // keep the points that shape the stroke at half a screen pixel
-                if (points.length > 3) {
-                    const { zoom } = canvas.camera();
-                    const kept = Ink.simplify(points, SIMPLIFY_DISTANCE / zoom);
-
-                    // close ink that ends near its start
-                    const away = Ink.extent(kept) * zoom;
-                    const [endX = 0, endY = 0] = kept.slice(-3);
-                    const isClosed =
-                        pen === "ink" &&
-                        away > CLOSE_DISTANCE * 2 &&
-                        Math.hypot(endX, endY) * zoom < CLOSE_DISTANCE;
-                    const form = { ...strokeOf().form, points: kept, isClosed };
-                    canvas.create({ ...strokeOf(), form });
-                }
+                // close ink that ends near its start
+                const points = line.triples();
+                const away = Ink.extent(points) * zoom;
+                const [startX = 0, startY = 0] = points;
+                const [endX = 0, endY = 0] = points.slice(-3);
+                const isClosed =
+                    pen === "ink" &&
+                    away > CLOSE_DISTANCE * 2 &&
+                    Math.hypot(endX - startX, endY - startY) * zoom < CLOSE_DISTANCE;
+                canvas.create(strokeOf(points, isClosed));
             },
-            display,
+            undefined,
+            0,
         );
+
+        // show a dot as the pen goes down
+        canvas.preview([strokeOf(line.triples())]);
     }
 }
 
-/** Draw the laser pointer's line behind the pointer, each point of it fading after a moment. */
+/** Draw a line of the laser pointer behind the pointer. */
 function pointFrom(
     event: PointerEvent & { readonly currentTarget: HTMLElement },
     canvas: CanvasState,
-    display: Display,
 ): void {
-    // give each point the time of the frame it first shows in
-    let points: readonly { readonly at: CanvasPoint; readonly time: number | undefined }[] = [];
-    let stop: (() => void) | undefined;
-    const fade = (time: number): void => {
-        // remove the points past their time, and stop without any left
-        points = points
-            .map((point) => ({ ...point, time: point.time ?? time }))
-            .filter((point) => time - point.time < LASER_TIME);
-        canvas.point(points.map((point) => point.at));
-        if (points.length === 0) {
-            stop?.();
-            stop = undefined;
-        }
+    // start at the press
+    const view = event.currentTarget;
+    const sampleOf = (at: CanvasPoint, { timeStamp: time }: PointerEvent): InkSample => ({
+        ...canvas.toCanvas(at),
+        time,
+        pressure: null,
+    });
+    const before = canvas.trail();
+    const ink = new Ink(LASER_WIDTH / 2, "ink");
+    const line = new InkStroke(ink, canvas.camera().zoom, sampleOf(pointOf(event, view), event));
+    const show = (now: number): void => {
+        // add the line's points to those of the lines before, without any past its time
+        const from = now - LASER_TIME;
+        const points = line
+            .points(from)
+            .map(({ x, y, time }) => ({ x, y, time, isStart: time === event.timeStamp }));
+        canvas.point([...before.filter(({ time }) => time >= from), ...points]);
     };
-    const add = (screen: CanvasPoint): void => {
-        const { x, y } = canvas.toCanvas(screen);
-        points = [...points, { at: { x: Math.round(x), y: Math.round(y) }, time: undefined }];
-        stop ??= loopFrames(fade, display);
-    };
+    show(event.timeStamp);
 
-    // add a point at the press and at each move
-    add(pointOf(event, event.currentTarget));
-    follow(event, canvas, add, () => undefined, undefined);
+    // follow every point the device read
+    follow(
+        event,
+        canvas,
+        (point, step) => {
+            for (const each of samplesOf(step)) {
+                const x = point.x + each.clientX - step.clientX;
+                const y = point.y + each.clientY - step.clientY;
+                line.move(sampleOf({ x, y }, each));
+            }
+            show(step.timeStamp);
+        },
+        () => undefined,
+        undefined,
+        0,
+    );
 }
 
 /** Read an arrow between two ends in the look of new shapes. */
@@ -3776,14 +3873,11 @@ function pointOf(event: MouseEvent, element: HTMLElement): CanvasPoint {
     return { x: event.clientX - box.left, y: event.clientY - box.top };
 }
 
-/** Read the points a device read since its last event or the browser predicts, where it tells. */
-function samplesOf(
-    event: PointerEvent,
-    list: "getCoalescedEvents" | "getPredictedEvents",
-): readonly PointerEvent[] {
-    const samples = list in event ? event[list]() : [];
+/** Read each point the device read since the last event, the event's own without others. */
+function samplesOf(event: PointerEvent): readonly PointerEvent[] {
+    const samples = "getCoalescedEvents" in event ? event.getCoalescedEvents() : [];
 
-    return samples.length === 0 && list === "getCoalescedEvents" ? [event] : samples;
+    return samples.length === 0 ? [event] : samples;
 }
 
 /** Read the cursor of a tool. */
