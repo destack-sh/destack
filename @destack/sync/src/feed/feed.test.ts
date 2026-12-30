@@ -1570,6 +1570,18 @@ test("reset a limited query on resume", async () => {
     }).toEqual({ openings: ["stateful"], reset: true, rows: replayed(changes) });
 });
 
+test("refuse a stream over an upstream", async () => {
+    // read a database whose groups come from its source
+    const database = await open({ simulation: testSimulation({ seed: 1, start: START }) });
+    const upstream = { watches: [], groups: async () => [], group: () => undefined };
+    const feed = new Feed(database, [note], { upstream });
+
+    const pages = feed.subscribe({ notes: titled("Open") }, undefined, AbortSignal.timeout(5000));
+    await expect(pages.next()).rejects.toThrow(
+        new TypeError("a feed with an upstream serves watches alone"),
+    );
+});
+
 test("skip the advance span on unwatched commits", async () => {
     // open a feed over an inbox with one project
     const simulation = testSimulation({ seed: 1, start: START });

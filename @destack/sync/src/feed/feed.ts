@@ -287,6 +287,11 @@ export class Feed implements RunCache {
         signal: AbortSignal,
         options: FeedOptions = {},
     ): AsyncGenerator<Page> {
+        // refuse a feed with an upstream, whose groups are only known as of now
+        if (this.upstream !== undefined) {
+            throw new TypeError("a feed with an upstream serves watches alone");
+        }
+
         // resolve the queries
         const audience = options.audience ?? EVERYONE;
         const stream = new Stream(this, queries, audience, options);
