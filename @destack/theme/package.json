@@ -22,6 +22,7 @@
         "./tokens.json": "./src/token/tokens.json",
         "./tokens.stylex": "./src/token/tokens.stylex.ts",
         "./mark": "./src/brand/mark.ts",
+        "./planet": "./src/brand/planet.ts",
         "./brand.stylex": "./src/brand/brand.stylex.ts",
         "./motion.stylex": "./src/motion/motion.stylex.ts"
     },

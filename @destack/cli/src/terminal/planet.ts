@@ -1,4 +1,5 @@
 import { nth } from "@destack/schema";
+import { planet } from "@destack/theme/planet";
 import type { Terminal } from "./terminal.ts";
 
 /** What a dot of the planet shows: the ring in the terminal's own colour, the globe, or nothing. */
@@ -10,17 +11,14 @@ const DOTS = " ▘▝▀▖▌▞▛▗▚▐▜▄▙▟█";
 /** Where the samples of a dot lie along each side, as shares of it. */
 const SAMPLES = [1 / 6, 1 / 2, 5 / 6];
 
-/** The colours of the globe's lit and dark side, which stay orange among 256 colours. */
-const INKS = { signal: "#ff792e", shadow: "#c9502a" } as const;
+/** The brand's colours of the globe's lit and dark side, which stay orange among 256 colours. */
+const INKS = { signal: "#f4713f", shadow: "#8f3319" } as const;
 
-/** The globe's centre and radius, in the units of the brand's mark. */
-const GLOBE = { x: 16, y: 16, radius: 10.6 };
-
-/** The circle whose overlap with the globe is its dark side. */
-const SHADOW = { x: 20.8, y: 20.2, radius: 11 };
-
-/** The ring's extent across and down from the centre. */
-const RING = { across: 15.4, down: 4.6 };
+/** The middle of the ring's band, opened enough for a terminal's dots. */
+const RING = {
+    across: (planet.outer.across + planet.inner.across) / 2 + 1,
+    down: planet.outer.down,
+};
 
 /** The width of the drawing in the mark's units, the ring with its band. */
 const EXTENT = 34;
@@ -35,7 +33,7 @@ const MOON = 2.5;
 const ROOM = 1.3;
 
 /** The ring's inclination, in radians. */
-const TILT = (-22 * Math.PI) / 180;
+const TILT = (planet.tilt * Math.PI) / 180;
 
 /** The mark's planet as a terminal draws it, four dots to a character. */
 export class Planet {
@@ -86,8 +84,8 @@ export class Planet {
 function inkOf(column: number, row: number, moon: number | undefined): Ink {
     // measure a dot, which is twice as high as wide
     const width = EXTENT / (Planet.columns * 2);
-    const left = GLOBE.x - EXTENT / 2;
-    const top = GLOBE.y - Planet.rows * width * 2;
+    const left = planet.centre.x - EXTENT / 2;
+    const top = planet.centre.y - Planet.rows * width * 2;
     const inks = SAMPLES.flatMap((down) =>
         SAMPLES.map((across) =>
             inkAt(left + (column + across) * width, top + (row + down) * width * 2, moon),
@@ -100,12 +98,12 @@ function inkOf(column: number, row: number, moon: number | undefined): Ink {
 /** Read what a point of the mark shows. */
 function inkAt(x: number, y: number, moon: number | undefined): Ink {
     // turn the point into the ring's own directions
-    const [right, below] = [x - GLOBE.x, y - GLOBE.y];
+    const [right, below] = [x - planet.centre.x, y - planet.centre.y];
     const along = right * Math.cos(TILT) + below * Math.sin(TILT);
     const down = below * Math.cos(TILT) - right * Math.sin(TILT);
     const isWithin = (band: number) =>
         (along / (RING.across + band)) ** 2 + (down / (RING.down + band)) ** 2 <= 1;
-    const isGlobe = Math.hypot(right, below) <= GLOBE.radius;
+    const isGlobe = Math.hypot(right, below) <= planet.radius;
 
     // measure how far the moon is, which the globe covers when behind it
     const distance =
@@ -126,7 +124,9 @@ function inkAt(x: number, y: number, moon: number | undefined): Ink {
     }
     // draw the globe with its shadow side
     else if (isGlobe) {
-        return Math.hypot(x - SHADOW.x, y - SHADOW.y) <= SHADOW.radius ? "shadow" : "signal";
+        return Math.hypot(x - planet.light.x, y - planet.light.y) > planet.light.radius
+            ? "shadow"
+            : "signal";
     } else {
         return "none";
     }

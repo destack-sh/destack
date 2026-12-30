@@ -257,6 +257,7 @@
         "@destack/sync": "workspace:*",
         "@destack/telemetry": "workspace:*",
         "@destack/test": "workspace:*",
+        "@destack/theme": "workspace:*",
         "@destack/update": "workspace:*",
         "@destack/vault": "workspace:*",
         "@destack/view": "workspace:*",

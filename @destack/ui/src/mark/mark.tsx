@@ -1,7 +1,8 @@
 import * as style from "@destack/style";
 import { size, space } from "@destack/theme/tokens.stylex";
 import { brand } from "@destack/theme/brand.stylex";
-import { placement, planet } from "@destack/theme/mark";
+import { placement } from "@destack/theme/mark";
+import { planet } from "@destack/theme/planet";
 import { createUniqueId, type JSX, Show } from "@destack/view";
 
 /** The styles of the mark: a square the size of a line of large text by default. */

@@ -10,6 +10,7 @@ import {
 import { Failure } from "@destack/error";
 import { OriginPath } from "@destack/package";
 import { TimeZone } from "@destack/schema";
+import { planet } from "@destack/theme/planet";
 import de from "../../locale/de.json" with { type: "json" };
 import es from "../../locale/es.json" with { type: "json" };
 import fr from "../../locale/fr.json" with { type: "json" };
@@ -22,11 +23,12 @@ import { LOWEST_ASSURANCE, ViewState } from "../declare/state.ts";
 /** The translations of the package, which a server renders without a build to read. */
 const CATALOGS = [de, es, fr, it, nl, pt];
 
-/** The style of a failure's page: a planet over its words, in the colors of the theme last seen. */
+/** The style of a failure's page: the mark's planet over its words, on the theme last seen. */
 const FAILURE_STYLE = `:root {
     --ground: var(--destack-color-background, light-dark(#fbf8f3, #17161d));
     --ink: var(--destack-color-foreground, light-dark(#25222b, #f3eee6));
-    --planet: var(--destack-color-solid, #f4713f);
+    --planet: #f4713f;
+    --night: #18172b;
 }
 body {
     min-height: 100dvh;
@@ -43,10 +45,7 @@ body {
 }
 main { display: grid; justify-items: center; }
 svg { width: 104px; height: 104px; margin-bottom: 20px; overflow: visible; }
-.globe { fill: var(--planet); }
-.shade { fill: color-mix(in oklab, var(--planet) 75%, black); }
-.ring { fill: var(--ink); fill-rule: evenodd; }
-.moon { fill: var(--ink); stroke: var(--ground); stroke-width: 1; offset-path: path("M1.1 16.15a14.9 4.15 0 1 1 29.8 0a14.9 4.15 0 1 1 -29.8 0Z"); }
+.moon { fill: var(--ink); stroke: var(--ground); stroke-width: 1; offset-path: path("${planet.orbit}"); }
 [role=status] .moon { animation: orbit 2.4s linear infinite; }
 [role=alert] .moon { display: none; }
 h1 { margin: 0; font: 500 32px/1.2 Fraunces, ui-serif, Georgia, serif; letter-spacing: -0.01em; }
@@ -69,28 +68,14 @@ a:focus-visible { outline: 2px solid var(--planet); outline-offset: 3px; }
 const TEMPLATE_STYLE =
     "position:fixed;inset:0;display:grid;place-content:center;justify-items:center;gap:16px;font:16px/1.5 system-ui,sans-serif;color:var(--destack-color-foreground,CanvasText);background:var(--destack-color-background,Canvas)";
 
-/** The flat ring of a failure's planet, with the moon on it. */
-const FAILURE_RING = `<g transform="rotate(-22 16 16)">
-<path class="ring" d="M-1.6 16.3a17.6 5.3 0 1 1 35.2 0a17.6 5.3 0 1 1 -35.2 0ZM3.8 16a12.2 3 0 1 1 24.4 0a12.2 3 0 1 1 -24.4 0Z"/>
-<circle class="moon" r="2.4"/>
-</g>`;
+/** The moon on the ring of a failure's planet. */
+const FAILURE_MOON = `<circle class="moon" r="${planet.moon}"/>`;
 
-/** The planet over a failure's words, whose moon turns while the page starts. */
+/** The mark's planet over a failure's words, whose moon turns while the page starts. */
 const FAILURE_PLANET = `<svg viewBox="0 0 32 32" aria-hidden="true">
-<defs>
-<clipPath id="globe"><circle cx="16" cy="16" r="9.6"/></clipPath>
-<clipPath id="front"><path d="M-8 16H40V40H-8Z" transform="rotate(-22 16 16)"/></clipPath>
-<mask id="room" maskUnits="userSpaceOnUse" x="-8" y="-8" width="48" height="48">
-<rect x="-8" y="-8" width="48" height="48" fill="#fff"/>
-<g clip-path="url(#front)"><path d="M-2.3 16.3a18.3 6 0 1 1 36.6 0a18.3 6 0 1 1 -36.6 0ZM4.5 16a11.5 2.3 0 1 1 23 0a11.5 2.3 0 1 1 -23 0Z" fill-rule="evenodd" transform="rotate(-22 16 16)"/></g>
-</mask>
-</defs>
-${FAILURE_RING}
-<g mask="url(#room)">
-<circle class="globe" cx="16" cy="16" r="9.6"/>
-<circle class="shade" cx="21.5" cy="18.4" r="10" clip-path="url(#globe)"/>
-</g>
-<g clip-path="url(#front)">${FAILURE_RING}</g>
+${planet.draw({ size: "large", ring: "var(--ink)", globe: "var(--planet)", night: "var(--night)", id: "planet" })}
+<g mask="url(#behind-planet)">${FAILURE_MOON}</g>
+<g clip-path="url(#front-planet)">${FAILURE_MOON}</g>
 </svg>`;
 
 /**

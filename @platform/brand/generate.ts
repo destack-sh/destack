@@ -1,6 +1,7 @@
 import { BunEnvironment } from "@destack/environment/bun";
 import { brand } from "@destack/theme/brand.stylex";
-import { type MarkSize, placement, planet } from "@destack/theme/mark";
+import { placement } from "@destack/theme/mark";
+import { planet, type PlanetSize } from "@destack/theme/planet";
 import { DUNE } from "./banner/dune.ts";
 
 /** The corner radius of a rounded tile on the 32 grid. */
@@ -19,7 +20,7 @@ const DUSK = "#24224a";
 const ICON_SIZES = [180, 256, 512, 1024];
 
 /** The files of a macOS icon set, with their pixels and the drawing that reads at their size. */
-const MACOS_FILES: readonly (readonly [file: string, pixels: number, size: MarkSize])[] = [
+const MACOS_FILES: readonly (readonly [file: string, pixels: number, size: PlanetSize])[] = [
     ["icon_16x16", 16, "tiny"],
     ["icon_16x16@2x", 32, "tiny"],
     ["icon_32x32", 32, "small"],
@@ -84,10 +85,13 @@ async function render(svg: string, output: string, width: number): Promise<void>
 }
 
 /** Draw a channel's tile with the planet on it. */
-function tile(channel: Channel, size: MarkSize, corner: number, room = 0): string {
+function tile(channel: Channel, size: PlanetSize, corner: number, room = 0): string {
     // leave the room around the tile clear
     const side = 32 + 2 * room;
-    const mark = planet.draw({ size, ring: brand.cream, ...PLANETS[channel], id: "mark" });
+    const { globe, night } = PLANETS[channel];
+    const isDotted = size === "large";
+    const colors = { ring: brand.cream, globe, night: isDotted ? null : night };
+    const mark = planet.draw({ size, ...colors, id: "mark" });
 
     return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${-room} ${-room} ${side} ${side}">
   <rect width="32" height="32" rx="${corner}" fill="${brand.space}"/>
