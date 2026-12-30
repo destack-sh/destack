@@ -53,6 +53,7 @@ import { createFilePicker } from "@destack/view/primitives/upload";
 import { Icon } from "../icon/index.ts";
 import { ObjectNavigationContext } from "../object-chip/index.ts";
 import { FileItemGroup } from "../file-item/index.ts";
+import { Prose } from "../prose/index.ts";
 import { SkeletonText } from "../skeleton/index.ts";
 import { ToolbarSeparator } from "../toolbar/index.ts";
 import { type ObjectUpload, ObjectUploadItems, ObjectUploads } from "../object-upload/index.ts";
@@ -83,6 +84,12 @@ const styles = style.create({
         gap: space[5],
         minWidth: 0,
     },
+    // one line, as the editor's empty content
+    loading: {
+        display: "grid",
+        alignContent: "center",
+        blockSize: "1lh",
+    },
 });
 
 /** The properties of an object's text. */
@@ -109,9 +116,18 @@ export interface ObjectTextProperties {
 export function ObjectText(properties: ObjectTextProperties): JSX.Element {
     // load the text without holding back the view around it
     return (
-        <AsyncBoundary fallback={<SkeletonText lines={3} />} failure={ViewErrored}>
+        <AsyncBoundary fallback={<ObjectTextLoading />} failure={ViewErrored}>
             <ObjectTextEditor {...properties} />
         </AsyncBoundary>
+    );
+}
+
+/** Render the place of a loading text, as tall as an empty one. */
+function ObjectTextLoading(): JSX.Element {
+    return (
+        <Prose xstyle={styles.loading}>
+            <SkeletonText lines={1} />
+        </Prose>
     );
 }
 
