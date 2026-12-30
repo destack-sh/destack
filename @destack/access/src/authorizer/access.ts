@@ -76,6 +76,8 @@ export class Access {
     readonly partition: string | undefined;
     /** The next moment time changes the caller's relationships, sets, roles or elevation. */
     readonly until: number | undefined;
+    /** The last moment one of the caller's relationships expired, absent while none did. */
+    readonly expiredAt: number | undefined;
     /**
      * The chain's roles by permission and the caller's bindings, as one sorted JSON list.
      *
@@ -120,6 +122,7 @@ export class Access {
             readonly bindings: readonly RoleBinding[];
             readonly replicas: readonly ReplicaRegistration[];
             readonly until: number | undefined;
+            readonly expiredAt: number | undefined;
         },
     ) {
         // retain what the resolution read
@@ -143,6 +146,7 @@ export class Access {
                 : { scope: fenced.object.id, machine: fenced.movedTo };
         this.partition = resolved.links[0]?.partition;
         this.until = resolved.until;
+        this.expiredAt = resolved.expiredAt;
 
         // index the roles by the permissions they give, apart from the owner roles granting everything
         const roles = new Map<string, string[]>();
@@ -232,7 +236,7 @@ export class Access {
         Caller.requireChain(context);
 
         // read the subject sets of the caller with their containing scopes, beside the chain's roles
-        const [replicas, represented, chained, open, until] = await Promise.all([
+        const [replicas, represented, chained, open, anyones] = await Promise.all([
             snapshot.position === undefined
                 ? authorizer.requireLive(snapshot.database, chain, context.subject)
                 : [],
@@ -241,7 +245,7 @@ export class Access {
             ),
             Access.#readRoleRows(snapshot, chain, "scope", authorizer.cache(snapshot.database)),
             Access.#openBindings(snapshot, chain, context, authorizer.schema),
-            Access.#untilOpen(snapshot, context),
+            Access.#expiryOpen(snapshot, context),
         ]);
 
         // read the chain's grants, each within its space
@@ -257,7 +261,7 @@ export class Access {
         const next = earliest([
             roles.until,
             represented.until,
-            until,
+            anyones.until,
             ...(permissions ?? []).map((permission) => permission.until),
             ...[...authorizer.schema.elevated.values()].map((elevation) =>
                 Elevation.until(elevation, context.credential?.assurance, context.now),
@@ -276,6 +280,7 @@ export class Access {
             bindings,
             replicas,
             until: next,
+            expiredAt: latest([represented.expiredAt, anyones.expiredAt]),
         });
     }
 
@@ -484,6 +489,7 @@ export class Access {
             bindings,
             replicas: [...this.replicas, ...replicas],
             until: earliest([this.until, roles.until, expanded?.until]),
+            expiredAt: latest([this.expiredAt, expanded?.expiredAt]),
         });
     }
 
@@ -512,11 +518,11 @@ export class Access {
             );
     }
 
-    /** Read the next time a relationship to anyone starts or stops applying, absent if never. */
-    static async #untilOpen(
+    /** Read when a relationship to anyone next changes by time, and when one last expired. */
+    static async #expiryOpen(
         snapshot: Snapshot,
         context: Pick<ConditionContext, "now">,
-    ): Promise<number | undefined> {
+    ): Promise<{ readonly until: number | undefined; readonly expiredAt: number | undefined }> {
         // record the relationships read
         const { definition } = anyone;
         const given = alias(accessRelationship, "access_open");
@@ -525,16 +531,20 @@ export class Access {
             subjectType: definition.name,
         });
 
-        // read the earliest start or end after now
+        // read the earliest start or end after now, and the latest end before it
         const [read] = await snapshot.query(
-            async (source) => sql`SELECT ${TupleCondition.next(given, context)} AS "next"
+            async (source) => sql`SELECT ${TupleCondition.next(given, context)} AS "next",
+                    ${TupleCondition.last(given, context)} AS "last"
                 FROM ${source(accessRelationship)} AS ${given}
                 WHERE ${given.subjectPackageId} = ${definition.packageId}
                     AND ${given.subjectType} = ${definition.name}`,
-            schema.object({ next: schema.number().nullable() }),
+            schema.object({
+                next: schema.number().nullable(),
+                last: schema.number().nullable(),
+            }),
         );
 
-        return read?.next ?? undefined;
+        return { until: read?.next ?? undefined, expiredAt: read?.last ?? undefined };
     }
 
     /** Add the subject sets of some subjects breadth first. */
@@ -552,11 +562,13 @@ export class Access {
         readonly subjects: Subject[];
         readonly bindings: RoleBinding[];
         readonly until: number | undefined;
+        readonly expiredAt: number | undefined;
     }> {
         // allow the identities and verified subject sets, and their sets on the chain
         const expanded = new Map<string, Subject>();
         const bindings = new Map<string, RoleBinding>();
         const moments: (number | undefined)[] = [];
+        const expiries: (number | undefined)[] = [];
         let frontier = Access.#expand(subjects, expanded, authorizer, chain);
         while (frontier.length > 0) {
             // read the relationships and field sets of the frontier subjects together
@@ -601,6 +613,7 @@ export class Access {
 
             // note when each relationship of the frontier subjects next starts or stops applying
             moments.push(...held.map((row) => TupleCondition.until(row, context)), roles?.until);
+            expiries.push(...held.map((row) => TupleCondition.expiredAt(row, context)));
 
             // continue from each relationship's set and the permission sets it decides
             const next = [
@@ -626,6 +639,7 @@ export class Access {
             subjects: [...expanded.values()],
             bindings: [...bindings.values()],
             until: earliest(moments),
+            expiredAt: latest(expiries),
         };
     }
 
@@ -959,6 +973,7 @@ export class Access {
             bindings: this.bindings,
             replicas: this.replicas,
             until: this.until,
+            expiredAt: this.expiredAt,
         });
     }
 
@@ -1448,6 +1463,13 @@ export function earliest(moments: readonly (number | undefined)[]): number | und
     const present = moments.filter((moment): moment is number => moment !== undefined);
 
     return present.length === 0 ? undefined : Math.min(...present);
+}
+
+/** Read the latest of some moments, absent when none is present. */
+function latest(moments: readonly (number | undefined)[]): number | undefined {
+    const present = moments.filter((moment): moment is number => moment !== undefined);
+
+    return present.length === 0 ? undefined : Math.max(...present);
 }
 
 /** Some roles' rows with their permissions and the relationships on them. */

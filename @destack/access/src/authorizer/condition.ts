@@ -73,6 +73,24 @@ export class TupleCondition {
         return moments.length === 0 ? undefined : Math.min(...moments);
     }
 
+    /** Read when a relationship expired, absent while it did not. */
+    static expiredAt(
+        times: { readonly expiresAt: number | null },
+        context: Pick<ConditionContext, "now">,
+    ): number | undefined {
+        const { expiresAt } = times;
+
+        return expiresAt === null || expiresAt > context.now ? undefined : expiresAt;
+    }
+
+    /** Select the last time one of a query's relationships expired, null for never. */
+    static last(relationship: RelationshipColumnMap, { now }: Pick<ConditionContext, "now">): SQL {
+        const { expiresAt } = relationship;
+        const at = sql`CAST(${now} AS BIGINT)`;
+
+        return sql`CAST(MAX(CASE WHEN ${expiresAt} <= ${at} THEN ${expiresAt} END) AS DOUBLE PRECISION)`;
+    }
+
     /** Select the next time a query's relationships start or stop applying, null for never. */
     static next(relationship: RelationshipColumnMap, { now }: Pick<ConditionContext, "now">): SQL {
         // take a start or end after now

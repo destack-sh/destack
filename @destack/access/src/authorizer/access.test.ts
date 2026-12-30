@@ -17,6 +17,7 @@ function describe(access: Access | undefined) {
             isSuspended: access.isSuspended,
             moved: access.moved,
             until: access.until,
+            expiredAt: access.expiredAt,
         }
     );
 }

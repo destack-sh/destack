@@ -2167,11 +2167,15 @@ databaseTest(
                 )
             ).map((row) => ({ id: row["id"] }));
 
-            return { until: access.until, read: read.map((row) => row.id) };
+            return {
+                until: access.until,
+                expiredAt: access.expiredAt,
+                read: read.map((row) => row.id),
+            };
         };
         expect([await listed(1000), await listed(1500)]).toEqual([
-            { until: 1500, read: ["b", "c"] },
-            { until: undefined, read: ["b"] },
+            { until: 1500, expiredAt: undefined, read: ["b", "c"] },
+            { until: undefined, expiredAt: 1500, read: ["b"] },
         ]);
     },
 );
