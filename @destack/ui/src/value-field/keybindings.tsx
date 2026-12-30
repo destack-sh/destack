@@ -9,7 +9,6 @@ import {
     Keybindings,
 } from "@destack/object";
 import { ObjectTypeReference } from "@destack/sync";
-import type { ObjectStoreDescription } from "@destack/object/client";
 import { DeclarationReference } from "@destack/package/declare";
 import type { JsonObject } from "@destack/schema";
 import * as style from "@destack/style";
@@ -19,10 +18,11 @@ import {
     createSignal,
     For,
     type JSX,
+    type PackageState,
     Show,
     useActions,
-    useObjectStoreDescription,
     useLocale,
+    usePackages,
 } from "@destack/view";
 import { Button } from "../button/index.ts";
 import { Highlight } from "../highlight/index.ts";
@@ -118,24 +118,15 @@ class KeybindingRow {
         this.packageTitle = packageTitle;
     }
 
-    /** List a row per declared keybinding, and one per action without keybindings. */
-    static async list(served: ObjectStoreDescription): Promise<KeybindingRow[]> {
-        // read the actions and title of each build
-        const declared = await Promise.all(
-            served.packages.map(async (each) => {
-                // title a package with a view
-                const declaration = await served.package(each);
-                const hasView = declaration !== undefined && declaration.views.length > 0;
-                const actions = await served.declarations(each, ACTION_KIND);
+    /** List a row per keybinding that a package declares, and one per action without any. */
+    static list(owner: PackageState): KeybindingRow[] {
+        // read its actions, and its title where it has a view
+        const declaration = owner.description();
+        const hasView = (declaration?.views.length ?? 0) > 0;
+        const packageTitle = hasView ? declaration?.title : undefined;
+        const actions = owner.declarations(ACTION_KIND) ?? [];
 
-                return actions.map(({ description: action }) => ({
-                    action,
-                    packageTitle: hasView ? declaration.title : undefined,
-                }));
-            }),
-        );
-
-        return declared.flat().flatMap(({ action, packageTitle }): KeybindingRow[] => {
+        return actions.flatMap(({ description: action }): KeybindingRow[] => {
             // key each binding by the action and its input values
             const reference = DeclarationReference.key(DeclarationReference.of(action));
             const bindings = action.keybindings ?? [];
@@ -258,8 +249,8 @@ export function KeybindingsInput(properties: ValueInputProperties): JSX.Element 
     // list the rows of every declared action
     const locale = useLocale();
     const actions = useActions();
-    const description = useObjectStoreDescription();
-    const rows = createMemo(async () => await KeybindingRow.list(description()));
+    const packages = usePackages();
+    const rows = createMemo(() => packages().flatMap((each) => KeybindingRow.list(each)));
 
     // read the person's combinations
     const overrides = (): Keybindings =>
@@ -516,11 +507,7 @@ function KeybindingRowView(properties: {
     );
 }
 
-/** List the texts a search finds the rows by. */
-export async function keybindingTexts(
-    served: ObjectStoreDescription,
-): Promise<readonly (Message | string)[]> {
-    const rows = await KeybindingRow.list(served);
-
-    return rows.flatMap((row) => row.texts());
+/** List the texts a search finds the rows of a package by. */
+export function keybindingTexts(owner: PackageState): readonly (Message | string)[] {
+    return KeybindingRow.list(owner).flatMap((row) => row.texts());
 }

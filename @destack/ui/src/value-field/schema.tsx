@@ -1,8 +1,7 @@
 import type { Message } from "@destack/locale";
 import { ActionInput, type ActionType } from "@destack/object";
-import type { ObjectStoreDescription } from "@destack/object/client";
 import { type schema, SchemaReference } from "@destack/schema";
-import type { JSX } from "@destack/view";
+import type { JSX, PackageState } from "@destack/view";
 import type { ValueInputProperties } from "./value-field.tsx";
 
 /** Where an input sits: beside its label, below it in a card, or below it as the card's rows. */
@@ -16,8 +15,8 @@ export interface SchemaInput {
     readonly placement: SchemaInputPlacement;
     /** Render it for a value of the schema. */
     readonly render: (properties: ValueInputProperties) => JSX.Element;
-    /** List the texts a search finds it by, such as each action's title. */
-    readonly texts: (description: ObjectStoreDescription) => Promise<readonly (Message | string)[]>;
+    /** List the texts a search finds it by in a package, such as each action's title. */
+    readonly texts: (owner: PackageState) => readonly (Message | string)[];
 }
 
 /** Declare the input of a named schema. */
@@ -32,7 +31,7 @@ export function defineSchemaInput(input: {
     readonly texts?: SchemaInput["texts"];
 }): SchemaInput {
     // read the schema id from its metadata
-    const { schema: named, placement, render, texts = async () => [] } = input;
+    const { schema: named, placement, render, texts = () => [] } = input;
     const metadata: { readonly id?: unknown } | undefined = named.meta();
     const id = metadata?.id;
     if (typeof id !== "string") {
