@@ -203,6 +203,16 @@ export class Authorization {
         return this.authorizer.check(snapshot, permission, target, access);
     }
 
+    /** List the permissions, of some, the caller has on one object. */
+    async granted(
+        permissions: readonly PermissionReference[],
+        target: ObjectReference,
+    ): Promise<readonly PermissionReference[]> {
+        const access = await this.in(this.authorizer.chain.governingScope(target));
+
+        return await this.authorizer.granted(this.snapshot, permissions, target, access);
+    }
+
     /** Require the caller to have a permission on one object. */
     async require(permission: PermissionReference, target: ObjectReference): Promise<void> {
         const access = await this.in(this.authorizer.chain.governingScope(target));

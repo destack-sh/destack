@@ -2495,6 +2495,62 @@ test("decide by row or signed sets", async () => {
     });
 });
 
+test("list permissions of clubs with and without a row", async () => {
+    // store the row of one of two clubs, both with their ancestry
+    await using simulation = testSimulation();
+    const environment = simulation.environment("access");
+    const storage = await TestDatabase.create([...accessTables, clubTable], {
+        environment,
+        isMigrated: true,
+    });
+    onTestFinished(() => storage.close());
+    const mapping: TableMapping = {
+        policy: club,
+        table: clubTable,
+        id: "id",
+        scope: "scope",
+        attributes: { open: "open" },
+        relations: {},
+    };
+    const authorizer = new Authorizer([club], [mapping]);
+    const go = club.reference("universe", "go");
+    const access = new TestAccess(storage.database, environment);
+    await access.replicateScope(chess, club);
+    await access.replicateScope(go, club);
+    await access.replicateRelationship(chess, "member", carol, 0);
+    await storage.database.insert(clubTable).values({ id: "go", scope: "universe", open: 1 });
+
+    // decide the permissions of both clubs and of a missing one, together and each alone
+    const snapshot = storage.database.snapshot();
+    const caller = AccessContext.of(Caller.of(carol), 1000);
+    const resolved = await authorizer.resolve(snapshot, "universe", caller);
+    const permissions = [club.permission("join"), club.permission("visit")];
+    const missing = club.reference("universe", "bridge");
+    const targets = [chess, go, missing] as const;
+    const together = await Promise.all(
+        targets.map(async (target) => {
+            const granted = await authorizer.granted(snapshot, permissions, target, resolved);
+
+            return granted.map(({ name }) => name);
+        }),
+    );
+    const alone = await Promise.all(
+        targets.map(async (target) => {
+            const decisions = await Promise.all(
+                permissions.map((each) => authorizer.check(snapshot, each, target, resolved)),
+            );
+
+            return permissions
+                .filter((_each, index) => decisions[index]?.isAllowed === true)
+                .map(({ name }) => name);
+        }),
+    );
+    expect({ together, alone }).toEqual({
+        together: [["join"], ["visit"], []],
+        alone: [["join"], ["visit"], []],
+    });
+});
+
 /** Decide a caller's join and visit on the chess club, in memory and in SQL. */
 async function decide(
     authorizer: Authorizer,

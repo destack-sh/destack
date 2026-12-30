@@ -894,7 +894,50 @@ export class Authorizer {
         target: ObjectReference,
         access: Access,
     ): Promise<Decision> {
-        // read the object, a scope whose object row lives elsewhere by its ancestry row
+        // read the object, refusing a missing one
+        const found = await this.#read(snapshot, target);
+        if (found === undefined) {
+            return { isAllowed: false };
+        }
+
+        // decide it by the permission's query
+        const check = new Check(this, snapshot, access);
+        const { permitted, until } = await check.decide(permission, [found.row], found.mapping);
+
+        return { isAllowed: permitted.has(0), ...(until === undefined ? {} : { until }) };
+    }
+
+    /** List the permissions, of some, a caller has on one object. */
+    async granted(
+        snapshot: Snapshot,
+        permissions: readonly PermissionReference[],
+        target: ObjectReference,
+        access: Access,
+    ): Promise<readonly PermissionReference[]> {
+        // read the object once, and what decides it once for every permission
+        const found = await this.#read(snapshot, target);
+        const check = new Check(this, snapshot, access);
+        const granted: PermissionReference[] = [];
+        for (const permission of permissions) {
+            // decide it by the row, else by the caller's stated sets
+            const decided =
+                found === undefined
+                    ? undefined
+                    : await check.decide(permission, [found.row], found.mapping);
+            if (decided?.permitted.has(0) === true || this.#isStated(permission, target, access)) {
+                granted.push(permission);
+            }
+        }
+
+        return granted;
+    }
+
+    /** Read an object's row, of a scope whose object row lives elsewhere its ancestry row. */
+    async #read(
+        snapshot: Snapshot,
+        target: ObjectReference,
+    ): Promise<{ readonly mapping: TableMapping; readonly row: Row } | undefined> {
+        // read its own row
         const declared = this.schema.requireMapping(target);
         const read = async (mapping: TableMapping) =>
             await TableMapping.read(snapshot, mapping, target.scope, [target.id]);
@@ -903,17 +946,12 @@ export class Authorizer {
             found === undefined &&
             declared.policy.definition.scope === true &&
             declared.table !== Scope.table;
+
+        // else read its ancestry row
         const mapping = isStanding ? TableMapping.ancestry(declared.policy) : declared;
         const [row] = isStanding ? await read(mapping) : [found];
-        if (row === undefined) {
-            return { isAllowed: false };
-        }
 
-        // decide it by the permission's query
-        const check = new Check(this, snapshot, access);
-        const { permitted, until } = await check.decide(permission, [row], mapping);
-
-        return { isAllowed: permitted.has(0), ...(until === undefined ? {} : { until }) };
+        return row === undefined ? undefined : { mapping, row };
     }
 
     /** Require the caller to have every permission on one object, reporting the first it lacks. */
