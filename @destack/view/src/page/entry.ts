@@ -6,6 +6,7 @@ import {
     createSignal,
     onCleanup,
     onFlush,
+    untrack,
     useContext,
 } from "solid-js";
 
@@ -33,9 +34,16 @@ export class PageEntry {
             return;
         }
         const following = navigation.on((change) => {
-            // show the entry in an update of its own, which waits for its page
+            // show a new state of the entry at once
             setCurrent(change.entry);
-            onFlush(() => setShown({ ...change, entry: navigation.currentEntry }));
+            const { key, url } = untrack(shown).entry;
+            if (change.entry.key === key && change.entry.url === url) {
+                setShown(change);
+            }
+            // show another entry in an update of its own, which waits for its page
+            else {
+                onFlush(() => setShown({ ...change, entry: navigation.currentEntry }));
+            }
         });
         onCleanup(() => following[Symbol.dispose]());
     }

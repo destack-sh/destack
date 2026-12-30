@@ -79,14 +79,13 @@ test("open an earlier version's entry at its address with an empty state", async
     });
 });
 
-test("end at the last state written in one update", async () => {
+test("end at the last state written in one update", () => {
     // select a task and filter its list at once, then filter it again
     const { result: entry } = renderHook(useLocationState);
     const task = { ...TASKS.object, scope: "space-1", id: "task-1" };
     entry.change({ selection: [task] });
     entry.change({ list: { ...TASKS, filter: { status: "started" } } });
     entry.change({ list: { ...TASKS, filter: { status: "done" } } });
-    await Promise.resolve();
     flush();
 
     const { selection, list } = entry.state();
@@ -141,7 +140,7 @@ test("show the page until another loaded", async () => {
     );
 });
 
-test("type between letters", async () => {
+test("type between letters", () => {
     // follow a field's text in the entry's filter
     const { container, entry } = showEntry(
         new MemoryNavigation("https://tasks.example.test/"),
@@ -170,7 +169,6 @@ test("type between letters", async () => {
     type("p", 0);
     type("n", 1);
     type("a", 1);
-    await Promise.resolve();
     flush();
 
     expect({
