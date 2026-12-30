@@ -37,6 +37,26 @@
             "Effect": "Deny",
             "Action": ["rds:DeleteDBInstance", "rds:DeleteDBSnapshot", "s3:DeleteBucket"],
             "Resource": "*"
+        },
+        {
+            "Sid": "SsmDeployDocumentOnly",
+            "Effect": "Deny",
+            "Action": ["ssm:SendCommand"],
+            "NotResource": [
+                "arn:aws:ssm:*:${account}:document/destack-*-deploy",
+                "arn:aws:ec2:*:${account}:instance/*"
+            ]
+        },
+        {
+            "Sid": "SsmDeployTaggedServersOnly",
+            "Effect": "Deny",
+            "Action": ["ssm:SendCommand"],
+            "Resource": "arn:aws:ec2:*:${account}:instance/*",
+            "Condition": {
+                "StringNotEquals": {
+                    "aws:ResourceTag/Role": ["server", "universe"]
+                }
+            }
         }
     ]
 }

@@ -22,3 +22,31 @@ variable "mail_region" {
   description = "The region SES sends the platform's mail from."
   type        = string
 }
+
+variable "edge_origin" {
+  description = "Public IPv4 address of the default edge server (EU region server) answering destack.app and wildcards; empty keeps placeholder AAAA 100::."
+  type        = string
+  default     = ""
+}
+
+variable "edge_balancer" {
+  description = "Optional Cloudflare Load Balancer hostname (CNAME); when set, destack.app, *.destack.space, and *.destack.computer all route through it."
+  type        = string
+  default     = ""
+}
+
+variable "universe_origin" {
+  description = "Public IPv4 address of the universe server in Zurich for universe.destack.app."
+  type        = string
+}
+
+variable "origin_pull_certificate" {
+  description = "PEM client certificate for per-zone custom Authenticated Origin Pulls."
+  type        = string
+}
+
+variable "origin_pull_private_key" {
+  description = "PEM private key for per-zone custom Authenticated Origin Pulls."
+  type        = string
+  sensitive   = true
+}
