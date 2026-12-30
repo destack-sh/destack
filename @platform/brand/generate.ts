@@ -1,19 +1,57 @@
 import { BunEnvironment } from "@destack/environment/bun";
+import { brand } from "@destack/theme/brand.stylex";
+import { type MarkSize, placement, planet } from "@destack/theme/mark";
+import { DUNE } from "./banner/dune.ts";
 
-/** The square clip of each icon master, which the rounded variant replaces. */
-const SQUARE = '<rect width="32" height="32"/>';
+/** The corner radius of a rounded tile on the 32 grid. */
+const CORNER = 7;
 
-/** The rounded clip, with a corner radius of 7 on the 32 grid. */
-const ROUNDED = '<rect width="32" height="32" rx="7"/>';
+/** The corner radius of a macOS tile on the 32 grid: 185 of its 824 pixels. */
+const MACOS_CORNER = 7.18;
+
+/** The room around a macOS tile on the 32 grid: 100 of 1024 pixels. */
+const MACOS_ROOM = 3.88;
+
+/** The tile's color in a dark browser, one step lighter than the browser's own tabs. */
+const DUSK = "#24224a";
 
 /** The icon sizes to render, the 1024 one without a size suffix. */
 const ICON_SIZES = [180, 256, 512, 1024];
 
-/** The favicon sizes browsers ask for. */
-const FAVICON_SIZES = [16, 32, 48];
+/** The files of a macOS icon set, with their pixels and the drawing that reads at their size. */
+const MACOS_FILES: readonly (readonly [file: string, pixels: number, size: MarkSize])[] = [
+    ["icon_16x16", 16, "tiny"],
+    ["icon_16x16@2x", 32, "tiny"],
+    ["icon_32x32", 32, "small"],
+    ["icon_32x32@2x", 64, "small"],
+    ["icon_128x128", 128, "large"],
+    ["icon_128x128@2x", 256, "large"],
+    ["icon_256x256", 256, "large"],
+    ["icon_256x256@2x", 512, "large"],
+    ["icon_512x512", 512, "large"],
+    ["icon_512x512@2x", 1024, "large"],
+];
 
-/** The social layouts, each rendered at its intended upload size. */
-const BANNERS = ["og", "github-social", "x-header", "linkedin-company", "linkedin-profile"];
+/** The social layouts at their upload size, each with the corner and width of its frame. */
+const BANNERS = [
+    { name: "og", width: 1200, height: 630, frame: [150, 100, 1300] },
+    { name: "github-social", width: 1280, height: 640, frame: [150, 110, 1300] },
+    { name: "x-header", width: 1500, height: 500, frame: [-60, 165, 1640] },
+    { name: "linkedin-company", width: 1128, height: 188, frame: [-420, 226, 2560] },
+    { name: "linkedin-profile", width: 1584, height: 396, frame: [-200, 200, 1960] },
+] as const;
+
+/** A social layout. */
+type Banner = (typeof BANNERS)[number];
+
+/** A release channel with an icon of its own. */
+type Channel = "" | "-local";
+
+/** The planet of each channel: the orange one, and a violet one for the local universe. */
+const PLANETS: Readonly<Record<Channel, { readonly globe: string; readonly night: string }>> = {
+    "": { globe: brand.signal, night: brand.shadow },
+    "-local": { globe: "#9b7bea", night: "#4d3596" },
+};
 
 /** The system's files and processes this script works with. */
 const { files, process } = BunEnvironment.system;
@@ -21,48 +59,128 @@ const { files, process } = BunEnvironment.system;
 /** The brand package's directory, where every source and output lies. */
 const directory = import.meta.dirname;
 
-/** Render an SVG to a PNG with rsvg-convert, at a square size or its own. */
-async function render(source: string, output: string, size?: number): Promise<void> {
-    const dimensions = size === undefined ? [] : ["-w", String(size), "-h", String(size)];
-    const { code, stderr } = await process.run([
-        "rsvg-convert",
-        ...dimensions,
-        "-o",
-        output,
-        source,
-    ]);
+/** The desktop's native directory, which compiles its own copies of the artwork. */
+const DESKTOP = `${directory}/../../@destack/desktop/native`;
+
+/** The company page's directory, which serves a copy of the icon. */
+const COMPANY = `${directory}/../company/public`;
+
+/** Run a program, failing with what it printed. */
+async function run(words: readonly string[]): Promise<void> {
+    const { code, stderr } = await process.run([...words]);
     if (code !== 0) {
         const message = new TextDecoder().decode(stderr).trim();
-        throw new Error(`could not render '${source}': rsvg-convert answered ${message}`);
+        throw new Error(`could not run '${words.join(" ")}': ${message}`);
     }
 }
 
-// derive the rounded outline from each square master
-for (const channel of ["", "-local"]) {
-    const master = `${directory}/icon/icon${channel}`;
-    const source = await files.readTextFile(`${master}.svg`);
-    if (!source.includes(SQUARE)) {
-        throw new Error(`icon '${master}.svg' is invalid: must clip to a square`);
-    }
-    await files.writeTextFile(`${master}-rounded.svg`, source.replace(SQUARE, ROUNDED));
+/** Render an SVG document to a PNG of a width. */
+async function render(svg: string, output: string, width: number): Promise<void> {
+    // write the drawing beside its output for as long as it renders
+    const source = `${output}.svg`;
+    await files.writeTextFile(source, svg);
+    await run(["rsvg-convert", "-w", String(width), "-o", output, source]);
+    await files.remove(source);
+}
 
-    // render the square and rounded icons at each size
-    for (const variant of [master, `${master}-rounded`]) {
-        for (const size of ICON_SIZES) {
-            const output = `${variant}${size === 1024 ? "" : `-${size}`}.png`;
-            await render(`${variant}.svg`, output, size);
-        }
+/** Draw a channel's tile with the planet on it. */
+function tile(channel: Channel, size: MarkSize, corner: number, room = 0): string {
+    // leave the room around the tile clear
+    const side = 32 + 2 * room;
+    const mark = planet.draw({ size, ring: brand.cream, ...PLANETS[channel], id: "mark" });
+
+    return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${-room} ${-room} ${side} ${side}">
+  <rect width="32" height="32" rx="${corner}" fill="${brand.space}"/>
+  <g transform="${placement[size]}">${mark}</g>
+</svg>
+`;
+}
+
+/** Draw a channel's square and rounded icons, and render them at each size. */
+async function generateIcon(channel: Channel): Promise<void> {
+    // draw the square icon large, and the rounded one for the menus and pages that show it small
+    const icon = `${directory}/icon/icon${channel}`;
+    await files.writeTextFile(`${icon}.svg`, tile(channel, "large", 0));
+    await files.writeTextFile(`${icon}-rounded.svg`, tile(channel, "small", CORNER));
+
+    // render both at each size, the 180 pixel one for a home screen of 60 points
+    for (const pixels of ICON_SIZES) {
+        const size = pixels === 180 ? "small" : "large";
+        const suffix = pixels === 1024 ? "" : `-${pixels}`;
+        await render(tile(channel, size, 0), `${icon}${suffix}.png`, pixels);
+        await render(tile(channel, size, CORNER), `${icon}-rounded${suffix}.png`, pixels);
     }
 }
 
-// render the favicon at each size
-for (const size of FAVICON_SIZES) {
+/** Render a channel's macOS icon and its container, each size with its own drawing. */
+async function generateMacosIcon(channel: Channel): Promise<void> {
+    // render every file of the icon set
+    const icon = `${directory}/icon/icon${channel}`;
+    const iconset = `${icon}.iconset`;
+    await files.mkdir(iconset, { recursive: true });
+    for (const [file, pixels, size] of MACOS_FILES) {
+        const svg = tile(channel, size, MACOS_CORNER, MACOS_ROOM);
+        await render(svg, `${iconset}/${file}.png`, pixels);
+    }
+
+    // pack the set, and render the icon alone
+    await run(["iconutil", "-c", "icns", "-o", `${icon}.icns`, iconset]);
+    await files.remove(iconset, { recursive: true });
+    await render(tile(channel, "large", MACOS_CORNER, MACOS_ROOM), `${icon}-macos.png`, 1024);
+}
+
+/** Copy the desktop's icons, and render its tray's glyph for the system to tint. */
+async function generateDesktop(): Promise<void> {
+    // copy the icons its executable compiles
+    await files.copyFile(`${directory}/icon/icon-rounded-512.png`, `${DESKTOP}/icon.png`);
+    await files.copyFile(`${directory}/icon/icon.icns`, `${DESKTOP}/icon.icns`);
+
+    // render the glyph in black alone
+    const ink = "#000";
+    const glyph = planet.draw({ size: "tiny", ring: ink, globe: ink, night: ink, id: "mark" });
+    const tray = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">${glyph}</svg>`;
+    await render(tray, `${DESKTOP}/icons/tray.png`, 44);
+}
+
+/** Draw the favicon, lighter in a dark browser, and render it at the sizes browsers ask for. */
+async function generateFavicon(): Promise<void> {
+    // draw the vector for a tab
     const favicon = `${directory}/favicon/favicon`;
-    await render(`${favicon}.svg`, `${favicon}-${size}.png`, size);
+    const tab = tile("", "tiny", CORNER);
+    const dusk = `<style>@media (prefers-color-scheme: dark) { rect { fill: ${DUSK}; } }</style>`;
+    await files.writeTextFile(`${favicon}.svg`, tab.replace("<rect", `${dusk}\n  <rect`));
+
+    // render the rasters, the 32 pixel one for a tab at twice the scale
+    await render(tab, `${favicon}-16.png`, 16);
+    await render(tab, `${favicon}-32.png`, 32);
+    await render(tile("", "small", CORNER), `${favicon}-48.png`, 48);
 }
 
-// render each social layout
-for (const name of BANNERS) {
-    const banner = `${directory}/banner/${name}`;
-    await render(`${banner}.svg`, `${banner}.png`);
+/** Frame the dune for a social layout, and render it. */
+async function generateBanner({ name, width, height, frame }: Banner): Promise<void> {
+    // cut the layout's frame out of the canvas
+    const [left, top, across] = frame;
+    const box = `${left} ${top} ${across} ${(across * height) / width}`;
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${box}" width="${width}" height="${height}" role="img" aria-label="A traveller on a dune under a planet's ring">
+${DUNE}
+</svg>
+`;
+
+    // write the vector and its raster
+    await files.writeTextFile(`${directory}/banner/${name}.svg`, svg);
+    await render(svg, `${directory}/banner/${name}.png`, width);
+}
+
+// generate the icons before the desktop copies them
+for (const channel of ["", "-local"] as const) {
+    await generateIcon(channel);
+    await generateMacosIcon(channel);
+}
+await generateDesktop();
+await files.copyFile(`${directory}/icon/icon-rounded.svg`, `${COMPANY}/destack.svg`);
+await generateFavicon();
+
+// generate each social layout
+for (const banner of BANNERS) {
+    await generateBanner(banner);
 }
