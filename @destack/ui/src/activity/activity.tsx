@@ -40,6 +40,12 @@ import { Icon } from "../icon/index.ts";
 import { LineText } from "../line-text/index.ts";
 import { ObjectPropertyLabel, ObjectPropertyRow } from "../object-properties/index.ts";
 
+/** The change of a field without values. */
+const EDITED = t.context("option")`Edited`;
+
+/** The same change after the label of its field. */
+const LABELED_EDITED = t.context("label")`edited`;
+
 /** The most lines an item shows of quoted words, or of a value. */
 const QUOTE_LINES = 2;
 
@@ -162,6 +168,12 @@ const styles = style.create({
         columnGap: space[2],
         minWidth: 0,
         maxWidth: "100%",
+    },
+    // end the words of a change without values in an ellipsis
+    edited: {
+        minWidth: 0,
+        overflow: "hidden",
+        textOverflow: "ellipsis",
     },
     after: {
         textDecorationLine: "none",
@@ -662,9 +674,11 @@ export function ActivityFieldValue(
             <Show
                 when={values()}
                 fallback={
-                    <span {...style.attrs(styles.start)}>
-                        {properties.children}
-                        <span>{locale().render(t.context("option")`Edited`)}</span>
+                    <span {...style.attrs(styles.edited)}>
+                        {properties.children}{" "}
+                        {locale().render(
+                            properties.children === undefined ? EDITED : LABELED_EDITED,
+                        )}
                     </span>
                 }
             >

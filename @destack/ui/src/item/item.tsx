@@ -140,6 +140,8 @@ const styles = style.create({
     },
     // a plain button whose hit area covers its item
     button: {
+        // cut a long title in the button as beside it
+        minInlineSize: 0,
         padding: 0,
         borderWidth: 0,
         backgroundColor: "transparent",
@@ -206,6 +208,7 @@ const styles = style.create({
         alignItems: "center",
         gap: space[2],
         width: "fit-content",
+        maxWidth: "100%",
         fontWeight: weight.medium,
     },
     description: {

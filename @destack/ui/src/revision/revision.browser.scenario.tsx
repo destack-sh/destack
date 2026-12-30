@@ -103,6 +103,9 @@ const notebook = defineView({
     }),
 });
 
+/** The titles of the rows. */
+const TITLES = { css: "[data-slot=object-list-item-title]" } as const;
+
 /** The rows of changes. */
 const ROWS = { css: "[data-slot=object-list-item-subtitle]" } as const;
 
@@ -141,7 +144,7 @@ export const revisionLayout = defineScenario({
     ],
 });
 
-/** Rename a note, with the title before and after on a short row. */
+/** Rename a note, with the title before and after in the title of a short row. */
 export const revisionRename = defineScenario({
     of: notebook,
     interaction: viewInteraction,
@@ -154,8 +157,8 @@ export const revisionRename = defineScenario({
         { call: "note.update", as: "owner", input: { id: "$note", title: "Launch plan for May" } },
     ],
     then: [
-        { texts: ROWS, is: ["TitleOffsiteLaunch plan for May", "Created"] },
-        { visible: { css: "[data-slot=activity-field] del" }, is: true },
+        { texts: TITLES, is: ["Offsite → Launch plan for May", "Launch plan for May"] },
+        { texts: ROWS, is: ["Created"] },
     ],
 });
 

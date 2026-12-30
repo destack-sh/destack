@@ -21,11 +21,13 @@ import {
     LayoutCatalog,
     type LayoutQuery,
     LookupObject,
+    omit,
     Show,
     untrack,
     useActions,
     useContext,
     useLocale,
+    useObjectAppearance,
     useObjects,
 } from "@destack/view";
 import {
@@ -35,8 +37,9 @@ import {
     type ActivitySessionRow,
 } from "../activity/index.ts";
 import { ActionButton } from "../action/index.ts";
-import { ObjectAvatar, ObjectTitle } from "../avatar/index.ts";
+import { ObjectTitle } from "../avatar/index.ts";
 import { AsyncBoundary } from "../boundary/index.ts";
+import { ObjectIcon } from "../choice-icon/index.ts";
 import { ObjectLayoutContent, ObjectLayoutDisplay } from "../object-layout/index.ts";
 import {
     ObjectListItem,
@@ -61,6 +64,9 @@ const CALLER = "6.5rem";
 
 /** The width of a list whose rows stack their values below the title. */
 const STACKED = "@container object-list (width <= 28rem)";
+
+/** The least width of a former title, one character 7 pixels wide and an ellipsis. */
+const FORMER = "1.25rem";
 
 /** The words of a change of a whole object, by kind. */
 const CHANGES: { readonly [Kind in RevisionLine["kind"]]?: Message } = {
@@ -94,6 +100,8 @@ const styles = style.create({
         alignItems: "center",
         gap: space[2],
         minWidth: 0,
+        // leave the rest of the row to the change
+        maxWidth: { default: "60%", [STACKED]: "none" },
     },
     // end a long title in an ellipsis
     words: {
@@ -101,14 +109,16 @@ const styles = style.create({
         overflow: "hidden",
         textOverflow: "ellipsis",
     },
-    // take its own width before a long title takes the rest
-    subtitle: { flexBasis: { default: "auto", [STACKED]: "100%" } },
+    // cut the former title before the new one
+    titles: { display: "flex", minWidth: 0, whiteSpace: "pre" },
+    former: { flexShrink: 999, minWidth: FORMER, color: color.mutedForeground },
+    arrow: { flexShrink: 0, color: color.mutedForeground },
     // wrap the change, but on one line of a wide list
     change: {
         display: "flex",
         flexWrap: { default: "wrap", [ROW]: "nowrap" },
         alignItems: "center",
-        columnGap: space[2],
+        columnGap: space[1],
         minWidth: 0,
         color: color.mutedForeground,
         whiteSpace: { default: "normal", [ROW]: "nowrap" },
@@ -152,6 +162,8 @@ export function RevisionLayout(properties: {
     readonly query: LayoutQuery<ActivitySessionRow>;
     /** Render a change's row, by its object's type where absent. */
     readonly row?: (item: ObjectListItemProperties<ActivitySessionRow>) => JSX.Element;
+    /** Whether nobody can undo a change now, as in a space that is closed. */
+    readonly isReadOnly?: boolean;
 }): JSX.Element {
     // find the type of each changed object
     const query = untrack(() => properties.query);
@@ -229,6 +241,7 @@ export function RevisionLayout(properties: {
             }
         },
         accepts: ({ items = [] }) =>
+            properties.isReadOnly !== true &&
             listed(items).some((row) => objectOf(row)?.type.inverse(row) !== undefined),
     });
 
@@ -246,11 +259,31 @@ export function RevisionLayout(properties: {
     );
 }
 
+/** The titles of an object around a change of its title alone. */
+interface RevisionTitles {
+    /** The title before. */
+    readonly before: string;
+    /** The title after. */
+    readonly after: string;
+}
+
+/** Render a title before and after a change, the new one last to be cut. */
+export function RevisionTitle(properties: RevisionTitles): JSX.Element {
+    return (
+        <span {...style.attrs(styles.titles)}>
+            <span {...style.attrs(styles.words, styles.former)}>{properties.before}</span>
+            <span {...style.attrs(styles.arrow)}>{" → "}</span>
+            <span {...style.attrs(styles.words)}>{properties.after}</span>
+        </span>
+    );
+}
+
 /** Render a change's row: who changed which object and how, its undo, and when. */
 export function RevisionRow(properties: ObjectListItemProperties<ActivitySessionRow>): JSX.Element {
     // read the changed object
     const objects = present(useContext(RevisionObjectsContext), "a list around a change");
-    const changed = () => objects.of(properties.item);
+    const item = () => properties.item;
+    const changed = () => objects.of(item());
 
     // title one without a title by the object it is in, such as a comment by its task
     const reference = createMemo(
@@ -263,6 +296,37 @@ export function RevisionRow(properties: ObjectListItemProperties<ActivitySession
             return parent ?? changedBy(properties.item);
         },
         { equals: (one, other) => ObjectReference.isSame(one, other) },
+    );
+
+    // follow how it appears, with its icon as quiet as those of the other rows
+    const shown = useObjectAppearance(reference);
+    const appearance = () => {
+        const found = shown();
+
+        return found && omit(found, "color");
+    };
+
+    // read both titles of a change of the title alone
+    const renamed = createMemo(
+        (): RevisionTitles | undefined => {
+            // read the one line of the change
+            const object = changed();
+            const fields = object === undefined ? {} : objects.properties(object.type);
+            const [first, ...others] = object?.type.lines(item(), fields) ?? [];
+            if (first === undefined || !("before" in first) || others.length > 0) {
+                return undefined;
+            }
+
+            // read a title before and after
+            const { field, before, after } = first;
+            const isTitle = field === object?.type.presentation.title;
+            const isWritten = typeof before === "string" && typeof after === "string";
+
+            return isTitle && isWritten && before !== "" && after !== ""
+                ? { before, after }
+                : undefined;
+        },
+        { equals: (one, other) => one?.before === other?.before && one?.after === other?.after },
     );
     const value = (name: string) => ({
         object: revision,
@@ -280,9 +344,11 @@ export function RevisionRow(properties: ObjectListItemProperties<ActivitySession
 
                 {/* Object */}
                 <ObjectListItemTitle xstyle={styles.title}>
-                    <ObjectAvatar size="xs" reference={reference()} />
+                    <ObjectIcon reference={reference()} appearance={appearance()} />
                     <span {...style.attrs(styles.words)}>
-                        <ObjectTitle reference={reference()} />
+                        <Show when={renamed()} fallback={<ObjectTitle reference={reference()} />}>
+                            {(titles) => <RevisionTitle {...titles()} />}
+                        </Show>
                     </span>
                 </ObjectListItemTitle>
 
@@ -291,15 +357,18 @@ export function RevisionRow(properties: ObjectListItemProperties<ActivitySession
                     <Show when={changed()?.type}>
                         {(object) => (
                             <>
-                                <ObjectListItemSubtitle xstyle={styles.subtitle}>
-                                    <RevisionChange
-                                        object={object()}
-                                        properties={objects.properties(object())}
-                                        row={properties.item}
-                                    />
-                                </ObjectListItemSubtitle>
+                                <Show when={renamed() === undefined}>
+                                    <ObjectListItemSubtitle>
+                                        <RevisionChange
+                                            isTitled
+                                            object={object()}
+                                            properties={objects.properties(object())}
+                                            row={properties.item}
+                                        />
+                                    </ObjectListItemSubtitle>
+                                </Show>
                                 <Show when={object().inverse(properties.item)}>
-                                    <ObjectListItemEnd xstyle={styles.undo}>
+                                    <RevisionUndo>
                                         <ActionButton
                                             action={revertRevisions}
                                             given={{ items: [properties.item.id] }}
@@ -307,7 +376,7 @@ export function RevisionRow(properties: ObjectListItemProperties<ActivitySession
                                             size="sm"
                                             variant="ghost"
                                         />
-                                    </ObjectListItemEnd>
+                                    </RevisionUndo>
                                 </Show>
                             </>
                         )}
@@ -319,14 +388,30 @@ export function RevisionRow(properties: ObjectListItemProperties<ActivitySession
     );
 }
 
+/** Render the place of the button that undoes a change, on the row pointed at. */
+export function RevisionUndo(properties: {
+    /** The button. */
+    readonly children: JSX.Element;
+    /** The styles of a row whose menu lacks the undo. */
+    readonly xstyle?: style.Styles;
+}): JSX.Element {
+    return (
+        <ObjectListItemEnd xstyle={[styles.undo, properties.xstyle]}>
+            {properties.children}
+        </ObjectListItemEnd>
+    );
+}
+
 /** Render what a revision did on one line: its first change, and how many others. */
 export function RevisionChange(properties: {
+    /** Whether the row has the object's title, which a first title does not repeat. */
+    readonly isTitled?: boolean;
     /** The changed object's type. */
     readonly object: ObjectType;
     /** The fields of the type's properties. */
     readonly properties: Readonly<Record<string, Field>>;
     /** The revision. */
-    readonly row: ActivitySessionRow;
+    readonly row: Parameters<ObjectType["lines"]>[0];
 }): JSX.Element {
     // write its lines
     const locale = useLocale();
@@ -334,7 +419,17 @@ export function RevisionChange(properties: {
 
     // take the first, a change of the whole object in its own words
     const line = (): RevisionLine => {
-        const [first] = lines();
+        // write a first title without its value, after the other changes
+        const [listed, ...others] = lines();
+        const isRepeated =
+            properties.isTitled === true &&
+            listed.kind === "set" &&
+            listed.field === properties.object.presentation.title;
+        const first = isRepeated
+            ? (others[0] ?? { kind: "edited", message: listed.message, field: listed.field })
+            : listed;
+
+        // write a change of the whole object in its own words
         const words = CHANGES[first.kind];
 
         return words === undefined || "field" in first
@@ -352,7 +447,14 @@ export function RevisionChange(properties: {
             data-slot="revision-change"
             {...style.attrs(text.sm, styles.change, field() !== undefined && styles.field)}
         >
-            <Show when={field()} fallback={<ActivityChange line={line()} />}>
+            <Show
+                when={field()}
+                fallback={
+                    <span {...style.attrs(styles.words)}>
+                        <ActivityChange line={line()} />
+                    </span>
+                }
+            >
                 {(shown) => {
                     const change = () => ({
                         object: properties.object,
