@@ -1817,6 +1817,7 @@ export class Prediction {
         }
 
         // drop mutations whose written tables are all reflected; carry only unreflected tables' changes
+        const tables = this.#tablesByName();
         const reflected: { readonly id: string; readonly tables: readonly string[] }[] = [];
         for (const row of executed) {
             const execution = present(this.#executed.get(row.id), "a mutation's execution");
@@ -1837,9 +1838,14 @@ export class Prediction {
                 const remaining = prior.filter((change) =>
                     lateTables.has(change.table[TABLE].sqlName),
                 );
+                const isCurrent = remaining.every(
+                    ({ table }) => tables.get(table[TABLE].sqlName) === table,
+                );
                 if (remaining.length === 0) {
                     reflected.push({ id: row.id, tables: writtenTables });
-                } else {
+                }
+                // leave changes of a table that a release replaced to a new prediction
+                else if (isCurrent) {
                     carried.set(row.id, remaining);
                 }
             }
