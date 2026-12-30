@@ -14,6 +14,7 @@ import { Loading } from "../solid/loading.ts";
 import { testWorld } from "../test/browser.ts";
 import { render } from "../test/dom.ts";
 import { testMount } from "../test/frame.ts";
+import { createMemo } from "../solid/reactive.ts";
 import { useQuery } from "./query.ts";
 
 /** A card in a space. */
@@ -107,4 +108,54 @@ test("recover a failed first read", async () => {
     connection.set(ObjectConnectionState.online);
     answer.resolve();
     await expect.poll(shown).toBe("Apples complete");
+});
+
+test("complete with the rows", async () => {
+    // follow a query without rows, then with them once complete
+    const answer = Promise.withResolvers<void>();
+    const connection = new Observable<ObjectConnectionState>(ObjectConnectionState.online);
+    const open = () =>
+        Subscription.from<readonly string[]>({
+            ready: answer.promise,
+            read: async () => await Promise.resolve(["Apples"]),
+            latest: () => undefined,
+            async *watch(signal) {
+                const position = { log: "cards", epoch: "0", sequence: 0 };
+                yield { value: [], position, isComplete: false };
+                await answer.promise;
+                yield { value: ["Apples"], position, isComplete: true };
+                await waitAborted(signal);
+            },
+            close: async () => {},
+        });
+    const shown: unknown[] = [];
+    const Titles = () => {
+        const titles = useQuery(() => ObjectQuery.of(card, {}, connection, open));
+        const text = createMemo(() => {
+            shown.push([titles(), titles.status()]);
+
+            return `${titles().join(", ")} ${titles.status()}`;
+        });
+
+        return <p>{text()}</p>;
+    };
+    const { container } = render(
+        () => (
+            <MountRoot mount={testMount(null)}>
+                <Loading fallback={<p>Loading</p>}>
+                    <Titles />
+                </Loading>
+            </MountRoot>
+        ),
+        { environment: testWorld().tab },
+    );
+    await expect.poll(() => container.textContent).toBe(" pending");
+
+    // expect the rows and the status in one update
+    answer.resolve();
+    await expect.poll(() => container.textContent).toBe("Apples complete");
+    expect(shown).toEqual([
+        [[], "pending"],
+        [["Apples"], "complete"],
+    ]);
 });

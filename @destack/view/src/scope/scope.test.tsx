@@ -32,7 +32,7 @@ import { expect, onTestFinished, test, vi } from "@destack/test";
 import { MountRoot, renderView } from "../page/mount.ts";
 import { Errored, For, Show } from "../solid/flow.ts";
 import { Loading } from "../solid/loading.ts";
-import { createEffect, createSignal, onSettled } from "../solid/reactive.ts";
+import { createEffect, createMemo, createSignal, onSettled } from "../solid/reactive.ts";
 import { createRoot } from "solid-js";
 import {
     type SettingState,
@@ -787,6 +787,25 @@ function queryOf<Value>(live: Subscription<Value>): ObjectQuery<Value, Value> {
     return ObjectQuery.of(card, {}, new Observable(ObjectConnectionState.online), () => live);
 }
 
+/** Follow each value of a state, and its failures. */
+function followState<Value>(state: QueryState<Value>): {
+    readonly shown: readonly Value[];
+    readonly errors: readonly unknown[];
+} {
+    const shown: Value[] = [];
+    const errors: unknown[] = [];
+    createRoot((dispose) => {
+        onTestFinished(dispose);
+        const read = createMemo(() => state.read());
+        createEffect(read, {
+            effect: (value) => void shown.push(value),
+            error: (error) => void errors.push(error),
+        });
+    });
+
+    return { shown, errors };
+}
+
 test("stop a follow between values", async () => {
     // follow the cards and take one value
     const { simulation } = testWorld();
@@ -796,17 +815,15 @@ test("stop a follow between values", async () => {
     const stopping = new AbortController();
     const live = client.card.findMany({}).subscribe();
     const state = QueryState.of(queryOf(live), live, live.ready, stopping.signal);
-    const errors: unknown[] = [];
-    const first = await new Promise<readonly unknown[]>((resolve) => {
-        state.subscribe({ next: resolve, error: (error) => void errors.push(error) });
-    });
+    const { shown, errors } = followState(state);
+    await expect.poll(() => shown.length).toBe(1);
 
     // stop the reader
     stopping.abort(new DOMException("the reader stopped", "AbortError"));
     await yieldToEventLoop();
 
     // expect the follow to end without a failure
-    expect([first.length, errors]).toEqual([1, []]);
+    expect([shown.map((rows) => rows.length), errors]).toEqual([[1], []]);
 });
 
 test("show an incomplete empty list", async () => {
@@ -832,15 +849,10 @@ test("show an incomplete empty list", async () => {
     const stopping = new AbortController();
     onTestFinished(() => stopping.abort());
     const state = QueryState.of(queryOf(live), live, offline, stopping.signal);
-    let latest: readonly string[] | undefined;
-    const errors: unknown[] = [];
-    state.subscribe({
-        next: (value) => (latest = value),
-        error: (error) => void errors.push(error),
-    });
+    const { shown: lists, errors } = followState(state);
 
     // read the value and status before the rows, after them, then once complete
-    const read = () => ({ value: latest, status: state.readiness().status });
+    const read = () => ({ value: lists.at(-1), status: state.readiness().status });
     await yieldToEventLoop();
     const before = read();
     show();
@@ -891,8 +903,7 @@ test("reuse each row when another comes before it", async () => {
     const stopping = new AbortController();
     onTestFinished(() => stopping.abort());
     const state = QueryState.of(queryOf(live), live, new Promise(() => {}), stopping.signal);
-    const shown: (typeof values)[number][] = [];
-    state.subscribe({ next: (value) => void shown.push(value), error: reportError });
+    const { shown } = followState(state);
     await yieldToEventLoop();
 
     // expect the first rows' objects after the new row
@@ -904,8 +915,6 @@ test("reuse each row when another comes before it", async () => {
 test("show rows beside a failure", async () => {
     // follow a query without rows and one with rows, neither whole
     const refused = Promise.withResolvers<void>();
-    const failures: unknown[] = [];
-    const shown: (readonly string[])[] = [];
     const states: QueryState<readonly string[]>[] = [];
     const stopping = new AbortController();
     onTestFinished(() => stopping.abort());
@@ -922,12 +931,9 @@ test("show rows beside a failure", async () => {
             close: async () => {},
         });
         const state = QueryState.of(queryOf(live), live, new Promise(() => {}), stopping.signal);
-        state.subscribe({
-            next: (rows) => void shown.push(rows),
-            error: (error) => void failures.push([value, error]),
-        });
         states.push(state);
     }
+    const follows = states.map(followState);
 
     // refuse both
     await yieldToEventLoop();
@@ -936,9 +942,11 @@ test("show rows beside a failure", async () => {
     await yieldToEventLoop();
 
     // expect both to show their rows and to have failed
-    expect({ shown, failures, readiness: states.map((state) => state.readiness()) }).toEqual({
-        shown: [[], ["Apples"]],
-        failures: [],
+    expect({ follows, readiness: states.map((state) => state.readiness()) }).toEqual({
+        follows: [
+            { shown: [[]], errors: [] },
+            { shown: [["Apples"]], errors: [] },
+        ],
         readiness: [
             { status: "failed", failure },
             { status: "failed", failure },
@@ -951,7 +959,6 @@ test("show last rows of ended follows", async () => {
     const follows = [[], [{ isComplete: false }], [{ isComplete: true }]];
     const stopping = new AbortController();
     onTestFinished(() => stopping.abort());
-    const failures: string[] = [];
     const ended = follows.map((snapshots) => {
         const live = Subscription.from<readonly string[]>({
             ready: snapshots.some((each) => each.isComplete)
@@ -968,28 +975,23 @@ test("show last rows of ended follows", async () => {
             close: async () => {},
         });
         const state = QueryState.of(queryOf(live), live, new Promise(() => {}), stopping.signal);
-        const shown: (readonly string[])[] = [];
-        state.subscribe({
-            next: (rows) => void shown.push(rows),
-            error: (error) => void failures.push(String(error)),
-        });
 
-        return { state, shown };
+        return { state, ...followState(state) };
     });
     await yieldToEventLoop();
 
     // expect a failure without rows, a failed status beside incomplete ones, and complete ones whole
-    expect({
-        failures,
-        ended: ended.map(({ state, shown }) => [state.readiness().status, shown]),
-    }).toEqual({
-        failures: ["FamilyError: query of 'card' is unavailable: its follow ended"],
-        ended: [
-            ["failed", []],
-            ["failed", [["Apples"]]],
-            ["complete", [["Apples"]]],
-        ],
-    });
+    expect(
+        ended.map(({ state, shown, errors }) => [
+            state.readiness().status,
+            shown,
+            errors.map(String),
+        ]),
+    ).toEqual([
+        ["failed", [], ["FamilyError: query of 'card' is unavailable: its follow ended"]],
+        ["failed", [["Apples"]], []],
+        ["complete", [["Apples"]], []],
+    ]);
 });
 
 test("end a query quietly once its scope stops opening", async () => {

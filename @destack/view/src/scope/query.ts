@@ -38,7 +38,7 @@ import {
     useMount,
 } from "../page/context.ts";
 import type { BrowserEnvironment } from "@destack/environment/browser";
-import { from, useContext } from "solid-js";
+import { useContext } from "solid-js";
 import { useReplica } from "./replica.ts";
 import { changeOf, useReport } from "./report.ts";
 import {
@@ -153,17 +153,12 @@ export function useQuery<Value>(query: () => ObjectQuery<Value>): QueryAccessor<
     const read = createMemo(() => {
         // measure each value until the frame that shows it
         const state = follow();
+        const value = state.read();
+        if (!(value instanceof Promise)) {
+            render(value);
+        }
 
-        return from({
-            subscribe: (observer: QueryObserver<unknown>) =>
-                state.subscribe({
-                    next: (value) => {
-                        render(value);
-                        observer.next(value);
-                    },
-                    error: (error) => observer.error(error),
-                }),
-        });
+        return value;
     });
 
     // follow whether the query's remote answers
@@ -557,13 +552,10 @@ function stopAtCleanup(query: ObjectQuery<unknown>, signal: AbortSignal): AbortS
     return AbortSignal.any([stopping.signal, signal]);
 }
 
-/** The observer of a query's values and its failure. */
-interface QueryObserver<Value> {
-    /** Take the next value. */
-    readonly next: (value: Value) => void;
-    /** Take the failure that stopped the follow. */
-    readonly error: (error: unknown) => void;
-}
+/** A followed query's latest value, or the failure that stopped its follow. */
+type QueryRead<Value> =
+    | { readonly status: "read"; readonly value: Value }
+    | { readonly status: "failed"; readonly failure: unknown };
 
 /** A query a view follows in the browser: its values, and how it failed. */
 export class QueryState<Value> {
@@ -577,36 +569,57 @@ export class QueryState<Value> {
     readonly hasValue: Accessor<boolean>;
     /** Set whether the query has a value. */
     readonly #setHasValue: Setter<boolean>;
-    /** The latest value, absent before the first. */
-    #latest: { readonly value: Value } | undefined;
-    /** The observers of each next value and the failure. */
-    readonly #observers = new Set<QueryObserver<Value>>();
-    /** The failure that stopped the follow, absent while it follows. */
-    #failure: { readonly error: unknown } | undefined;
+    /** The first value, for the reads before it. */
+    readonly #first = Promise.withResolvers<Value>();
+    /** The latest value, or the failure that stopped the follow, absent before the first. */
+    #latest: QueryRead<Value> | undefined;
+    /** Follow the latest value, which changes with the readiness in one update. */
+    readonly #followed: Accessor<QueryRead<Value> | undefined>;
+    /** Set the latest value to follow. */
+    readonly #setFollowed: Setter<QueryRead<Value> | undefined>;
 
     /** Start pending without a value. */
     private constructor(ready: Promise<void>) {
+        // follow the readiness and the latest value
         this.ready = ready;
         [this.readiness, this.#setReadiness] = createSignal<QueryReadiness>(
             { status: "pending" },
             { ownedWrite: true },
         );
         [this.hasValue, this.#setHasValue] = createSignal(false, { ownedWrite: true });
+        [this.#followed, this.#setFollowed] = createSignal<QueryRead<Value> | undefined>(
+            undefined,
+            { ownedWrite: true },
+        );
+
+        // leave a failure before the first read to that read
+        this.#first.promise.catch(() => undefined);
     }
 
-    /** Subscribe to each value and the failure, until the returned stop. */
-    subscribe(observer: QueryObserver<Value>): () => void {
-        // tell the latest value or the failure, then each next one
+    /** Read the latest value, waiting for the first and throwing the failure. */
+    read(): Value | Promise<Value> {
+        // read the latest itself, as its signal changes at the next update
+        this.#followed();
         const latest = this.#latest;
-        const failed = this.#failure;
-        if (failed !== undefined) {
-            observer.error(failed.error);
-        } else if (latest !== undefined) {
-            observer.next(latest.value);
-        }
-        this.#observers.add(observer);
 
-        return () => void this.#observers.delete(observer);
+        // wait for the first value
+        if (latest === undefined) {
+            return this.#first.promise;
+        }
+        // throw the failure
+        else if (latest.status === "failed") {
+            throw latest.failure;
+        }
+        // read the value
+        else {
+            return latest.value;
+        }
+    }
+
+    /** Set the latest value or the failure. */
+    #set(latest: QueryRead<Value>): void {
+        this.#latest = latest;
+        this.#setFollowed(latest);
     }
 
     /** Follow a query's subscription until aborted. */
@@ -621,12 +634,16 @@ export class QueryState<Value> {
 
         // take a new value as the latest, reusing the parts equal to the latest's
         const take = (next: Value) => {
+            // reuse the parts of the value before
             const latest = state.#latest;
-            const value = latest === undefined ? next : reuse(latest.value, next);
-            if (latest === undefined || latest.value !== value) {
-                state.#latest = { value };
+            const before = latest?.status === "read" ? latest : undefined;
+            const value = before === undefined ? next : reuse(before.value, next);
+
+            // set a changed value
+            if (before === undefined || before.value !== value) {
+                state.#set({ status: "read", value });
                 state.#setHasValue(true);
-                state.#observers.forEach((observer) => observer.next(value));
+                state.#first.resolve(value);
             }
         };
 
@@ -659,9 +676,9 @@ export class QueryState<Value> {
         // fail the readers and the status, unless stopped
         const fail = (error: unknown) => {
             if (!signal.aborted) {
-                state.#failure = { error };
+                state.#set({ status: "failed", failure: error });
                 state.#setReadiness({ status: "failed", failure: error });
-                state.#observers.forEach((observer) => observer.error(error));
+                state.#first.reject(error);
             }
         };
 
