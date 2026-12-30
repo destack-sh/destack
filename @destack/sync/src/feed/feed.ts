@@ -55,7 +55,7 @@ const ROW_CHARACTERS = 512 * 1024;
 /** The default wait before a caught-up stream repeats its position, in milliseconds. */
 const HEARTBEAT_MILLISECONDS = 10_000;
 
-/** The materialized dataflows reads share: one per active query and audience. */
+/** The materialized dataflows reads share beside those of the running watches. */
 const SHARED_DATAFLOWS = 64;
 
 /** How long a shared dataflow outlives its last read: one minute. */
@@ -130,6 +130,8 @@ export class Feed implements RunCache {
     readonly #shares: Map<Evaluation, { key: string; readonly streams: Set<Stream> }>;
     /** The materialized dataflows reads share, by key, least recently read first. */
     readonly #shared = new Map<string, SharedDataflow>();
+    /** The number of running watches of each shared dataflow, by key. */
+    readonly #watches = new Map<string, number>();
     /** The last use of each shared dataflow, which the next use waits for. */
     readonly #uses = new Map<string, Promise<void>>();
     /** The snapshots of recent positions, by sequence and epoch. */
@@ -417,14 +419,25 @@ export class Feed implements RunCache {
     ): Promise<Value> {
         // read at the log's committed head, which the feed may not have read yet
         const committed = () => this.database.log.position();
+        const key = Feed.#sharedKey(queries, audience, start?.cursor);
 
-        return this.#useShared(queries, audience, start, committed, async (shared) =>
+        return this.#useShared(key, queries, audience, start, committed, async (shared) =>
             use(shared.dataflow),
         );
     }
 
-    /** Use the shared dataflow of queries for an audience at a head, one use of it at a time. */
+    /** Build the key of the shared dataflow of queries for an audience, from a cursor on. */
+    static #sharedKey(
+        queries: Readonly<Record<string, Query>>,
+        audience: Audience,
+        cursor = "",
+    ): string {
+        return `${Dataflow.describe(queries)}\n${audience.key}\n${cursor}`;
+    }
+
+    /** Use the shared dataflow under a key at a head, one use of it at a time. */
     #useShared<Value>(
+        key: string,
         queries: Readonly<Record<string, Query>>,
         audience: Audience,
         start: { readonly row: Row; readonly cursor: string } | undefined,
@@ -432,7 +445,6 @@ export class Feed implements RunCache {
         use: (shared: SharedDataflow) => Promise<Value>,
     ): Promise<Value> {
         // run after the earlier uses of the same dataflow, as stepping and reading change it
-        const key = `${Dataflow.describe(queries)}\n${audience.key}\n${start?.cursor ?? ""}`;
         const earlier = this.#uses.get(key) ?? Promise.resolve();
         const running = earlier.then(async () =>
             use(await this.#readShared(key, queries, audience, start, await head())),
@@ -471,17 +483,31 @@ export class Feed implements RunCache {
                 ? known
                 : await this.#loadShared(queries, audience, start?.row, head);
 
-        // keep it as the most recently read, dropping the oldest past the bound or the time to live
+        // store it as the most recently read, dropping the oldest unwatched ones past the bounds
         shared.readAt = now;
         this.#shared.set(key, shared);
         for (const [oldest, entry] of this.#shared) {
-            if (this.#shared.size <= SHARED_DATAFLOWS && now - entry.readAt < SHARED_MILLISECONDS) {
+            const unwatched = this.#shared.size - this.#watches.size;
+            const isFresh = now - entry.readAt < SHARED_MILLISECONDS;
+            if (unwatched <= 0 || (unwatched <= SHARED_DATAFLOWS && isFresh)) {
                 break;
             }
-            this.#shared.delete(oldest);
+            if (!this.#watches.has(oldest)) {
+                this.#shared.delete(oldest);
+            }
         }
 
         return shared;
+    }
+
+    /** Count one more or one less running watch of the shared dataflow under a key. */
+    #countWatch(key: string, change: 1 | -1): void {
+        const count = (this.#watches.get(key) ?? 0) + change;
+        if (count === 0) {
+            this.#watches.delete(key);
+        } else {
+            this.#watches.set(key, count);
+        }
     }
 
     /** Load a materialized dataflow of queries for an audience at a head. */
@@ -614,6 +640,8 @@ export class Feed implements RunCache {
         }
         this.#join();
         const watch = {};
+        const queries = { [name]: query };
+        let key: string | undefined;
         try {
             let last:
                 | {
@@ -631,8 +659,21 @@ export class Feed implements RunCache {
                 const head =
                     last === undefined ? await this.database.log.position() : await this.#head();
                 await audience.refresh(head);
+
+                // watch the dataflow of its audience, another one once the access changed
+                const current = Feed.#sharedKey(queries, audience);
+                if (current !== key) {
+                    this.#countWatch(current, 1);
+                    if (key !== undefined) {
+                        this.#countWatch(key, -1);
+                    }
+                    key = current;
+                }
+
+                // read the result once it changed
                 const read = await this.#useShared(
-                    { [name]: query },
+                    key,
+                    queries,
                     audience,
                     undefined,
                     async () => head,
@@ -667,6 +708,9 @@ export class Feed implements RunCache {
             }
             signal.throwIfAborted();
         } finally {
+            if (key !== undefined) {
+                this.#countWatch(key, -1);
+            }
             this.#deciding.delete(watch);
             this.#settle();
             this.#leave();
