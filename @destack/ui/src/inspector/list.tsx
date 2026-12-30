@@ -477,7 +477,7 @@ function ListActivity(): JSX.Element {
     const revisions = useQuery(() =>
         client.revision.findMany({
             where: { ...where, parent: { id: { in: [...ids()] } } },
-            orderBy: { endedAt: "desc" },
+            orderBy: { endedAt: "desc", id: "desc" },
             limit: FEW_REVISIONS,
         }),
     );
