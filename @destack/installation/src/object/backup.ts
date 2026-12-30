@@ -117,7 +117,7 @@ export const BackupRestore = schema.object({
 /** A restore of a backup under way. */
 export type BackupRestore = schema.Infer<typeof BackupRestore>;
 
-/** What a file can lack. */
+/** What a backup or a file can lack. */
 export const BACKUP_OMISSION_KINDS = [
     "secret",
     "connection",
@@ -126,9 +126,10 @@ export const BACKUP_OMISSION_KINDS = [
     "installation",
     "release",
     "event",
+    "file",
 ] as const;
 
-/** What a file can lack by its kind: its title, its count, and why it is missing. */
+/** What a backup or a file can lack by its kind: its title, its count, and why it is missing. */
 export const BACKUP_OMISSIONS: Readonly<
     Record<
         (typeof BACKUP_OMISSION_KINDS)[number],
@@ -170,20 +171,25 @@ export const BACKUP_OMISSIONS: Readonly<
         amount: t`${plural(argument("count"), { one: "# event", other: "# events" })}`,
         reason: t`No app here reads them`,
     },
+    file: {
+        title: t.context("label")`missing files`,
+        amount: t`${plural(argument("count"), { one: "# missing file", other: "# missing files" })}`,
+        reason: t`Cannot be restored`,
+    },
 };
 
-/** Something that a space's file or its import lacks. */
+/** Something that a backup, a space's file or its import lacks. */
 export const BackupOmission = schema.object({
     /** What it is. */
     kind: schema.enum(BACKUP_OMISSION_KINDS),
-    /** The object, the space for its members, or the kind of the events. */
+    /** The object, the space for its members, the kind of the events, or the files' SQL table. */
     id: schema.string(),
     /** Its title. */
     title: schema.string(),
-    /** How many values, people and links with access, objects of an app, or events. */
+    /** How many values, people and links with access, objects of an app, events, or files. */
     count: schema.number().int().nonnegative(),
 });
-/** Something that a space's file or its import lacks. */
+/** Something that a backup, a space's file or its import lacks. */
 export type BackupOmission = schema.Infer<typeof BackupOmission>;
 
 /** How many objects of a type a backup has. */
@@ -512,7 +518,7 @@ export const backup = defineObject(
                 .file({ accept: ["application/octet-stream"] })
                 .optional()
                 .hidden(),
-            /** What its file lacked, none for a backup made here. */
+            /** What it lacks: the files missing at the copy, or what an uploaded file lacked. */
             omitted: field.json(schema.array(BackupOmission)).default([]).hidden(),
             /** The digest of the space's snapshot, absent until copied. */
             snapshot: field.string(Digest).optional().guard({ read: "control" }).hidden(),

@@ -295,6 +295,11 @@
             "locations": ["src/package.ts"],
             "translation": "Añadir, actualizar y quitar apps en este espacio"
         },
+        "1ymlb01yfcctt": {
+            "source": "Cannot be restored",
+            "locations": ["src/object/backup.ts"],
+            "translation": "No se puede restaurar"
+        },
         "1z7nkampdhvyw": {
             "source": "current",
             "context": "label",
@@ -306,6 +311,21 @@
             "context": "option",
             "locations": ["src/object/backup.ts"],
             "translation": "Importación"
+        },
+        "1zxm8tje2rmu6": {
+            "source": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{{$count} missing file}}",
+                "* {{{$count} missing files}}"
+            ],
+            "locations": ["src/object/backup.ts"],
+            "translation": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{{$count} archivo que falta}}",
+                "* {{{$count} archivos que faltan}}"
+            ]
         },
         "20bcxnufc0evu": {
             "source": "Setup of {$objects} started again",
@@ -711,6 +731,12 @@
             "source": "The disk is full. Free some space.",
             "locations": ["src/object/backup.ts"],
             "translation": "El disco está lleno. Libera espacio."
+        },
+        "3ef5ds3g3ssm": {
+            "source": "missing files",
+            "context": "label",
+            "locations": ["src/object/backup.ts"],
+            "translation": "archivos que faltan"
         },
         "3ewao7bsdnr9": {
             "source": "Automatic backups",
