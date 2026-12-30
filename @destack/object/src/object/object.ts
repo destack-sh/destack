@@ -2189,12 +2189,12 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
             : undefined;
     }
 
-    /** The text field of the title, absent for attachments. */
+    /** The text field of the title, absent for a title of another kind. */
     get #titleInput(): string | undefined {
         const { title } = this.presentation;
         const isText = title !== undefined && this.fields[title]?.valueType.kind === "text";
 
-        return isText && !this.isAttachment ? title : undefined;
+        return isText ? title : undefined;
     }
 
     /** The setter of the title, absent without one. */

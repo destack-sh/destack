@@ -21,6 +21,7 @@ import { DeviceReplica } from "../device/index.ts";
 import { testSimulation } from "../test/world.ts";
 import { field } from "../field/index.ts";
 import { defineObject, device, ObjectType } from "../object/index.ts";
+import { file } from "../file/index.ts";
 import { timed } from "../trait/index.ts";
 import type { ShortcutText } from "@destack/locale";
 import { Action, defineAction } from "./action.ts";
@@ -1352,6 +1353,12 @@ test("rename one object by its title", () => {
         [["club.setTitle", "Rename"]],
         [],
     ]);
+});
+
+test("rename an attached file", () => {
+    const localization = Localization.of(SOURCE_LOCALE, [], { timeZone: "UTC" });
+    const { name, title } = present(file.rename, "the rename of a file");
+    expect([name, localization.render(title)]).toEqual(["file.setName", "Rename"]);
 });
 
 test("skip the setter of a hidden field", () => {
