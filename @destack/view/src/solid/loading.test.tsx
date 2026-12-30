@@ -1,6 +1,6 @@
 import { expect, test } from "@destack/test";
 import type * as web from "@solidjs/web";
-import { createMemo, createSignal, flush, Show } from "solid-js";
+import { action, createMemo, createOptimistic, createSignal, flush, Show } from "solid-js";
 import { render, wait } from "../test/index.ts";
 import { ShellContext } from "../frame/shell.tsx";
 import { frameShell } from "../test/shell.ts";
@@ -81,4 +81,37 @@ test("remove a loading part", async () => {
     answer.resolve("Groceries");
     await expect.poll(() => container.textContent).toBe("Count 1Ready");
     expect(before).toBe("Count 0Ready");
+});
+
+test("load after an optimistic write", async () => {
+    // load a part during a write
+    const written = Promise.withResolvers<void>();
+    const endless = new Promise<string>(() => {});
+    const [isWritten, setWritten] = createOptimistic(false);
+    const write = action(function* () {
+        setWritten(true);
+        yield written.promise;
+    });
+    const part = (fallback: string) => (
+        <Loading fallback={fallback}>
+            <Child of={endless} />
+        </Loading>
+    );
+    const first = render(() => <Show when={isWritten()}>{part("Upload")}</Show>);
+    const writing = write();
+    await expect.poll(() => first.container.textContent).toBe("Upload");
+
+    // remove it before the write ends
+    first.unmount();
+    await wait(0);
+    written.resolve();
+    await writing;
+    await wait(0);
+
+    // load another part
+    const next = render(() => part("Loading"));
+    await wait(0);
+    expect(next.container.innerHTML).toBe(
+        '<span data-slot="loading" aria-busy="true" style="display: contents;">Loading</span>',
+    );
 });

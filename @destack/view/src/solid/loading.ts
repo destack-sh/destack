@@ -8,8 +8,12 @@ export const LOADING_DELAY = 300;
 /** The slot of what marks a page as loading. */
 const LOADING_SLOT = "loading";
 
-/** The element marking a fallback as loading and busy, which lays out as its children do. */
-const Busy = dynamic(() => "span");
+/**
+ * The element marking a fallback as loading and busy, which lays out as its children do.
+ *
+ * It is static, as a memo that every page shares can stay in an optimistic write that ended.
+ */
+const Busy = dynamic(() => "span", { static: true });
 
 /** The properties of a loading boundary. */
 export interface LoadingProperties {
