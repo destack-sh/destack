@@ -1,6 +1,6 @@
 import { t } from "@destack/locale";
 import * as style from "@destack/style";
-import { color, radius, space, swatch, weight, width } from "@destack/theme/tokens.stylex";
+import { color, radius, size, space, swatch, weight, width } from "@destack/theme/tokens.stylex";
 import { swatches } from "@destack/theme/swatch";
 import { text } from "@destack/theme/text";
 import {
@@ -20,6 +20,9 @@ import { type ElementProperties, renderElement } from "../render/index.ts";
 /** The place of an emblem on an empty state, which moves as it shows and under the pointer. */
 const ALONE: EmblemState = { isOpen: () => false, count: () => 0, isAlone: true };
 
+/** Where an empty state starts in its place, so its emblem stands on the middle. */
+const START = `calc(50% - 2 * ${size[4]})`;
+
 /** The styles of an empty state and its elements. */
 const styles = style.create({
     empty: {
@@ -27,7 +30,6 @@ const styles = style.create({
         flex: 1,
         flexDirection: "column",
         alignItems: "center",
-        justifyContent: "center",
         gap: space[6],
         minWidth: 0,
         blockSize: "100%",
@@ -37,9 +39,17 @@ const styles = style.create({
         borderRadius: radius[4],
         textAlign: "center",
         textWrap: "balance",
+        // start at the same height on every page, higher where the rest needs the room
+        "::before": {
+            content: "''",
+            flexBasis: START,
+            flexShrink: 1,
+            marginBlockEnd: `calc(-1 * ${space[6]})`,
+        },
     },
     header: {
         display: "flex",
+        flexShrink: 0,
         flexDirection: "column",
         alignItems: "center",
         gap: space[2],
@@ -66,6 +76,7 @@ const styles = style.create({
         display: "flex",
         flexDirection: "column",
         alignItems: "center",
+        flexShrink: 0,
         gap: space[4],
         width: "100%",
         minWidth: 0,
@@ -164,7 +175,7 @@ export function EmptyMedia(properties: EmptyElementProperties): JSX.Element {
 
 /** Render the title of an empty state. */
 export function EmptyTitle(properties: EmptyElementProperties): JSX.Element {
-    return renderElement("div", "empty-title", properties, [text.lg, styles.title]);
+    return renderElement("div", "empty-title", properties, [text.base, styles.title]);
 }
 
 /** Render the description under an empty state's title. */
