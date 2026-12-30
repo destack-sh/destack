@@ -253,6 +253,11 @@ local *arguments:
         entry="$(just _universe "$name")"
         read -r name _ <<< "$entry"
         universe="$HOME/.destack-local/$name"
+        # wait while its supervisor starts it, which stops the machine for the snapshot
+        supervisor="$(jq -r .pid "$universe/supervisor.json" 2>/dev/null || true)"
+        starting() { [ -n "$supervisor" ] && [ ! -f "$universe/start.json" ] && kill -0 "$supervisor" 2>/dev/null; }
+        if starting; then echo "waiting for '$name' to start…" >&2; fi
+        while starting; do sleep 0.1; done
         if [ ! -f "$universe/variables.env" ]; then
             echo "error: '$universe' has no variables.env: serve the universe first" >&2
             exit 1
