@@ -145,7 +145,7 @@ async function sharedPlugin(
         ([specifier, file]) =>
             `    ${JSON.stringify(specifier)}: () => import(${JSON.stringify(file)}),`,
     );
-    const contents = `export const SHARED_MODULES = {\n${lines.join("\n")}\n};\n`;
+    const contents = `export const PROGRAM_MODULES = {\n${lines.join("\n")}\n};\n`;
 
     return {
         name: "destack-executable-shared",

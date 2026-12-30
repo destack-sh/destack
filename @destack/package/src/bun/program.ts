@@ -6,7 +6,7 @@ import { PackageExport, PackageJson, RuntimeRequirements } from "../definition/d
 import { DependencyName } from "../definition/package.ts";
 import type { Resolver } from "../resolver/index.ts";
 import { HOST_RUNTIME } from "../runtime/index.ts";
-import { SHARED_MODULES } from "./shared.ts";
+import { PROGRAM_MODULES } from "./shared.ts";
 
 /** The exports a builtin's package.json lists by subpath. */
 const PackageExports = schema
@@ -72,9 +72,9 @@ export class Program {
         loader: ModuleLoader,
     ): Promise<Program> {
         // take the table a compiled program's build generated, else resolve from the program's files
-        return SHARED_MODULES === undefined
+        return PROGRAM_MODULES === undefined
             ? Program.resolving(await packages(), loader)
-            : Program.of(SHARED_MODULES, loader);
+            : Program.of(PROGRAM_MODULES, loader);
     }
 
     /** Read what a directory's program shares with code it loads, by where each resolves from. */
