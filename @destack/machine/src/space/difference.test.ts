@@ -1,4 +1,6 @@
 import { principal } from "@destack/access";
+import { subscription } from "@destack/notification/object";
+import objectPackage from "@destack/object/package";
 import { Identifier, type JsonObject } from "@destack/schema";
 import { Scope } from "@destack/sync";
 import { expect, test } from "@destack/test";
@@ -50,4 +52,23 @@ test("read the same principals with and without the type", () => {
         );
         expect(principalsOf(row)).toEqual(fields.flatMap((each) => each.principal(row) ?? []));
     }
+});
+
+test("decide on another person in a field", () => {
+    // read the decision for each field with access
+    const { favorite, reaction, comment, grantRequest } = objectPackage.objects;
+    const { diary } = journal.objects;
+    const types = [favorite, subscription, reaction, comment, grantRequest, diary];
+    const decisions = types.map((type) => [
+        type.name,
+        Object.fromEntries(AccessField.of(type).map(({ id, replacement }) => [id, replacement])),
+    ]);
+    expect(Object.fromEntries(decisions)).toEqual({
+        favorite: { ownerId: "delete" },
+        subscription: { ownerId: "delete", parentId: "delete" },
+        reaction: { authorId: "delete", parentId: "delete" },
+        comment: { authorId: "none", parentId: "none" },
+        "grant-request": { delegateId: "replace", delegateSpaceId: "clear", parentId: "clear" },
+        diary: { ownerId: "replace" },
+    });
 });

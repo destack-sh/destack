@@ -284,7 +284,7 @@ export const SpaceSnapshot = Object.assign(snapshotSchema, {
             return total;
         };
 
-        // count the pages that one side alone has, or all of an unknown type
+        // count the pages that one side alone has, or all where those are fewer
         const contents: TypeCount[] = [];
         for (const [name, type] of Object.entries(types)) {
             const pages = tables[name] ?? [];
@@ -292,9 +292,13 @@ export const SpaceSnapshot = Object.assign(snapshotSchema, {
             const former = start === undefined ? [] : (base?.tables[name] ?? []);
             const present = new Set(pages.map(({ blob }) => blob));
             const past = new Set(former.map(({ blob }) => blob));
-            const added = await count(pages.filter(({ blob }) => !past.has(blob)));
-            const removed = await count(former.filter(({ blob }) => !present.has(blob)));
-            const total = (start ?? 0) + added - removed;
+            const added = pages.filter(({ blob }) => !past.has(blob));
+            const removed = former.filter(({ blob }) => !present.has(blob));
+            const isIncremental =
+                start !== undefined && added.length + removed.length < pages.length;
+            const total = isIncremental
+                ? start + (await count(added)) - (await count(removed))
+                : await count(pages);
             if (total > 0) {
                 contents.push({ ...type, count: total });
             }
@@ -319,7 +323,7 @@ export const SpaceSnapshot = Object.assign(snapshotSchema, {
 });
 
 /** Decide which rows of a snapshot a person can read, by the present access and that before. */
-async function readable(
+export async function readable(
     space: Space,
     caller: AccessContext,
     rows: DatabaseSnapshot,

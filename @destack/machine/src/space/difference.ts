@@ -1,6 +1,12 @@
-import { accessRelationship, InstallationId, principal, TableMapping } from "@destack/access";
-import { Account } from "@destack/account/object";
-import { type Row, Table, TABLE } from "@destack/db";
+import {
+    type AccessContext,
+    type AccessExpression,
+    accessRelationship,
+    accessRole,
+    principal,
+    TableMapping,
+} from "@destack/access";
+import { isNotNull, type Row, Table, TABLE } from "@destack/db";
 import {
     DatabaseDifference,
     type DatabaseDifferenceOptions,
@@ -11,71 +17,91 @@ import {
     type RowDifference,
     SnapshotPage,
 } from "@destack/db/database";
+import { compareDatabase } from "@destack/db/inspect";
+import { Failure } from "@destack/error";
 import { eventSegment } from "@destack/event";
 import {
+    BackupInstallation,
+    BackupType,
+    build,
+    databaseState,
     type ExportInstallation,
     type BackupOmission,
-    Binding,
-    build,
     installation,
-    InstallationRevision,
-    installationRevision,
+    type ObjectDifference,
     type ResourceDifference,
-    type PersonCount,
+    type BackupComparison,
     type SpaceSelection,
     type TypeDifference,
 } from "@destack/installation/object";
+import { MAIN_DATABASE } from "@destack/installation/declare";
 import installationPackage from "@destack/installation/package";
-import { branch, counter, InstallationSource, type ObjectType } from "@destack/object";
-import { DeclarationName, PackageId } from "@destack/package";
+import {
+    AccessPresentation,
+    branch,
+    counter,
+    InstallationSource,
+    ObjectDescription,
+    ObjectType,
+    ObjectTypePool,
+    PackageDescription,
+    StepDescription,
+} from "@destack/object";
+import { planAccess } from "@destack/object/inspect";
+import type { PackageId } from "@destack/package";
+import type { BuildReader } from "@destack/package/manifest";
+import { packageObject } from "@destack/registry/object";
+import { KNOWN_TYPES } from "@destack/installation/stack";
 import { type ChangeCount, ResourceId } from "@destack/resource";
-import { Digest, type DigestCrypto, type JsonObject, present, schema } from "@destack/schema";
-import { Scope, Subject } from "@destack/sync";
+import { Digest, type Identifier, type JsonObject, present, schema } from "@destack/schema";
+import { ObjectTypeReference, Scope, Subject } from "@destack/sync";
+import { InstallationTarget } from "../installation/target.ts";
+import { isReturned, ObjectChangeList } from "./change.ts";
+import { ReleaseTypes } from "./database.ts";
 import { SpaceExport } from "./export.ts";
+import { BuildRow, InstallationRow } from "./installation.ts";
+import { IdentifierMap } from "./identifier.ts";
 import { cascadingBlobs, presentable, SpaceSnapshot } from "./snapshot.ts";
 import type { Space } from "./space.ts";
-
-/** The characters of an identifier after its type: a hyphen and a UUID. */
-const UUID_CHARACTERS = 37;
-
-/** Match an identifier with all words before its UUID, or a digest. */
-const IDENTIFIER = /(?:[a-z]+-)+[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}|[0-9a-f]{64}/gu;
 
 /** The types of the principals that a field gives access to. */
 const PRINCIPALS: ReadonlySet<unknown> = new Set(
     Object.values(principal).map(({ definition }) => definition.name),
 );
 
+/** The tables of an app that the database of a file has. */
+interface PackageState {
+    /** The digest of the types. */
+    readonly digest: Digest;
+    /** The types with their tables. */
+    readonly types: ReleaseTypes;
+}
+
+/** An installation that a file adds, with its code. */
+export interface InstallationRoot {
+    /** Its row. */
+    readonly row: InstallationRow;
+    /** Its image and the root build of it, absent without code here. */
+    readonly code: { readonly image: Digest; readonly reader: BuildReader } | undefined;
+}
+
+/** The count of no rows. */
+const NO_ROWS: Readonly<Record<RowDifference["kind"], number>> = {
+    added: 0,
+    changed: 0,
+    trashed: 0,
+    deleted: 0,
+};
+
 /** The fields with the authors of an object, who have no access by them. */
 const AUTHORS = new Set(["createdById", "updatedById", "deletedById"]);
 
-/** What a person learns of an installation in a file. */
-const InstallationRow = schema.looseObject({
-    /** Its identifier. */
-    id: schema.identifier("installation"),
-    /** Its name. */
-    name: DeclarationName,
-    /** The package that it runs. */
-    packageId: PackageId,
-    /** Where its code comes from. */
-    source: InstallationSource,
-    /** When it was removed, null for a present one. */
-    deletedAt: schema.number().nullable(),
-});
-
-/** What identifies a revision of an installation. */
-const RevisionRow = schema.looseObject({
-    /** The identifier. */
-    id: schema.identifier("installation-revision"),
-    /** The installation. */
-    installationId: schema.identifier("installation"),
-    /** The build it evaluates. */
-    buildId: schema.string(),
-    /** The targets that its package's declarations run with. */
-    bindings: schema.array(Binding),
-    /** The digest of the build's image and the bindings. */
-    digest: Digest,
-});
+/** The rules that a row or a request meets, without access by another object. */
+const ROW_RULES: ReadonlySet<AccessExpression["kind"]> = new Set([
+    "relation",
+    "resource",
+    "context",
+]);
 
 /** How a restore writes a difference, and for whom. */
 interface RestoreOptions {
@@ -119,6 +145,15 @@ interface Additions {
     readonly links: ReadonlySet<unknown>;
 }
 
+/**
+ * What an import does with another person in a field with access.
+ *
+ * It deletes a row that is one of each person's own, such as a favorite, and clears an optional
+ * field.
+ * It replaces a person who gets access by the field alone, and changes no others, such as authors.
+ */
+type AccessReplacement = "delete" | "clear" | "replace" | "none";
+
 /** A field of a type that gives a principal access to its object. */
 export class AccessField {
     /** The property with the identifier. */
@@ -127,21 +162,27 @@ export class AccessField {
     readonly #subject: Readonly<Record<string, string | undefined>> | undefined;
     /** Whether a person can be in it. */
     readonly #isPersonal: boolean;
+    /** What an import does with another person in it. */
+    readonly replacement: AccessReplacement;
 
     /** Describe a field by its properties. */
     private constructor(
         id: string,
         subject: Readonly<Record<string, string | undefined>> | undefined,
         isPersonal: boolean,
+        replacement: AccessReplacement,
     ) {
+        // store its columns and its decision
         this.#id = id;
         this.#subject = subject;
         this.#isPersonal = isPersonal;
+        this.replacement = replacement;
     }
 
     /** List the fields of a type that give a principal access to its objects. */
     static of(type: ObjectType): AccessField[] {
-        const declared = type.policy.definition.relations;
+        const { relations: declared, permissions } = type.policy.definition;
+        const { columns, uniqueKeys } = type.table[TABLE];
 
         return Object.entries(type.mapping.relations).flatMap(
             ([name, { column, key, subject }]) => {
@@ -151,14 +192,52 @@ export class AccessField {
                 const kinds = relation?.subjects ?? [];
                 const isPrincipal =
                     isOpen || kinds.some((kind) => TableMapping.isPrincipalType(kind));
+                if (key !== undefined || !isPrincipal) {
+                    return [];
+                }
+
+                // decide on a person by its key, its column and its permissions
+                const isOwn = uniqueKeys.some((unique) => unique.columns.includes(column));
+                const isOptional = columns[column]?.definition.nullable === true;
+                const isGranting = Object.values(permissions).some((expression) =>
+                    AccessField.#isGranting(expression, name, permissions),
+                );
+                const other = isGranting ? "replace" : "none";
+                const replacement = isOwn ? "delete" : isOptional ? "clear" : other;
+
+                // report whether it accepts people
                 const isPersonal =
                     isOpen || kinds.some((kind) => kind.type === principal.user.name);
 
-                return key === undefined && isPrincipal
-                    ? [new AccessField(column, subject, isPersonal)]
-                    : [];
+                return [new AccessField(column, subject, isPersonal, replacement)];
             },
         );
+    }
+
+    /** Report whether a relation can meet a rule without access by another object. */
+    static #isGranting(
+        expression: AccessExpression,
+        name: string,
+        permissions: Readonly<Record<string, AccessExpression>>,
+    ): boolean {
+        const isGranting = (each: AccessExpression) =>
+            AccessField.#isGranting(each, name, permissions);
+        if (expression.kind === "relation") {
+            return expression.name === name;
+        } else if (expression.kind === "permission") {
+            const named = permissions[expression.name];
+
+            return named !== undefined && isGranting(named);
+        } else if (expression.kind === "union") {
+            return expression.expressions.some(isGranting);
+        } else if (expression.kind === "intersection") {
+            const { expressions } = expression;
+            const isMet = (each: AccessExpression) => ROW_RULES.has(each.kind) || isGranting(each);
+
+            return expressions.some(isGranting) && expressions.every(isMet);
+        } else {
+            return expression.kind === "exclusion" && isGranting(expression.include);
+        }
     }
 
     /** Read the principal in the field of a row, absent for none. */
@@ -171,31 +250,20 @@ export class AccessField {
         return typeof value === "string" && isPrincipal ? value : undefined;
     }
 
-    /** Write a person into the field, or clear it where no person can be. */
-    replace({ [TABLE]: { columns } }: Table, person: Subject): Row {
-        // write the person
-        const id = this.#id;
-        const properties = Object.entries(this.#subject ?? {}).flatMap(([part, property]) =>
-            property === undefined ? [] : [[part, property] as const],
+    /** Write a person into the field, or clear it. */
+    replace(person: Subject | null): Row {
+        // refuse a person in a field for others, such as agents
+        if (person !== null && !this.#isPersonal) {
+            throw new TypeError(`field '${this.#id}' is invalid: accepts no person`);
+        }
+
+        // write each column of the subject
+        const parts: JsonObject = { ...person };
+        const rest = Object.entries(this.#subject ?? {}).flatMap(([part, property]) =>
+            property === undefined ? [] : [[property, parts[part] ?? null] as const],
         );
-        if (this.#isPersonal) {
-            const parts: JsonObject = { ...person };
-            const rest = properties.map(
-                ([part, property]) => [property, parts[part] ?? null] as const,
-            );
 
-            return { [id]: person.id, ...Object.fromEntries(rest) };
-        }
-
-        // clear the field
-        if (columns[id]?.definition.nullable !== true) {
-            throw new TypeError(`field '${id}' is invalid: accepts no person and cannot be empty`);
-        }
-
-        return {
-            [id]: null,
-            ...Object.fromEntries(properties.map(([, property]) => [property, null])),
-        };
+        return { [this.#id]: person?.id ?? null, ...Object.fromEntries(rest) };
     }
 
     /** The property with the identifier. */
@@ -217,13 +285,17 @@ export class SpaceDifference {
     /** What the rows are compared with. */
     readonly #comparison: Omit<DatabaseDifferenceOptions, "selection">;
     /** The present identifiers by those of the snapshot. */
-    readonly #identifiers: ReadonlyMap<string, string>;
+    readonly #identifiers: IdentifierMap;
     /** What a restore to undo added. */
     readonly #additions: Additions;
     /** Whether the space lacks the history of the snapshot. */
     readonly isHistoryAbsent: boolean;
     /** The keys of the types whose objects no restore writes. */
     readonly #unrestored: ReadonlySet<string | undefined>;
+    /** The keys of the types whose present objects every restore leaves. */
+    readonly #present: ReadonlySet<string>;
+    /** The roles that the apps of the space manage, which the file of another space leaves. */
+    readonly #managed: ReadonlySet<unknown>;
 
     /** Store what the rows are compared with. */
     private constructor(
@@ -231,10 +303,11 @@ export class SpaceDifference {
         options: SpaceDifferenceOptions,
         snapshots: { readonly base: SpaceSnapshot; readonly wanted: SpaceSnapshot },
         comparison: Omit<DatabaseDifferenceOptions, "selection">,
-        identifiers: ReadonlyMap<string, string>,
+        identifiers: IdentifierMap,
         additions: Additions,
+        managed: ReadonlySet<unknown>,
         isHistoryAbsent: boolean,
-        unrestored: ReadonlySet<string | undefined>,
+        tables: readonly Table[],
     ) {
         // set the space and the snapshots
         this.#space = space;
@@ -244,15 +317,20 @@ export class SpaceDifference {
         this.#comparison = comparison;
         this.#identifiers = identifiers;
         this.#additions = additions;
+        this.#managed = managed;
         this.isHistoryAbsent = isHistoryAbsent;
-        this.#unrestored = unrestored;
+        const typesOf = (rules: readonly string[]) =>
+            tables
+                .filter((table) => rules.includes(table[TABLE].restore))
+                .flatMap((table) => table[TABLE].tags?.names ?? []);
+        this.#unrestored = new Set(typesOf(["none"]));
+        this.#present = new Set(typesOf(["none", "missing"]));
     }
 
     /** Compare two snapshots, the wanted one with the identifiers that its objects have here. */
     static async of(space: Space, options: SpaceDifferenceOptions): Promise<SpaceDifference> {
         // read both
         const { blobs, database } = space;
-        const { environment } = database.state;
         const snapshots = {
             base: await SpaceSnapshot.read(blobs, options.base),
             wanted: await SpaceSnapshot.read(blobs, options.wanted),
@@ -261,23 +339,8 @@ export class SpaceDifference {
         const wanted = await DatabaseSnapshot.read(blobs, snapshots.wanted.database);
 
         // map the identifiers of a file, and rewrite the rows with the present ones
-        const { ancestors } = snapshots.wanted;
-        const read = async (table: Table): Promise<JsonObject[]> => {
-            const rows = DatabaseSnapshot.encoded(blobs, wanted, table, environment);
-
-            return (await Array.fromAsync(rows)).flat();
-        };
-        const [own] = await Scope.read(database.snapshot(), [space.id]);
-        const identifiers =
-            ancestors === null
-                ? new Map<string, string>()
-                : await identifiersBetween(
-                      [snapshots.wanted.space, ...ancestors],
-                      [space.id, ...(own?.ancestors ?? [])],
-                      read,
-                      environment.crypto,
-                  );
-        const isMoved = identifiers.size > 0;
+        const identifiers = await IdentifierMap.of(space, snapshots.wanted, wanted);
+        const { isMoved } = identifiers;
         const comparison = {
             base,
             snapshot: wanted,
@@ -288,15 +351,11 @@ export class SpaceDifference {
                     ),
                 ),
             ]),
-            rewrite: async (table: Table, row: Row) => rewrite(table, row, identifiers),
+            rewrite: async (table: Table, row: Row) => identifiers.rewrite(table, row),
         };
 
-        // list the types that no restore writes
-        const unrestored = new Set(
-            (await space.tables())
-                .filter((table) => table[TABLE].restore === "none")
-                .flatMap((table) => table[TABLE].tags?.names ?? []),
-        );
+        // read the tables of the installed apps
+        const listed = await space.tables();
 
         // compare without a restore
         const { restore } = options;
@@ -310,15 +369,28 @@ export class SpaceDifference {
                 { ...comparison, stamp },
                 identifiers,
                 { objects: new Set(), tables: [], links: new Set() },
+                new Set(),
                 false,
-                unrestored,
+                listed,
             );
         }
 
         // find what the space has anew, and what the restore to undo added
-        const tables = (await DatabaseHandle.applied(database)).filter(SpaceDifference.isInstalled);
+        const applied = await DatabaseHandle.applied(database);
+        const roles = isMoved ? accessRole[TABLE].sqlName : undefined;
+        const tables = applied.filter(
+            (table) => isAppended(table) || table[TABLE].sqlName === roles,
+        );
         await addAliases(space, tables, comparison, identifiers);
         const additions = await additionsOf(space, options, comparison);
+
+        // find the roles that apps manage here
+        const managed = isMoved
+            ? await database
+                  .select({ id: accessRole.id })
+                  .from(accessRole)
+                  .where(isNotNull(accessRole.managerInstallationId))
+            : [];
 
         // compare over the empty tables of an app that a restore to undo added
         const isHistoryAbsent = isMoved || (await isHistoryAbsentIn(space, base, wanted));
@@ -336,8 +408,9 @@ export class SpaceDifference {
             },
             identifiers,
             additions,
+            new Set(managed.map(({ id }) => id)),
             isHistoryAbsent,
-            unrestored,
+            listed,
         );
     }
 
@@ -348,13 +421,17 @@ export class SpaceDifference {
 
     /** Read an installation of a file from its row, none for one in the trash. */
     static installation(row: Readonly<Record<string, unknown>>): ExportInstallation[] {
-        // find where the code is from
         const { id, name, source, deletedAt } = InstallationRow.parse(row);
+
+        return deletedAt === null ? [{ id, name, code: SpaceDifference.codeOf(source) }] : [];
+    }
+
+    /** Find where the code of an installation in a file comes from. */
+    static codeOf(source: InstallationSource): ExportInstallation["code"] {
         const isOwnBuild = source.kind === "build" || source.kind === "checkout";
         const isDistributed = InstallationSource.isDistribution(source);
-        const code = isOwnBuild ? "file" : isDistributed ? "destack" : "release";
 
-        return deletedAt === null ? [{ id, name, code }] : [];
+        return isOwnBuild ? "file" : isDistributed ? "destack" : "release";
     }
 
     /** Whether the wanted snapshot is of a file. */
@@ -364,12 +441,7 @@ export class SpaceDifference {
 
     /** Whether the wanted snapshot is of another space. */
     get isMoved(): boolean {
-        return (
-            this.isFile &&
-            [this.#wanted.space, ...(this.#wanted.ancestors ?? [])].some((id) =>
-                this.#identifiers.has(id),
-            )
-        );
+        return this.#identifiers.isMoved;
     }
 
     /** Whether it undoes a restore, before which the space had what it lacks now. */
@@ -396,7 +468,7 @@ export class SpaceDifference {
 
     /** Write the present identifiers into a text of the wanted snapshot. */
     replace(text: string): string {
-        return replaceIdentifiers(text, this.#identifiers);
+        return this.#identifiers.replace(text);
     }
 
     /** Compare some tables, as a restore writes them if there is one. */
@@ -437,11 +509,14 @@ export class SpaceDifference {
             isDeleted: (table) => caller === null && !SpaceDifference.isInstalled(table),
         });
 
-        // deploy an installation that comes back again
+        // write each row
         return restricted.map((table, each) => {
+            // refuse a value of a file that is not encrypted
             if (this.isFile && each.kind !== "deleted") {
                 SpaceExport.requireEncrypted(this.#space, table, each.row);
             }
+
+            // deploy an installation that comes back again
             const isInstallation =
                 each.kind === "added" && table[TABLE].sqlName === installation.table[TABLE].sqlName;
 
@@ -512,7 +587,10 @@ export class SpaceDifference {
                 continue;
             }
 
-            const counts = await snapshotter.compare(resident, snapshot, blobs, copiedAt);
+            const counts = await snapshotter.compare(resident, snapshot, blobs, {
+                copiedAt,
+                rename: (text) => this.replace(text),
+            });
             if (counts.added + counts.changed + counts.deleted > 0) {
                 differences.push({ type: resource.type, id, name, ...counts });
             }
@@ -528,25 +606,54 @@ export class SpaceDifference {
     ): Promise<{
         readonly types: TypeDifference[];
         readonly other: ChangeCount;
-        readonly people: PersonCount[];
+        readonly people: BackupComparison["people"];
+        readonly changes: ObjectChangeList;
     }> {
         // compare the tables of the apps that the space has
         const { blobs, database } = this.#space;
         const { environment } = database.state;
-        const difference = await this.database(await DatabaseHandle.applied(database));
+        const applied = await DatabaseHandle.applied(database);
+        const difference = await this.database(applied);
         const { base, snapshot } = this.#comparison;
         const { restore, selection } = this.options;
+
+        // skip the types that no restore writes, which an earlier backup can have
+        const unwritten = new Set(
+            applied
+                .filter((table) => table[TABLE].restore === "none")
+                .map((table) => table[TABLE].sqlName),
+        );
 
         // count the rows of a table, all of them for one that a snapshot lacks
         const counts: TypeDifference[] = [];
         const every = { ...this.#base.types, ...this.#wanted.types };
         const seen = new Set(presentable(Object.values(every), objects, this.#space));
         const types = Object.fromEntries(
-            Object.entries(every).filter(([, type]) => seen.has(type)),
+            Object.entries(every).filter(([name, type]) => seen.has(type) && !unwritten.has(name)),
         );
         const people = new Map<string, number>();
-        const observe =
+        const countPeople =
             caller === null ? undefined : await this.#countPeople(objects, caller, people);
+        const managed = new Map<string, Record<RowDifference["kind"], number>>();
+        const changes = new ObjectChangeList();
+        const returned = new Map<string, number>();
+        const observe = (table: Table, each: RowDifference) => {
+            // add an object that people see, else count one that an app manages
+            countPeople?.(table, each);
+            changes.addText(table, each);
+            const { sqlName } = table[TABLE];
+            if ((each.row["managerInstallationId"] ?? null) === null) {
+                if (sqlName in types) {
+                    changes.add(sqlName, each);
+                    if (isReturned(each)) {
+                        returned.set(sqlName, (returned.get(sqlName) ?? 0) + 1);
+                    }
+                }
+            } else {
+                const known = managed.get(sqlName) ?? NO_ROWS;
+                managed.set(sqlName, { ...known, [each.kind]: known[each.kind] + 1 });
+            }
+        };
         const written = await difference.counts(
             (table) => table[TABLE].sqlName in types,
             parentsOf([...difference.tables.values()], types),
@@ -556,60 +663,248 @@ export class SpaceDifference {
             const table = difference.tables.get(name);
             const isAdded = base.tables[name] === undefined && selection === null;
             const isDeleted = snapshot.tables[name] === undefined && restore === null;
-            const countOf = async (rows: DatabaseSnapshot) =>
-                await DatabaseSnapshot.count(blobs, rows, environment, name);
+            const countOf = async (rows: DatabaseSnapshot, kind: "added" | "deleted") => {
+                // count each row outside the trash
+                let total = 0;
+                for (const page of rows.tables[name] ?? []) {
+                    for (const row of await SnapshotPage.encoded(blobs, page, environment)) {
+                        if ((row["deletedAt"] ?? null) === null) {
+                            changes.addEncoded(name, { kind, row });
+                            total += 1;
+                        }
+                    }
+                }
+
+                return total;
+            };
             const count =
                 table === undefined
                     ? {
-                          added: isAdded ? await countOf(snapshot) : 0,
+                          added: isAdded ? await countOf(snapshot, "added") : 0,
                           changed: 0,
                           trashed: 0,
-                          deleted: isDeleted ? await countOf(base) : 0,
+                          deleted: isDeleted ? await countOf(base, "deleted") : 0,
                       }
-                    : present(written.get(name), `the count of '${name}'`);
+                    : subtract(
+                          present(written.get(name), `the count of '${name}'`),
+                          managed.get(name),
+                      );
+
+            // count an object from the trash as an added one
+            const back = returned.get(name) ?? 0;
             if (Object.values(count).some((total) => total > 0)) {
-                counts.push({ ...type, ...count });
+                counts.push({
+                    ...type,
+                    ...count,
+                    added: count.added + back,
+                    changed: count.changed - back,
+                });
             }
         }
 
-        // add up the rows that belong to no such object
-        const rest = [...written].flatMap(([name, count]) => (name in types ? [] : [count]));
+        // add up the rows that belong to no such object, and the objects that apps manage
+        const rest = [...written].flatMap(([name, count]) =>
+            name in types ? (managed.get(name) ?? []) : [count],
+        );
 
         return {
             types: counts,
             other: sumOf(rest),
-            people: [...people].map(([id, total]) => ({ id, count: total })),
+            people: [...people].map(([id, total]) => ({ id, type: principalOf(id), count: total })),
+            changes,
         };
     }
 
-    /** List the installations that a file adds, without those in its trash. */
-    async installations(): Promise<ExportInstallation[]> {
-        const listed: ExportInstallation[] = [];
+    /** List the installations that a file adds by name, without those in its trash. */
+    async added(): Promise<InstallationRow[]> {
+        const listed: InstallationRow[] = [];
         for await (const { kind, row } of this.rows(installation.table)) {
-            listed.push(...(kind === "added" ? SpaceDifference.installation(row) : []));
+            const installed = InstallationRow.parse(row);
+            listed.push(...(kind === "added" && installed.deletedAt === null ? [installed] : []));
         }
 
-        return listed;
+        return listed.toSorted((one, other) => one.name.localeCompare(other.name, "en"));
     }
 
-    /** Find the apps that a file adds without a release here, by their package. */
-    async omissions(): Promise<ReadonlyMap<string, BackupOmission>> {
-        // read each app that the file adds
-        const { blobs, database, machine } = this.#space;
+    /** Describe the objects changed last by type, without those that a person cannot read. */
+    async objects(
+        changes: ObjectChangeList,
+        types: readonly ObjectType[],
+        caller: AccessContext,
+        file: { readonly added: readonly InstallationRoot[]; readonly isUploader: boolean },
+    ): Promise<(type: ObjectTypeReference) => ObjectDifference[]> {
+        // declare the types of the apps that a file adds, unless one refers to an unknown type
+        const { added, isUploader } = file;
+        const readers = isUploader ? added.flatMap(({ code }) => code?.reader ?? []) : [];
+        const descriptions = await Promise.all(
+            readers.map(async (reader) => await ObjectDescription.read(reader)),
+        );
+        const missing = ObjectTypePool.of(KNOWN_TYPES).missing(descriptions.flat());
+        const outside = missing.flatMap((type) => ObjectType.find(types, { type }) ?? []);
+        const pool = ObjectTypePool.of([...KNOWN_TYPES, ...outside]);
+        const isKnown = outside.length === missing.length;
+        const described = await changes.describe({
+            space: this.#space,
+            caller,
+            wanted: this.wanted,
+            isUploader,
+            types,
+            added: isKnown ? pool.declare(descriptions.flat()) : [],
+        });
+
+        // find them by the type
+        const byType = new Map(
+            Object.entries({ ...this.#base.types, ...this.#wanted.types }).map(([name, type]) => [
+                ObjectTypeReference.key(type),
+                described.get(name) ?? [],
+            ]),
+        );
+
+        return (type) => byType.get(ObjectTypeReference.key(type)) ?? [];
+    }
+
+    /** Describe the apps that a file adds with their access, but for those that it leaves out. */
+    async installations(
+        objects: readonly ObjectType[],
+        added: readonly InstallationRoot[],
+        omissions: ReadonlyMap<string, BackupOmission>,
+    ): Promise<BackupInstallation[]> {
+        const listed = added.filter(({ row }) => !omissions.has(row.packageId));
+
+        return await Promise.all(
+            listed.map(async ({ row, code }) => {
+                // read what its image declares
+                const { reader } = present(code, `the image of '${row.name}'`);
+                const description = await PackageDescription.of(reader);
+                const types = await ObjectDescription.read(reader);
+
+                return {
+                    id: row.id,
+                    name: row.name,
+                    ...BackupInstallation.appearance(row.name, description),
+                    publisher: await this.#publisher(row),
+                    types: types.map((type) => BackupType.of(type)),
+                    code: SpaceDifference.codeOf(row.source),
+                    trust: row.trust,
+                    access:
+                        description === undefined
+                            ? []
+                            : SpaceDifference.#accessOf(description, row.packageId, objects),
+                };
+            }),
+        );
+    }
+
+    /** Open the image of each app that a file adds. */
+    async roots(): Promise<InstallationRoot[]> {
+        const rows = await this.added();
+        const builds = await this.#builds();
+
+        return await Promise.all(
+            rows.map(async (row) => {
+                // find its image, if any
+                const image = await this.#image(row, builds);
+                if (image === undefined) {
+                    return { row, code: undefined };
+                }
+
+                // read it here, or from the registry unless only the file has it
+                const isOwn = row.source.kind === "build" || row.source.kind === "checkout";
+                const own = await this.#space.builds.rootOf(image);
+                if (own === undefined && isOwn && !(await this.#space.isLoadable(image))) {
+                    return { row, code: undefined };
+                }
+                const reader = own ?? (await this.#space.root(row.packageId, image));
+
+                return { row, code: { image, reader } };
+            }),
+        );
+    }
+
+    /** Find the account that publishes an app, null for code of no registry. */
+    async #publisher({
+        packageId,
+        source,
+    }: InstallationRow): Promise<Identifier<"account"> | null> {
+        if (source.kind === "build" || source.kind === "checkout") {
+            return null;
+        }
+        const { directory } = this.#space.machine;
+
+        return (await directory.owner(packageObject, packageId)) ?? null;
+    }
+
+    /** Describe what an app requests on its first deploy, as an approver of an update reads it. */
+    static #accessOf(
+        description: PackageDescription,
+        packageId: PackageId,
+        objects: readonly ObjectType[],
+    ): AccessPresentation[] {
+        // describe each step that a person approves
+        const { steps } = planAccess(description, packageId);
+        const requested = steps.filter(({ risk }) => risk === "privileged");
+
+        return AccessPresentation.merge(
+            requested.map((step) =>
+                StepDescription.access(step, (type) => ObjectType.find(objects, { type })),
+            ),
+        );
+    }
+
+    /** Read the builds of the file by their identifiers. */
+    async #builds(): Promise<ReadonlyMap<string, BuildRow>> {
+        // read every page
+        const { blobs, database } = this.#space;
+        const { environment } = database.state;
+        const pages = DatabaseSnapshot.rows(blobs, this.wanted, build.table, environment);
+        const rows = (await Array.fromAsync(pages)).flat().map((row) => BuildRow.parse(row));
+
+        return new Map(rows.map((row) => [this.replace(row.id), row]));
+    }
+
+    /** Find the image that an app of a file runs, none for a release that no registry has. */
+    async #image(
+        { packageId, source }: InstallationRow,
+        builds: ReadonlyMap<string, BuildRow>,
+    ): Promise<Digest | undefined> {
+        // read the release
+        const { machine } = this.#space;
+        if (source.kind === "distribution") {
+            return machine.distribution.release(packageId)?.image;
+        } else if (source.kind !== "build" && source.kind !== "checkout") {
+            return (await machine.cache.release(packageId, source))?.image;
+        }
+
+        // read the build of the file
+        const built = source.kind === "build" ? builds.get(source.build) : undefined;
+
+        return built?.image ?? undefined;
+    }
+
+    /** Find the apps that a file adds without code here, or whose code refuses its tables. */
+    async omissions(
+        added: readonly InstallationRoot[],
+    ): Promise<ReadonlyMap<string, BackupOmission>> {
+        // compare the tables of each with its code
+        if (added.length === 0) {
+            return new Map();
+        }
+        const { blobs, database } = this.#space;
         const { environment } = database.state;
         const omissions = new Map<string, BackupOmission>();
-        for await (const { kind, row } of this.rows(installation.table)) {
-            // skip one that comes with its code, or that has a release
-            const { id, name, packageId, source, deletedAt } = InstallationRow.parse(row);
-            const isAdded = kind === "added" && deletedAt === null;
-            if (!isAdded || source.kind === "build" || source.kind === "checkout") {
-                continue;
-            }
-            const released =
-                source.kind === "distribution"
-                    ? machine.distribution.release(packageId)
-                    : await machine.cache.release(packageId, source);
-            if (released !== undefined) {
+        const states = await this.#states();
+        const compared = await Promise.all(
+            added.map(async ({ row, code }) => {
+                const isReadable =
+                    code !== undefined &&
+                    (await this.#isReadable(row.packageId, code.image, states));
+
+                return { ...row, code, isReadable };
+            }),
+        );
+        for (const { id, name, packageId, code, isReadable } of compared) {
+            // skip one whose code reads its tables
+            if (isReadable) {
                 continue;
             }
 
@@ -624,10 +919,79 @@ export class SpaceDifference {
                 ),
             );
             const count = counts.reduce((total, each) => total + each, 0);
-            omissions.set(packageId, { kind: "installation", id, title: name, count });
+            const kind = code === undefined ? "installation" : "release";
+            omissions.set(packageId, { kind, id, title: name, count });
         }
 
         return omissions;
+    }
+
+    /** Read the applied tables of each app in the file by package. */
+    async #states(): Promise<ReadonlyMap<PackageId, readonly PackageState[]>> {
+        // read the states that the database has
+        const { blobs, database } = this.#space;
+        const { environment } = database.state;
+        const pages = DatabaseSnapshot.rows(blobs, this.wanted, databaseState.table, environment);
+        const rows = (await Array.fromAsync(pages)).flat();
+        const applied = rows.filter(({ status }) => status === "applied");
+        const states = await Promise.all(
+            applied.map(async ({ phase, state }) => {
+                const digest = Digest.parse(state);
+
+                return { digest, phase, types: await blobs.readJson(digest, ReleaseTypes) };
+            }),
+        );
+
+        // leave the states that an update replaces, unless an app has no other
+        const byPackage = Map.groupBy(states, ({ types }) => types.packageId);
+
+        return new Map(
+            [...byPackage].map(([packageId, each]) => {
+                const active = each.filter(({ phase }) => phase === "active");
+
+                return [packageId, active.length === 0 ? each : active];
+            }),
+        );
+    }
+
+    /** Report whether an image changes the tables of its app in the file without deleting data. */
+    async #isReadable(
+        packageId: PackageId,
+        image: Digest,
+        states: ReadonlyMap<PackageId, readonly PackageState[]>,
+    ): Promise<boolean> {
+        // read the tables of the image
+        const { blobs, machine } = this.#space;
+        const described = await InstallationTarget.describe(image, { space: this.#space, blobs });
+        const next = described.states[MAIN_DATABASE];
+
+        // accept the same tables
+        const others = (states.get(packageId) ?? []).filter(({ digest }) => digest !== next);
+        if (next === undefined || others.length === 0) {
+            return true;
+        }
+
+        // plan the change of each state as an update does
+        const describe = (types: ReleaseTypes) => ({
+            description: {
+                name: MAIN_DATABASE,
+                spec: { replicated: [] },
+                ...machine.schema.describe(types),
+            },
+            symbol: { package: installationPackage },
+        });
+        const wanted = describe(await blobs.readJson(next, ReleaseTypes));
+        try {
+            const plans = others.map(({ types }) => compareDatabase(describe(types), wanted));
+
+            return plans.every(({ steps }) => steps.every(({ risk }) => risk !== "destructive"));
+        } catch (error) {
+            if (!Failure.isRefusal(error)) {
+                throw error;
+            }
+
+            return false;
+        }
     }
 
     /** Count the principals that get access into a map, by unserved types and then by each row. */
@@ -693,14 +1057,14 @@ export class SpaceDifference {
         // read the present installations and those of the file
         const { table } = installation;
         const rows = await this.#space.database.select({ id: table.id }).from(table);
-        const brought = (await this.installations()).map(({ id }) => id);
+        const brought = (await this.added()).map(({ id }) => id);
 
         return new Set([this.#space.id, ...rows.map(({ id }) => id), ...brought]);
     }
 
     /** Select the rows to compare, absent for all. */
     async #selection(): Promise<DatabaseSelection | undefined> {
-        // take the objects that the snapshot was cut to, unless a person selected some
+        // select the objects that the snapshot was cut to, unless a person selected some
         const selection = this.options.selection ?? this.#wanted.selection;
         if (selection === null) {
             return undefined;
@@ -738,7 +1102,7 @@ export class SpaceDifference {
     #isReturned(table: Table, row: Row): boolean {
         return (
             isControlled(table) &&
-            SpaceDifference.isInstalled(table) &&
+            isAppended(table) &&
             (this.options.restore?.caller === null || this.#additions.objects.has(row["id"]))
         );
     }
@@ -791,9 +1155,15 @@ export class SpaceDifference {
         ) {
             return true;
         }
-        // delete nothing for a snapshot that lacks objects a person could not read
+        // leave a role with its permissions as the app here manages it
+        else if (this.#managed.has(row["id"]) || this.#managed.has(row["roleId"])) {
+            return true;
+        }
+        // delete no scope of a present object, and nothing where a person could not read all
         else if (kind === "deleted") {
-            return this.#wanted.omitted > 0;
+            const isScope = sqlName === Scope.table[TABLE].sqlName;
+
+            return this.#wanted.omitted > 0 || (isScope && this.#present.has(countedOf(row)));
         }
         // leave out a link that its owner may have withdrawn since, and access that an app grants
         else if (sqlName === accessRelationship[TABLE].sqlName) {
@@ -810,6 +1180,27 @@ export class SpaceDifference {
     }
 }
 
+/** Subtract a count of rows from another one. */
+function subtract<Count extends Readonly<Record<RowDifference["kind"], number>>>(
+    count: Count,
+    { added, changed, trashed, deleted }: typeof NO_ROWS = NO_ROWS,
+): Count {
+    return {
+        ...count,
+        added: count.added - added,
+        changed: count.changed - changed,
+        trashed: count.trashed - trashed,
+        deleted: count.deleted - deleted,
+    };
+}
+
+/** Read the type of a principal by its identifier, a contact for an address. */
+function principalOf(id: string): string {
+    const type = IdentifierMap.type(id);
+
+    return PRINCIPALS.has(type) ? type : principal.contact.name;
+}
+
 /** List the principals that a row of an unknown type names in any field, but not its authors. */
 export function principalsOf(row: JsonObject): string[] {
     return Object.entries(row).flatMap(([key, value]) => {
@@ -817,7 +1208,7 @@ export function principalsOf(row: JsonObject): string[] {
         if (typeof value !== "string" || !key.endsWith("Id") || AUTHORS.has(key)) {
             return [];
         }
-        const type = row[key.replace(/Id$/u, "Type")] ?? typeOf(value);
+        const type = row[key.replace(/Id$/u, "Type")] ?? IdentifierMap.type(value);
 
         return PRINCIPALS.has(type) ? [value] : [];
     });
@@ -843,38 +1234,23 @@ function isControlled(table: Table): boolean {
     return ["generation", "conditions", "released"].every((each) => Object.hasOwn(columns, each));
 }
 
-/** Write the present identifiers into a row, wherever its values contain them. */
-function rewrite(table: Table, row: Row, identifiers: ReadonlyMap<string, string>): Row {
-    // replace them in each value
-    let isChanged = false;
-    const written = identifiers.size === 0 ? {} : table[TABLE].encode(row);
-    for (const [property, value] of Object.entries(written)) {
-        const isText = typeof value === "string";
-        if (!isText && (typeof value !== "object" || value === null)) {
-            continue;
-        }
-        const text = isText ? value : JSON.stringify(value);
-        const replaced = replaceIdentifiers(text, identifiers);
-        if (replaced !== text) {
-            written[property] = isText ? replaced : schema.json().parse(JSON.parse(replaced));
-            isChanged = true;
-        }
-    }
+/** Report whether a restore adds the installations or resources of a table that a space lacks. */
+function isAppended(table: Table): boolean {
+    const isObject = SpaceDifference.isInstalled(table) || isControlled(table);
 
-    return isChanged ? Table.decode(table, written) : row;
+    return isObject && table[TABLE].restore === "missing";
 }
 
-/** Map the installations and resources of a snapshot that the space has anew. */
+/** Map the installations, resources and roles that a space has under other identifiers. */
 async function addAliases(
     { database }: Space,
     tables: readonly Table[],
     comparison: Omit<DatabaseDifferenceOptions, "selection">,
-    identifiers: Map<string, string>,
+    identifiers: IdentifierMap,
 ): Promise<void> {
     // compare again after each find, as a resource is known by its installation
-    const appended = tables.filter((table) => table[TABLE].restore === "missing");
     for (;;) {
-        const difference = await DatabaseDifference.of(database, appended, comparison);
+        const difference = await DatabaseDifference.of(database, tables, comparison);
         const matches = await Promise.all(
             [...difference.tables.values()].map((table) => difference.matches(table)),
         );
@@ -891,9 +1267,6 @@ async function addAliases(
 
         // map what maps to an identifier found now to the present one too
         for (const [id, other] of found) {
-            [...identifiers]
-                .filter(([, mapped]) => mapped === id)
-                .forEach(([before]) => identifiers.set(before, other));
             identifiers.set(id, other);
         }
     }
@@ -923,15 +1296,11 @@ async function additionsOf(
         restore: null,
     });
     for (const table of await DatabaseHandle.applied(space.database)) {
-        if (!SpaceDifference.isInstalled(table) || !isControlled(table)) {
+        if (!isAppended(table) || !isControlled(table)) {
             continue;
         }
         for await (const each of restored.rows(table)) {
-            const isReturned =
-                each.kind === "changed" &&
-                each.base["deletedAt"] !== null &&
-                each.row["deletedAt"] === null;
-            if (each.kind === "added" || isReturned) {
+            if (each.kind === "added" || isReturned(each)) {
                 objects.add(each.row["id"]);
             }
         }
@@ -1047,92 +1416,6 @@ async function isHistoryAbsentIn(
         wanted.some(({ expiresAt }) => expiresAt > now) &&
         current.every(({ from }) => from > latest)
     );
-}
-
-/**
- * Map the identifiers of a space's file to those of the space that imports it, none for its own.
- *
- * A personal account is below its person, so a person becomes another one only between two.
- */
-async function identifiersBetween(
-    source: readonly string[],
-    target: readonly string[],
-    read: (table: Table) => Promise<readonly JsonObject[]>,
-    crypto: DigestCrypto,
-): Promise<Map<string, string>> {
-    // map the space and the scopes above it to those in the same place
-    const identifiers = new Map<string, string>();
-    const add = (id: string, other: string) => {
-        if (id !== other) {
-            identifiers.set(id, other);
-        }
-    };
-    for (const [index, id] of source.entries()) {
-        const other = target[index];
-        if (other === undefined || typeOf(id) !== typeOf(other)) {
-            continue;
-        }
-        if (typeOf(id) === "account" && !identifiers.has(Account.home(id))) {
-            add(Account.home(id), Account.home(other));
-        }
-        add(id, other);
-    }
-    const [space, place] = [source[0], target[0]];
-    if (identifiers.size === 0 || space === undefined || place === undefined) {
-        return identifiers;
-    }
-
-    // map the installations, which their names identify in a space
-    for (const row of await read(installation.table)) {
-        const { id, name } = InstallationRow.parse(row);
-        if (id === (await InstallationId.of({ id: space }, name, crypto))) {
-            add(id, await InstallationId.of({ id: place }, name, crypto));
-        }
-    }
-
-    // map their revisions, which their content identifies, but for one without its build
-    const images = new Map(
-        (await read(build.table)).flatMap(({ id, image }) =>
-            typeof id === "string" && typeof image === "string" ? [[id, image] as const] : [],
-        ),
-    );
-    for (const row of await read(installationRevision.table)) {
-        const { id, buildId } = RevisionRow.parse(row);
-        const image = images.get(buildId);
-        if (image === undefined) {
-            continue;
-        }
-        const text = replaceIdentifiers(JSON.stringify(row), identifiers);
-        const { installationId, bindings, digest } = RevisionRow.parse(JSON.parse(text));
-        const other = await InstallationRevision.digest(Digest.parse(image), bindings, crypto);
-        add(digest, other);
-        add(id, await InstallationRevision.id(installationId, other, crypto));
-    }
-
-    return identifiers;
-}
-
-/** Replace the identifiers in a text by those they map to. */
-function replaceIdentifiers(text: string, identifiers: ReadonlyMap<string, string>): string {
-    return text.length < UUID_CHARACTERS
-        ? text
-        : text.replaceAll(IDENTIFIER, (matched) => {
-              // look for the identifier after any words before it
-              for (let start = 0; start <= matched.length - UUID_CHARACTERS;) {
-                  const other = identifiers.get(matched.slice(start));
-                  if (other !== undefined) {
-                      return `${matched.slice(0, start)}${other}`;
-                  }
-                  start = matched.indexOf("-", start) + 1 || matched.length;
-              }
-
-              return matched;
-          });
-}
-
-/** Read the type of an identifier. */
-function typeOf(id: string): string {
-    return id.slice(0, -UUID_CHARACTERS);
 }
 
 /** Add up some counts, one in the trash as deleted. */

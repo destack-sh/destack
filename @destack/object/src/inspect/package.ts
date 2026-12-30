@@ -125,6 +125,14 @@ export const comparePackage: Comparator = (earlier, later) => {
     ]);
 };
 
+/** Plan the access and the abilities that a package requests on its first install. */
+export function planAccess(description: PackageDescription, packageId: string): Plan {
+    return Plan.join([
+        () => compareAccess({}, PackageDescription.approval(description, packageId)),
+        () => compareSandbox({}, PackageDescription.sandbox(description)),
+    ]);
+}
+
 /** Plan a grant for each new permission a release asks for. */
 function compareAccess(approved: GrantDeclaration, approving: GrantDeclaration): Plan {
     const steps = DELEGATORS.flatMap((delegator) =>

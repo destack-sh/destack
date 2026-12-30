@@ -242,7 +242,7 @@ export class DatabaseDifference {
             }
 
             // count the present rows of which only an owned one changed
-            count.changed += await this.#countPresent(table, changed);
+            count.changed += await this.#countPresent(table, changed, observe);
             counts.set(name, count);
             unowned.set(name, missing);
             for (const each of own.filter((other) => other.values.size > 0)) {
@@ -261,7 +261,11 @@ export class DatabaseDifference {
     }
 
     /** Count the rows of the base of which only an owned one changed. */
-    async #countPresent(table: Table, changed: readonly OwnedChange[]): Promise<number> {
+    async #countPresent(
+        table: Table,
+        changed: readonly OwnedChange[],
+        observe?: (table: Table, difference: RowDifference) => void,
+    ): Promise<number> {
         // read the rows only for a value
         const { base, store } = this.#options;
         const { environment } = this.#database.state;
@@ -270,9 +274,12 @@ export class DatabaseDifference {
             return total;
         }
         for await (const rows of DatabaseSnapshot.rows(store, base, table, environment)) {
-            total += rows.filter(
-                (row) => changed.filter((each) => isOwner(each, table, row)).length > 0,
-            ).length;
+            // leave the changes below a row in the trash to their own tables
+            const owners = rows
+                .filter((row) => (row["deletedAt"] ?? null) === null)
+                .filter((row) => changed.filter((each) => isOwner(each, table, row)).length > 0);
+            owners.forEach((row) => observe?.(table, { kind: "changed", row, base: row }));
+            total += owners.length;
         }
 
         return total;

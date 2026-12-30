@@ -1282,14 +1282,31 @@ export class BuildStore<
             }
 
             // read the image's bytes here
-            const body = BuildStore.#readable(this.#bytes(digest, location));
-
-            return BuildImage.deserialize(new Uint8Array(await new Response(body).arrayBuffer()));
+            return BuildImage.deserialize(await this.bytes(digest));
         })();
         this.#images.set(digest, reading);
         reading.catch(() => this.#images.delete(digest));
 
         return reading;
+    }
+
+    /** Open the root of an image that the store has in blobs, recorded or not. */
+    async rootOf(image: Digest): Promise<BuildReader | undefined> {
+        // find the image
+        if (!(await this.locate([image])).has(image)) {
+            return undefined;
+        }
+
+        // read the manifest of its root
+        const { root } = await this.image(image);
+        if (!(await this.locate([root])).has(root)) {
+            return undefined;
+        }
+        const bytes = await this.bytes(root);
+        const manifest = BuildManifest.deserialize(bytes);
+        const head = BuildStore.#manifestFile(root, bytes.length);
+
+        return this.#open({ bytes, manifest }, head, this.fileCache, new Map());
     }
 
     /** Read an image's builds by package name, its root's among them, each with its package. */

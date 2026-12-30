@@ -112,6 +112,8 @@ const diary = defineObject(
             owner: field.subject().caller().hidden(),
         },
         constraints: { code: { kind: "index", on: ["scope", "code"], unique: true } },
+        attachments: [tagging.attach({ by: "read" })],
+        traits: [presentable({ title: "title" })],
         access: {
             permissions: { read: relation("owner"), create: through("scope", "write") },
             reserved: ["read"],

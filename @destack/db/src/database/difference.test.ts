@@ -86,6 +86,23 @@ const comment = defineTable(
     },
 );
 
+/** Boards, which move to the trash. */
+const board = defineTable(
+    "board",
+    {
+        /** The board's identifier. */
+        id: text("id").primaryKey(),
+        /** When the board moved to the trash. */
+        deletedAt: integer("deleted_at"),
+    },
+    {
+        dependents: [
+            { from: (): Table => comment, key: "parentId", where: {}, onDelete: "cascade" },
+        ],
+        log: {},
+    },
+);
+
 /** Shares of an object, which no snapshot has. */
 const share = defineTable("share", {
     /** The share's identifier. */
@@ -410,6 +427,51 @@ test("count changed rows of an owner", async () => {
         [task[TABLE].sqlName]: { added: 0, changed: 2, trashed: 0, deleted: 0 },
         [comment[TABLE].sqlName]: { added: 0, changed: 1, trashed: 0, deleted: 0 },
     });
+});
+
+test("count rows below trashed owners", async () => {
+    // snapshot a board and one in the trash, then comment on both
+    const environment = testSimulation().environment("test");
+    const opened = await TestDatabase.create([board, comment], { environment, isMigrated: true });
+    onTestFinished(() => opened.close());
+    const { database } = opened;
+    await database.transaction(async (transaction) => {
+        await transaction.insert(board).values([{ id: "b1" }, { id: "b2", deletedAt: 1 }]);
+    });
+    const store = new MemoryContentStore(environment.crypto);
+    const handle = { database, tables: [board, comment] };
+    const wanted = await DatabaseHandle.snapshot(handle, store);
+    await database.transaction(async (transaction) => {
+        await transaction.insert(comment).values([
+            { id: "c1", parentId: "b1", text: "one" },
+            { id: "c2", parentId: "b2", text: "two" },
+        ]);
+    });
+    const base = await DatabaseHandle.snapshot(handle, store);
+
+    // count the present board as changed, and the comment on the other one by itself
+    const difference = await DatabaseDifference.of(database, handle.tables, {
+        base: await DatabaseSnapshot.read(store, base),
+        snapshot: await DatabaseSnapshot.read(store, wanted),
+        store,
+    });
+    const observed: (readonly [string, unknown])[] = [];
+    const counts = await difference.counts(
+        (table) => table[TABLE].name === "board",
+        [],
+        (_, { kind, row }) => void observed.push([kind, row["id"]]),
+    );
+    expect([Object.fromEntries(counts), observed]).toEqual([
+        {
+            [board[TABLE].sqlName]: { added: 0, changed: 1, trashed: 0, deleted: 0 },
+            [comment[TABLE].sqlName]: { added: 0, changed: 1, trashed: 0, deleted: 0 },
+        },
+        [
+            ["deleted", "c1"],
+            ["deleted", "c2"],
+            ["changed", "b1"],
+        ],
+    ]);
 });
 
 test("move deleted projects to the trash", async () => {
