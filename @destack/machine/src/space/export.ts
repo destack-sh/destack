@@ -246,7 +246,11 @@ export class SpaceExport {
 
         // write the rows with values encrypted for this space
         const { blobs: own } = this.#space;
-        const read = await this.#encryptPages(rows, tables, header.space, own);
+        const objects = await this.#objects(snapshot.types);
+        const declared = new Map(objects.map(({ table }) => [table[TABLE].sqlName, table]));
+        const states = tables.map((state) => [state.table.name, Table.describe(state)] as const);
+        const archive = { tables: new Map(states), declared, space: header.space };
+        const read = await this.#encryptPages(rows, archive, own);
 
         // refuse other content than its header, which a person confirms, but for Destack's own types
         const content = await this.#contentOf({ ...snapshot, space: header.space }, rows.tables);
@@ -290,17 +294,21 @@ export class SpaceExport {
     /** Write the rows of a file with values encrypted for this space, and without other access. */
     async #encryptPages(
         { tables }: DatabaseSnapshot,
-        states: readonly TableState[],
-        source: string,
+        file: {
+            readonly tables: ReadonlyMap<string, Table>;
+            readonly declared: ReadonlyMap<string, Table>;
+            readonly space: string;
+        },
         store: Pick<ContentStore, "fetch">,
     ): Promise<DatabaseSnapshot["tables"]> {
         // describe the tables as the space does, and those that it lacks as the file does
         const { blobs, database } = this.#space;
         const { environment } = database.state;
         const own = await DatabaseHandle.states(database);
-        const described = new Map(
-            [...states, ...own].map((state) => [state.table.name, Table.describe(state)]),
-        );
+        const described = new Map([
+            ...file.tables,
+            ...own.map((state) => [state.table.name, Table.describe(state)] as const),
+        ]);
         const writer = new PageWriter(store, environment);
         const written: DatabaseSnapshot["tables"] = {};
         const installed = await this.#installed(tables);
@@ -319,13 +327,14 @@ export class SpaceExport {
 
             // write the rows of the others
             const encrypt = (row: JsonObject) => this.#encrypt(table, row);
+            const installable = file.declared.get(name) ?? table;
             const read = async function* () {
                 for (const page of pages) {
                     const encoded = await SnapshotPage.encoded(blobs, page, environment);
                     yield encoded
-                        .filter((row) => !isShare(table, row, source))
+                        .filter((row) => !isShare(table, row, file.space))
                         .map((row) => Table.decode(table, encrypt(row)))
-                        .map((row) => installed.row(table, row))
+                        .map((row) => installed.row(installable, row))
                         .filter((row) => row !== undefined);
                 }
             };
