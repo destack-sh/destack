@@ -270,8 +270,8 @@ export function MenuEntryList(properties: {
                 </Autocomplete>
             </Show>
 
-            {/* Properties, then what removes */}
-            {grouped(["property", "remove"])}
+            {/* Properties, then what restores or removes */}
+            {grouped(["property", "restore", "remove"])}
             <MenuEmpty />
         </>
     );
@@ -327,8 +327,8 @@ function select(
     }
 }
 
-/** The groups of a menu's entries in order: open, the app's, the engine's, properties, remove. */
-const MENU_GROUPS = ["open", "app", "engine", "property", "remove"] as const;
+/** The groups of a menu's entries, in order. */
+const MENU_GROUPS = ["open", "app", "engine", "property", "restore", "remove"] as const;
 
 /** A group of a menu's entries. */
 type MenuGroup = (typeof MENU_GROUPS)[number];
@@ -373,6 +373,10 @@ function groupOf(entry: MenuEntry): MenuGroup {
     else if (entry.isRemoval) {
         return "remove";
     }
+    // bring back before that
+    else if (entry.isRestoration) {
+        return "restore";
+    }
     // sort the others by where they come from
     else {
         return entry.origin.kind;
@@ -385,7 +389,7 @@ const BAR_SETTERS = 3;
 /** The most actions a bar lists before the removals, as many as fit a phone's width. */
 const BAR_ACTIONS = 5;
 
-/** Pick the actions a bar lists: the app's with keys, properties, other choices, removals. */
+/** Pick the actions a bar lists, in order: the app's with keys, properties, others, removals. */
 export function mainActions(
     entries: readonly MenuEntry[],
     listed: readonly Action[],
@@ -438,6 +442,11 @@ export function mainActions(
         .toSorted((one, other) => Number(hasKeys(other.entry)) - Number(hasKeys(one.entry)))
         .map(({ action }) => action);
 
+    // bring the objects back
+    const restorations = bulk
+        .filter(({ entry }) => entry.isRestoration)
+        .map(({ action }) => action);
+
     // remove the objects themselves, deleting last
     const removals = bulk
         .filter(({ entry, action }) => entry.isRemoval && action.call?.target !== undefined)
@@ -450,7 +459,7 @@ export function mainActions(
     // leave room for one other choice
     const main = [...keyed, ...setters].slice(0, BAR_ACTIONS - 1);
 
-    return [...[...main, ...others].slice(0, BAR_ACTIONS), ...removals];
+    return [...[...main, ...others].slice(0, BAR_ACTIONS), ...restorations, ...removals];
 }
 
 /** Report whether an action only sets some fields, such as a task's assignee to oneself. */

@@ -1190,6 +1190,7 @@ export class ActionRegistry {
             shortcut: this.shortcut(action, given) ?? null,
             isDestructive: action.isDestructive,
             isRemoval: action.isRemoval,
+            isRestoration: action.call?.isRestoration === true,
             origin: ActionRegistry.#origin(action, localization),
             isEnabled: action.child === undefined,
             state: this.#state(action, element, localization, given),

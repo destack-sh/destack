@@ -147,6 +147,12 @@ export const REMOVAL_KINDS: ReadonlySet<MessageKind> = new Set<MessageKind>([
     "archive",
 ]);
 
+/** The kinds that bring objects back into view, from the trash or the archive. */
+export const RESTORATION_KINDS: ReadonlySet<MessageKind> = new Set<MessageKind>([
+    "restore",
+    "unarchive",
+]);
+
 /** The messages of any other change, around its title as `action`, as it may change no objects. */
 export const TITLE_MESSAGES: Readonly<Record<ChangeMessage, Message>> = {
     question: t`${argument("action")}?`,

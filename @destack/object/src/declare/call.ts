@@ -13,7 +13,7 @@ import {
     type ValuesOf,
     Variable,
 } from "./variable.ts";
-import { REMOVAL_KINDS } from "../method/message.ts";
+import { REMOVAL_KINDS, RESTORATION_KINDS } from "../method/message.ts";
 import { ActionInput, ActionInputDescription } from "./input.ts";
 import { ActionContext, Template } from "./template.ts";
 import type { Place } from "./place.ts";
@@ -187,6 +187,11 @@ export class ActionCall {
     /** Whether the call takes its objects out of view, so a person may undo its success. */
     get isRemoval(): boolean {
         return REMOVAL_KINDS.has(this.object.messageKind(this.method));
+    }
+
+    /** Whether the call brings its objects back into view. */
+    get isRestoration(): boolean {
+        return RESTORATION_KINDS.has(this.object.messageKind(this.method));
     }
 
     /** Build an action's call from its inputs and the call its definition prepares. */

@@ -86,6 +86,8 @@ export const MenuEntry = schema.object({
     isDestructive: schema.boolean(),
     /** Whether it takes what it runs on out of view, as a delete, a trash or an archive does. */
     isRemoval: schema.boolean(),
+    /** Whether it brings what it runs on back into view, as a restore or an unarchive does. */
+    isRestoration: schema.boolean(),
     /** Where it comes from, the engine for an entry of a page that does not say. */
     origin: MenuEntryOrigin.default({ kind: "engine" }),
     /** Whether a person can press it. */

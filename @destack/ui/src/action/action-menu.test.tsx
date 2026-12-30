@@ -455,6 +455,7 @@ function entry(name: string, fields: Partial<MenuEntry> = {}): MenuEntry {
         shortcut: null,
         isDestructive: false,
         isRemoval: false,
+        isRestoration: false,
         origin: { kind: "engine" },
         isEnabled: true,
         state: { kind: "run" },
@@ -482,6 +483,7 @@ test("fold actions without keys", async () => {
             }),
             entry("markDuplicate", { title: "Mark as duplicate", origin: { kind: "app" } }),
             entry("archive", { isRemoval: true }),
+            entry("restore", { isRestoration: true }),
         ];
         const source: MenuSource = {
             entries: () => entries,
@@ -522,7 +524,16 @@ test("fold actions without keys", async () => {
 
     // expect the properties by their labels in their type's order, and whole titles to a search
     expect({ folded, plain: search("plain19"), property: search("status") }).toEqual({
-        folded: ["Mark as duplicate", "copy", "Arrange", "More", "status", "priority", "archive"],
+        folded: [
+            "Mark as duplicate",
+            "copy",
+            "Arrange",
+            "More",
+            "status",
+            "priority",
+            "restore",
+            "archive",
+        ],
         plain: ["plain19"],
         property: ["Change status"],
     });
@@ -596,6 +607,7 @@ test("list a bar's keyed action, main properties and another choice, then archiv
     // list the actions as a menu does, in another order and with one on a single note
     const actions: readonly Action[] = [
         chore.action("delete"),
+        chore.action("unarchive"),
         chore.action("archive"),
         ...["room", "size", "effort", "mood", "status", "title"].map((name) => chore.setter(name)),
         openItem,
@@ -619,6 +631,7 @@ test("list a bar's keyed action, main properties and another choice, then archiv
             shortcut: keys.get(action) ?? null,
             isDestructive: false,
             isRemoval: action.isRemoval,
+            isRestoration: action.call?.isRestoration === true,
             isEnabled: true,
             origin: { kind: action === sweep || action === finish ? "app" : "engine" },
             state:
@@ -641,6 +654,7 @@ test("list a bar's keyed action, main properties and another choice, then archiv
         "chore.setEffort",
         "chore.setSize",
         "stamp",
+        "chore.unarchive",
         "chore.archive",
         "chore.delete",
     ]);

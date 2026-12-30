@@ -103,6 +103,7 @@ async function openMenu(app: App, row: string, element: HTMLElement): Promise<vo
                     shortcut: null,
                     isDestructive: false,
                     isRemoval: false,
+                    isRestoration: false,
                     origin: { kind: "app" },
                     isEnabled: true,
                     state: { kind: "run" },
