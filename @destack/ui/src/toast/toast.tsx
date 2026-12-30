@@ -5,6 +5,7 @@ import { t } from "@destack/locale";
 import { isSameList, JsonValue } from "@destack/schema";
 import * as style from "@destack/style";
 import { media } from "@destack/style/media.stylex";
+import { MOTION_SCALE } from "@destack/theme";
 import { transitionProperty } from "@destack/theme/motion.stylex";
 import {
     color,
@@ -81,8 +82,11 @@ const GAP = 8;
 /** The share of its size each older toast loses behind a newer one. */
 const SHRINK = 0.05;
 
-/** How far below its place a toast enters and leaves, in pixels. */
-const RISE = 28;
+/** How far below its place a toast enters and leaves, nowhere with reduced motion. */
+const RISE = `28px * var(${MOTION_SCALE}, 1)`;
+
+/** The scale a toast enters from and leaves to, its own with reduced motion. */
+const HIDDEN_SCALE = `scale(calc(1 - 0.08 * var(${MOTION_SCALE}, 1)))`;
 
 /** The toasts that stay, which the focus goes to. */
 const STAYING = "[data-slot=toast]:not([data-leaving], [data-limited])";
@@ -184,7 +188,7 @@ const styles = style.create({
     place: (transform: string) => ({
         transform: {
             default: transform,
-            "@starting-style": `translateY(${String(RISE)}px) scale(0.9)`,
+            "@starting-style": `translateY(calc(${RISE})) ${HIDDEN_SCALE}`,
         },
     }),
     toast: {
@@ -887,7 +891,7 @@ function ToastItem(properties: {
         // sink it from its place while it leaves
         const { index, offset } = place();
         if (isLeaving()) {
-            return `translateY(${String(travel() + RISE - offset)}px) scale(0.92)`;
+            return `translateY(calc(${String(travel() - offset)}px + ${RISE})) ${HIDDEN_SCALE}`;
         }
 
         return `translateY(${String(-offset)}px) scale(${String(stack.isOpen() ? 1 : 1 - index * SHRINK)})`;
