@@ -139,6 +139,16 @@ export class SqliteTriggerLog {
         }
     }
 
+    /** Require the declaration of written tables, as the log misses their changes without it. */
+    require(tables: Iterable<string>, unlogged: ReadonlySet<string>): void {
+        for (const table of tables) {
+            const isKnown = this.#installed.has(table) || this.#lazy.has(table);
+            if (!isKnown && !unlogged.has(table)) {
+                throw new TypeError(`cannot write table '${table}': not declared`);
+            }
+        }
+    }
+
     /** Create the missing triggers of some tables, as statements to run before a write. */
     create(tables: Iterable<string>, existing?: ReadonlySet<string>): readonly string[] {
         // write each missing table's triggers, skipping tables absent from sqlite_schema when filtered

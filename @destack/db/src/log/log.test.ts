@@ -1323,6 +1323,24 @@ onSqlite("log an update's old values, skip a no-op and log a move as two entries
     ]);
 });
 
+onSqlite("refuse a write that the log misses", async () => {
+    // write a table that the second connection does not declare
+    const { storage, database } = await open("file");
+    const other = await storage.connect([lease]);
+    onTestFinished(() => other.close());
+    const write = () =>
+        other.transaction((transaction) => transaction.insert(note).values(first).execute());
+    await expect(write()).rejects.toThrow(
+        new TypeError(`cannot write table '${note[TABLE].sqlName}': not declared`),
+    );
+
+    // write it once declared
+    other.state.declare([note]);
+    await write();
+    const { changes } = await database.log.read({ tables: [note], after: 0 });
+    expect(changes.map(({ operation }) => operation)).toEqual(["insert"]);
+});
+
 onSqlite("read the position again after another connection commits", async () => {
     const { storage, database, simulation } = await open("file");
     const other = await storage.connect(changeTables);

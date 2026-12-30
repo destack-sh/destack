@@ -154,6 +154,7 @@ test.for([{ release: "2020.1.0" }, { release: "2099.1.0" }] as const)(
             package: { ...description.package, version: release },
             definition: { ...description.definition, fields: { ...fields, extra: field ?? null } },
         };
+        database.state.declare([typeDeclaration]);
         await database.transaction(async (transaction) => {
             await transaction.insert(typeDeclaration).values({
                 scope: spaceId,

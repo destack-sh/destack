@@ -966,6 +966,7 @@ export class BlobStore<Storage extends BlobStorage = BlobStorage> implements Con
             if (due.length === 0) {
                 return;
             }
+            transaction.state.declare(cascading.map(({ table }) => table));
             for (const { table, column } of cascading) {
                 await transaction.delete(table).where(inArray(column, due));
             }

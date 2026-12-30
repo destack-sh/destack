@@ -235,8 +235,13 @@ export class DatabaseDriver {
         statement: DriverStatement,
         changed: (value: Value) => number,
     ): Promise<Value> {
-        // cascade the written tables, every table for unknown ones
+        // require the triggers that log the written rows
         const { tables } = statement;
+        if (WRITE_OPERATIONS.has(statement.operation)) {
+            this.state.triggerLog?.require(tables, this.state.unlogged);
+        }
+
+        // cascade the written tables, every table for unknown ones
         const written =
             tables.length === 0
                 ? new Set(this.state.declared.keys())

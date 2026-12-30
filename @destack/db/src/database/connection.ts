@@ -65,7 +65,7 @@ import { Snapshot } from "../log/snapshot.ts";
 import { type Announcer, CommitWatch } from "../log/watch.ts";
 import { LogTail } from "../log/tail.ts";
 import type { SequencedEntry } from "../log/entry.ts";
-import { DATABASE_FORMAT, DATABASE_MANAGER, STAMP } from "../log/format.ts";
+import { DATABASE_FORMAT, DATABASE_MANAGER, STAMP, STATE } from "../log/format.ts";
 import {
     describeLog,
     LOG_TABLES,
@@ -1206,8 +1206,8 @@ export class DatabaseConnectionState {
     #fullText: ReadonlyMap<string, Table> = new Map();
     /** The declared names of the tables and their columns, by SQL name. */
     #declared: NameTable = new Map();
-    /** The SQL names of the tables without change triggers: unlogged ones and the log's tables. */
-    readonly unlogged = new Set<string>([...LOG_TABLES, STAMP]);
+    /** The SQL names of the tables without change triggers: unlogged and the database's own. */
+    readonly unlogged = new Set<string>([...LOG_TABLES, STAMP, STATE]);
     /** The declared tables, by SQL name. */
     readonly #tables = new Map<string, Table>();
     /** The declared tables in declaration order, renewed as tables are added. */
