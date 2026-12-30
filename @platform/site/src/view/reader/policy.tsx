@@ -4,7 +4,6 @@ import * as style from "@destack/style";
 import Outline from "../islands/outline";
 
 import type { Policy, RenderedContent } from "../content/collection";
-import { Breadcrumbs } from "./breadcrumbs";
 import { publicationStyles } from "./publication.stylex";
 import { blocks } from "./blocks";
 import { Reader } from "./reader";
@@ -22,7 +21,6 @@ export function PolicyArticle(properties: {
 }) {
     return (
         <Reader
-            location={() => <Breadcrumbs items={[]} />}
             navigation={() => (
                 <div>
                     <div {...style.attrs(publicationStyles.context)}>
@@ -36,14 +34,9 @@ export function PolicyArticle(properties: {
                     </div>
                 </div>
             )}
-            publication="journal"
             source={properties.page}
         >
-            <PageHeader
-                title={properties.page.title}
-                variant="article"
-                description={properties.page.description}
-            />
+            <PageHeader title={properties.page.title} description={properties.page.description} />
             <Prose xstyle={[publicationStyles.reading, publicationStyles.prose]}>
                 <Content tree={properties.content.tree} components={blocks} />
             </Prose>

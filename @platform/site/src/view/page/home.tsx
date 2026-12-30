@@ -3,8 +3,7 @@ import { createSignal, onSettled, untrack, useEnvironment } from "@destack/view"
 import { Metadata } from "@destack/view/document";
 
 import { Stack } from "../home/stack/stack";
-import { Story, StoryContext } from "../home/stack/story";
-import { Interval } from "../layout/sheet";
+import { Story, StoryContext } from "../demo/story";
 import "../home/figure/figure.css";
 
 /** Render the public Destack homepage, its story told from a day in a time zone. */
@@ -26,7 +25,6 @@ export function Home(properties: { readonly today: PlainDate; readonly zone: str
         <StoryContext value={story}>
             <Metadata alternates={{ canonical: "/" }} />
             <Stack />
-            <Interval />
         </StoryContext>
     );
 }

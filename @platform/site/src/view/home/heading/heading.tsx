@@ -1,17 +1,11 @@
 import { measure } from "../../layout/measure.stylex";
 import { motion, swatch } from "@destack/theme/tokens.stylex";
 import * as style from "@destack/style";
-import { Crossfade } from "../figure/crossfade";
-import { createSignal, type JSX, onSettled } from "@destack/view";
+import { createSignal, type JSX, onSettled, Show } from "@destack/view";
 import { makeIntersectionObserver } from "@destack/view/primitives/intersection-observer";
 
 import { ink, lattice } from "../../layout/lattice.stylex";
-import { media } from "@destack/style/media.stylex";
-import { typeScale } from "../../layout/type.stylex";
 import { typography } from "../../layout/type";
-
-/** How far beyond the screen a figure starts rendering: one screen, a quick flick's travel. */
-const NEAR_MARGIN = "100% 0px";
 
 /** A page whose scripts run, which draws each underline in once its heading shows. */
 const SCRIPTED = "@media (scripting: enabled)";
@@ -19,21 +13,20 @@ const SCRIPTED = "@media (scripting: enabled)";
 /** The bottom band of the screen a heading rises past before its underline draws. */
 const SEEN_MARGIN = "0px 0px -20% 0px";
 
-/** A section's heading: its title, the passages underlined in it, and the sentence under it. */
+/** A section's heading: its title and the passages underlined in it. */
 export type SectionHeading = {
     /** The title. */
     title: string;
     /** The passages of the title drawn underlined, in order. */
     highlight: readonly string[];
-    /** The plain sentence under the title that says what it means. */
-    sentence: JSX.Element;
 };
 
-/** Head a section with its title and the sentence under it, anchored by an id when given. */
+/** Head a section with its title and what stands under it, anchored by an id when given. */
 export function Heading(properties: {
     heading: SectionHeading;
     isTitle?: boolean;
     anchor?: string;
+    children?: JSX.Element;
 }) {
     // draw the title's underline once, the first time the heading rises past the screen's bottom fifth
     let header: HTMLElement | undefined;
@@ -68,57 +61,12 @@ export function Heading(properties: {
                     <Title heading={properties.heading} isDrawn={isSeen()} />
                 </h2>
             )}
-            <p {...style.attrs(typography.lead, styles.sentence)}>{properties.heading.sentence}</p>
+            <Show when={properties.children}>
+                {(sentence) => (
+                    <div {...style.attrs(typography.lead, styles.sentence)}>{sentence()}</div>
+                )}
+            </Show>
         </header>
-    );
-}
-
-/** Label the figure under a heading, fading between its stacked and destacked captions. */
-export function FigureLabel(properties: {
-    isOpen: boolean;
-    stacked: string;
-    destacked: string;
-    children?: JSX.Element;
-}) {
-    // put the figure's section to sleep while it is off screen, so a switch applies there without motion
-    let label: HTMLDivElement | undefined;
-    const sight = makeIntersectionObserver([], (entries) => {
-        for (const entry of entries) {
-            entry.target.toggleAttribute("data-asleep", !entry.isIntersecting);
-        }
-    });
-
-    // render the figure's cells from a screen away, before they scroll in, since Safari renders them only once in view
-    const nearness = makeIntersectionObserver(
-        [],
-        (entries) => {
-            for (const entry of entries) {
-                entry.target.toggleAttribute("data-near", entry.isIntersecting);
-            }
-        },
-        { rootMargin: NEAR_MARGIN },
-    );
-    onSettled(() => {
-        // require the rendered label inside its section
-        const section = label?.parentElement;
-        if (!section) {
-            throw new TypeError("the figure label rendered outside a section");
-        }
-        sight.add(section);
-        nearness.add(section);
-    });
-
-    return (
-        <div ref={label} data-figure-label {...style.attrs(lattice.cell, styles.label)}>
-            <span {...style.attrs(styles.labelTitle)}>
-                <Crossfade
-                    isOpen={properties.isOpen}
-                    stacked={properties.stacked}
-                    destacked={properties.destacked}
-                />
-            </span>
-            <span {...style.attrs(styles.labelControl)}>{properties.children}</span>
-        </div>
     );
 }
 
@@ -170,33 +118,8 @@ const styles = style.create({
         alignContent: "start",
         boxSizing: "border-box",
         display: "grid",
-        gridColumn: "1 / -1",
-        justifyItems: "center",
-        // give the head a little more air than the cells' inset
-        paddingBlockEnd: `calc(${measure.inset} + 0.5rem)`,
-        paddingBlockStart: { default: "1.5rem", [media.maxLg]: `calc(${measure.inset} + 0.5rem)` },
-        paddingInline: measure.inset,
-        rowGap: { default: "0.75rem", [media.maxLg]: "0.5rem" },
+        rowGap: "0.75rem",
         scrollMarginTop: measure.bar,
-        textAlign: "center",
-    },
-    labelTitle: {
-        display: "inline-block",
-    },
-    label: {
-        alignItems: "baseline",
-        display: "flex",
-        flexWrap: "wrap",
-        fontSize: typeScale.body,
-        fontWeight: 600,
-        gap: "1rem",
-        gridColumn: "1 / -1",
-        margin: 0,
-        paddingBlock: "0.875rem",
-        paddingInline: measure.inset,
-    },
-    labelControl: {
-        marginLeft: "auto",
     },
     title: {
         margin: 0,

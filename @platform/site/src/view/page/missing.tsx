@@ -1,5 +1,4 @@
 import { measure } from "../layout/measure.stylex";
-import { media } from "@destack/style/media.stylex";
 import { text } from "@destack/theme/text";
 import { color, weight, swatch } from "@destack/theme/tokens.stylex";
 
@@ -9,10 +8,8 @@ import * as style from "@destack/style";
 import { Metadata } from "@destack/view/document";
 
 import { lattice } from "../layout/lattice.stylex";
-import { menu } from "../layout/navigation";
 import { typography } from "../layout/type";
 import { typeScale } from "../layout/type.stylex";
-import { surfaces } from "@destack/theme/surface.stylex";
 
 /** Properties for a missing page notice. */
 type MissingPageProperties = {
@@ -49,20 +46,10 @@ export function MissingPage(properties: MissingPageProperties) {
                     <h1 {...style.attrs(typography.display, styles.title)}>{properties.title}</h1>
                     <p {...style.attrs(styles.description)}>{properties.description}</p>
 
-                    {/* the way back, then the site's other places */}
-                    <nav aria-label="places" {...style.attrs(styles.links)}>
-                        <a
-                            href={properties.backHref}
-                            {...style.attrs(text.sm, styles.link, styles.primary)}
-                        >
-                            ← {properties.backLabel}
-                        </a>
-                        {menu.map((destination) => (
-                            <a href={destination.href} {...style.attrs(text.sm, styles.link)}>
-                                {destination.label}
-                            </a>
-                        ))}
-                    </nav>
+                    {/* the way back */}
+                    <a href={properties.backHref} {...style.attrs(text.sm, styles.link)}>
+                        ← {properties.backLabel}
+                    </a>
                 </div>
             </section>
         </>
@@ -116,27 +103,14 @@ const styles = style.create({
         margin: 0,
         maxWidth: "36ch",
     },
-    links: {
-        display: "flex",
-        flexWrap: "wrap",
-        gap: "0.5rem",
-        justifyContent: "center",
-        marginBlockStart: "1rem",
-    },
     link: {
-        backgroundColor: {
-            default: `color-mix(in srgb, ${surfaces.ground} 70%, transparent)`,
-            ":hover": { default: null, [media.hover]: surfaces.ground },
-        },
+        backgroundColor: swatch.accentSolid,
         borderRadius: "999px",
-        color: color.foreground,
+        color: swatch.accentLabel,
         fontWeight: weight.semibold,
+        marginBlockStart: "1rem",
         paddingBlock: "0.5rem",
         paddingInline: "1rem",
         textDecorationLine: "none",
-    },
-    primary: {
-        backgroundColor: swatch.accentSolid,
-        color: swatch.accentLabel,
     },
 });

@@ -1,4 +1,3 @@
-import { ink } from "../layout/lattice.stylex";
 import { measure } from "../layout/measure.stylex";
 import { media } from "@destack/style/media.stylex";
 import { color, font, weight, swatch } from "@destack/theme/tokens.stylex";
@@ -16,7 +15,7 @@ const TABLET = "@media (48rem <= width < 64rem)";
 /** Where the contents stick while the article scrolls: under the top bar and its sky. */
 const STICKY_TOP = `calc(${measure.bar} + 2 * ${measure.gap})`;
 
-/** Shared layout and navigation styles for articles, chapters, and directories. */
+/** Shared layout and navigation styles for articles. */
 export const publicationStyles = style.create({
     layout: {
         alignContent: "start",
@@ -61,10 +60,6 @@ export const publicationStyles = style.create({
         maxInlineSize: "none",
         paddingTop: "1.25rem",
     },
-    intro: {
-        maxInlineSize: "none",
-        paddingBottom: "1.5rem",
-    },
     outline: {
         color: color.foreground,
     },
@@ -83,31 +78,12 @@ export const publicationStyles = style.create({
         },
         fontWeight: weight.semibold,
     },
-    contextBack: {
-        color: {
-            default: ink.quiet,
-            ":hover": { default: null, [media.hover]: swatch.accentSolid },
-        },
-    },
     collectionList: {
         display: "grid",
         listStyle: "none",
         margin: 0,
         paddingBlock: "1rem",
         paddingInline: measure.inset,
-    },
-    collectionLink: {
-        color: {
-            default: ink.quiet,
-            ":hover": { default: null, [media.hover]: swatch.accentSolid },
-        },
-        display: "block",
-        lineHeight: 1.3,
-        paddingBlock: "0.25rem",
-    },
-    active: {
-        color: color.foreground,
-        fontWeight: weight.semibold,
     },
     pagination: {
         alignItems: "center",

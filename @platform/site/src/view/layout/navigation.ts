@@ -13,13 +13,6 @@ export interface Destination {
     readonly icon: IconName;
 }
 
-/** The site's menu in order. */
-export const menu: readonly Destination[] = [
-    { href: "/docs/", label: "docs", keybinding: "alt+d", icon: "book-open" },
-    { href: "/blog/", label: "blog", keybinding: "alt+b", icon: "megaphone" },
-    { href: "/pricing/", label: "pricing", keybinding: "alt+p", icon: "tag" },
-];
-
 /** The home page, which the brand links to. */
 export const home: Destination = { href: "/", label: "home", keybinding: "alt+h", icon: "house" };
 
@@ -52,14 +45,8 @@ export const socialDestinations: readonly Destination[] = [
     discord,
 ];
 
-/** The legal pages, which the menu links. */
-export const legalDestinations: readonly Pick<Destination, "href" | "label">[] = [
-    { href: "/legal/privacy/", label: "privacy" },
-    { href: "/legal/terms/", label: "terms" },
-];
-
 /** Every site destination with a key combination. */
-export const destinations: readonly Destination[] = [home, ...menu, ...socialDestinations];
+export const destinations: readonly Destination[] = [home, ...socialDestinations];
 
 /** Report whether a destination leaves the site, opening in a new tab or another application. */
 export function isExternal(destination: Pick<Destination, "href">): boolean {

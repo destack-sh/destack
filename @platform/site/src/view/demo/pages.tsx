@@ -1,0 +1,190 @@
+import { t } from "@destack/locale";
+import * as style from "@destack/style";
+import { text } from "@destack/theme/text";
+import { space } from "@destack/theme/tokens.stylex";
+import { Glyph } from "@destack/ui/glyph";
+import { PanelMenuButton, PanelMenuItem } from "@destack/ui/panel";
+import type { TextNodeProperties } from "@destack/ui/text";
+import {
+    TEXT_EDITOR_BLOCKS,
+    TEXT_EDITOR_MARKS,
+    TextEditor,
+    TextEditorBubble,
+    TextEditorBubbleActions,
+    TextEditorContent,
+    TextEditorMenu,
+    TextEditorMenuBlocks,
+    TextEditorMenuItem,
+} from "@destack/ui/text-editor";
+import { For, Show, useLocale } from "@destack/view";
+import { useDemo } from "./demo";
+import { AppFrame } from "./frame";
+import { ObjectMention } from "./mention";
+import type { Page } from "./object";
+import { ObjectFollowing } from "./peek";
+import { ObjectChip, People, part } from "./part";
+import { windows } from "./window.stylex";
+
+/** Draw Pages: the list of your pages beside the one open, which you edit in place. */
+export function Pages() {
+    // open the first page at first
+    const demo = useDemo();
+    const locale = useLocale();
+    const page = () => {
+        const id = demo().opened();
+
+        return (
+            (id === undefined ? undefined : demo().space.pages.find(id)) ??
+            demo().space.pages.all()[0]
+        );
+    };
+
+    return (
+        <AppFrame
+            trail={[locale().render(t.context("title")`Pages`), page()?.title ?? ""]}
+            create={{
+                label: t.context("action")`New page`,
+                run: () => demo().create("page"),
+            }}
+            actions={
+                <>
+                    <span {...style.attrs(styles.following)}>
+                        <ObjectFollowing />
+                    </span>
+                    <People ids={["anna", "mira"]} />
+                </>
+            }
+            entries={
+                <For each={demo().space.pages.all()} keyed={(each) => each.id}>
+                    {(each) => (
+                        <PanelMenuItem>
+                            <PanelMenuButton
+                                data-object={each().id}
+                                active={each().id === page()?.id}
+                                onClick={() => demo().open(each())}
+                            >
+                                <Glyph glyph={{ emoji: each().emoji }} size="sm" />
+                                <span {...style.attrs(part.line)}>{each().title}</span>
+                            </PanelMenuButton>
+                        </PanelMenuItem>
+                    )}
+                </For>
+            }
+        >
+            <div {...style.attrs(styles.pages)}>
+                {/* The page open */}
+                <Show when={page()?.id} keyed>
+                    {(id) => (
+                        <Show when={demo().space.pages.find(id)}>
+                            {(shown) => <PageEditor page={shown()} />}
+                        </Show>
+                    )}
+                </Show>
+            </div>
+        </AppFrame>
+    );
+}
+
+/** Draw a page to edit: its emoji, title and text. */
+function PageEditor(properties: { readonly page: Page }) {
+    const demo = useDemo();
+    const locale = useLocale();
+
+    return (
+        <article {...style.attrs(styles.page)}>
+            {/* Emoji and title */}
+            <Glyph glyph={{ emoji: properties.page.emoji }} size="lg" />
+            <span data-note="title" {...style.attrs(styles.heading)}>
+                <input
+                    value={properties.page.title}
+                    aria-label={locale().render(t.context("label")`Title`)}
+                    onInput={(event) =>
+                        demo().space.pages.update(properties.page.id, {
+                            title: event.currentTarget.value,
+                        })
+                    }
+                    {...style.attrs(text.title, styles.title)}
+                />
+            </span>
+
+            {/* Text */}
+            <TextEditor
+                text={properties.page.body}
+                kinds={TEXT_EDITOR_BLOCKS}
+                marks={TEXT_EDITOR_MARKS}
+            >
+                <TextEditorContent
+                    aria-label={locale().render(t.context("label")`Text`)}
+                    components={{ nodes: { mention: PageMention } }}
+                />
+                <TextEditorMenu
+                    trigger="/"
+                    aria-label={locale().render(t.context("title")`Blocks`)}
+                >
+                    <TextEditorMenuBlocks />
+                </TextEditorMenu>
+                <TextEditorMenu
+                    trigger="@"
+                    aria-label={locale().render(t.context("title")`Objects`)}
+                >
+                    <For each={demo().space.objects()}>
+                        {(object) => (
+                            <TextEditorMenuItem
+                                textValue={object.title}
+                                onSelect={(menu) => {
+                                    menu.choose(ObjectMention.node(object));
+                                    demo().space.link(properties.page.id, object.id);
+                                }}
+                            >
+                                {object.title}
+                            </TextEditorMenuItem>
+                        )}
+                    </For>
+                </TextEditorMenu>
+                <TextEditorBubble>
+                    <TextEditorBubbleActions />
+                </TextEditorBubble>
+            </TextEditor>
+        </article>
+    );
+}
+
+/** Draw a mention of an object as its chip. */
+function PageMention(properties: TextNodeProperties) {
+    const demo = useDemo();
+
+    return (
+        <Show when={demo().space.find(ObjectMention.id(properties.value))}>
+            {(object) => <ObjectChip object={object()} />}
+        </Show>
+    );
+}
+
+/** The styles of the pages. */
+const styles = style.create({
+    // leave the title its room in a narrow window
+    following: { display: { default: "contents", [windows.narrow]: "none" } },
+    pages: { display: "flex", flexGrow: 1, minHeight: 0 },
+    page: {
+        flexGrow: 1,
+        minWidth: 0,
+        overflowY: "auto",
+        paddingBlock: space[8],
+        paddingInline: `max(${space[6]}, (100% - 36rem) / 2)`,
+    },
+    heading: {
+        display: "block",
+        inlineSize: "fit-content",
+        marginBlock: space[3],
+        maxInlineSize: "100%",
+    },
+    title: {
+        backgroundColor: "transparent",
+        borderWidth: 0,
+        color: "inherit",
+        fieldSizing: "content",
+        outline: "none",
+        maxInlineSize: "100%",
+        padding: 0,
+    },
+});

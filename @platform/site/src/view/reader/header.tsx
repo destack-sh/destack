@@ -7,15 +7,13 @@ import { typography } from "../layout/type";
 export function PageHeader(properties: {
     /** The page title. */
     title: string;
-    /** The page kind; articles leave more room below their opening. */
-    variant: "article" | "chapter";
     /** The optional lead below the title. */
     description?: string | undefined;
     /** The optional metadata row. */
     children?: JSX.Element;
 }) {
     return (
-        <header {...style.attrs(styles.header, properties.variant === "article" && styles.article)}>
+        <header {...style.attrs(styles.header)}>
             <h1 {...style.attrs(typography.display, styles.title)}>{properties.title}</h1>
             <Show when={properties.description}>
                 <p {...style.attrs(typography.lead, styles.description)}>
@@ -32,11 +30,9 @@ const styles = style.create({
     header: {
         display: "grid",
         gap: "1rem",
+        marginBottom: "1rem",
         paddingBottom: "1.5rem",
         paddingTop: "2.5rem",
-    },
-    article: {
-        marginBottom: "1rem",
     },
     title: {
         color: color.foreground,

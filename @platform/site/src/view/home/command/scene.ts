@@ -1,4 +1,4 @@
-import type { Story } from "../stack/story";
+import type { Story } from "../../demo/story";
 import { present } from "@destack/schema";
 
 /** The milliseconds a beat of the task takes. */

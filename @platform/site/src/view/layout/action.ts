@@ -53,10 +53,3 @@ export const viewPage = defineAction({
     icon: "file-code",
     input: { format: PageFormat },
 });
-
-/** Open the site's menu. */
-export const openMenu = defineAction({
-    name: "menu.open",
-    title: t.context("action")`open menu`,
-    icon: "menu",
-});

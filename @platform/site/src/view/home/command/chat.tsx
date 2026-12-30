@@ -1,6 +1,7 @@
 import { LOGO_COLORS } from "@destack/icon/logo";
 import { media } from "@destack/style/media.stylex";
 import { color, font, motion } from "@destack/theme/tokens.stylex";
+import { type Message, t } from "@destack/locale";
 import { present } from "@destack/schema";
 import * as style from "@destack/style";
 import {
@@ -11,6 +12,7 @@ import {
     type JSX,
     Show,
     useContext,
+    useLocale,
 } from "@destack/view";
 import { createTimer } from "@destack/view/primitives/timer";
 import { createReducedMotion } from "@destack/view/motion";
@@ -26,7 +28,6 @@ import {
     type Assistant,
     AssistantContext,
     AssistantMark,
-    assistants,
     type ChatApp,
     chatApps,
     groundOf,
@@ -44,10 +45,16 @@ import {
     WORDS_PER_BEAT,
 } from "./scene";
 import { Cast } from "../figure/cast";
-import { useStory } from "../stack/story";
+import { useStory } from "../../demo/story";
 
 /** The sans the assistants' chrome and your messages set in. */
 const SANS = 'ui-sans-serif, -apple-system, "Segoe UI", system-ui, sans-serif';
+
+/** The label of a chat's share button. */
+const SHARE = t.context("action")`Share`;
+
+/** What a chat says while its assistant works. */
+const THINKING = t.context("label")`Thinking`;
 
 /** The size of a dock's icons: 3rem, smaller where 10 icons and 74px of gaps must fit a phone. */
 const DOCK_ICON = "clamp(1.5rem, calc((100vw - 7.5rem) / 10), 3rem)";
@@ -81,30 +88,6 @@ export function createBeat(isRunning: () => boolean, scene: () => Scene) {
     return beat;
 }
 
-/** Return the assistant a chat looks like: the reader's choice, or the next one each run. */
-export function createAssistantTurn(first: Assistant, beat: () => number, length: () => number) {
-    // take the assistant the reader chose, or else the next one's look each time the task runs again
-    const [chosen, setChosen] = createSignal<Assistant | undefined>(undefined);
-    const start = assistants.indexOf(first);
-    const turned = () =>
-        present(
-            assistants[(start + Math.floor(beat() / length())) % assistants.length],
-            "turned assistant",
-        );
-    const look = () => chosen() ?? turned();
-
-    // keep the assistant the reader chooses
-    const choose = (name: string) =>
-        setChosen(
-            present(
-                assistants.find((candidate) => candidate === name),
-                "chosen assistant",
-            ),
-        );
-
-    return { look, choose };
-}
-
 /** Draw your agent a turn at a time as the assistant it is: a chat app or a terminal session. */
 export function AgentChat(properties: { title: string; moment: Moment }) {
     // read the assistant, as a chat app while it is one
@@ -126,7 +109,8 @@ export function AgentChat(properties: { title: string; moment: Moment }) {
 
 /** Draw a chat app a turn at a time, with your space connected. */
 function ChatWindow(properties: { look: () => ChatApp; title: string; moment: Moment }) {
-    // read the chat app the window looks like
+    // read the reader's language and the chat app the window looks like
+    const locale = useLocale();
     const look = properties.look;
 
     // tell each look's chrome apart, so the shown one fades in over the rest
@@ -168,7 +152,7 @@ function ChatWindow(properties: { look: () => ChatApp; title: string; moment: Mo
                                 <Icon icon="chevron-down" size={11} />
                             </span>
                             <span {...style.attrs(styles.barEnd)}>
-                                <span {...style.attrs(styles.share)}>Share</span>
+                                <span {...style.attrs(styles.share)}>{locale().render(SHARE)}</span>
                             </span>
                         </span>
                     </Layer>
@@ -180,7 +164,7 @@ function ChatWindow(properties: { look: () => ChatApp; title: string; moment: Mo
                             <span {...style.attrs(styles.barEnd)}>
                                 <span {...style.attrs(styles.share, styles.chatgptShare)}>
                                     <Icon icon="share" size={13} />
-                                    Share
+                                    {locale().render(SHARE)}
                                 </span>
                                 <Icon icon="ellipsis" size={15} />
                             </span>
@@ -203,7 +187,7 @@ function ChatWindow(properties: { look: () => ChatApp; title: string; moment: Mo
                             <Icon icon="panel-left" size={15} />
                             <span {...style.attrs(styles.conversation)}>{properties.title}</span>
                             <span {...style.attrs(styles.barEnd)}>
-                                <span {...style.attrs(styles.share)}>Share</span>
+                                <span {...style.attrs(styles.share)}>{locale().render(SHARE)}</span>
                             </span>
                         </span>
                     </Layer>
@@ -221,6 +205,7 @@ function ChatWindow(properties: { look: () => ChatApp; title: string; moment: Mo
 
                 {/* the conversation, newest at the bottom, settling into each assistant's type */}
                 <div
+                    data-note="messages"
                     {...style.attrs(
                         styles.messages,
                         settles() % 2 === 0 ? styles.settleEven : styles.settleOdd,
@@ -258,7 +243,7 @@ function ChatWindow(properties: { look: () => ChatApp; title: string; moment: Mo
                         <Layer isShown={isShown("ChatGPT")}>
                             {properties.moment.isWorking ? (
                                 <span {...style.attrs(styles.thinking, styles.shimmer)}>
-                                    Thinking
+                                    {locale().render(THINKING)}
                                 </span>
                             ) : isReplied() ? (
                                 <span {...style.attrs(styles.actions)}>
@@ -307,7 +292,7 @@ function ChatWindow(properties: { look: () => ChatApp; title: string; moment: Mo
                         <Layer isShown={isShown("Grok")}>
                             {properties.moment.isWorking ? (
                                 <span {...style.attrs(styles.thinking, styles.shimmer)}>
-                                    Thinking
+                                    {locale().render(THINKING)}
                                 </span>
                             ) : isReplied() ? (
                                 <span {...style.attrs(styles.actions)}>
@@ -325,7 +310,10 @@ function ChatWindow(properties: { look: () => ChatApp; title: string; moment: Mo
                 <div {...style.attrs(styles.stack, styles.composers)}>
                     <Layer isShown={isShown("Claude")}>
                         <span {...style.attrs(styles.composer, styles.claudeComposer)}>
-                            <Typed text={properties.moment.typing} placeholder="Reply to Claude…" />
+                            <Typed
+                                text={properties.moment.typing}
+                                placeholder={locale().render(t.context("label")`Reply to Claude…`)}
+                            />
                             <span {...style.attrs(styles.composerRow)}>
                                 <span {...style.attrs(styles.claudePlus)}>
                                     <Icon icon="plus" size={14} />
@@ -335,7 +323,7 @@ function ChatWindow(properties: { look: () => ChatApp; title: string; moment: Mo
                                 </span>
                                 <Connectors />
                                 <span {...style.attrs(styles.hint, styles.end)}>
-                                    Opus 5.5
+                                    Opus 5.6
                                     <Icon icon="chevron-down" size={10} />
                                 </span>
                                 <ClaudeSend send={send()} />
@@ -344,7 +332,10 @@ function ChatWindow(properties: { look: () => ChatApp; title: string; moment: Mo
                     </Layer>
                     <Layer isShown={isShown("ChatGPT")}>
                         <span {...style.attrs(styles.composer, styles.chatgptComposer)}>
-                            <Typed text={properties.moment.typing} placeholder="Ask anything" />
+                            <Typed
+                                text={properties.moment.typing}
+                                placeholder={locale().render(t.context("label")`Ask anything`)}
+                            />
                             <span {...style.attrs(styles.composerRow)}>
                                 <Icon icon="plus" size={18} />
                                 <Connectors />
@@ -363,12 +354,15 @@ function ChatWindow(properties: { look: () => ChatApp; title: string; moment: Mo
                     </Layer>
                     <Layer isShown={isShown("Gemini")}>
                         <span {...style.attrs(styles.composer, styles.geminiComposer)}>
-                            <Typed text={properties.moment.typing} placeholder="Ask Gemini" />
+                            <Typed
+                                text={properties.moment.typing}
+                                placeholder={locale().render(t.context("label")`Ask Gemini`)}
+                            />
                             <span {...style.attrs(styles.composerRow)}>
                                 <Icon icon="plus" size={16} />
                                 <span {...style.attrs(styles.geminiTools)}>
                                     <Icon icon="sliders-horizontal" size={14} />
-                                    Tools
+                                    {locale().render(t.context("label")`Tools`)}
                                 </span>
                                 <Connectors />
                                 <span {...style.attrs(styles.end)}>
@@ -385,7 +379,10 @@ function ChatWindow(properties: { look: () => ChatApp; title: string; moment: Mo
                     </Layer>
                     <Layer isShown={isShown("Muse")}>
                         <span {...style.attrs(styles.composer, styles.museComposer)}>
-                            <Typed text={properties.moment.typing} placeholder="Ask Muse" />
+                            <Typed
+                                text={properties.moment.typing}
+                                placeholder={locale().render(t.context("label")`Ask Muse`)}
+                            />
                             <span {...style.attrs(styles.composerRow)}>
                                 <Icon icon="plus" size={16} />
                                 <Connectors />
@@ -399,7 +396,7 @@ function ChatWindow(properties: { look: () => ChatApp; title: string; moment: Mo
                         <span {...style.attrs(styles.composer, styles.grokComposer)}>
                             <Typed
                                 text={properties.moment.typing}
-                                placeholder="Ask Grok anything"
+                                placeholder={locale().render(t.context("label")`Ask Grok anything`)}
                             />
                             <span {...style.attrs(styles.composerRow)}>
                                 <Icon icon="plus" size={18} />
@@ -677,7 +674,7 @@ function ItemView(properties: {
                     isPressed={properties.isPressed}
                 />
             ) : (
-                <span {...style.attrs(styles.reply)}>
+                <span data-note="answer" {...style.attrs(styles.reply)}>
                     <Streamed text={properties.item.text} words={properties.words} />
                 </span>
             )}
@@ -692,6 +689,8 @@ function ApprovalView(properties: {
     isDeciding: boolean;
     isPressed: boolean;
 }) {
+    const locale = useLocale();
+
     return (
         <span {...style.attrs(styles.approval, !properties.isDeciding && styles.approved)}>
             {/* the question while you decide, then the question above its outcome */}
@@ -707,7 +706,9 @@ function ApprovalView(properties: {
             )}
             {properties.isDeciding ? (
                 <span {...style.attrs(styles.buttons)}>
-                    <span {...style.attrs(styles.button)}>Deny</span>
+                    <span {...style.attrs(styles.button)}>
+                        {locale().render(t.context("action")`Deny`)}
+                    </span>
                     <span
                         {...style.attrs(
                             styles.button,
@@ -715,7 +716,7 @@ function ApprovalView(properties: {
                             properties.isPressed && styles.buttonPressed,
                         )}
                     >
-                        {allowOf(properties.item.grant, properties.assistant)}
+                        {locale().render(allowOf(properties.item.grant, properties.assistant))}
                     </span>
                 </span>
             ) : undefined}
@@ -730,6 +731,7 @@ function ToolCall(properties: {
     isRunning: boolean;
 }) {
     // open the call as its step says
+    const locale = useLocale();
     const [isOpen, setIsOpen] = createSignal(properties.item.isExpanded);
     const item = () => properties.item;
 
@@ -741,7 +743,7 @@ function ToolCall(properties: {
     return (
         <>
             {/* a tool summary that opens */}
-            <span {...style.attrs(styles.tool)}>
+            <span data-note="call" {...style.attrs(styles.tool)}>
                 <button
                     type="button"
                     aria-expanded={isOpen() ? "true" : "false"}
@@ -773,9 +775,13 @@ function ToolCall(properties: {
                 </button>
                 {isOpen() && !properties.isRunning ? (
                     <span {...style.attrs(styles.toolBody)}>
-                        <span {...style.attrs(styles.fieldLabel)}>Request</span>
+                        <span {...style.attrs(styles.fieldLabel)}>
+                            {locale().render(t.context("label")`Request`)}
+                        </span>
                         <code {...style.attrs(styles.code)}>{item().request}</code>
-                        <span {...style.attrs(styles.fieldLabel)}>Response</span>
+                        <span {...style.attrs(styles.fieldLabel)}>
+                            {locale().render(t.context("label")`Response`)}
+                        </span>
                         <code {...style.attrs(styles.code, styles.passed)}>{item().response}</code>
                     </span>
                 ) : undefined}
@@ -814,14 +820,14 @@ function AppCard(properties: { item: Extract<Item, { kind: "app" }>; isBuilding:
 }
 
 /** Return an approval's allow label, by how long it holds and whose chrome shows it. */
-function allowOf(grant: Grant, shown: Assistant): string {
+function allowOf(grant: Grant, shown: Assistant): Message {
     // hold for the rest of the chat
     if (grant === "chat") {
-        return "Allow for this chat";
+        return t`Allow for this chat`;
     }
 
     // hold for this call alone
-    return shown === "Claude" ? "Allow once" : "Approve";
+    return shown === "Claude" ? t.context("action")`Allow once` : t.context("action")`Approve`;
 }
 
 /** The colour and shape properties that ease between assistants. */

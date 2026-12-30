@@ -8,7 +8,6 @@ import { Show } from "@destack/view";
 import * as style from "@destack/style";
 
 import type { Post, RenderedContent } from "../content/collection";
-import { Breadcrumbs } from "./breadcrumbs";
 import { publicationStyles } from "./publication.stylex";
 import { blocks } from "./blocks";
 import { Reader } from "./reader";
@@ -34,10 +33,8 @@ type BlogArticleProperties = {
 export function BlogArticle(properties: BlogArticleProperties) {
     return (
         <Reader
-            location={() => <Breadcrumbs items={[{ href: "/blog/", label: "Blog" }]} />}
             navigation={() => <BlogNavigation contents={properties.post.tableOfContents} />}
             pagination={() => <PostNavigation post={properties.post} posts={properties.posts} />}
-            publication="journal"
             source={properties.post}
         >
             <BlogArticleHeader post={properties.post} />
@@ -71,11 +68,7 @@ type BlogArticleHeaderProperties = {
 /** Render the post title and subtitle. */
 function BlogArticleHeader(properties: BlogArticleHeaderProperties) {
     return (
-        <PageHeader
-            title={properties.post.title}
-            variant="article"
-            description={properties.post.subtitle}
-        >
+        <PageHeader title={properties.post.title} description={properties.post.subtitle}>
             <div {...style.attrs(text.xs, styles.metadata)}>
                 <span>{properties.post.author}</span>
                 <time datetime={properties.post.date}>{formatDate(properties.post.date)}</time>

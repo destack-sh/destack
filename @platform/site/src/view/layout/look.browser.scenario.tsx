@@ -1,20 +1,17 @@
 import { defineScenario } from "@destack/scenario";
 import { viewInteraction } from "@destack/view/scenario";
-import { LookMenu } from "./look";
+import { LookPicker } from "./look";
 
-/** Open the themes, preview one while it is pointed at, then pick another. */
+/** Preview a theme while it is pointed at, then pick another. */
 export const look = defineScenario({
-    of: LookMenu,
+    of: LookPicker,
     interaction: viewInteraction,
     name: "look",
     layout: "padded",
-    render: () => <LookMenu />,
+    render: () => <LookPicker />,
     parameters: {},
     when: [
-        {
-            click: { role: "button", name: "Theme" },
-        },
-        { pointerMove: { role: "radio", name: "titan" } },
-        { click: { role: "radio", name: "enceladus" } },
+        { pointerMove: { role: "radio", name: "Titan" } },
+        { click: { role: "radio", name: "Enceladus" } },
     ],
 });

@@ -46,8 +46,8 @@ export default function Post(properties: { readonly parameters: { readonly slug:
 function MissingPost() {
     return (
         <MissingPage
-            backHref="/blog/"
-            backLabel="back to blog"
+            backHref="/"
+            backLabel="back home"
             description="This blog post does not exist."
             label="missing post"
             title="this post does not exist"

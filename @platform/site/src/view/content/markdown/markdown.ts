@@ -5,7 +5,6 @@ import remarkParse from "remark-parse";
 import remarkRehype from "remark-rehype";
 import { unified } from "unified";
 import { captured, parseAttributes } from "./attributes.ts";
-import { searchTextFor } from "./text.ts";
 
 /** File extensions shown for fence languages whose name differs from their extension. */
 const CODE_EXTENSIONS: Record<string, string> = {
@@ -37,7 +36,6 @@ export type MarkdownContext = {
     markdownDirectory?: string;
     /** The files the collections hold, which links and assets resolve against. */
     files?: ReadonlySet<string>;
-    kind?: string;
     ownHeadings?: Set<string>;
     route?: string;
     slug?: string;
@@ -158,18 +156,10 @@ function shapeMarkdown(
             throw new Error(`node ${index} of the Markdown tree not found`);
         }
 
-        // name a heading after its text, leaving out a document's title, which its page header shows
+        // name a heading after its text, one level under the title its page shows as the one h1
         if (node.type === "heading") {
             const id = uniqueSlug(textOf(node), slugs);
-            if (context.kind === "document" && node.depth === 1) {
-                parent.children.splice(index, 1);
-                index -= 1;
-                continue;
-            }
-            // set a post's sections under its title, which its header shows as the page's one h1
-            if (context.kind === "blog" || context.kind === "legal") {
-                node.depth = DEMOTED[node.depth];
-            }
+            node.depth = DEMOTED[node.depth];
             node.data = { ...node.data, hProperties: { id } };
         }
         // resolve links, opening external ones in a new tab, and load images lazily
@@ -702,35 +692,6 @@ export function headingsFor(markdown: string) {
             id: uniqueSlug(textOf(heading), slugs),
             text: textOf(heading),
         }));
-}
-
-/** Split Markdown into independently searchable heading sections. */
-export function searchSectionsFor(markdown: string) {
-    // open a section at each heading up to level three and take the source beneath it
-    const slugs = new Map<string, number>();
-    const nodes = parser.parse(markdown).children;
-    const sections = [];
-    for (const [index, node] of nodes.entries()) {
-        if (node.type !== "heading" || node.depth > 3) {
-            continue;
-        }
-        const next = nodes
-            .slice(index + 1)
-            .find((later) => later.type === "heading" && later.depth <= 3);
-        const start = node.position?.end.offset;
-        const end = next?.position?.start.offset ?? markdown.length;
-        if (start === undefined) {
-            throw new Error("a heading has no source position");
-        }
-        sections.push({
-            depth: node.depth,
-            id: uniqueSlug(textOf(node), slugs),
-            text: searchTextFor(markdown.slice(start, end)),
-            title: textOf(node),
-        });
-    }
-
-    return sections;
 }
 
 /** Allocate one stable GitHub-style heading identifier. */

@@ -607,7 +607,7 @@
                 {
                     "directory": "@platform/site",
                     "name": "@platform/site",
-                    "description": "Read about Destack on its website, documentation and blog at destack.sh."
+                    "description": "Read about Destack on its website at destack.sh."
                 },
                 {
                     "directory": "@platform/universe",
@@ -722,7 +722,6 @@
                 "@platform/distribution/src/key/tests/bitwarden.ts",
                 "@platform/pricing/scripts/refresh.ts",
                 "@platform/site/build/main.ts",
-                "@platform/site/scripts/generate-pricing.ts",
                 "@platform/universe/src/main.ts"
             ],
             "roles": {

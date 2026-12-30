@@ -1,4 +1,4 @@
-import type { SearchEntry } from "./search.ts";
+import { type Message, t } from "@destack/locale";
 
 /** The one sentence that says what Destack is, shared by search and link previews. */
 export const tagline = "delete your SaaS, rewrite your software, control your stack";
@@ -9,22 +9,13 @@ export const origin = "https://destack.sh";
 /** The product's origin, where people sign in and open their Destack. */
 export const product = "https://destack.app/";
 
-/** The address that serves a coding agent the setup guide as Markdown. */
+/** The address that serves a coding agent the setup text as Markdown. */
 export const setupGuide = "https://destack.me";
 
 /** The public installation command. */
 export const installCommand = `curl -fsSL ${origin}/install | sh`;
 
-/** The prompt that has a coding agent set up Destack. */
-export const agentPrompt = `Set up my Destack: ${setupGuide}`;
-
-/** Searchable content outside the generated documentation and blog collections. */
-export const siteSearchEntries: readonly SearchEntry[] = [
-    {
-        context: new URL(origin).host,
-        kind: "page",
-        route: "/",
-        text: tagline,
-        title: "Home",
-    },
-];
+/** Write the prompt that has a coding agent set up Destack from an address. */
+export function agentPrompt(address: string): Message {
+    return t`Set up my Destack: ${address}`;
+}

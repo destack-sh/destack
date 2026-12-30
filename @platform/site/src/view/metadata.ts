@@ -1,6 +1,6 @@
 import type { SiteMetadata } from "@destack/view/static";
 import { brand } from "./brand.ts";
-import { documents, posts } from "./content/collection.ts";
+import { posts } from "./content/collection.ts";
 import { tagline } from "./content/site.ts";
 
 /** The address security reports go to. */
@@ -13,7 +13,7 @@ export function metadata(paths: readonly string[]): SiteMetadata {
         robots: { rules: [{ userAgent: "*", allow: ["/"] }] },
         feed: {
             path: "/blog/feed.xml",
-            home: "/blog/",
+            home: "/",
             title: "Destack blog",
             subtitle: "Updates around Destack.",
             author: { name: "Florian" },
@@ -30,12 +30,8 @@ export function metadata(paths: readonly string[]): SiteMetadata {
             details: "Every page is also published as Markdown: add .md to its address.",
             sections: [
                 {
-                    title: "Docs",
-                    links: documents.map(({ document }) => ({
-                        title: document.title,
-                        path: document.markdownRoute,
-                        description: document.description,
-                    })),
+                    title: "Setup",
+                    links: [{ title: "Setup", path: "/setup.md", description: "Install Destack." }],
                 },
                 {
                     title: "Blog",

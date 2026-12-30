@@ -3,15 +3,13 @@
     "private": true,
     "license": "Apache-2.0",
     "type": "module",
-    "description": "Read about Destack on its website, documentation and blog at destack.sh.",
+    "description": "Read about Destack on its website at destack.sh.",
     "exports": {
         "./view": "./src/view/view.ts",
         "./package": "./src/package.ts"
     },
     "scripts": {
-        "build": "bun run generate && bun run build/main.ts build",
-        "check": "bun run scripts/generate-pricing.ts --check",
-        "generate": "bun run scripts/generate-pricing.ts"
+        "build": "bun run build/main.ts build"
     },
     "dependencies": {
         "@destack/code": "workspace:*",
@@ -42,7 +40,6 @@
         "@destack/check": "workspace:*",
         "@destack/test": "workspace:*",
         "@fontsource/ibm-plex-sans": "5.3.0",
-        "@platform/pricing": "workspace:*",
         "fontkitten": "1.0.3",
         "vite": "8.3.8"
     }

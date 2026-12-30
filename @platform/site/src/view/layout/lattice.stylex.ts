@@ -5,14 +5,6 @@ import * as style from "@destack/style";
 import { media } from "@destack/style/media.stylex";
 import { surfaces } from "@destack/theme/surface.stylex";
 
-/** The page's ground, for what covers what scrolls under it. */
-export const paper = style.create({
-    /** A patch of page over what scrolls under it. */
-    patch: {
-        backgroundColor: surfaces.ground,
-    },
-});
-
 /** The inks of text over the bare sky. */
 export const ink = style.defineVars({
     /** The quiet text over the bare sky, stronger than muted text so it reads on any sky. */
@@ -70,28 +62,12 @@ export const lattice = style.create({
         },
     },
 
-    /** A section with a dock under its figures: its entry, figures and dock rows. */
-    docked: {
-        gridTemplateRows: { default: "auto minmax(0, 1fr) auto", [media.maxLg]: "auto" },
-    },
-
     /** The dock's cell across a section's foot, the dock in its middle. */
     dock: {
         display: "flex",
         gridColumn: "1 / -1",
         justifyContent: "center",
         paddingBlockEnd: measure.inset,
-    },
-
-    /** A row of cards across the frame, inset like the entries and a gap apart. */
-    cards: {
-        columnGap: "1rem",
-        display: "grid",
-        gridColumn: "1 / -1",
-        gridTemplateColumns: `repeat(${frame.columns}, minmax(0, 1fr))`,
-        paddingBlockEnd: measure.inset,
-        paddingInline: { default: measure.inset, [media.maxMd]: 0 },
-        rowGap: "1rem",
     },
 
     /** A solid window on the sky, edge to edge on phones. */
@@ -104,11 +80,5 @@ export const lattice = style.create({
         borderStyle: "solid",
         boxShadow: `0 1px 2px color-mix(in oklab, ${color.foreground} 6%, transparent), 0 12px 32px color-mix(in oklab, ${color.foreground} 6%, transparent)`,
         minWidth: 0,
-    },
-
-    /** The open sky between two sheets, which carries the next section's running head. */
-    interval: {
-        height: "3.5rem",
-        position: "relative",
     },
 });

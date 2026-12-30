@@ -36,7 +36,6 @@ test("render blog markdown elements", () => {
     // render the markdown tree and pick top-level elements by index
     const tree = renderMarkdown(PAGE, {
         assets: [],
-        kind: "blog",
         ownHeadings: new Set(["setup"]),
     });
     const elements = tree.children.filter((node) => node.type === "element");

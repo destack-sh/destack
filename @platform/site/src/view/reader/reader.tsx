@@ -20,14 +20,8 @@ type ReaderProperties = {
     /** The rendered article. */
     children: JSX.Element;
 
-    /** The publication treatment applied to the reader. */
-    publication: "journal" | "manual";
-
     /** The collection navigation shown beside the article. */
     navigation: () => JSX.Element;
-
-    /** The current location rendered in the article toolbar. */
-    location: () => JSX.Element;
 
     /** The portable source files for the current page. */
     source: PageFormats;
@@ -38,9 +32,6 @@ type ReaderProperties = {
 
 /** Properties for one responsive reader toolbar. */
 type ReaderToolbarProperties = {
-    /** The current location rendered in the article toolbar. */
-    location: () => JSX.Element;
-
     /** The collection navigation shown beside the article. */
     navigation: () => JSX.Element;
 
@@ -48,13 +39,10 @@ type ReaderToolbarProperties = {
     source: PageFormats;
 };
 
-/** Render the common blog and documentation reading frame. */
+/** Render the reading frame of the posts and policies. */
 export function Reader(properties: ReaderProperties) {
     return (
-        <div
-            {...style.attrs(lattice.span, publicationStyles.layout)}
-            data-publication={properties.publication}
-        >
+        <div {...style.attrs(lattice.span, publicationStyles.layout)}>
             <ReaderBehavior />
             <aside {...style.attrs(text.sm, publicationStyles.sidebar)}>
                 <div {...style.attrs(publicationStyles.sidebarContent)}>
@@ -68,11 +56,7 @@ export function Reader(properties: ReaderProperties) {
                 data-page-source
                 data-text-route={properties.source.textRoute}
             >
-                <ReaderToolbar
-                    location={properties.location}
-                    navigation={properties.navigation}
-                    source={properties.source}
-                />
+                <ReaderToolbar navigation={properties.navigation} source={properties.source} />
 
                 <div {...style.attrs(publicationStyles.body)}>{properties.children}</div>
                 {properties.pagination?.()}
@@ -92,9 +76,6 @@ function ReaderToolbar(properties: ReaderToolbarProperties) {
                 </span>
                 <Contents>{properties.navigation()}</Contents>
             </div>
-
-            {/* the page's place, as the window's title */}
-            <div {...style.attrs(styles.location)}>{properties.location()}</div>
 
             {/* the page's sources */}
             <div {...style.attrs(styles.tools)}>
@@ -130,7 +111,7 @@ const styles = style.create({
         columnGap: "0.75rem",
         display: "grid",
         fontFamily: font.text,
-        gridTemplateColumns: "minmax(0, 1fr) auto minmax(0, 1fr)",
+        gridTemplateColumns: "minmax(0, 1fr) auto",
         height: measure.bar,
         paddingInline: "1rem",
     },
@@ -143,11 +124,6 @@ const styles = style.create({
     lights: {
         alignSelf: "stretch",
         display: { default: "flex", [media.maxMd]: "none" },
-    },
-    location: {
-        color: color.mutedForeground,
-        minWidth: 0,
-        overflow: "hidden",
     },
     tools: {
         display: "flex",

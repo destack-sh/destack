@@ -12,14 +12,6 @@ export const typography = style.create({
         letterSpacing: tracking.display,
         lineHeight: 1.1,
     },
-    /** Prices, card titles and the phone menu's links. */
-    title: {
-        fontFamily: font.display,
-        fontSize: typeScale.title,
-        fontWeight: weight.medium,
-        letterSpacing: tracking.display,
-        lineHeight: 1.15,
-    },
     /** The sentence under a definition, and page descriptions. */
     lead: {
         fontFamily: font.text,

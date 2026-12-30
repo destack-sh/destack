@@ -15,17 +15,7 @@ export const siteHome = defineScenario({
     ],
 });
 
-/** Open the site's menu: the community and the legal pages. */
-export const siteMenu = defineScenario({
-    of: site,
-    interaction: viewInteraction,
-    name: "menu",
-    parameters: {},
-    when: [{ click: { role: "button", name: "Menu" } }],
-    then: [{ count: { role: "link", name: "terms" }, is: 1 }],
-});
-
-/** Open the palette by either key, list places and copy from it, then go to pricing by its keys. */
+/** Open the palette by either key, list places and copy from it, then go home by its keys. */
 export const siteSearch = defineScenario({
     of: site,
     interaction: viewInteraction,
@@ -45,6 +35,6 @@ export const siteSearch = defineScenario({
         {
             click: { role: "option", name: "copy install command" },
         },
-        { press: "Alt+p" },
+        { press: "Alt+h" },
     ],
 });

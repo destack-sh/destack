@@ -8,7 +8,7 @@ import { browserStyles } from "../figure/browser";
 import { TrafficLights } from "../../layout/window";
 import { AssistantContext, type Terminal, terminals } from "../figure/agent";
 import { Cast } from "../figure/cast";
-import { useStory } from "../stack/story";
+import { useStory } from "../../demo/story";
 import { Streamed, Typed } from "./chat";
 import type { Item, Moment } from "./scene";
 
@@ -31,7 +31,7 @@ const TERMINALS: Readonly<
 > = {
     "Claude Code": {
         command: "claude",
-        working: "✻ Building… (esc to interrupt)",
+        working: "✻ Working… (esc to interrupt)",
         prompt: ">",
         step: "⏺",
         result: "⎿",
@@ -64,7 +64,7 @@ const TERMINALS: Readonly<
         result: "→",
         question: "Permission required",
         choices: ["Allow once", "Allow for this session", "Allow always", "Reject"],
-        footer: ["build · Opus 5.5", "ctrl+p commands"],
+        footer: ["build · Opus 5.6", "ctrl+p commands"],
         isBarred: true,
     },
 };
@@ -94,7 +94,7 @@ export function AgentTerminal(properties: { moment: Moment }) {
                 </span>
 
                 {/* the session, newest at the bottom */}
-                <div {...style.attrs(styles.session)}>
+                <div data-note="messages" {...style.attrs(styles.session)}>
                     <For each={properties.moment.items}>
                         {(item) => (
                             <TerminalItem
@@ -156,7 +156,7 @@ function TerminalItem(properties: {
     // a tool the agent runs, then its result under it
     else if (item.kind === "call") {
         return (
-            <span {...style.attrs(styles.block)}>
+            <span data-note="call" {...style.attrs(styles.block)}>
                 <span>
                     <span {...style.attrs(properties.isRunning ? styles.muted : styles.done)}>
                         {words().step}
@@ -207,7 +207,7 @@ function TerminalItem(properties: {
     // an app the agent made, live in your space
     else if (item.kind === "app") {
         return (
-            <span {...style.attrs(styles.block)}>
+            <span data-note="built" {...style.attrs(styles.block)}>
                 <span>
                     <span {...style.attrs(styles.done)}>{words().step}</span> <b>{item.title}</b>{" "}
                     <span {...style.attrs(styles.live)}>● {item.badge}</span>
@@ -229,7 +229,9 @@ function TerminalItem(properties: {
             <span {...style.attrs(styles.block)}>
                 <span>
                     <span {...style.attrs(styles.reply)}>{words().step}</span>{" "}
-                    <Streamed text={item.text} words={properties.words} />
+                    <span data-note="answer">
+                        <Streamed text={item.text} words={properties.words} />
+                    </span>
                 </span>
             </span>
         );

@@ -36,7 +36,7 @@ If you do, we may remove content or suspend your account, and we tell you why.
 
 ## Payment
 
-- **Prices are on the [pricing page](https://destack.sh/pricing/)**, billed through Stripe, plus tax.
+- **Plans are billed through Stripe**, plus tax.
 - **Plans are paid in advance**, and usage beyond your plan afterwards.
 - **You can cancel at any time**, and your plan runs to the end of the period you paid for.
 - **We announce price changes 30 days ahead.**

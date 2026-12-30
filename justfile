@@ -22,10 +22,6 @@ build:
     bun run --cwd @platform/site build
     bun run --cwd @platform/distribution build
 
-# generate the site's pricing and headwords
-generate:
-    bun run --cwd @platform/site generate
-
 # fix every package's settings, formatting and lints
 fix:
     #!/usr/bin/env bash

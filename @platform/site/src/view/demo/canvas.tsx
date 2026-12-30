@@ -1,0 +1,218 @@
+import { t } from "@destack/locale";
+import { Submission } from "@destack/object/client";
+import { present } from "@destack/schema";
+import * as style from "@destack/style";
+import { text } from "@destack/theme/text";
+import { swatches } from "@destack/theme/swatch";
+import { color, motion, radius, space, weight } from "@destack/theme/tokens.stylex";
+import {
+    Canvas,
+    type CanvasChange,
+    CanvasFooter,
+    CanvasSelection,
+    type CanvasShape,
+    CanvasShapes,
+    CanvasToolbar,
+    CanvasViewport,
+} from "@destack/ui/canvas";
+import { For, Show } from "@destack/view";
+import { useDemo } from "./demo";
+import { AppFrame, type AppView } from "./frame";
+import type { Task } from "./object";
+import { ContactFace, part, People, StateIcon } from "./part";
+
+/** Who draws on the canvas with you. */
+const DRAWING = [
+    { person: "anna", path: "wide" },
+    { person: "claude", path: "low" },
+] as const;
+
+/** Your canvases. */
+const VIEWS: readonly AppView[] = [
+    { name: "weber", icon: "palette", title: t.context("title")`Weber Bikes catalogue` },
+];
+
+/** Draw Canvas on the plan of a catalogue, every tool at hand. */
+export function Drawing() {
+    // apply each change to the space's shapes
+    const demo = useDemo();
+    const change = (made: CanvasChange) => {
+        demo().space.shapes.change((shapes) => changed(shapes, made));
+
+        return new Submission(Promise.resolve(), Promise.resolve());
+    };
+
+    // find the task of a card
+    const taskOf = ({ form }: CanvasShape) =>
+        form.kind === "embed" ? demo().space.tasks.find(form.object.id) : undefined;
+
+    return (
+        <AppFrame views={VIEWS} actions={<People ids={DRAWING.map(({ person }) => person)} />}>
+            <Canvas
+                shapes={demo().space.shapes.all()}
+                name="catalogue"
+                newId={() => demo().space.newId()}
+                onShapesChange={change}
+                xstyle={part.fill}
+            >
+                <CanvasViewport>
+                    <CanvasShapes>
+                        {(shape) => (
+                            <Show when={taskOf(shape())}>
+                                {(task) => <TaskCard task={task()} />}
+                            </Show>
+                        )}
+                    </CanvasShapes>
+                    <CanvasSelection />
+                </CanvasViewport>
+                <Pointers />
+                <CanvasFooter data-note="tools">
+                    <CanvasToolbar />
+                </CanvasFooter>
+            </Canvas>
+        </AppFrame>
+    );
+}
+
+/** Draw the pointers of the others on the canvas, each under a name in its hue. */
+function Pointers() {
+    const demo = useDemo();
+
+    return (
+        <div aria-hidden="true" {...style.attrs(styles.pointers)}>
+            <For each={DRAWING}>
+                {({ person, path }) => (
+                    <Show when={demo().space.contacts.find(person)}>
+                        {(contact) => (
+                            <span {...style.attrs(styles.pointer, paths[path])}>
+                                <svg viewBox="0 0 20 20" {...style.attrs(styles.arrow)}>
+                                    <path
+                                        d="M4 2.5v14.5l4-4 2.8 6 2.6-1.2-2.8-5.8H16z"
+                                        fill={swatches[contact().hue].solid}
+                                        stroke={color.background}
+                                        stroke-width="1.5"
+                                        stroke-linejoin="round"
+                                    />
+                                </svg>
+                                <span
+                                    {...style.attrs(
+                                        text.xs,
+                                        styles.name(
+                                            swatches[contact().hue].solid,
+                                            swatches[contact().hue].label,
+                                        ),
+                                    )}
+                                >
+                                    {contact().title}
+                                </span>
+                            </span>
+                        )}
+                    </Show>
+                )}
+            </For>
+        </div>
+    );
+}
+
+/** Draw a task as a card on the canvas, live as in every app. */
+function TaskCard(properties: { readonly task: Task }) {
+    return (
+        <div data-chip={properties.task.id} {...style.attrs(text.sm, styles.card)}>
+            <span {...style.attrs(styles.title)}>{properties.task.title}</span>
+            <span {...style.attrs(styles.meta)}>
+                <StateIcon state={properties.task.state} />
+                <span {...style.attrs(text.xs, part.quiet, part.grow)}>{properties.task.id}</span>
+                <ContactFace id={properties.task.assignee} />
+            </span>
+        </div>
+    );
+}
+
+/** Apply a change to shapes: the ones drawn, edited, moved, then removed. */
+function changed(shapes: readonly CanvasShape[], change: CanvasChange): readonly CanvasShape[] {
+    // add and edit
+    const edits = new Map(change.updated.map((edit) => [edit.id, edit]));
+    let next = [...shapes, ...change.added].map((shape) => ({ ...shape, ...edits.get(shape.id) }));
+
+    // put each moved shape after its sibling, first for none
+    for (const { id, after } of change.moves) {
+        const moved = present(
+            next.find((shape) => shape.id === id),
+            `shape '${id}'`,
+        );
+        const rest = next.filter((shape) => shape.id !== id);
+        const index = after === null ? 0 : rest.findIndex((shape) => shape.id === after) + 1;
+        next = rest.toSpliced(index, 0, moved);
+    }
+
+    // remove shapes and the shapes inside them
+    const removed = new Set(change.removed);
+
+    return next.filter(
+        ({ id, parent }) => !removed.has(id) && (parent === null || !removed.has(parent)),
+    );
+}
+
+/** Move a pointer around the headline and the photos, resting at each. */
+const wide = style.keyframes({
+    "0%, 12%": { insetBlockStart: "22%", insetInlineStart: "52%" },
+    "30%, 44%": { insetBlockStart: "58%", insetInlineStart: "60%" },
+    "60%, 76%": { insetBlockStart: "40%", insetInlineStart: "74%" },
+    "100%": { insetBlockStart: "22%", insetInlineStart: "52%" },
+});
+
+/** Move a pointer between the note and the card. */
+const low = style.keyframes({
+    "0%, 18%": { insetBlockStart: "60%", insetInlineStart: "36%" },
+    "38%, 56%": { insetBlockStart: "20%", insetInlineStart: "34%" },
+    "74%, 88%": { insetBlockStart: "66%", insetInlineStart: "46%" },
+    "100%": { insetBlockStart: "60%", insetInlineStart: "36%" },
+});
+
+/** A reader who prefers reduced motion. */
+const REDUCED = "@media (prefers-reduced-motion: reduce)";
+
+/** The path of each pointer. */
+const paths = style.create({
+    wide: {
+        animationDuration: `calc(25 * ${motion.durationLong})`,
+        animationName: { default: wide, [REDUCED]: "none" },
+        animationTimingFunction: motion.easingStandard,
+        insetBlockStart: "22%",
+        insetInlineStart: "52%",
+    },
+    low: {
+        animationDuration: `calc(32 * ${motion.durationLong})`,
+        animationName: { default: low, [REDUCED]: "none" },
+        animationTimingFunction: motion.easingStandard,
+        insetBlockStart: "60%",
+        insetInlineStart: "36%",
+    },
+});
+
+/** The styles of the canvas. */
+const styles = style.create({
+    pointers: { inset: 0, overflow: "clip", pointerEvents: "none", position: "absolute" },
+    pointer: { animationIterationCount: "infinite", position: "absolute" },
+    arrow: { blockSize: "1.25rem", display: "block", inlineSize: "1.25rem" },
+    name: (fill: string, label: string) => ({
+        backgroundColor: fill,
+        borderRadius: radius.full,
+        color: label,
+        display: "block",
+        marginInlineStart: "0.875rem",
+        paddingBlock: "1px",
+        paddingInline: space[2],
+        whiteSpace: "nowrap",
+    }),
+    card: {
+        blockSize: "100%",
+        boxSizing: "border-box",
+        display: "flex",
+        flexDirection: "column",
+        justifyContent: "space-between",
+        padding: space[3],
+    },
+    title: { fontWeight: weight.medium },
+    meta: { alignItems: "center", display: "flex", gap: space[2] },
+});

@@ -1734,7 +1734,6 @@
         "@destack/check": "workspace:*",
         "@destack/test": "workspace:*",
         "@fontsource/ibm-plex-sans": "5.3.0",
-        "@platform/pricing": "workspace:*",
         "fontkitten": "1.0.3",
         "vite": "8.3.8",
       },

@@ -1,13 +1,14 @@
 import type { IconName } from "@destack/icon";
 import * as style from "@destack/style";
-import { Icon } from "@destack/ui/icon";
-import { palette } from "../../palette.stylex";
+import type { SwatchName } from "@destack/style";
+import { radius } from "@destack/theme/tokens.stylex";
+import { Emblem } from "@destack/ui/emblem";
 
-/** Draw a Destack app as an app icon: its icon in white on the sky. */
-export function Tile(properties: { icon: IconName }) {
+/** Draw a Destack app as its emblem on a tile in its color. */
+export function Tile(properties: { icon: IconName; color: SwatchName }) {
     return (
         <span {...style.attrs(styles.tile)}>
-            <Icon icon={properties.icon} size={14} xstyle={styles.glyph} />
+            <Emblem icon={properties.icon} color={properties.color} />
         </span>
     );
 }
@@ -15,17 +16,10 @@ export function Tile(properties: { icon: IconName }) {
 /** The tile styles. */
 const styles = style.create({
     tile: {
-        alignItems: "center",
-        backgroundImage: palette.skyField,
-        borderRadius: "0.3125rem",
-        boxShadow: `inset 0 1px 0 color-mix(in srgb, ${palette.cream} 14%, transparent), inset 0 0 0 0.5px color-mix(in srgb, ${palette.cream} 10%, transparent), 0 1px 2px color-mix(in srgb, ${palette.ink} 25%, transparent)`,
+        blockSize: "1.75rem",
+        borderRadius: radius[3],
         display: "inline-flex",
         flexShrink: 0,
-        height: "1.25rem",
-        justifyContent: "center",
-        width: "1.25rem",
-    },
-    glyph: {
-        color: palette.tileGlyph,
+        inlineSize: "1.75rem",
     },
 });

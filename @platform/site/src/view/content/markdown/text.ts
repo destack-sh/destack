@@ -1,18 +1,6 @@
 /** An image with its description, source, and the attributes braced after it. */
 const IMAGE = /!\[([^\]]*)\]\(([^)\s]+)[^)]*\)(?:\{[^}\n]*\})?/gu;
 
-/** Normalize Markdown into compact full-text search content. */
-export function searchTextFor(markdown: string) {
-    return withoutComments(markdown)
-        .replace(IMAGE, "$1")
-        .replace(/```[\s\S]*?```/gu, (block) => block.replace(/^```[^\n]*|```$/gu, ""))
-        .replace(/<[^>]+>/gu, " ")
-        .replace(/\[([^\]]+)\]\([^)]+\)/gu, "$1")
-        .replace(/[`*_#>|~-]/gu, " ")
-        .replace(/\s+/gu, " ")
-        .trim();
-}
-
 /** Convert Markdown into readable text while preserving code exactly. */
 export function plainTextFor(markdown: string) {
     // protect code spans and fences from the prose cleanup

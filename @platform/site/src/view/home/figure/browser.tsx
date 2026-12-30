@@ -3,7 +3,6 @@ import { media } from "@destack/style/media.stylex";
 import { color, stroke } from "@destack/theme/tokens.stylex";
 
 import { chrome } from "./chrome.stylex";
-import { palette } from "../../palette.stylex";
 import { surfaces } from "@destack/theme/surface.stylex";
 
 /** A mock narrower than a phone screen, which then takes its phone layout. */
@@ -24,7 +23,7 @@ export const browserStyles = style.create({
         display: "grid",
         fontSize: "0.8125rem",
         gridTemplateColumns: "minmax(0, 1fr)",
-        gridTemplateRows: "auto minmax(0, 1fr)",
+        gridTemplateRows: { default: "auto minmax(0, 1fr)", [media.maxMd]: "minmax(0, 1fr)" },
         height: "100%",
         minHeight: 0,
         overflow: "hidden",
@@ -34,7 +33,8 @@ export const browserStyles = style.create({
         borderBottomColor: color.border,
         borderBottomStyle: "solid",
         borderBottomWidth: stroke.border,
-        display: "flex",
+        // drop the browser on phones, where the app fills the screen
+        display: { default: "flex", [media.maxMd]: "none" },
         gap: "0.875rem",
         height: chrome.toolbar,
         minWidth: 0,
@@ -52,18 +52,6 @@ export const browserStyles = style.create({
         display: "flex",
         flexShrink: 0,
         gap: "0.875rem",
-    },
-    profile: {
-        alignItems: "center",
-        backgroundColor: palette.teal,
-        borderRadius: "50%",
-        color: "white",
-        display: "inline-flex",
-        fontSize: "0.6rem",
-        fontWeight: 700,
-        height: "1.25rem",
-        justifyContent: "center",
-        width: "1.25rem",
     },
     omnibox: {
         alignItems: "center",
@@ -91,7 +79,7 @@ export const browserStyles = style.create({
     // measure the space inside as its size container
     viewport: {
         gridColumn: "1 / -1",
-        gridRow: "2",
+        gridRow: { default: "2", [media.maxMd]: "1" },
         containerType: "size",
         minHeight: 0,
         overflow: "clip",

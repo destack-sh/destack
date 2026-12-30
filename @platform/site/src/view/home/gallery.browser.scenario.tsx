@@ -4,18 +4,21 @@ import * as style from "@destack/style";
 import { type ColorScheme, DEFAULT_DISPLAY } from "@destack/theme";
 import { THEMES } from "@destack/theme/declare";
 import { color } from "@destack/theme/tokens.stylex";
-import { useEnvironment } from "@destack/view";
+import { untrack, useEnvironment, useLocale } from "@destack/view";
 import { viewInteraction } from "@destack/view/scenario";
 import { AgentChat } from "./command/chat";
-import { scene } from "./stack/scene";
-import { apps, SpaceBrowser } from "./stack/space";
-import { Story, StoryContext } from "./stack/story";
+import { chatOf } from "./stack/scene";
+import { apps } from "../demo/app";
+import { Figure } from "../demo/browser.browser.scenario";
+import { Story, StoryContext } from "../demo/story";
 
 /** Draw every app and the chat side by side in one theme and scheme. */
 function Gallery(properties: { theme: string; scheme: ColorScheme }) {
     // tell the story from the scenario's clock
     const { clock, timeZone } = useEnvironment();
     const story = Story.of(TimeZone.date(timeZone, clock.now()), timeZone);
+    const locale = useLocale();
+    const chat = untrack(() => chatOf((message) => locale().render(message)));
 
     // paint the gallery in the theme's variables and the scheme
     const theme = present(
@@ -32,11 +35,11 @@ function Gallery(properties: { theme: string; scheme: ColorScheme }) {
             <div {...style.attributes([styles.gallery], variables)}>
                 {apps.map((app) => (
                     <div {...style.attrs(styles.cell)}>
-                        <SpaceBrowser shown={app} isChanged onShow={() => undefined} />
+                        <Figure app={app.name} />
                     </div>
                 ))}
                 <div {...style.attrs(styles.cell)}>
-                    <AgentChat title="Cancel my legacy SaaS" moment={scene.at(undefined)} />
+                    <AgentChat title="Cancel my legacy SaaS" moment={chat.at(undefined)} />
                 </div>
             </div>
         </StoryContext>

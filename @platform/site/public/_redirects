@@ -1,2 +1,9 @@
 /install https://download.destack.sh/install 302
 /install.ps1 https://download.destack.sh/install.ps1 302
+/docs/setup.md https://destack.sh/setup.md 302
+/docs / 302
+/docs/* / 302
+/pricing / 302
+/pricing/ / 302
+/blog /blog/introducing-destack/ 302
+/blog/ /blog/introducing-destack/ 302

@@ -1,26 +1,23 @@
 import type { Endpoint } from "@destack/view/declare";
 import { siteEndpoints } from "@destack/view/static";
-import { documents, policies, pageSources, posts, searchEntries } from "./content/collection.ts";
+import { pageSources, policies, posts, setup } from "./content/collection.ts";
 import { plainTextFor } from "./content/markdown/text.ts";
 import { metadata } from "./metadata.ts";
 
-/** Every page: the home, pricing, the blog and each post, each documentation page and policy. */
+/** Every page: the home, then each post and policy. */
 export const paths = [
     "/",
-    "/pricing/",
-    "/blog/",
     ...posts.map((post) => post.route),
-    ...documents.map((each) => each.document.route),
     ...policies.map((page) => page.route),
 ];
 
 /** The path rendering the not-found page. */
 export const notFound = "/404";
 
-/** The site's files: its metadata, search index, and each page's Markdown and text. */
+/** The site's files: its metadata, the setup text for agents, and each page's sources. */
 export const endpoints: Readonly<Record<string, Endpoint>> = {
     ...siteEndpoints(metadata(paths)),
-    "/search.json": () => Response.json(searchEntries),
+    "/setup.md": () => text(setup, "text/markdown"),
     ...Object.fromEntries(
         pageSources.flatMap((source): [string, Endpoint][] => [
             [source.markdownRoute, () => text(source.markdown, "text/markdown")],

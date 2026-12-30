@@ -1,0 +1,531 @@
+import { type Message, t } from "@destack/locale";
+import * as style from "@destack/style";
+import { state } from "@destack/theme/state";
+import { text } from "@destack/theme/text";
+import { color, radius, space, stroke, weight } from "@destack/theme/tokens.stylex";
+import { Button } from "@destack/ui/button";
+import {
+    DropdownMenu,
+    DropdownMenuCheckboxItem,
+    DropdownMenuContent,
+    DropdownMenuItem,
+    DropdownMenuMedia,
+    DropdownMenuTrigger,
+} from "@destack/ui/dropdown-menu";
+import { Header, HeaderIcon, HeaderTitle } from "@destack/ui/header";
+import { Icon } from "@destack/ui/icon";
+import { createSignal, For, type JSX, Show, useLocale } from "@destack/view";
+import { useDemo } from "./demo";
+import { type SpaceObject, TASK_ORDER, TASK_STATES } from "./object";
+import { ContactFace, Face, iconOf, ObjectChip, part, Reactions, StateIcon } from "./part";
+
+/** Draw an object of any type: its title, fields, links and activity, and a field to comment. */
+export function ObjectPeek(properties: { readonly object: SpaceObject }) {
+    const demo = useDemo();
+    const locale = useLocale();
+
+    return (
+        <>
+            {/* Title and type */}
+            <Header>
+                <HeaderIcon>
+                    <Show
+                        when={properties.object.type === "task" && properties.object}
+                        fallback={<Icon icon={iconOf(properties.object)} />}
+                    >
+                        {(task) => <StateIcon state={task().state} />}
+                    </Show>
+                </HeaderIcon>
+                <HeaderTitle>{properties.object.title}</HeaderTitle>
+                <span {...style.attrs(part.end)}>
+                    <Button
+                        isIconOnly
+                        size="sm"
+                        variant="ghost"
+                        aria-label={locale().render(t.context("action")`Close`)}
+                        onClick={() => demo().close()}
+                    >
+                        <Icon icon="panel-right" />
+                    </Button>
+                </span>
+            </Header>
+
+            {/* Text, fields, links and activity */}
+            <div {...style.attrs(styles.body)}>
+                <Show when={properties.object.type === "task" && properties.object.description}>
+                    {(description) => (
+                        <p {...style.attrs(text.sm, styles.paragraph)}>{description()}</p>
+                    )}
+                </Show>
+                <ObjectFields object={properties.object} />
+                <ObjectLinks object={properties.object} />
+                <ObjectActivity object={properties.object} />
+            </div>
+        </>
+    );
+}
+
+/** Draw the fields an object's type has. */
+function ObjectFields(properties: { readonly object: SpaceObject }) {
+    // write dates and times in the reader's language
+    const demo = useDemo();
+    const locale = useLocale();
+    const zone = () => demo().story.zone;
+    const day = (at: number) =>
+        locale().date(at, {
+            weekday: "short",
+            hour: "numeric",
+            minute: "2-digit",
+            timeZone: zone(),
+        });
+    const fields = (): readonly (readonly [label: Message, value: JSX.Element])[] => {
+        const { object } = properties;
+        switch (object.type) {
+            case "task":
+                return [
+                    [t.context("label")`Status`, <TaskStateMenu id={object.id} />],
+                    [t.context("label")`Assignee`, <AssigneeMenu id={object.id} />],
+                    [
+                        t.context("label")`Due`,
+                        locale().plainDate(object.due, { month: "short", day: "numeric" }),
+                    ],
+                ];
+            case "contact":
+                return [
+                    [t.context("label")`Role`, object.role],
+                    ...(object.address === ""
+                        ? []
+                        : [[t.context("label")`Email`, object.address] as const]),
+                ];
+            case "event": {
+                const { start, end } = object.span;
+
+                return [
+                    [
+                        t.context("label")`When`,
+                        typeof start === "number" && typeof end === "number"
+                            ? `${day(start)} – ${locale().date(end, { hour: "numeric", minute: "2-digit", timeZone: zone() })}`
+                            : typeof start === "string"
+                              ? locale().plainDate(start, { weekday: "long", day: "numeric" })
+                              : "",
+                    ],
+                ];
+            }
+            case "sighting":
+                return [
+                    [t.context("label")`When`, day(object.at)],
+                    [t.context("label")`How`, object.note],
+                ];
+            case "email":
+                return [[t.context("label")`From`, object.sender]];
+            case "page":
+                return [];
+        }
+    };
+    const email = () => (properties.object.type === "email" ? properties.object : undefined);
+
+    return (
+        <>
+            {/* Fields */}
+            <dl {...style.attrs(text.sm, styles.fields)}>
+                <For each={fields()}>
+                    {([label, value]) => (
+                        <>
+                            <dt {...style.attrs(part.quiet)}>{locale().render(label)}</dt>
+                            <dd {...style.attrs(styles.value)}>{value}</dd>
+                        </>
+                    )}
+                </For>
+            </dl>
+
+            {/* Text of an email, and the replies */}
+            <Show when={email()}>
+                {(shown) => (
+                    <div {...style.attrs(text.sm, styles.letter)}>
+                        <p {...style.attrs(styles.paragraph)}>{shown().body}</p>
+                        <For each={shown().replies}>
+                            {(reply) => <p {...style.attrs(styles.reply)}>{reply}</p>}
+                        </For>
+                    </div>
+                )}
+            </Show>
+        </>
+    );
+}
+
+/** Draw a task's state as a menu of the others. */
+function TaskStateMenu(properties: { readonly id: string }) {
+    // move the task, and log the move
+    const demo = useDemo();
+    const locale = useLocale();
+    const task = () => demo().space.tasks.find(properties.id);
+
+    return (
+        <Show when={task()}>
+            {(shown) => (
+                <DropdownMenu>
+                    <DropdownMenuTrigger
+                        render={(attributes) => (
+                            <Button
+                                {...attributes}
+                                data-note="status"
+                                size="sm"
+                                variant="ghost"
+                                xstyle={styles.pick}
+                            />
+                        )}
+                    >
+                        <StateIcon state={shown().state} />
+                        {locale().render(TASK_STATES[shown().state].label)}
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent>
+                        <For each={TASK_ORDER}>
+                            {(each) => (
+                                <DropdownMenuItem
+                                    onSelect={() => {
+                                        const name = locale().render(TASK_STATES[each].label);
+                                        demo().space.tasks.update(properties.id, { state: each });
+                                        demo().space.log(
+                                            properties.id,
+                                            "florian",
+                                            locale().render(t`moved this to ${name}`),
+                                        );
+                                    }}
+                                >
+                                    <StateIcon state={each} />
+                                    {locale().render(TASK_STATES[each].label)}
+                                </DropdownMenuItem>
+                            )}
+                        </For>
+                    </DropdownMenuContent>
+                </DropdownMenu>
+            )}
+        </Show>
+    );
+}
+
+/** Draw a task's assignee as a menu of the people and agents. */
+function AssigneeMenu(properties: { readonly id: string }) {
+    // read the task's assignee
+    const demo = useDemo();
+    const locale = useLocale();
+    const contact = () => {
+        const task = demo().space.tasks.find(properties.id);
+
+        return task === undefined ? undefined : demo().space.contacts.find(task.assignee);
+    };
+
+    return (
+        <Show when={contact()}>
+            {(shown) => (
+                <DropdownMenu>
+                    <DropdownMenuTrigger
+                        render={(attributes) => (
+                            <Button
+                                {...attributes}
+                                data-note="assignee"
+                                size="sm"
+                                variant="ghost"
+                                xstyle={styles.pick}
+                            />
+                        )}
+                    >
+                        <Face contact={shown()} />
+                        {shown().title}
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent>
+                        <For each={demo().space.contacts.all()}>
+                            {(each) => (
+                                <DropdownMenuItem
+                                    onSelect={() => {
+                                        demo().space.tasks.update(properties.id, {
+                                            assignee: each.id,
+                                        });
+                                        demo().space.log(
+                                            properties.id,
+                                            "florian",
+                                            locale().render(t`assigned this to ${each.title}`),
+                                        );
+                                    }}
+                                >
+                                    <Face contact={each} />
+                                    {each.title}
+                                </DropdownMenuItem>
+                            )}
+                        </For>
+                    </DropdownMenuContent>
+                </DropdownMenu>
+            )}
+        </Show>
+    );
+}
+
+/** Draw what an object is linked to, with a menu of more to link. */
+function ObjectLinks(properties: { readonly object: SpaceObject }) {
+    // offer the objects that are not linked yet, emails aside
+    const demo = useDemo();
+    const locale = useLocale();
+    const linked = () => demo().space.linked(properties.object.id);
+    const others = () => {
+        const taken = new Set([properties.object.id, ...linked().map(({ id }) => id)]);
+
+        return demo()
+            .space.objects()
+            .filter(({ id, type }) => !taken.has(id) && type !== "email");
+    };
+
+    return (
+        <section data-note="links" {...style.attrs(text.sm, styles.section)}>
+            <div {...style.attrs(styles.heading)}>
+                <span>{locale().render(t.context("title")`Linked`)}</span>
+                <DropdownMenu>
+                    <DropdownMenuTrigger
+                        render={(attributes) => (
+                            <Button
+                                {...attributes}
+                                isIconOnly
+                                size="sm"
+                                variant="ghost"
+                                aria-label={locale().render(t.context("action")`Link an object`)}
+                            />
+                        )}
+                    >
+                        <Icon icon="plus" />
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent>
+                        <For each={others()}>
+                            {(other) => (
+                                <DropdownMenuItem
+                                    onSelect={() => {
+                                        demo().space.link(properties.object.id, other.id);
+                                        demo().space.log(
+                                            properties.object.id,
+                                            "florian",
+                                            locale().render(t`linked ${other.title}`),
+                                        );
+                                    }}
+                                >
+                                    <DropdownMenuMedia>
+                                        <Icon icon={iconOf(other)} />
+                                    </DropdownMenuMedia>
+                                    {other.title}
+                                </DropdownMenuItem>
+                            )}
+                        </For>
+                    </DropdownMenuContent>
+                </DropdownMenu>
+            </div>
+            <For each={linked()}>
+                {(other) => (
+                    <div>
+                        <ObjectChip object={other} />
+                    </div>
+                )}
+            </For>
+        </section>
+    );
+}
+
+/** Draw an object's activity, and a field to comment or to reply to an email. */
+function ObjectActivity(properties: { readonly object: SpaceObject }) {
+    // read the lines about the object
+    const demo = useDemo();
+    const locale = useLocale();
+    const lines = () =>
+        demo()
+            .space.changes.all()
+            .filter(({ object }) => object === properties.object.id);
+
+    // reply to an email, or comment on any other object
+    const [draft, setDraft] = createSignal("");
+    const email = () => (properties.object.type === "email" ? properties.object : undefined);
+    const send = () => {
+        // read what is written
+        const written = draft().trim();
+        const letter = email();
+        if (written === "") {
+            return;
+        }
+        if (letter === undefined) {
+            demo().space.log(properties.object.id, "florian", written, true);
+        } else {
+            demo().space.emails.update(letter.id, { replies: [...letter.replies, written] });
+        }
+        setDraft("");
+    };
+
+    // name the field by what it sends
+    const label = () =>
+        locale().render(email() === undefined ? t`Add a comment` : t.context("action")`Reply`);
+
+    return (
+        <section data-note="activity" {...style.attrs(text.sm, styles.section)}>
+            {/* Lines */}
+            <span>{locale().render(t.context("title")`Activity`)}</span>
+            <For each={lines()}>
+                {(line) => (
+                    <div
+                        data-comment={line.isComment ? "" : undefined}
+                        {...style.attrs(styles.change)}
+                    >
+                        <ContactFace id={line.by} />
+                        <span>
+                            <b {...style.attrs(styles.author)}>
+                                {demo().space.contacts.find(line.by)?.title}
+                            </b>{" "}
+                            <span {...style.attrs(!line.isComment && part.quiet)}>{line.text}</span>
+                            <Reactions reactions={line.reactions} />
+                        </span>
+                    </div>
+                )}
+            </For>
+
+            {/* Field */}
+            <form
+                onSubmit={(event) => {
+                    event.preventDefault();
+                    send();
+                }}
+                {...style.attrs(styles.form)}
+            >
+                <input
+                    value={draft()}
+                    aria-label={label()}
+                    placeholder={label()}
+                    onInput={(event) => setDraft(event.currentTarget.value)}
+                    {...style.attrs(text.sm, state.focus, styles.input)}
+                />
+                <Button type="submit" isIconOnly size="sm" variant="ghost" aria-label={label()}>
+                    <Icon icon="arrow-up" />
+                </Button>
+            </form>
+        </section>
+    );
+}
+
+/** Draw the buttons to follow an object and to share it, the same for every type. */
+export function ObjectFollowing() {
+    // follow it, and share it with one person at first
+    const demo = useDemo();
+    const locale = useLocale();
+    const [isFollowed, setFollowed] = createSignal(true);
+    const [shared, setShared] = createSignal<ReadonlySet<string>>(new Set(["anna"]));
+    const share = (id: string, isShared: boolean) =>
+        setShared((all) =>
+            isShared ? new Set([...all, id]) : new Set([...all].filter((each) => each !== id)),
+        );
+
+    return (
+        <span data-note="following" {...style.attrs(styles.following)}>
+            {/* Follow */}
+            <Button
+                isIconOnly
+                size="sm"
+                variant="ghost"
+                aria-pressed={isFollowed() ? "true" : "false"}
+                aria-label={locale().render(
+                    isFollowed() ? t.context("action")`Unfollow` : t.context("action")`Follow`,
+                )}
+                onClick={() => void setFollowed((is) => !is)}
+            >
+                <Icon icon={isFollowed() ? "bell-ring" : "bell"} />
+            </Button>
+
+            {/* Share */}
+            <DropdownMenu>
+                <DropdownMenuTrigger
+                    render={(attributes) => (
+                        <Button {...attributes} size="sm" variant="secondary" />
+                    )}
+                >
+                    {locale().render(t.context("action")`Share`)}
+                </DropdownMenuTrigger>
+                <DropdownMenuContent>
+                    <For
+                        each={demo()
+                            .space.contacts.all()
+                            .filter(({ id }) => id !== "florian")}
+                    >
+                        {(contact) => (
+                            <DropdownMenuCheckboxItem
+                                checked={shared().has(contact.id)}
+                                onCheckedChange={(is) => share(contact.id, is)}
+                            >
+                                <Face contact={contact} />
+                                {contact.title}
+                            </DropdownMenuCheckboxItem>
+                        )}
+                    </For>
+                </DropdownMenuContent>
+            </DropdownMenu>
+        </span>
+    );
+}
+
+/** The styles of an open object. */
+const styles = style.create({
+    body: {
+        display: "flex",
+        flexDirection: "column",
+        flexGrow: 1,
+        gap: space[4],
+        minHeight: 0,
+        overflowY: "auto",
+        padding: space[3],
+    },
+    following: { alignItems: "center", display: "flex", gap: space[1] },
+    fields: {
+        alignItems: "center",
+        columnGap: space[4],
+        display: "grid",
+        gridTemplateColumns: "auto minmax(0, 1fr)",
+        margin: 0,
+        rowGap: space[1],
+    },
+    value: {
+        margin: 0,
+        minBlockSize: "1.625rem",
+        alignContent: "center",
+        overflowWrap: "anywhere",
+    },
+    // align a menu's button with the plain values
+    pick: { marginInlineStart: `calc(-1 * ${space[2]})`, paddingInline: space[2] },
+    letter: { display: "grid", gap: space[3] },
+    paragraph: { margin: 0 },
+    reply: {
+        backgroundColor: color.muted,
+        borderRadius: radius[4],
+        margin: 0,
+        padding: space[3],
+    },
+    section: { display: "grid", gap: space[2] },
+    heading: {
+        alignItems: "center",
+        display: "flex",
+        justifyContent: "space-between",
+    },
+    change: {
+        columnGap: space[2],
+        display: "grid",
+        gridTemplateColumns: "auto minmax(0, 1fr)",
+    },
+    author: { fontWeight: weight.semibold },
+    form: {
+        alignItems: "center",
+        borderColor: color.border,
+        borderRadius: radius[4],
+        borderStyle: "solid",
+        borderWidth: stroke.border,
+        display: "flex",
+        paddingInlineEnd: space[1],
+    },
+    input: {
+        backgroundColor: "transparent",
+        borderRadius: radius[4],
+        borderWidth: 0,
+        color: "inherit",
+        flexGrow: 1,
+        minWidth: 0,
+        padding: space[2],
+    },
+});

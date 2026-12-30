@@ -1,7 +1,66 @@
-/* ring a focused link or control softly, a little apart from it */
-:focus-visible {
+/* ring a focused link or button softly, a little apart from it */
+:where(a, button):focus-visible {
     outline: 1.5px solid color-mix(in srgb, var(--destack-color-ring) 70%, transparent);
     outline-offset: 3px;
+}
+
+/* highlight what a note of the demo is on: strokes of a marker behind, or a ring drawn around */
+:where([data-highlight]) {
+    position: relative;
+}
+
+[data-highlight] {
+    --highlight: light-dark(#ffd63d, #b08a1e);
+}
+
+[data-highlight="behind"] {
+    isolation: isolate;
+}
+
+[data-highlight="around"] {
+    overflow: visible !important;
+}
+
+[data-highlight="behind"]::before,
+[data-highlight="around"]::after {
+    content: "";
+    position: absolute;
+    /* the bleed of a marker's strokes */
+    inset: -14px;
+    pointer-events: none;
+    background-color: var(--ink);
+    mask-image: var(--marker);
+    mask-repeat: no-repeat;
+    animation: highlight 450ms cubic-bezier(0.3, 0, 0.2, 1);
+}
+
+[data-highlight="behind"] {
+    --ink: var(--highlight);
+}
+
+[data-highlight="around"] {
+    --ink: var(--destack-swatch-accent-solid);
+}
+
+[data-highlight="behind"]::before {
+    z-index: -1;
+    opacity: 0.7;
+}
+
+@keyframes highlight {
+    from {
+        clip-path: inset(0 100% 0 0);
+    }
+    to {
+        clip-path: inset(0);
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    [data-highlight]::before,
+    [data-highlight]::after {
+        animation: none;
+    }
 }
 
 /* move between the site's pages with a cross-document view transition */
@@ -10,7 +69,7 @@
 }
 
 /* set a post's headings at the sizes their levels had above the title, now its page's one h1 */
-[data-publication="journal"] [data-slot="prose"] :where(h2) {
+[data-page-source] [data-slot="prose"] :where(h2) {
     font-family: var(--destack-text-2xl-font-family);
     font-size: var(--destack-text-2xl-font-size);
     font-weight: var(--destack-text-2xl-font-weight);
@@ -18,7 +77,7 @@
     letter-spacing: var(--destack-text-2xl-letter-spacing);
 }
 
-[data-publication="journal"] [data-slot="prose"] :where(h3) {
+[data-page-source] [data-slot="prose"] :where(h3) {
     font-family: var(--destack-text-xl-font-family);
     font-size: var(--destack-text-xl-font-size);
     font-weight: var(--destack-text-xl-font-weight);
@@ -26,7 +85,7 @@
     letter-spacing: var(--destack-text-xl-letter-spacing);
 }
 
-[data-publication="journal"] [data-slot="prose"] :where(h4) {
+[data-page-source] [data-slot="prose"] :where(h4) {
     font-family: var(--destack-text-lg-font-family);
     font-size: var(--destack-text-lg-font-size);
     font-weight: var(--destack-text-lg-font-weight);

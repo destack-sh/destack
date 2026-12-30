@@ -2,9 +2,9 @@ import type { Network } from "@destack/environment";
 import { present } from "@destack/schema";
 import { ActionDialog, ActionMenu, ShortcutDialog, ShortcutHint } from "@destack/ui/action";
 import { Toaster, useToast } from "@destack/ui/toast";
-import { onCleanup, onSettled, useActions, useEnvironment } from "@destack/view";
+import { onCleanup, onSettled, useActions, useEnvironment, useLocale } from "@destack/view";
 import { writeClipboard } from "@destack/view/primitives/clipboard";
-import { agentPrompt, installCommand } from "../content/site";
+import { agentPrompt, installCommand, product, setupGuide } from "../content/site";
 import { createDownloads } from "../install/download";
 import { destinations } from "../layout/navigation";
 import {
@@ -16,9 +16,6 @@ import {
     type PageFormat,
     viewPage,
 } from "../layout/action";
-
-/** The page that explains setting Destack up, which a machine without a download opens. */
-const SETUP = "/docs/setup/";
 
 /** Run the actions every page offers, asking for their inputs and telling what came of them. */
 export default function Actions() {
@@ -39,6 +36,7 @@ function Handlers() {
     const environment = useEnvironment();
     const actions = useActions();
     const toast = useToast();
+    const locale = useLocale();
     const { selected } = createDownloads();
     const stops = [
         actions.handle(go, {
@@ -64,14 +62,14 @@ function Handlers() {
         }),
         actions.handle(copyPrompt, {
             run: async () => {
-                await writeClipboard(agentPrompt);
+                await writeClipboard(locale().render(agentPrompt(setupGuide)));
                 toast.success("copied the agent prompt");
             },
         }),
 
-        // download for this machine, named by its system, else explain the setup
+        // download for this machine, named by its system, else open the product
         actions.handle(download, {
-            run: () => environment.navigation.assign(selected()?.url ?? SETUP),
+            run: () => environment.navigation.assign(selected()?.url ?? product),
             target: () => selected()?.label,
         }),
     ];

@@ -2,11 +2,12 @@ import * as style from "@destack/style";
 import { media } from "@destack/style/media.stylex";
 import { frame } from "@destack/style/frame.stylex";
 import { DEFAULT_DISPLAY } from "@destack/theme";
-import type { ParentProps } from "@destack/view";
+import { type ParentProps, useLocale } from "@destack/view";
 import { destackFonts, Font, Viewport } from "@destack/view/document";
 import { HydrationScript } from "@destack/view/static";
 import { Sky } from "@destack/ui/sky";
 import { destackTheme } from "@destack/theme/declare";
+import { LANGUAGE_SCRIPT } from "./layout/language";
 import { LOOK_SCRIPT } from "./layout/look";
 
 /** The theme root's custom properties, in the colour scheme the sky sets. */
@@ -30,11 +31,18 @@ const styles = style.create({
 
 /** Render the shared HTML document. */
 export default function Document(properties: ParentProps) {
+    const locale = useLocale();
+
     return (
-        <html lang="en" data-sky-scheme {...style.attributes([styles.page, siteFrame], themeStyle)}>
+        <html
+            lang={locale().tag}
+            data-sky-scheme
+            {...style.attributes([styles.page, siteFrame], themeStyle)}
+        >
             <head>
                 <meta charset="utf-8" />
                 <Viewport colorScheme="light dark" />
+                <script innerHTML={LANGUAGE_SCRIPT} />
                 <script innerHTML={LOOK_SCRIPT} />
                 <script innerHTML={Sky.script()} />
                 {destackFonts.map((font) => (

@@ -4,10 +4,6 @@ import * as style from "@destack/style";
 export const palette = style.defineConsts({
     /** The deeper brand orange, legible on white. */
     ember: "#e9581a",
-    /** The white every app tile's glyph draws in on the sky. */
-    tileGlyph: "#ffffff",
-    /** The sky of the brand's icon as every app tile's field, lit at the top. */
-    skyField: "linear-gradient(180deg, #24506a 0%, #143349 50%, #0a1c2b 100%)",
     /** The deep teal ink figures draw lines and text in. */
     ink: "#2b2742",
     /** The cream of owned plates and of drawings on dark fields. */
