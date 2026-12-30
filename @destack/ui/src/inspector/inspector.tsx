@@ -55,11 +55,6 @@ import { ObjectDetailLines, ObjectSectionList } from "../object-properties/index
 import { ObjectTag, ObjectTagRemove } from "../object-tags/index.ts";
 import { ObjectActivity } from "../object-activity/index.ts";
 import { ActionButton, ActionMenuButton } from "../action/index.ts";
-import {
-    ObjectReactionButton,
-    ObjectReactionProvider,
-    ObjectReactions,
-} from "../reaction/index.ts";
 import { Cluster } from "../cluster/index.ts";
 import { ObjectNavigationContext } from "../object-chip/index.ts";
 import {
@@ -269,43 +264,7 @@ export function InspectorTitle(properties: {
                     <ObjectRowTitle object={type} row={properties.object.row} />
                 </Show>
             </HeaderTitle>
-
-            {/* Reaction button */}
-            <InspectorReaction object={properties.object}>
-                {(reference) => <ObjectReactionButton reference={reference} isFirst />}
-            </InspectorReaction>
         </>
-    );
-}
-
-/** Render the reactions to an object without its page. */
-function InspectorReaction(properties: {
-    /** The object. */
-    readonly object: LookupObject;
-    /** What shows them. */
-    readonly children: (reference: ObjectReference) => JSX.Element;
-}): JSX.Element {
-    // compare the object with those of the page's route
-    const { state } = useLocationState();
-    const reference = createMemo(
-        () => {
-            const { type, row } = properties.object;
-
-            return type.reference(row.scope, row.id);
-        },
-        { equals: (one, other) => ObjectReference.isSame(one, other) },
-    );
-    const isOnPage = () =>
-        Object.values(state().objects).some((each) => ObjectReference.isSame(each, reference()));
-
-    return (
-        <Show when={isOnPage() ? undefined : reference()} keyed>
-            {(shown) => (
-                <ObjectReactionProvider object={properties.object.type} ids={[shown.id]}>
-                    {properties.children(shown)}
-                </ObjectReactionProvider>
-            )}
-        </Show>
     );
 }
 
@@ -379,15 +338,6 @@ export function InspectorProperties(properties: {
 
     return (
         <Show when={found().length > 0}>
-            {/* Reactions */}
-            <For each={found().length === 1 ? found() : []} keyed={(object) => object.row.id}>
-                {(object) => (
-                    <InspectorReaction object={object()}>
-                        {(reference) => <ObjectReactions reference={reference} />}
-                    </InspectorReaction>
-                )}
-            </For>
-
             {/* The properties, hidden while the page shows them */}
             <Show when={!isDetailed()}>
                 {contentOr(properties, () => (
