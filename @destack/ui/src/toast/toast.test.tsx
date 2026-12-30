@@ -17,14 +17,14 @@ import { OUTDATED_TOAST, Toaster, ToastManager, useToast } from "./index.ts";
 import { TopLayer } from "../layer/layer.ts";
 import { render, stubPopovers, testWorld, wait } from "@destack/view/test";
 
-/** The milliseconds past a 30 ms toast's end, which the simulated clock sleeps. */
-const PAST_DURATION = 60;
+/** The milliseconds past a toast's end, its 5000 and some. */
+const PAST_DURATION = 5100;
 
-/** The milliseconds past a dismissed toast's slide out, Sonner's 200 and some. */
+/** The milliseconds past a dismissed toast's slide out, its 200 and some. */
 const PAST_LEAVING = 250;
 
-/** The milliseconds a toast with an action shows. */
-const ACTION_TIME = 8000;
+/** The milliseconds past the end of a toast with an action, its 8000 and some. */
+const PAST_ACTION = 8100;
 
 /** A note that goes to the trash. */
 const note = defineObject(
@@ -45,10 +45,7 @@ function refuse(): never {
 }
 
 /** Render a toaster, answering its element and its toasts. */
-function drawToaster(
-    duration: number,
-    isOutdated = false,
-): {
+function drawToaster(isOutdated = false): {
     readonly container: HTMLElement;
     readonly toast: ToastManager;
 } {
@@ -62,7 +59,7 @@ function drawToaster(
     };
     const { container } = render(() => (
         <OutdatedContext value={() => isOutdated}>
-            <Toaster duration={duration}>
+            <Toaster>
                 <Page />
             </Toaster>
         </OutdatedContext>
@@ -73,7 +70,7 @@ function drawToaster(
 
 /** Make a pointer event at a position along the swipe's axis. */
 function pointer(type: string, position: number): PointerEvent {
-    return new PointerEvent(type, { bubbles: true, clientX: position, pointerId: 1 });
+    return new PointerEvent(type, { bubbles: true, clientY: position, pointerId: 1 });
 }
 
 /** Press a key on an element. */
@@ -92,7 +89,7 @@ function shown(container: Element): string[] {
 }
 
 test("announce toasts newest first", () => {
-    const { container, toast } = drawToaster(1000);
+    const { container, toast } = drawToaster();
     toast.show("Note saved");
     toast.error("Upload failed", { description: "The file is too large." });
     flush();
@@ -109,7 +106,7 @@ test("announce toasts newest first", () => {
 
 test("dismiss by time or button", async () => {
     const dismissed: string[] = [];
-    const { container, toast } = drawToaster(30);
+    const { container, toast } = drawToaster();
     toast.show("Archived", { onDismiss: () => dismissed.push("Archived") });
     toast.error("Copying failed");
     flush();
@@ -126,7 +123,7 @@ test("dismiss by time or button", async () => {
 });
 
 test("keep focused toasts", async () => {
-    const { container, toast } = drawToaster(30);
+    const { container, toast } = drawToaster();
     toast.show("Archived", { action: { label: "Undo", onClick: () => {} } });
     flush();
     const stack = container.querySelector("[data-slot=toaster-stack]");
@@ -134,18 +131,18 @@ test("keep focused toasts", async () => {
     stack?.dispatchEvent(new PointerEvent("pointerenter"));
     action?.focus();
     stack?.dispatchEvent(new PointerEvent("pointerleave"));
-    await testWorld().simulation.sleep(ACTION_TIME + PAST_DURATION);
+    await testWorld().simulation.sleep(PAST_ACTION);
     flush();
     const shownFirst = shown(container);
     action?.blur();
-    await testWorld().simulation.sleep(ACTION_TIME + PAST_DURATION);
+    await testWorld().simulation.sleep(PAST_ACTION);
     flush();
     expect([shownFirst, shown(container)]).toEqual([["default: Archived"], []]);
 });
 
 test("run a framed toast's button in its app", async () => {
     // draw the toasts of an app in the window's toaster, as its frame does
-    const { container, toast } = drawToaster(1000);
+    const { container, toast } = drawToaster();
     const closing = new AbortController();
     const app = new ToastManager(
         {
@@ -181,7 +178,7 @@ test("run a framed toast's button in its app", async () => {
 
 test("run actions and replace by id", () => {
     const undone: string[] = [];
-    const { container, toast } = drawToaster(1000);
+    const { container, toast } = drawToaster();
     const id = toast.show("Moved to Trips", {
         action: { label: "Undo", onClick: () => void undone.push("undo") },
     });
@@ -220,7 +217,7 @@ test("render a toast in the language of the page", () => {
     };
     const { container } = render(() => (
         <LocaleContext value={localization}>
-            <Toaster duration={1000}>
+            <Toaster>
                 <Page />
             </Toaster>
         </LocaleContext>
@@ -246,7 +243,7 @@ test("render a toast in the language of the page", () => {
 });
 
 test("follow a promise", async () => {
-    const { container, toast } = drawToaster(1000);
+    const { container, toast } = drawToaster();
     const saving = toast.promise(Promise.resolve(3), {
         loading: "Saving",
         success: (count) => `Saved ${count} notes`,
@@ -261,7 +258,7 @@ test("follow a promise", async () => {
 });
 
 test("limit visible toasts", () => {
-    const { container, toast } = drawToaster(1000);
+    const { container, toast } = drawToaster();
     for (const title of ["one", "two", "three", "four"]) {
         toast.show(title);
     }
@@ -270,7 +267,7 @@ test("limit visible toasts", () => {
 });
 
 test("show the region only with toasts", async () => {
-    const { container, toast } = drawToaster(1000);
+    const { container, toast } = drawToaster();
     const region = container.querySelector("section");
     const stack = container.querySelector("[data-slot=toaster-stack]");
     const empty = [region?.getAttribute("aria-live"), stack?.hasAttribute("data-popover-open")];
@@ -299,7 +296,7 @@ test("show the region only with toasts", async () => {
 
 test("leave a modal closed after the page", () => {
     // show a toast inside an open modal
-    const { container, toast } = drawToaster(1000);
+    const { container, toast } = drawToaster();
     const dialog = document.createElement("dialog");
     document.body.append(dialog);
     onTestFinished(() => dialog.remove());
@@ -320,7 +317,7 @@ test("leave a modal closed after the page", () => {
 
 test("move focus by F6", () => {
     // start from a focused button on the page
-    const { container, toast } = drawToaster(1000);
+    const { container, toast } = drawToaster();
     const button = document.createElement("button");
     document.body.append(button);
     onTestFinished(() => button.remove());
@@ -374,7 +371,7 @@ test("move focus by F6", () => {
 });
 
 test("time toasts by kind", async () => {
-    const { container, toast } = drawToaster(30);
+    const { container, toast } = drawToaster();
     toast.error("Upload failed");
     toast.loading("Uploading");
     toast.show("Archived", { action: { label: "Undo", onClick: () => {} } });
@@ -382,7 +379,7 @@ test("time toasts by kind", async () => {
     await testWorld().simulation.sleep(PAST_DURATION);
     flush();
     const early = shown(container);
-    await testWorld().simulation.sleep(ACTION_TIME);
+    await testWorld().simulation.sleep(PAST_ACTION);
     flush();
     expect([early, shown(container)]).toEqual([
         ["default: Archived", "loading: Uploading", "error: Upload failed"],
@@ -391,10 +388,10 @@ test("time toasts by kind", async () => {
 });
 
 test("dismiss by swipe", () => {
-    const { container, toast } = drawToaster(10_000);
+    const { container, toast } = drawToaster();
     toast.show("Note saved", { id: "saved" });
     flush();
-    const swipeRight = (distance: number): void => {
+    const swipeDown = (distance: number): void => {
         const entry = container.querySelector("[data-slot=toast-title]");
         entry?.dispatchEvent(pointer("pointerdown", 0));
         entry?.dispatchEvent(pointer("pointermove", distance));
@@ -402,14 +399,31 @@ test("dismiss by swipe", () => {
         entry?.dispatchEvent(pointer("pointerup", distance));
         flush();
     };
-    swipeRight(4);
+    swipeDown(4);
     const remaining = shown(container);
-    swipeRight(300);
+    swipeDown(300);
     expect([remaining, shown(container)]).toEqual([["default: Note saved"], []]);
 });
 
+test("open the stack by tap", () => {
+    // tap a toast, then the page beside the stack
+    const { container, toast } = drawToaster();
+    toast.show("Note saved");
+    toast.show("Note archived");
+    flush();
+    const tap = (target: Element | null): boolean => {
+        target?.dispatchEvent(new PointerEvent("click", { bubbles: true, pointerType: "touch" }));
+        flush();
+
+        return container.querySelector("[data-slot=toaster-stack][data-expanded]") !== null;
+    };
+    const onToast = tap(container.querySelector("[data-slot=toast-title]"));
+    const onPage = tap(document.body);
+    expect([onToast, onPage]).toEqual([true, false]);
+});
+
 test("fade pushed-out toasts", () => {
-    const { container, toast } = drawToaster(1000);
+    const { container, toast } = drawToaster();
     const ids = Array.from({ length: 9 }, (_, index) => toast.show(`Note ${String(index)}`));
     flush();
     const read = (state: string): string[] =>
@@ -460,7 +474,7 @@ test("keep the reason of a refused deletion after another change", () => {
 
         return () => {};
     });
-    const { container } = render(() => <Toaster duration={1000} />, { actions });
+    const { container } = render(() => <Toaster />, { actions });
     const change = (run: ActionRun, mutation: string) => {
         pageUndo.act(run);
         queue?.(mutation);
@@ -494,7 +508,7 @@ test("keep the reason of a refused deletion after another change", () => {
 
 test("offer a reload once the page is outdated", () => {
     // render on a page whose origin serves another build
-    const { container } = drawToaster(30, true);
+    const { container } = drawToaster(true);
     flush();
 
     // expect one reload toast
@@ -507,7 +521,7 @@ test("offer a reload once the page is outdated", () => {
 
 test("leave the reload to a part of the page that offers it", () => {
     // render two outdated parts
-    const { container, toast } = drawToaster(30, true);
+    const { container, toast } = drawToaster(true);
     flush();
     const releases = [toast.mute(OUTDATED_TOAST), toast.mute(OUTDATED_TOAST)];
     flush();

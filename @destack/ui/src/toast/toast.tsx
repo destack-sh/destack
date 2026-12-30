@@ -1,18 +1,16 @@
 import { Icon } from "@destack/ui/icon";
-import type { IconName } from "@destack/icon";
 import { Role } from "@destack/access";
 import { t } from "@destack/locale";
 import { isSameList, JsonValue } from "@destack/schema";
 import * as style from "@destack/style";
 import { media } from "@destack/style/media.stylex";
+import { transitionProperty } from "@destack/theme/motion.stylex";
 import {
     color,
     motion,
     radius,
-    shadow,
     size,
     space,
-    stroke,
     weight,
     width,
     swatch,
@@ -28,7 +26,6 @@ import {
     createSignal,
     For,
     type JSX,
-    merge,
     onCleanup,
     onSettled,
     Show,
@@ -48,79 +45,71 @@ import { type ToastType, useShell } from "@destack/view/frame";
 import { usePageVisibility } from "@destack/view/primitives/page-visibility";
 import { createResizeObserver } from "@destack/view/primitives/resize-observer";
 import { Timeout } from "@destack/view/primitives/timer";
-import { anchor, bar } from "../shell/bands.stylex.ts";
+import { icons } from "../icon/icons.stylex.ts";
+import { anchor } from "../shell/bands.stylex.ts";
 import { Button } from "../button/index.ts";
 import { ObjectNavigationContext } from "../object-chip/index.ts";
 import { Spinner } from "../spinner/index.ts";
 import { Hover, Swipe, TOUCH } from "../interaction/index.ts";
 import { TopLayer } from "../layer/index.ts";
-import type { Side } from "../position/index.ts";
+import { createKeyboardInset } from "../position/index.ts";
 import { type Toast, type ToastButton, ToastManager, type ToastOptions } from "./manager.ts";
 import {
     type ComponentProperties,
     type RenderProperties,
     defineComponent,
 } from "@destack/view/declare";
-import { type Action, field, relationship } from "@destack/object";
-import { surface } from "@destack/theme/surface";
+import { type Action, relationship } from "@destack/object";
 
-/** The corners and edges a toaster stacks its toasts at. */
-const TOASTER_POSITIONS = {
-    "top-left": { title: t.context("option")`Top left` },
-    "top-center": { title: t.context("option")`Top center` },
-    "top-right": { title: t.context("option")`Top right` },
-    "bottom-left": { title: t.context("option")`Bottom left` },
-    "bottom-center": { title: t.context("option")`Bottom center` },
-    "bottom-right": { title: t.context("option")`Bottom right` },
-};
-
-/** The time a toast shows before it leaves on its own, in milliseconds, as Base UI's. */
+/** The time a toast shows before it leaves on its own, in milliseconds. */
 const DURATION = 5000;
 
 /** The time a toast with an action shows, in milliseconds, long enough to read and reach it. */
 const ACTION_DURATION = 8000;
 
-/** The most toasts a toaster shows at once, as Base UI's and Sonner's. */
+/** The most toasts a toaster shows at once. */
 const VISIBLE_TOASTS = 3;
 
-/** The time a dismissed toast slides out before it unmounts, in milliseconds, as in Sonner. */
+/** The time a dismissed toast slides out before it unmounts, in milliseconds. */
 const LEAVING_TIME = 200;
 
-/** How far each older toast stands out behind a newer one, in pixels, as in Sonner. */
-const PEEK = 14;
+/** How far each older toast stands out above a newer one, in pixels. */
+const PEEK = 10;
 
-/** The gap between the toasts of an open stack, in pixels, as in Sonner. */
-const GAP = 14;
+/** The gap between the toasts of an open stack, in pixels. */
+const GAP = 8;
 
-/** The share of its size each older toast loses behind a newer one, as in Sonner. */
+/** The share of its size each older toast loses behind a newer one. */
 const SHRINK = 0.05;
+
+/** How far below its place a toast enters and leaves, in pixels. */
+const RISE = 28;
 
 /** The toasts that stay, which the focus goes to. */
 const STAYING = "[data-slot=toast]:not([data-leaving], [data-limited])";
 
-/** A screen as narrow as a phone's, whose bottom has the comment box and the keyboard. */
-const NARROW = "(width < 48rem)";
+/** The ground: a dark theme's background, a step lighter so it stands out from a dark page. */
+const GROUND = `color-mix(in oklab, ${color.foreground} 18%, ${color.background})`;
 
-/** The limits of a toaster that sets none. */
-const DEFAULTS: Required<Pick<ToasterAttributes, "duration" | "visibleToasts">> = {
-    duration: DURATION,
-    visibleToasts: VISIBLE_TOASTS,
-};
+/** The room around a toast's buttons, which makes a row of 32 px buttons 44 px high. */
+const INSET = "6px";
 
-/** The transform a toast enters from and leaves to, off the side it is swiped away toward. */
-const SLIDES: Readonly<Record<Side, string>> = {
-    top: "translateY(-100%)",
-    right: "translateX(100%)",
-    bottom: "translateY(100%)",
-    left: "translateX(-100%)",
-};
+/** The size of the mark of a toast's kind. */
+const MARK = "20px";
 
-/** The icon of each kind of toast that shows one. */
-const ICONS: Readonly<Record<"success" | "error" | "warning" | "info", IconName>> = {
-    success: "circle-check",
-    error: "circle-x",
-    warning: "triangle-exclamation-point",
-    info: "info",
+/** The light along the edges, a step brighter at the top. */
+const EDGE = "inset 0 1px 0 rgb(255 255 255 / 0.18), inset 0 0 0 1px rgb(255 255 255 / 0.14)";
+
+/** The shadow: a close one for the edge, and a wide one for the height over the page. */
+const SHADOW = "0 1px 3px rgb(0 0 0 / 0.24), 0 14px 32px -8px rgb(0 0 0 / 0.42)";
+
+/** The glyph in the mark of each kind of toast that shows one. */
+const GLYPHS: Readonly<Record<Exclude<ToastType, "default">, () => JSX.Element>> = {
+    success: () => <Icon icon="check" />,
+    error: () => <Icon icon="x" />,
+    warning: () => "!",
+    info: () => "i",
+    loading: () => <Spinner />,
 };
 
 /** The toasts of the nearest toaster, null outside one. */
@@ -164,88 +153,123 @@ const styles = style.create({
     toaster: {
         position: "fixed",
         inset: "auto",
-        width: `min(${width.toast}, 100% - 2 * ${space[4]})`,
+        // place it at the window's edge, or above a bar or toolbar
+        bottom: `max(${space[4]}, ${anchor.bottom} + ${space[3]})`,
+        // move it once a page with another bar is drawn
+        transitionProperty: transitionProperty.toaster,
+        transitionDuration: motion.durationLong,
+        transitionTimingFunction: motion.easingStandard,
+        transitionDelay: motion.durationShort,
+        left: "50%",
+        transform: "translateX(-50%)",
+        width: `min(${width.toast}, 100% - 2 * ${space[3]})`,
         overflow: "visible",
         backgroundColor: "transparent",
         color: "inherit",
         outlineStyle: "none",
+        // leave the page beside the toasts to the pointer
+        pointerEvents: "none",
+    },
+    // place it above a keyboard at once, which covers the shell's bar
+    raised: (keyboard: string) => ({
+        bottom: `calc(${keyboard} + ${space[3]})`,
+        transitionDuration: "0s",
+        transitionDelay: "0s",
+    }),
+    // keep the pointer in the stack between two toasts
+    open: {
+        pointerEvents: "auto",
     },
     height: (height: string) => ({ height }),
     layer: (layer: string) => ({ zIndex: layer }),
-    place: (transform: string, entrance: string) => ({
-        transform: { default: transform, "@starting-style": entrance },
+    place: (transform: string) => ({
+        transform: {
+            default: transform,
+            "@starting-style": `translateY(${String(RISE)}px) scale(0.9)`,
+        },
     }),
     toast: {
         position: "absolute",
         insetInline: 0,
+        bottom: 0,
+        // shrink toward the edge that stands out
+        transformOrigin: "top",
         overflow: "clip",
-        borderWidth: stroke.border,
-        borderColor: color.border,
-        borderRadius: radius[4],
+        // leave a finger's swipe to the toast
+        touchAction: "none",
+        pointerEvents: "auto",
+        colorScheme: "dark",
+        borderRadius: radius[5],
         color: color.foreground,
-        boxShadow: shadow.overlay,
-    },
-    // lay a title alone as a dark line, as wide as its words
-    line: {
-        width: "fit-content",
-        maxWidth: "100%",
-        borderWidth: 0,
-        backgroundColor: color.foreground,
-        color: color.inverse,
+        backgroundColor: `color-mix(in oklab, ${GROUND} 94%, transparent)`,
+        backdropFilter: "blur(24px) saturate(1.6)",
+        boxShadow: `${EDGE}, ${SHADOW}`,
     },
     content: {
         display: "flex",
-        // move the buttons below the text where both are too wide
         flexWrap: "wrap",
         alignItems: "center",
         justifyContent: "flex-end",
-        columnGap: space[2],
-        minHeight: size[3],
-        padding: space.surfaceInset,
+        columnGap: space[3],
+        minHeight: `calc(${size[2]} + ${space[3]})`,
+        paddingBlock: INSET,
+        paddingInlineStart: space[3],
+        paddingInlineEnd: INSET,
         transitionProperty: "opacity",
         transitionDuration: motion.durationShort,
         transitionTimingFunction: motion.easingStandard,
     },
-    lineContent: {
-        flexWrap: "nowrap",
-        columnGap: space[1],
-        minHeight: `calc(${size[2]} + ${space[1]})`,
-        paddingBlock: 0,
-        paddingInlineStart: space[4],
-        paddingInlineEnd: space[2],
+    // leave room for the close button
+    closable: {
+        paddingInlineEnd: `calc(${INSET} + ${size[2]} + ${space[1]})`,
     },
-    lineBody: {
-        flexBasis: "auto",
-        paddingInlineEnd: space[1],
+    // move the action below a text that needs more than two lines beside it
+    message: {
+        visibility: "visible",
+        display: "flex",
+        alignItems: "center",
+        columnGap: space[3],
+        flexGrow: 1,
+        flexBasis: style.firstThatWorks(`calc-size(max-content, size / 2 + ${MARK})`, "192px"),
+        minWidth: 0,
+        maxWidth: "100%",
     },
-    lineTitle: {
-        fontWeight: weight.regular,
-    },
-    lineIcon: {
-        alignSelf: "center",
-        marginBlock: 0,
-    },
+    // hide an older toast's buttons from the keyboard, its text only from sight
     behind: {
         opacity: 0,
+        visibility: "hidden",
+        pointerEvents: "none",
     },
     // fade out behind the others, and in again once newer ones leave
     limited: {
         opacity: 0,
         pointerEvents: "none",
     },
-    icon: {
+    // draw a kind's glyph on a disc in its color, centred on the title's first line
+    mark: {
         display: "inline-flex",
         alignItems: "center",
+        justifyContent: "center",
         alignSelf: "flex-start",
         flexShrink: 0,
-        // center on the title's first line
-        height: "1lh",
-        marginBlock: space[1],
+        width: MARK,
+        height: MARK,
+        marginBlock: `calc((${size[2]} - ${MARK}) / 2)`,
+        borderRadius: radius.full,
+        color: GROUND,
+        fontSize: "13px",
+        fontWeight: weight.bold,
+        lineHeight: 1,
+        [icons.size]: "14px",
+        [icons.weight]: "3",
+        // pop in, and again as loading work ends
+        transform: { default: "scale(1)", "@starting-style": "scale(0.3)" },
+        transitionProperty: "transform",
+        transitionDuration: motion.durationLong,
+        transitionTimingFunction: motion.easingSpring,
     },
     body: {
         flexGrow: 1,
-        flexShrink: 1,
-        flexBasis: `calc(36 * ${space[1]})`,
         minWidth: 0,
         paddingBlock: space[1],
         overflowWrap: "anywhere",
@@ -258,108 +282,54 @@ const styles = style.create({
         overflowY: "auto",
         color: color.mutedForeground,
     },
-    buttons: {
-        display: "flex",
-        alignItems: "center",
-        maxWidth: "100%",
-        gap: space[1],
+    // reach the toast's edges with a finger
+    button: {
+        position: "relative",
+        minHeight: size[2],
+        "::after": {
+            content: "''",
+            position: "absolute",
+            inset: { default: 0, [media.pointerCoarse]: `calc(-1 * ${INSET})` },
+        },
     },
     action: {
-        // wrap a long label
-        flexShrink: 1,
-        height: "auto",
-        minHeight: size[1],
-        whiteSpace: "normal",
+        flexShrink: 0,
+        paddingInline: space[3],
         fontWeight: weight.medium,
-    },
-    // fill the button on the dark line
-    lineAction: {
-        fontWeight: weight.regular,
-        color: color.inverse,
+        color: color.foreground,
         backgroundColor: {
-            default: `color-mix(in oklab, ${color.inverse} 14%, transparent)`,
+            default: `color-mix(in oklab, ${color.foreground} 12%, transparent)`,
             ":hover": {
                 default: null,
-                [media.hover]: `color-mix(in oklab, ${color.inverse} 24%, transparent)`,
+                [media.hover]: `color-mix(in oklab, ${color.foreground} 20%, transparent)`,
             },
         },
     },
-    lineClose: {
-        color: `color-mix(in oklab, ${color.inverse} 65%, ${color.foreground})`,
-        backgroundColor: {
-            default: "transparent",
-            ":hover": {
-                default: null,
-                [media.hover]: `color-mix(in oklab, ${color.inverse} 12%, transparent)`,
-            },
+    close: {
+        position: "absolute",
+        insetBlockStart: INSET,
+        insetInlineEnd: INSET,
+        width: size[2],
+        color: {
+            default: `color-mix(in oklab, ${color.foreground} 65%, transparent)`,
+            ":hover": { default: null, [media.hover]: color.foreground },
+            ":focus-visible": color.foreground,
         },
     },
-    success: { color: swatch.successMark },
-    error: { color: swatch.destructiveMark },
-    warning: { color: swatch.warningMark },
-    info: { color: swatch.infoMark },
+    success: { backgroundColor: swatch.successMark },
+    error: { backgroundColor: swatch.destructiveMark },
+    warning: { backgroundColor: swatch.warningMark },
+    info: { backgroundColor: swatch.infoMark },
+    loading: { color: color.foreground, [icons.size]: MARK },
 });
-
-/** The edge of the stack each position's newest toast stands at. */
-const edges = style.create({
-    top: { top: 0, transformOrigin: "bottom" },
-    bottom: { bottom: 0, transformOrigin: "top" },
-});
-
-/** The side a line lies toward, as its toaster does. */
-const sides = style.create({
-    left: { marginInlineEnd: "auto" },
-    right: { marginInlineStart: "auto" },
-    top: { marginInline: "auto" },
-    bottom: { marginInline: "auto" },
-});
-
-/** Read the side a swipe dismisses a toast toward, from where the toasts stack. */
-function swipeOf(position: ToasterPosition): Side {
-    if (position.endsWith("right")) {
-        return "right";
-    } else if (position.endsWith("left")) {
-        return "left";
-    }
-
-    return position.startsWith("top") ? "top" : "bottom";
-}
-
-/** The corner of the viewport each position stacks toasts in, and below the header if narrow. */
-const positions = style.create({
-    narrow: {
-        top: `calc(${bar.height} + ${space[2]} + env(safe-area-inset-top))`,
-        left: "50%",
-        transform: "translateX(-50%)",
-    },
-    "top-left": { top: space[4], left: space[4] },
-    "top-center": { top: space[4], left: "50%", transform: "translateX(-50%)" },
-    "top-right": { top: space[4], right: space[4] },
-    "bottom-left": { bottom: space[4], left: space[4] },
-    "bottom-center": { bottom: space[4], left: "50%", transform: "translateX(-50%)" },
-    // stand at the window's corner, above a toolbar and the field of a panel that scrolls
-    "bottom-right": {
-        positionAnchor: anchor.field,
-        positionVisibility: "always",
-        bottom: `calc(${anchor.bottom} + ${space[4]})`,
-        right: space[4],
-    },
-});
-
-/** The corner or edge of the viewport a toaster stacks its toasts in. */
-export type ToasterPosition = keyof typeof TOASTER_POSITIONS;
 
 /** The properties of a toaster. */
 export interface ToasterAttributes {
-    /** The time each toast shows in milliseconds, 5000 by default and longer with an action. */
-    readonly duration?: number;
-    /** The most toasts shown at once, 3 by default. */
-    readonly visibleToasts?: number;
     /** The page whose toasts it shows. */
     readonly children?: JSX.Element;
 }
 
-/** Where a toast stands in the stack. */
+/** The place of a toast in the stack. */
 interface ToastPlace {
     /** Its index, the newest the first. */
     readonly index: number;
@@ -369,9 +339,9 @@ interface ToastPlace {
     readonly height: number | undefined;
 }
 
-/** The toasts of a toaster as they stand: their heights, and the stack's while open or closed. */
+/** The places and heights of a toaster's toasts, in an open or a closed stack. */
 class ToastStack {
-    /** Whether the stack is open, its toasts apart, while a pointer or the focus is on it. */
+    /** Whether the stack is open, its toasts apart: hovered, focused or tapped. */
     readonly isOpen: Accessor<boolean>;
     /** The ids of the toasts in view, newest first, without those sliding out. */
     readonly #ids: Accessor<readonly string[]>;
@@ -387,8 +357,10 @@ class ToastStack {
     readonly setHovered: (isHovered: boolean) => void;
     /** Set whether the focus is on the stack. */
     readonly setFocused: (isFocused: boolean) => void;
+    /** Set whether a finger opened the stack. */
+    readonly setTapped: (isTapped: boolean) => void;
 
-    /** Stand some toasts, closed at first. */
+    /** Place some toasts, closed at first. */
     constructor(ids: Accessor<readonly string[]>, rendered: Accessor<readonly string[]>) {
         // start closed, without heights
         const [heights, setHeights] = createSignal<ReadonlyMap<string, number>>(new Map(), {
@@ -396,16 +368,18 @@ class ToastStack {
         });
         const [isHovered, setHovered] = createSignal(false, { ownedWrite: true });
         const [isFocused, setFocused] = createSignal(false, { ownedWrite: true });
-        this.isOpen = createMemo(() => isHovered() || isFocused());
+        const [isTapped, setTapped] = createSignal(false, { ownedWrite: true });
+        this.isOpen = createMemo(() => isHovered() || isFocused() || isTapped());
         this.#ids = ids;
         this.#rendered = rendered;
         this.#heights = heights;
         this.#setHeights = setHeights;
         this.setHovered = setHovered;
         this.setFocused = setFocused;
+        this.setTapped = setTapped;
     }
 
-    /** Record a toast's height, forgetting the heights of toasts gone since. */
+    /** Record a toast's height, forgetting the heights of removed toasts. */
     measure(id: string, height: number): void {
         const ids = new Set([...this.#rendered(), id]);
         this.#setHeights(
@@ -419,7 +393,7 @@ class ToastStack {
         return !this.#ids().includes(id);
     }
 
-    /** Read where a toast stands: its index, offset and height, past the last one if limited. */
+    /** Read the place of a toast: its index, offset and height, past the last one if limited. */
     place(id: string): ToastPlace {
         const index = this.isLimited(id) ? this.#ids().length : this.#ids().indexOf(id);
 
@@ -428,7 +402,7 @@ class ToastStack {
 
     /** Read how far a toast stands from the newest one's edge, in pixels. */
     #offset(index: number): number {
-        // peek out of a closed stack, else stand past every newer toast
+        // peek out of a closed stack, else clear every newer toast
         if (!this.isOpen()) {
             return index * PEEK;
         }
@@ -463,15 +437,6 @@ class ToastStack {
     }
 }
 
-/** The properties people change in a toaster's controls and inspector. */
-const TOASTER_PROPERTIES = {
-    position: field
-        .enum(TOASTER_POSITIONS)
-        .labeled(t.context("label")`position`)
-        .described(t`The corner or edge of the screen the toasts stack at.`)
-        .default("bottom-right"),
-};
-
 /** The id of the reload toast. */
 export const OUTDATED_TOAST = "outdated";
 
@@ -483,12 +448,9 @@ function isOffered({ call, origin }: Action, isTouch: boolean): boolean {
 /** Give a page toasts, drawn in a live region over it that F6 moves the focus to and back. */
 export const Toaster = defineComponent({
     name: "toaster",
-    properties: TOASTER_PROPERTIES,
-    render(
-        properties: RenderProperties<ToasterAttributes, typeof TOASTER_PROPERTIES>,
-    ): JSX.Element {
+    properties: {},
+    render(properties: RenderProperties<ToasterAttributes, Record<never, never>>): JSX.Element {
         // share the toasts with the page
-        const toaster = merge(DEFAULTS, properties);
         const locale = useLocale();
         const environment = useEnvironment();
         const shell = useShell();
@@ -590,20 +552,20 @@ export const Toaster = defineComponent({
         let region: HTMLElement | undefined;
         let stack: HTMLElement | undefined;
 
-        // stand the newest toasts, the ones sliding out beside them, unless a shell draws them
+        // place the newest toasts and the ones sliding out, unless a shell draws them
         const toasts = () => (shell === null ? manager.toasts() : []);
         const staying = createMemo(
             () => toasts().filter((entry) => !manager.leaving().has(entry.id)),
             { equals: isSameList },
         );
-        const inView = createMemo(() => staying().slice(0, toaster.visibleToasts), {
+        const inView = createMemo(() => staying().slice(0, VISIBLE_TOASTS), {
             equals: isSameList,
         });
 
         // render as many past them, which fade out and come back as newer ones leave
         const shown = createMemo(
             () => {
-                const rendered = new Set(staying().slice(0, 2 * toaster.visibleToasts));
+                const rendered = new Set(staying().slice(0, 2 * VISIBLE_TOASTS));
 
                 return toasts().filter(
                     (entry) => rendered.has(entry) || manager.leaving().has(entry.id),
@@ -611,13 +573,13 @@ export const Toaster = defineComponent({
             },
             { equals: isSameList },
         );
-        const standing = new ToastStack(
+        const places = new ToastStack(
             () => inView().map((entry) => entry.id),
             () => shown().map((entry) => entry.id),
         );
         const hover = new Hover({
-            onHoverStart: () => standing.setHovered(true),
-            onHoverEnd: () => standing.setHovered(false),
+            onHoverStart: () => places.setHovered(true),
+            onHoverEnd: () => places.setHovered(false),
         });
 
         // move the focus to the toasts and back with F6
@@ -659,8 +621,9 @@ export const Toaster = defineComponent({
             }
             // close a stack that leaves under the pointer, which sends no leave of its own
             else {
-                standing.setHovered(false);
-                standing.setFocused(false);
+                places.setHovered(false);
+                places.setFocused(false);
+                places.setTapped(false);
             }
         };
         let stop: (() => void) | undefined;
@@ -686,10 +649,21 @@ export const Toaster = defineComponent({
             () => raise(region === undefined ? undefined : TopLayer.of(region).top()),
         );
 
-        // stand the newest toast at the edge of the page, the top one on a narrow screen
-        const isNarrow = createMediaQuery(NARROW);
-        const position = (): ToasterPosition => (isNarrow() ? "top-center" : toaster.position);
-        const edge = () => (position().startsWith("top") ? "top" : "bottom");
+        // open the stack by a finger's tap, and close it by one elsewhere
+        const tap = (event: PointerEvent) => {
+            const isInside = event.target instanceof Node && stack?.contains(event.target) === true;
+            if (event.pointerType === "touch") {
+                places.setTapped(isInside);
+            }
+        };
+        onSettled(() => {
+            document.addEventListener("click", tap, true);
+
+            return () => document.removeEventListener("click", tap, true);
+        });
+
+        // follow a phone's keyboard
+        const keyboard = createKeyboardInset();
 
         return (
             <ToastContext value={manager}>
@@ -702,38 +676,35 @@ export const Toaster = defineComponent({
                     aria-atomic="false"
                     tabindex={-1}
                     data-slot="toaster"
-                    data-position={position()}
                     {...style.attrs(styles.region)}
                     onFocusIn={(event) =>
-                        standing.setFocused(
+                        places.setFocused(
                             event.target instanceof Element &&
                                 event.target.matches(":focus-visible"),
                         )
                     }
-                    onFocusOut={() => standing.setFocused(false)}
+                    onFocusOut={() => places.setFocused(false)}
                 >
                     <ol
                         ref={(element) => (stack = element)}
                         popover="manual"
                         data-slot="toaster-stack"
-                        data-expanded={standing.isOpen() ? "" : undefined}
+                        data-expanded={places.isOpen() ? "" : undefined}
                         {...hover.attributes()}
                         {...style.attrs(
                             styles.toaster,
-                            positions[isNarrow() ? "narrow" : position()],
-                            styles.height(`${String(standing.total())}px`),
+                            keyboard() > 0 && styles.raised(`${String(keyboard())}px`),
+                            places.isOpen() && styles.open,
+                            styles.height(`${String(places.total())}px`),
                         )}
                     >
-                        <For each={shown()}>
+                        <For each={shown()} keyed={(entry) => entry.id}>
                             {(entry) => (
                                 <ToastItem
-                                    toast={entry}
+                                    toast={entry()}
                                     manager={manager}
-                                    stack={standing}
+                                    stack={places}
                                     focus={focus}
-                                    duration={toaster.duration}
-                                    edge={edge()}
-                                    swipe={swipeOf(position())}
                                 />
                             )}
                         </For>
@@ -812,32 +783,40 @@ class ToasterFocus {
     }
 }
 
-/** Count down a time while nothing pauses it, calling back once it has run out. */
-function followTime(duration: number, isPaused: Accessor<boolean>, onEnd: () => void): void {
+/** Count down each toast's time while nothing pauses it, calling back once it has run out. */
+function followTime(toast: Accessor<Toast>, isPaused: Accessor<boolean>, onEnd: () => void): void {
     // keep the time left, and when the countdown last started
     const { clock } = useEnvironment();
     const timer = new Timeout();
-    let remaining = duration;
+    let remaining = 0;
     let started = 0;
 
-    // stop and start with the pauses, never ending a toast that stays
-    createEffect(isPaused, (pauses, paused) => {
-        if (pauses && paused === false) {
+    // stop and start with the pauses, and start over for a toast in the place of another
+    createEffect(
+        () => ({ shown: toast(), isPaused: isPaused() }),
+        ({ shown, isPaused: pauses }, last) => {
             timer.clear();
-            remaining -= clock.now() - started;
-        } else if (!pauses && Number.isFinite(remaining)) {
-            started = clock.now();
-            timer.set(onEnd, remaining);
-        }
-    });
+            if (last?.shown !== shown) {
+                remaining = durationOf(shown);
+            } else if (!last.isPaused) {
+                remaining -= clock.now() - started;
+            }
+
+            // never end a toast that stays
+            if (!pauses && Number.isFinite(remaining)) {
+                started = clock.now();
+                timer.set(onEnd, remaining);
+            }
+        },
+    );
 }
 
 /** Read the time a toast shows: without end for one that stays, longer to act. */
-function durationOf(entry: Toast, duration: number): number {
+function durationOf(entry: Toast): number {
     if (entry.isLasting === true || entry.type === "error" || entry.type === "loading") {
         return Number.POSITIVE_INFINITY;
     } else {
-        return entry.action === undefined ? duration : Math.max(duration, ACTION_DURATION);
+        return entry.action === undefined ? DURATION : ACTION_DURATION;
     }
 }
 
@@ -847,41 +826,36 @@ function ToastItem(properties: {
     readonly toast: Toast;
     /** The toasts. */
     readonly manager: ToastManager;
-    /** The toasts as they stand. */
+    /** The places of the toasts. */
     readonly stack: ToastStack;
     /** The focus of the toaster. */
     readonly focus: ToasterFocus;
-    /** The time it shows, in milliseconds. */
-    readonly duration: number;
-    /** The edge the newest toast stands at. */
-    readonly edge: "top" | "bottom";
-    /** The side a swipe dismisses it toward. */
-    readonly swipe: Side;
 }): JSX.Element {
     // dismiss it, moving the focus off it first
     const locale = useLocale();
     const { manager, stack } = properties;
-    const entry = properties.toast;
+    const entry = () => properties.toast;
     let element: HTMLElement | undefined;
     const dismiss = () => {
         properties.focus.release(element);
-        manager.dismiss(entry.id);
+        manager.dismiss(entry().id);
     };
 
     // count down its time while the stack is closed, the page is visible and it is in view
-    const isLine = entry.description === undefined;
-    const duration = durationOf(entry, properties.duration);
     const isVisible = usePageVisibility();
-    const isLeaving = () => manager.leaving().has(entry.id);
-    const isLimited = () => !isLeaving() && stack.isLimited(entry.id);
-    followTime(duration, () => stack.isOpen() || !isVisible() || isLimited(), dismiss);
+    const isLeaving = () => manager.leaving().has(entry().id);
+    const isLimited = () => !isLeaving() && stack.isLimited(entry().id);
+    const isPaused = createMemo(() => isLeaving() || stack.isOpen() || !isVisible() || isLimited());
+    followTime(entry, isPaused, dismiss);
 
-    // dismiss on a far swipe or a flick
+    // dismiss on a far swipe down or a flick, leaving from where the finger let go
+    const [travel, setTravel] = createSignal(0, { ownedWrite: true });
     const swipe = new Swipe(
         {
-            sides: () => [properties.swipe],
+            sides: () => ["bottom"],
             onSwipeEnd: (event) => {
                 if (event.side !== undefined) {
+                    setTravel(event.travel);
                     dismiss();
                 }
             },
@@ -894,12 +868,12 @@ function ToastItem(properties: {
         ownedWrite: true,
     });
     createResizeObserver(content, (_rectangle, target) =>
-        stack.measure(entry.id, target.offsetHeight),
+        stack.measure(entry().id, target.offsetHeight),
     );
 
-    // stand it behind the newer ones, and leave from where it stood last
+    // place it behind the newer ones, and leave from its last place
     const place = createMemo<ToastPlace>(
-        (last) => (isLeaving() && last !== undefined ? last : stack.place(entry.id)),
+        (last) => (isLeaving() && last !== undefined ? last : stack.place(entry().id)),
         {
             equals: (one, other) =>
                 one.index === other.index &&
@@ -908,14 +882,13 @@ function ToastItem(properties: {
         },
     );
     const transform = () => {
-        // shift it away from the edge, sliding it off while it leaves
-        const direction = properties.edge === "top" ? 1 : -1;
-        const shift = `translateY(${String(direction * place().offset)}px)`;
+        // sink it from its place while it leaves
+        const { index, offset } = place();
         if (isLeaving()) {
-            return `${shift} ${SLIDES[properties.swipe]}`;
+            return `translateY(${String(travel() + RISE - offset)}px) scale(0.92)`;
         }
 
-        return stack.isOpen() ? shift : `${shift} scale(${String(1 - place().index * SHRINK)})`;
+        return `translateY(${String(-offset)}px) scale(${String(stack.isOpen() ? 1 : 1 - index * SHRINK)})`;
     };
     const height = () => {
         const measured = place().height;
@@ -927,7 +900,7 @@ function ToastItem(properties: {
         <li
             ref={(created) => (element = created)}
             data-slot="toast"
-            data-type={entry.type}
+            data-type={entry().type}
             data-leaving={isLeaving() ? "" : undefined}
             data-limited={isLimited() ? "" : undefined}
             inert={isLimited()}
@@ -940,11 +913,9 @@ function ToastItem(properties: {
             {...swipe.attributes()}
             {...style.attrs(
                 text.sm,
-                [surface.popover, styles.toast],
-                isLine && [styles.line, sides[properties.swipe]],
+                styles.toast,
                 transition.notice,
-                edges[properties.edge],
-                styles.place(transform(), SLIDES[properties.swipe]),
+                styles.place(transform()),
                 styles.layer(String(-place().index)),
                 styles.height(height()),
                 isLeaving() && transition.noticeLeaving,
@@ -956,89 +927,75 @@ function ToastItem(properties: {
                 ref={setContent}
                 {...style.attrs(
                     styles.content,
-                    isLine && styles.lineContent,
+                    entry().type !== "loading" && styles.closable,
                     !stack.isOpen() && place().index > 0 && styles.behind,
                 )}
             >
-                <ToastIcon type={entry.type} isLine={isLine} />
-                <div
-                    role={entry.type === "error" ? "alert" : undefined}
-                    {...style.attrs(styles.body, isLine && styles.lineBody)}
-                >
-                    <div
-                        data-slot="toast-title"
-                        {...style.attrs(styles.title, isLine && [text.sm, styles.lineTitle])}
-                    >
-                        {locale().render(entry.title)}
-                    </div>
-                    <Show when={entry.description}>
-                        {(description) => (
-                            <div data-slot="toast-description" {...style.attrs(styles.description)}>
-                                {locale().render(description())}
-                            </div>
-                        )}
+                <div {...style.attrs(styles.message)}>
+                    <Show when={entry().type} keyed>
+                        {(type) => <ToastMark type={type} />}
                     </Show>
+                    <div
+                        role={entry().type === "error" ? "alert" : undefined}
+                        {...style.attrs(styles.body)}
+                    >
+                        <div data-slot="toast-title" {...style.attrs(styles.title)}>
+                            {locale().render(entry().title)}
+                        </div>
+                        <Show when={entry().description}>
+                            {(description) => (
+                                <div
+                                    data-slot="toast-description"
+                                    {...style.attrs(styles.description)}
+                                >
+                                    {locale().render(description())}
+                                </div>
+                            )}
+                        </Show>
+                    </div>
                 </div>
-                <ToastButtons
-                    toast={entry}
-                    isLine={isLine}
-                    isLasting={duration === Number.POSITIVE_INFINITY && entry.type !== "loading"}
-                    onDismiss={dismiss}
-                />
+                <ToastButtons toast={entry()} onDismiss={dismiss} />
             </div>
         </li>
     );
 }
 
-/** Render the icon of a toast's kind, a spinner while loading and none by default. */
-function ToastIcon(properties: {
+/** Render the mark of a toast's kind, a spinner while loading and none by default. */
+function ToastMark(properties: {
     /** The kind. */
     readonly type: ToastType;
-    /** Whether the toast is a line, its title alone. */
-    readonly isLine: boolean;
 }): JSX.Element {
-    const type = properties.type;
+    const { type } = properties;
     if (type === "default") {
         return null;
     }
 
     return (
-        <span
-            aria-hidden="true"
-            {...style.attrs(
-                styles.icon,
-                properties.isLine && styles.lineIcon,
-                type !== "loading" && styles[type],
-            )}
-        >
-            {type === "loading" ? <Spinner /> : <Icon icon={ICONS[type]} />}
+        <span aria-hidden="true" {...style.attrs(styles.mark, styles[type])}>
+            {GLYPHS[type]()}
         </span>
     );
 }
 
-/** Render a toast's action, and a close button on one that stays. */
+/** Render a toast's action, and a close button unless it is loading. */
 function ToastButtons(properties: {
     /** The toast. */
     readonly toast: Toast;
-    /** Whether the toast is a line, its title alone. */
-    readonly isLine: boolean;
-    /** Whether the toast stays until dismissed. */
-    readonly isLasting: boolean;
     /** Dismiss the toast. */
     readonly onDismiss: () => void;
 }): JSX.Element {
     const locale = useLocale();
-    const entry = properties.toast;
+    const entry = () => properties.toast;
 
     return (
-        <div {...style.attrs(styles.buttons)}>
-            <Show when={entry.action}>
+        <>
+            <Show when={entry().action}>
                 {(action) => (
                     <Button
                         variant="ghost"
                         size="sm"
                         data-slot="toast-action"
-                        xstyle={[styles.action, properties.isLine && styles.lineAction]}
+                        xstyle={[styles.button, styles.action]}
                         onClick={() => {
                             Promise.resolve(action().onClick()).catch(reportError);
                             properties.onDismiss();
@@ -1048,20 +1005,20 @@ function ToastButtons(properties: {
                     </Button>
                 )}
             </Show>
-            <Show when={properties.isLasting}>
+            <Show when={entry().type !== "loading"}>
                 <Button
                     isIconOnly
                     variant="ghost"
                     size="sm"
                     aria-label={locale().render(t.context("action")`Close`)}
                     data-slot="toast-close"
-                    xstyle={properties.isLine && styles.lineClose}
+                    xstyle={[styles.button, styles.close]}
                     onClick={() => properties.onDismiss()}
                 >
                     <Icon icon="x" />
                 </Button>
             </Show>
-        </div>
+        </>
     );
 }
 

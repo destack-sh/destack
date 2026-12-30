@@ -631,22 +631,11 @@
             ],
             "translation": "Puede comentar"
         },
-        "19ajulznc4pvl": {
-            "source": "The corner or edge of the screen the toasts stack at.",
-            "locations": ["src/toast/toast.tsx"],
-            "translation": "La esquina o el borde de la pantalla donde se apilan los avisos."
-        },
         "19cp2egryhlf8": {
             "source": "Quiet",
             "context": "option",
             "locations": ["src/button/button.tsx"],
             "translation": "Discreto"
-        },
-        "19f6lxha2v65x": {
-            "source": "Bottom right",
-            "context": "option",
-            "locations": ["src/toast/toast.tsx"],
-            "translation": "Abajo a la derecha"
         },
         "19hfco5oi2bh4": {
             "source": "Go to the pane above",
@@ -1407,11 +1396,7 @@
         "1khrxl9l5aqok": {
             "source": "position",
             "context": "label",
-            "locations": [
-                "src/message/message.tsx",
-                "src/toast/toast.tsx",
-                "src/value-field/value-field.scenario.tsx"
-            ],
+            "locations": ["src/message/message.tsx", "src/value-field/value-field.scenario.tsx"],
             "translation": "posición"
         },
         "1klt0fhrvdcaj": {
@@ -5689,7 +5674,7 @@
         "34l19jm9wy458": {
             "source": "Top center",
             "context": "option",
-            "locations": ["src/alignment-field/alignment-field.tsx", "src/toast/toast.tsx"],
+            "locations": ["src/alignment-field/alignment-field.tsx"],
             "translation": "Arriba al centro"
         },
         "34s3gkvx1g2yy": {
@@ -6842,7 +6827,7 @@
         "3ipfimnoulopg": {
             "source": "Bottom center",
             "context": "option",
-            "locations": ["src/alignment-field/alignment-field.tsx", "src/toast/toast.tsx"],
+            "locations": ["src/alignment-field/alignment-field.tsx"],
             "translation": "Abajo al centro"
         },
         "3irw32rmfjl2t": {
@@ -7082,12 +7067,6 @@
             "context": "action",
             "locations": ["src/text-editor/bubble.tsx"],
             "translation": "Quitar enlace"
-        },
-        "3lfs9h3ebystc": {
-            "source": "Bottom left",
-            "context": "option",
-            "locations": ["src/toast/toast.tsx"],
-            "translation": "Abajo a la izquierda"
         },
         "3lk0eldtudidf": {
             "source": "Right",
@@ -7551,12 +7530,6 @@
             "context": "option",
             "locations": ["src/facet/facet.scenario.tsx"],
             "translation": "Publicada"
-        },
-        "3rmius9myh70d": {
-            "source": "Top right",
-            "context": "option",
-            "locations": ["src/toast/toast.tsx"],
-            "translation": "Arriba a la derecha"
         },
         "3rmvqlkkequ1h": {
             "source": "Sending {$p0}",
@@ -9384,12 +9357,6 @@
             "context": "option",
             "locations": ["src/canvas/action.ts"],
             "translation": "Al fondo"
-        },
-        "ncrbebhnl1e0": {
-            "source": "Top left",
-            "context": "option",
-            "locations": ["src/toast/toast.tsx"],
-            "translation": "Arriba a la izquierda"
         },
         "nhlxnr82nhx4": {
             "source": "popover",

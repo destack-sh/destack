@@ -6,6 +6,8 @@ export const transitionProperty = defineConsts({
     indicator: "top, inset-inline-start, width, height, block-size, inline-size, background-color",
     /** A sheet on the top layer, sliding and snapping between sizes. */
     sheet: "transform, height, width, display, overlay",
+    /** A toaster moving above a bar or toolbar that appears. */
+    toaster: "bottom",
     /** A disclosure's panel growing to its content. */
     disclosure: "grid-template-rows, content-visibility",
 });

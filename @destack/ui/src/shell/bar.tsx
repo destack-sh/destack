@@ -8,6 +8,7 @@ import { CounterBadge } from "../counter-badge/index.ts";
 import { icons } from "../icon/icons.stylex.ts";
 import { createKeyboardInset } from "../position/index.ts";
 import { type RenderAttributes, renderElement } from "../render/index.ts";
+import { anchor } from "./bands.stylex.ts";
 import { type ShellElementProperties, useShell } from "./shell.tsx";
 
 /** The height of the bar over a phone's own edge, as tall as a platform's tab bar. */
@@ -17,6 +18,8 @@ const BAR_HEIGHT = "49px";
 const styles = style.create({
     bar: {
         gridArea: "bar",
+        // stack toasts above the bar
+        anchorName: anchor.bar,
         display: "flex",
         alignItems: "center",
         justifyContent: "space-around",

@@ -25,13 +25,6 @@ export const toasterDefault = defineScenario({
             <Archive />
         </Toaster>
     ),
-    when: [
-        {
-            set: {
-                position: "bottom-right",
-            },
-        },
-    ],
 });
 
 /** Buttons that save, fail and warn, a toast of each kind. */
@@ -256,7 +249,7 @@ export const toasterSwipeAway = defineScenario({
         { pointerDown: {} },
         {
             pointerMove: toast,
-            position: { x: 160, y: 20 },
+            position: { x: 40, y: 50 },
             then: [{ attribute: "data-swiping", of: toast, is: "" }],
         },
         { pointerUp: {}, then: [{ count: toast, is: 0 }] },

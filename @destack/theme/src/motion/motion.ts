@@ -199,12 +199,12 @@ export const transition = style.create({
             transitionDuration: { default: "0s", [OPEN]: SHORT_FADE },
         },
     },
-    /** A notice such as a toast, fading as it slides in from the edge it sits at, after Sonner. */
+    /** A notice such as a toast, fading in as it springs to its place. */
     notice: {
         opacity: { default: 1, "@starting-style": 0 },
         transitionProperty: "opacity, transform, translate, height",
-        transitionDuration: `${MEDIUM_FADE}, ${motion.durationMedium}, ${motion.durationMedium}, ${motion.durationMedium}`,
-        transitionTimingFunction: motion.easingEmphasised,
+        transitionDuration: `${motion.durationShort}, ${motion.durationLong}, ${motion.durationLong}, ${motion.durationMedium}`,
+        transitionTimingFunction: `${motion.easingEmphasised}, ${motion.easingSpring}, ${motion.easingSpring}, ${motion.easingEmphasised}`,
     },
     /** A notice leaving, faster than it came. */
     noticeLeaving: {
