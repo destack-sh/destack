@@ -1,5 +1,5 @@
 import type { LogPosition } from "@destack/db";
-import { AsyncBoundary } from "../boundary/index.ts";
+import { AsyncShow } from "../boundary/index.ts";
 import { type Localization, t } from "@destack/locale";
 import {
     checkpoint,
@@ -13,7 +13,7 @@ import {
     Revision,
     revision,
 } from "@destack/object";
-import { JsonValue, TimeZone } from "@destack/schema";
+import { canonicalize, JsonValue, TimeZone } from "@destack/schema";
 import * as style from "@destack/style";
 import * as typography from "@destack/theme/text";
 import {
@@ -36,7 +36,9 @@ import {
     handle,
     type JSX,
     LayoutCatalog,
+    Loading,
     omit,
+    onSettled,
     place,
     Show,
     untrack,
@@ -511,7 +513,17 @@ export type HistoryPreviewProperties<Type extends ObjectType> = Omit<
 export function HistoryPreview<const Type extends ObjectType>(
     properties: HistoryPreviewProperties<Type>,
 ): JSX.Element {
+    // read a version again only where it stands elsewhere, as the list of versions grows
     const history = useHistory();
+    const [preview, setPreview] = createSignal<HTMLElement | null>(null, { ownedWrite: true });
+    const selected = createMemo(
+        () => {
+            const version = history.version();
+
+            return version === undefined ? undefined : { key: version.key, at: version.at };
+        },
+        { equals: (one, other) => canonicalize(one ?? null) === canonicalize(other ?? null) },
+    );
 
     return (
         <>
@@ -531,22 +543,26 @@ export function HistoryPreview<const Type extends ObjectType>(
                     history.isCompact() && !history.isPreviewing() && styles.hidden,
                 ],
                 {
+                    ref: setPreview,
                     get children() {
                         return (
-                            <Show when={history.version()} keyed fallback={<HistoryMissing />}>
-                                {(version) => (
-                                    <AsyncBoundary fallback={<Loader />}>
+                            <AsyncShow when={selected()} fallback={<Loader />}>
+                                {(version) =>
+                                    version === undefined ? (
+                                        <HistoryMissing />
+                                    ) : (
                                         <EntryScrollContext value={false}>
                                             <HistoryObject
                                                 object={properties.object}
                                                 at={version.at}
+                                                onShow={() => preview()?.scrollTo({ top: 0 })}
                                             >
                                                 {properties.children}
                                             </HistoryObject>
                                         </EntryScrollContext>
-                                    </AsyncBoundary>
-                                )}
-                            </Show>
+                                    )
+                                }
+                            </AsyncShow>
                         );
                     },
                 },
@@ -560,6 +576,8 @@ function HistoryObject<const Type extends ObjectType>(
     properties: Pick<HistoryPreviewProperties<Type>, "object" | "children"> & {
         /** The version's position, absent for the object as it stands. */
         readonly at: LogPosition | undefined;
+        /** Run once the version shows. */
+        readonly onShow: () => void;
     },
 ): JSX.Element {
     // refuse another type than the history's
@@ -577,14 +595,25 @@ function HistoryObject<const Type extends ObjectType>(
         { scope: () => history.reference().scope, ...(at === undefined ? {} : { at }) },
     );
     const found = useQuery(() => client.object.get(history.reference()));
+    onSettled(() => {
+        properties.onShow();
+    });
 
-    return (
+    // draw it once found
+    const content = () => (
         <Show when={found()}>
             {(row) => (
                 <HistoryRowContext value={() => ObjectRow.of(row())}>
                     {properties.children(row, at)}
                 </HistoryRowContext>
             )}
+        </Show>
+    );
+
+    // say in its place that a version is not on the device while it is offline
+    return (
+        <Show when={found.status() === "offline"} fallback={content()}>
+            <Loading fallback={<Empty status="offline" />}>{content()}</Loading>
         </Show>
     );
 }

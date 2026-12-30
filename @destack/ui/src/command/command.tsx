@@ -1,5 +1,5 @@
 import type { IconName } from "@destack/icon";
-import { AsyncBoundary } from "../boundary/index.ts";
+import { AsyncShow } from "../boundary/index.ts";
 import { field } from "@destack/object";
 import { Icon } from "@destack/ui/icon";
 import { t } from "@destack/locale";
@@ -1095,14 +1095,9 @@ export function CommandDetail(properties: CommandDetailProperties): JSX.Element 
             data-slot="command-detail"
             {...style.attrs(styles.detail, isDialog && dialogStyles.detail, properties.xstyle)}
         >
-            {/* Load each value's detail in a boundary of its own, so the highlight moves at once */}
-            <Show when={{ value: list.activeValue() }} keyed>
-                {({ value }) => (
-                    <AsyncBoundary fallback={<SkeletonText lines={3} />}>
-                        {properties.children(value)}
-                    </AsyncBoundary>
-                )}
-            </Show>
+            <AsyncShow when={list.activeValue()} fallback={<SkeletonText lines={3} />}>
+                {(value) => properties.children(value)}
+            </AsyncShow>
         </div>
     );
 }

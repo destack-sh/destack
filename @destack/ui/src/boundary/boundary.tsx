@@ -40,8 +40,6 @@ const styles = style.create({
 export interface AsyncBoundaryProperties {
     /** What shows while the children load, two lines by default, null for nothing. */
     readonly fallback?: JSX.Element;
-    /** The value whose change loads the children anew. */
-    readonly on?: unknown;
     /** What draws a failure of the children, a mark that retries by default. */
     readonly failure?: Component<ViewErroredProperties>;
     /** Whether a missing grant goes to the view to ask the person, the default, or shows here. */
@@ -66,9 +64,7 @@ export function AsyncBoundary(properties: AsyncBoundaryProperties): JSX.Element 
 
     return (
         <Boundary ungranted={shown.ungranted} fallback={shown.failure}>
-            <Loading on={properties.on} fallback={shown.fallback}>
-                {properties.children}
-            </Loading>
+            <Loading fallback={shown.fallback}>{properties.children}</Loading>
         </Boundary>
     );
 }
