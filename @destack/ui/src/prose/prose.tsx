@@ -3,9 +3,6 @@ import { text } from "@destack/theme/text";
 import { type JSX, omit } from "@destack/view";
 import { type ElementProperties, renderElement } from "../render/index.ts";
 
-/** The longest line of running text, in characters, the measure long-form text reads best at. */
-const MEASURE = "65ch";
-
 /** The line height of body text: 25.6px at 16px. */
 const LEADING = 1.6;
 
@@ -13,7 +10,6 @@ const LEADING = 1.6;
 const styles = style.create({
     prose: {
         lineHeight: LEADING,
-        maxInlineSize: MEASURE,
         minInlineSize: 0,
     },
 });
