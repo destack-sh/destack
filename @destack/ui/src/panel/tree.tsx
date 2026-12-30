@@ -218,6 +218,7 @@ export function ObjectTree(properties: {
     const nesting: TreeNesting =
         owner !== undefined && owner !== "any" && owner.same(type) ? "tree" : "flat";
     const parentOf = (row: ObjectRow) => (nesting === "tree" ? parentRowOf(row) : null);
+    const isOrdered = type.ordering?.within.includes("parentId") === true;
 
     // group the rows by identifier and by parent, in their order
     const byId = createMemo(() => new Map(listed().map((row) => [row.id, row])));
@@ -285,7 +286,13 @@ export function ObjectTree(properties: {
                 const children = byParent().get(row.id);
                 const isExpanded = expanded().has(row.id);
                 const lastChild = isExpanded ? null : (children?.at(-1)?.id ?? null);
-                flat.push({ kind: "item", key: row.id, depth, lastChild });
+                flat.push({
+                    kind: "item",
+                    key: row.id,
+                    depth,
+                    lastChild,
+                    isOrderedInParent: isOrdered && parentOf(row) !== null,
+                });
                 if (children !== undefined && isExpanded) {
                     walk(row.id, depth + 1);
                 }
@@ -319,7 +326,7 @@ export function ObjectTree(properties: {
         const row = rowOf(target.key);
 
         // follow the sibling above it, or below it where the last object is at the top
-        const siblings = (byParent().get(target.parent) ?? []).filter(
+        const siblings = (byParent().get(target.parent ?? null) ?? []).filter(
             (each) => each.id !== target.key,
         );
         const above = siblings.findIndex((each) => each.id === target.previous);
@@ -329,13 +336,21 @@ export function ObjectTree(properties: {
         actions.start(action, element ?? null, {
             ...action.on([type.reference(row.scope, row.id)]),
             ...action.pick({
-                parent: target.parent === null ? null : type.reference(row.scope, target.parent),
                 after,
+                // give the parent, unless it stays under its own
+                ...(target.parent === undefined
+                    ? {}
+                    : {
+                          parent:
+                              target.parent === null
+                                  ? null
+                                  : type.reference(row.scope, target.parent),
+                      }),
             }),
         });
 
         // open the new parent, so the moved row stays in view
-        if (target.parent !== null) {
+        if (typeof target.parent === "string") {
             expand(target.parent, true);
         }
     };

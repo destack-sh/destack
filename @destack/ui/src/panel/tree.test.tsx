@@ -6,7 +6,7 @@ import { defineObject, field, nested, orderable } from "@destack/object";
 import { ViewDescription } from "@destack/package/manifest";
 import { Digest, present, schema } from "@destack/schema";
 import { ObjectReference, Scope } from "@destack/sync";
-import { expect, onTestFinished, test } from "@destack/test";
+import { expect, onTestFinished, test, vi } from "@destack/test";
 import { space } from "@destack/theme/tokens.stylex";
 import { destackTheme } from "@destack/theme/declare";
 import {
@@ -210,14 +210,17 @@ function Tree(): JSX.Element {
     onCleanup(
         actions.handle(page.action("move"), {
             run: ({ values }) => {
-                // read the page, its parent and the sibling it goes after
+                // read the page, the sibling before it and its parent
                 const [target] = schema.array(ObjectReference).parse(values["id"]);
-                const parent = ObjectReference.nullable().parse(values["parent"]);
                 const after = schema.string().nullable().parse(values["after"]);
                 const moved = rows().find((each) => each.id === target?.id);
                 if (moved === undefined) {
                     throw new TypeError(`page '${String(target?.id)}' is missing`);
                 }
+                const parent =
+                    values["parent"] === undefined
+                        ? moved.parent
+                        : ObjectReference.nullable().parse(values["parent"]);
 
                 // place it after the sibling, else before the parent's first child
                 const others = rows().filter((each) => each.id !== moved.id);
@@ -291,12 +294,15 @@ test("nest and outdent a row by the move keys", () => {
     });
 });
 
-test("move a row up past the row before", () => {
+test("move a row up past the row before", async () => {
     // move the changelog above the guide, which keeps its setup folded inside
     const element = renderTree();
     press(element, "Changelog", { key: "ArrowUp", ctrlKey: true, shiftKey: true });
 
-    expect(rowsOf(element)).toEqual(["Changelog", "Guide", "FAQ"]);
+    await vi.waitFor(() => {
+        flush();
+        expect(rowsOf(element)).toEqual(["Changelog", "Guide", "FAQ"]);
+    });
 });
 
 test("lift a row, carry it in, and drop it", () => {
