@@ -10,9 +10,11 @@ import {
 } from "@destack/object";
 import { nth } from "@destack/schema";
 import * as style from "@destack/style";
+import { transition } from "@destack/theme/motion";
+import { transitionProperty } from "@destack/theme/motion.stylex";
 import { state } from "@destack/theme/state";
 import { text } from "@destack/theme/text";
-import { color, radius, shadow, space, stroke } from "@destack/theme/tokens.stylex";
+import { color, motion, radius, shadow, space, stroke } from "@destack/theme/tokens.stylex";
 import {
     type Accessor,
     createMemo,
@@ -28,6 +30,7 @@ import {
     useQuery,
     useSelection,
 } from "@destack/view";
+import { ListTransition } from "@destack/view/motion";
 import { type ActivityCommentRow, showPoint } from "../activity/index.ts";
 import { ObjectAvatar } from "../avatar/index.ts";
 import { AsyncBoundary } from "../boundary/index.ts";
@@ -92,6 +95,19 @@ const styles = style.create({
         maxWidth: LINE_LENGTH * (MARK_SIZE + MARK_GAP) - MARK_GAP,
         translate: `calc(-100% - ${space[1]}) calc(-100% - ${space[1]})`,
     }),
+    // glide to the first thread that stays
+    moving: {
+        transitionProperty: transitionProperty.items,
+        transitionDuration: motion.durationMedium,
+        transitionTimingFunction: motion.easingStandard,
+    },
+    // glide as fast as a mark leaves
+    closing: { transitionDuration: `calc(${motion.durationMedium} * 2 / 3)` },
+    // make room for a mark, and close up behind it
+    joining: {
+        marginInlineStart: { default: 0, "@starting-style": -(MARK_SIZE + MARK_GAP) },
+    },
+    leaving: { marginInlineStart: -(MARK_SIZE + MARK_GAP) },
     // stand with their tail on the point
     spot: { translate: "-100% -100%" },
     mark: {
@@ -260,6 +276,8 @@ function useZoom(): Accessor<number> {
 
 /** The threads marked at one place over a canvas. */
 interface CanvasMark {
+    /** The thread that identifies the row, the same one while it stays. */
+    readonly key: string;
     /** Where the place is from the camera, in pixels. */
     readonly at: CanvasPoint;
     /** Whether it is a point, whose mark has its tail on it. */
@@ -318,12 +336,17 @@ function CanvasThreads(properties: {
             with: { reactions: { orderBy: { createdAt: "asc" } } },
         });
     });
+    const transitions = new ListTransition(comments, ({ id }) => id);
+    const isLeaving = (id: string) => transitions.motion(id) === "leave";
+
     // place them at this zoom on their shapes or their point, near ones beside each other
     const zoom = useZoom();
     const length = () => (zoom() >= 1 ? LINE_LENGTH : ROW_LENGTH);
-    const marks = createMemo(() => {
+    const marks = createMemo((before: readonly CanvasMark[] = []): readonly CanvasMark[] => {
+        // place each thread
+        const keys = new Set(before.map(({ key }) => key));
         const placed: CanvasMark[] = [];
-        for (const row of comments()) {
+        for (const row of transitions.items()) {
             // skip one on the whole object, on its text or on deleted shapes
             const box = boxOf(canvas, row.selection);
             if (box === undefined) {
@@ -332,6 +355,7 @@ function CanvasThreads(properties: {
 
             // start a row at its place
             let mark: CanvasMark = {
+                key: row.id,
                 at: { x: box.x * zoom(), y: box.y * zoom() },
                 isSpot: row.selection?.kind === "point",
                 threads: [row],
@@ -343,7 +367,8 @@ function CanvasThreads(properties: {
             for (let near = next(); near >= 0; near = next()) {
                 const other = nth(placed.splice(near, 1), 0);
                 mark = {
-                    ...other,
+                    // stand at the first thread that stays
+                    ...(other.threads.every(({ id }) => isLeaving(id)) ? mark : other),
                     threads: [...other.threads, ...mark.threads],
                     places: [...other.places, ...mark.places],
                 };
@@ -351,7 +376,12 @@ function CanvasThreads(properties: {
             placed.push(mark);
         }
 
-        return placed;
+        // identify a row as before, also once its first thread leaves or returns
+        return placed.map((mark) => {
+            const last = mark.threads.find(({ id }) => keys.has(id));
+
+            return { ...mark, key: last?.id ?? mark.key };
+        });
     });
 
     // list the first ones of a longer row, whose last mark counts the rest
@@ -359,14 +389,18 @@ function CanvasThreads(properties: {
         zoom() >= 1 || threads.length <= ROW_LENGTH ? threads : threads.slice(0, ROW_LENGTH - 1);
 
     // open a thread beside its shapes, which it selects
-    const [opened, setOpened] = createSignal<string | undefined>();
-    const shown = createMemo(() => {
-        // read the comments only for an open thread, as a popover reads it while they load
+    const [isBlank, setBlank] = createSignal(true, { ownedWrite: true });
+    const [opened, setOpened] = createSignal<string | undefined>((id) => {
+        // close a resolved thread, unless its reply has words
+        const isOpen = comments().some((row) => row.id === id);
+
+        return isOpen || !isBlank() ? id : undefined;
+    });
+    const shown = createMemo((before: ActivityCommentRow | undefined) => {
         const id = opened();
 
-        return id === undefined ? undefined : comments().find((row) => row.id === id);
+        return id === undefined ? undefined : (comments().find((row) => row.id === id) ?? before);
     });
-    const [isBlank, setBlank] = createSignal(true, { ownedWrite: true });
     const open = (row: ActivityCommentRow) => {
         // stay at the thread the person writes a reply to
         if (!isBlank()) {
@@ -383,18 +417,22 @@ function CanvasThreads(properties: {
 
     return (
         <>
-            <For each={marks()} keyed={({ threads: [first] }) => first?.id}>
+            <For each={marks()} keyed={({ key }) => key}>
                 {(mark) => (
                     <div
                         data-slot="canvas-comments-row"
                         {...style.attrs(
                             styles.marks(pixels(mark().at.x), pixels(mark().at.y)),
                             mark().isSpot && styles.spot,
+                            mark().threads.some(({ id }) => transitions.motion(id)) &&
+                                styles.moving,
+                            mark().threads.some(({ id }) => isLeaving(id)) && styles.closing,
                         )}
                     >
                         <For each={listed(mark())} keyed={({ id }) => id}>
                             {(thread) => (
                                 <button
+                                    {...transitions.attributes(thread().id)}
                                     type="button"
                                     data-slot="canvas-comment"
                                     aria-label={locale().render(
@@ -402,7 +440,18 @@ function CanvasThreads(properties: {
                                         { text: TextSpan.plain(thread().body) },
                                     )}
                                     onClick={() => open(thread())}
-                                    {...style.attrs(styles.mark, state.focus)}
+                                    {...style.attrs(
+                                        styles.mark,
+                                        state.focus,
+                                        transitions.motion(thread().id) === "join" && [
+                                            transition.item,
+                                            styles.joining,
+                                        ],
+                                        isLeaving(thread().id) && [
+                                            transition.itemLeaving,
+                                            styles.leaving,
+                                        ],
+                                    )}
                                 >
                                     <ObjectAvatar reference={thread().author} size="sm" />
                                 </button>

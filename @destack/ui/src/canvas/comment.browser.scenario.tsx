@@ -147,6 +147,25 @@ export const canvasCommentShapes = defineScenario({
             then: [
                 { count: THREAD, is: 0 },
                 { count: { css: "[data-slot=canvas-comment]" }, is: 0 },
+                { count: { text: "Thread resolved" }, is: 1 },
+            ],
+        },
+    ],
+});
+
+/** Undo resolving a thread, which returns closed. */
+export const canvasCommentUndo = defineScenario({
+    of: sketches,
+    interaction: viewInteraction,
+    name: "commentUndo",
+    from: canvasCommentShapes,
+    parameters: {},
+    when: [
+        {
+            click: { role: "button", name: "Undo" },
+            then: [
+                { count: { role: "button", name: "Comment: Swap these" }, is: 1 },
+                { count: THREAD, is: 0 },
             ],
         },
     ],
@@ -202,6 +221,7 @@ export const canvasCommentPoints = defineScenario({
                 body: [{ text: "Lamp here" }],
                 selection: { kind: "point", x: 200, y: 200 },
             },
+            bind: "lamp",
             then: [{ count: MARKS, is: 2 }],
         },
         { click: { role: "button", name: "Zoom out" } },
@@ -224,6 +244,18 @@ export const canvasCommentPoints = defineScenario({
         {
             click: { role: "button", name: "Comment: Plant here" },
             then: [{ text: { css: "[role=dialog] [data-slot=activity-text]" }, is: "Lamp here" }],
+        },
+
+        // stay at it once somebody resolves it, until the person closes it
+        {
+            call: "comment.resolve",
+            as: "owner",
+            input: { id: "$lamp.id" },
+            then: [
+                { text: { role: "textbox", name: "Reply", within: THREAD }, is: "Which" },
+                { count: { role: "button", name: "Reopen", within: THREAD }, is: 1 },
+                { count: { role: "button", name: "Comment: Lamp here" }, is: 0 },
+            ],
         },
         { press: "Escape", then: [{ count: THREAD, is: 0 }] },
         {
