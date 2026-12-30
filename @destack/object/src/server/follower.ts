@@ -358,6 +358,7 @@ export class Follower implements Audience {
             roles: access.roleKey,
             subjects: access.authority.subjects.map((subject) => Subject.key(subject)).toSorted(),
             chain: access.chainKey,
+            expiredAt: access.expiredAt ?? null,
             decided: this.#decided?.sequence ?? null,
             concealment: this.#concealment,
         });
@@ -389,6 +390,7 @@ export class Follower implements Audience {
             roles: access.roleKey,
             subjects: access.authority.subjects.map((subject) => Subject.key(subject)).toSorted(),
             chain: access.chainKey,
+            expiredAt: access.expiredAt ?? null,
         });
 
         // digest it once for this access

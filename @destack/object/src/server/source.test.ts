@@ -2342,6 +2342,37 @@ test.each(WAYS)("take a task back that %s gave while connected", async (way) => 
     ]);
 });
 
+test("start over once after a relationship expires", async () => {
+    // share a task with a person for a short time while their device follows
+    const simulation = testSimulation();
+    const world = simulation.environment("test");
+    const served = await serveTasks(world);
+    const device = new TaskDevice(served.store);
+    await device.follow(
+        async () =>
+            await served.execute(users.frank, relationship, "create", {
+                object: task.reference(spaceId, served.first),
+                requestId: RequestId.create(world),
+                relation: "viewer",
+                subject: principal.user.reference("universe", users.grace),
+                expiresAt: world.clock.now() + GRANT_MILLISECONDS,
+            }),
+        served.first,
+    );
+    const connected = [device.has(served.first), device.resets];
+
+    // connect again after the share expired, then once more
+    await simulation.jump(world.clock.now() + GRANT_MILLISECONDS);
+    await device.follow(undefined, await served.insert("Second", users.grace));
+    const expired = [device.has(served.first), device.resets];
+    await device.follow(undefined, await served.insert("Third", users.grace));
+    expect([connected, expired, [device.has(served.first), device.resets]]).toEqual([
+        [true, 1],
+        [false, 2],
+        [false, 2],
+    ]);
+});
+
 test("start over once from a record of an earlier release", async () => {
     // follow a task to its first complete page
     const world = testSimulation().environment("test");
