@@ -1,9 +1,9 @@
 import { TestDatabase } from "@destack/db/test";
-import { Digest, found, nth, schema } from "@destack/schema";
+import { Digest, found, nth, present, schema } from "@destack/schema";
 import { expect, onTestFinished, test } from "@destack/test";
 import { Scope, type Subject } from "@destack/sync";
-import { asc, type Row, sql, Table, type SQL } from "@destack/db";
-import type { Snapshot } from "@destack/db/database";
+import { asc, eq, type Row, sql, Table, type SQL } from "@destack/db";
+import { ReadSet, type Snapshot } from "@destack/db/database";
 import {
     anyone,
     principal,
@@ -12,6 +12,8 @@ import {
     ANONYMOUS,
     ACCESS_PACKAGE_ID,
     Caller,
+    Policy,
+    resource,
     Contact,
     Relationship,
     accessRelationship,
@@ -27,8 +29,10 @@ import {
     privateNode,
     item,
     mappings,
+    module3,
     node,
     policies,
+    space,
     team,
     teamTable,
 } from "../test/fixture.ts";
@@ -254,6 +258,12 @@ test.each(
         [{ permission: node.permission("read"), scope: "personal", objectId: "b" }],
         1,
     );
+    const toOwner = await granting.replicateGrant(
+        user("alice"),
+        client,
+        [{ permission: node.permission("read"), scope: "personal", objectId: "c" }],
+        1,
+    );
     const contexts: AccessContext[] = [
         {
             grants: [],
@@ -345,6 +355,32 @@ test.each(
             attributes,
             grants: [toClient.id],
             permissions: toClient.permissions,
+            contacts: [],
+            linkSecrets: [],
+        },
+    ];
+
+    // call as an owner whose client may read one node, and as a viewer of one by a subject set
+    const narrow: AccessContext[] = [
+        {
+            groups: [],
+            subject: user("alice"),
+            actors: [client],
+            now: NOW,
+            attributes,
+            grants: [toOwner.id],
+            permissions: toOwner.permissions,
+            contacts: [],
+            linkSecrets: [],
+        },
+        {
+            groups: [{ ...node.reference("personal", "c"), relation: "viewer" }],
+            subject: user("bob"),
+            actors: [],
+            now: NOW,
+            attributes,
+            grants: [],
+            permissions: [],
             contacts: [],
             linkSecrets: [],
         },
@@ -456,6 +492,22 @@ test.each(
                 .onConflictDoNothing(),
     );
 
+    // decide rows with an equal one together as each alone
+    const expectAlike = async (
+        permission: PermissionReference,
+        access: Access,
+        rows: readonly (Row & { readonly id: string })[],
+    ) => {
+        const alike = rows.flatMap((row) => [row, { ...row, id: `${row.id}-2` }]);
+        const decide = async (some: readonly Row[]) =>
+            await new Check(authorizer, snapshot, access).decide(permission, some);
+        const together = await decide(alike);
+        const alone = await Promise.all(alike.map((row) => decide([row])));
+        expect(alike.map((_, position) => together.permitted.has(position))).toEqual(
+            alone.map(({ permitted }) => permitted.has(0)),
+        );
+    };
+
     // allow through grants what the queries allow, for each caller at once and permission
     const items = await database.select().from(item).orderBy(asc(item.id));
     const local = items.filter((row) => row.scope === "personal");
@@ -505,6 +557,12 @@ test.each(
                     permission === permissions[model % permissions.length]
                         ? await explained(authorizer, snapshot, permission, access, chained)
                         : { permitted: inHand };
+
+                // decide equal rows together as each alone, for one permission of each model
+                if (permission === permissions[model % permissions.length]) {
+                    await expectAlike(permission, access, chained);
+                }
+
                 const names = chained
                     .filter((row, position) => inHand.has(position) && row.scope === "personal")
                     .map((row) => row.id);
@@ -651,7 +709,104 @@ test.each(
     );
 
     // expect the query to match exactly what the checks allow
+    for (const context of narrow) {
+        const access = await authorizer.resolve(snapshot, "personal", context);
+        await expectAlike(node.permission("read"), access, local);
+    }
     expect(Object.fromEntries(differing)).toEqual({});
+});
+
+test("decide equal rows by their identifiers", async () => {
+    // give carol a role on a node
+    const fixture = await openFixture();
+    onTestFinished(() => fixture.close());
+    const { database, authorizer, environment, bob } = fixture;
+    const access = new TestAccess(database, environment);
+    const role = await access.replicateRole(
+        space.reference("account-1", "personal"),
+        { name: "visitor", description: "Visits", permissions: [node.permission("visit")] },
+        user("dave"),
+        1,
+    );
+    const binding = {
+        id: "relationship-01996ab0-0000-7000-8000-000000000301",
+        object: node.reference("personal", "c"),
+        role,
+        subject: user("carol"),
+        ...lifetime(1, null),
+    };
+    await access.relate(binding);
+
+    // resolve the role before it is unbound
+    const visitor = await authorizer.resolve(database.snapshot(), "personal", {
+        ...bob,
+        subject: user("carol"),
+    });
+    await database.transaction(
+        async (transaction) =>
+            await transaction
+                .delete(accessRelationship)
+                .where(eq(accessRelationship.subjectId, "carol")),
+    );
+
+    // read the entity of one name, which is its identifier
+    const titled = new Policy(module3.package, {
+        name: "entity",
+        attributes: { title: "string" },
+        permissions: { read: resource({ title: "a-1" }) },
+    });
+    const named = new Authorizer(
+        policies.map((policy) => (policy === entity ? titled : policy)),
+        mappings.map((mapping) =>
+            mapping.policy === entity
+                ? { ...mapping, policy: titled, attributes: { title: "id" }, relations: {} }
+                : mapping,
+        ),
+    );
+
+    // decide four nodes that differ by their identifiers alone
+    const [row] = await database.select().from(item).where(eq(item.id, "c"));
+    const rows = ["a-1", "b-1", "c", "d-1"].map((id) => ({ ...present(row, "the node"), id }));
+    const snapshot = database.snapshot();
+    const decide = async (rules: Authorizer, by: Access, permission: PermissionReference) => {
+        const { permitted } = await new Check(rules, snapshot, by).decide(permission, rows);
+
+        return rows.filter((_, position) => permitted.has(position)).map(({ id }) => id);
+    };
+    const reader = await named.resolve(snapshot, "personal", bob);
+    expect({
+        role: await decide(authorizer, visitor, node.permission("visit")),
+        attribute: await decide(named, reader, titled.permission("read")),
+    }).toEqual({ role: ["c"], attribute: ["a-1"] });
+});
+
+test("record the relationships on equal rows", async () => {
+    // decide four equal nodes as an open follower does
+    const fixture = await openFixture();
+    onTestFinished(() => fixture.close());
+    const { database, authorizer, bob } = fixture;
+    const [row] = await database.select().from(item).where(eq(item.id, "c"));
+    const rows = ["a-1", "b-1", "c-1", "d-1"].map((id) => ({ ...present(row, "the node"), id }));
+    const reads = new ReadSet();
+    const snapshot = database.snapshot().recording(reads);
+    const access = await authorizer.resolve(database.snapshot(), "personal", bob);
+    await new Check(authorizer, snapshot, access).decide(node.permission("read"), rows);
+
+    // share each of them, and one that is not shown
+    const touched = ["a-1", "b-1", "c-1", "d-1", "e-1"].map((id) => {
+        const shared = Relationship.encode({
+            id: "relationship-01996ab0-0000-7000-8000-000000000301",
+            object: node.reference("personal", id),
+            relation: "viewer",
+            subject: user("bob"),
+            ...lifetime(1, null),
+        });
+        const values = Table.values(accessRelationship, shared);
+        const after = Table.completeRow(accessRelationship, values);
+
+        return reads.touches({ table: accessRelationship, before: null, after });
+    });
+    expect(touched).toEqual([true, true, true, true, false]);
 });
 
 test("match the chain's rows exactly", async () => {

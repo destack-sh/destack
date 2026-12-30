@@ -94,12 +94,21 @@ export class Check {
                 TableMapping.scope(mapping, nth(rows, position)) !== this.#access.scope,
         );
 
-        // answer every object that the others lead to once
-        const { permitted: allowed, until } = await this.#decide(
-            { kind: "row", permission, mapping },
+        // answer each row that the rules tell apart, and every object that they lead to, once
+        const question: Question = { kind: "row", permission, mapping };
+        const groups = await this.#alike(
+            question,
             open.map((position) => nth(rows, position)),
         );
-        const refused = new Set(open.filter((_position, index) => !allowed.has(index)));
+        const { permitted: allowed, until } = await this.#decide(
+            question,
+            groups.map((group) => nth(rows, nth(open, nth(group, 0)))),
+        );
+        const refused = new Set(
+            groups.flatMap((group, index) =>
+                allowed.has(index) ? [] : group.map((position) => nth(open, position)),
+            ),
+        );
         const permitted = new Set([...rows.keys()].filter((position) => !refused.has(position)));
 
         // hold until the caller's access, or a relationship on the way, changes
@@ -122,6 +131,59 @@ export class Check {
         const { permitted } = await this.#decide(question, [row]);
 
         return permitted.has(0);
+    }
+
+    /** Group the positions of the rows that the access rules cannot tell apart. */
+    async #alike(question: Question, rows: readonly Row[]): Promise<readonly number[][]> {
+        // group the rows by the columns that the rules and their steps read
+        const { mapping } = question;
+        const columns = new Set([
+            ...Check.#columns(mapping),
+            ...this.#stepsOf(question).flatMap(({ arrow }) => [
+                ...(arrow.link === undefined ? [arrow.id] : []),
+                ...Object.values(arrow.type ?? {}),
+                ...(arrow.relation === undefined ? [] : [arrow.relation.column]),
+            ]),
+        ]);
+        const read = [...columns];
+        const groups = Map.groupBy(rows.keys(), (position) => {
+            const row = nth(rows, position);
+            const values = Object.fromEntries(read.map((column) => [column, row[column] ?? null]));
+
+            return JSON.stringify(mapping.table[TABLE].encode(values));
+        });
+
+        // decide each scope apart, as others are inside it, and rows without an equal one
+        const isScope = mapping.policy.definition.scope === true;
+        if (isScope || groups.size === rows.length) {
+            return Array.from(rows.keys(), (position) => [position]);
+        }
+
+        // find the rows that a relationship or the caller's access refers to
+        const ids = rows.map((row) => TableMapping.text(row, mapping.id));
+        const { packageId, type } = mapping.policy.typeReference;
+        const equal = [...groups.values()].filter((group) => group.length > 1).flat();
+        const related = await this.#snapshot.select(
+            accessRelationship,
+            ["objectPackageId", "objectType", "objectScope", "objectId"],
+            equal.map((position) => {
+                const scope = TableMapping.scope(mapping, nth(rows, position));
+
+                return [packageId, type, scope, nth(ids, position)];
+            }),
+        );
+        const named = new Set([
+            ...related.map((relationship) => relationship.objectId),
+            ...this.#access.objectIds,
+        ]);
+
+        // decide those apart
+        return [...groups.values()].flatMap((group) => {
+            const alone = group.filter((position) => named.has(nth(ids, position)));
+            const alike = group.filter((position) => !named.has(nth(ids, position)));
+
+            return [...alone.map((position) => [position]), ...(alike.length > 0 ? [alike] : [])];
+        });
     }
 
     /** Answer a question for some rows in hand, and until when the answer holds. */
@@ -933,9 +995,15 @@ export class Check {
 
     /** Select the columns that the access rules read of some rows in hand. */
     static #hand(mapping: TableMapping, rows: readonly Row[]): SQL {
+        const columns = new Set([mapping.id, ...Check.#columns(mapping)]);
+
+        return rowsInHand(mapping.table, [...columns], rows);
+    }
+
+    /** List the columns that the access rules read of a row, beside its identity. */
+    static #columns(mapping: TableMapping): readonly string[] {
         const references = Object.values(mapping.references ?? {});
         const columns = new Set([
-            mapping.id,
             ...(mapping.scope === undefined ? [] : [mapping.scope]),
             ...(mapping.isShared === true ? ["packageId", "type"] : []),
             ...TableMapping.accessColumns(mapping),
@@ -943,6 +1011,6 @@ export class Check {
             ...(mapping.table === accessRelationship ? ["relation"] : []),
         ]);
 
-        return rowsInHand(mapping.table, [...columns], rows);
+        return [...columns];
     }
 }

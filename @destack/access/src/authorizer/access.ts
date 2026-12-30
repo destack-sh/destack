@@ -201,6 +201,15 @@ export class Access {
             .join(",")}]`;
     }
 
+    /** The identifiers of the objects that its roles, subjects and permissions refer to. */
+    get objectIds(): readonly string[] {
+        return [
+            ...this.bindings.map(({ object }) => object.id),
+            ...this.authority.subjects.map(({ id }) => id),
+            ...(this.permissions ?? []).flatMap(({ objectId }) => objectId ?? []),
+        ];
+    }
+
     /** Resolve a caller's access in a scope as a snapshot shows it. */
     static async resolve(
         snapshot: Snapshot,
