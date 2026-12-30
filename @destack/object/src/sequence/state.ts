@@ -1552,26 +1552,31 @@ export class TextState {
 
     /** Read the keys of the selected cells. */
     selectedCells(): ReadonlySet<string> {
-        const { anchor, head, kind } = this.selected();
+        const range = this.selected();
+        const cells = range.kind === "cells" ? this.covered(range) : [];
 
-        return kind === "cells" ? this.#cells(anchor, head) : new Set();
+        return new Set(cells.map(({ key }) => key));
     }
 
-    /** Read the keys of the cells between two offsets' cells. */
-    #cells(anchor: number, head: number): ReadonlySet<string> {
-        // find both cells in their table
+    /** List the lines of a selection by offsets, in order, or its cells. */
+    covered({ anchor, head, kind }: TextRange<number>): readonly TextLine[] {
+        // list every line between the edges
         const lines = this.current();
-        const first = this.lineIndex(anchor);
-        const last = this.lineIndex(head);
+        const [first, last] = [this.lineIndex(anchor), this.lineIndex(head)];
+        if (kind !== "cells") {
+            return lines.slice(Math.min(first, last), Math.max(first, last) + 1);
+        }
+
+        // find both cells in their table
         const table = TextTable.around(lines, first);
         const from = table?.place(first);
         const to = table?.place(last);
         if (table === undefined || from === undefined || to === undefined) {
-            return new Set();
+            return [];
         }
 
-        // take each cell between them
-        const keys = new Set<string>();
+        // read each cell between them
+        const cells: TextLine[] = [];
         for (let row = Math.min(from.row, to.row); row <= Math.max(from.row, to.row); row += 1) {
             for (
                 let column = Math.min(from.column, to.column);
@@ -1580,12 +1585,12 @@ export class TextState {
             ) {
                 const cell = table.cell(row, column);
                 if (cell !== undefined) {
-                    keys.add(nth(lines, cell).key);
+                    cells.push(nth(lines, cell));
                 }
             }
         }
 
-        return keys;
+        return cells;
     }
 
     /** Extend the selection by a row or column, as an arrow key does. */
