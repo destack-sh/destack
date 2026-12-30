@@ -540,3 +540,158 @@ test("compare a snapshot with a bucket", async () => {
         lacksCurrent: false,
     });
 });
+
+test("heal repository creation after a bucket failure", async () => {
+    // fail the first bucket write during create, then succeed on retry
+    const environment = testHost();
+    const root = await environment.files.makeTemporaryDirectory("destack-git-create-heal-");
+    onTestFinished(() => environment.files.remove(root, { recursive: true, force: true }));
+    let shouldFail = true;
+    /** Memory bucket failing the first put to simulate a transient upload error. */
+    class FailOnceBucket extends MemoryBucket {
+        /** Fail the first upload, then delegate to the parent bucket. */
+        override async put(...arguments_: Parameters<MemoryBucket["put"]>) {
+            if (shouldFail) {
+                shouldFail = false;
+                throw new Error("simulated bucket write failure");
+            }
+
+            return await super.put(...arguments_);
+        }
+    }
+    const bucket = new FailOnceBucket(environment);
+    const storage = new GitStorage(root, environment, bucket, "git/heal");
+
+    // first create leaves the local repository without a manifest; second create heals it
+    await expect(storage.create("repo")).rejects.toThrow("simulated bucket write failure");
+    const listedAfterFailure = await storage.list();
+    await storage.create("repo");
+    const listedAfterRetry = await storage.list();
+
+    expect({ listedAfterFailure, listedAfterRetry }).toEqual({
+        listedAfterFailure: [],
+        listedAfterRetry: ["repo"],
+    });
+});
+
+test("finish a paused clone beside a push and hydration", async () => {
+    // serve two servers sharing one bucket, with a proxy that pauses the first upload-pack stream
+    const environment = testHost();
+    const { files } = environment;
+    const root = await files.makeTemporaryDirectory("destack-git-concurrent-clone-");
+    onTestFinished(() => files.remove(root, { recursive: true, force: true }));
+    const directoryA = join(root, "server-a");
+    const directoryB = join(root, "server-b");
+    const workDirectory = join(root, "work");
+    const cloneOneDirectory = join(root, "clone-1");
+    const cloneTwoDirectory = join(root, "clone-2");
+    await Promise.all([
+        files.mkdir(directoryA, { recursive: true }),
+        files.mkdir(directoryB, { recursive: true }),
+        files.mkdir(workDirectory, { recursive: true }),
+    ]);
+
+    const bucket = new MemoryBucket(environment);
+    const storageA = new GitStorage(directoryA, environment, bucket, "git/concurrent");
+    const storageB = new GitStorage(directoryB, environment, bucket, "git/concurrent");
+    await storageA.create("repo");
+
+    const paused = Promise.withResolvers<void>();
+    const release = Promise.withResolvers<void>();
+    let shouldPauseNextUpload = false;
+
+    const listenerA = environment.server.http({
+        hostname: "127.0.0.1",
+        port: 0,
+        fetch: async (request) => {
+            const url = new URL(request.url);
+            const path = url.pathname.replace(/^\/repo\.git/u, "");
+            const lease = await storageA.open("repo", "write");
+            const response = await storageA.serve(lease, path, request);
+            if (shouldPauseNextUpload && path === "/git-upload-pack" && response.body !== null) {
+                shouldPauseNextUpload = false;
+                const reader = response.body.getReader();
+                const stream = new ReadableStream<Uint8Array>({
+                    async pull(controller) {
+                        const first = await reader.read();
+                        if (first.done) {
+                            controller.close();
+
+                            return;
+                        }
+                        controller.enqueue(first.value);
+                        paused.resolve();
+                        await release.promise;
+                        while (true) {
+                            const next = await reader.read();
+                            if (next.done) {
+                                controller.close();
+
+                                return;
+                            }
+                            controller.enqueue(next.value);
+                        }
+                    },
+                });
+
+                return new Response(stream, {
+                    status: response.status,
+                    headers: response.headers,
+                });
+            }
+
+            return response;
+        },
+    });
+    const listenerB = environment.server.http({
+        hostname: "127.0.0.1",
+        port: 0,
+        fetch: async (request) => {
+            const lease = await storageB.open("repo", "write");
+
+            return await storageB.serve(
+                lease,
+                new URL(request.url).pathname.replace(/^\/repo\.git/u, ""),
+                request,
+            );
+        },
+    });
+    onTestFinished(() => listenerA.stop(true));
+    onTestFinished(() => listenerB.stop(true));
+
+    // push an initial commit to server A
+    const run = (directory: string, arguments_: readonly [string, ...string[]]) =>
+        Git.run(directory, arguments_, environment);
+    await run(workDirectory, ["init", "--initial-branch=main"]);
+    await run(workDirectory, ["config", "user.email", "test@destack.app"]);
+    await run(workDirectory, ["config", "user.name", "Destack Test"]);
+    await files.writeTextFile(join(workDirectory, "file.txt"), "v1\n");
+    await run(workDirectory, ["add", "file.txt"]);
+    await run(workDirectory, ["commit", "-m", "v1"]);
+    await run(workDirectory, ["push", `${listenerA.url.origin}/repo.git`, "main"]);
+
+    // start clone 1 on server A and pause its upload-pack mid-stream
+    shouldPauseNextUpload = true;
+    const cloningOne = run(root, ["clone", `${listenerA.url.origin}/repo.git`, cloneOneDirectory]);
+    await paused.promise;
+
+    // push v2 to server B and complete clone 2 on server A (triggering in-place hydration)
+    await files.writeTextFile(join(workDirectory, "file.txt"), "v2\n");
+    await run(workDirectory, ["add", "file.txt"]);
+    await run(workDirectory, ["commit", "-m", "v2"]);
+    await run(workDirectory, ["push", `${listenerB.url.origin}/repo.git`, "main"]);
+    await run(root, ["clone", `${listenerA.url.origin}/repo.git`, cloneTwoDirectory]);
+
+    // resume clone 1 and verify both clones pass git fsck
+    release.resolve();
+    await cloningOne;
+    await run(cloneOneDirectory, ["fsck", "--full"]);
+    await run(cloneTwoDirectory, ["fsck", "--full"]);
+    const oneContent = (await files.readTextFile(join(cloneOneDirectory, "file.txt"))).trim();
+    const twoContent = (await files.readTextFile(join(cloneTwoDirectory, "file.txt"))).trim();
+
+    expect({ oneContent, twoContent }).toEqual({
+        oneContent: "v1",
+        twoContent: "v2",
+    });
+});

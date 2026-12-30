@@ -309,16 +309,65 @@ export class GitBucketStorage {
         });
     }
 
-    /** Stage a fresh bare repository from a bucket manifest and swap it into place. */
+    /** Hydrate a bare repository from a bucket manifest, updating in place when already present. */
     async #hydrate(
         id: string,
         repository: string,
         manifest: GitManifest,
         etag: string,
     ): Promise<void> {
-        // initialize a bare repo in staging and stream every listed pack and loose object
+        // order loose objects first, then packfiles, then pack indexes last
         const { files, random } = this.#environment;
         const base = `${this.#prefix}/${id}`;
+        const packData = manifest.packs.filter((name) => !name.endsWith(".idx"));
+        const packIndexes = manifest.packs.filter((name) => name.endsWith(".idx"));
+        const requiredObjects = [
+            ...manifest.loose.map((loosePath) => `objects/${loosePath}`),
+            ...packData.map((packName) => `objects/pack/${packName}`),
+            ...packIndexes.map((packName) => `objects/pack/${packName}`),
+        ];
+        if (await files.exists(repository)) {
+            // remove stale temporary files left in objects/pack by an interrupted hydrate
+            const packDirectory = join(repository, "objects/pack");
+            if (await files.exists(packDirectory)) {
+                const entries = await files.readDirectory(packDirectory);
+                for (const entry of entries) {
+                    if (entry.name.startsWith(STAGING_PREFIX)) {
+                        await files.remove(join(packDirectory, entry.name), { force: true });
+                    }
+                }
+            }
+            for (const relative of requiredObjects) {
+                const destination = join(repository, relative);
+                if (await files.exists(destination)) {
+                    continue;
+                }
+                const temporary = join(dirname(destination), `${STAGING_PREFIX}${Uuid.v4(random)}`);
+                try {
+                    await this.#downloadFile(`${base}/${relative}`, temporary, id);
+                    await files.rename(temporary, destination);
+                } catch (error) {
+                    await files.remove(temporary, { force: true });
+                    throw error;
+                }
+            }
+            await this.restoreReferences(repository, manifest.references);
+            const headPath = join(repository, "HEAD");
+            const headTemporary = join(repository, `${STAGING_PREFIX}${Uuid.v4(random)}`);
+            try {
+                await files.writeTextFile(headTemporary, manifest.head);
+                await files.sync(headTemporary, "device");
+                await files.rename(headTemporary, headPath);
+            } catch (error) {
+                await files.remove(headTemporary, { force: true });
+                throw error;
+            }
+            await this.#writeLocalEtag(repository, etag);
+
+            return;
+        }
+
+        // initialize an absent bare repo in staging and rename it into place once complete
         const staging = join(this.#directory, `${STAGING_PREFIX}${Uuid.v4(random)}`);
         try {
             await files.mkdir(staging, { recursive: true });
@@ -330,11 +379,6 @@ export class GitBucketStorage {
             const configuration = join(staging, "config");
             const initial = await files.readTextFile(configuration);
             await files.writeTextFile(configuration, `${initial}${this.#configuration}`);
-
-            const requiredObjects = [
-                ...manifest.packs.map((packName) => `objects/pack/${packName}`),
-                ...manifest.loose.map((loosePath) => `objects/${loosePath}`),
-            ];
             for (const relative of requiredObjects) {
                 await this.#downloadFile(`${base}/${relative}`, join(staging, relative), id);
             }
@@ -352,27 +396,11 @@ export class GitBucketStorage {
                 await files.sync(packedPath, "device");
             }
 
-            // record the manifest ETag and swap staging into place
+            // record the manifest ETag and rename staging into place
             await this.#writeLocalEtag(staging, etag);
             await files.sync(staging, "device");
-            let replaced: string | undefined;
-            if (await files.exists(repository)) {
-                replaced = join(this.#directory, `${DELETION_PREFIX}${Uuid.v4(random)}`);
-                await files.rename(repository, replaced);
-            }
-            try {
-                await files.rename(staging, repository);
-                await files.sync(this.#directory, "device");
-            } catch (error) {
-                // restore the previous local repository if renaming staging into place failed
-                if (replaced !== undefined && !(await files.exists(repository))) {
-                    await files.rename(replaced, repository).catch(() => undefined);
-                }
-                throw error;
-            }
-            if (replaced !== undefined) {
-                await files.remove(replaced, { recursive: true, force: true });
-            }
+            await files.rename(staging, repository);
+            await files.sync(this.#directory, "device");
         } catch (error) {
             await files.remove(staging, { recursive: true, force: true });
             throw error;

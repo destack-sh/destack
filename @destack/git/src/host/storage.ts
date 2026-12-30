@@ -344,8 +344,9 @@ export class GitStorage {
                         return false;
                     }
 
-                    // hydrate when any reference differs so #missing checks ancestry identically
-                    await this.#sync.syncFromBucket(id, this.#path(id));
+                    // hydrate inside the repository queue so concurrent hydrations never race
+                    const sync = this.#sync;
+                    await this.#enqueue(id, () => sync.syncFromBucket(id, this.#path(id)));
                 }
                 const missing = await this.#missing(id, staging, date);
 
@@ -662,6 +663,7 @@ export class GitStorage {
             const runBackend = async (
                 synced: Awaited<ReturnType<GitBucketStorage["syncFromBucket"]>> | undefined,
             ): Promise<Response> => {
+                // refuse pushes to a missing repository directory
                 if (isPush && !(await this.environment.files.exists(repository))) {
                     return new Response("repository not found", { status: 404 });
                 }
