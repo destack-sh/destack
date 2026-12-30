@@ -280,9 +280,15 @@ function LongBoard() {
                     ),
                 )
             }
+            onCreate={(draft) =>
+                setCards((current) => ({
+                    ...current,
+                    [draft.column]: [...(current[draft.column] ?? []), draft.title],
+                }))
+            }
         >
             <BoardColumnList>
-                <BoardColumn id="backlog" label="Backlog">
+                <BoardColumn id="backlog" label="Backlog" xstyle={styles.long}>
                     <BoardColumnHeader>
                         Backlog
                         <BoardColumnCount />
@@ -292,10 +298,10 @@ function LongBoard() {
                         estimateSize={() => CARD_HEIGHT}
                         itemKey={(card) => card}
                         textOf={(card) => card}
-                        xstyle={styles.long}
                     >
                         {(card) => <BoardItem id={card}>{card}</BoardItem>}
                     </BoardColumnContent>
+                    <BoardComposer />
                 </BoardColumn>
                 <BoardColumn id="next" label="Next">
                     <BoardColumnHeader>

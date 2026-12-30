@@ -32,3 +32,21 @@ export const boardWalkLongColumn = defineScenario({
         },
     ],
 });
+
+/** Open the field of a new card below a full column, as high as its line. */
+export const boardComposeLongColumn = defineScenario({
+    of: Board,
+    interaction: viewInteraction,
+    name: "composeLongColumn",
+    from: boardLongBacklog,
+    parameters: {},
+    when: [
+        {
+            click: { css: "[data-slot=board-composer-open]" },
+            then: [
+                { focused: {}, is: "New card in Backlog" },
+                { style: "height", of: { css: "[data-slot=board-composer]" }, is: "36px" },
+            ],
+        },
+    ],
+});

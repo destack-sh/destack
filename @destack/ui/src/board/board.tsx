@@ -334,6 +334,7 @@ const styles = style.create({
     },
     composer: {
         display: "block",
+        flexShrink: 0,
         alignSelf: "stretch",
         marginInline: space[2],
         marginBlockEnd: space[2],
