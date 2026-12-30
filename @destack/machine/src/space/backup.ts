@@ -282,7 +282,7 @@ async function create(
 
             // copy the space, and find the backup before
             const copiedAt = database.state.environment.clock.now();
-            const { digest, blobs } = await SpaceSnapshot.create(space);
+            const { digest, blobs, missing } = await SpaceSnapshot.create(space);
             const before = await database
                 .snapshot()
                 .read(backup.table)
@@ -326,7 +326,15 @@ async function create(
             const size = await space.blobs.size(blobs);
             await observe(backup, row, {
                 decision: READY,
-                fields: { copiedAt, snapshot: digest, blobs, contents, size, changes },
+                fields: {
+                    copiedAt,
+                    omitted: missing,
+                    snapshot: digest,
+                    blobs,
+                    contents,
+                    size,
+                    changes,
+                },
             });
         } catch (error) {
             // show that the registry does not answer, until the import ends

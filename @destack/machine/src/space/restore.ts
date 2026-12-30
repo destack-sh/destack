@@ -49,7 +49,7 @@ import { ResourceRecord } from "@destack/resource";
 import { type Digest, Duration, Identifier, present, Retention } from "@destack/schema";
 import type { Subject } from "@destack/sync";
 import { AccessField, SpaceDifference, type SpaceResourceDifference } from "./difference.ts";
-import { presentable, SpaceSnapshot } from "./snapshot.ts";
+import { presentable, SpaceSnapshot, type StoredSnapshot } from "./snapshot.ts";
 import type { Space } from "./space.ts";
 
 /** How long a restore waits for a store, a network, an app or a registry: 5 minutes. */
@@ -197,7 +197,7 @@ export class SpaceRestore {
         const { database } = this.#space;
         const isCopied = restore.step !== "copy";
         const copy = isCopied
-            ? { digest: snapshotOf(await this.#copy(restore)), blobs: [] }
+            ? { digest: snapshotOf(await this.#copy(restore)), blobs: [], missing: [] }
             : await SpaceSnapshot.create(this.#space, { buckets });
         const difference = await this.difference(copy.digest, restore);
         const resources = difference.resources();
@@ -511,7 +511,7 @@ export class SpaceRestore {
     /** Insert the copy of the space as a backup that undoes this restore. */
     async #insertCopy(
         transaction: DatabaseConnection,
-        { digest, blobs }: { readonly digest: Digest; readonly blobs: readonly Digest[] },
+        { digest, blobs, missing }: StoredSnapshot,
         { requestId, caller, requestedAt: time }: BackupRestore,
         from: LogPosition,
     ): Promise<void> {
@@ -538,6 +538,7 @@ export class SpaceRestore {
             updatedBy: caller,
             reason: "restore",
             copiedAt: time,
+            omitted: missing,
             snapshot: digest,
             undoesSnapshot,
             blobs: [...new Set([...blobs, ...others])],

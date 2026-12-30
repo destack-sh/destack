@@ -139,7 +139,10 @@ export class SpaceExport {
 
     /** Write a finished backup as a compressed file. */
     write(
-        backup: Pick<Backup, "id" | "title" | "createdAt" | "copiedAt" | "snapshot" | "blobs">,
+        backup: Pick<
+            Backup,
+            "id" | "title" | "createdAt" | "copiedAt" | "omitted" | "snapshot" | "blobs"
+        >,
     ): ReadableStream<Uint8Array<ArrayBuffer>> {
         const { compression } = this.#space.database.state.environment;
 
@@ -601,6 +604,7 @@ export class SpaceExport {
             omitted: [
                 ...(await this.#omitted(stored)),
                 ...(await this.#shared(snapshot, ancestors, stored)),
+                ...backup.omitted.filter(({ kind }) => kind === "file"),
             ],
         };
         const encoder = new TextEncoder();

@@ -685,19 +685,25 @@ export class SpaceTransfer {
         }
     }
 
-    /** Read the images of the space's own live builds, its releases left out. */
-    static async images(reader: Snapshot, spaceId: Identifier<"space">): Promise<Set<Digest>> {
+    /** Read the images of the space's live builds: its own, or those of releases. */
+    static async images(
+        reader: Snapshot,
+        spaceId: Identifier<"space">,
+        { isReleased }: { readonly isReleased: boolean },
+    ): Promise<Set<Digest>> {
         const built = await reader
             .read(build.table)
             .findMany({ where: { scope: spaceId, expiredAt: { isNull: true } } });
-        const own = built.filter((row) => row.source.kind !== "release");
+        const listed = built.filter((row) => (row.source.kind === "release") === isReleased);
 
-        return new Set(own.flatMap((row) => (row.image === null ? [] : [row.image])));
+        return new Set(listed.flatMap((row) => (row.image === null ? [] : [row.image])));
     }
 
     /** Index the space's images and builds from its blobs, leaving releases to the registry. */
     async #indexBuilds(builds: BuildStore): Promise<void> {
-        const images = await SpaceTransfer.images(this.space.database.snapshot(), this.spaceId);
+        const images = await SpaceTransfer.images(this.space.database.snapshot(), this.spaceId, {
+            isReleased: false,
+        });
         for (const image of images) {
             await builds.record(image);
         }

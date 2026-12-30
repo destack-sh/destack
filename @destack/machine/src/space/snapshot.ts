@@ -1,7 +1,7 @@
 import { type AccessContext, accessRelationship, TableMapping } from "@destack/access";
 import type { CatalogueBucketHost } from "@destack/bucket/provider";
 import { InstallationError } from "@destack/installation/error";
-import { SpaceSelection, type TypeCount } from "@destack/installation/object";
+import { type BackupOmission, SpaceSelection, type TypeCount } from "@destack/installation/object";
 import { Condition, inArray, type OpenCondition, type Row, type Table, TABLE } from "@destack/db";
 import {
     DatabaseSelection,
@@ -16,6 +16,7 @@ import type { ContentStore } from "@destack/resource";
 import { canonicalize, Digest, Format, schema } from "@destack/schema";
 import { ObjectReference, ObjectTypeReference, Scope } from "@destack/sync";
 import { recording } from "../resource/snapshot.ts";
+import { SpaceTransfer } from "../transfer/transfer.ts";
 import type { Space } from "./space.ts";
 
 /** The format of a space's snapshot, raised when it or its database's snapshot changes. */
@@ -58,6 +59,16 @@ const snapshotSchema = schema.object({
 });
 /** A space at one moment. */
 export type SpaceSnapshot = schema.Infer<typeof snapshotSchema>;
+
+/** A stored snapshot. */
+export interface StoredSnapshot {
+    /** Its digest. */
+    readonly digest: Digest;
+    /** The blobs that it needs. */
+    readonly blobs: Digest[];
+    /** The blobs that its rows reference and the space lacks, counted by table. */
+    readonly missing: BackupOmission[];
+}
 
 /** What a snapshot copies. */
 export interface SpaceSnapshotOptions {
@@ -135,7 +146,7 @@ export const SpaceSnapshot = Object.assign(snapshotSchema, {
     async create(
         space: Space,
         { buckets, isDatabaseOnly = false }: SpaceSnapshotOptions = {},
-    ): Promise<{ readonly digest: Digest; readonly blobs: Digest[] }> {
+    ): Promise<StoredSnapshot> {
         // write the events that only the log has
         const { database } = space;
         await space.events.flush();
@@ -169,22 +180,22 @@ export const SpaceSnapshot = Object.assign(snapshotSchema, {
             content.blobs.forEach((each) => blobs.add(each));
             resources.push({ resource: reference, name, mark, snapshot, blobs: list });
         }
+        const types = typesOf(await space.tables());
         const digest = await SpaceSnapshot.write(store, {
             format: SNAPSHOT_FORMAT.tag,
             space: space.id,
             ancestors: null,
             database: rows,
-            types: typesOf(await space.tables()),
+            types,
             resources,
             selection: null,
             omitted: 0,
         });
 
-        // list the blobs, without those that a row references after they are gone
-        const referenced = new Set(retained.list());
-        const missing = new Set(await space.blobs.missing([...referenced]));
+        // list the blobs, and count the missing ones
+        const { stored, missing } = await retained.find(space, types);
 
-        return { digest, blobs: [...blobs.union(referenced.difference(missing))] };
+        return { digest, blobs: [...blobs.union(new Set(stored))], missing };
     },
 
     /** Cut a snapshot to selected objects, without those that a person cannot read. */
@@ -193,7 +204,7 @@ export const SpaceSnapshot = Object.assign(snapshotSchema, {
         digest: Digest,
         caller: AccessContext,
         selection: SpaceSelection | null = null,
-    ): Promise<{ readonly digest: Digest; readonly blobs: Digest[] }> {
+    ): Promise<StoredSnapshot> {
         // select the rows of the apps that the space has
         const { database } = space;
         const { store, blobs } = recording(space.blobs);
@@ -227,8 +238,7 @@ export const SpaceSnapshot = Object.assign(snapshotSchema, {
                 });
             }
         }
-        const referenced = new Set(retained.list());
-        const missing = new Set(await space.blobs.missing([...referenced]));
+        const { stored: found, missing } = await retained.find(space, snapshot.types);
 
         // list the pages, and the content of the resources of a whole space
         const pages = Object.values(cut.tables).flatMap((each) => each.map(({ blob }) => blob));
@@ -249,9 +259,9 @@ export const SpaceSnapshot = Object.assign(snapshotSchema, {
             selection,
             omitted,
         });
-        const all = [...blobs, ...pages, ...contents.flat(), ...referenced.difference(missing)];
+        const all = [...blobs, ...pages, ...contents.flat(), ...found];
 
-        return { digest: stored, blobs: [...new Set(all)] };
+        return { digest: stored, blobs: [...new Set(all)], missing };
     },
 
     /** Count the objects of each type outside the trash, with the counts of another snapshot. */
@@ -438,16 +448,23 @@ function typesOf(tables: readonly Table[]): SpaceSnapshot["types"] {
     );
 }
 
+/** A file that a row retains, of one or more blobs. */
+interface RetainedFile {
+    /** The SQL name of the row's table. */
+    readonly table: string;
+}
+
 /** The blobs that rows retain, without those of rows that are deleted with an unused blob. */
 class RetainedBlobs {
-    /** The blobs that rows retain for themselves. */
-    readonly #used = new Set<Digest>();
+    /** The blobs that rows retain for themselves, each with the first file that has it. */
+    readonly #used = new Map<Digest, RetainedFile>();
     /** The blobs that rows retain while the blob they are deleted with is used, by that blob. */
-    readonly #dependent = new Map<Digest, Digest[]>();
+    readonly #dependent = new Map<Digest, [Digest, RetainedFile][]>();
 
     /** Add the blobs of a row. */
     add(table: Table, row: Row): void {
         // read the blobs of each column whose condition holds
+        const { sqlName } = table[TABLE];
         const retained = table[TABLE].entries.flatMap(([property, column]) => {
             // skip a column that retains none
             const { blob } = column.definition;
@@ -463,14 +480,26 @@ class RetainedBlobs {
                         `column '${property}' is invalid: has placeholder '${name}'`,
                     );
                 });
+            if (!isRetained) {
+                return [];
+            }
 
-            return isRetained ? column.digests(row[property]) : [];
+            // read the parts of one file, or a file from each blob
+            const file = { table: sqlName };
+            const isFile = blob.path !== undefined;
+
+            return column
+                .digests(row[property])
+                .map((digest): [Digest, RetainedFile] => [
+                    digest,
+                    isFile ? file : { table: sqlName },
+                ]);
         });
 
         // retain them for the row, or for the blob that it is deleted with
         const [owner] = cascadingBlobs(table, row);
         if (owner === undefined) {
-            retained.forEach((digest) => this.#used.add(digest));
+            retained.forEach((each) => addBlob(this.#used, each));
         } else if (retained.length > 0) {
             const others = this.#dependent.get(owner) ?? [];
             others.push(...retained);
@@ -478,15 +507,56 @@ class RetainedBlobs {
         }
     }
 
-    /** List them, from the used ones to those that they need. */
-    list(): Digest[] {
-        // visit each blob once, as a set goes on with what is added to it
-        const listed = new Set(this.#used);
-        for (const digest of listed) {
-            this.#dependent.get(digest)?.forEach((each) => listed.add(each));
+    /** Find them in a space, and count the files with missing ones by table. */
+    async find(
+        space: Space,
+        types: SpaceSnapshot["types"],
+    ): Promise<{ readonly stored: Digest[]; readonly missing: BackupOmission[] }> {
+        // find them, normally all stored
+        const listed = this.#list();
+        const absent = new Set(await space.blobs.missing([...listed.keys()]));
+        if (absent.size === 0) {
+            return { stored: [...listed.keys()], missing: [] };
         }
 
-        return [...listed];
+        // leave out the images of the machine and of releases, which a registry has
+        const { layer } = space.machine.builds;
+        const released = await SpaceTransfer.images(space.database.snapshot(), space.id, {
+            isReleased: true,
+        });
+        const isLost = (digest: Digest) =>
+            absent.has(digest) && !released.has(digest) && layer.object(digest) === undefined;
+
+        // count each file once
+        const files = new Set(
+            [...listed].flatMap(([digest, file]) => (isLost(digest) ? [file] : [])),
+        );
+        const missing = [...Map.groupBy(files, ({ table }) => table)].map(([name, { length }]) => ({
+            kind: "file" as const,
+            id: name,
+            title: types[name]?.type ?? name,
+            count: length,
+        }));
+
+        return { stored: [...listed.keys()].filter((digest) => !absent.has(digest)), missing };
+    }
+
+    /** List them with their files, from the used ones to those that they need. */
+    #list(): ReadonlyMap<Digest, RetainedFile> {
+        // visit each blob once, as a map goes on with what is added to it
+        const listed = new Map(this.#used);
+        for (const digest of listed.keys()) {
+            this.#dependent.get(digest)?.forEach((each) => addBlob(listed, each));
+        }
+
+        return listed;
+    }
+}
+
+/** Add a blob with its file, unless another file has it. */
+function addBlob(blobs: Map<Digest, RetainedFile>, [digest, file]: [Digest, RetainedFile]): void {
+    if (!blobs.has(digest)) {
+        blobs.set(digest, file);
     }
 }
 

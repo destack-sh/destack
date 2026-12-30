@@ -1,7 +1,7 @@
 import { accessRelationship, AccessContext, Caller, principal, Role } from "@destack/access";
 import { BuildError } from "@destack/build/error";
 import { S3Location, S3Signature } from "@destack/bucket/s3";
-import { and, eq, ne, TABLE } from "@destack/db";
+import { and, blobTable, eq, inArray, ne, TABLE } from "@destack/db";
 import { BlobStore, type DatabaseConnection } from "@destack/db/database";
 import { DatabaseError } from "@destack/db/error";
 import { TestDatabase } from "@destack/db/test";
@@ -10,13 +10,14 @@ import { Worktree } from "@destack/git/test";
 import { InstallationError } from "@destack/installation/error";
 import * as object from "@destack/installation/object";
 import installationPackage from "@destack/installation/package";
-import { revision, REVISION_TIMELINE } from "@destack/object";
+import { PART_BYTES, revision, REVISION_TIMELINE } from "@destack/object";
 import objectPackage from "@destack/object/package";
+import { ObjectFileClient } from "@destack/object/client";
 import { DeviceReplica } from "@destack/object/device";
 import { TrackedHistory } from "@destack/object/server";
 import { repository } from "@destack/registry/object";
 import registryPackage from "@destack/registry/package";
-import { canonicalize, Identifier, nth, present, schema } from "@destack/schema";
+import { canonicalize, Commit, Digest, Identifier, nth, present, schema } from "@destack/schema";
 import { Scope, type Subject } from "@destack/sync";
 import { expect, onTestFinished, refusal, test, vi } from "@destack/test";
 import { contentOf, differencesOf, openSpace, resourcesOf } from "../../tests/fixture/content.ts";
@@ -25,6 +26,7 @@ import type { InstanceSpec } from "../runtime/index.ts";
 import { FILES, JOTTER, TestRelease } from "../test/release.ts";
 import { TestRuntime } from "../test/runtime.ts";
 import { TestSpace } from "../test/space.ts";
+import { SpaceExport } from "./export.ts";
 import { SpaceRestore } from "./restore.ts";
 import { SpaceSnapshot } from "./snapshot.ts";
 import { Space } from "./space.ts";
@@ -325,6 +327,89 @@ test("back up and restore a space", async () => {
         ["Trips", false],
     ]);
     expect(fixture.takeRefusals()).toEqual([]);
+});
+
+test("count missing files", async () => {
+    // write two notes with one cover of two parts, which the store then loses
+    const { fixture } = await openSpace();
+    const { id: spaceId, environment } = fixture;
+    await fixture.install(JOURNAL_PACKAGE.build);
+    const owner = fixture.as(fixture.owner.subject);
+    const { url, fetch } = owner.endpoint(journal);
+    const files = new ObjectFileClient({ url: schema.string().parse(url), fetch, environment });
+    const picture = { name: "cover.webp", type: "image/webp" };
+    const cover = await files.upload(new Blob([new Uint8Array(PART_BYTES + 1)]), picture).done;
+    const { note } = owner.client(journal);
+    await note.create({ scope: spaceId, title: "Plans", body: [], cover });
+    await note.create({ scope: spaceId, title: "Pier", body: [], cover });
+    await fixture.simulation.idle();
+    await fixture.database.delete(blobTable).where(inArray(blobTable.digest, cover.parts));
+
+    // back it up, and export the backup
+    const { backup } = owner.stepUp().client(installationPackage);
+    const { id } = await backup.create({ spaceId, title: "Before the trip" });
+    await fixture.simulation.idle();
+    const { table } = object.backup;
+    const [made] = await fixture.database.select().from(table).where(eq(table.id, id));
+    const row = present(made, "the backup");
+    const exported = new SpaceExport(await fixture.space);
+    const { header } = await exported.read(exported.write(row));
+
+    // restore it, which copies the space before
+    await backup.restore({ spaceId, id });
+    await fixture.simulation.idle();
+    const [copy] = await fixture.database.select().from(table).where(ne(table.id, id));
+
+    // expect the file once, in the backup, in its export and in the copy
+    const { sqlName } = journal.objects.note.table[TABLE];
+    const missing = [{ kind: "file", id: sqlName, title: "note", count: 1 }];
+    expect({
+        ready: row.conditions["ready"]?.status,
+        copied: row.blobs.filter((digest) => cover.parts.includes(digest)),
+        backup: row.omitted,
+        file: header.omitted,
+        copy: copy?.omitted,
+    }).toEqual({ ready: "true", copied: [], backup: missing, file: missing, copy: missing });
+});
+
+test("skip images outside the space", async () => {
+    // find the build of a release, whose image the machine's layer has
+    const { fixture } = await openSpace();
+    const { environment, machine } = fixture;
+    const { table } = object.build;
+    const builds = await fixture.database.select().from(table);
+    const found = builds.find(
+        ({ image }) => image !== null && machine.builds.layer.object(image) !== undefined,
+    );
+    const shipped = present(found, "a build of the layer");
+    if (shipped.source.kind !== "release") {
+        throw new TypeError("the build of the layer is not a release");
+    }
+
+    // add a build of that image, and a commit and a release without their images
+    const commit = {
+        kind: "commit" as const,
+        repository: Identifier.create("repository", environment),
+        commit: Commit.parse("a".repeat(40)),
+        directory: "src",
+    };
+    const lost = Digest.parse("b".repeat(64));
+    const pulled = Digest.parse("c".repeat(64));
+    const release = { ...shipped.source, image: pulled };
+    await fixture.database.transaction(async (transaction) => {
+        for (const [key, source, image] of [
+            ["layer", commit, shipped.image],
+            ["lost", commit, lost],
+            ["pulled", release, pulled],
+        ] as const) {
+            const id = Identifier.create("build", environment);
+            await transaction.insert(table).values({ ...shipped, id, key, source, image });
+        }
+    });
+
+    // count the image of the commit alone
+    const { missing } = await SpaceSnapshot.create(await fixture.space);
+    expect(missing).toEqual([{ kind: "file", id: table[TABLE].sqlName, title: "build", count: 1 }]);
 });
 
 test("follow the rows of a restore", async () => {
