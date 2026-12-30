@@ -78,15 +78,17 @@ import {
 } from "../dropdown-menu/index.ts";
 import type { IconName } from "@destack/icon";
 import { Icon } from "../icon/index.ts";
-import { Skeleton, SkeletonText } from "../skeleton/index.ts";
+import { SectionEmpty } from "../section/index.ts";
 import { Stack } from "../stack/index.ts";
 import { useToast } from "../toast/index.ts";
 
 /** The styles of a share menu. */
 const styles = style.create({
-    // stand for the search field while it loads
+    // be as high as a short list of people, three rows
     waiting: {
-        blockSize: space[8],
+        display: "grid",
+        alignContent: "center",
+        blockSize: `calc(3 * ${space[8]})`,
     },
     // title a group of rows as quietly as the inspector does
     heading: {
@@ -187,9 +189,6 @@ const PERMISSION_ROLES = [
     ["read", Role.VIEWER.id],
 ] as const;
 
-/** The lines shown while the people load, as few people have access to most objects. */
-const WAITING_LINES = 3;
-
 /** A role a subject has on the object. */
 const Share = schema.object({
     /** The relationship. */
@@ -250,17 +249,7 @@ export function ObjectShareButton(properties: ObjectShareProperties): JSX.Elemen
                     <PopoverHeader>
                         <PopoverTitle>{locale().render(t.context("title")`Share`)}</PopoverTitle>
                     </PopoverHeader>
-                    {/* Open at once, before the roles and people are read */}
-                    <Loading
-                        fallback={
-                            <Stack space="4">
-                                <Skeleton xstyle={styles.waiting} />
-                                <SkeletonText lines={WAITING_LINES} />
-                            </Stack>
-                        }
-                    >
-                        <ObjectAccess object={properties.object} row={properties.row} />
-                    </Loading>
+                    <ObjectAccess object={properties.object} row={properties.row} />
                 </PopoverContent>
             </Popover>
         </Show>
@@ -393,8 +382,8 @@ export function ObjectAccess(properties: {
             .toSorted((one, other) => rank(one.role) - rank(other.role));
     const link = () => shares().find((each) => Subject.isWildcard(each.subject));
 
-    // tell who has general access once every relationship is read
-    const isWhole = () => QueryStatus.join([outside.status(), inside.status()]) !== "pending";
+    // follow whether the home answered who has access, and whether the person changes it
+    const status = () => QueryStatus.join([outside.status(), inside.status(), isEditable.status()]);
 
     // follow who holds each permission, through the object or the scopes around it
     const subjects = Object.fromEntries(
@@ -517,9 +506,9 @@ export function ObjectAccess(properties: {
         await copy(url);
     };
 
-    // copy the link
+    // copy the link with its secret once the home answered, else the address alone
     const copyLink = () => {
-        const current = isEditable() ? link() : undefined;
+        const current = status() === "complete" && isEditable() ? link() : undefined;
         const copied = current === undefined ? copy(address()) : copySecret(current);
         copied.catch((error: unknown) => {
             toaster.error(t.context("title")`Could not copy the link`, {});
@@ -560,7 +549,7 @@ export function ObjectAccess(properties: {
         startOn("update", current, { role: roleOf(next) });
     };
 
-    // make the object private to the people listed here, or open again, where updates take it
+    // make the object private to the people listed here, or open again, where an update sets it
     const accessField = () =>
         Object.hasOwn(properties.object.methods, "update") &&
         properties.object.hasInput("update", "access")
@@ -576,171 +565,191 @@ export function ObjectAccess(properties: {
     return (
         <div ref={setAnchor}>
             <Stack space="4">
-                {/* Invite, for a manager */}
-                <Show when={isEditable()}>
-                    <Combobox
-                        value={chosenKey()}
-                        onValueChange={add}
-                        onCreate={addEmail}
-                        isCreatable={isEmail}
-                    >
-                        <ComboboxInput
-                            autofocus
-                            aria-label={locale().render(t.context("label")`Person`)}
-                            placeholder={locale().render(
-                                t.context("label")`Add people, agents or an email`,
-                            )}
-                        />
-                        <ComboboxContent>
-                            <ComboboxEmpty status="complete">
-                                {locale().render(t.context("title")`Enter a person or an email`)}
-                            </ComboboxEmpty>
-                            <ComboboxCreate>
-                                {(typed) =>
-                                    locale().render(
-                                        t.context("action")`Share with ${argument("email")}`,
-                                        { email: typed },
-                                    )
-                                }
-                            </ComboboxCreate>
-                            <For each={choices()}>
-                                {(choice) => (
-                                    <ComboboxItem
-                                        value={choiceKey(choice)}
-                                        textValue={choice.title}
-                                    >
-                                        <ChoiceIcon choice={choice} />
-                                        {choice.title}
-                                    </ComboboxItem>
+                <Loading
+                    fallback={
+                        <div {...style.attrs(styles.waiting)}>
+                            <SectionEmpty status={status()} />
+                        </div>
+                    }
+                >
+                    {/* Invite, for a manager */}
+                    <Show when={isEditable()}>
+                        <Combobox
+                            value={chosenKey()}
+                            onValueChange={add}
+                            onCreate={addEmail}
+                            isCreatable={isEmail}
+                        >
+                            <ComboboxInput
+                                autofocus
+                                aria-label={locale().render(t.context("label")`Person`)}
+                                placeholder={locale().render(
+                                    t.context("label")`Add people, agents or an email`,
                                 )}
-                            </For>
-                        </ComboboxContent>
-                    </Combobox>
-                </Show>
-
-                {/* Who asks for access, for a manager */}
-                <Show when={isEditable()}>
-                    <ObjectRequests object={reference()} titleOf={titleOf} />
-                </Show>
-
-                {/* Who has access */}
-                <Stack space="1">
-                    <h3 {...style.attrs(text.xs, styles.heading)}>
-                        {locale().render(t.context("title")`Who has access`)}
-                    </h3>
-                    <div {...style.attrs(styles.rows)}>
-                        <ItemGroup>
-                            <For
-                                each={access().filter(
-                                    (each) => !principal.installation.is(each.subject),
-                                )}
-                            >
-                                {(each) => (
-                                    <ObjectShareSubject
-                                        subject={each.subject}
-                                        role={each.role}
-                                        titleOf={titleOf}
-                                        isYou={isYou(each.subject)}
-                                    />
-                                )}
-                            </For>
-                            <For
-                                each={people().filter(
-                                    (each) => !principal.installation.is(each.subject),
-                                )}
-                            >
-                                {(each) => (
-                                    <ObjectShareSubject
-                                        subject={each.subject}
-                                        role={each.role}
-                                        titleOf={titleOf}
-                                        isYou={isYou(each.subject)}
-                                        isEnded={isEnded(each)}
-                                        isEditable={isEditable() && each.role !== Role.OWNER.id}
-                                        roles={offered()}
-                                        onRoleChange={(next) => change(each, next)}
-                                        onRemove={() => startOn("delete", each)}
-                                    />
-                                )}
-                            </For>
-                        </ItemGroup>
-                    </div>
-                </Stack>
-
-                {/* Open or private, where updates take it */}
-                <Show when={accessField()}>
-                    {(field) => (
-                        <Stack space="1">
-                            <h3 {...style.attrs(text.xs, styles.heading)}>
-                                {locale().render(t.context("title")`Inherited access`)}
-                            </h3>
-                            <div {...style.attrs(styles.rows)}>
-                                <AccessItem
-                                    object={properties.object}
-                                    row={properties.row}
-                                    choices={(field().choices ?? []).map((choice) =>
-                                        field().choice(choice.value, locale()),
+                            />
+                            <ComboboxContent>
+                                <ComboboxEmpty status="complete">
+                                    {locale().render(
+                                        t.context("title")`Enter a person or an email`,
                                     )}
-                                    current={field().choice(
-                                        ChoiceValue.parse(properties.row["access"]),
-                                        locale(),
+                                </ComboboxEmpty>
+                                <ComboboxCreate>
+                                    {(typed) =>
+                                        locale().render(
+                                            t.context("action")`Share with ${argument("email")}`,
+                                            { email: typed },
+                                        )
+                                    }
+                                </ComboboxCreate>
+                                <For each={choices()}>
+                                    {(choice) => (
+                                        <ComboboxItem
+                                            value={choiceKey(choice)}
+                                            textValue={choice.title}
+                                        >
+                                            <ChoiceIcon choice={choice} />
+                                            {choice.title}
+                                        </ComboboxItem>
                                     )}
-                                    isEditable={isManager()}
-                                    onChange={changeAccess}
-                                />
-                            </div>
-                        </Stack>
-                    )}
-                </Show>
+                                </For>
+                            </ComboboxContent>
+                        </Combobox>
+                    </Show>
 
-                {/* General access, where the type lets anyone in */}
-                <Show when={properties.object.roles?.isPublic === true}>
+                    {/* Requests for access */}
+                    <Show when={isEditable()}>
+                        <ObjectRequests object={reference()} titleOf={titleOf} />
+                    </Show>
+
+                    {/* Who has access */}
                     <Stack space="1">
                         <h3 {...style.attrs(text.xs, styles.heading)}>
-                            {locale().render(t.context("title")`General access`)}
+                            {locale().render(t.context("title")`Who has access`)}
                         </h3>
                         <div {...style.attrs(styles.rows)}>
-                            <Show when={isWhole()} fallback={<Skeleton xstyle={styles.waiting} />}>
-                                <ObjectShareLink
-                                    link={link()}
-                                    isEditable={isEditable()}
-                                    roles={offered()}
-                                    titleOf={titleOf}
-                                    onShare={share}
-                                    onRoleChange={(next) => {
-                                        const current = link();
-                                        if (current !== undefined) {
-                                            change(current, next);
-                                        }
-                                    }}
-                                    onRemove={() => {
-                                        const current = link();
-                                        if (current !== undefined) {
-                                            startOn("delete", current);
-                                        }
-                                    }}
-                                    onReset={() => {
-                                        const current = link();
-                                        if (current !== undefined) {
-                                            share(current.role);
-                                        }
-                                    }}
-                                />
-                            </Show>
+                            <ItemGroup>
+                                <For
+                                    each={access().filter(
+                                        (each) => !principal.installation.is(each.subject),
+                                    )}
+                                >
+                                    {(each) => (
+                                        <ObjectShareSubject
+                                            subject={each.subject}
+                                            role={each.role}
+                                            titleOf={titleOf}
+                                            isYou={isYou(each.subject)}
+                                        />
+                                    )}
+                                </For>
+                                <For
+                                    each={people().filter(
+                                        (each) => !principal.installation.is(each.subject),
+                                    )}
+                                >
+                                    {(each) => (
+                                        <ObjectShareSubject
+                                            subject={each.subject}
+                                            role={each.role}
+                                            titleOf={titleOf}
+                                            isYou={isYou(each.subject)}
+                                            isEnded={isEnded(each)}
+                                            isEditable={isEditable() && each.role !== Role.OWNER.id}
+                                            roles={offered()}
+                                            onRoleChange={(next) => change(each, next)}
+                                            onRemove={() => startOn("delete", each)}
+                                        />
+                                    )}
+                                </For>
+                            </ItemGroup>
                         </div>
                     </Stack>
-                </Show>
 
-                {/* Link to the object, which a person without an account gets from whoever shares it */}
-                <Show when={people().some(({ subject }) => principal.contact.is(subject))}>
-                    <p {...style.attrs(text.sm, styles.hint)}>
-                        {locale().render(
-                            t`Send the link to people who are not on Destack yet. Destack does not email them.`,
+                    {/* Open or private, where an update sets it */}
+                    <Show when={accessField()}>
+                        {(field) => (
+                            <Stack space="1">
+                                <h3 {...style.attrs(text.xs, styles.heading)}>
+                                    {locale().render(t.context("title")`Inherited access`)}
+                                </h3>
+                                <div {...style.attrs(styles.rows)}>
+                                    <AccessItem
+                                        object={properties.object}
+                                        row={properties.row}
+                                        choices={(field().choices ?? []).map((choice) =>
+                                            field().choice(choice.value, locale()),
+                                        )}
+                                        current={field().choice(
+                                            ChoiceValue.parse(properties.row["access"]),
+                                            locale(),
+                                        )}
+                                        isEditable={isManager()}
+                                        onChange={changeAccess}
+                                    />
+                                </div>
+                            </Stack>
                         )}
-                    </p>
-                </Show>
+                    </Show>
+
+                    {/* General access, where the type lets anyone in */}
+                    <Show when={properties.object.roles?.isPublic === true}>
+                        <Stack space="1">
+                            <h3 {...style.attrs(text.xs, styles.heading)}>
+                                {locale().render(t.context("title")`General access`)}
+                            </h3>
+                            <div {...style.attrs(styles.rows)}>
+                                <Show
+                                    when={status() === "complete"}
+                                    fallback={<SectionEmpty status={status()} />}
+                                >
+                                    <ObjectShareLink
+                                        link={link()}
+                                        isEditable={isEditable()}
+                                        roles={offered()}
+                                        titleOf={titleOf}
+                                        onShare={share}
+                                        onRoleChange={(next) => {
+                                            const current = link();
+                                            if (current !== undefined) {
+                                                change(current, next);
+                                            }
+                                        }}
+                                        onRemove={() => {
+                                            const current = link();
+                                            if (current !== undefined) {
+                                                startOn("delete", current);
+                                            }
+                                        }}
+                                        onReset={() => {
+                                            const current = link();
+                                            if (current !== undefined) {
+                                                share(current.role);
+                                            }
+                                        }}
+                                    />
+                                </Show>
+                            </div>
+                        </Stack>
+                    </Show>
+
+                    {/* Way to people without an account, whom Destack does not email */}
+                    <Show when={people().some(({ subject }) => principal.contact.is(subject))}>
+                        <p {...style.attrs(text.sm, styles.hint)}>
+                            {locale().render(
+                                t`Send the link to people who are not on Destack yet. Destack does not email them.`,
+                            )}
+                        </p>
+                    </Show>
+                </Loading>
+
+                {/* Link to the object */}
                 <Cluster justify="end">
-                    <Button variant="outline" size="sm" onClick={copyLink}>
+                    <Button
+                        variant="outline"
+                        size="sm"
+                        disabled={status() === "pending"}
+                        onClick={copyLink}
+                    >
                         <Icon icon="link" />
                         {locale().render(t.context("action")`Copy link`)}
                     </Button>
