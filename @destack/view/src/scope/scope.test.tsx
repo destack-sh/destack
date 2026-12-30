@@ -956,6 +956,52 @@ test("show rows beside a failure", async () => {
     });
 });
 
+test("show last rows of ended follows", async () => {
+    // end a follow without a value, one with incomplete rows and one with complete rows
+    const follows = [[], [{ isComplete: false }], [{ isComplete: true }]];
+    const stopping = new AbortController();
+    onTestFinished(() => stopping.abort());
+    const failures: string[] = [];
+    const ended = follows.map((snapshots) => {
+        const live = Subscription.from<readonly string[]>({
+            ready: snapshots.some((each) => each.isComplete)
+                ? Promise.resolve()
+                : new Promise(() => {}),
+            read: async () => [],
+            latest: () => undefined,
+            async *watch() {
+                const position = { log: "cards", epoch: "0", sequence: 0 };
+                for (const { isComplete } of snapshots) {
+                    yield { value: ["Apples"], position, isComplete };
+                }
+            },
+            close: async () => {},
+        });
+        const state = QueryState.of(queryOf(live), live, new Promise(() => {}), stopping.signal);
+        const shown: (readonly string[])[] = [];
+        state.subscribe({
+            next: (rows) => void shown.push(rows),
+            error: (error) => void failures.push(String(error)),
+        });
+
+        return { state, shown };
+    });
+    await yieldToEventLoop();
+
+    // expect a failure without rows, a failed status beside incomplete ones, and complete ones whole
+    expect({
+        failures,
+        ended: ended.map(({ state, shown }) => [state.readiness().status, shown]),
+    }).toEqual({
+        failures: ["FamilyError: query of 'card' is unavailable: its follow ended"],
+        ended: [
+            ["failed", []],
+            ["failed", [["Apples"]]],
+            ["complete", [["Apples"]]],
+        ],
+    });
+});
+
 test("end a query quietly once its scope stops opening", async () => {
     // follow cards of a scope that opens only when aborted
     const { simulation, tab } = testWorld();
