@@ -888,7 +888,7 @@ export class GridListState<Item> {
         const at = after === undefined ? -1 : items.indexOf(after);
         const next = items.slice(at + 1).find((key) => !moving.has(key));
         const previous = items.slice(0, at + 1).findLast((key) => !moving.has(key));
-        this.#options.onMove?.({ ids: keys, section, previous, next, parent: null });
+        this.#options.onMove?.({ ids: keys, section, previous, next, parent: undefined });
     }
 
     /** Move an item and the selection it is in past the next item, or into the next section. */
@@ -1236,8 +1236,8 @@ export interface GridListMove {
     readonly previous: string | undefined;
     /** The key of the item after them in the section, undefined at its end. */
     readonly next: string | undefined;
-    /** The key of the item they land under, null at a tree's top and in a flat list. */
-    readonly parent: string | null;
+    /** The key of the item they land under, null at a tree's top, undefined to stay as they are. */
+    readonly parent: string | null | undefined;
 }
 
 /** A grid list's items as a tree's rows, which drags and keys nest. */

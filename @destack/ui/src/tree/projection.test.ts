@@ -3,10 +3,10 @@ import { type TreeRow, TreeProjection } from "./projection.ts";
 
 /** A plan: a launch with design and build under it, and a review on its own. */
 const PLAN: readonly TreeRow[] = [
-    { kind: "item", key: "launch", depth: 0, lastChild: null },
-    { kind: "item", key: "design", depth: 1, lastChild: null },
-    { kind: "item", key: "build", depth: 1, lastChild: null },
-    { kind: "item", key: "review", depth: 0, lastChild: null },
+    { kind: "item", key: "launch", depth: 0, lastChild: null, isOrderedInParent: false },
+    { kind: "item", key: "design", depth: 1, lastChild: null, isOrderedInParent: false },
+    { kind: "item", key: "build", depth: 1, lastChild: null, isOrderedInParent: false },
+    { kind: "item", key: "review", depth: 0, lastChild: null, isOrderedInParent: false },
 ];
 
 /** Project moves over fixed rows. */
@@ -63,7 +63,7 @@ test("step a row past children", () => {
 
     expect([tree.step("review", -1), tree.step("launch", 1), tree.step("launch", -1)]).toEqual([
         { key: "review", parent: "launch", previous: "design", next: "build", heading: null },
-        { key: "launch", parent: null, previous: "review", next: null, heading: null },
+        { key: "launch", parent: undefined, previous: "review", next: null, heading: null },
         undefined,
     ]);
 });
@@ -71,9 +71,9 @@ test("step a row past children", () => {
 test("step into and out of siblings", () => {
     // a task above a phase with one open child, stepped down, then the child stepped up past the phase
     const tree = projectionOf([
-        { kind: "item", key: "task", depth: 0, lastChild: null },
-        { kind: "item", key: "phase", depth: 0, lastChild: null },
-        { kind: "item", key: "child", depth: 1, lastChild: null },
+        { kind: "item", key: "task", depth: 0, lastChild: null, isOrderedInParent: false },
+        { kind: "item", key: "phase", depth: 0, lastChild: null, isOrderedInParent: false },
+        { kind: "item", key: "child", depth: 1, lastChild: null, isOrderedInParent: false },
     ]);
 
     expect([tree.step("task", 1), tree.step("child", -1)]).toEqual([
@@ -131,10 +131,10 @@ test("keep families inside their headings", () => {
     // two groups, the first with a nested row, and an empty third
     const tree = projectionOf([
         { kind: "heading", key: "first" },
-        { kind: "item", key: "a", depth: 0, lastChild: null },
-        { kind: "item", key: "b", depth: 1, lastChild: null },
+        { kind: "item", key: "a", depth: 0, lastChild: null, isOrderedInParent: false },
+        { kind: "item", key: "b", depth: 1, lastChild: null, isOrderedInParent: false },
         { kind: "heading", key: "second" },
-        { kind: "item", key: "c", depth: 0, lastChild: null },
+        { kind: "item", key: "c", depth: 0, lastChild: null, isOrderedInParent: false },
         { kind: "heading", key: "third" },
     ]);
 
@@ -144,9 +144,21 @@ test("keep families inside their headings", () => {
         downIntoThird: tree.step("c", 1),
         nestUnderHeading: tree.nest("c", 1),
     }).toEqual({
-        upIntoFirst: { key: "c", parent: null, previous: "a", next: null, heading: "first" },
-        downIntoSecond: { key: "a", parent: null, previous: null, next: "c", heading: "second" },
-        downIntoThird: { key: "c", parent: null, previous: null, next: null, heading: "third" },
+        upIntoFirst: { key: "c", parent: undefined, previous: "a", next: null, heading: "first" },
+        downIntoSecond: {
+            key: "a",
+            parent: undefined,
+            previous: null,
+            next: "c",
+            heading: "second",
+        },
+        downIntoThird: {
+            key: "c",
+            parent: undefined,
+            previous: null,
+            next: null,
+            heading: "third",
+        },
         // a heading is never a parent, so the first row of a group stays at the top
         nestUnderHeading: undefined,
     });
@@ -155,8 +167,8 @@ test("keep families inside their headings", () => {
 test("nest under a folded row as its last child", () => {
     // a folded launch keeps design and build hidden under it
     const tree = projectionOf([
-        { kind: "item", key: "launch", depth: 0, lastChild: "build" },
-        { kind: "item", key: "review", depth: 0, lastChild: null },
+        { kind: "item", key: "launch", depth: 0, lastChild: "build", isOrderedInParent: false },
+        { kind: "item", key: "review", depth: 0, lastChild: null, isOrderedInParent: false },
     ]);
 
     expect([tree.depths("review", 1), tree.nest("review", 1)]).toEqual([
@@ -168,9 +180,9 @@ test("nest under a folded row as its last child", () => {
 test("keep flat rows at the top", () => {
     // move and nest rows that stay at the top: launch, review, ship
     const rows: readonly TreeRow[] = [
-        { kind: "item", key: "launch", depth: 0, lastChild: null },
-        { kind: "item", key: "review", depth: 0, lastChild: null },
-        { kind: "item", key: "ship", depth: 0, lastChild: null },
+        { kind: "item", key: "launch", depth: 0, lastChild: null, isOrderedInParent: false },
+        { kind: "item", key: "review", depth: 0, lastChild: null, isOrderedInParent: false },
+        { kind: "item", key: "ship", depth: 0, lastChild: null, isOrderedInParent: false },
     ];
     const flat = new TreeProjection(() => rows, "flat");
 
@@ -181,7 +193,91 @@ test("keep flat rows at the top", () => {
     }).toEqual({
         // a row after another takes no depth below it
         depths: { min: 0, max: 0 },
-        up: { key: "ship", parent: null, previous: "launch", next: "review", heading: null },
+        up: { key: "ship", parent: undefined, previous: "launch", next: "review", heading: null },
         indent: undefined,
+    });
+});
+
+test("preserve absent parents", () => {
+    // a launch with a build in the first group, and a design whose parent is absent in the second
+    const tree = projectionOf([
+        { kind: "heading", key: "first" },
+        { kind: "item", key: "launch", depth: 0, lastChild: null, isOrderedInParent: false },
+        { kind: "item", key: "build", depth: 1, lastChild: null, isOrderedInParent: false },
+        { kind: "heading", key: "second" },
+        { kind: "item", key: "review", depth: 0, lastChild: null, isOrderedInParent: false },
+        { kind: "item", key: "design", depth: 0, lastChild: null, isOrderedInParent: false },
+    ]);
+
+    expect({
+        out: tree.nest("build", -1),
+        toSecond: tree.step("build", 1),
+        beside: tree.step("design", -1),
+        toFirst: tree.place("design", 3, 0),
+        under: tree.nest("design", 1),
+    }).toEqual({
+        out: { key: "build", parent: null, previous: "launch", next: null, heading: "first" },
+        // the build stays under the launch from another group
+        toSecond: {
+            key: "build",
+            parent: undefined,
+            previous: null,
+            next: "review",
+            heading: "second",
+        },
+        // the design stays under its absent parent
+        beside: {
+            key: "design",
+            parent: undefined,
+            previous: null,
+            next: "review",
+            heading: "second",
+        },
+        toFirst: {
+            key: "design",
+            parent: undefined,
+            previous: "launch",
+            next: null,
+            heading: "first",
+        },
+        under: { key: "design", parent: "review", previous: null, next: null, heading: "second" },
+    });
+});
+
+test("refuse top places to ordered children", () => {
+    // a launch with a build, a review, and a design whose parent is absent, in two groups
+    const tree = projectionOf([
+        { kind: "heading", key: "first" },
+        { kind: "item", key: "launch", depth: 0, lastChild: null, isOrderedInParent: false },
+        { kind: "item", key: "build", depth: 1, lastChild: null, isOrderedInParent: true },
+        { kind: "item", key: "design", depth: 0, lastChild: null, isOrderedInParent: true },
+        { kind: "item", key: "review", depth: 0, lastChild: null, isOrderedInParent: false },
+        { kind: "heading", key: "second" },
+    ]);
+
+    expect({
+        up: tree.step("design", -1),
+        down: tree.step("design", 1),
+        away: tree.isMove("design", 6, 0),
+        under: tree.nest("design", 1),
+        out: tree.nest("build", -1),
+        toSecond: tree.isMove("build", 6, 0),
+        past: tree.place("review", 4, 0),
+    }).toEqual({
+        // the place above the design is the build's, under the launch
+        up: { key: "design", parent: "launch", previous: null, next: "build", heading: "first" },
+        down: undefined,
+        away: false,
+        under: { key: "design", parent: "launch", previous: "build", next: null, heading: "first" },
+        out: { key: "build", parent: null, previous: "launch", next: "design", heading: "first" },
+        toSecond: false,
+        // follow the launch past the design
+        past: {
+            key: "review",
+            parent: undefined,
+            previous: "launch",
+            next: null,
+            heading: "first",
+        },
     });
 });

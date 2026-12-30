@@ -540,10 +540,10 @@ test("move rows across sections", () => {
     }
 
     expect(moves).toEqual([
-        { ids: ["a"], section: "first", previous: "b", next: "c", parent: null },
-        { ids: ["c"], section: "none", previous: undefined, next: undefined, parent: null },
-        { ids: ["c"], section: "first", previous: "a", next: "b", parent: null },
-        { ids: ["d"], section: "none", previous: undefined, next: undefined, parent: null },
+        { ids: ["a"], section: "first", previous: "b", next: "c", parent: undefined },
+        { ids: ["c"], section: "none", previous: undefined, next: undefined, parent: undefined },
+        { ids: ["c"], section: "first", previous: "a", next: "b", parent: undefined },
+        { ids: ["d"], section: "none", previous: undefined, next: undefined, parent: undefined },
     ]);
 });
 
@@ -555,7 +555,7 @@ test("move selected rows", () => {
     pressKey("ArrowDown", { ctrlKey: true, shiftKey: true });
 
     expect(moves).toEqual([
-        { ids: ["a", "b"], section: "first", previous: "c", next: undefined, parent: null },
+        { ids: ["a", "b"], section: "first", previous: "c", next: undefined, parent: undefined },
     ]);
 });
 
@@ -571,7 +571,7 @@ test("refuse a step into a section that refuses the rows", () => {
     pressKey("ArrowDown", { ctrlKey: true, shiftKey: true });
 
     expect(moves).toEqual([
-        { ids: ["a"], section: "first", previous: "b", next: "c", parent: null },
+        { ids: ["a"], section: "first", previous: "b", next: "c", parent: undefined },
     ]);
 });
 
@@ -581,7 +581,7 @@ test("move sorted rows between sections alone", () => {
     pressKey("ArrowDown", { ctrlKey: true, shiftKey: true });
 
     expect(moves).toEqual([
-        { ids: ["a"], section: "none", previous: undefined, next: undefined, parent: null },
+        { ids: ["a"], section: "none", previous: undefined, next: undefined, parent: undefined },
     ]);
 });
 

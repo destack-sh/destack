@@ -118,7 +118,8 @@ export class TreeDroppable {
                     // describe a gap by the row it lands under and the row after it
                     const gap = gapOf(target);
                     const move = projection.place(operation.item, gap.index, gap.depth);
-                    const parent = move.parent === null ? undefined : options.label(move.parent);
+                    const parent =
+                        typeof move.parent === "string" ? options.label(move.parent) : undefined;
                     const next = move.next === null ? undefined : options.label(move.next);
 
                     return { kind: "label", label: locale().render(gapMessage(parent, next)) };
