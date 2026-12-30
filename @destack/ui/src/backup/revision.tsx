@@ -94,6 +94,15 @@ const styles = style.create({
         flexBasis: { default: "auto", [STACKED]: "100%" },
         flexShrink: { default: 0, [STACKED]: 1 },
     },
+    // cut the counts before the title, which shrinks by 999
+    counts: {
+        flexBasis: { default: "auto", [STACKED]: "100%" },
+        flexShrink: { default: 1_000_000, [STACKED]: 1 },
+        minWidth: 0,
+        overflow: "hidden",
+        textOverflow: "ellipsis",
+        whiteSpace: "nowrap",
+    },
     // line up the sizes before the restore's button
     size: {
         marginInlineEnd: { default: RESTORE, [STACKED]: 0 },
@@ -276,7 +285,9 @@ export function BackupRevision(
                             </ObjectListItemTitle>
 
                             {/* How far it is, else what it has */}
-                            <ObjectListItemSubtitle xstyle={styles.whole}>
+                            <ObjectListItemSubtitle
+                                xstyle={state() === undefined ? styles.counts : styles.whole}
+                            >
                                 <Show
                                     when={state()}
                                     fallback={
