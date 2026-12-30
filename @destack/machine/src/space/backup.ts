@@ -17,7 +17,7 @@ import {
     type ObjectServer,
 } from "@destack/object";
 import type { MountFetch } from "@destack/object/server";
-import { type Identifier, present, schema } from "@destack/schema";
+import { Duration, type Identifier, present, Retention, schema } from "@destack/schema";
 import { Subject } from "@destack/sync";
 import { MachineError } from "../error/index.ts";
 import { SpaceExport } from "./export.ts";
@@ -28,9 +28,6 @@ import type { Space } from "./space.ts";
 
 /** The reasons that a person makes a backup for, whose other ones the space writes. */
 const PERSON_REASONS: ReadonlySet<string> = new Set(["person", "export"]);
-
-/** How long the backup of a file is stored: a day, as the person has the file. */
-const FILE_MILLISECONDS = 86_400_000;
 
 /** Serve a space's backups: copy the space, and restore it from a copy. */
 export function backupServer(space: Space): ObjectServer<typeof backup> {
@@ -56,9 +53,8 @@ export function backupServer(space: Space): ObjectServer<typeof backup> {
                     throw InstallationError.of("BACKUP_INVALID", "import is invalid: missing file");
                 }
 
-                // expire the backup after a day
-                const expiresAt = call.environment.clock.now() + FILE_MILLISECONDS;
-                const input = { ...call.input, reason: "import" as const, expiresAt };
+                // wait for the answer of the person
+                const input = { ...call.input, reason: "import" as const };
 
                 return await next(call.with({ input }));
             },
@@ -132,6 +128,7 @@ export function backupServer(space: Space): ObjectServer<typeof backup> {
                     file,
                 };
             },
+            isNew: async (call) => await SpaceRestore.isNew(space, call.input.importId),
             export: async (call) => {
                 // require a person and a finished backup
                 requirePerson(call.caller, call.id);
@@ -322,7 +319,13 @@ async function create(
             if (!Failure.isRefusal(error)) {
                 store.database.state.scope.captureException(error);
             }
-            await observe(backup, row, ObjectController.failed(failure));
+
+            // delete a file that nobody can restore after a month, as a finished import
+            const expiresAt = store.clock.now() + Duration.milliseconds(Retention.month);
+            await observe(backup, row, {
+                ...ObjectController.failed(failure),
+                ...(row.reason === "import" ? { fields: { expiresAt } } : {}),
+            });
         }
     }
 

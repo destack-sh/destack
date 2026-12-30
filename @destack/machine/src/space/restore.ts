@@ -1,3 +1,5 @@
+import { accessRelationship, principal } from "@destack/access";
+import * as accountObject from "@destack/account/object";
 import type { CatalogueBucketHost } from "@destack/bucket/provider";
 import { and, eq, isNotNull, Key, type LogPosition, Table, TABLE } from "@destack/db";
 import {
@@ -22,6 +24,7 @@ import {
 } from "@destack/installation/object";
 import { InstallationError } from "@destack/installation/error";
 import {
+    call,
     Condition,
     type Decision,
     Numbered,
@@ -59,6 +62,57 @@ export class SpaceRestore {
     constructor(space: Space, backupRow: Backup) {
         this.#space = space;
         this.#backup = backupRow;
+    }
+
+    /** Report whether nobody did anything in the space besides an import. */
+    static async isNew(
+        { database, events, id }: Space,
+        importId: Identifier<"backup"> | undefined,
+    ): Promise<boolean> {
+        // require the calls since its creation, which the space retains for a year
+        const reader = database.snapshot();
+        const row = await reader.read(accountObject.space.table).findFirst({ where: { id } });
+        const { createdAt, scope } = present(row, `the space '${id}'`);
+        const age = database.state.environment.clock.now() - createdAt;
+        if (age >= Duration.milliseconds(Retention.year)) {
+            return false;
+        }
+
+        // find a call of anyone but the space and its apps, whose install is a call
+        const { events: calls } = await events.query(
+            call.eventKind(),
+            {
+                scopes: [id],
+                where: {
+                    category: "activity",
+                    ...(importId === undefined ? {} : { target: { ne: importId } }),
+                    NOT: {
+                        actor: {
+                            type: { in: [principal.space.name, principal.installation.name] },
+                        },
+                    },
+                },
+            },
+            { limit: 1 },
+        );
+        if (calls.length > 0) {
+            return false;
+        }
+
+        // find access that its creation did not give, whose calls the account's home records
+        const creation = accountObject.Space.creation({ id, scope });
+        const created = creation.relationships?.map(({ subject }) => subject.id) ?? [];
+        const own = new Set([id, ...created]);
+        const kinds = new Set<string>([principal.machine.name, principal.installation.name]);
+        const access = await database
+            .select()
+            .from(accessRelationship)
+            .where(eq(accessRelationship.objectId, id));
+
+        return access.every(
+            ({ linkDigest, subjectId, subjectType }) =>
+                linkDigest === null && (own.has(subjectId) || kinds.has(subjectType)),
+        );
     }
 
     /** Read the person whose restore is under way, null for none. */
@@ -201,7 +255,7 @@ export class SpaceRestore {
 
             // record the changes in the history of each object
             await this.#recordHistory(store, difference, restore);
-            await this.#finish({ decision: READY, omitted, isCopyExpiring: true });
+            await this.#finish({ decision: READY, omitted, isExpiring: true });
         } catch (error) {
             await this.#fail(error);
             this.reopen();
@@ -269,7 +323,7 @@ export class SpaceRestore {
         // open the space incomplete when that fails too
         try {
             await this.undo(failed, buckets, migrate);
-            await this.#finish({ isCopyExpiring: true });
+            await this.#finish({ isExpiring: true });
         } catch (error) {
             await this.#requireLasting(error);
             await this.#retainCopy(Failure.of(error));
@@ -288,7 +342,7 @@ export class SpaceRestore {
             reason: BACKUP_INCOMPLETE,
             message: `cannot undo the restore: ${message}: run 'destack backup ${number} restore'`,
         };
-        await this.#finish({ decision, isCopyExpiring: false });
+        await this.#finish({ decision, isExpiring: false });
     }
 
     /** Throw an error again that may pass within the time that a restore waits. */
@@ -317,7 +371,7 @@ export class SpaceRestore {
         const { decision } = ObjectController.failed(Failure.of(error));
         const decided = present(decision, "the decision");
         if (restore.step === "copy") {
-            await this.#finish({ decision: decided, isCopyExpiring: true });
+            await this.#finish({ decision: decided, isExpiring: true });
 
             return undefined;
         }
@@ -337,14 +391,14 @@ export class SpaceRestore {
     async #finish({
         decision,
         omitted,
-        isCopyExpiring,
+        isExpiring,
     }: {
         /** The decision. */
         readonly decision?: Decision;
         /** What the file lacked, absent for no change. */
         readonly omitted?: BackupOmission[];
-        /** Whether the copy before the restore expires from now on. */
-        readonly isCopyExpiring: boolean;
+        /** Whether the copy before the restore, and an import, expire from now on. */
+        readonly isExpiring: boolean;
     }): Promise<void> {
         // decide the condition, else read the one of the failure for the copy
         const conditions = decision === undefined ? undefined : await this.#decide(decision);
@@ -356,7 +410,8 @@ export class SpaceRestore {
             const { database } = this.#space;
             const { table } = backup;
             const now = database.state.environment.clock.now();
-            const { id, restore } = this.#backup;
+            const expiresAt = now + Duration.milliseconds(Retention.month);
+            const { id, reason, restore } = this.#backup;
             const { requestId } = present(restore, `the restore of '${id}'`);
             await database.transaction(async (transaction) => {
                 // open the backup to another restore
@@ -367,6 +422,7 @@ export class SpaceRestore {
                         waitsUntil: null,
                         ...(omitted === undefined ? {} : { omitted }),
                         ...(conditions === undefined ? {} : { conditions }),
+                        ...(isExpiring && reason === "import" ? { expiresAt } : {}),
                     })
                     .where(eq(table.id, id));
 
@@ -374,12 +430,11 @@ export class SpaceRestore {
                 const isCopy = and(eq(table.undoesId, id), eq(table.requestId, requestId));
                 const [copy] = await transaction.select().from(table).where(isCopy);
                 if (copy !== undefined) {
-                    const expiresAt = now + Duration.milliseconds(Retention.month);
                     await transaction
                         .update(table)
                         .set({
                             conditions: { ...copy.conditions, [RESTORED_CONDITION]: outcome },
-                            ...(isCopyExpiring ? { expiresAt } : {}),
+                            ...(isExpiring ? { expiresAt } : {}),
                         })
                         .where(isCopy);
                 }

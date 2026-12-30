@@ -266,7 +266,7 @@ test("import the space of another person", async () => {
     expect((await mentionsOf(source, identifiers)).length).toBeGreaterThan(0);
     expect(await mentionsOf(target, identifiers)).toEqual([]);
 
-    // leave none of its objects, but in events those of the walks and what the file lacks
+    // find no object of the source, except in events
     const left = (await mentionsOf(target, objects)).map((mention) => {
         const name = mention.slice(0, mention.indexOf(": "));
 
@@ -735,6 +735,116 @@ test("import a space without the code of an app", async () => {
             names: [],
             apps: 0,
         },
+    });
+});
+
+test("leave out an app with other tables", async () => {
+    // write a home with two apps as a file
+    const { fixture } = await openSpace();
+    const { fixture: source } = await openHome(fixture, "ada@example.org");
+    const { crypto } = fixture.environment;
+    const first = noteType({ body: field.string().optional() }, { version: "2026.12.3" });
+    await source.install(JOURNAL_PACKAGE.build);
+    await fill(source);
+    await source.install(
+        await notesBuild([first, requesting({})], crypto, {}, [], {}, "2026.12.3"),
+    );
+    await source.simulation.idle();
+    const file = await exportSpace(source);
+
+    // publish a release that has another type of a field
+    const { fixture: target } = await openHome(fixture, "bob@example.org");
+    const changed = noteType({ body: field.number() }, { version: "2026.12.4" });
+    await target.publish(await notesBuild([changed], crypto, {}, [], {}, "2026.12.4"));
+    const { cache } = target.machine;
+    const release = cache.release.bind(cache);
+    using _ = vi
+        .spyOn(cache, "release")
+        .mockImplementation(async (packageId, wanted) =>
+            packageId === ids.package
+                ? await release(packageId, { kind: "release", version: "2026.12.4" })
+                : await release(packageId, wanted),
+        );
+
+    // find it before the import, which brings the rest
+    const { backup, id } = await sendFile(target, file);
+    const { file: compared } = await backup.compare({ spaceId: target.id, id });
+    const { ready, omitted } = await importFile(target, file);
+    const { table: installed } = object.installation;
+    const apps = await target.database.select().from(installed);
+    target.takeRefusals();
+    const lost = ["release", "notes", 0];
+    expect({
+        compared: compared?.omitted.map((each) => [each.kind, each.title, each.count]),
+        installations: compared?.installations.map(({ name }) => name),
+        ready,
+        omitted,
+        apps: apps.filter(({ source: { kind } }) => kind !== "distribution").length,
+        titles: (await titlesOf(target)).length,
+    }).toEqual({
+        compared: [lost],
+        installations: ["journal"],
+        ready: "true",
+        omitted: [["secret", "token", 1], lost],
+        apps: 0,
+        titles: 2,
+    });
+});
+
+test("delete a damaged file after a month", async () => {
+    // send half of a file to a home
+    const { fixture } = await openSpace();
+    const file = await exportSpace(fixture);
+    const { backup, id } = await sendFile(fixture, file.slice(0, file.size / 2));
+    const now = fixture.environment.clock.now();
+    const failed = await backup.get({ scope: fixture.id, id });
+    fixture.takeRefusals();
+    expect({
+        reason: failed.conditions[object.READY_CONDITION]?.reason,
+        days: Math.round((present(failed.expiresAt, "the end") - now) / 86_400_000),
+    }).toEqual({ reason: "FILE_INVALID", days: 30 });
+});
+
+test("answer an import after a restart", async () => {
+    // send a file to a new home
+    const { fixture } = await openSpace();
+    const { fixture: source } = await openHome(fixture, "ada@example.org");
+    await source.install(JOURNAL_PACKAGE.build);
+    await fill(source);
+    await source.simulation.idle();
+    const file = await exportSpace(source);
+    const { fixture: target } = await openHome(fixture, "bob@example.org");
+    const { id } = await sendFile(target, file);
+
+    // stop its machine, and answer once it serves again
+    await target.restart({});
+    const owner = target.person(await target.universe.elevate(target.owner));
+    const { backup } = owner.client(installationPackage);
+    const before = await backup.get({ scope: target.id, id });
+    await backup.restore({ spaceId: target.id, id });
+    await target.simulation.idle();
+    for (let attempts = 0; attempts < 10; attempts += 1) {
+        const [row] = await target.database
+            .select()
+            .from(object.backup.table)
+            .where(eq(object.backup.table.id, id));
+        if (row?.restore === null) {
+            break;
+        }
+        await refusal(backup.get({ scope: target.id, id }));
+        await target.simulation.sleep(60_000);
+    }
+    const after = await backup.get({ scope: target.id, id });
+    expect({
+        before: [before.reason, object.Backup.phase(before), before.expiresAt],
+        phase: object.Backup.phase(after),
+        isExpiring: after.expiresAt !== null,
+        titles: (await titlesOf(target)).length,
+    }).toEqual({
+        before: ["import", "copied", null],
+        phase: "copied",
+        isExpiring: true,
+        titles: 2,
     });
 });
 

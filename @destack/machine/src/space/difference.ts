@@ -1,5 +1,5 @@
-import { accessRelationship, principal, TableMapping } from "@destack/access";
-import { type Row, Table, TABLE } from "@destack/db";
+import { accessRelationship, accessRole, principal, TableMapping } from "@destack/access";
+import { isNotNull, type Row, Table, TABLE } from "@destack/db";
 import {
     DatabaseDifference,
     type DatabaseDifferenceOptions,
@@ -10,10 +10,13 @@ import {
     type RowDifference,
     SnapshotPage,
 } from "@destack/db/database";
+import { compareDatabase } from "@destack/db/inspect";
+import { Failure } from "@destack/error";
 import { eventSegment } from "@destack/event";
 import {
     type BackupInstallation,
     build,
+    databaseState,
     type ExportInstallation,
     type BackupOmission,
     installation,
@@ -22,6 +25,7 @@ import {
     type SpaceSelection,
     type TypeDifference,
 } from "@destack/installation/object";
+import { MAIN_DATABASE } from "@destack/installation/declare";
 import installationPackage from "@destack/installation/package";
 import {
     AccessPresentation,
@@ -33,9 +37,12 @@ import {
     StepDescription,
 } from "@destack/object";
 import { planAccess } from "@destack/object/inspect";
+import type { PackageId } from "@destack/package";
 import { type ChangeCount, ResourceId } from "@destack/resource";
 import { Digest, type JsonObject, present, schema } from "@destack/schema";
 import { Scope, Subject } from "@destack/sync";
+import { InstallationTarget } from "../installation/target.ts";
+import { ReleaseTypes } from "./database.ts";
 import { SpaceExport } from "./export.ts";
 import { BuildRow, InstallationRow } from "./install.ts";
 import { IdentifierMap } from "./identifier.ts";
@@ -46,6 +53,22 @@ import type { Space } from "./space.ts";
 const PRINCIPALS: ReadonlySet<unknown> = new Set(
     Object.values(principal).map(({ definition }) => definition.name),
 );
+
+/** The tables of an app that the database of a file has. */
+interface AppliedState {
+    /** The digest of the types. */
+    readonly digest: Digest;
+    /** The types with their tables. */
+    readonly types: ReleaseTypes;
+}
+
+/** The count of no rows. */
+const NO_ROWS: Readonly<Record<RowDifference["kind"], number>> = {
+    added: 0,
+    changed: 0,
+    trashed: 0,
+    deleted: 0,
+};
 
 /** The fields with the authors of an object, who have no access by them. */
 const AUTHORS = new Set(["createdById", "updatedById", "deletedById"]);
@@ -199,6 +222,8 @@ export class SpaceDifference {
     readonly #unrestored: ReadonlySet<string | undefined>;
     /** The keys of the types whose present objects every restore leaves. */
     readonly #present: ReadonlySet<string>;
+    /** The roles that the apps of the space manage, which the file of another space leaves. */
+    readonly #managed: ReadonlySet<unknown>;
 
     /** Store what the rows are compared with. */
     private constructor(
@@ -208,6 +233,7 @@ export class SpaceDifference {
         comparison: Omit<DatabaseDifferenceOptions, "selection">,
         identifiers: IdentifierMap,
         additions: Additions,
+        managed: ReadonlySet<unknown>,
         isHistoryAbsent: boolean,
     ) {
         // set the space and the snapshots
@@ -218,6 +244,7 @@ export class SpaceDifference {
         this.#comparison = comparison;
         this.#identifiers = identifiers;
         this.#additions = additions;
+        this.#managed = managed;
         this.isHistoryAbsent = isHistoryAbsent;
         const typesOf = (rules: readonly string[]) =>
             space.database.tables
@@ -264,14 +291,27 @@ export class SpaceDifference {
                 { ...comparison, stamp },
                 identifiers,
                 { objects: new Set(), tables: [], links: new Set() },
+                new Set(),
                 false,
             );
         }
 
         // find what the space has anew, and what the restore to undo added
-        const tables = (await DatabaseHandle.applied(database)).filter(isAppended);
+        const applied = await DatabaseHandle.applied(database);
+        const roles = isMoved ? accessRole[TABLE].sqlName : undefined;
+        const tables = applied.filter(
+            (table) => isAppended(table) || table[TABLE].sqlName === roles,
+        );
         await addAliases(space, tables, comparison, identifiers);
         const additions = await additionsOf(space, options, comparison);
+
+        // find the roles that apps manage here
+        const managed = isMoved
+            ? await database
+                  .select({ id: accessRole.id })
+                  .from(accessRole)
+                  .where(isNotNull(accessRole.managerInstallationId))
+            : [];
 
         // compare over the empty tables of an app that a restore to undo added
         const isHistoryAbsent = isMoved || (await isHistoryAbsentIn(space, base, wanted));
@@ -289,6 +329,7 @@ export class SpaceDifference {
             },
             identifiers,
             additions,
+            new Set(managed.map(({ id }) => id)),
             isHistoryAbsent,
         );
     }
@@ -502,8 +543,17 @@ export class SpaceDifference {
             Object.entries(every).filter(([, type]) => seen.has(type)),
         );
         const people = new Map<string, number>();
-        const observe =
+        const countPeople =
             caller === null ? undefined : await this.#countPeople(objects, caller, people);
+        const managed = new Map<string, Record<RowDifference["kind"], number>>();
+        const observe = (table: Table, each: RowDifference) => {
+            countPeople?.(table, each);
+            if ((each.row["managerInstallationId"] ?? null) !== null) {
+                const { sqlName } = table[TABLE];
+                const known = managed.get(sqlName) ?? NO_ROWS;
+                managed.set(sqlName, { ...known, [each.kind]: known[each.kind] + 1 });
+            }
+        };
         const written = await difference.counts(
             (table) => table[TABLE].sqlName in types,
             parentsOf([...difference.tables.values()], types),
@@ -523,14 +573,19 @@ export class SpaceDifference {
                           trashed: 0,
                           deleted: isDeleted ? await countOf(base) : 0,
                       }
-                    : present(written.get(name), `the count of '${name}'`);
+                    : subtract(
+                          present(written.get(name), `the count of '${name}'`),
+                          managed.get(name),
+                      );
             if (Object.values(count).some((total) => total > 0)) {
                 counts.push({ ...type, ...count });
             }
         }
 
-        // add up the rows that belong to no such object
-        const rest = [...written].flatMap(([name, count]) => (name in types ? [] : [count]));
+        // add up the rows that belong to no such object, and the objects that apps manage
+        const rest = [...written].flatMap(([name, count]) =>
+            name in types ? (managed.get(name) ?? []) : [count],
+        );
 
         return {
             types: counts,
@@ -631,17 +686,26 @@ export class SpaceDifference {
         return isStored || (await this.#space.isLoadable(image)) ? image : undefined;
     }
 
-    /** Find the apps that a file adds without code here, by their package. */
+    /** Find the apps that a file adds without code here, or whose code refuses its tables. */
     async omissions(): Promise<ReadonlyMap<string, BackupOmission>> {
         // read each app that the file adds
         const { blobs, database } = this.#space;
         const { environment } = database.state;
         const omissions = new Map<string, BackupOmission>();
         const builds = await this.#builds();
-        for (const row of await this.added()) {
-            // skip one with code
-            const { id, name, packageId } = row;
-            if ((await this.#image(row, builds)) !== undefined) {
+        const states = await this.#states();
+        const added = await Promise.all(
+            (await this.added()).map(async (row) => {
+                const image = await this.#image(row, builds);
+                const isReadable =
+                    image !== undefined && (await this.#isReadable(row.packageId, image, states));
+
+                return { ...row, image, isReadable };
+            }),
+        );
+        for (const { id, name, packageId, image, isReadable } of added) {
+            // skip one whose code reads its tables
+            if (isReadable) {
                 continue;
             }
 
@@ -656,7 +720,8 @@ export class SpaceDifference {
                 ),
             );
             const count = counts.reduce((total, each) => total + each, 0);
-            omissions.set(packageId, { kind: "installation", id, title: name, count });
+            const kind = image === undefined ? "installation" : "release";
+            omissions.set(packageId, { kind, id, title: name, count });
         }
 
         return new Map(
@@ -664,6 +729,77 @@ export class SpaceDifference {
                 one.title.localeCompare(other.title, "en"),
             ),
         );
+    }
+
+    /** Read the applied tables of each app in the file by package. */
+    async #states(): Promise<ReadonlyMap<PackageId, readonly AppliedState[]>> {
+        // read the states that the database has
+        const { blobs, database } = this.#space;
+        const { environment } = database.state;
+        const pages = DatabaseSnapshot.rows(blobs, this.wanted, databaseState.table, environment);
+        const rows = (await Array.fromAsync(pages)).flat();
+        const applied = rows.filter(({ status }) => status === "applied");
+        const states = await Promise.all(
+            applied.map(async ({ phase, state }) => {
+                const digest = Digest.parse(state);
+
+                return { digest, phase, types: await blobs.readJson(digest, ReleaseTypes) };
+            }),
+        );
+
+        // leave the states that an update replaces, unless an app has no other
+        const byPackage = Map.groupBy(states, ({ types }) => types.packageId);
+
+        return new Map(
+            [...byPackage].map(([packageId, each]) => {
+                const active = each.filter(({ phase }) => phase === "active");
+
+                return [packageId, active.length === 0 ? each : active];
+            }),
+        );
+    }
+
+    /** Report whether an image changes the tables of its app in the file without deleting data. */
+    async #isReadable(
+        packageId: PackageId,
+        image: Digest,
+        states: ReadonlyMap<PackageId, readonly AppliedState[]>,
+    ): Promise<boolean> {
+        // read the tables of the image, once the space has it
+        const { blobs, machine } = this.#space;
+        if ((await this.#space.builds.rootOf(image)) === undefined) {
+            await this.#space.pull(packageId, image);
+        }
+        const described = await InstallationTarget.describe(image, { space: this.#space, blobs });
+        const next = described.states[MAIN_DATABASE];
+
+        // accept the same tables
+        const others = (states.get(packageId) ?? []).filter(({ digest }) => digest !== next);
+        if (next === undefined || others.length === 0) {
+            return true;
+        }
+
+        // plan the change of each state as an update does
+        const describe = (types: ReleaseTypes) => ({
+            description: {
+                name: MAIN_DATABASE,
+                spec: { replicated: [] },
+                ...machine.schema.describe(types),
+            },
+            symbol: { package: installationPackage },
+        });
+        const wanted = describe(await blobs.readJson(next, ReleaseTypes));
+        try {
+            const plans = others.map(({ types }) => compareDatabase(describe(types), wanted));
+
+            return plans.every(({ steps }) => steps.every(({ risk }) => risk !== "destructive"));
+        } catch (error) {
+            if (!Failure.isRefusal(error)) {
+                throw error;
+            }
+
+            return false;
+        }
     }
 
     /** Count the principals that get access into a map, by unserved types and then by each row. */
@@ -827,6 +963,10 @@ export class SpaceDifference {
         ) {
             return true;
         }
+        // leave a role with its permissions as the app here manages it
+        else if (this.#managed.has(row["id"]) || this.#managed.has(row["roleId"])) {
+            return true;
+        }
         // delete no scope of a present object, and nothing where a person could not read all
         else if (kind === "deleted") {
             const isScope = sqlName === Scope.table[TABLE].sqlName;
@@ -846,6 +986,20 @@ export class SpaceDifference {
         // leave out a file's rows of a table that its app declares to stay in a space
         return this.isFile && rule === "owned";
     }
+}
+
+/** Subtract a count of rows from another one. */
+function subtract<Count extends Readonly<Record<RowDifference["kind"], number>>>(
+    count: Count,
+    { added, changed, trashed, deleted }: typeof NO_ROWS = NO_ROWS,
+): Count {
+    return {
+        ...count,
+        added: count.added - added,
+        changed: count.changed - changed,
+        trashed: count.trashed - trashed,
+        deleted: count.deleted - deleted,
+    };
 }
 
 /** List the principals that a row of an unknown type names in any field, but not its authors. */
@@ -888,7 +1042,7 @@ function isAppended(table: Table): boolean {
     return isObject && table[TABLE].restore === "missing";
 }
 
-/** Map the installations and resources of a snapshot that the space has anew. */
+/** Map the installations, resources and roles of a snapshot that the space has anew. */
 async function addAliases(
     { database }: Space,
     tables: readonly Table[],
