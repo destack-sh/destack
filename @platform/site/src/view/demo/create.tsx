@@ -123,7 +123,7 @@ function CreateDialog(properties: { readonly type: CreatedType }) {
     const creation = () => CREATIONS[properties.type];
 
     // focus the title the reader opened, without scrolling the page
-    let title: HTMLInputElement | undefined;
+    let title: HTMLTextAreaElement | undefined;
     onSettled(() => {
         if (!isScene) {
             title?.focus({ preventScroll: true });
@@ -244,15 +244,24 @@ function CreateDialog(properties: { readonly type: CreatedType }) {
 
                 {/* Title and text */}
                 <div data-note="subject" {...style.attrs(styles.head)}>
-                    <input
-                        ref={(element: HTMLInputElement) => {
+                    <textarea
+                        rows={1}
+                        ref={(element: HTMLTextAreaElement) => {
                             title = element;
                         }}
                         value={draft().title}
                         aria-label={locale().render(t.context("label")`Title`)}
                         placeholder={locale().render(t.context("label")`Title`)}
-                        onInput={(event) => edit({ title: event.currentTarget.value })}
-                        {...style.attrs(text.title, styles.bare)}
+                        onInput={(event) =>
+                            edit({ title: event.currentTarget.value.replaceAll("\n", " ") })
+                        }
+                        onKeyDown={(event) => {
+                            if (event.key === "Enter" && !event.isComposing) {
+                                event.preventDefault();
+                                event.currentTarget.form?.requestSubmit();
+                            }
+                        }}
+                        {...style.attrs(text.title, styles.bare, styles.title)}
                     />
                     <textarea
                         value={draft().note}
@@ -536,6 +545,7 @@ const styles = style.create({
         outlineStyle: "none",
         padding: 0,
     },
+    title: { fieldSizing: "content", overflow: "hidden", resize: "none" },
     note: { fontFamily: "inherit", resize: "none" },
     chips: { display: "flex", flexWrap: "wrap", gap: space[2] },
     answers: { alignItems: "center", display: "flex", justifyContent: "space-between" },

@@ -185,10 +185,11 @@ const styles = style.create({
         display: "grid",
         flexGrow: 1,
         gap: space[1],
+        gridTemplateColumns: "minmax(0, 1fr)",
         justifyItems: "start",
         minWidth: 0,
     },
-    object: { fontWeight: weight.medium },
+    object: { fontWeight: weight.medium, maxInlineSize: "100%", minInlineSize: 0 },
     quiet: { color: color.mutedForeground },
     actor: { color: color.foreground, fontWeight: weight.medium },
     quote: {

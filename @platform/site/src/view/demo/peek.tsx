@@ -498,7 +498,7 @@ const styles = style.create({
         margin: 0,
         padding: space[3],
     },
-    section: { display: "grid", gap: space[2] },
+    section: { display: "grid", gap: space[2], gridTemplateColumns: "minmax(0, 1fr)" },
     heading: {
         alignItems: "center",
         display: "flex",

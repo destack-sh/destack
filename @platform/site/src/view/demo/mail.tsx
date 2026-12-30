@@ -2,6 +2,7 @@ import { t } from "@destack/locale";
 import { PlainDate } from "@destack/schema";
 import * as style from "@destack/style";
 import type { Hue } from "@destack/style";
+import { media } from "@destack/style/media.stylex";
 import { text } from "@destack/theme/text";
 import { radius, space, swatch, weight } from "@destack/theme/tokens.stylex";
 import { Button } from "@destack/ui/button";
@@ -74,10 +75,13 @@ export function Mail() {
                                 size="sm"
                                 variant="ghost"
                                 data-note="plan"
+                                aria-label={locale().render(t.context("action")`Make a task`)}
                                 onClick={() => plan(email())}
                             >
                                 <Icon icon="square-check" />
-                                {locale().render(t.context("action")`Make a task`)}
+                                <span {...style.attrs(styles.planned)}>
+                                    {locale().render(t.context("action")`Make a task`)}
+                                </span>
                             </Button>
                             <Button
                                 isIconOnly
@@ -153,6 +157,7 @@ function EmailRow(properties: { readonly email: Email }) {
 
 /** The styles of an email's row. */
 const styles = style.create({
+    planned: { display: { default: "inline", [media.maxMd]: "none" } },
     mark: {
         blockSize: "0.375rem",
         borderRadius: radius.full,

@@ -95,14 +95,21 @@ function PageEditor(properties: { readonly page: Page }) {
             {/* Emoji and title */}
             <Glyph glyph={{ emoji: properties.page.emoji }} size="lg" />
             <span data-note="title" {...style.attrs(styles.heading)}>
-                <input
+                <textarea
+                    rows={1}
                     value={properties.page.title}
                     aria-label={locale().render(t.context("label")`Title`)}
                     onInput={(event) =>
                         demo().space.pages.update(properties.page.id, {
-                            title: event.currentTarget.value,
+                            title: event.currentTarget.value.replaceAll("\n", " "),
                         })
                     }
+                    onKeyDown={(event) => {
+                        if (event.key === "Enter" && !event.isComposing) {
+                            event.preventDefault();
+                            event.currentTarget.blur();
+                        }
+                    }}
                     {...style.attrs(text.title, styles.title)}
                 />
             </span>
@@ -185,6 +192,8 @@ const styles = style.create({
         fieldSizing: "content",
         outline: "none",
         maxInlineSize: "100%",
+        overflow: "hidden",
         padding: 0,
+        resize: "none",
     },
 });

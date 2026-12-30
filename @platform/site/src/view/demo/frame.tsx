@@ -212,7 +212,9 @@ function Sidebar(properties: {
                     onClick={() => demo().find("")}
                 >
                     <Icon icon="search" />
-                    {locale().render(t.context("action")`Search`)}
+                    <span {...style.attrs(styles.label)}>
+                        {locale().render(t.context("action")`Search`)}
+                    </span>
                     <Kbd xstyle={styles.keys}>⌘K</Kbd>
                 </Button>
                 <Show when={properties.create}>
@@ -257,7 +259,12 @@ function Sidebar(properties: {
                                                 </PanelMenuIcon>
                                             )}
                                         </Show>
-                                        <span {...style.attrs(styles.label)}>
+                                        <span
+                                            {...style.attrs(
+                                                styles.label,
+                                                view.count !== undefined && styles.counted,
+                                            )}
+                                        >
                                             {locale().render(view.title)}
                                         </span>
                                     </PanelMenuButton>
@@ -292,10 +299,13 @@ const styles = style.create({
     search: {
         color: color.mutedForeground,
         flexGrow: 1,
+        flexShrink: 1,
         justifyContent: "start",
         minWidth: 0,
     },
     end: { marginInlineStart: "auto" },
     label: { minWidth: 0, overflow: "hidden", textOverflow: "ellipsis" },
+    // leave room for the count
+    counted: { marginInlineEnd: space[4] },
     keys: { marginInlineStart: "auto" },
 });
