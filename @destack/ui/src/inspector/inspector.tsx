@@ -87,7 +87,12 @@ import {
 import { GlyphPickerTrigger } from "../glyph-picker/index.ts";
 import { LineText } from "../line-text/index.ts";
 import { ObjectTypeLink } from "../object-type/index.ts";
-import { InspectorList, InspectorListHeader, InspectorListSections } from "./list.tsx";
+import {
+    InspectorList,
+    InspectorListHeader,
+    InspectorListSections,
+    useInspectorList,
+} from "./list.tsx";
 import { contentMarker } from "../card/marker.stylex.ts";
 import { touchLines } from "../position/index.ts";
 
@@ -417,6 +422,8 @@ export function InspectorPanel(properties: {
     ) => JSX.Element;
     /** What ends the header for objects of one type, their menu by default. */
     readonly header?: (type: ObjectTypeReference) => JSX.Element;
+    /** The sections of a list of one type, its counts, tags and last changes by default. */
+    readonly list?: (type: ObjectType) => JSX.Element;
     /** The content on a page without an object and a list, by default a line. */
     readonly fallback?: JSX.Element;
 }): JSX.Element {
@@ -455,7 +462,7 @@ export function InspectorPanel(properties: {
                     >
                         <InspectorList>
                             <InspectorListHeader />
-                            <InspectorListSections />
+                            <InspectorListContent>{properties.list}</InspectorListContent>
                         </InspectorList>
                     </Show>
                 }
@@ -491,6 +498,16 @@ export function InspectorPanel(properties: {
             </Show>
         </AsyncBoundary>
     );
+}
+
+/** Render the sections that a panel gives its list, else all of them. */
+function InspectorListContent(properties: {
+    /** The sections of a list of one type, absent for all. */
+    readonly children?: ((type: ObjectType) => JSX.Element) | undefined;
+}): JSX.Element {
+    const { object } = useInspectorList();
+
+    return <>{properties.children?.(object) ?? <InspectorListSections />}</>;
 }
 
 /** Render the inspector of a page without an object, once the page settles without a list. */

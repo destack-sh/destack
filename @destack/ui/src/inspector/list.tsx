@@ -1,4 +1,3 @@
-import { principal } from "@destack/access";
 import type { JsonCondition } from "@destack/db";
 import { AsyncBoundary } from "../boundary/index.ts";
 import {
@@ -6,6 +5,7 @@ import {
     type ObjectType,
     type QueryPhase,
     revision,
+    REVISION_TIMELINE,
     tag,
     tagging,
 } from "@destack/object";
@@ -201,12 +201,16 @@ export function InspectorList(properties: {
     );
 }
 
-/** Render a list's counts, tags and last changes. */
-export function InspectorListSections(): JSX.Element {
+/** Render a list's counts, tags and last changes, below the sections of its page. */
+export function InspectorListSections(properties: {
+    /** The page's own sections. */
+    readonly children?: JSX.Element;
+}): JSX.Element {
     const { object } = useInspectorList();
 
     return (
         <Inspector>
+            <AsyncBoundary fallback={null}>{properties.children}</AsyncBoundary>
             <InspectorListQuickFilters />
             <InspectorListFacets />
             <Show when={object.attaches(tagging)}>
@@ -475,13 +479,12 @@ function ListActivity(): JSX.Element {
     // skip what installations change by themselves
     const state = useInspectorList();
     const client = useClient({ object: state.object, revision }, state.scoped());
-    const where = { caller: { type: { ne: principal.installation.name } } } as const;
 
     // find the objects changed last, the same while their order stays
     const changed = useQuery(() =>
         client.object.findMany({
             layout: state.layout(),
-            ...state.where(state.list().filter, { [revision.plural]: where }),
+            ...state.where(state.list().filter, { [revision.plural]: REVISION_TIMELINE }),
             orderBy: { updatedAt: "desc" },
             limit: FEW_CHANGED,
         }),
@@ -493,7 +496,7 @@ function ListActivity(): JSX.Element {
     // read their revisions
     const revisions = useQuery(() =>
         client.revision.findMany({
-            where: { ...where, parent: { id: { in: [...ids()] } } },
+            where: { ...REVISION_TIMELINE, parent: { id: { in: [...ids()] } } },
             orderBy: { endedAt: "desc", id: "desc" },
             limit: FEW_REVISIONS,
         }),

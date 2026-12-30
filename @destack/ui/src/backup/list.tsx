@@ -1,0 +1,146 @@
+import {
+    Backup,
+    backup,
+    BACKUP_PHASES,
+    BACKUP_REASONS,
+    READY_CONDITION,
+} from "@destack/installation/object";
+import { t } from "@destack/locale";
+import * as style from "@destack/style";
+import { swatch } from "@destack/theme/tokens.stylex";
+import {
+    type JSX,
+    LayoutCatalog,
+    LayoutQuery,
+    omit,
+    Show,
+    useClient,
+    useLocale,
+} from "@destack/view";
+import { Icon } from "../icon/index.ts";
+import { ObjectLayoutContent, ObjectLayoutDisplay } from "../object-layout/index.ts";
+import {
+    ObjectListItem,
+    ObjectListItemContent,
+    ObjectListItemControl,
+    ObjectListItemIcon,
+    ObjectListItemLast,
+    type ObjectListItemProperties,
+    ObjectListItemSubtitle,
+    ObjectListItemTitle,
+    ObjectListItemValue,
+} from "../object-list/index.ts";
+import type { BackupItem } from "./backups.ts";
+import { BackupContents, useInstalledPackages } from "./contents.tsx";
+
+/** The titles of backups without one of their own, by reason. */
+const TITLES = {
+    ...BACKUP_REASONS,
+    person: { title: t.context("title")`Backup` },
+    schedule: { title: t.context("title")`Automatic backup` },
+} as const;
+
+/** Why a backup failed on a full disk. */
+const FULL = t.context("label")`the disk is full`;
+
+/** The width of a list whose rows stack their values below the title. */
+const STACKED = "@container object-list (width <= 28rem)";
+
+/** The styles of a backup's row. */
+const styles = style.create({
+    // share the first line with the time, and the second with the size
+    title: {
+        order: { default: null, [STACKED]: -2 },
+        flexGrow: { default: 0, [STACKED]: 1 },
+        flexBasis: { default: "auto", [STACKED]: "60%" },
+    },
+    time: { order: { default: null, [STACKED]: -1 } },
+    contents: { flexBasis: { default: 0, [STACKED]: "60%" } },
+    failed: { color: swatch.destructiveTintText },
+});
+
+/** Render the backups of the space by day, each with what it has and its size. */
+export function BackupList(): JSX.Element {
+    // read the backups, and the apps whose objects they count
+    const client = useClient({ backup });
+    const query = new LayoutQuery(client.backup, {
+        catalog: new LayoutCatalog(backup),
+        within: {},
+    });
+    const packages = useInstalledPackages();
+
+    return (
+        <ObjectLayoutContent query={query}>
+            <ObjectLayoutDisplay
+                query={query}
+                row={(item) => <BackupRow {...item} packages={packages()} />}
+            />
+        </ObjectLayoutContent>
+    );
+}
+
+/** Render a backup in the list: what it is, what it has or how far it is, its size and time. */
+function BackupRow(
+    properties: ObjectListItemProperties<BackupItem> & {
+        /** The packages of the apps in the space. */
+        readonly packages: ReadonlySet<string>;
+    },
+): JSX.Element {
+    // write the phase of one that is not copied
+    const locale = useLocale();
+    const isFailed = () => Backup.isFailed(properties.item);
+    const state = () => {
+        // leave a copied one to what it has
+        const phase = Backup.phase(properties.item);
+        const reason = properties.item.conditions[READY_CONDITION]?.reason;
+        if (phase === "copied") {
+            return undefined;
+        }
+
+        return phase === "copyFailed" && reason === "DISK_EXHAUSTED"
+            ? FULL
+            : BACKUP_PHASES[phase].title;
+    };
+    const value = (name: string) => ({
+        object: backup,
+        row: properties.item,
+        name,
+        properties: {},
+    });
+
+    return (
+        <ObjectListItem {...omit(properties, "packages")}>
+            <ObjectListItemControl />
+            <ObjectListItemIcon>
+                <Icon icon="database-backup" />
+            </ObjectListItemIcon>
+            <ObjectListItemContent>
+                <ObjectListItemTitle xstyle={[styles.title, isFailed() && styles.failed]}>
+                    <BackupTitle row={properties.item} />
+                </ObjectListItemTitle>
+                <ObjectListItemSubtitle xstyle={styles.contents}>
+                    <Show
+                        when={state()}
+                        fallback={
+                            <BackupContents row={properties.item} packages={properties.packages} />
+                        }
+                    >
+                        {(shown) => <>{locale().capitalize(locale().render(shown()))}</>}
+                    </Show>
+                </ObjectListItemSubtitle>
+                <ObjectListItemValue {...value("size")} />
+                <ObjectListItemLast {...value("createdAt")} xstyle={styles.time} />
+            </ObjectListItemContent>
+        </ObjectListItem>
+    );
+}
+
+/** Render a backup's own title, else what it is. */
+export function BackupTitle(properties: {
+    /** The backup. */
+    readonly row: Pick<Backup, "title" | "reason">;
+}): JSX.Element {
+    const locale = useLocale();
+
+    return <>{properties.row.title ?? locale().render(TITLES[properties.row.reason].title)}</>;
+}

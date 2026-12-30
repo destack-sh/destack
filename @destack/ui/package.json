@@ -19,6 +19,7 @@
         "./badge": "./src/badge/index.ts",
         "./breadcrumb": "./src/breadcrumb/index.ts",
         "./backdrop": "./src/backdrop/index.ts",
+        "./backup": "./src/backup/index.ts",
         "./curve-field": "./src/curve-field/index.ts",
         "./link": "./src/link/index.ts",
         "./link-list": "./src/link-list/index.ts",
