@@ -3,7 +3,16 @@ import { ObjectStore } from "../server/store.ts";
 import { AccessContext, Caller } from "@destack/access";
 import { TestDatabase } from "@destack/db/test";
 import { PackageVersion } from "@destack/package";
-import { ReplicaSet, RequestId, Scope, SyncError, type Publisher } from "@destack/sync";
+import {
+    replica,
+    replicaPosition,
+    ReplicaSet,
+    replicaSubscription,
+    RequestId,
+    Scope,
+    SyncError,
+    type Publisher,
+} from "@destack/sync";
 import { testCallKey } from "@destack/object/test";
 import { present, schema } from "@destack/schema";
 import { Failure } from "@destack/error";
@@ -61,6 +70,60 @@ test("refuse a final failure", async () => {
         read: refused,
         waited: refused,
     });
+});
+
+test("read a shape's own queries alone", async () => {
+    // store a replica with a followed query, a refused one and an unreadable one
+    const environment = testSimulation().environment("test");
+    const storage = await TestDatabase.create(pageDatabase, { environment, isMigrated: true });
+    onTestFinished(() => storage.close());
+    const { database } = storage;
+    const { scope } = plans;
+    const followed = page.query({ where: { title: "Plan" } });
+    const refused = page.query({ where: { title: "Draft" } });
+    const unreadable = page.query({ where: { title: "Broken" } });
+    const denied = SyncError.of("SCOPE_NOT_FOUND", "scope not found");
+    const name = Shape.replicaName(Shape.typeOf(followed, [page]).publication);
+    await database.transaction(async (transaction) => {
+        await transaction.insert(replica).values({ name, scope, tables: [] });
+        await transaction
+            .insert(replicaPosition)
+            .values({ name, scope, log: "log", epoch: "epoch", sequence: 1 });
+        await transaction.insert(replicaSubscription).values({
+            name,
+            scope,
+            publication: "durable",
+            target: spaceId,
+            audience: "contained",
+            parameters: {
+                queries: schema.json().parse({
+                    [Shape.named(followed)]: followed,
+                    [Shape.named(unreadable)]: "none",
+                }),
+                refusals: { [Shape.named(refused)]: Failure.of(denied) },
+            },
+        });
+    });
+
+    // expect the followed one ready, the refused one refused and the other missing
+    const isReady = (query: ObjectQueryInput) =>
+        Shape.isReady(database, { scope, queries: [query] }, [page]);
+    expect({
+        followed: await isReady(followed),
+        refused: await refusal(isReady(refused)),
+        both: await refusal(
+            Shape.isReady(database, { scope, queries: [followed, refused] }, [page]),
+        ),
+        absent: await isReady(page.query({ where: { title: "Other" } })),
+    }).toEqual({
+        followed: true,
+        refused: ["NOT_FOUND", "SCOPE_NOT_FOUND", "scope not found"],
+        both: ["NOT_FOUND", "SCOPE_NOT_FOUND", "scope not found"],
+        absent: false,
+    });
+    await expect(isReady(unreadable)).rejects.toThrow(
+        new TypeError(`query '${Shape.named(unreadable)}' is invalid: no object`),
+    );
 });
 
 test("subscribe fixed and row shapes", async () => {

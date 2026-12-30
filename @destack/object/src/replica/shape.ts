@@ -9,14 +9,9 @@ import {
 } from "@destack/sync";
 import type { RecordImage, Table, TableCondition } from "@destack/db";
 import type { DatabaseConnection, Snapshot, Watch } from "@destack/db/database";
-import { canonicalize, Digest, present, schema } from "@destack/schema";
+import { Digest, JsonValue, present, schema } from "@destack/schema";
 import type { ObjectType } from "../object/object.ts";
-import {
-    EPHEMERAL_PUBLICATION,
-    EphemeralParameters,
-    DurableParameters,
-    type ObjectQueryInput,
-} from "./replica.ts";
+import { EPHEMERAL_PUBLICATION, type ObjectQueryInput } from "./replica.ts";
 
 /** How long a live query stays followed once no follower asks: five minutes, Zero's default. */
 export const QUERY_TTL = { minutes: 5 } as const;
@@ -204,28 +199,23 @@ export const Shape = {
                     return false;
                 }
 
-                // refuse a query the source refused
-                const parameters =
-                    publication === EPHEMERAL_PUBLICATION ? EphemeralParameters : DurableParameters;
-                const reflected = parameters.parse(recorded.parameters);
-                const refusals = "refusals" in reflected ? (reflected.refusals ?? {}) : {};
+                // refuse a query the source refused, by JSON the replica stored through its schema
+                const { queries: reflected = {}, refusals = {} } = recorded.parameters;
                 for (const query of queries) {
-                    const refusal = refusals[Shape.named(query)];
+                    const refusal = memberOf(refusals, Shape.named(query));
                     if (refusal !== undefined) {
-                        throw Failure.error(refusal);
+                        throw Failure.error(Failure.parse(refusal));
                     }
                 }
 
-                // require each query among the recorded ones
-                const has = reflected.queries ?? {};
-
+                // require each query among the recorded ones, as the JSON the replica stores
                 return queries.every((query) => {
-                    const recordedQuery = has[Shape.named(query)];
+                    const entry = memberOf(reflected, Shape.named(query));
+                    if (entry !== undefined && !JsonValue.isObject(entry)) {
+                        throw new TypeError(`query '${Shape.named(query)}' is invalid: no object`);
+                    }
 
-                    return (
-                        recordedQuery !== undefined &&
-                        canonicalize(recordedQuery) === canonicalize(query)
-                    );
+                    return JsonValue.equals(entry, query);
                 });
             }),
         );
@@ -274,3 +264,12 @@ export const Shape = {
         }
     },
 };
+
+/** Read a member of a stored object, absent when it has none, refusing any other value. */
+function memberOf(value: JsonValue, name: string): JsonValue | undefined {
+    if (!JsonValue.isObject(value)) {
+        throw new TypeError("replica parameters are invalid: the member is not an object");
+    }
+
+    return value[name];
+}
