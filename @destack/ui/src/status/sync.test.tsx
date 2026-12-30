@@ -1,15 +1,17 @@
 import { principal } from "@destack/access";
+import { t } from "@destack/locale";
 import { TestDatabase } from "@destack/db/test";
 import { Failure } from "@destack/error";
 import { CallError, ObjectConnectionState, type ObjectSync } from "@destack/object";
 import { ObjectRemote } from "@destack/object/client";
 import { DeviceReplica } from "@destack/object/device";
+import { present } from "@destack/schema";
 import { Scope } from "@destack/sync";
-import { expect, onTestFinished, test } from "@destack/test";
-import { ActionRegistry, type JSX, Loading, useStatuses } from "@destack/view";
+import { expect, onTestFinished, test, vi } from "@destack/test";
+import { ActionRegistry, type JSX, Loading, useActions, useStatuses } from "@destack/view";
 import { MountRoot, render, testMount, testWorld } from "@destack/view/test";
 import { note } from "../test/wiki.ts";
-import { discardChange, SyncStatus } from "./sync.tsx";
+import { discardChange, retryChange, SyncStatus } from "./sync.tsx";
 
 /** A refused change's mutation id. */
 const REFUSED = "019f7480-0000-7000-8000-000000000001";
@@ -45,9 +47,10 @@ test("offer dismiss only with the refusal a row gives", async () => {
     expect({ listed, dismissed }).toEqual({ listed: [], dismissed: [REFUSED] });
 });
 
-/** Write what the view's statuses show. */
-function Statuses(): JSX.Element {
+/** Write what the view's statuses show, and give the view's actions. */
+function Statuses(properties: { readonly follow: (actions: ActionRegistry) => void }): JSX.Element {
     const statuses = useStatuses();
+    properties.follow(useActions());
 
     return <pre>{JSON.stringify(statuses.entries().map(({ content }) => content))}</pre>;
 }
@@ -55,7 +58,7 @@ function Statuses(): JSX.Element {
 test("show outdated rows", async () => {
     // fail the home of the notes
     const failure = Failure.http("SERVICE_UNAVAILABLE", "notes are unavailable");
-    const shown = await renderStatuses({
+    const { shown } = await renderStatuses({
         connection: ObjectConnectionState.online,
         pull: { failing: { [SPACE]: { [note.publication]: failure } } },
     });
@@ -73,7 +76,7 @@ test("show outdated rows", async () => {
 
 test("show unsaved changes of a starting space", async () => {
     // wait with a change for a space that starts
-    const shown = await renderStatuses({
+    const { shown } = await renderStatuses({
         connection: ObjectConnectionState.offline(STARTING),
         push: { waiting: { [REFUSED]: 1 }, refusals: [], failing: null },
     });
@@ -84,13 +87,81 @@ test("show unsaved changes of a starting space", async () => {
 });
 
 test("show a starting space", async () => {
-    const shown = await renderStatuses({ connection: ObjectConnectionState.offline(STARTING) });
+    const { shown } = await renderStatuses({ connection: ObjectConnectionState.offline(STARTING) });
 
     await expect.poll(shown).toEqual([{ text: "Starting", progress: "indeterminate" }]);
 });
 
-/** Render the statuses of a device in a state of its sync, and read what they show. */
-async function renderStatuses(sync: Partial<ObjectSync>): Promise<() => unknown> {
+test("discard and retry equal refusals", async () => {
+    // refuse three changes alike, and one of another title
+    const error = Failure.of(
+        new CallError("NOT_FOUND", {
+            reason: "OBJECT_NOT_FOUND",
+            domain: "@destack/object",
+            message: "setting not found",
+        }),
+    );
+    const refusal = (id: string) => ({ id, calls: [], error, title: t`New setting`, text: "" });
+    const refusals = [
+        refusal(REFUSED),
+        refusal("019f7480-0000-7000-8000-000000000002"),
+        { ...refusal("019f7480-0000-7000-8000-000000000003"), title: t`New note` },
+        refusal("019f7480-0000-7000-8000-000000000004"),
+    ];
+    const { shown, client, actions } = await renderStatuses({
+        push: { waiting: {}, refusals, failing: null },
+    });
+    await expect.poll(shown).toEqual([
+        {
+            text: "4 changes not saved",
+            icon: "triangle-exclamation-point",
+            tone: "danger",
+            rows: [
+                row("New setting", REFUSED, "×3"),
+                row("New note", "019f7480-0000-7000-8000-000000000003"),
+            ],
+        },
+    ]);
+
+    // run both actions of the row, by its first change
+    const dismiss = vi.spyOn(client, "$dismiss").mockResolvedValue();
+    const retry = vi.spyOn(client, "$retry").mockResolvedValue();
+    await actions().run(retryChange, null, { id: REFUSED });
+    await actions().run(discardChange, null, { id: REFUSED });
+
+    // expect the three alike in order, and the other one untouched
+    const alike = [refusals[0], refusals[1], refusals[3]].map((each) => [each?.id]);
+    expect({ retried: retry.mock.calls, dismissed: dismiss.mock.calls }).toEqual({
+        retried: alike,
+        dismissed: alike,
+    });
+});
+
+/** Describe the row of a refused setting or note. */
+function row(text: string, id: string, meta?: string) {
+    return {
+        text,
+        ...(meta === undefined ? {} : { meta }),
+        detail: "Deleted, or no longer shared with you.",
+        actions: [
+            { title: "Try again", action: referenceOf(retryChange), input: { id } },
+            {
+                title: "Discard",
+                action: referenceOf(discardChange),
+                input: { id },
+                isDestructive: true,
+            },
+        ],
+    };
+}
+
+/** Refer to an action as a status writes it. */
+function referenceOf({ package: { id: packageId }, name }: typeof discardChange) {
+    return { packageId, name };
+}
+
+/** Render the statuses of a device in a state of its sync, with its device and its actions. */
+async function renderStatuses(sync: Partial<ObjectSync>) {
     // open a space's notes on a device
     const { simulation, tab } = testWorld();
     const environment = simulation.environment("view");
@@ -111,17 +182,23 @@ async function renderStatuses(sync: Partial<ObjectSync>): Promise<() => unknown>
 
     // set the state and render its statuses
     client.$sync.set({ ...client.$sync.value, ...sync });
+    const mount = { ...testMount(null, new Map([[SPACE, client]])), consent: () => false };
+    let registry: ActionRegistry | undefined;
     const { container } = render(
         () => (
-            <MountRoot mount={testMount(null, new Map([[SPACE, client]]))}>
+            <MountRoot mount={mount}>
                 <Loading fallback={null}>
                     <SyncStatus />
-                    <Statuses />
+                    <Statuses follow={(actions) => (registry = actions)} />
                 </Loading>
             </MountRoot>
         ),
         { environment: tab },
     );
 
-    return (): unknown => JSON.parse(container.querySelector("pre")?.textContent ?? "null");
+    return {
+        client,
+        actions: () => present(registry, "the view's actions"),
+        shown: (): unknown => JSON.parse(container.querySelector("pre")?.textContent ?? "null"),
+    };
 }
