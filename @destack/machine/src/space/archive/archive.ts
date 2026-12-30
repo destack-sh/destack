@@ -321,10 +321,24 @@ export class SpaceArchive {
         this.#isClosed = true;
         this.#loopAbort?.abort();
         await this.#loopDone;
+
+        // leave a failed upload to its caller, the last flush uploads it again
+        let isInFlightFailed = false;
         while (this.#inFlight !== undefined) {
-            await this.#inFlight.catch(() => {});
+            try {
+                await this.#inFlight;
+            } catch {
+                isInFlightFailed = true;
+            }
         }
-        if (flush && !this.#isFenced && (this.#dirtySince !== undefined || this.#hasExtraWrite)) {
+        if (
+            flush &&
+            !this.#isFenced &&
+            (isInFlightFailed ||
+                this.#dirtySince !== undefined ||
+                this.#hasExtraWrite ||
+                this.#pending !== undefined)
+        ) {
             await this.#flushOnce().catch((error: unknown) => {
                 if (!this.#isFenced && !MachineError.is(error, "ARCHIVE_CONFLICT")) {
                     this.#scope.captureException(error, { isEscaped: true });
