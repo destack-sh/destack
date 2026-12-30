@@ -2351,6 +2351,12 @@
             "locations": ["src/branch/object.ts"],
             "translation": "Scarta"
         },
+        "4z9clw8lomk1": {
+            "source": "{$none}, unfinished",
+            "context": "option",
+            "locations": ["src/object/object.ts"],
+            "translation": "{$none}, non completato"
+        },
         "58wrf1enb7z3": {
             "source": "Check",
             "context": "action",
