@@ -1,8 +1,9 @@
 import { Failure } from "@destack/error";
 import { argument, plural, t } from "@destack/locale";
 import { defineAction, definePlaceKey, ObjectSync } from "@destack/object";
-import { schema } from "@destack/schema";
+import { canonicalize, schema } from "@destack/schema";
 import {
+    createMemo,
     defineStatus,
     type JSX,
     onCleanup,
@@ -153,7 +154,7 @@ export function SyncStatus(): JSX.Element {
         );
 
     // describe what asks for the person, and nothing of a calm sync
-    const content = (): StatusContent | undefined => {
+    const describe = (): StatusContent | undefined => {
         // read the refusals, waiting changes and connection
         const state = viewSync.sync();
         const refusals = state.push.refusals;
@@ -244,6 +245,9 @@ export function SyncStatus(): JSX.Element {
             return undefined;
         }
     };
+    const content = createMemo(describe, {
+        equals: (one, other) => canonicalize(one ?? null) === canonicalize(other ?? null),
+    });
 
     return (
         <Show when={content()}>{(shown) => <StatusItem status={sync} content={shown()} />}</Show>
