@@ -197,7 +197,7 @@ export function useOverflowEntry(options: OverflowEntryOptions): OverflowEntry |
     return overflow === null || around !== null ? undefined : overflow.add(options);
 }
 
-/** Where an element stands along the axis of its overflow, in pixels. */
+/** Where an element and its margins stand along the axis of its overflow, in pixels. */
 interface OverflowSpan {
     /** The element. */
     readonly element: HTMLElement;
@@ -545,15 +545,17 @@ export class OverflowState {
         };
     }
 
-    /** Read how much a shown menu lengthens the row: its length and the gap beside it. */
+    /** Read how much a shown menu lengthens the row: its length, margins and the gap beside it. */
     #menuLength(menu: HTMLElement): number {
         // read the gap of the row it stands in
         const isInline = untrack(this.#axis) === "horizontal";
         const around = menu.parentElement;
         const computed = around === null ? undefined : getComputedStyle(around);
-        const gap = Number.parseFloat((isInline ? computed?.columnGap : computed?.rowGap) ?? "");
+        const gap = pixelsOf((isInline ? computed?.columnGap : computed?.rowGap) ?? "");
+        const margins = marginsOf(menu, isInline);
+        const length = isInline ? menu.offsetWidth : menu.offsetHeight;
 
-        return (isInline ? menu.offsetWidth : menu.offsetHeight) + (Number.isNaN(gap) ? 0 : gap);
+        return margins.start + length + margins.end + gap;
     }
 
     /** Set how wide a row is, which shortens the entries that shrink, none for its whole length. */
@@ -586,12 +588,10 @@ export class OverflowState {
 
         return this.#visible(container).map((each) => {
             const start = startWithin(each, overflow, isInline) - inset;
+            const end = start + (isInline ? each.offsetWidth : each.offsetHeight);
+            const margins = marginsOf(each, isInline);
 
-            return {
-                element: each,
-                start,
-                end: start + (isInline ? each.offsetWidth : each.offsetHeight),
-            };
+            return { element: each, start: start - margins.start, end: end + margins.end };
         });
     }
 
@@ -695,6 +695,26 @@ function lengthOf(spans: readonly OverflowSpan[]): number {
     return spans.length === 0
         ? 0
         : Math.max(...spans.map(({ end }) => end)) - Math.min(...spans.map(({ start }) => start));
+}
+
+/** Read the margins at both ends of an element along an axis. */
+function marginsOf(
+    element: HTMLElement,
+    isInline: boolean,
+): { readonly start: number; readonly end: number } {
+    const computed = getComputedStyle(element);
+
+    return {
+        start: pixelsOf(isInline ? computed.marginLeft : computed.marginTop),
+        end: pixelsOf(isInline ? computed.marginRight : computed.marginBottom),
+    };
+}
+
+/** Read a computed length in pixels, zero for a keyword such as "normal". */
+function pixelsOf(value: string): number {
+    const pixels = Number.parseFloat(value);
+
+    return Number.isNaN(pixels) ? 0 : pixels;
 }
 
 /** Read how far an element stands from the start of another along an axis, by layout alone. */

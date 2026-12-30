@@ -36,18 +36,34 @@ function rowOf(element: Element): Element {
 function measureSteps(room: number, menu = 1, onRead: () => void = () => undefined): void {
     // lay the shown steps of a row out one after the other
     stubPopovers();
-    const width = (step: Element) =>
-        step.matches("[data-slot=overflow-menu-trigger]") ? menu * 10 : 10;
+    const width = (step: Element) => {
+        const isEmpty = step.matches("[data-slot=overflow-item]") && step.textContent === "";
+
+        return isEmpty ? 0 : step.matches("[data-slot=overflow-menu-trigger]") ? menu * 10 : 10;
+    };
+    const margin = (step: Element) =>
+        step instanceof HTMLElement ? Number.parseFloat(step.style.margin) || 0 : 0;
     const sizes = {
-        clientWidth: () => room * 10,
+        clientWidth: (element: Element) => {
+            // size the row by its content, up to the room
+            const whole =
+                element instanceof HTMLElement
+                    ? element.style.getPropertyValue("contain-intrinsic-inline-size")
+                    : "";
+
+            return whole === "" ? room * 10 : Math.min(room * 10, Number.parseFloat(whole));
+        },
         offsetWidth: (element: Element) =>
             shownSteps(rowOf(element)).includes(element) ? width(element) : 0,
         offsetLeft: (element: Element) => {
-            // add up the steps before it
+            // add up the steps before it with their margins
             const steps = shownSteps(rowOf(element));
             const before = steps.slice(0, Math.max(0, steps.indexOf(element)));
 
-            return before.reduce((left, step) => left + width(step), 0);
+            return before.reduce(
+                (left, step) => left + width(step) + 2 * margin(step),
+                margin(element),
+            );
         },
         offsetParent: (element: Element) =>
             element === rowOf(element).firstElementChild
@@ -440,4 +456,34 @@ test("measure every row at once", async () => {
         layouts: 5,
         shown: ["a …", "a …", "a …"],
     });
+});
+
+test("show an entry with margins once it fills", async () => {
+    // start with an empty entry
+    const resize = stubResizes();
+    measureSteps(4);
+    const [text, setText] = createSignal("");
+    const { container } = render(() => (
+        <Overflow>
+            <OverflowMenu />
+            <OverflowItem style={{ margin: "10px" }}>{text()}</OverflowItem>
+        </Overflow>
+    ));
+    await frame();
+    const before = shownIn(container);
+
+    // fill it
+    setText("a");
+    flush();
+    resize();
+    await frame();
+    await frame();
+    const row = container.querySelector<HTMLElement>("[data-slot=overflow]");
+
+    // expect it shown, the row as long as the entry with its margins
+    expect({
+        before,
+        after: shownIn(container),
+        length: row?.style.getPropertyValue("contain-intrinsic-inline-size"),
+    }).toEqual({ before: "", after: "a", length: "30px" });
 });
