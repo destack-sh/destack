@@ -67,6 +67,7 @@ import { Bookmark, type ObjectClient, type ObjectsOf } from "@destack/object/cli
 import {
     CatalogSet,
     BUILD_PARAMETER,
+    CONFIRMATION_PARAMETER,
     EmbeddedMount,
     HOST_PARAMETER,
     LINK_PARAMETER,
@@ -609,23 +610,37 @@ export class Origin {
         const query = Object.fromEntries(url.searchParams);
         const asked = Origin.#readAsk(query);
         const launched = InstallationName.safeParse(query["installation"]);
-        if (asked.requested.length > 0 || asked.stepUp !== undefined) {
-            const [, name] = new URL(back.data, url).pathname.split("/");
+        const confirmation = schema.uuid().safeParse(query[CONFIRMATION_PARAMETER]).data;
+        const [, name] = new URL(back.data, url).pathname.split("/");
+        const caller = launched.success ? launched.data : name;
+        if (asked.stepUp !== undefined || (asked.requested.length > 0 && !launched.success)) {
+            const request = { ...asked, installation: caller, confirmation };
 
-            return this.#signIn(url.origin, back.data, page, { ...asked, installation: name });
+            return this.#signIn(url.origin, back.data, page, request);
         }
-        // request the grant an installation's view asks its person for
+        // request the grant that an installation's view or call needs
         else if (launched.success && page.visitor.kind === "person") {
             const view = { space: await this.#address(), installation: launched.data, path: "/" };
             const stack = this.#stack(this.#session(page, page.visitor));
             const found = await this.#installation(view.installation);
-            const grant = await InstallationView.open(stack, this.#space.id, found, view, []);
+            const { requested } = asked;
+            const grant = await InstallationView.open(
+                stack,
+                this.#space.id,
+                found,
+                view,
+                requested,
+            );
 
-            return this.#signIn(url.origin, back.data, page, { grant, requested: [] });
+            return this.#signIn(url.origin, back.data, page, {
+                grant,
+                requested: [],
+                confirmation,
+            });
         }
         // sign a visitor in, who requests the grant after
         else if (launched.success) {
-            return this.#signIn(url.origin, back.data, page, { requested: [] });
+            return this.#signIn(url.origin, back.data, page, { requested: [], confirmation });
         }
         // refuse any other request
         else {
@@ -1080,6 +1095,8 @@ export class Origin {
             readonly installation?: string | undefined;
             /** The app's ask to sign in without a page (OpenID Connect `prompt`). */
             readonly prompt?: "none";
+            /** The confirmation the page waits for, returned with the person. */
+            readonly confirmation?: string | undefined;
         },
     ): Promise<Response> {
         // refuse a route
@@ -1091,7 +1108,7 @@ export class Origin {
         }
 
         // return to the callback with the frame's host
-        const { grant, requested, stepUp, installation: caller, prompt } = requesting;
+        const { grant, requested, stepUp, installation: caller, prompt, confirmation } = requesting;
         const { environment } = this.#space.machine;
         const state = Uuid.v4(environment.random);
         const callback = new URL(OriginPath.callback, origin);
@@ -1146,6 +1163,7 @@ export class Origin {
             verifier: authorization.verifier,
             path,
             requested: [...requested],
+            ...(confirmation === undefined ? {} : { confirmation }),
             exp: Math.floor(environment.clock.now() / 1000) + SIGN_IN_SECONDS,
         });
         const cookie = new OriginCookie(`${SIGN_IN_COOKIE}-${state}`, new URL(origin));
@@ -1320,6 +1338,7 @@ export class Origin {
                 return await this.#signIn(url.origin, attempt.path, page, {
                     grant,
                     requested: attempt.requested,
+                    confirmation: attempt.confirmation,
                 });
             }
         }
@@ -1348,12 +1367,24 @@ export class Origin {
         return new Response(null, {
             status: 303,
             headers: [
-                ["location", OriginView.location(attempt.path)],
+                ["location", OriginView.location(Origin.#returnPath(attempt, url))],
                 ["cache-control", "no-store"],
                 ...new OriginCookie(SESSION_COOKIE, url).write(session, SESSION_SECONDS),
                 ...cookie.clear(),
             ],
         });
+    }
+
+    /** Write the path a sign-in returns to, with the confirmation its page waits for. */
+    static #returnPath({ path, confirmation }: SignInAttempt, origin: URL): string {
+        // return to the path itself without one
+        if (confirmation === undefined) {
+            return path;
+        }
+        const back = new URL(path, origin);
+        back.searchParams.set(CONFIRMATION_PARAMETER, confirmation);
+
+        return `${back.pathname}${back.search}`;
     }
 
     /** Redeem the issuer's code for Home's person, with a session calling as them. */
@@ -3101,9 +3132,13 @@ const SignInAttempt = schema.object({
     path: schema.string().startsWith("/"),
     /** The permissions the page's calls request beyond what its view asks. */
     requested: schema.array(PermissionReference),
+    /** The confirmation the page waits for, absent where it waits for none. */
+    confirmation: schema.uuid().exactOptional(),
     /** When the attempt lapses, in seconds since the epoch (RFC 7519 exp). */
     exp: schema.number().int(),
 });
+/** A sign-in an origin started and waits for. */
+type SignInAttempt = schema.Infer<typeof SignInAttempt>;
 
 /** A person's session at an installation's origin: their grant and their session at the space. */
 const OriginSession = schema.object({

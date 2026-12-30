@@ -69,6 +69,7 @@ import {
     articlesBuild,
     openHome,
     openWork,
+    TestVisit,
     spaceOriginOf,
     DOCUMENT,
     openShared,
@@ -171,6 +172,32 @@ test("ask for consent at Home", async () => {
         returned: "/editor",
         tile: [notesPackage.icon, notesPackage.color],
         consented: [{ app: merged.packageId }],
+    });
+});
+
+test("return to the page with its confirmation", async () => {
+    // open a space in its owner's browser
+    const opened = await openWork(await openHome());
+    const visit = await TestVisit.open(opened, OWNER_EMAIL);
+    await visit.enroll();
+
+    // request a recent sign-in for a page's call, and one without
+    const confirmation = "3f0c5a52-7f0e-4c53-9d0e-6f1f0f6f3a11";
+    const query = { assurance: "2", "max-age": "900000", return: "/home/history?filter=backups" };
+    const request = async (asked: Record<string, string>) => {
+        const search = new URLSearchParams(asked).toString();
+        const last = await visit.navigate(`${visit.origin}${OriginPath.request}?${search}`);
+        const { pathname, searchParams } = new URL(last);
+
+        return [pathname, Object.fromEntries(searchParams)] as const;
+    };
+    const [path, returned] = await request({ ...query, confirmation });
+    const plain = await request(query);
+
+    expect({ path, returned, plain }).toEqual({
+        path: "/home/history",
+        returned: { filter: "backups", confirmation },
+        plain: ["/home/history", { filter: "backups" }],
     });
 });
 

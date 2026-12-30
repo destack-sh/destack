@@ -952,9 +952,10 @@ export class TestVisit {
         this.#authenticator = (await this.browser.enroll()).uri;
     }
 
-    /** Load a page, following each redirect and answering the issuer's pages. */
-    async navigate(address: string): Promise<void> {
+    /** Load a page, answering the issuer's pages, and read the address it ends at. */
+    async navigate(address: string): Promise<string> {
         // load each page the answers lead to
+        let last = address;
         let next: string | undefined = address;
         for (let passed = 0; next !== undefined; passed += 1) {
             // refuse a page that never loads
@@ -978,9 +979,12 @@ export class TestVisit {
             else {
                 const answer: Response = await this.fetch(new Request(next, { headers: DOCUMENT }));
                 await answer.body?.cancel();
+                last = next;
                 next = TestVisit.#next(answer, next);
             }
         }
+
+        return last;
     }
 
     /** Send a request from its own origin with the origin's cookies, storing the answer's. */
