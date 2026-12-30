@@ -733,9 +733,11 @@ export class LocalUniverse {
     ): Promise<void> {
         // publish to the forges, then seed
         await this.#phase("platform publish", () => this.#release(build, signal));
-        await this.#phase("seed", () =>
-            this.deployment.seed(device, this.environment.process.variables),
-        );
+        await this.#phase("seed", async () => {
+            const login = present(await device.login(), "a login on the device");
+            const session = await device.session(login.id);
+            await this.deployment.seed(session, this.environment.process.variables);
+        });
     }
 
     /** List the origins of the regions' managed machines. */

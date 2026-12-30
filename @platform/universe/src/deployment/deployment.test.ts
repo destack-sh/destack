@@ -123,7 +123,7 @@ test("refuse the local universe", () => {
     );
 });
 
-test("charge through Stripe in production alone", () => {
+test("use no payment provider", () => {
     // read each universe's payment provider
     const host = testSimulation().environment("deployment");
     const providers = [
@@ -132,7 +132,7 @@ test("charge through Stripe in production alone", () => {
     ].map((deployment) => deployment.payments);
 
     expect({ providers }).toEqual({
-        providers: ["none", "stripe"],
+        providers: ["none", "none"],
     });
 });
 

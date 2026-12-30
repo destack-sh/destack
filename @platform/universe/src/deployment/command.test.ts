@@ -1,28 +1,16 @@
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { DEVICE_FORMAT } from "@destack/machine/device";
-import { expect, refusal, test } from "@destack/test";
+import { expect, test } from "@destack/test";
 import { testHost } from "@destack/test/host";
 import { testSimulation } from "@destack/test/world";
 import { seedPlatform } from "./command.ts";
 
-test("open the released machine's device for a seed", async () => {
-    // create the device of a local machine alone
+test("refuse extra arguments to platform seed", async () => {
+    // refuse arguments beyond the universe name
     const environment = testSimulation().environment("operator");
-    const directory = join(environment.host.home, ".destack-local");
-    const id = "device-01996ab0-0000-7000-8000-000000000001";
-    await environment.files.mkdir(directory, { recursive: true });
-    await environment.files.writeTextFile(
-        join(directory, "device.json"),
-        JSON.stringify({ format: DEVICE_FORMAT.tag, id }),
+    await expect(seedPlatform(environment, ["production", "extra"])).rejects.toThrow(
+        "platform seed takes a universe, then nothing more: 'extra'",
     );
-
-    // look for the released machine's device
-    const refused = await refusal(seedPlatform(environment, ["production"]));
-    expect(refused.slice(1)).toEqual([
-        "MACHINE_UNAVAILABLE",
-        "the Destack machine is unavailable: has not started on this computer",
-    ]);
 });
 
 test("start the user data with a shebang", async () => {

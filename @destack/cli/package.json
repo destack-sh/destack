@@ -54,6 +54,7 @@
         "./command": "./src/command/line.ts",
         "./email": "./src/email/index.ts",
         "./scenario": "./src/scenario/index.ts",
-        "./server": "./src/server/config.ts"
+        "./server": "./src/server/config.ts",
+        "./terminal": "./src/terminal/index.ts"
     }
 }

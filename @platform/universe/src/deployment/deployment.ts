@@ -1,43 +1,30 @@
 import { TelemetryScope } from "@destack/telemetry";
 import { DeclarationReference } from "@destack/package/declare";
-import { CREDIT_PRICES, PLANS, UNIT_SKUS } from "@platform/pricing";
+import { UNIT_SKUS } from "@platform/pricing";
 import {
     Account,
     account,
     type AccountReference,
     HOME_INSTALLATION,
     PlacementEndpoint,
-    REGION_MERCHANT,
     type RegionCode,
 } from "@destack/account/object";
 import type { Session, SessionHost, UserIdentity } from "@destack/account/client";
 import accountPackage from "@destack/account/package";
-import { Claim, type InstallationBindings, type MethodInput } from "@destack/object";
-import { Subscription, type ObjectClient, type ObjectsOf } from "@destack/object/client";
-import type { ComputerDevice, LoopbackCredential } from "@destack/machine/device";
+import { Claim, type MethodInput } from "@destack/object";
+import type { ObjectClient, ObjectsOf } from "@destack/object/client";
 import connectionPackage from "@destack/connection/package";
-import { connectionVault } from "@destack/connection/stack";
-import financePackage from "@destack/finance/package";
-import vaultPackage from "@destack/vault/package";
-import { vault } from "@destack/vault/object";
 import settingPackage from "@destack/setting/package";
 import installationPackage from "@destack/installation/package";
 import { type route } from "@destack/installation/object";
 import type { Identifier } from "@destack/schema";
-import type { PackageId } from "@destack/package";
 import { OAUTH_PATH, UNIVERSE_PAGES, UniverseOrigin } from "@destack/account/address";
 import { HOME_LOCATION_PATH, ProviderId } from "@destack/account/authentication";
 import type { ProviderClients } from "@destack/account/better-auth";
 import type { PlatformDefinition } from "@destack/account/server";
 import type { Environment, HostCapability } from "@destack/environment";
 import type { LogFormat } from "@destack/environment/line";
-import {
-    type FinanceProvider,
-    provider,
-    stripe,
-    stripeWebhookSecret,
-} from "@destack/finance/declare";
-import type { Product } from "@destack/finance/object";
+import { type FinanceProvider, provider } from "@destack/finance/declare";
 import type { MailSender } from "@destack/email/sender";
 import { canonicalize, present } from "@destack/schema";
 import type { UniverseDefinition } from "@destack/universe";
@@ -49,9 +36,6 @@ import {
     type LocalPorts,
     PROVIDER_HOST,
 } from "../local/ports.ts";
-
-/** How long the seed waits for an install to apply: 2 min, a space pulling a closure in ~30 s. */
-const INSTALL_MILLISECONDS = 120_000;
 
 /** A route the seed creates in the platform's home. */
 type RouteInput = Pick<
@@ -211,7 +195,7 @@ export class Deployment {
                     universe.url(`relay-${region.code}.${machine}`),
                 ),
                 mail: { kind: "ses", region: MAIL_REGION, from: MAIL_FROM },
-                payments: "stripe",
+                payments: "none",
                 logFormat: "json",
             },
             environment,
@@ -273,20 +257,18 @@ export class Deployment {
         }
     }
 
-    /** Set up the platform's published home as its operator: apps, plans, routes, payments. */
+    /** Set up the platform's published home as its operator: routes, bridges, payments. */
     async seed(
-        device: ComputerDevice<LoopbackCredential>,
+        session: Session<UserIdentity>,
         variables: Readonly<Record<string, string | undefined>>,
     ): Promise<void> {
-        // act as the operator signed in on the device
-        const login = present(await device.login(), "a login on the device");
-        this.requireIssuer(login.issuer);
-        const session = await device.session(login.id);
+        // act as the operator signed in on the session
+        this.requireIssuer(session.universe);
 
         // set up the organization's home at the machine serving it
         const owner = await Deployment.#owner(session, PLATFORM.handle);
         const home = Account.home(owner.id);
-        const host = PlacementEndpoint.host(await device.locate(home));
+        const host = await this.#host(session, owner.id, home);
 
         // find Home, installed at the space's creation
         const stack = session.client(installationPackage, host);
@@ -296,36 +278,6 @@ export class Deployment {
             limit: 1,
         });
         const installed = present(found, `the Home of ${home}`);
-
-        // install connections, then finance bound to the Stripe connection and webhook secret
-        await Deployment.#install(stack, home, {
-            packageId: connectionPackage.id,
-            name: "connection",
-            bindings: {},
-        });
-        const stripeKeys = await Deployment.#stripe(device, session, host, home);
-        await Deployment.#install(stack, home, {
-            packageId: financePackage.id,
-            name: REGION_MERCHANT,
-            bindings: {
-                [financePackage.id]: {
-                    [stripe.name]: { target: { type: "connection", id: stripeKeys.connection } },
-                    [stripeWebhookSecret.name]: {
-                        target: { type: "secret", id: stripeKeys.webhook },
-                    },
-                },
-            },
-        });
-
-        // sell the plans through Stripe, at the platform's credit prices
-        const finance = session.client(financePackage, host);
-        await Deployment.#seller(finance, home, owner);
-        const products = await finance.product.findMany({ scope: home, where: { account: owner } });
-        await Promise.all(
-            Object.values(PLANS).map((plan) =>
-                Deployment.#plan(finance, home, owner, plan, products),
-            ),
-        );
 
         // serve Home and its account pages on Home's domain, redirecting root page loads to the universe
         const homeDomain = this.universe.domains.home;
@@ -338,7 +290,7 @@ export class Deployment {
         }
 
         // register the bridges' Google client
-        await this.#google(device, session, variables);
+        await this.#google(session, variables);
 
         // charge through the deployment's payment provider
         await session.client(settingPackage, host).setting.set({
@@ -353,7 +305,6 @@ export class Deployment {
      * An existing client and its secret stay unchanged.
      */
     async #google(
-        device: ComputerDevice<LoopbackCredential>,
         session: Session<UserIdentity>,
         variables: Readonly<Record<string, string | undefined>>,
     ): Promise<void> {
@@ -370,7 +321,7 @@ export class Deployment {
         // create the client, or set the title and the APIs of an existing one
         const owner = await Deployment.#owner(session, BRIDGE_HANDLE);
         const scope = Account.home(owner.id);
-        const host = PlacementEndpoint.host(await device.locate(scope));
+        const host = await this.#host(session, owner.id, scope);
         const { integration } = session.client(connectionPackage, host);
         const known = await integration.findMany({ scope });
         const existing = known.find((each) => each.clientId === client.clientId);
@@ -446,200 +397,31 @@ export class Deployment {
         return account.reference(found.owner, account.identifier(found.objectId));
     }
 
-    /** Install a package in a space once, under a name, at the machine's release. */
-    static async #install(
-        stack: ObjectClient<ObjectsOf<typeof installationPackage>>,
-        space: Identifier<"space">,
-        installing: {
-            readonly packageId: PackageId;
-            readonly name: string;
-            readonly bindings: InstallationBindings;
-        },
-    ) {
-        // keep the package's one installation, else install the machine's release under the name
-        const { packageId, name, bindings } = installing;
-        const [found] = await stack.installation.findMany({
-            scope: space,
-            where: { packageId },
-            limit: 1,
-        });
-
-        return (
-            found ??
-            (await stack.installation.create({
-                scope: space,
-                packageId,
-                name,
-                source: { kind: "distribution" },
-                bindings,
-                trust: "trusted",
-            }))
-        );
-    }
-
-    /** Find or create the Stripe connection and its webhook secret, for the operator to rotate. */
-    static async #stripe(
-        device: ComputerDevice<LoopbackCredential>,
+    /** Locate the managed machine serving a space through the deployment's regions. */
+    async #host(
         session: Session<UserIdentity>,
-        host: SessionHost,
+        accountId: Identifier<"account">,
         space: Identifier<"space">,
-    ) {
-        // wait for the connections' vault
-        const vaults = session.client(vaultPackage, host);
-        const parent = await Deployment.#connectionVault(device, session, host, space);
-
-        // keep the connection of finance's declaration, else create it
-        const connections = session.client(connectionPackage, host);
-        const [connected] = await connections.connection.findMany({
-            scope: space,
-            where: { name: stripe.name },
-            limit: 1,
-        });
-        const { id: connection } =
-            connected ??
-            (await connections.connection.create({
-                scope: space,
-                name: stripe.name,
-                ...stripe.provision(),
-            }));
-
-        // keep the webhook secret, else create it in the connections' vault
-        const [found] = await vaults.secret.findMany({
-            scope: space,
-            where: { parent: { id: parent }, name: stripeWebhookSecret.name },
-            limit: 1,
-        });
-        const { id: webhook } =
-            found ??
-            (await vaults.secret.create({
-                scope: space,
-                parent: { id: parent },
-                name: stripeWebhookSecret.name,
-            }));
-
-        return { connection, webhook };
-    }
-
-    /** Wait for the vault of the connections' keys after their installation applies. */
-    static async #connectionVault(
-        device: ComputerDevice<LoopbackCredential>,
-        session: Session<UserIdentity>,
-        host: SessionHost,
-        space: Identifier<"space">,
-    ): Promise<Identifier<"vault">> {
-        // follow the vaults until the connections' vault appears
-        await using stack = new AsyncDisposableStack();
-        const remote = session.connection(vaultPackage, space, async () => host);
-        const vaults = await device.replica({ vault }, remote, session.credential.subject, stack);
-        const where = {
-            definitionPackageId: connectionPackage.id,
-            definitionName: connectionVault.name,
-        };
-        const watched = Subscription.latest(
-            { kept: vaults.vault.findFirst({ scope: space, where }) },
-            AbortSignal.timeout(INSTALL_MILLISECONDS),
+    ): Promise<SessionHost> {
+        // read the space's placement and resolve its region's managed machine origin
+        const [placed] = await session
+            .client(accountPackage)
+            .placement.findMany({ scope: accountId, where: { space: { id: space } }, limit: 1 });
+        const found = present(placed, `the placement of ${space}`);
+        const region = present(
+            this.regions.find((each) => each.machine.id === found.machine.id),
+            `the region of machine ${found.machine.id}`,
         );
-        for await (const { kept } of watched) {
-            if (kept !== undefined) {
-                return kept.id;
-            }
-        }
-        throw new Error("the connections' vault did not appear: its installation did not apply");
-    }
 
-    /** Open the account's seller through Stripe, or keep its credit prices current. */
-    static async #seller(
-        finance: ObjectClient<ObjectsOf<typeof financePackage>>,
-        space: Identifier<"space">,
-        owner: AccountReference,
-    ): Promise<void> {
-        const [found] = await finance.seller.findMany({
-            scope: space,
-            where: { account: owner },
-            limit: 1,
+        return PlacementEndpoint.host({
+            placement: {
+                space,
+                scope: found.scope,
+                machine: found.machine.id,
+                epoch: found.epoch,
+            },
+            url: this.machineOrigin(region),
         });
-        // open it
-        if (found === undefined) {
-            await finance.seller.create({
-                spaceId: space,
-                account: owner,
-                provider: "stripe",
-                creditPrices: CREDIT_PRICES,
-            });
-        }
-        // update its credit prices
-        else {
-            await finance.seller.update({
-                spaceId: space,
-                id: found.id,
-                revision: found.revision,
-                creditPrices: CREDIT_PRICES,
-            });
-        }
-    }
-
-    /** Create or update a plan's product and grants, and create its missing prices. */
-    static async #plan(
-        finance: ObjectClient<ObjectsOf<typeof financePackage>>,
-        space: Identifier<"space">,
-        owner: AccountReference,
-        plan: (typeof PLANS)[keyof typeof PLANS],
-        products: readonly Product[],
-    ): Promise<void> {
-        // find the plan's product by its name's message, which a product named in text lacks
-        const { prices, productFeatures, ...fields } = plan;
-        const found = products.find(
-            (each) => typeof each.name !== "string" && each.name.id === plan.name.id,
-        );
-        const product =
-            found === undefined
-                ? await finance.product.create({ spaceId: space, ...fields, account: owner })
-                : await finance.product.update({
-                      spaceId: space,
-                      id: found.id,
-                      revision: found.revision,
-                      ...fields,
-                  });
-        const parent = { id: product.id };
-
-        // read the plan's prices and grants in parallel
-        const [priced, granted] = await Promise.all([
-            finance.price.findMany({ scope: space, where: { parent } }),
-            finance.productFeature.findMany({ scope: space, where: { parent } }),
-        ]);
-
-        // create the missing prices, refusing a changed one, since prices never change
-        const missingPrices = Object.values(prices).filter((price) => {
-            const same = priced.find((each) => each.currency === price.currency);
-            if (same !== undefined && same.unitAmount !== price.unitAmount) {
-                throw new Error(
-                    `price '${price.currency}' of '${plan.name.source}' changed: archive it, then seed again`,
-                );
-            }
-
-            return same === undefined;
-        });
-
-        // create the missing prices and create or update the grants concurrently
-        await Promise.all([
-            ...missingPrices.map((price) =>
-                finance.price.create({ spaceId: space, parent, ...price }),
-            ),
-            ...Object.values(productFeatures).map((grant) => {
-                const same = granted.find(
-                    (each) => each.packageId === grant.packageId && each.feature === grant.feature,
-                );
-
-                return same === undefined
-                    ? finance.productFeature.create({ spaceId: space, parent, ...grant })
-                    : finance.productFeature.update({
-                          spaceId: space,
-                          id: same.id,
-                          revision: same.revision,
-                          value: grant.value,
-                      });
-            }),
-        ]);
     }
 
     /** Create a route, or update the installation and rules of the one at its hostname and path. */
@@ -656,7 +438,14 @@ export class Deployment {
             limit: 1,
         });
 
-        // create it, or point it at the installation and rules
+        // keep a matching route, else create it or update its installation and rules
+        if (
+            found !== undefined &&
+            found.installation?.id === installed?.id &&
+            canonicalize(found.rules) === canonicalize(rules)
+        ) {
+            return;
+        }
         await (found === undefined
             ? stack.route.create({ spaceId: space, ...input })
             : stack.route.update({
