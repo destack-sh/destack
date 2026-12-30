@@ -18,9 +18,13 @@ export class Swatch {
     readonly text: string;
     /** The graphics on the page, such as a chart's line or a tag's dot. */
     readonly mark: string;
+    /** The hue itself, behind a drawing with its own ink, such as an emblem. */
+    readonly seed: string;
 
     /** Create a swatch from its colors by role. */
-    constructor(colors: Pick<Swatch, "solid" | "label" | "tint" | "tintText" | "text" | "mark">) {
+    constructor(
+        colors: Pick<Swatch, "solid" | "label" | "tint" | "tintText" | "text" | "mark" | "seed">,
+    ) {
         // fills and what reads on them
         this.solid = colors.solid;
         this.label = colors.label;
@@ -30,6 +34,9 @@ export class Swatch {
         // text and graphics on the page
         this.text = colors.text;
         this.mark = colors.mark;
+
+        // the hue behind a drawing
+        this.seed = colors.seed;
     }
 
     /** Read a swatch's colors from the theme's tokens by its name. */
@@ -48,6 +55,7 @@ export class Swatch {
                 tintText: color.foreground,
                 text: ink,
                 mark: ink,
+                seed: ink,
             });
         }
         // read any other from its own tokens
@@ -59,6 +67,7 @@ export class Swatch {
                 tintText: swatch[`${name}TintText`],
                 text: swatch[`${name}Text`],
                 mark: swatch[`${name}Mark`],
+                seed: swatch[`${name}Seed`],
             });
         }
     }

@@ -114,7 +114,15 @@ export const NEUTRAL_NAMES = [
 ] as const;
 
 /** The swatch role names, which every hue resolves and the swatch tokens list per hue in order. */
-export const SWATCH_COLORS = ["solid", "label", "tint", "tintText", "text", "mark"] as const;
+export const SWATCH_COLORS = [
+    "solid",
+    "label",
+    "tint",
+    "tintText",
+    "text",
+    "mark",
+    "seed",
+] as const;
 
 /** A color of a swatch. */
 export type SwatchColor = (typeof SWATCH_COLORS)[number];
@@ -586,7 +594,7 @@ export const COLOR_ROLES: Roles = {
     // overlays
     scrim: shift("foreground", SCRIM_OFFSET, SCRIM_ALPHA),
 
-    // the hue as a solid fill with its label, as a tint with its text, and as text and marks on the page
+    // the hue as a fill, a tint, text and marks, and itself
     solid: solid("hue"),
     label: label("solid"),
     tint: tone("hue", TINT_OFFSET, {
@@ -597,6 +605,7 @@ export const COLOR_ROLES: Roles = {
     tintText: readable("hue", TINT_TEXT_LIGHTNESS, ["tint"], BODY_CONTRAST),
     text: readable("hue", MUTED_LIGHTNESS, SURFACES, CONTENT_CONTRAST),
     mark: mark("hue"),
+    seed: new Role({ kind: "solid", palette: "hue" }),
 };
 
 /** A role moving another role's color in lightness, at an opacity when given. */

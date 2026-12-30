@@ -591,6 +591,7 @@ test("emit swatch roles", () => {
             "--destack-swatch-cyan-tint-text",
             "--destack-swatch-cyan-text",
             "--destack-swatch-cyan-mark",
+            "--destack-swatch-cyan-seed",
         ],
         matching: true,
         solid: "#00819f",
@@ -810,13 +811,13 @@ test("resolve seed accents", () => {
 
     // change the highlight, ring, accent swatch and every chart series
     const changed = changes(seeded.variables(DEFAULT_DISPLAY), standard.variables(DEFAULT_DISPLAY));
-    const colors = ["solid", "tint", "tint-text", "text", "mark"];
+    const colors = ["solid", "tint", "tint-text", "text", "mark", "seed"];
     expect(Object.keys(changed)).toEqual([
         "--destack-color-highlight",
         "--destack-color-ring",
         ...swatchOf("accent", colors),
         ...swatchOf("series1", colors),
-        ...swatchOf("series2", ["solid", "label", "tint", "tint-text", "text", "mark"]),
+        ...swatchOf("series2", ["solid", "label", "tint", "tint-text", "text", "mark", "seed"]),
         ...swatchOf("series3", colors),
         ...swatchOf("series4", colors),
         ...swatchOf("series5", colors),

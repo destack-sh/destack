@@ -50,6 +50,8 @@ export const swatch = defineConsts({
     accentText: "var(--destack-swatch-accent-text)",
     /** The accent swatch's graphics on the page, such as a chart's line or a tag's dot. */
     accentMark: "var(--destack-swatch-accent-mark)",
+    /** The accent swatch's hue itself, behind a drawing with its own ink. */
+    accentSeed: "var(--destack-swatch-accent-seed)",
     /** The destructive swatch's solid fill, such as a filled button. */
     destructiveSolid: "var(--destack-swatch-destructive-solid)",
     /** The label reading on the destructive swatch's solid fill. */
@@ -62,6 +64,8 @@ export const swatch = defineConsts({
     destructiveText: "var(--destack-swatch-destructive-text)",
     /** The destructive swatch's graphics on the page, such as a chart's line or a tag's dot. */
     destructiveMark: "var(--destack-swatch-destructive-mark)",
+    /** The destructive swatch's hue itself, behind a drawing with its own ink. */
+    destructiveSeed: "var(--destack-swatch-destructive-seed)",
     /** The success swatch's solid fill, such as a filled button. */
     successSolid: "var(--destack-swatch-success-solid)",
     /** The label reading on the success swatch's solid fill. */
@@ -74,6 +78,8 @@ export const swatch = defineConsts({
     successText: "var(--destack-swatch-success-text)",
     /** The success swatch's graphics on the page, such as a chart's line or a tag's dot. */
     successMark: "var(--destack-swatch-success-mark)",
+    /** The success swatch's hue itself, behind a drawing with its own ink. */
+    successSeed: "var(--destack-swatch-success-seed)",
     /** The warning swatch's solid fill, such as a filled button. */
     warningSolid: "var(--destack-swatch-warning-solid)",
     /** The label reading on the warning swatch's solid fill. */
@@ -86,6 +92,8 @@ export const swatch = defineConsts({
     warningText: "var(--destack-swatch-warning-text)",
     /** The warning swatch's graphics on the page, such as a chart's line or a tag's dot. */
     warningMark: "var(--destack-swatch-warning-mark)",
+    /** The warning swatch's hue itself, behind a drawing with its own ink. */
+    warningSeed: "var(--destack-swatch-warning-seed)",
     /** The info swatch's solid fill, such as a filled button. */
     infoSolid: "var(--destack-swatch-info-solid)",
     /** The label reading on the info swatch's solid fill. */
@@ -98,6 +106,8 @@ export const swatch = defineConsts({
     infoText: "var(--destack-swatch-info-text)",
     /** The info swatch's graphics on the page, such as a chart's line or a tag's dot. */
     infoMark: "var(--destack-swatch-info-mark)",
+    /** The info swatch's hue itself, behind a drawing with its own ink. */
+    infoSeed: "var(--destack-swatch-info-seed)",
     /** The series 1 swatch's solid fill, such as a filled button. */
     series1Solid: "var(--destack-swatch-series1-solid)",
     /** The label reading on the series 1 swatch's solid fill. */
@@ -110,6 +120,8 @@ export const swatch = defineConsts({
     series1Text: "var(--destack-swatch-series1-text)",
     /** The series 1 swatch's graphics on the page, such as a chart's line or a tag's dot. */
     series1Mark: "var(--destack-swatch-series1-mark)",
+    /** The series 1 swatch's hue itself, behind a drawing with its own ink. */
+    series1Seed: "var(--destack-swatch-series1-seed)",
     /** The series 2 swatch's solid fill, such as a filled button. */
     series2Solid: "var(--destack-swatch-series2-solid)",
     /** The label reading on the series 2 swatch's solid fill. */
@@ -122,6 +134,8 @@ export const swatch = defineConsts({
     series2Text: "var(--destack-swatch-series2-text)",
     /** The series 2 swatch's graphics on the page, such as a chart's line or a tag's dot. */
     series2Mark: "var(--destack-swatch-series2-mark)",
+    /** The series 2 swatch's hue itself, behind a drawing with its own ink. */
+    series2Seed: "var(--destack-swatch-series2-seed)",
     /** The series 3 swatch's solid fill, such as a filled button. */
     series3Solid: "var(--destack-swatch-series3-solid)",
     /** The label reading on the series 3 swatch's solid fill. */
@@ -134,6 +148,8 @@ export const swatch = defineConsts({
     series3Text: "var(--destack-swatch-series3-text)",
     /** The series 3 swatch's graphics on the page, such as a chart's line or a tag's dot. */
     series3Mark: "var(--destack-swatch-series3-mark)",
+    /** The series 3 swatch's hue itself, behind a drawing with its own ink. */
+    series3Seed: "var(--destack-swatch-series3-seed)",
     /** The series 4 swatch's solid fill, such as a filled button. */
     series4Solid: "var(--destack-swatch-series4-solid)",
     /** The label reading on the series 4 swatch's solid fill. */
@@ -146,6 +162,8 @@ export const swatch = defineConsts({
     series4Text: "var(--destack-swatch-series4-text)",
     /** The series 4 swatch's graphics on the page, such as a chart's line or a tag's dot. */
     series4Mark: "var(--destack-swatch-series4-mark)",
+    /** The series 4 swatch's hue itself, behind a drawing with its own ink. */
+    series4Seed: "var(--destack-swatch-series4-seed)",
     /** The series 5 swatch's solid fill, such as a filled button. */
     series5Solid: "var(--destack-swatch-series5-solid)",
     /** The label reading on the series 5 swatch's solid fill. */
@@ -158,6 +176,8 @@ export const swatch = defineConsts({
     series5Text: "var(--destack-swatch-series5-text)",
     /** The series 5 swatch's graphics on the page, such as a chart's line or a tag's dot. */
     series5Mark: "var(--destack-swatch-series5-mark)",
+    /** The series 5 swatch's hue itself, behind a drawing with its own ink. */
+    series5Seed: "var(--destack-swatch-series5-seed)",
     /** The gray swatch's solid fill, such as a filled button. */
     graySolid: "var(--destack-swatch-gray-solid)",
     /** The label reading on the gray swatch's solid fill. */
@@ -170,6 +190,8 @@ export const swatch = defineConsts({
     grayText: "var(--destack-swatch-gray-text)",
     /** The gray swatch's graphics on the page, such as a chart's line or a tag's dot. */
     grayMark: "var(--destack-swatch-gray-mark)",
+    /** The gray swatch's hue itself, behind a drawing with its own ink. */
+    graySeed: "var(--destack-swatch-gray-seed)",
     /** The brown swatch's solid fill, such as a filled button. */
     brownSolid: "var(--destack-swatch-brown-solid)",
     /** The label reading on the brown swatch's solid fill. */
@@ -182,6 +204,8 @@ export const swatch = defineConsts({
     brownText: "var(--destack-swatch-brown-text)",
     /** The brown swatch's graphics on the page, such as a chart's line or a tag's dot. */
     brownMark: "var(--destack-swatch-brown-mark)",
+    /** The brown swatch's hue itself, behind a drawing with its own ink. */
+    brownSeed: "var(--destack-swatch-brown-seed)",
     /** The red swatch's solid fill, such as a filled button. */
     redSolid: "var(--destack-swatch-red-solid)",
     /** The label reading on the red swatch's solid fill. */
@@ -194,6 +218,8 @@ export const swatch = defineConsts({
     redText: "var(--destack-swatch-red-text)",
     /** The red swatch's graphics on the page, such as a chart's line or a tag's dot. */
     redMark: "var(--destack-swatch-red-mark)",
+    /** The red swatch's hue itself, behind a drawing with its own ink. */
+    redSeed: "var(--destack-swatch-red-seed)",
     /** The orange swatch's solid fill, such as a filled button. */
     orangeSolid: "var(--destack-swatch-orange-solid)",
     /** The label reading on the orange swatch's solid fill. */
@@ -206,6 +232,8 @@ export const swatch = defineConsts({
     orangeText: "var(--destack-swatch-orange-text)",
     /** The orange swatch's graphics on the page, such as a chart's line or a tag's dot. */
     orangeMark: "var(--destack-swatch-orange-mark)",
+    /** The orange swatch's hue itself, behind a drawing with its own ink. */
+    orangeSeed: "var(--destack-swatch-orange-seed)",
     /** The yellow swatch's solid fill, such as a filled button. */
     yellowSolid: "var(--destack-swatch-yellow-solid)",
     /** The label reading on the yellow swatch's solid fill. */
@@ -218,6 +246,8 @@ export const swatch = defineConsts({
     yellowText: "var(--destack-swatch-yellow-text)",
     /** The yellow swatch's graphics on the page, such as a chart's line or a tag's dot. */
     yellowMark: "var(--destack-swatch-yellow-mark)",
+    /** The yellow swatch's hue itself, behind a drawing with its own ink. */
+    yellowSeed: "var(--destack-swatch-yellow-seed)",
     /** The green swatch's solid fill, such as a filled button. */
     greenSolid: "var(--destack-swatch-green-solid)",
     /** The label reading on the green swatch's solid fill. */
@@ -230,6 +260,8 @@ export const swatch = defineConsts({
     greenText: "var(--destack-swatch-green-text)",
     /** The green swatch's graphics on the page, such as a chart's line or a tag's dot. */
     greenMark: "var(--destack-swatch-green-mark)",
+    /** The green swatch's hue itself, behind a drawing with its own ink. */
+    greenSeed: "var(--destack-swatch-green-seed)",
     /** The cyan swatch's solid fill, such as a filled button. */
     cyanSolid: "var(--destack-swatch-cyan-solid)",
     /** The label reading on the cyan swatch's solid fill. */
@@ -242,6 +274,8 @@ export const swatch = defineConsts({
     cyanText: "var(--destack-swatch-cyan-text)",
     /** The cyan swatch's graphics on the page, such as a chart's line or a tag's dot. */
     cyanMark: "var(--destack-swatch-cyan-mark)",
+    /** The cyan swatch's hue itself, behind a drawing with its own ink. */
+    cyanSeed: "var(--destack-swatch-cyan-seed)",
     /** The blue swatch's solid fill, such as a filled button. */
     blueSolid: "var(--destack-swatch-blue-solid)",
     /** The label reading on the blue swatch's solid fill. */
@@ -254,6 +288,8 @@ export const swatch = defineConsts({
     blueText: "var(--destack-swatch-blue-text)",
     /** The blue swatch's graphics on the page, such as a chart's line or a tag's dot. */
     blueMark: "var(--destack-swatch-blue-mark)",
+    /** The blue swatch's hue itself, behind a drawing with its own ink. */
+    blueSeed: "var(--destack-swatch-blue-seed)",
     /** The purple swatch's solid fill, such as a filled button. */
     purpleSolid: "var(--destack-swatch-purple-solid)",
     /** The label reading on the purple swatch's solid fill. */
@@ -266,6 +302,8 @@ export const swatch = defineConsts({
     purpleText: "var(--destack-swatch-purple-text)",
     /** The purple swatch's graphics on the page, such as a chart's line or a tag's dot. */
     purpleMark: "var(--destack-swatch-purple-mark)",
+    /** The purple swatch's hue itself, behind a drawing with its own ink. */
+    purpleSeed: "var(--destack-swatch-purple-seed)",
     /** The pink swatch's solid fill, such as a filled button. */
     pinkSolid: "var(--destack-swatch-pink-solid)",
     /** The label reading on the pink swatch's solid fill. */
@@ -278,6 +316,8 @@ export const swatch = defineConsts({
     pinkText: "var(--destack-swatch-pink-text)",
     /** The pink swatch's graphics on the page, such as a chart's line or a tag's dot. */
     pinkMark: "var(--destack-swatch-pink-mark)",
+    /** The pink swatch's hue itself, behind a drawing with its own ink. */
+    pinkSeed: "var(--destack-swatch-pink-seed)",
 });
 
 /** Font stacks, which text styles and code take. */
