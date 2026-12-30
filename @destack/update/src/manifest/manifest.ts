@@ -26,6 +26,18 @@ const EXECUTABLE_MODE = 0o755;
 /** The mode of any other file. */
 const FILE_MODE = 0o644;
 
+/** A format version range a release reads: oldest to current. */
+export const FormatRange = schema
+    .object({
+        /** The current format version written by this release. */
+        current: schema.number().int().nonnegative(),
+        /** The oldest format version read by this release. */
+        oldest: schema.number().int().nonnegative(),
+    })
+    .strip();
+/** A format version range a release reads: oldest to current. */
+export type FormatRange = schema.Infer<typeof FormatRange>;
+
 /**
  * A manifest as the feed signs it, read without a later release's fields.
  *
@@ -62,6 +74,8 @@ const ManifestDocument = schema
                 })
                 .strip(),
         ),
+        /** The format version ranges this release reads, by format name. */
+        formats: schema.record(schema.string(), FormatRange).exactOptional(),
     })
     .strip();
 
@@ -92,9 +106,15 @@ export class Manifest {
     readonly files: readonly ManifestFile[];
     /** The symbolic links, sorted by path. */
     readonly links: readonly ManifestLink[];
+    /** Format version ranges this release reads, absent when none were recorded. */
+    readonly formats: Readonly<Record<string, FormatRange>> | undefined;
 
     /** Take a manifest's files and links, refusing a path or a link that leaves its directory. */
-    constructor(files: readonly ManifestFile[], links: readonly ManifestLink[]) {
+    constructor(
+        files: readonly ManifestFile[],
+        links: readonly ManifestLink[],
+        formats?: Readonly<Record<string, FormatRange>>,
+    ) {
         // refuse an empty or absolute path, a drive's path or a parent segment
         for (const { path } of [...files, ...links]) {
             const segments = path.replaceAll("\\", "/").split("/");
@@ -121,6 +141,7 @@ export class Manifest {
         // sort both by path, which the encoding and its digest rest on
         this.files = files.toSorted((left, right) => compare(left.path, right.path));
         this.links = links.toSorted((left, right) => compare(left.path, right.path));
+        this.formats = formats;
     }
 
     /** Find where a feed has the blobs of its manifests' files, each at its digest. */
@@ -143,11 +164,15 @@ export class Manifest {
             );
         }
 
-        return new Manifest(parsed.data.files, parsed.data.links);
+        return new Manifest(parsed.data.files, parsed.data.links, parsed.data.formats);
     }
 
     /** Read a directory's files and links into a manifest. */
-    static async read(directory: string, environment: Environment<"files">): Promise<Manifest> {
+    static async read(
+        directory: string,
+        environment: Environment<"files">,
+        formats?: Readonly<Record<string, FormatRange>>,
+    ): Promise<Manifest> {
         // digest each file and read each link below the directory
         const { files, crypto } = environment;
         const read: ManifestFile[] = [];
@@ -174,7 +199,7 @@ export class Manifest {
             }
         }
 
-        return new Manifest(read, links);
+        return new Manifest(read, links, formats);
     }
 
     /** Report whether a checkout has exactly the manifest's files and links, beside its receipt. */
@@ -213,12 +238,16 @@ export class Manifest {
             return { ...file, mode };
         });
 
-        return new Manifest(files, this.links);
+        return new Manifest(files, this.links, this.formats);
     }
 
     /** Encode the manifest as the feed signs it, one way for one manifest. */
     encode(): string {
-        return JSON.stringify({ files: this.files, links: this.links });
+        return JSON.stringify({
+            files: this.files,
+            links: this.links,
+            ...(this.formats === undefined ? {} : { formats: this.formats }),
+        });
     }
 
     /** Read a directory's files as the manifest's pack: their bytes in order, each digest once. */

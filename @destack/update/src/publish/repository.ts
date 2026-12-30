@@ -18,7 +18,7 @@ import { TrustedRoot } from "./root.ts";
 import { TargetCustom } from "../release/release.ts";
 import { TOOLCHAIN_MANIFEST } from "../distribution/distribution.ts";
 import { UpdateError } from "../error/index.ts";
-import { Manifest } from "../manifest/manifest.ts";
+import { type FormatRange, Manifest } from "../manifest/manifest.ts";
 import { Digest } from "@destack/schema";
 
 /** The milliseconds in a day. */
@@ -61,6 +61,8 @@ export type Distribution = {
           kind: "release";
           /** The directory with the release's files, as an installation keeps them. */
           directory: string;
+          /** Stored data format ranges this release reads, recorded in the signed manifest. */
+          formats: Readonly<Record<string, FormatRange>>;
       }
     | {
           /** A toolchain, published as its files' blobs, which the manifest in a release lists. */
@@ -289,7 +291,11 @@ async function createRepository(
         const source =
             distribution.kind === "release"
                 ? await writeManifest(
-                      await Manifest.read(distribution.directory, environment),
+                      await Manifest.read(
+                          distribution.directory,
+                          environment,
+                          distribution.formats,
+                      ),
                       distribution.directory,
                       archives,
                       path,

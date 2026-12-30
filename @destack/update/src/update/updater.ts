@@ -20,7 +20,7 @@ const VersionReport = schema.looseObject({
 /** A locked update session for one installed Destack distribution. */
 export class Updater implements AsyncDisposable {
     /** Distribution files and activation records. */
-    private readonly installer: Installer;
+    readonly installer: Installer;
     /** Verified update repository. */
     readonly repository: UpdateRepository;
     /** Exclusive metadata and installation lock. */
@@ -260,11 +260,90 @@ export class Updater implements AsyncDisposable {
         return installed;
     }
 
-    /** Remove the downloads and all but some versions, reporting a failure without the update's. */
+    /** Switch back to the previous release after verifying its receipt and manifest formats. */
+    async rollback(): Promise<InstalledRelease> {
+        using operation = this.begin();
+
+        return await this.#scope.span("destack.update.rollback", {}, () =>
+            this.installer.rollback(this.options.application, this.options.applicationIdentifier),
+        );
+    }
+
+    /** Activate a staged release, restart `service`, wait for readiness, and roll back. */
+    async deploy(
+        staged: StagedRelease,
+        service: {
+            readonly restart: () => Promise<void>;
+            readonly waitReady: () => Promise<void>;
+            readonly restore?: () => Promise<void>;
+        },
+    ): Promise<{ readonly release: InstalledRelease; readonly warnings: readonly string[] }> {
+        // check format raises, activate the release, restart, and roll back on any failure
+        let changes: Awaited<ReturnType<Installer["formatChanges"]>> = [];
+        let activated: InstalledRelease | undefined;
+        try {
+            const { manifest } = await this.repository.manifest(staged.release);
+            changes = await this.installer.formatChanges(manifest);
+            const warnings = changes.map(
+                ({ name, from, to }) =>
+                    `release ${staged.release.version} raises '${name}' from ${from ?? "none"} to ${to}: there is no way back`,
+            );
+            for (const warning of warnings) {
+                this.options.environment.process.stderr.writeSync(`${warning}\n`);
+            }
+            activated = await this.activate(staged);
+            await service.restart();
+            await service.waitReady();
+
+            return { release: activated, warnings };
+        } catch (deployError) {
+            // restore caller files if failure happened before activation
+            if (activated === undefined) {
+                await service.restore?.();
+                throw deployError;
+            }
+            const detail = deployError instanceof Error ? deployError.message : String(deployError);
+            if (changes.length > 0) {
+                const raised = changes
+                    .map(({ name, from, to }) => `${name} (${from ?? "none"} -> ${to})`)
+                    .join(", ");
+                throw UpdateError.of(
+                    "UPDATE_CONFLICT",
+                    `cannot deploy release '${activated.release.version}': failed (${detail}) and stays because it raised '${raised}'`,
+                    { cause: deployError },
+                );
+            }
+            let restored: InstalledRelease;
+            try {
+                restored = await this.rollback();
+                await service.restore?.();
+                await service.restart();
+                await service.waitReady();
+            } catch (rollbackError) {
+                const rollbackDetail =
+                    rollbackError instanceof Error ? rollbackError.message : String(rollbackError);
+                throw UpdateError.of(
+                    "UPDATE_CONFLICT",
+                    `cannot deploy release '${activated.release.version}': failed (${detail}) and stays (${rollbackDetail})`,
+                    { cause: rollbackError },
+                );
+            }
+            throw UpdateError.of(
+                "UPDATE_CONFLICT",
+                `cannot deploy release '${activated.release.version}': failed readiness and rolled back to '${restored.release.version}'`,
+                { cause: deployError },
+            );
+        }
+    }
+
+    /** Remove the downloads and all but kept releases, preserving previous for rollback. */
     async #clean(releases: readonly (Release | undefined)[]): Promise<void> {
         try {
             await this.repository.clear();
-            await this.installer.prune(releases.filter((each) => each !== undefined));
+            const previous = (await this.installer.previous())?.release;
+            await this.installer.prune(
+                [...releases, previous].filter((each) => each !== undefined),
+            );
         } catch (error) {
             this.#scope.captureException(error);
         }
