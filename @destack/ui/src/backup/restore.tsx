@@ -194,7 +194,7 @@ export function BackupUndoButton(properties: {
 /** Render what a backup has and what its restore changes. */
 export function BackupPreview(properties: {
     /** The backup. */
-    readonly row: BackupItem;
+    readonly row: Pick<Backup, "contents">;
     /** What its restore changes, absent until compared. */
     readonly comparison: BackupComparison | undefined;
 }): JSX.Element {

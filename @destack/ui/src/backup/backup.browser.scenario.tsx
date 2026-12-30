@@ -15,6 +15,7 @@ import { type JSX, Outlet, Show } from "@destack/view";
 import { defineRoute, defineView } from "@destack/view/declare";
 import { viewInteraction } from "@destack/view/scenario";
 import { ActionButton, ActionDialog } from "../action/index.ts";
+import { Page, PageMain } from "../page/index.ts";
 import { Toaster } from "../toast/index.ts";
 import {
     BackupHistory,
@@ -24,6 +25,7 @@ import {
     BackupStatus,
     useImport,
 } from "./index.ts";
+import { BackupPreview } from "./restore.tsx";
 
 /** A note in the history beside the backups. */
 const note = defineObject(
@@ -79,10 +81,13 @@ const restorable = backup.implement({
     },
 });
 
+/** The person of the page. */
+const PERSON = user.reference(Scope.universe.id, "user-01996ab0-0000-7000-8000-00000000e004");
+
 /** The last change of the objects in the scenarios. */
 const CHANGED = {
     description: null,
-    author: user.reference(Scope.universe.id, "user-01996ab0-0000-7000-8000-000000000001"),
+    author: PERSON,
     updatedAt: 1_798_592_400_000,
 };
 
@@ -131,7 +136,11 @@ const COMPARISON: BackupComparison = {
         },
     ],
     other: { added: 0, changed: 2, deleted: 0 },
-    people: [],
+    people: [
+        { id: PERSON.id, type: PERSON.type, count: 2 },
+        { id: "group-01996ab0-0000-7000-8000-000000000001", type: "group", count: 1 },
+        { id: "email:grace@example.org", type: "contact", count: 1 },
+    ],
     resources: [{ type: "bucket", id: "bucket", name: "Photos", added: 4, changed: 0, deleted: 1 }],
     file: null,
 };
@@ -183,6 +192,10 @@ const diary = defineView({
             title: t.context("title")`Backups`,
             component: async () => ({ default: BackupList }),
         }),
+        defineRoute("/backup", {
+            title: t.context("title")`Backup`,
+            component: async () => ({ default: Preview }),
+        }),
         defineRoute("/import", {
             title: t.context("title")`Import`,
             component: async () => ({ default: () => <Import /> }),
@@ -211,7 +224,7 @@ const ACTIONS = "[data-slot=object-list-item-end] button";
 const REQUEST = {
     requestId: "01996ab0-0000-7000-8000-000000000001",
     requestedAt: 1_798_592_400_000,
-    caller: user.reference(Scope.universe.id, "user-01996ab0-0000-7000-8000-000000000001"),
+    caller: PERSON,
     failedAt: null,
     pending: [],
     selection: null,
@@ -396,6 +409,32 @@ export const backupImport = defineScenario({
         },
     ],
 });
+
+/** List what a restore changes, with who gets access again. */
+export const backupPreview = defineScenario({
+    of: diary,
+    interaction: viewInteraction,
+    name: "preview",
+    parameters: {},
+    when: [{ set: { path: "/backup" } }],
+    then: [
+        {
+            texts: { css: "[data-slot=backup-people] [data-slot=item]" },
+            is: ["Example", "Group", "Contact"],
+        },
+    ],
+});
+
+/** Render what a restore changes. */
+function Preview(): JSX.Element {
+    return (
+        <Page>
+            <PageMain>
+                <BackupPreview row={{ contents: [] }} comparison={COMPARISON} />
+            </PageMain>
+        </Page>
+    );
+}
 
 /** Render the import into a new space. */
 function Import(): JSX.Element {

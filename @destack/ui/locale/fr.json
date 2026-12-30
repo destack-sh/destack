@@ -1837,7 +1837,7 @@
         "1o958ieve4lrd": {
             "source": "Backup",
             "context": "title",
-            "locations": ["src/backup/list.tsx"],
+            "locations": ["src/backup/backup.browser.scenario.tsx", "src/backup/list.tsx"],
             "translation": "Sauvegarde"
         },
         "1odsh6r13c8fz": {
