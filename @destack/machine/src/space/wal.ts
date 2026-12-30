@@ -1,5 +1,4 @@
 import { type Environment, FileSystemError } from "@destack/environment";
-import { MachineError } from "../error/index.ts";
 
 /** Size in bytes of the SQLite WAL file header. */
 export const WAL_HEADER_BYTES = 32;
@@ -103,109 +102,6 @@ export const Wal = {
             return header === undefined ? undefined : { header, fileSize: size };
         } catch (error) {
             if (FileSystemError.is(error, "FILE_NOT_FOUND")) {
-                return undefined;
-            }
-            throw error;
-        }
-    },
-
-    /** Read the 32-byte header and every published frame up to `maxFrames`. */
-    async readRange(
-        files: Environment<"files">["files"],
-        walPath: string,
-        options: {
-            readonly maxFrames: number;
-            readonly expectedSalts: readonly [number, number];
-            readonly fromOffset?: number | undefined;
-            readonly previousChecksum?: readonly [number, number] | undefined;
-        },
-    ): Promise<WalScan | "salts-changed" | undefined> {
-        // open the WAL file and read only its 32-byte header plus the unread published tail
-        const {
-            maxFrames,
-            expectedSalts,
-            fromOffset = WAL_HEADER_BYTES,
-            previousChecksum,
-        } = options;
-        try {
-            await using handle = await files.open(walPath, { read: true });
-            const { size } = await handle.stat();
-            if (size < WAL_HEADER_BYTES) {
-                if (maxFrames > 0) {
-                    throw MachineError.of(
-                        "ARCHIVE_BROKEN",
-                        `WAL '${walPath}' is ${size} bytes, shorter than '${maxFrames}' frames`,
-                    );
-                }
-
-                return undefined;
-            }
-            const headerBytes = await readExact(handle, WAL_HEADER_BYTES);
-            const header = Wal.readHeader(headerBytes);
-            if (header === undefined) {
-                if (maxFrames > 0) {
-                    throw MachineError.of(
-                        "ARCHIVE_BROKEN",
-                        `WAL '${walPath}' has an invalid header with '${maxFrames}' frames`,
-                    );
-                }
-
-                return undefined;
-            }
-            if (header.salt1 !== expectedSalts[0] || header.salt2 !== expectedSalts[1]) {
-                return "salts-changed";
-            }
-            const startOffset = Math.max(fromOffset, WAL_HEADER_BYTES);
-            const fallbackChecksum: readonly [number, number] = previousChecksum ?? [
-                header.checksum1,
-                header.checksum2,
-            ];
-            const frameBytes = WAL_FRAME_HEADER_BYTES + header.pageSize;
-            const publishedEnd = WAL_HEADER_BYTES + maxFrames * frameBytes;
-            if (startOffset > publishedEnd || size < publishedEnd) {
-                throw MachineError.of(
-                    "ARCHIVE_BROKEN",
-                    `WAL '${walPath}' stopped at ${Math.min(size, startOffset)} bytes, shorter than ${publishedEnd} bytes`,
-                );
-            }
-            if (startOffset === publishedEnd) {
-                return {
-                    header,
-                    fileSize: size,
-                    toOffset: startOffset,
-                    checksum: fallbackChecksum,
-                    frameCount: 0,
-                    segment: undefined,
-                };
-            }
-            const tailLength = publishedEnd - startOffset;
-            await handle.seek(startOffset);
-            const tailBytes = await readExact(handle, tailLength);
-            const scanned = scanTail(
-                headerBytes,
-                header,
-                tailBytes,
-                startOffset,
-                size,
-                previousChecksum,
-            );
-            if (scanned === undefined || scanned.toOffset !== publishedEnd) {
-                throw MachineError.of(
-                    "ARCHIVE_BROKEN",
-                    `WAL '${walPath}' stopped at ${scanned?.toOffset ?? startOffset} bytes, shorter than ${publishedEnd} bytes`,
-                );
-            }
-
-            return scanned;
-        } catch (error) {
-            if (FileSystemError.is(error, "FILE_NOT_FOUND")) {
-                if (maxFrames > 0) {
-                    throw MachineError.of(
-                        "ARCHIVE_BROKEN",
-                        `WAL '${walPath}' is missing with '${maxFrames}' frames`,
-                    );
-                }
-
                 return undefined;
             }
             throw error;

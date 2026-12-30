@@ -25,7 +25,6 @@ export interface WalCursor {
 export async function readWalDelta(
     databases: readonly { readonly name: string; readonly filePath: string }[],
     cursors: ReadonlyMap<string, WalCursor>,
-    dirtyExtras: ReadonlySet<string>,
     files: Environment<"files">["files"],
 ): Promise<{
     readonly frames: WalFrameSet[];
@@ -35,28 +34,16 @@ export async function readWalDelta(
     const frames: WalFrameSet[] = [];
     const nextCursors = new Map(cursors);
     for (const database of databases) {
-        const walPath = `${database.filePath}-wal`;
         const cursor = cursors.get(database.name);
-        const isDirtyExtra = dirtyExtras.has(database.name);
-        const scan = await Wal.readCommittedFile(
-            files,
-            walPath,
-            cursor === undefined
-                ? undefined
-                : {
-                      expectedSalts: [cursor.salt1, cursor.salt2],
-                      fromOffset: cursor.offset,
-                      previousChecksum: cursor.checksum,
-                  },
-        );
-        if (scan === "missing" || scan === "invalid") {
-            // a missing or truncated WAL on a dirty or tracked DB means SQLite checkpointed and removed it
-            if (cursor !== undefined || isDirtyExtra) {
-                return null;
-            }
-            continue;
+        if (cursor === undefined) {
+            return null;
         }
-        if (scan === "reset") {
+        const scan = await Wal.readCommittedFile(files, `${database.filePath}-wal`, {
+            expectedSalts: [cursor.salt1, cursor.salt2],
+            fromOffset: cursor.offset,
+            previousChecksum: cursor.checksum,
+        });
+        if (scan === "missing" || scan === "invalid" || scan === "reset") {
             return null;
         }
         if (scan.segment !== undefined && scan.frameCount > 0) {

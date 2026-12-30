@@ -6,7 +6,7 @@ import type { Identifier } from "@destack/schema";
 import type { TelemetryScope } from "@destack/telemetry";
 import { MachineError } from "../../error/index.ts";
 import { SpaceDatabase } from "../database.ts";
-import type { SpaceArchiveEntry, SpaceArchiveIndex, SpacePosition } from "./source.ts";
+import { type SpaceArchiveEntry, type SpaceArchiveIndex, SpacePosition } from "./source.ts";
 import { SpaceArchiveStore } from "./store.ts";
 import { readWalDelta, type WalCursor, type WalFrameSet } from "./wal.ts";
 
@@ -111,6 +111,10 @@ export class SpaceArchive {
     #isClosed = false;
     /** Whether this archiver was fenced by a higher epoch in the bucket. */
     #isFenced = false;
+    /** Whether `#flushOnce` is currently writing `space_position` so `afterWrite` ignores it. */
+    #isWritingPosition = false;
+    /** How local disk relates to the bucket archive at open. */
+    readonly #resume: "direct" | "dirty" | "clean";
 
     /** Create a running archiver for one primary space. */
     constructor(options: {
@@ -128,7 +132,7 @@ export class SpaceArchive {
         readonly scope: TelemetryScope;
         readonly semaphore?: Semaphore;
         readonly initial?: { readonly index: SpaceArchiveIndex; readonly etag: string } | null;
-        readonly canResumeDirectly?: boolean;
+        readonly resume?: "direct" | "dirty" | "clean";
         readonly onFenced?: () => void;
     }) {
         // bind bucket store, database connection, and placement epoch
@@ -148,6 +152,7 @@ export class SpaceArchive {
         this.#universeContactAt = options.universeContactAt;
         this.#scope = options.scope;
         this.#onFenced = options.onFenced;
+        this.#resume = options.resume ?? "clean";
         this.#lastBucketContactAt = options.environment.clock.now();
 
         // seed archive state from the index read at open
@@ -157,7 +162,7 @@ export class SpaceArchive {
                 this.#entry = options.initial.index.current;
                 this.#baseBytes = this.#entry.databases.reduce((sum, each) => sum + each.bytes, 0);
                 if (
-                    options.canResumeDirectly === true &&
+                    this.#resume === "direct" &&
                     this.#entry.position.epoch === options.epoch &&
                     this.#entry.position.sequence === options.sequence
                 ) {
@@ -178,15 +183,27 @@ export class SpaceArchive {
             readonly tag: "deleted" | "moved";
         },
     ): Promise<void> {
+        // skip when the bucket already carries this tag at or ahead of the position
         const store = new SpaceArchiveStore(bucket, environment, spaceId);
-        const existing = await store.read();
-        await store.base({
-            position: options.position,
-            databases: options.databases,
-            mode: "current",
-            expectedEtag: existing?.etag ?? null,
-            tag: options.tag,
-        });
+        try {
+            const existing = await store.read();
+            const current = existing?.index.current;
+            if (
+                current?.tag === options.tag &&
+                SpacePosition.compare(current.position, options.position) >= 0
+            ) {
+                return;
+            }
+            await store.base({
+                position: options.position,
+                databases: options.databases,
+                mode: "current",
+                expectedEtag: existing?.etag ?? null,
+                tag: options.tag,
+            });
+        } finally {
+            store.closeHandles();
+        }
     }
 
     /** Whether this space has unarchived changes waiting for the next flush. */
@@ -218,7 +235,7 @@ export class SpaceArchive {
                 `space '${this.#spaceId}' is unavailable: fenced by a newer owner`,
             );
         }
-        if (this.#isClosed) {
+        if (this.#isClosed && !this.#isWritingPosition) {
             throw MachineError.of(
                 "SPACE_UNAVAILABLE",
                 `space '${this.#spaceId}' is unavailable: archive is closed`,
@@ -263,6 +280,12 @@ export class SpaceArchive {
         }
     }
 
+    /** Close the persistent handle for a destroyed database and queue a fresh base. */
+    forget(filePath: string, databaseName: string): void {
+        this.#store.closeHandle(filePath);
+        this.notify(databaseName);
+    }
+
     /** Mark that an extra database committed a write so the loop wakes and archives it. */
     notify(databaseName: string): void {
         if (this.#isClosed) {
@@ -277,12 +300,42 @@ export class SpaceArchive {
         wake?.();
     }
 
-    /** Bind the commit lease guard to the main database and start the background loop. */
-    start(log: Pick<DatabaseConnection["log"], "position" | "waitUntil">): void {
+    /** Clear any clean-close mark, start direct-resume logs, and start the background loop. */
+    async start(log: Pick<DatabaseConnection["log"], "position" | "waitUntil">): Promise<void> {
         if (this.#loopAbort !== undefined || this.#isClosed) {
             return;
         }
+        await this.#store.clearCleanMark(this.#mainPath);
+        let isUnclean = this.#resume === "dirty";
+        if (!this.#needsBase && this.#cursors.size === 0) {
+            if (this.isDirty) {
+                this.#needsBase = true;
+                isUnclean = true;
+            } else {
+                const databases = await this.#collectDatabases();
+                const started =
+                    databases === undefined ? null : await this.#store.startLogs(databases);
+                if (started === null) {
+                    this.#needsBase = true;
+                    isUnclean = true;
+                } else {
+                    this.#cursors = started;
+                }
+            }
+        }
+        if (this.#entry !== undefined) {
+            this.#lastLogSequence = (await log.position()).sequence;
+        }
+        if (this.#needsBase && this.#entry !== undefined && isUnclean) {
+            this.#hasExtraWrite = true;
+            this.#dirtySince ??= this.#environment.clock.now();
+        }
         this.#database.beforeWrite(() => this.checkLease());
+        this.#database.afterWrite(() => {
+            if (!this.#isWritingPosition) {
+                this.notify("");
+            }
+        });
         const abort = new AbortController();
         this.#loopAbort = abort;
         this.#loopDone = this.#runLoop(log, abort.signal);
@@ -315,8 +368,20 @@ export class SpaceArchive {
         }
     }
 
-    /** Stop the background loop, await any in-flight flush, and flush remaining dirty changes. */
-    async close(flush = true): Promise<void> {
+    /** Stop the background loop and release handles without flushing or marking clean. */
+    async abort(): Promise<void> {
+        // stop background loop, wait for in-flight uploads, and close persistent handles
+        this.#isClosed = true;
+        this.#loopAbort?.abort();
+        await this.#loopDone;
+        while (this.#inFlight !== undefined) {
+            await this.#inFlight.catch(() => {});
+        }
+        this.#store.closeHandles();
+    }
+
+    /** Stop the background loop, flush remaining WAL frames, and return whether clean. */
+    async close(): Promise<boolean> {
         // stop background loop and keep commit guard active for the connection's remaining life
         this.#isClosed = true;
         this.#loopAbort?.abort();
@@ -331,20 +396,83 @@ export class SpaceArchive {
                 isInFlightFailed = true;
             }
         }
-        if (
-            flush &&
-            !this.#isFenced &&
-            (isInFlightFailed ||
-                this.#dirtySince !== undefined ||
-                this.#hasExtraWrite ||
-                this.#pending !== undefined)
-        ) {
-            await this.#flushOnce().catch((error: unknown) => {
-                if (!this.#isFenced && !MachineError.is(error, "ARCHIVE_CONFLICT")) {
-                    this.#scope.captureException(error, { isEscaped: true });
+
+        // flush remaining or unreported WAL frames and check that every log ends at its cursor
+        let isClean = false;
+        try {
+            let isFinalFlushFailed = false;
+            const { files } = this.#environment;
+            if (!this.#isFenced) {
+                const databases = await this.#collectDatabases();
+                const initialDelta =
+                    databases === undefined || this.#entry === undefined
+                        ? null
+                        : await readWalDelta(databases, this.#cursors, files);
+                const needsFlush =
+                    isInFlightFailed ||
+                    this.#entry === undefined ||
+                    this.#dirtySince !== undefined ||
+                    this.#hasExtraWrite ||
+                    this.#pending !== undefined ||
+                    initialDelta === null ||
+                    initialDelta.frames.length > 0;
+                if (needsFlush) {
+                    await this.#flushOnce().catch((error: unknown) => {
+                        isFinalFlushFailed = true;
+                        if (!this.#isFenced && !MachineError.is(error, "ARCHIVE_CONFLICT")) {
+                            this.#scope.captureException(error, { isEscaped: true });
+                        }
+                    });
                 }
-            });
+
+                // archive the empty-commit frame left after a base upload
+                if (!isFinalFlushFailed && !this.#isFenced && this.#entry !== undefined) {
+                    const afterFlush = await this.#collectDatabases();
+                    const followUp =
+                        afterFlush === undefined
+                            ? null
+                            : await readWalDelta(afterFlush, this.#cursors, files);
+                    if (followUp !== null && followUp.frames.length > 0) {
+                        await this.#flushOnce().catch((error: unknown) => {
+                            isFinalFlushFailed = true;
+                            if (!this.#isFenced && !MachineError.is(error, "ARCHIVE_CONFLICT")) {
+                                this.#scope.captureException(error, { isEscaped: true });
+                            }
+                        });
+                    }
+                }
+            }
+
+            // check that every log ends at its cursor
+            const finalDatabases = await this.#collectDatabases();
+            const finalDelta =
+                finalDatabases === undefined || this.#entry === undefined
+                    ? null
+                    : await readWalDelta(finalDatabases, this.#cursors, files);
+            const isMatchingCursors =
+                this.#entry !== undefined && finalDelta !== null && finalDelta.frames.length === 0;
+            isClean =
+                !this.#isFenced &&
+                !isFinalFlushFailed &&
+                this.#dirtySince === undefined &&
+                !this.#hasExtraWrite &&
+                this.#pending === undefined &&
+                isMatchingCursors;
+        } finally {
+            // close persistent handles before writing the clean mark
+            this.#store.closeHandles();
         }
+
+        // write the clean mark when every log ended at its archived cursor
+        if (isClean && this.#entry !== undefined) {
+            await this.#store
+                .writeCleanMark(this.#mainPath, this.#entry.position)
+                .catch((error: unknown) => {
+                    this.#scope.captureException(error, { isEscaped: true });
+                });
+        }
+
+        return isClean;
     }
 
     /** Mark this archiver fenced, stop its loop, and fire `onFenced`. */
@@ -445,30 +573,47 @@ export class SpaceArchive {
         }
     }
 
-    /** Prepare and upload a base snapshot or incremental multi-database WAL segment. */
-    async #flushOnce(tag?: "deleted" | "moved"): Promise<void> {
-        // collect main and existing extra database files on disk
+    /** Collect main and existing extra database files on disk, absent if main is missing. */
+    async #collectDatabases(): Promise<
+        readonly { readonly name: string; readonly filePath: string }[] | undefined
+    > {
+        // verify the main database exists and collect any present extra databases
         const { files } = this.#environment;
         if (!(await files.exists(this.#mainPath))) {
-            return;
+            return undefined;
         }
         const extras = await this.#databasesResolver();
-        const existingExtras: { readonly path: string; readonly filePath: string }[] = [];
+        const existingExtras: { readonly name: string; readonly filePath: string }[] = [];
         for (const extra of extras) {
             if (await files.exists(extra.filePath)) {
-                existingExtras.push(extra);
+                existingExtras.push({ name: extra.path, filePath: extra.filePath });
             }
         }
-        const databases = [
-            { name: "", filePath: this.#mainPath },
-            ...existingExtras.map((extra) => ({ name: extra.path, filePath: extra.filePath })),
-        ];
 
-        // retry a previously prepared segment verbatim under the exact same key
+        return [{ name: "", filePath: this.#mainPath }, ...existingExtras];
+    }
+
+    /** Prepare and upload a base snapshot or incremental multi-database WAL segment. */
+    async #flushOnce(tag?: "deleted" | "moved"): Promise<void> {
+        // collect main and existing extra database files on disk and prune dropped handles
+        const { files } = this.#environment;
+        const databases = await this.#collectDatabases();
+        if (databases === undefined) {
+            return;
+        }
+        this.#store.syncHandles(databases);
+
+        // retry a previously prepared segment verbatim, then continue if newer writes arrived
         if (this.#pending !== undefined && tag === undefined && !this.#needsBase) {
             await this.#deliver(this.#pending);
-
-            return;
+            const currentLogSequence = (await this.#database.log.position()).sequence;
+            const hasMoreWrites =
+                currentLogSequence > this.#lastLogSequence ||
+                this.#hasExtraWrite ||
+                this.#dirtySince !== undefined;
+            if (!hasMoreWrites) {
+                return;
+            }
         }
 
         // snapshot write marks BEFORE reading frames so concurrent writes during upload stay dirty
@@ -476,25 +621,30 @@ export class SpaceArchive {
         const extraVersion = this.#extraWriteVersion;
         const nextSequence = this.#sequence + 1;
         const position: SpacePosition = { epoch: this.#epoch, sequence: nextSequence };
-        await SpaceDatabase.writePosition(this.#database, this.#spaceId, position);
+        this.#isWritingPosition = true;
+        try {
+            await SpaceDatabase.writePosition(this.#database, this.#spaceId, position);
+        } finally {
+            this.#isWritingPosition = false;
+        }
         this.#sequence = nextSequence;
 
-        // decide base vs segment (base if forced, missing, new extra DB, WAL missing, or segments >= base)
+        // decide base vs segment (base if forced, missing, changed database set, WAL missing, or segments >= base)
         const currentNames = new Set(this.#entry?.databases.map((each) => each.name) ?? []);
-        const hasNewExtra = existingExtras.some((extra) => !currentNames.has(extra.path));
+        const hasChangedDatabases =
+            currentNames.size !== databases.length ||
+            databases.some((each) => !currentNames.has(each.name));
         const mustPushBase =
             this.#needsBase ||
             this.#entry === undefined ||
             this.#etag === null ||
-            hasNewExtra ||
+            hasChangedDatabases ||
             tag !== undefined ||
             (this.#baseBytes > 0 && this.#segmentBytes >= this.#baseBytes);
 
-        // build and deliver a base or segment; force a fresh base if a flush fails without #pending
+        // build and deliver a base or segment
         try {
-            const delta = mustPushBase
-                ? null
-                : await readWalDelta(databases, this.#cursors, this.#dirtyExtras, files);
+            const delta = mustPushBase ? null : await readWalDelta(databases, this.#cursors, files);
             const upload: PreparedUpload =
                 delta === null
                     ? {
@@ -529,6 +679,7 @@ export class SpaceArchive {
     /** Deliver one prepared base or segment upload, reconciling lost answers and fencing. */
     async #deliver(upload: PreparedUpload, isRetry = false): Promise<void> {
         // upload either base or segment via SpaceArchiveStore
+        let baseCursors: Map<string, WalCursor> | undefined;
         try {
             if (upload.kind === "base" || this.#entry === undefined || this.#etag === null) {
                 const pushed = await this.#store.base({
@@ -537,13 +688,16 @@ export class SpaceArchive {
                     mode: "current",
                     expectedEtag: this.#etag,
                     ...(upload.tag === undefined ? {} : { tag: upload.tag }),
+                    onCursors: (cursors) => {
+                        baseCursors = cursors;
+                    },
                 });
                 this.#entry = pushed.entry;
                 this.#etag = pushed.etag;
                 this.#baseBytes = pushed.entry.databases.reduce((sum, each) => sum + each.bytes, 0);
                 this.#segmentBytes = 0;
                 this.#needsBase = false;
-                this.#cursors.clear();
+                this.#cursors = pushed.baseCursors;
             } else {
                 const pushed = await this.#store.segment({
                     entry: this.#entry,
@@ -559,12 +713,15 @@ export class SpaceArchive {
             this.#pending = undefined;
             await this.#finishFlush(upload);
         } catch (error) {
-            const outcome = await this.#reconcileConflict(error, upload);
-            if (outcome === "adopted") {
+            const outcome = await this.#reconcileConflict(
+                error,
+                baseCursors === undefined ? upload : { ...upload, nextCursors: baseCursors },
+            );
+            if (outcome.action === "adopted") {
                 return;
             }
-            if (outcome === "retry" && !isRetry) {
-                await this.#deliver(upload, true);
+            if (outcome.action === "retry" && !isRetry) {
+                await this.#deliver(outcome.upload ?? upload, true);
 
                 return;
             }
@@ -576,21 +733,56 @@ export class SpaceArchive {
     async #reconcileConflict(
         error: unknown,
         upload: PreparedUpload,
-    ): Promise<"adopted" | "retry" | "none"> {
+    ): Promise<
+        | { readonly action: "adopted" | "none" }
+        | { readonly action: "retry"; readonly upload?: PreparedUpload }
+    > {
         if (!MachineError.is(error, "ARCHIVE_CONFLICT")) {
-            return "none";
+            return { action: "none" };
         }
-        const latest = await this.#store.read();
+        const beforePromote = await this.#store.read();
+        const wasStaged =
+            beforePromote !== null &&
+            beforePromote.index.current === null &&
+            beforePromote.index.staged?.position.epoch === this.#epoch;
+        const latest = wasStaged ? await this.#store.readForPrimary(this.#epoch) : beforePromote;
         const current = latest?.index.current;
         if (latest === null || current === null || current === undefined) {
-            return "none";
+            return { action: "none" };
+        }
+
+        // adopt a newly promoted staged entry at our epoch and retry with a higher sequence
+        if (wasStaged) {
+            this.#entry = current;
+            this.#etag = latest.etag;
+            this.#baseBytes = current.databases.reduce((sum, each) => sum + each.bytes, 0);
+            if (upload.position.sequence <= current.position.sequence) {
+                const nextSequence = current.position.sequence + 1;
+                this.#sequence = Math.max(this.#sequence, nextSequence);
+                this.#isWritingPosition = true;
+                try {
+                    await SpaceDatabase.writePosition(this.#database, this.#spaceId, {
+                        epoch: this.#epoch,
+                        sequence: nextSequence,
+                    });
+                } finally {
+                    this.#isWritingPosition = false;
+                }
+
+                return {
+                    action: "retry",
+                    upload: { ...upload, position: { epoch: this.#epoch, sequence: nextSequence } },
+                };
+            }
+
+            return { action: "retry" };
         }
 
         // another owner advanced the bucket epoch: fence immediately
         if (current.position.epoch > this.#epoch) {
             this.#fence();
 
-            return "none";
+            return { action: "none" };
         }
 
         // same epoch and our own sequence: our index put succeeded and only its answer was lost
@@ -603,15 +795,15 @@ export class SpaceArchive {
             if (upload.kind === "base") {
                 this.#baseBytes = current.databases.reduce((sum, each) => sum + each.bytes, 0);
                 this.#segmentBytes = 0;
-                this.#needsBase = false;
-                this.#cursors.clear();
+                this.#needsBase = upload.nextCursors === undefined;
+                this.#cursors = new Map<string, WalCursor>(upload.nextCursors ?? []);
             } else {
-                this.#cursors = new Map(upload.nextCursors);
+                this.#cursors = new Map<string, WalCursor>(upload.nextCursors ?? []);
             }
             this.#pending = undefined;
             await this.#finishFlush(upload);
 
-            return "adopted";
+            return { action: "adopted" };
         }
 
         // lower epoch (old owner wrote before being fenced) or earlier sequence: adopt ETag and retry
@@ -624,10 +816,10 @@ export class SpaceArchive {
             this.#etag = latest.etag;
             this.#baseBytes = current.databases.reduce((sum, each) => sum + each.bytes, 0);
 
-            return "retry";
+            return { action: "retry" };
         }
 
-        return "none";
+        return { action: "none" };
     }
 
     /** Commit only the write marks observed before flushing, checkpointing only when clean. */
@@ -656,7 +848,7 @@ export class SpaceArchive {
     async #checkpointIfLarge(
         databases: readonly { readonly name: string; readonly filePath: string }[],
     ): Promise<void> {
-        const { files, clock } = this.#environment;
+        const { files } = this.#environment;
         for (const database of databases) {
             const walPath = `${database.filePath}-wal`;
             if (!(await files.exists(walPath))) {
@@ -667,7 +859,7 @@ export class SpaceArchive {
                 continue;
             }
             const mode = stat.size >= WAL_LIMIT_BYTES ? "RESTART" : "PASSIVE";
-            const isCheckpointed = await checkpointDatabase(database.filePath, mode, clock);
+            const isCheckpointed = await this.#store.checkpoint(database.filePath, mode);
             if (!isCheckpointed && stat.size >= WAL_LIMIT_BYTES) {
                 this.#scope.log.warn("destack.space.archive.wal_over_limit", {
                     "destack.space.id": this.#spaceId,

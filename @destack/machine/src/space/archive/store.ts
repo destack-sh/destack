@@ -17,7 +17,8 @@ import {
     SpacePosition,
     SpaceSource,
 } from "./source.ts";
-import { packSegments, unpackSegments, type WalFrameSet } from "./wal.ts";
+import { packSegments, unpackSegments, type WalCursor, type WalFrameSet } from "./wal.ts";
+import { Wal, WAL_HEADER_BYTES } from "../wal.ts";
 
 /** Async zstd compressor running on the native thread pool so serving stays unblocked. */
 const compressZstd = promisify(zstdCompress);
@@ -50,6 +51,8 @@ export class SpaceArchiveStore {
     readonly #spaceId: Identifier<"space">;
     /** Optional semaphore bounding concurrent base compressions. */
     readonly #semaphore: Semaphore | undefined;
+    /** Persistent SQLite handles keeping each database's WAL alive until close. */
+    readonly #handles = new Map<string, Database>();
 
     /** Create a bucket archive client bound to one space. */
     constructor(
@@ -156,7 +159,7 @@ export class SpaceArchiveStore {
             return { source, archiveRead, canResumeDirectly: false };
         }
 
-        // allow direct WAL resume only when an untouched local file matches the bucket with an empty WAL
+        // allow direct WAL resume only when a clean-close mark matches the bucket and the WAL is empty
         let canResumeDirectly = false;
         if (
             source.kind === "file" &&
@@ -167,13 +170,74 @@ export class SpaceArchiveStore {
             archiveRead.index.current.position.epoch === placement.epoch &&
             archiveRead.index.current.position.sequence === file.sequence
         ) {
+            const cleanMark = await this.readCleanMark(mainPath, scope);
             const walPath = `${mainPath}-wal`;
             canResumeDirectly =
-                !(await this.#environment.files.exists(walPath)) ||
-                (await this.#environment.files.stat(walPath)).size === 0;
+                cleanMark !== null &&
+                cleanMark.epoch === placement.epoch &&
+                cleanMark.sequence === file.sequence &&
+                (!(await this.#environment.files.exists(walPath)) ||
+                    (await this.#environment.files.stat(walPath)).size === 0);
         }
 
         return { source, archiveRead, canResumeDirectly };
+    }
+
+    /** Record that all local database bytes through `position` are safely archived. */
+    async writeCleanMark(mainPath: string, position: SpacePosition): Promise<void> {
+        // write the position mark and sync both the file and its parent directory
+        const markPath = `${mainPath}.clean`;
+        await this.#environment.files.writeTextFile(markPath, JSON.stringify(position));
+        await this.#environment.files.sync(markPath, "device");
+        await this.#environment.files.sync(dirname(mainPath), "device");
+    }
+
+    /** Remove the clean-archive mark and sync its directory before the first write. */
+    async clearCleanMark(mainPath: string): Promise<void> {
+        await this.#environment.files.remove(`${mainPath}.clean`, { force: true });
+        await this.#environment.files.sync(dirname(mainPath), "device");
+    }
+
+    /** Read the clean-archive mark written at the last clean close, null when absent. */
+    async readCleanMark(mainPath: string, scope?: TelemetryScope): Promise<SpacePosition | null> {
+        const markPath = `${mainPath}.clean`;
+        try {
+            return SpacePosition.parse(
+                JSON.parse(await this.#environment.files.readTextFile(markPath)),
+            );
+        } catch (error) {
+            if (FileSystemError.is(error, "FILE_NOT_FOUND")) {
+                return null;
+            }
+            scope?.captureException(error, { isEscaped: true });
+
+            return null;
+        }
+    }
+
+    /** Read the bucket index and promote any staged entry matching `epoch`. */
+    async readForPrimary(
+        epoch: number,
+    ): Promise<{ readonly index: SpaceArchiveIndex; readonly etag: string } | null> {
+        // read the current index and promote a staged entry matching our epoch
+        const current = await this.read();
+        if (current === null) {
+            return null;
+        }
+        if (current.index.staged?.position.epoch === epoch) {
+            const promotedEtag = await this.promote(epoch, current.etag);
+
+            return {
+                etag: promotedEtag,
+                index: {
+                    ...current.index,
+                    current: current.index.staged,
+                    staged: null,
+                },
+            };
+        }
+
+        return current;
     }
 
     /** Read `index.json` and its ETag from the regional bucket, null when absent. */
@@ -195,17 +259,25 @@ export class SpaceArchiveStore {
         readonly mode: "current" | "staged";
         readonly expectedEtag: string | null;
         readonly tag?: "deleted" | "moved";
-    }): Promise<{ readonly etag: string; readonly entry: SpaceArchiveEntry }> {
+        readonly onCursors?: (cursors: Map<string, WalCursor>) => void;
+    }): Promise<{
+        readonly etag: string;
+        readonly entry: SpaceArchiveEntry;
+        readonly baseCursors: Map<string, WalCursor>;
+    }> {
         // snapshot and compress each database file under the concurrency semaphore
         const { clock, random } = this.#environment;
         const { position, mode, expectedEtag, tag } = options;
         const uploaded: SpaceArchiveDatabase[] = [];
+        const baseCursors = new Map<string, WalCursor>();
         for (const database of options.databases) {
             const baseId = Uuid.v4(random);
             const key = this.baseKey(position.epoch, position.sequence, baseId);
-            const { bytes, sha256 } = await this.#snapshotAndUpload(database.filePath, key);
+            const { bytes, sha256, cursor } = await this.#snapshotAndUpload(database.filePath, key);
             uploaded.push({ name: database.name, base: baseId, bytes, sha256 });
+            baseCursors.set(database.name, cursor);
         }
+        options.onCursors?.(baseCursors);
 
         // validate expected ETag and monotonic position against current index
         const existing = await this.read();
@@ -229,7 +301,7 @@ export class SpaceArchiveStore {
         ) {
             throw MachineError.of(
                 "ARCHIVE_CONFLICT",
-                `cannot write base for space '${this.#spaceId}': position is behind bucket`,
+                `cannot write base for space '${this.#spaceId}': position (${position.epoch}:${position.sequence}) is behind bucket (${existing.index.current.position.epoch}:${existing.index.current.position.sequence})`,
             );
         }
 
@@ -255,7 +327,7 @@ export class SpaceArchiveStore {
             existing?.etag ?? null,
         );
 
-        return { etag, entry };
+        return { etag, entry, baseCursors };
     }
 
     /** Promote a staged entry at `epoch` to `current` via ETag CAS before serving. */
@@ -357,6 +429,9 @@ export class SpaceArchiveStore {
         readonly keepReplaced?: boolean;
         readonly scope?: TelemetryScope;
     }): Promise<readonly string[]> {
+        // close any persistent handles before replacing database files on disk
+        this.closeHandles();
+
         // prepare an isolated staging directory for atomic swap
         const { files, random, clock } = this.#environment;
         const { entry, mainPath, spaceDirectory } = options;
@@ -591,47 +666,119 @@ export class SpaceArchiveStore {
         return etag;
     }
 
+    /** Close the persistent handle for one database file if open. */
+    closeHandle(filePath: string): void {
+        const handle = this.#handles.get(filePath);
+        if (handle !== undefined) {
+            handle.close();
+            this.#handles.delete(filePath);
+        }
+    }
+
+    /** Close persistent handles for databases that are no longer part of this space. */
+    syncHandles(databases: readonly { readonly filePath: string }[]): void {
+        const active = new Set(databases.map((each) => each.filePath));
+        for (const [filePath, handle] of this.#handles) {
+            if (!active.has(filePath)) {
+                handle.close();
+                this.#handles.delete(filePath);
+            }
+        }
+    }
+
+    /** Close every persistent archive SQLite handle. */
+    closeHandles(): void {
+        for (const handle of this.#handles.values()) {
+            handle.close();
+        }
+        this.#handles.clear();
+    }
+
+    /** Checkpoint one database using its persistent handle, yielding on busy. */
+    async checkpoint(filePath: string, mode: "PASSIVE" | "RESTART" | "TRUNCATE"): Promise<boolean> {
+        // retry busy checkpoints up to 500 ms on the persistent archive handle
+        const maxAttempts = mode === "PASSIVE" ? 1 : 50;
+        const handle = this.#handle(filePath);
+        for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
+            const checkpoint = runCheckpoint(handle, mode);
+            if (checkpoint.busy === 0) {
+                return true;
+            }
+            if (attempt + 1 < maxAttempts) {
+                await this.#environment.clock.sleep(10);
+            }
+        }
+
+        return false;
+    }
+
+    /** Start an empty log for each database, or null if non-empty or busy. */
+    async startLogs(
+        databases: readonly { readonly name: string; readonly filePath: string }[],
+    ): Promise<Map<string, WalCursor> | null> {
+        // open each handle first so its WAL cannot vanish, then verify empty and start a fresh log
+        const { files } = this.#environment;
+        const cursors = new Map<string, WalCursor>();
+        for (const database of databases) {
+            const handle = this.#handle(database.filePath);
+            const walPath = `${database.filePath}-wal`;
+            if ((await files.exists(walPath)) && (await files.stat(walPath)).size > 0) {
+                return null;
+            }
+            if (!writeEmptyCommit(handle)) {
+                return null;
+            }
+            const started = await pinWalHeader(handle, database.filePath, files, this.#spaceId);
+            started.release();
+            cursors.set(database.name, started.cursor);
+        }
+
+        return cursors;
+    }
+
+    /** Return or open the persistent SQLite handle for `filePath` with a 64 KiB page cache. */
+    #handle(filePath: string): Database {
+        // reuse the persistent handle or open the existing file with a 64 KiB page cache
+        const existing = this.#handles.get(filePath);
+        if (existing !== undefined) {
+            return existing;
+        }
+        const handle = new Database(filePath, { create: false });
+        handle.run("PRAGMA busy_timeout = 0");
+        handle.run("PRAGMA cache_size = -64");
+        this.#handles.set(filePath, handle);
+
+        return handle;
+    }
+
     /** Checkpoint a live SQLite database in place and stream-compress it to the bucket. */
     async #snapshotAndUpload(
         sourcePath: string,
         key: string,
-    ): Promise<{ readonly bytes: number; readonly sha256: string }> {
-        const { files } = this.#environment;
+    ): Promise<{
+        readonly bytes: number;
+        readonly sha256: string;
+        readonly cursor: WalCursor;
+    }> {
+        const { files, clock } = this.#environment;
         const run = async () => {
-            // checkpoint to zero WAL without blocking the JS event loop against same-process async readers
-            const handle = new Database(sourcePath);
+            // start a fresh WAL generation under a read mark, then stream the base file
+            const handle = this.#handle(sourcePath);
+            const started = await startLog(handle, sourcePath, files, clock, this.#spaceId, 50);
+            if (started === null) {
+                throw MachineError.of(
+                    "ARCHIVE_UNAVAILABLE",
+                    `archive '${this.#spaceId}' is unavailable: database checkpoint is busy`,
+                );
+            }
             try {
-                handle.run("PRAGMA busy_timeout = 0");
-                let isCheckpointed = false;
-                for (let attempt = 0; attempt < 50; attempt += 1) {
-                    const checkpoint = runCheckpoint(handle, "TRUNCATE");
-                    if (checkpoint === null || checkpoint.busy === 0) {
-                        isCheckpointed = true;
-                        break;
-                    }
-                    await this.#environment.clock.sleep(10);
-                }
-                if (!isCheckpointed) {
-                    throw MachineError.of(
-                        "ARCHIVE_UNAVAILABLE",
-                        `archive '${this.#spaceId}' is unavailable: database checkpoint is busy`,
-                    );
-                }
+                await using source = await files.open(sourcePath, { read: true });
+                const { size } = await source.stat();
+                const sha256 = await streamUploadBase(this.#bucket, key, source.readable());
 
-                // hold a WAL read mark while streaming the file through zstd into single or multipart upload
-                handle.run("BEGIN");
-                handle.query("SELECT 1 FROM sqlite_schema LIMIT 1").get();
-                try {
-                    await using source = await files.open(sourcePath, { read: true });
-                    const { size } = await source.stat();
-                    const sha256 = await streamUploadBase(this.#bucket, key, source.readable());
-
-                    return { bytes: size, sha256 };
-                } finally {
-                    handle.run("COMMIT");
-                }
+                return { bytes: size, sha256, cursor: started.cursor };
             } finally {
-                handle.close();
+                started.release();
             }
         };
 
@@ -672,13 +819,18 @@ export class SpaceArchiveStore {
 /** Run `PRAGMA wal_checkpoint(<mode>)` and return its result row. */
 function runCheckpoint(
     handle: Database,
-    mode: "TRUNCATE" | "RESTART",
-): { readonly busy: number; readonly log: number; readonly checkpointed: number } | null {
-    return handle
+    mode: "PASSIVE" | "TRUNCATE" | "RESTART",
+): { readonly busy: number; readonly log: number; readonly checkpointed: number } {
+    const row = handle
         .query<{ readonly busy: number; readonly log: number; readonly checkpointed: number }, []>(
             `PRAGMA wal_checkpoint(${mode})`,
         )
         .get();
+    if (row === null) {
+        throw MachineError.of("ARCHIVE_BROKEN", "wal_checkpoint returned no row");
+    }
+
+    return row;
 }
 
 /** Checkpoint a restored database and verify every WAL frame applied. */
@@ -686,10 +838,7 @@ function checkpointTruncate(target: string, spaceId: Identifier<"space">, key: s
     const handle = new Database(target);
     try {
         const checkpoint = runCheckpoint(handle, "TRUNCATE");
-        if (
-            checkpoint !== null &&
-            (checkpoint.busy !== 0 || checkpoint.checkpointed < checkpoint.log)
-        ) {
+        if (checkpoint.busy !== 0 || checkpoint.checkpointed < checkpoint.log) {
             throw MachineError.of(
                 "ARCHIVE_BROKEN",
                 `cannot restore space '${spaceId}': segment '${key}' WAL frames did not apply`,
@@ -944,4 +1093,110 @@ function concatChunks(chunks: readonly Uint8Array[], totalBytes: number): Uint8A
     }
 
     return output;
+}
+
+/** Return whether a SQLite error reports a busy or locked database. */
+function isBusyError(error: unknown): boolean {
+    if (typeof error !== "object" || error === null || !("code" in error)) {
+        return false;
+    }
+
+    return typeof error.code === "string" && error.code.startsWith("SQLITE_BUSY");
+}
+
+/** Write one empty commit inside `BEGIN IMMEDIATE` for fresh salts, returning false on busy. */
+function writeEmptyCommit(handle: Database): boolean {
+    // lock before reading user_version so concurrent migrations never regress
+    try {
+        handle.run("BEGIN IMMEDIATE");
+    } catch (error) {
+        if (isBusyError(error)) {
+            return false;
+        }
+        throw error;
+    }
+    try {
+        const row = handle
+            .query<{ readonly user_version: number }, []>("PRAGMA user_version")
+            .get();
+        if (row === null) {
+            throw MachineError.of("ARCHIVE_BROKEN", "pragma user_version returned no row");
+        }
+        handle.run(`PRAGMA user_version = ${row.user_version}`);
+        handle.run("COMMIT");
+
+        return true;
+    } catch (error) {
+        handle.run("ROLLBACK");
+        throw error;
+    }
+}
+
+/** Pin a read transaction and read the WAL header cursor, releasing on any error. */
+async function pinWalHeader(
+    handle: Database,
+    sourcePath: string,
+    files: Environment<"files">["files"],
+    spaceId: Identifier<"space">,
+): Promise<{ readonly cursor: WalCursor; readonly release: () => void }> {
+    // start a read transaction and release it if reading the header fails
+    handle.run("BEGIN");
+    let found: Awaited<ReturnType<typeof Wal.readFileHeader>>;
+    try {
+        handle.query("SELECT 1 FROM sqlite_schema LIMIT 1").get();
+        found = await Wal.readFileHeader(files, `${sourcePath}-wal`);
+    } catch (error) {
+        handle.run("COMMIT");
+        throw error;
+    }
+    if (found === undefined) {
+        handle.run("COMMIT");
+        throw MachineError.of(
+            "ARCHIVE_BROKEN",
+            `archive '${spaceId}' is broken: WAL header missing after empty commit`,
+        );
+    }
+
+    return {
+        cursor: {
+            salt1: found.header.salt1,
+            salt2: found.header.salt2,
+            offset: WAL_HEADER_BYTES,
+            checksum: [found.header.checksum1, found.header.checksum2],
+        },
+        release: () => {
+            handle.run("COMMIT");
+        },
+    };
+}
+
+/** Truncate the WAL, write an empty commit for fresh salts, and hold a read mark. */
+async function startLog(
+    handle: Database,
+    sourcePath: string,
+    files: Environment<"files">["files"],
+    clock: Environment["clock"],
+    spaceId: Identifier<"space">,
+    maxAttempts: number,
+): Promise<{ readonly cursor: WalCursor; readonly release: () => void } | null> {
+    // retry truncate and empty commit together while another connection holds a write lock
+    for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
+        const checkpoint = runCheckpoint(handle, "TRUNCATE");
+        if (checkpoint.busy !== 0) {
+            if (attempt + 1 < maxAttempts) {
+                await clock.sleep(10);
+            }
+            continue;
+        }
+        if (!writeEmptyCommit(handle)) {
+            if (attempt + 1 < maxAttempts) {
+                await clock.sleep(10);
+            }
+            continue;
+        }
+
+        return await pinWalHeader(handle, sourcePath, files, spaceId);
+    }
+
+    return null;
 }

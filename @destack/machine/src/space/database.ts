@@ -14,6 +14,7 @@ import {
     type TableState,
 } from "@destack/db";
 import {
+    type DatabaseCluster,
     type DatabaseConnection,
     DatabaseHandle,
     type DatabaseHost,
@@ -32,7 +33,7 @@ import { call, ObjectDescription, type ObjectType, type Package, tablesOf } from
 import objectPackage from "@destack/object/package";
 import { PackageId } from "@destack/package";
 import { packageObject } from "@destack/registry/object";
-import type { ResourceRecord } from "@destack/resource";
+import type { ResourceRecord, Snapshotter } from "@destack/resource";
 import {
     canonicalize,
     Digest,
@@ -364,5 +365,142 @@ export class SpaceDatabaseHost implements DatabaseHost {
             record.id,
             record.scope,
         );
+    }
+}
+
+/** Wrap a database host for one space so every app database binds its archive hooks. */
+export class ArchivedDatabaseHost implements DatabaseHost {
+    /** Provider code delegated from the wrapped host. */
+    readonly provider: string;
+    /** Optional path resolver delegated from the wrapped host. */
+    readonly resolve?: (reference: string) => string;
+    /** Underlying machine database host. */
+    readonly #host: DatabaseCluster;
+    /** Lease guard checked before writes execute. */
+    readonly #beforeWrite: () => Promise<void>;
+    /** Write listener notified after commits land. */
+    readonly #afterWrite: (fileName: string) => void;
+    /** Hook releasing any open archive handle before a database file is deleted. */
+    readonly #beforeDestroy: (filePath: string | undefined, fileName: string) => void;
+
+    /** Wrap a database host with lease checks and archive write notifications. */
+    constructor(
+        host: DatabaseCluster,
+        hooks: {
+            readonly beforeWrite: () => Promise<void>;
+            readonly afterWrite: (fileName: string) => void;
+            readonly beforeDestroy: (filePath: string | undefined, fileName: string) => void;
+        },
+    ) {
+        // bind delegated host properties and archive callbacks
+        this.#host = host;
+        this.provider = host.provider;
+        const resolve = host.resolve;
+        if (resolve !== undefined) {
+            this.resolve = (reference) => resolve.call(host, reference);
+        }
+        this.#beforeWrite = hooks.beforeWrite;
+        this.#afterWrite = hooks.afterWrite;
+        this.#beforeDestroy = hooks.beforeDestroy;
+    }
+
+    /** Extract the relative file name inside a space directory from a database reference. */
+    static #fileName(record: ResourceRecord<typeof DatabaseKind>): string {
+        if (record.reference === null) {
+            throw new TypeError(`database '${record.id}' has no reference`);
+        }
+        const [, ...rest] = record.reference.split("/");
+        if (rest.length === 0) {
+            throw new TypeError(
+                `database '${record.id}' reference '${record.reference}' is invalid`,
+            );
+        }
+
+        return rest.join("/");
+    }
+
+    /** Provision a database on the underlying host. */
+    provision(record: ResourceRecord<typeof DatabaseKind>): Promise<{ reference: string }> {
+        return this.#host.provision(record);
+    }
+
+    /** Release any archive handle, destroy the database, and notify the archive. */
+    async destroy(record: ResourceRecord<typeof DatabaseKind>): Promise<void> {
+        // close the archive handle before deleting the file, then notify so a fresh base omits it
+        const fileName = ArchivedDatabaseHost.#fileName(record);
+        const filePath = record.reference === null ? undefined : this.resolve?.(record.reference);
+        await this.#beforeWrite();
+        this.#beforeDestroy(filePath, fileName);
+        await this.#host.destroy(record);
+        this.#afterWrite(fileName);
+    }
+
+    /** Parse stored database state on the underlying host. */
+    parse(stored: JsonObject): DatabaseState {
+        return this.#host.parse === undefined
+            ? DatabaseState.parse(stored)
+            : this.#host.parse(stored);
+    }
+
+    /** Plan schema changes on the underlying host. */
+    plan(
+        record: ResourceRecord<typeof DatabaseKind>,
+        desired: readonly DatabaseState[],
+    ): ReturnType<DatabaseHost["plan"]> {
+        return this.#host.plan(record, desired);
+    }
+
+    /** Check archive lease, apply a schema plan, and notify the space archive. */
+    async apply(
+        record: ResourceRecord<typeof DatabaseKind>,
+        desired: readonly DatabaseState[],
+        plan: Parameters<DatabaseHost["apply"]>[2],
+    ): Promise<void> {
+        // guard the migration write with the archive lease and notify after commit
+        const fileName = ArchivedDatabaseHost.#fileName(record);
+        await this.#beforeWrite();
+        await this.#host.apply(record, desired, plan);
+        this.#afterWrite(fileName);
+    }
+
+    /** Open the database and bind lease checks and write notifications to its connection. */
+    async open(
+        record: ResourceRecord<typeof DatabaseKind>,
+        desired: readonly DatabaseState[],
+    ): Promise<DatabaseHandle> {
+        // open the database and attach lease and write hooks to its connection
+        const fileName = ArchivedDatabaseHost.#fileName(record);
+        const handle = await this.#host.open(record, desired);
+        handle.database.beforeWrite(() => this.#beforeWrite());
+        handle.database.afterWrite(() => this.#afterWrite(fileName));
+
+        return handle;
+    }
+
+    /** Read a mark of a database's content through its underlying host. */
+    mark(...content: Parameters<Snapshotter<typeof DatabaseKind>["mark"]>): Promise<string> {
+        return this.#host.mark(...content);
+    }
+
+    /** Copy a database's rows into a content store through its underlying host. */
+    snapshot(...copy: Parameters<Snapshotter<typeof DatabaseKind>["snapshot"]>): Promise<Digest> {
+        return this.#host.snapshot(...copy);
+    }
+
+    /** Compare a snapshot against a database through its underlying host. */
+    compare(
+        ...copy: Parameters<Snapshotter<typeof DatabaseKind>["compare"]>
+    ): ReturnType<Snapshotter<typeof DatabaseKind>["compare"]> {
+        return this.#host.compare(...copy);
+    }
+
+    /** Check archive lease, restore a snapshot into a database, and notify the archive. */
+    async restore(...copy: Parameters<Snapshotter<typeof DatabaseKind>["restore"]>): Promise<void> {
+        // guard the restore with the archive lease and notify after commit
+        const [record] = copy;
+        const fileName = ArchivedDatabaseHost.#fileName(record);
+        await this.#beforeWrite();
+        await this.#host.restore(...copy);
+        this.#afterWrite(fileName);
     }
 }

@@ -114,7 +114,7 @@ export const SpaceSource = {
                 return { kind: "file" };
             }
             throw MachineError.of(
-                "SPACE_UNAVAILABLE",
+                "PLACEMENT_UNAVAILABLE",
                 spaceId === undefined
                     ? "space is unavailable: not placed on this machine"
                     : `space '${spaceId}' is unavailable: not placed on this machine`,
@@ -130,7 +130,7 @@ export const SpaceSource = {
                 return { kind: "new" };
             }
             throw MachineError.of(
-                "SPACE_UNAVAILABLE",
+                "PLACEMENT_UNAVAILABLE",
                 spaceId === undefined
                     ? "space is unavailable: not primary on this machine"
                     : `space '${spaceId}' is unavailable: not primary on this machine`,

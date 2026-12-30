@@ -1,12 +1,14 @@
 import { Database } from "bun:sqlite";
 import { join } from "node:path";
+import { pathToFileURL } from "node:url";
 import { BucketError, MemoryBucket } from "@destack/bucket";
 import { BucketBlobStorage } from "@destack/bucket/blob";
 import { CatalogueBucket } from "@destack/bucket/catalogue";
-import { defineDatabase, defineTable, integer, text } from "@destack/db";
-import { connectBunSqlite } from "@destack/db/sqlite/host";
+import { DatabaseState, defineDatabase, defineTable, integer, text } from "@destack/db";
+import { connectBunSqlite, SqliteDatabaseHost } from "@destack/db/sqlite/host";
 import { Simulation } from "@destack/environment/simulation";
-import { schema } from "@destack/schema";
+import { type ContentStore, ResourceId, type ResourceRecord } from "@destack/resource";
+import { Digest, schema } from "@destack/schema";
 import { TelemetryScope } from "@destack/telemetry";
 import { expect, onTestFinished, test } from "@destack/test";
 import { testHost } from "@destack/test/host";
@@ -25,7 +27,7 @@ import {
     SpaceSource,
     unpackSegments,
 } from "./archive/index.ts";
-import { SpaceDatabase, spacePosition } from "./database.ts";
+import { ArchivedDatabaseHost, SpaceDatabase, spacePosition } from "./database.ts";
 
 /** Space identifier used by the copy simulation tests. */
 const SPACE_ID = schema.identifier("space").parse("space-01996ab0-0000-7000-8000-000000000099");
@@ -168,7 +170,7 @@ test("decide space source from placement", () => {
         [
             "unplaced -> unavailable",
             { placement: null, file: null, index: null },
-            "SPACE_UNAVAILABLE",
+            "PLACEMENT_UNAVAILABLE",
         ],
         [
             "non-primary without file -> unavailable",
@@ -177,7 +179,7 @@ test("decide space source from placement", () => {
                 file: null,
                 index: null,
             },
-            "SPACE_UNAVAILABLE",
+            "PLACEMENT_UNAVAILABLE",
         ],
         [
             "non-primary transfer target -> new",
@@ -431,12 +433,12 @@ async function openSimulatedNode(options: {
         universeContactAt,
         scope,
         initial: archiveRead,
-        canResumeDirectly,
+        resume: canResumeDirectly ? "direct" : source.kind === "file" ? "dirty" : "clean",
         onFenced: () => {
             isFenced = true;
         },
     });
-    archive.start(database.log);
+    await archive.start(database.log);
     const appBucketDirectory = join(directory, "buckets/b1");
     await files.mkdir(appBucketDirectory, { recursive: true });
     let appBucket = await CatalogueBucket.open(appBucketDirectory, SPACE_ID, environment, {
@@ -449,6 +451,7 @@ async function openSimulatedNode(options: {
 
     return {
         source,
+        canResumeDirectly,
         mainPath,
         extraPath,
         database,
@@ -512,9 +515,16 @@ async function openSimulatedNode(options: {
             };
         },
         async close(flush = true) {
-            await archive.close(flush);
+            let isClean = false;
+            if (flush) {
+                isClean = await archive.close();
+            } else {
+                await archive.abort();
+            }
             await appBucket[Symbol.asyncDispose]().catch(() => {});
             await database.close();
+
+            return isClean;
         },
     };
 }
@@ -567,7 +577,9 @@ test("retry failed segment upload", async () => {
     // fail the next segment upload, write n2, let the loop fail and then retry after backoff
     bucket.shouldFailNextSegment = true;
     await nodeA.writeNote("n2", "must-survive-retry", "att-2");
-    await advanceClock(simulation, host, ARCHIVE_INTERVAL_MILLISECONDS * 4 + 1000);
+    for (let step = 0; step < 8 && nodeA.archive.isDirty; step += 1) {
+        await advanceClock(simulation, host, ARCHIVE_INTERVAL_MILLISECONDS);
+    }
     await nodeA.close(false);
 
     // restore on server B and verify n2 and att-2 were NOT lost
@@ -878,7 +890,7 @@ test("archive closed app bucket", async () => {
     await nodeA.appBucket.put("att-closed", new TextEncoder().encode("blob:att-closed"));
     await nodeA.closeAppBucket();
     await advanceClock(simulation, host, ARCHIVE_INTERVAL_MILLISECONDS * 2 + 1000);
-    await nodeA.archive.close(false);
+    await nodeA.archive.abort();
     await nodeA.database.close();
 
     // restore on B and verify att-closed was NOT lost when extraDb's -wal disappeared
@@ -1092,7 +1104,10 @@ test("fence stale owner and purge expired archives", async () => {
     // write unlogged meta + second note with attachment and let loop ship segment
     await nodeA1.writeUnloggedMeta("cursor", 42);
     await nodeA1.writeNote("n2", "world", "att-2");
-    await advanceClock(simulation, host, ARCHIVE_INTERVAL_MILLISECONDS + 1000);
+    for (let attempt = 0; attempt < 8 && nodeA1.archive.isDirty; attempt += 1) {
+        await advanceClock(simulation, host, 1000);
+    }
+    expect(nodeA1.archive.isDirty).toBe(false);
     await nodeA1.close(false);
 
     // 2. Restore older disk snapshot on A at the SAME epoch (1): must detect sequence lag and restore
@@ -1136,6 +1151,7 @@ test("fence stale owner and purge expired archives", async () => {
         mode: "staged",
         expectedEtag: beforeStage.etag,
     });
+    store.closeHandles();
     await SpaceDatabase.writePosition(nodeA2.database, SPACE_ID, { epoch: 3, sequence: 1 });
     await nodeA2.close(false);
 
@@ -1150,7 +1166,10 @@ test("fence stale owner and purge expired archives", async () => {
     });
     expect(nodeA3.source.kind).toBe("file");
     await nodeA3.writeNote("n3", "after-cancel", "att-3");
-    await advanceClock(simulation, host, ARCHIVE_INTERVAL_MILLISECONDS + 1000);
+    for (let attempt = 0; attempt < 8 && nodeA3.archive.isDirty; attempt += 1) {
+        await advanceClock(simulation, host, 1000);
+    }
+    expect(nodeA3.archive.isDirty).toBe(false);
 
     // 4. Failover to server B at epoch 4: restores from bucket and fences cut-off A
     const nodeB = await openSimulatedNode({
@@ -1172,7 +1191,7 @@ test("fence stale owner and purge expired archives", async () => {
     expect(nodeA3.isFenced()).toBe(true);
 
     // verify writes to main DB and app bucket are still refused while fenced space is closing (#36)
-    await nodeA3.archive.close(false);
+    await nodeA3.archive.abort();
     let mainWhileClosing = "";
     try {
         await nodeA3.writeNote("after-fence-close", "must-refuse");
@@ -1239,6 +1258,7 @@ test("preserve durability across seeded simulation walks", async () => {
         let owner: "first" | "second" = "first";
         let epoch = 1;
         let servedAt: number | null = null;
+        let lastVerifiedEtag: string | undefined;
         let isUniverseCutOff = false;
         let lastUniverseContact = simulation.clock.now();
         const getUniverseContact = () => lastUniverseContact;
@@ -1271,7 +1291,7 @@ test("preserve durability across seeded simulation walks", async () => {
                     simulation.clock.now() - lastUniverseContact >= ARCHIVE_LEASE_MILLISECONDS &&
                     simulation.clock.now() - active.archive.lastContact() >=
                         ARCHIVE_LEASE_MILLISECONDS;
-                const action = nextInt(12);
+                const action = nextInt(15);
                 // write note + optional app bucket attachment
                 if (action <= 1) {
                     const id = `note-${step}`;
@@ -1350,13 +1370,6 @@ test("preserve durability across seeded simulation walks", async () => {
                     // snapshot live open files mid-ship while an upload is in flight
                     else if (step % 3 === 1) {
                         const liveDirectory = directories[owner];
-                        let isCaptured = false;
-                        bucket.onNextPut = async () => {
-                            if (!isCaptured) {
-                                isCaptured = true;
-                                await files.copy(liveDirectory, crashDirectory);
-                            }
-                        };
                         const id = `midship-${step}`;
                         await active.writeNote(id, `midship-body-${step}`);
                         confirmed.set(id, {
@@ -1364,7 +1377,15 @@ test("preserve durability across seeded simulation walks", async () => {
                             attachment: null,
                             at: simulation.clock.now(),
                         });
+                        let isCaptured = false;
+                        bucket.onNextPut = async () => {
+                            if (!isCaptured) {
+                                isCaptured = true;
+                                await files.copy(liveDirectory, crashDirectory);
+                            }
+                        };
                         await advanceClock(simulation, host, ARCHIVE_INTERVAL_MILLISECONDS + 1000);
+                        bucket.onNextPut = undefined;
                         if (!isCaptured) {
                             await files.copy(directories[owner], crashDirectory);
                         }
@@ -1494,11 +1515,18 @@ test("preserve durability across seeded simulation walks", async () => {
                 else if (action === 9) {
                     bucket.isCutOff = !bucket.isCutOff;
                     if (!bucket.isCutOff) {
-                        await advanceClock(
-                            simulation,
-                            host,
-                            ARCHIVE_INTERVAL_MILLISECONDS * 4 + 1000,
-                        );
+                        for (let attempt = 0; attempt < 8 && active.archive.isDirty; attempt += 1) {
+                            await advanceClock(
+                                simulation,
+                                host,
+                                ARCHIVE_INTERVAL_MILLISECONDS * 10,
+                            );
+                        }
+                        if (active.archive.isDirty) {
+                            throw new Error(
+                                `seed '${seed}' archive stayed dirty after bucket rejoin after '${steps.join(" -> ")}'`,
+                            );
+                        }
                     } else if (isUniverseCutOff) {
                         await advanceClock(simulation, host, ARCHIVE_LEASE_MILLISECONDS + 1000);
                     }
@@ -1533,6 +1561,141 @@ test("preserve durability across seeded simulation walks", async () => {
                         at: simulation.clock.now(),
                     });
                     steps.push(`quiet-write(${owner},${id})`);
+                }
+                // ordinary clean close and reopen, optionally preceded by a failed segment without a tick
+                else if (action === 12 && !bucket.isCutOff && !isBothCutOff) {
+                    const id = `clean-close-${step}`;
+                    if (nextInt(2) === 0 && active.archive.hasArchived) {
+                        bucket.shouldFailNextSegment = true;
+                        await active.writeNote(`segfail-${step}`, `segfail-body-${step}`);
+                        confirmed.set(`segfail-${step}`, {
+                            body: `segfail-body-${step}`,
+                            attachment: null,
+                            at: simulation.clock.now(),
+                        });
+                        await active.archive.sync().catch(() => {});
+                    }
+                    await active.writeNote(id, `clean-close-body-${step}`);
+                    confirmed.set(id, {
+                        body: `clean-close-body-${step}`,
+                        attachment: null,
+                        at: simulation.clock.now(),
+                    });
+                    const isClean = await active.close(true);
+                    isUniverseCutOff = false;
+                    lastUniverseContact = simulation.clock.now();
+                    active = await openSimulatedNode({
+                        directory: directories[owner],
+                        bucket,
+                        simulation,
+                        files,
+                        epoch,
+                        servedAt,
+                        universeContactAt: getUniverseContact,
+                    });
+                    steps.push(`clean-close(${owner},${isClean})`);
+                }
+                // write to main and app bucket while a forced base upload is in flight
+                else if (action === 13 && !bucket.isCutOff && !isBothCutOff) {
+                    const id = `during-base-${step}`;
+                    const attachment = `during-base-att-${step}`;
+                    const current = active;
+                    let isInjected = false;
+                    bucket.onNextPut = async () => {
+                        if (!isInjected) {
+                            isInjected = true;
+                            await current.writeNote(id, `during-base-body-${step}`, attachment);
+                            confirmed.set(id, {
+                                body: `during-base-body-${step}`,
+                                attachment,
+                                at: simulation.clock.now(),
+                            });
+                        }
+                    };
+                    try {
+                        await active.archive.sync({ forceBase: true });
+                    } finally {
+                        bucket.onNextPut = undefined;
+                    }
+                    await advanceClock(simulation, host, ARCHIVE_INTERVAL_MILLISECONDS + 1000);
+                    steps.push(`write-during-base(${owner},${id})`);
+                }
+                // write directly through a plain SQLite connection bypassing hooks, then clean-close
+                else if (action === 14 && !bucket.isCutOff && !isBothCutOff) {
+                    const id = `unreported-${step}`;
+                    const body = `unreported-body-${step}`;
+                    const raw = new Database(active.mainPath);
+                    try {
+                        raw.run("PRAGMA busy_timeout = 1000");
+                        const table = rawNoteTable(raw);
+                        raw.run(
+                            `INSERT INTO "${table}" (id, body, attachment) VALUES (?, ?, NULL)`,
+                            [id, body],
+                        );
+                    } finally {
+                        raw.close();
+                    }
+                    confirmed.set(id, { body, attachment: null, at: simulation.clock.now() });
+                    const isClean = await active.close(true);
+                    isUniverseCutOff = false;
+                    lastUniverseContact = simulation.clock.now();
+                    active = await openSimulatedNode({
+                        directory: directories[owner],
+                        bucket,
+                        simulation,
+                        files,
+                        epoch,
+                        servedAt,
+                        universeContactAt: getUniverseContact,
+                    });
+                    steps.push(`unreported-close(${owner},${isClean})`);
+                }
+
+                // whenever the archive reports clean on a new bucket version, verify a fresh restore matches local state
+                if (!active.archive.isDirty && active.archive.hasArchived && !bucket.isCutOff) {
+                    const currentArchive = await new SpaceArchiveStore(
+                        bucket,
+                        simulation.environment("verify-read"),
+                        SPACE_ID,
+                    ).read();
+                    if (currentArchive !== null && currentArchive.etag !== lastVerifiedEtag) {
+                        lastVerifiedEtag = currentArchive.etag;
+                        const checkDirectory = join(root, `verify-${seed}-${step}`);
+                        const verified = await openSimulatedNode({
+                            directory: checkDirectory,
+                            bucket,
+                            simulation,
+                            files,
+                            epoch: epoch + 1000,
+                            servedAt: 1,
+                            universeContactAt: () => simulation.clock.now(),
+                        });
+                        const localState = await active.readState();
+                        const bucketState = await verified.readState();
+                        const integrity = new Database(verified.mainPath, { readonly: true });
+                        const checkRow = integrity
+                            .query<{ readonly integrity_check: string }, []>(
+                                "PRAGMA integrity_check",
+                            )
+                            .get();
+                        integrity.close();
+                        await verified.close(false);
+                        await files.remove(checkDirectory, { recursive: true, force: true });
+                        if (checkRow?.integrity_check !== "ok") {
+                            throw new Error(
+                                `seed '${seed}' restored database failed integrity_check: '${checkRow?.integrity_check}' after '${steps.join(" -> ")}'`,
+                            );
+                        }
+                        if (
+                            JSON.stringify(bucketState.notes) !==
+                                JSON.stringify(localState.notes) ||
+                            JSON.stringify(bucketState.items) !== JSON.stringify(localState.items)
+                        ) {
+                            throw new Error(
+                                `seed '${seed}' bucket restore diverged while clean after '${steps.join(" -> ")}'`,
+                            );
+                        }
+                    }
                 }
             }
         } finally {
@@ -1704,3 +1867,942 @@ test("yield during busy WAL checkpoint", async () => {
         stayedResponsive: true,
     });
 });
+
+test("keep writes after a failed segment across close", async () => {
+    // push a base, fail one segment upload, write again, then close cleanly and verify bucket restore
+    const host = testHost();
+    const { files } = host;
+    const root = await files.makeTemporaryDirectory("destack-archive-428a-");
+    onTestFinished(() => files.remove(root, { recursive: true, force: true }));
+    await using simulation = new Simulation({
+        ...testSimulationOptions(),
+        seed: 4281,
+        start: 1_700_000_000_000,
+    });
+    const bucket = new FaultBucket(simulation.environment("bucket"));
+    const node = await openSimulatedNode({
+        directory: join(root, "a"),
+        bucket,
+        simulation,
+        files,
+        epoch: 1,
+        servedAt: null,
+        universeContactAt: () => simulation.clock.now(),
+    });
+    await node.writeNote("n0", "base");
+    await node.archive.sync({ forceBase: true });
+
+    // fail segment P, write W while P is pending, then close(true) must deliver both P and W
+    bucket.shouldFailNextSegment = true;
+    await node.writeNote("n1", "pending-segment");
+    await node.archive.sync().catch(() => {});
+    await node.writeNote("n2", "after-failed-segment");
+    const isClean = await node.close(true);
+
+    // restore into an empty directory from the bucket alone: both n1 and n2 must be present
+    const restored = await openSimulatedNode({
+        directory: join(root, "restored"),
+        bucket,
+        simulation,
+        files,
+        epoch: 2,
+        servedAt: 1,
+        universeContactAt: () => simulation.clock.now(),
+    });
+    const state = await restored.readState();
+    await restored.close(false);
+
+    expect({ isClean, notes: state.notes }).toEqual({
+        isClean: true,
+        notes: [
+            { id: "n0", body: "base", attachment: null },
+            { id: "n1", body: "pending-segment", attachment: null },
+            { id: "n2", body: "after-failed-segment", attachment: null },
+        ],
+    });
+});
+
+test("push a base after a WAL fold following a base", async () => {
+    // push a base, write W1 to bucket catalogue, close+reopen it (folding WAL), write W2, and sync
+    const host = testHost();
+    const { files } = host;
+    const root = await files.makeTemporaryDirectory("destack-archive-428b-");
+    onTestFinished(() => files.remove(root, { recursive: true, force: true }));
+    await using simulation = new Simulation({
+        ...testSimulationOptions(),
+        seed: 4282,
+        start: 1_700_000_000_000,
+    });
+    const bucket = new FaultBucket(simulation.environment("bucket"));
+    const node = await openSimulatedNode({
+        directory: join(root, "a"),
+        bucket,
+        simulation,
+        files,
+        epoch: 1,
+        servedAt: null,
+        universeContactAt: () => simulation.clock.now(),
+    });
+    await node.writeNote("n0", "base", "att-0");
+    await node.archive.sync({ forceBase: true });
+
+    // write W1 to bucket catalogue, fold its WAL by closing and reopening, then write W2 and sync
+    await node.writeNote("n1", "w1", "att-1");
+    await node.closeAppBucket();
+    await node.reopenAppBucket();
+    await node.writeNote("n2", "w2", "att-2");
+    await node.archive.sync();
+    await node.close(false);
+
+    // restore into an empty directory from the bucket alone: att-0, att-1 and att-2 must all survive
+    const restored = await openSimulatedNode({
+        directory: join(root, "restored"),
+        bucket,
+        simulation,
+        files,
+        epoch: 2,
+        servedAt: 1,
+        universeContactAt: () => simulation.clock.now(),
+    });
+    const state = await restored.readState();
+    await restored.close(false);
+
+    expect(state.items.map((item) => item.key)).toEqual(["att-0", "att-1", "att-2"]);
+});
+
+test("report unclean close when final archive upload fails", async () => {
+    // cut off the bucket during close so final flush fails, then reopen and verify clean recovery
+    const host = testHost();
+    const { files } = host;
+    const root = await files.makeTemporaryDirectory("destack-archive-429e-");
+    onTestFinished(() => files.remove(root, { recursive: true, force: true }));
+    await using simulation = new Simulation({
+        ...testSimulationOptions(),
+        seed: 4291,
+        start: 1_700_000_000_000,
+    });
+    const bucket = new FaultBucket(simulation.environment("bucket"));
+    const node = await openSimulatedNode({
+        directory: join(root, "a"),
+        bucket,
+        simulation,
+        files,
+        epoch: 1,
+        servedAt: null,
+        universeContactAt: () => simulation.clock.now(),
+    });
+    await node.writeNote("n1", "archived");
+    await node.archive.sync({ forceBase: true });
+
+    // write n2, cut off the bucket, and close: close must report false and leave no clean mark
+    await node.writeNote("n2", "during-outage");
+    bucket.isCutOff = true;
+    const isClean = await node.close(true);
+
+    // restore bucket connectivity and reopen: must push a fresh base carrying n2
+    bucket.isCutOff = false;
+    const reopened = await openSimulatedNode({
+        directory: join(root, "a"),
+        bucket,
+        simulation,
+        files,
+        epoch: 1,
+        servedAt: 1,
+        universeContactAt: () => simulation.clock.now(),
+    });
+    await reopened.archive.sync();
+    await reopened.close(false);
+
+    const restored = await openSimulatedNode({
+        directory: join(root, "restored"),
+        bucket,
+        simulation,
+        files,
+        epoch: 2,
+        servedAt: 1,
+        universeContactAt: () => simulation.clock.now(),
+    });
+    const state = await restored.readState();
+    await restored.close(false);
+
+    expect({ isClean, notes: state.notes }).toEqual({
+        isClean: false,
+        notes: [
+            { id: "n1", body: "archived", attachment: null },
+            { id: "n2", body: "during-outage", attachment: null },
+        ],
+    });
+});
+
+test("promote a staged archive when starting as primary", async () => {
+    // stage an epoch 2 base into an empty target bucket, then start primary archiving at epoch 2
+    const host = testHost();
+    const { files } = host;
+    const root = await files.makeTemporaryDirectory("destack-archive-429f-");
+    onTestFinished(() => files.remove(root, { recursive: true, force: true }));
+    await using simulation = new Simulation({
+        ...testSimulationOptions(),
+        seed: 4292,
+        start: 1_700_000_000_000,
+    });
+    const targetBucket = new FaultBucket(simulation.environment("target-bucket"));
+
+    // create local database and stage epoch 2 into the brand-new target bucket (current: null, staged: 2)
+    const node = await openSimulatedNode({
+        directory: join(root, "target"),
+        bucket: targetBucket,
+        simulation,
+        files,
+        epoch: 2,
+        servedAt: null,
+        universeContactAt: () => simulation.clock.now(),
+    });
+    await node.writeNote("n1", "transferred");
+    const store = new SpaceArchiveStore(
+        targetBucket,
+        { ...simulation.environment("store"), files },
+        SPACE_ID,
+    );
+    await store.base({
+        position: { epoch: 2, sequence: 1 },
+        databases: [{ name: "", filePath: node.mainPath }],
+        mode: "staged",
+        expectedEtag: null,
+    });
+
+    // write a new note and sync: conflict reconciliation promotes staged epoch 2 and archives n2
+    await node.writeNote("n2", "after-region-move");
+    await node.archive.sync();
+    await node.close(false);
+
+    // restore from the target bucket into a fresh directory
+    const restored = await openSimulatedNode({
+        directory: join(root, "restored"),
+        bucket: targetBucket,
+        simulation,
+        files,
+        epoch: 3,
+        servedAt: 1,
+        universeContactAt: () => simulation.clock.now(),
+    });
+    const state = await restored.readState();
+    await restored.close(false);
+
+    expect(state.notes).toEqual([
+        { id: "n1", body: "transferred", attachment: null },
+        { id: "n2", body: "after-region-move", attachment: null },
+    ]);
+});
+
+test("archive a write during a whole copy", async () => {
+    // write to main and app bucket while the first base upload is in flight, then verify restore + integrity_check
+    const host = testHost();
+    const { files } = host;
+    const root = await files.makeTemporaryDirectory("destack-archive-442-");
+    onTestFinished(() => files.remove(root, { recursive: true, force: true }));
+    await using simulation = new Simulation({
+        ...testSimulationOptions(),
+        seed: 4421,
+        start: 1_700_000_000_000,
+    });
+    const bucket = new FaultBucket(simulation.environment("bucket"));
+    const node = await openSimulatedNode({
+        directory: join(root, "a"),
+        bucket,
+        simulation,
+        files,
+        epoch: 1,
+        servedAt: null,
+        universeContactAt: () => simulation.clock.now(),
+    });
+    await node.writeNote("n1", "before-base", "att-1");
+
+    // inject a concurrent main + app bucket write during the first base upload
+    bucket.onNextPut = async () => {
+        await node.writeNote("n2", "during-base", "att-2");
+    };
+    await node.archive.sync({ forceBase: true });
+    await node.archive.sync();
+    await node.close(false);
+
+    // restore on another server, compare all rows, and run PRAGMA integrity_check
+    const restored = await openSimulatedNode({
+        directory: join(root, "restored"),
+        bucket,
+        simulation,
+        files,
+        epoch: 2,
+        servedAt: 1,
+        universeContactAt: () => simulation.clock.now(),
+    });
+    const state = await restored.readState();
+    const handle = new Database(restored.mainPath, { readonly: true });
+    const integrity = handle
+        .query<{ readonly integrity_check: string }, []>("PRAGMA integrity_check")
+        .get();
+    handle.close();
+    await restored.close(false);
+
+    expect({
+        integrity: integrity?.integrity_check,
+        notes: state.notes,
+        items: state.items.map((item) => item.key),
+    }).toEqual({
+        integrity: "ok",
+        notes: [
+            { id: "n1", body: "before-base", attachment: "att-1" },
+            { id: "n2", body: "during-base", attachment: "att-2" },
+        ],
+        items: ["att-1", "att-2"],
+    });
+});
+
+test("copy once while an app database is closed", async () => {
+    // keep the archive handle open so closing an app bucket never forces repeated base uploads
+    const host = testHost();
+    const { files } = host;
+    const root = await files.makeTemporaryDirectory("destack-archive-444-closed-");
+    onTestFinished(() => files.remove(root, { recursive: true, force: true }));
+    await using simulation = new Simulation({
+        ...testSimulationOptions(),
+        seed: 4441,
+        start: 1_700_000_000_000,
+    });
+    const bucket = new FaultBucket(simulation.environment("bucket"));
+    const nodeDirectory = join(root, "a");
+    const countBases = async () => {
+        const listed = await bucket.list({ prefix: `archives/${SPACE_ID}/` });
+        const generations = new Set<string>();
+        for (const file of listed.files) {
+            if (file.key.endsWith(".zst") && !file.key.endsWith(".seg.zst")) {
+                const parts = file.key.split("/");
+                generations.add(`${parts[2]}/${parts[3]}`);
+            }
+        }
+
+        return generations.size;
+    };
+
+    // push one base, close the app bucket, and flush three more writes
+    const node = await openSimulatedNode({
+        directory: nodeDirectory,
+        bucket,
+        simulation,
+        files,
+        epoch: 1,
+        servedAt: null,
+        universeContactAt: () => simulation.clock.now(),
+    });
+    await node.writeNote("n1", "initial", "att-1");
+    await node.archive.sync();
+    await node.closeAppBucket();
+    for (const index of [2, 3, 4]) {
+        await node.writeNote(`n${index}`, `body-${index}`);
+        await node.archive.sync();
+    }
+    const basesBeforeClose = await countBases();
+    const isClean = await node.close(true);
+
+    // resume directly, close the app bucket again, and flush two more writes without a new base
+    const resumed = await openSimulatedNode({
+        directory: nodeDirectory,
+        bucket,
+        simulation,
+        files,
+        epoch: 1,
+        servedAt: 1,
+        universeContactAt: () => simulation.clock.now(),
+    });
+    await resumed.closeAppBucket();
+    for (const index of [5, 6]) {
+        await resumed.writeNote(`n${index}`, `body-${index}`);
+        await resumed.archive.sync();
+    }
+    const basesAfterResume = await countBases();
+    await resumed.close(false);
+
+    // restore elsewhere and verify all rows and SQLite integrity
+    const restored = await openSimulatedNode({
+        directory: join(root, "restored"),
+        bucket,
+        simulation,
+        files,
+        epoch: 2,
+        servedAt: 1,
+        universeContactAt: () => simulation.clock.now(),
+    });
+    const state = await restored.readState();
+    const check = new Database(restored.mainPath, { readonly: true });
+    const integrity = check
+        .query<{ readonly integrity_check: string }, []>("PRAGMA integrity_check")
+        .get();
+    check.close();
+    await restored.close(false);
+
+    expect({
+        isClean,
+        canResumeDirectly: resumed.canResumeDirectly,
+        basesBeforeClose,
+        basesAfterResume,
+        integrity: integrity?.integrity_check,
+        noteIds: state.notes.map((row) => row.id),
+        items: state.items.map((item) => item.key),
+    }).toEqual({
+        isClean: true,
+        canResumeDirectly: true,
+        basesBeforeClose: 1,
+        basesAfterResume: 1,
+        integrity: "ok",
+        noteIds: ["n1", "n2", "n3", "n4", "n5", "n6"],
+        items: ["att-1"],
+    });
+});
+
+test("start while an app database is written", async () => {
+    // fall back to a whole copy instead of failing start() when another connection holds a write lock
+    const host = testHost();
+    const { files } = host;
+    const root = await files.makeTemporaryDirectory("destack-archive-444-busy-");
+    onTestFinished(() => files.remove(root, { recursive: true, force: true }));
+    await using simulation = new Simulation({
+        ...testSimulationOptions(),
+        seed: 4442,
+        start: 1_700_000_000_000,
+    });
+    const bucket = new FaultBucket(simulation.environment("bucket"));
+    const nodeDirectory = join(root, "a");
+    const node = await openSimulatedNode({
+        directory: nodeDirectory,
+        bucket,
+        simulation,
+        files,
+        epoch: 1,
+        servedAt: null,
+        universeContactAt: () => simulation.clock.now(),
+    });
+    await node.writeNote("n1", "before-lock", "att-1");
+    await node.archive.sync();
+    await node.close(true);
+
+    // hold a write transaction on the app database across reopen start()
+    const locker = new Database(node.extraPath);
+    locker.run("BEGIN IMMEDIATE");
+    let reopened: Awaited<ReturnType<typeof openSimulatedNode>> | undefined;
+    try {
+        reopened = await openSimulatedNode({
+            directory: nodeDirectory,
+            bucket,
+            simulation,
+            files,
+            epoch: 1,
+            servedAt: 1,
+            universeContactAt: () => simulation.clock.now(),
+        });
+    } finally {
+        locker.run("ROLLBACK");
+        locker.close();
+    }
+
+    // write after lock release, sync, and verify full restore
+    await reopened.writeNote("n2", "after-lock", "att-2");
+    await reopened.archive.sync();
+    await reopened.close(true);
+
+    // write to the app database and close its connection before the next start()
+    const rawApp = new Database(node.extraPath);
+    try {
+        rawApp.run("PRAGMA user_version = 7");
+    } finally {
+        rawApp.close();
+    }
+    const reopenedAfterWrite = await openSimulatedNode({
+        directory: nodeDirectory,
+        bucket,
+        simulation,
+        files,
+        epoch: 1,
+        servedAt: 1,
+        universeContactAt: () => simulation.clock.now(),
+    });
+    await reopenedAfterWrite.writeNote("n3", "after-pre-start-write", "att-3");
+    await reopenedAfterWrite.archive.sync();
+    await reopenedAfterWrite.close(false);
+
+    const restored = await openSimulatedNode({
+        directory: join(root, "restored"),
+        bucket,
+        simulation,
+        files,
+        epoch: 2,
+        servedAt: 1,
+        universeContactAt: () => simulation.clock.now(),
+    });
+    const state = await restored.readState();
+    await restored.close(false);
+
+    expect({
+        notes: state.notes.map((row) => row.id),
+        items: state.items.map((item) => item.key),
+    }).toEqual({
+        notes: ["n1", "n2", "n3"],
+        items: ["att-1", "att-2", "att-3"],
+    });
+});
+
+test("archive an unreported write at close", async () => {
+    // flush frames written through a plain SQLite connection bypassing all hooks before marking clean
+    const host = testHost();
+    const { files } = host;
+    const root = await files.makeTemporaryDirectory("destack-archive-446-");
+    onTestFinished(() => files.remove(root, { recursive: true, force: true }));
+    await using simulation = new Simulation({
+        ...testSimulationOptions(),
+        seed: 4461,
+        start: 1_700_000_000_000,
+    });
+    const bucket = new FaultBucket(simulation.environment("bucket"));
+    const nodeDirectory = join(root, "a");
+    const node = await openSimulatedNode({
+        directory: nodeDirectory,
+        bucket,
+        simulation,
+        files,
+        epoch: 1,
+        servedAt: null,
+        universeContactAt: () => simulation.clock.now(),
+    });
+    await node.writeNote("n1", "reported", "att-1");
+    await node.archive.sync();
+
+    // bypass all hooks with a plain SQLite connection, then clean-close
+    const raw = new Database(node.mainPath);
+    try {
+        const table = rawNoteTable(raw);
+        raw.run(
+            `INSERT INTO "${table}" (id, body, attachment) VALUES ('n-raw', 'unreported', NULL)`,
+        );
+    } finally {
+        raw.close();
+    }
+    const isClean = await node.close(true);
+
+    // resume directly, write another note, sync, and restore on a fresh server
+    const resumed = await openSimulatedNode({
+        directory: nodeDirectory,
+        bucket,
+        simulation,
+        files,
+        epoch: 1,
+        servedAt: 1,
+        universeContactAt: () => simulation.clock.now(),
+    });
+    await resumed.writeNote("n2", "after-resume");
+    await resumed.archive.sync();
+    await resumed.close(false);
+
+    const restored = await openSimulatedNode({
+        directory: join(root, "restored"),
+        bucket,
+        simulation,
+        files,
+        epoch: 2,
+        servedAt: 1,
+        universeContactAt: () => simulation.clock.now(),
+    });
+    const state = await restored.readState();
+    const check = new Database(restored.mainPath, { readonly: true });
+    const integrity = check
+        .query<{ readonly integrity_check: string }, []>("PRAGMA integrity_check")
+        .get();
+    check.close();
+    await restored.close(false);
+
+    expect({
+        isClean,
+        canResumeDirectly: resumed.canResumeDirectly,
+        integrity: integrity?.integrity_check,
+        notes: state.notes,
+    }).toEqual({
+        isClean: true,
+        canResumeDirectly: true,
+        integrity: "ok",
+        notes: [
+            { id: "n-raw", body: "unreported", attachment: null },
+            { id: "n1", body: "reported", attachment: "att-1" },
+            { id: "n2", body: "after-resume", attachment: null },
+        ],
+    });
+});
+
+test("copy after another checkpoint", async () => {
+    // detect a foreign checkpoint + restart via WAL salts and upload a fresh base with both updates
+    const host = testHost();
+    const { files } = host;
+    const root = await files.makeTemporaryDirectory("destack-archive-442-ckpt-");
+    onTestFinished(() => files.remove(root, { recursive: true, force: true }));
+    await using simulation = new Simulation({
+        ...testSimulationOptions(),
+        seed: 4422,
+        start: 1_700_000_000_000,
+    });
+    const bucket = new FaultBucket(simulation.environment("bucket"));
+    const node = await openSimulatedNode({
+        directory: join(root, "a"),
+        bucket,
+        simulation,
+        files,
+        epoch: 1,
+        servedAt: null,
+        universeContactAt: () => simulation.clock.now(),
+    });
+    await node.writeNote("n1", "v1");
+    await node.archive.sync();
+
+    // update an existing row, fold it with a foreign checkpoint, then update again
+    await node.writeNote("n1", "v2");
+    const foreign = new Database(node.mainPath);
+    try {
+        foreign.run("PRAGMA wal_checkpoint(TRUNCATE)");
+    } finally {
+        foreign.close();
+    }
+    await node.writeNote("n1", "v3");
+    await node.archive.sync();
+    await node.close(false);
+
+    const restored = await openSimulatedNode({
+        directory: join(root, "restored"),
+        bucket,
+        simulation,
+        files,
+        epoch: 2,
+        servedAt: 1,
+        universeContactAt: () => simulation.clock.now(),
+    });
+    const state = await restored.readState();
+    const check = new Database(restored.mainPath, { readonly: true });
+    const integrity = check
+        .query<{ readonly integrity_check: string }, []>("PRAGMA integrity_check")
+        .get();
+    check.close();
+    await restored.close(false);
+
+    expect({ integrity: integrity?.integrity_check, notes: state.notes }).toEqual({
+        integrity: "ok",
+        notes: [{ id: "n1", body: "v3", attachment: null }],
+    });
+});
+
+test("copy after the last connection closes", async () => {
+    // archive changes committed after all connections closed and deleted the WAL
+    const host = testHost();
+    const { files } = host;
+    const root = await files.makeTemporaryDirectory("destack-archive-442-lastclose-");
+    onTestFinished(() => files.remove(root, { recursive: true, force: true }));
+    await using simulation = new Simulation({
+        ...testSimulationOptions(),
+        seed: 4423,
+        start: 1_700_000_000_000,
+    });
+    const bucket = new FaultBucket(simulation.environment("bucket"));
+    const nodeDirectory = join(root, "a");
+    const node = await openSimulatedNode({
+        directory: nodeDirectory,
+        bucket,
+        simulation,
+        files,
+        epoch: 1,
+        servedAt: null,
+        universeContactAt: () => simulation.clock.now(),
+    });
+    await node.writeNote("n1", "v1", "att-1");
+    await node.archive.sync();
+    await node.close(false);
+
+    // mutate the database through a standalone connection after the last handle closed
+    const standalone = new Database(node.mainPath);
+    try {
+        const table = rawNoteTable(standalone);
+        standalone.run(`UPDATE "${table}" SET body = 'v2' WHERE id = 'n1'`);
+    } finally {
+        standalone.close();
+    }
+
+    // reopen without clean mark, write another row, sync, and restore elsewhere
+    const reopened = await openSimulatedNode({
+        directory: nodeDirectory,
+        bucket,
+        simulation,
+        files,
+        epoch: 1,
+        servedAt: 1,
+        universeContactAt: () => simulation.clock.now(),
+    });
+    await reopened.writeNote("n2", "after-reopen");
+    await reopened.archive.sync();
+    await reopened.close(false);
+
+    const restored = await openSimulatedNode({
+        directory: join(root, "restored"),
+        bucket,
+        simulation,
+        files,
+        epoch: 2,
+        servedAt: 1,
+        universeContactAt: () => simulation.clock.now(),
+    });
+    const state = await restored.readState();
+    const check = new Database(restored.mainPath, { readonly: true });
+    const integrity = check
+        .query<{ readonly integrity_check: string }, []>("PRAGMA integrity_check")
+        .get();
+    check.close();
+    await restored.close(false);
+
+    expect({
+        integrity: integrity?.integrity_check,
+        notes: state.notes,
+        items: state.items.map((item) => item.key),
+    }).toEqual({
+        integrity: "ok",
+        notes: [
+            { id: "n1", body: "v2", attachment: "att-1" },
+            { id: "n2", body: "after-reopen", attachment: null },
+        ],
+        items: ["att-1"],
+    });
+});
+
+test("archive a restored app database", async () => {
+    // verify ArchivedDatabaseHost.restore checks the lease and notifies the archive
+    const host = testHost();
+    const { files } = host;
+    const root = await files.makeTemporaryDirectory("destack-archive-447-restore-");
+    onTestFinished(() => files.remove(root, { recursive: true, force: true }));
+    const inner = new SqliteDatabaseHost(pathToFileURL(`${root}/`), host, undefined, "manual");
+    onTestFinished(() => inner[Symbol.asyncDispose]());
+
+    const events: string[] = [];
+    const wrapped = new ArchivedDatabaseHost(inner, {
+        beforeWrite: async () => {
+            events.push("lease");
+        },
+        afterWrite: (fileName) => {
+            events.push(`notify:${fileName}`);
+        },
+        beforeDestroy: (_filePath, fileName) => {
+            events.push(`forget:${fileName}`);
+        },
+    });
+    const record: ResourceRecord<typeof import("@destack/db").DatabaseKind> = {
+        id: ResourceId.parse("resource-01996ab0-0000-7000-8000-000000000001"),
+        scope: SPACE_ID,
+        spec: { replicated: [] },
+        reference: null,
+    };
+    const provisioned = await wrapped.provision(record);
+    const live = { ...record, reference: provisioned.reference };
+    const desired = [DatabaseState.of([metaTable])];
+    const plan = await wrapped.plan(live, desired);
+    await wrapped.apply(live, desired, plan);
+    const handle = await wrapped.open(live, desired);
+    await handle.database.transaction(async (transaction) => {
+        await transaction.insert(metaTable).values({ key: "k1", value: 1 });
+    });
+
+    // snapshot the app database, restore through ArchivedDatabaseHost, then destroy it
+    const storeMap = new Map<Digest, Uint8Array>();
+    const blobs: Pick<ContentStore, "batch" | "fetch" | "read" | "write"> = {
+        async write(body) {
+            const chunks: Uint8Array[] = [];
+            let total = 0;
+            for await (const chunk of body) {
+                chunks.push(chunk);
+                total += chunk.byteLength;
+            }
+            const bytes = new Uint8Array(total);
+            let offset = 0;
+            for (const chunk of chunks) {
+                bytes.set(chunk, offset);
+                offset += chunk.byteLength;
+            }
+            const digest = await Digest.of(bytes, host.crypto);
+            storeMap.set(digest, bytes);
+
+            return digest;
+        },
+        async *read(digest) {
+            const found = storeMap.get(digest);
+            if (found === undefined) {
+                throw new Error(`missing blob '${digest}'`);
+            }
+            yield found;
+        },
+        async *batch(digests) {
+            for (const digest of digests) {
+                const found = storeMap.get(digest);
+                if (found !== undefined) {
+                    yield {
+                        digest,
+                        size: found.byteLength,
+                        body: (async function* () {
+                            yield found;
+                        })(),
+                    };
+                }
+            }
+        },
+        async fetch() {},
+    };
+    const digest = await wrapped.snapshot(live, desired, blobs);
+    events.length = 0;
+    await wrapped.restore(live, desired, digest, blobs, { mode: "replace" });
+    await wrapped.destroy(live);
+    const fileName = provisioned.reference.split("/").slice(1).join("/");
+
+    expect(events).toEqual([
+        "lease",
+        `notify:${fileName}`,
+        "lease",
+        `forget:${fileName}`,
+        `notify:${fileName}`,
+    ]);
+});
+
+test("leave a destroyed database out of the archive", async () => {
+    // omit a destroyed extra database from the next base and from restores
+    const host = testHost();
+    const { files } = host;
+    const root = await files.makeTemporaryDirectory("destack-archive-447-destroy-");
+    onTestFinished(() => files.remove(root, { recursive: true, force: true }));
+    await using simulation = new Simulation({
+        ...testSimulationOptions(),
+        seed: 4471,
+        start: 1_700_000_000_000,
+    });
+    const bucket = new FaultBucket(simulation.environment("bucket"));
+    const node = await openSimulatedNode({
+        directory: join(root, "a"),
+        bucket,
+        simulation,
+        files,
+        epoch: 1,
+        servedAt: null,
+        universeContactAt: () => simulation.clock.now(),
+    });
+    await node.writeNote("n1", "with-bucket", "att-1");
+    await node.archive.sync();
+
+    // close and delete the extra database, notify via forget, and sync
+    await node.closeAppBucket();
+    node.archive.forget(node.extraPath, "buckets/b1/bucket.db");
+    await files.remove(node.extraPath, { force: true });
+    await files.remove(`${node.extraPath}-wal`, { force: true });
+    await files.remove(`${node.extraPath}-shm`, { force: true });
+    await node.archive.sync();
+    await node.close(false);
+
+    // verify index.json omits the destroyed database and restore succeeds cleanly
+    const store = new SpaceArchiveStore(
+        bucket,
+        { ...simulation.environment("verify"), files },
+        SPACE_ID,
+    );
+    const index = (await store.read())?.index;
+    const restored = await openSimulatedNode({
+        directory: join(root, "restored"),
+        bucket,
+        simulation,
+        files,
+        epoch: 2,
+        servedAt: 1,
+        universeContactAt: () => simulation.clock.now(),
+    });
+    const state = await restored.readState();
+    await restored.close(false);
+
+    expect({
+        archivedDatabases: index?.current?.databases.map((each) => each.name),
+        notes: state.notes.map((row) => row.id),
+    }).toEqual({
+        archivedDatabases: [""],
+        notes: ["n1"],
+    });
+});
+
+test("keep a raised user_version while starting a log", async () => {
+    // verify writeEmptyCommit locks with BEGIN IMMEDIATE so a concurrent user_version bump is never lost
+    const host = testHost();
+    const { files } = host;
+    const root = await files.makeTemporaryDirectory("destack-archive-450-version-");
+    onTestFinished(() => files.remove(root, { recursive: true, force: true }));
+    await using simulation = new Simulation({
+        ...testSimulationOptions(),
+        seed: 4501,
+        start: 1_700_000_000_000,
+    });
+    const bucket = new FaultBucket(simulation.environment("bucket"));
+    const node = await openSimulatedNode({
+        directory: join(root, "a"),
+        bucket,
+        simulation,
+        files,
+        epoch: 1,
+        servedAt: null,
+        universeContactAt: () => simulation.clock.now(),
+    });
+    await node.writeNote("n1", "initial", "att-1");
+    await node.archive.sync();
+
+    // hold a write transaction raising user_version on the app database, commit it, and start a fresh base
+    const migrator = new Database(node.extraPath);
+    try {
+        migrator.run("BEGIN IMMEDIATE");
+        migrator.run("PRAGMA user_version = 42");
+        const store = new SpaceArchiveStore(
+            bucket,
+            { ...simulation.environment("busy-start"), files },
+            SPACE_ID,
+        );
+        try {
+            const busyStart = await store.startLogs([
+                { name: "buckets/b1/bucket.db", filePath: node.extraPath },
+            ]);
+            expect(busyStart).toBeNull();
+        } finally {
+            store.closeHandles();
+        }
+        migrator.run("COMMIT");
+    } finally {
+        migrator.close();
+    }
+
+    // force a new base now that the migration committed and confirm user_version stayed at 42
+    await node.archive.sync({ forceBase: true });
+    const reader = new Database(node.extraPath, { readonly: true });
+    let finalVersion: number | undefined;
+    try {
+        finalVersion = reader
+            .query<{ readonly user_version: number }, []>("PRAGMA user_version")
+            .get()?.user_version;
+    } finally {
+        reader.close();
+    }
+    await node.close(false);
+
+    expect(finalVersion).toBe(42);
+});
+
+/** Look up the scoped SQLite table name for `noteTable` on a raw connection. */
+function rawNoteTable(handle: Database): string {
+    const row = handle
+        .query<{ readonly name: string }, []>(
+            "SELECT name FROM sqlite_schema WHERE type = 'table' AND name LIKE '%note'",
+        )
+        .get();
+    if (row === null) {
+        throw new Error("note table not found in sqlite_schema");
+    }
+
+    return row.name;
+}
