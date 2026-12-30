@@ -3201,15 +3201,14 @@ export class DeviceReplica<
         const name = await named;
         while (!signal.aborted) {
             // read the scopes the replica reads now, and the caller's access in them
-            const scopes = canonicalize(await this.$replica.chain(this.$database));
+            const scopes = await this.#replicaScopes();
             const read = await this.#read(query);
             const audience = await this.#audience(query);
 
             // watch them until they change
             const rescoping = new AbortController();
             const stopped = AbortSignal.any([signal, rescoping.signal]);
-            const isRescoped = async () =>
-                canonicalize(await this.$replica.chain(this.$database)) !== scopes;
+            const isRescoped = async () => (await this.#replicaScopes()) !== scopes;
             const watching = new sync.ReplicaSet(this.$database)
                 .waitMarked(isRescoped, stopped)
                 .then(
@@ -3299,6 +3298,14 @@ export class DeviceReplica<
                 follower = await follow();
             },
         };
+    }
+
+    /** Read the replica's chain and its source's replicas of other scopes, as one key. */
+    async #replicaScopes(): Promise<string> {
+        const chain = await this.$replica.chain(this.$database);
+        const replicas = await this.$replica.replicas(this.$database);
+
+        return canonicalize({ chain, replicas });
     }
 
     /** Read a durable query in the scopes the source reads it in, from the replica's chain. */

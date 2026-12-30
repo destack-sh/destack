@@ -723,9 +723,11 @@ test.for([
     const followed = async () => {
         const changes: unknown[][] = [];
         let replicas: readonly ReplicaTables[] = [];
+        let scopes: readonly string[] = [];
         for await (const page of pages) {
             // collect the replicated rows of the page
             replicas = page.replicas ?? replicas;
+            scopes = page.scopes ?? scopes;
             const rows = page.changes.filter((change) => change.table === table);
             const elsewhere = rows.filter((change) => change.row["scope"] !== spaceId);
             changes.push(
@@ -739,11 +741,11 @@ test.for([
             // end at the mention with the replicas, or at the mark without one to send
             const isReplicated = replicas.length > 0 && (!isSent || changes.length > 0);
             if (isReplicated || (!isSent && elsewhere.length < rows.length)) {
-                return { changes, replicas };
+                return { changes, replicas, scopes };
             }
         }
 
-        return { changes, replicas };
+        return { changes, replicas, scopes };
     };
     const sent = isSent ? [["insert", id, other]] : [];
     const replicas = owner === "bob" ? [] : [{ scope: other, tables: [table] }];
@@ -758,7 +760,8 @@ test.for([
         [],
         [],
         owner === "bob" ? [mark] : [id, mark].toSorted(),
-        { changes: sent, replicas: replicas },
+        // send the chain apart from the replicas of other scopes
+        { changes: sent, replicas, scopes: [spaceId, Scope.universe.id] },
     ]);
 });
 

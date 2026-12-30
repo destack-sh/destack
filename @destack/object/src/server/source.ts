@@ -1135,12 +1135,9 @@ export class ObjectSource {
                 parameters,
                 () => refusals,
             )) {
-                // stamp the scopes and the replicas on each page
+                // stamp the chain and the replicas on each page
                 // NOTE #Performance: send the replicas only on change once the list grows
-                const read = [
-                    ...new Set([...audience.chain, ...replicas.map((each) => each.scope)]),
-                ];
-                yield { ...page, scopes: read, replicas: [...replicas] };
+                yield { ...page, scopes: audience.chain, replicas: [...replicas] };
             }
         } finally {
             watching.abort();
