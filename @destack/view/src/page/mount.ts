@@ -396,7 +396,7 @@ export function MountRoot(properties: {
         value: () => mount,
         get children() {
             return createComponent(ObjectLookupContext, {
-                value: new ObjectLookup(mount),
+                value: new ObjectLookup(mount, environment.scheduler),
                 get children() {
                     return createComponent(StatusContext, {
                         value: statuses,

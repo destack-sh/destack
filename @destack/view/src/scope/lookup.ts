@@ -16,7 +16,7 @@ import type { Localization } from "@destack/locale";
 import { ViewError } from "../error/error.ts";
 import { ActionHost } from "../page/action.ts";
 import { ObjectLookupContext, type ViewMount } from "../page/context.ts";
-import { abortable } from "@destack/environment";
+import { abortable, type Scheduler } from "@destack/environment";
 import { scopeOf } from "./query.ts";
 import { openTypes } from "./replica.ts";
 import {
@@ -55,6 +55,8 @@ export const LookupObject = {
 export class ObjectLookup {
     /** The mount whose replicas read the objects. */
     readonly mount: ViewMount;
+    /** The scheduler that counts each query until its first answer. */
+    readonly #scheduler: Scheduler;
 
     /** The followed objects of each type and scope, by their key. */
     readonly #groups = new Map<string, LookupGroup>();
@@ -64,8 +66,9 @@ export class ObjectLookup {
     #principals: Promise<readonly ObjectReference[]> | undefined;
 
     /** Read objects through a mount's replicas, under the current owner. */
-    constructor(mount: ViewMount) {
+    constructor(mount: ViewMount, scheduler: Scheduler) {
         this.mount = mount;
+        this.#scheduler = scheduler;
         this.#owner = getOwner();
     }
 
@@ -225,7 +228,7 @@ export class ObjectLookup {
         const key = JSON.stringify([type.packageId, type.type, type.scope]);
         const group =
             this.#groups.get(key) ??
-            runWithOwner(this.#owner, () => new LookupGroup(this.mount, type));
+            runWithOwner(this.#owner, () => new LookupGroup(this.mount, type, this.#scheduler));
         this.#groups.set(key, group);
 
         return group;
@@ -301,6 +304,8 @@ class LookupGroup {
     readonly #mount: ViewMount;
     /** The type and scope of the objects. */
     readonly #type: ObjectTypeReference & { readonly scope: string };
+    /** The scheduler that counts each query until its first answer. */
+    readonly #scheduler: Scheduler;
     /** How many readers follow each object, by id. */
     readonly #readers = new Map<string, number>();
     /** The query following each object, by id. */
@@ -318,9 +323,14 @@ class LookupGroup {
     >();
 
     /** Follow the objects of a type and scope through a mount's replicas. */
-    constructor(mount: ViewMount, type: ObjectTypeReference & { readonly scope: string }) {
+    constructor(
+        mount: ViewMount,
+        type: ObjectTypeReference & { readonly scope: string },
+        scheduler: Scheduler,
+    ) {
         this.#mount = mount;
         this.#type = type;
+        this.#scheduler = scheduler;
     }
 
     /** Follow an object for a reader, adding it to this task's query for the first. */
@@ -416,8 +426,14 @@ class LookupGroup {
         const stop = new AbortController();
         const signal = AbortSignal.any([stop.signal, this.#mount.signal]);
         const states = new Observable<LookupState>({ kind: "pending" });
-        const reads = followJoined(this.#mount, this.#type, ids, started, signal, (object) =>
-            this.#reuse(object),
+        const reads = followJoined(
+            this.#mount,
+            this.#type,
+            ids,
+            started,
+            signal,
+            (object) => this.#reuse(object),
+            this.#scheduler,
         );
         publish(reads, states).catch(reportError);
 
@@ -547,10 +563,11 @@ async function* followJoined(
     started: Promise<void>,
     signal: AbortSignal,
     reuse: (object: LookupObject) => LookupObject,
+    scheduler: Scheduler,
 ): AsyncGenerator<LookupRead> {
     // wait for the task's joiners, then follow them
     await started;
-    yield* follow(mount, reference, [...ids], signal, reuse);
+    yield* follow(mount, reference, [...ids], signal, reuse, scheduler);
 }
 
 /** Follow the objects of a type and scope by id until the signal aborts. */
@@ -560,20 +577,23 @@ async function* follow(
     ids: readonly string[],
     signal: AbortSignal,
     reuse: (object: LookupObject) => LookupObject,
+    scheduler: Scheduler,
 ): AsyncGenerator<LookupRead> {
-    // take the scope's replica and the type
-    const replica = await openTypes(mount, reference.scope, [reference], signal);
+    // open the scope's replica with the type, as the world's work
+    const replica = await scheduler.task(async () =>
+        openTypes(mount, reference.scope, [reference], signal),
+    );
     const type = replica.$type(reference);
 
     // find nothing without ids
     if (ids.length === 0) {
         yield { objects: new Map(), isComplete: true, isOffline: false };
     }
-    // follow the objects live by id, in any phase
+    // follow the objects live by id in any phase, as the world's work until the first answer
     else {
         const read = { ...readOf(type, reference.scope), where: { id: { in: [...ids] } } };
         const query = replica.$collection(type).findMany(read);
-        const live = query.subscribe();
+        const live = Subscription.counted(query.subscribe(), scheduler);
         try {
             // watch each snapshot until the remote goes offline
             const snapshots = Subscription.watch(live, signal)[Symbol.asyncIterator]();

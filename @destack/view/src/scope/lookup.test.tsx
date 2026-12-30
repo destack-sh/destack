@@ -4,11 +4,13 @@ import { t } from "@destack/locale";
 import { space, user } from "@destack/account/object";
 import { defineObject, field, review } from "@destack/object";
 import { PackageId, PackageVersion } from "@destack/package";
+import { abortable } from "@destack/environment";
 import { Digest } from "@destack/schema";
 import { Scope } from "@destack/sync";
 import { expect, test } from "@destack/test";
 import { createRoot } from "solid-js";
 import { ViewContext } from "../declare/context.ts";
+import { testBrowser } from "../test/browser.ts";
 import { ObjectLookup } from "./lookup.ts";
 
 /** The origin the test view reaches its stores below. */
@@ -76,10 +78,13 @@ test("address a file version", () => {
         signal: new AbortController().signal,
         open: never,
     });
-    const lookup = new ObjectLookup({
-        ...mount,
-        origin: (path) => ({ url: new URL(path, ORIGIN).href, fetch: never }),
-    });
+    const lookup = new ObjectLookup(
+        {
+            ...mount,
+            origin: (path) => ({ url: new URL(path, ORIGIN).href, fetch: never }),
+        },
+        testBrowser().scheduler,
+    );
 
     // expect the scope, package and version in the path
     const file = {
@@ -97,15 +102,18 @@ test("address a file version", () => {
 
 test("address a person's file", () => {
     // look objects up below the test origin
-    const lookup = new ObjectLookup({
-        ...ViewMount.of({
-            context: CONTEXT,
-            clients: () => new Map(),
-            signal: new AbortController().signal,
-            open: never,
-        }),
-        origin: (path) => ({ url: new URL(path, ORIGIN).href, fetch: never }),
-    });
+    const lookup = new ObjectLookup(
+        {
+            ...ViewMount.of({
+                context: CONTEXT,
+                clients: () => new Map(),
+                signal: new AbortController().signal,
+                open: never,
+            }),
+            origin: (path) => ({ url: new URL(path, ORIGIN).href, fetch: never }),
+        },
+        testBrowser().scheduler,
+    );
 
     // expect the account package in the path
     const row = { scope: "universe", id: "user-01996ab0-0000-7000-8000-000000000004" };
@@ -128,24 +136,27 @@ test("address a person's file", () => {
 test("address a mounted view's file at the shell's origin", () => {
     // mount the view in a shell at another origin
     const channel = new MessageChannel();
-    const lookup = new ObjectLookup({
-        ...ViewMount.of({
-            context: CONTEXT,
-            clients: () => new Map(),
-            signal: new AbortController().signal,
-            open: never,
-            host: {
-                kind: "mount",
-                origin: SHELL,
-                port: channel.port1,
-                element: document.createElement("div"),
-                url: `${ORIGIN}/main`,
-                category: "main",
-                panel: null,
-            },
-        }),
-        origin: (path) => ({ url: new URL(path, ORIGIN).href, fetch: never }),
-    });
+    const lookup = new ObjectLookup(
+        {
+            ...ViewMount.of({
+                context: CONTEXT,
+                clients: () => new Map(),
+                signal: new AbortController().signal,
+                open: never,
+                host: {
+                    kind: "mount",
+                    origin: SHELL,
+                    port: channel.port1,
+                    element: document.createElement("div"),
+                    url: `${ORIGIN}/main`,
+                    category: "main",
+                    panel: null,
+                },
+            }),
+            origin: (path) => ({ url: new URL(path, ORIGIN).href, fetch: never }),
+        },
+        testBrowser().scheduler,
+    );
 
     // expect the shell's origin, which carries the page's cookie
     const file = {
@@ -164,19 +175,20 @@ test("address a mounted view's file at the shell's origin", () => {
 test("follow an object again within one task", async () => {
     // count the scopes opened by queries still wanted
     const opened: string[] = [];
+    const closing = new AbortController();
     const mount = ViewMount.of({
         context: CONTEXT,
         clients: () => new Map(),
-        signal: new AbortController().signal,
+        signal: closing.signal,
         open: async (scope, signal) => {
             if (!signal.aborted) {
                 opened.push(scope);
             }
 
-            return await new Promise<never>(() => {});
+            return await abortable(new Promise<never>(() => {}), signal);
         },
     });
-    const lookup = createRoot(() => new ObjectLookup(mount));
+    const lookup = createRoot(() => new ObjectLookup(mount, testBrowser().scheduler));
 
     // replace the only reader of the project within one task
     const reference = project.reference(PROJECT.scope, PROJECT.id);
@@ -187,6 +199,7 @@ test("follow an object again within one task", async () => {
     createRoot(() => lookup.follow(reference));
 
     await expect.poll(() => opened).toEqual([PROJECT.scope]);
+    closing.abort();
 });
 
 test("reference an identifier without reading it", async () => {
@@ -198,6 +211,7 @@ test("reference an identifier without reading it", async () => {
             signal: new AbortController().signal,
             open: never,
         }),
+        testBrowser().scheduler,
     );
 
     // reference the project in the view's space

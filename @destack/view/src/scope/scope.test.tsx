@@ -51,7 +51,13 @@ import { openSettingStore, settingReplica } from "@destack/setting/test";
 import { openOfflineReplica } from "@destack/object/test";
 import { changed, frame, render } from "../test/dom.ts";
 import { refusedChange, RETRY, type SyncState } from "./sync.ts";
-import { type Environment, TaskGroup, waitAborted, yieldToEventLoop } from "@destack/environment";
+import {
+    type Environment,
+    type Scheduler,
+    TaskGroup,
+    waitAborted,
+    yieldToEventLoop,
+} from "@destack/environment";
 import { ActionRegistry, type ActionResult } from "../page/action.ts";
 import { IconSpriteDocument } from "../page/sprite.ts";
 
@@ -1955,6 +1961,68 @@ function cardOf(id: string): ObjectReference {
     return { ...card.typeReference, scope: SPACE_ID, id };
 }
 
+test("count a lookup until its first answer", async () => {
+    // follow cards of a space whose replica opens late, counting the work under way
+    const environment = testWorld().simulation.environment("view");
+    const client = await openClient(environment, ObjectRemote.unanswered());
+    const pears = await client.card.create({ title: "Pears" }).predicted;
+    const plums = await client.card.create({ title: "Plums" }).predicted;
+    let opening = Promise.withResolvers<typeof client>();
+    const mount = ViewMount.of({
+        context: CONTEXT,
+        clients: () => new Map(),
+        signal: new AbortController().signal,
+        open: async () => await opening.promise,
+    });
+    const working = new Set<symbol>();
+    let begun = 0;
+    const scheduler: Scheduler = {
+        yield: async () => environment.scheduler.yield(),
+        run: async (start, options) => environment.scheduler.run(start, options),
+        waitUntil: async (settled, options) => environment.scheduler.waitUntil(settled, options),
+        block: (settled, describe) => environment.scheduler.block(settled, describe),
+        task: async (start) => {
+            const work = Symbol("task");
+            working.add(work);
+            begun += 1;
+            try {
+                return await environment.scheduler.task(start);
+            } finally {
+                working.delete(work);
+            }
+        },
+    };
+    const { lookup, dispose } = createRoot((stop) => ({
+        lookup: new ObjectLookup(mount, scheduler),
+        dispose: stop,
+    }));
+    onTestFinished(dispose);
+
+    // follow a card, still under way while its space opens
+    const follow = (id: string) =>
+        createRoot(() => lookup.follow(card.reference(SPACE_ID, id))).settled(mount.signal);
+    const first = follow(pears.id);
+    await environment.scheduler.yield();
+    expect(working.size).toBe(1);
+
+    // finish with its answer
+    opening.resolve(client);
+    expect((await first)?.row.id).toBe(pears.id);
+    expect(working.size).toBe(0);
+
+    // count another card that joins later until its own answer
+    opening = Promise.withResolvers();
+    const second = follow(plums.id);
+    await environment.scheduler.yield();
+    expect(working.size).toBe(1);
+    opening.resolve(client);
+    expect((await second)?.row.id).toBe(plums.id);
+    expect(working.size).toBe(0);
+
+    // count the opening and the first answer of each query
+    expect(begun).toBe(4);
+});
+
 test("answer an object from the device", async () => {
     // keep a card on a device whose home does not answer
     const environment = testWorld().simulation.environment("view");
@@ -1972,7 +2040,7 @@ test("answer an object from the device", async () => {
     const missing = "card-01996ab0-0000-7000-8000-00000000f0ff";
     const read = createRoot((dispose) => {
         onTestFinished(dispose);
-        const lookup = new ObjectLookup(mount);
+        const lookup = new ObjectLookup(mount, environment.scheduler);
         const follows = [known.id, missing].map((id) =>
             lookup.follow(card.reference(SPACE_ID, id)),
         );
