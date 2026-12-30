@@ -1,4 +1,3 @@
-import { Address } from "@destack/resource";
 import {
     type StatementTemplate,
     type DriverStatement,
@@ -883,13 +882,8 @@ export class DatabaseConnection<
 
     /** Apply a manager's plan in one transaction, then write its stamp. */
     async apply(plan: DatabasePlan, manager: string, scope: string, stamp?: string): Promise<void> {
-        // delete the manager's stamps unless the plan only adds tables
-        const existing = await readTables(this);
-        const names = plan.steps.map((step) => Address.split(step.target)[1]);
-        const isAdding =
-            plan.dropped.length === 0 &&
-            names.every((name) => name !== undefined && !existing.includes(name));
-        if (!isAdding) {
+        // delete the manager's stamps, whose declarations the changed tables may no longer meet
+        if (!plan.isAdding) {
             await deleteStamps(this, manager);
         }
 
@@ -1765,6 +1759,7 @@ function emptyPlan(dialect: Dialect): TablePlan {
         state: [],
         dropped: [],
         isEmpty: true,
+        isAdding: true,
     };
 }
 

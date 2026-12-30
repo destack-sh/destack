@@ -91,6 +91,8 @@ export interface TablePlan extends Plan<TableStep> {
     readonly dropped: readonly string[];
     /** Whether the plan changes neither the tables nor their state. */
     readonly isEmpty: boolean;
+    /** Whether the plan leaves the applied tables and their states as they are. */
+    readonly isAdding: boolean;
 }
 
 /** A table plan with the applied times of the tables it read. */
@@ -348,11 +350,20 @@ export function planTables(input: PlanInput): TablePlan {
     ];
 
     // compare the states too, as one may change without a statement
+    const isUnchanged = changedTables(input.applied, declared).size === 0;
     const isEmpty =
-        ordered.length === 0 &&
-        before.length === 0 &&
-        triggers.after.length === 0 &&
-        changedTables(input.applied, declared).size === 0;
+        ordered.length === 0 && before.length === 0 && triggers.after.length === 0 && isUnchanged;
+
+    // report whether its steps are on new tables alone
+    const existing = new Set(input.existing);
+    const isAdding =
+        isUnchanged &&
+        dropped.ordered.length === 0 &&
+        ordered.every(({ target }) => {
+            const name = Address.split(target)[1];
+
+            return name !== undefined && !existing.has(name);
+        });
 
     return {
         dialect,
@@ -364,6 +375,7 @@ export function planTables(input: PlanInput): TablePlan {
         state: declared.map((state) => record(state, input.applied)),
         dropped: dropped.ordered,
         isEmpty,
+        isAdding,
     };
 }
 

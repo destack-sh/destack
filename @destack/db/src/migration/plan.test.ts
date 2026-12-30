@@ -2079,6 +2079,38 @@ test("record blob columns on a rollback", async () => {
     });
 });
 
+test("delete stamps with a changed state", async () => {
+    // declare a table twice, its state alone telling the declarations apart
+    const current = { package: import.meta.destack.package };
+    const [kept, cascading] = [blob("file"), blob("file", { onDelete: "cascade" })].map((file) =>
+        defineTable("picture", { id: text("id").primaryKey(), file }, {}, current),
+    );
+    const database = await open([]);
+    const migrate = async (declared: Table | undefined) => {
+        const plan = await database.migrate([present(declared, "the table")], {
+            scope: TEST_SCOPE,
+        });
+        const [applied] = await readState(database);
+
+        return { steps: review(plan), blobs: present(applied, "the applied state").state.blobs };
+    };
+
+    // go back and forth, which writes the state each time
+    const states: Awaited<ReturnType<typeof migrate>>[] = [];
+    for (const each of [kept, cascading, kept, cascading]) {
+        states.push(await migrate(each));
+    }
+    expect(states).toEqual([
+        {
+            steps: ["safe create table/destack__db__picture: create table"],
+            blobs: { file: {} },
+        },
+        { steps: [], blobs: { file: { onDelete: "cascade" } } },
+        { steps: [], blobs: { file: {} } },
+        { steps: [], blobs: { file: { onDelete: "cascade" } } },
+    ]);
+});
+
 test("rename tables with state", async () => {
     // rename folders to directories, then add themes, which plans again
     const renamed = await open([folderOne]);
