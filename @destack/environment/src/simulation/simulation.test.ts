@@ -2525,7 +2525,7 @@ test("count WebCrypto on the clock", async () => {
     }).toEqual({ during: 1, bytes: 32, after: 0, settled: 1, isPatched: false });
 });
 
-test("compress without moving time", async () => {
+test.each(["gzip", "zstd"] as const)("compress %s without moving time", async (format) => {
     // compress a text and decompress it again through a node's compression
     await using simulation = new Simulation({
         ...testSimulationOptions(),
@@ -2534,9 +2534,9 @@ test("compress without moving time", async () => {
     });
     const { compression } = simulation.environment("host");
     const text = "plans for today, plans for tomorrow";
-    const compressed = new Blob([text]).stream().pipeThrough(compression.compress("gzip"));
+    const compressed = new Blob([text]).stream().pipeThrough(compression.compress(format));
     const restored = await new Response(
-        compressed.pipeThrough(compression.decompress("gzip")),
+        compressed.pipeThrough(compression.decompress(format)),
     ).text();
 
     expect({

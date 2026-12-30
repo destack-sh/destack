@@ -5,6 +5,8 @@ import {
     gzipSync,
     inflateRawSync,
     inflateSync,
+    zstdCompressSync,
+    zstdDecompressSync,
 } from "node:zlib";
 import type { Compression, CompressionFormat, CompressionPair } from "./compression.ts";
 
@@ -13,6 +15,7 @@ const COMPRESS: Readonly<Record<CompressionFormat, (bytes: Uint8Array) => Uint8A
     gzip: gzipSync,
     deflate: deflateSync,
     "deflate-raw": deflateRawSync,
+    zstd: zstdCompressSync,
 };
 
 /** The synchronous decompression of each format. */
@@ -20,6 +23,7 @@ const DECOMPRESS: Readonly<Record<CompressionFormat, (bytes: Uint8Array) => Uint
     gzip: gunzipSync,
     deflate: inflateSync,
     "deflate-raw": inflateRawSync,
+    zstd: zstdDecompressSync,
 };
 
 /** A world's compression, transforming each whole input at once and synchronously. */
