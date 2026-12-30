@@ -9,7 +9,7 @@ import {
     type ObjectType,
     PointSelection,
     type revision,
-    type TextSpan,
+    TextSpan,
     TextState,
 } from "@destack/object";
 import { TaskGroup } from "@destack/environment";
@@ -44,7 +44,7 @@ import {
 } from "../composer/index.ts";
 import * as style from "@destack/style";
 import type { Hue } from "@destack/style";
-import { color, radius, space, stroke } from "@destack/theme/tokens.stylex";
+import { color, radius, size, space, stroke } from "@destack/theme/tokens.stylex";
 import { state } from "@destack/theme/state";
 import { swatches } from "@destack/theme/swatch";
 import {
@@ -58,6 +58,7 @@ import { AsyncBoundary } from "../boundary/index.ts";
 import { Button } from "../button/index.ts";
 import { ObjectAvatar } from "../avatar/index.ts";
 import { Icon } from "../icon/index.ts";
+import { DisclosureCaret, indicator } from "../disclosure/index.ts";
 import { ObjectItemMedia } from "../object-item/index.ts";
 import { ObjectReactionButton, ObjectReactions } from "../reaction/index.ts";
 import { TextEditorGlyphMenu } from "../text-editor/index.ts";
@@ -74,6 +75,7 @@ import {
     ActivityFieldList,
     ActivityItem,
     ActivityLine,
+    ActivityMore,
     ActivityQuote,
     ActivityText,
     ActivityTime,
@@ -88,6 +90,23 @@ export const THREAD_HUE: Hue = "yellow";
 
 /** The styles of threads. */
 const styles = style.create({
+    // center the line on its avatar, folded or not
+    resolved: {
+        minHeight: size[2],
+    },
+    // cut the words of a resolved thread to the line's room
+    excerpt: {
+        display: "inline-flex",
+        alignItems: "center",
+        gap: space[1],
+        minWidth: 0,
+        maxWidth: "100%",
+    },
+    words: {
+        overflow: "hidden",
+        textOverflow: "ellipsis",
+        whiteSpace: "nowrap",
+    },
     // set the replies and the reply field in beside a line
     replies: {
         display: "flex",
@@ -353,7 +372,7 @@ export function ActivityTimeline(properties: {
     return <>{properties.children}</>;
 }
 
-/** Render a thread: one line once resolved, else its card of comments. */
+/** Render a thread: its card of comments, folded into one line once resolved. */
 export function ActivityThread(properties: {
     /** The first comment. */
     readonly first: ActivityCommentRow;
@@ -368,6 +387,7 @@ export function ActivityThread(properties: {
 
         return resolvedAt === null || resolvedBy === null ? undefined : { resolvedAt, resolvedBy };
     };
+    const [isOpen, setOpen] = createSignal(false);
 
     return (
         <Show
@@ -380,7 +400,7 @@ export function ActivityThread(properties: {
                         <ObjectAvatar reference={resolved().resolvedBy} size="xs" />
                     </ActivityBadge>
                     <ActivityBody>
-                        <ActivityLine>
+                        <ActivityLine xstyle={styles.resolved}>
                             <ActivityActor>
                                 <ObjectChip reference={resolved().resolvedBy}>
                                     <ObjectChipTrigger variant="plain">
@@ -389,7 +409,26 @@ export function ActivityThread(properties: {
                                     <ObjectChipPreview />
                                 </ObjectChip>
                             </ActivityActor>
-                            <ActivityVerb>{locale().render(t`resolved a thread`)}</ActivityVerb>
+                            <ActivityVerb>
+                                {locale().render(t.context("label")`resolved`)}
+                            </ActivityVerb>
+
+                            {/* Start of the first comment, which unfolds the thread */}
+                            <ActivityMore
+                                aria-expanded={isOpen() ? "true" : "false"}
+                                onClick={() => void setOpen((current) => !current)}
+                                xstyle={styles.excerpt}
+                            >
+                                <span {...style.attrs(styles.words)}>
+                                    {TextSpan.plain(properties.first.body)}
+                                </span>
+                                <span
+                                    aria-hidden="true"
+                                    {...style.attrs(indicator.base, isOpen() && indicator.open)}
+                                >
+                                    <DisclosureCaret />
+                                </span>
+                            </ActivityMore>
                             <ActivityTime>
                                 <RelativeTime value={resolved().resolvedAt} />
                             </ActivityTime>
@@ -409,8 +448,44 @@ export function ActivityThread(properties: {
                                 )}
                             </Show>
                         </ActivityLine>
+
+                        {/* Whole thread, to read */}
+                        <Show when={isOpen()}>
+                            <ActivityCommentQuote row={properties.first} />
+                            <div {...style.attrs(styles.replies)}>
+                                <For
+                                    each={[properties.first, ...properties.replies]}
+                                    keyed={(row) => row.id}
+                                >
+                                    {(row) => <ActivityReply row={row()} isAnswerable={false} />}
+                                </For>
+                            </div>
+                        </Show>
                     </ActivityBody>
                 </ActivityItem>
+            )}
+        </Show>
+    );
+}
+
+/** Quote what a comment is on, where the activity reads it. */
+function ActivityCommentQuote(properties: {
+    /** The comment. */
+    readonly row: ActivityCommentRow;
+}): JSX.Element {
+    const threads = useContext(ActivityThreadsContext);
+    const quote = () => {
+        const { selection } = properties.row;
+
+        return threads === null || selection === null ? undefined : threads.quote(selection);
+    };
+
+    return (
+        <Show when={quote()}>
+            {(quoted) => (
+                <ActivityQuote>
+                    <ActivityQuoteContent quote={quoted()} />
+                </ActivityQuote>
             )}
         </Show>
     );
@@ -425,16 +500,9 @@ export function ActivityThreadCard(properties: {
     /** Go to the reply field below the thread, opened in the card by default. */
     readonly onReply?: () => void;
 }): JSX.Element {
-    // quote the text it comments on, where the activity reads it
+    // open the reply field on demand
     const locale = useLocale();
     const threads = useContext(ActivityThreadsContext);
-    const quote = () => {
-        const selection = properties.first.selection;
-
-        return threads === null || selection === null ? undefined : threads.quote(selection);
-    };
-
-    // open the reply field on demand
     const [isReplying, setReplying] = createSignal(false);
 
     // show the thread under the pointer
@@ -508,13 +576,7 @@ export function ActivityThreadCard(properties: {
                             )}
                         </Show>
                     </ActivityLine>
-                    <Show when={quote()}>
-                        {(quoted) => (
-                            <ActivityQuote>
-                                <ActivityQuoteContent quote={quoted()} />
-                            </ActivityQuote>
-                        )}
-                    </Show>
+                    <ActivityCommentQuote row={properties.first} />
                     <ActivityCommentBody body={properties.first.body} />
                     <ObjectReactions reference={referenceOf(properties.first)} />
 
@@ -562,31 +624,7 @@ export function ActivityCommentList(properties: {
             <div data-slot="activity-comment-list" {...style.attrs(styles.replies)}>
                 {/* Comments */}
                 <For each={properties.comments} keyed={(row) => row.id}>
-                    {(row) => (
-                        <div {...style.attrs(styles.reply)}>
-                            <ActivityLine>
-                                <ActivityActor>
-                                    <ObjectChip reference={row().author}>
-                                        <ObjectChipTrigger variant="plain">
-                                            <ObjectChipAvatar />
-                                            <ObjectChipTitle />
-                                        </ObjectChipTrigger>
-                                        <ObjectChipPreview />
-                                    </ObjectChip>
-                                </ActivityActor>
-                                <ActivityTime>
-                                    <RelativeTime value={row().createdAt} />
-                                </ActivityTime>
-                            </ActivityLine>
-                            <Show when={properties.isCommentable}>
-                                <ActivityActions>
-                                    <ObjectReactionButton reference={referenceOf(row())} isFirst />
-                                </ActivityActions>
-                            </Show>
-                            <ActivityCommentBody body={row().body} />
-                            <ObjectReactions reference={referenceOf(row())} />
-                        </div>
-                    )}
+                    {(row) => <ActivityReply row={row()} isAnswerable={properties.isCommentable} />}
                 </For>
 
                 {/* Field */}
@@ -612,6 +650,40 @@ export function ActivityCommentList(properties: {
                 </Show>
             </div>
         </Show>
+    );
+}
+
+/** Render one comment of a list: who wrote it, its words and its reactions. */
+function ActivityReply(properties: {
+    /** The comment. */
+    readonly row: ActivityCommentRow;
+    /** Whether the person may react to it. */
+    readonly isAnswerable: boolean;
+}): JSX.Element {
+    return (
+        <div {...style.attrs(styles.reply)}>
+            <ActivityLine>
+                <ActivityActor>
+                    <ObjectChip reference={properties.row.author}>
+                        <ObjectChipTrigger variant="plain">
+                            <ObjectChipAvatar />
+                            <ObjectChipTitle />
+                        </ObjectChipTrigger>
+                        <ObjectChipPreview />
+                    </ObjectChip>
+                </ActivityActor>
+                <ActivityTime>
+                    <RelativeTime value={properties.row.createdAt} />
+                </ActivityTime>
+            </ActivityLine>
+            <Show when={properties.isAnswerable}>
+                <ActivityActions>
+                    <ObjectReactionButton reference={referenceOf(properties.row)} isFirst />
+                </ActivityActions>
+            </Show>
+            <ActivityCommentBody body={properties.row.body} />
+            <ObjectReactions reference={referenceOf(properties.row)} />
+        </div>
     );
 }
 

@@ -152,6 +152,30 @@ export const canvasCommentShapes = defineScenario({
     ],
 });
 
+/** Unfold a resolved thread in the activity, then fold it. */
+export const canvasCommentResolved = defineScenario({
+    of: sketches,
+    interaction: viewInteraction,
+    name: "commentResolved",
+    from: canvasCommentShapes,
+    parameters: {},
+    when: [
+        {
+            click: { role: "button", name: "Swap these" },
+            then: [
+                { texts: { css: "[data-slot=activity-text]" }, is: ["Swap these", "Done"] },
+                { texts: { css: "[data-slot=activity-quote-object]" }, is: ["Door", "Desk"] },
+                { count: { role: "textbox", name: "Reply" }, is: 0 },
+                { count: { role: "button", name: "Reopen" }, is: 1 },
+            ],
+        },
+        {
+            click: { role: "button", name: "Swap these" },
+            then: [{ count: { css: "[data-slot=activity-text]" }, is: 0 }],
+        },
+    ],
+});
+
 /** Comment on two near points, whose marks stand in one row once zoomed out. */
 export const canvasCommentPoints = defineScenario({
     of: sketches,

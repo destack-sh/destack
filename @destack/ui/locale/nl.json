@@ -265,11 +265,6 @@
             "locations": ["src/object-properties/object-properties.scenario.tsx"],
             "translation": "begint"
         },
-        "13mk39fn0b9z0": {
-            "source": "resolved a thread",
-            "locations": ["src/activity/entry.tsx"],
-            "translation": "heeft een gesprek opgelost"
-        },
         "13mm441nyy000": {
             "source": "Favorites",
             "context": "title",
@@ -8166,6 +8161,12 @@
             "context": "action",
             "locations": ["src/object-layout/status.tsx"],
             "translation": "Filter wissen"
+        },
+        "69njkldr711r": {
+            "source": "resolved",
+            "context": "label",
+            "locations": ["src/activity/entry.tsx"],
+            "translation": "handelde af"
         },
         "6hfaybqmbcqu": {
             "source": "Not saved in {$provider}. You can only view it there.",
