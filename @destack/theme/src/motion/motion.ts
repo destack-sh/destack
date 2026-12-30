@@ -5,6 +5,9 @@ import { motion } from "../token/tokens.stylex.ts";
 /** The scale an overlay grows from as it enters and shrinks to as it leaves, never from nothing. */
 const HIDDEN_SCALE = "scale(0.96)";
 
+/** The scale an item of a row grows from, half its size, or its own with reduced motion. */
+const ITEM_SCALE = "scale(calc(1 - 0.5 * var(--destack-motion-scale, 1)))";
+
 /** How far a panel slides in from its edge as it opens, a hint of where it came from. */
 const PANEL_OFFSET = "0.5rem";
 
@@ -198,6 +201,22 @@ export const transition = style.create({
         "::backdrop": {
             transitionDuration: { default: "0s", [OPEN]: SHORT_FADE },
         },
+    },
+    /** An item that joins its row, growing as the others make room for it. */
+    item: {
+        opacity: { default: 1, "@starting-style": 0 },
+        transform: { default: "none", "@starting-style": ITEM_SCALE },
+        transitionProperty: "opacity, transform, margin-inline-start",
+        transitionDuration: `${MEDIUM_FADE}, ${motion.durationMedium}, ${motion.durationMedium}`,
+        transitionTimingFunction: motion.easingStandard,
+    },
+    /** An item leaving its row, shrinking faster than it grew. */
+    itemLeaving: {
+        opacity: 0,
+        transform: ITEM_SCALE,
+        transitionProperty: "opacity, transform, margin-inline-start",
+        transitionDuration: `${MEDIUM_FADE_EXIT}, ${MEDIUM_MOVE_EXIT}, ${MEDIUM_MOVE_EXIT}`,
+        transitionTimingFunction: motion.easingStandard,
     },
     /** A notice such as a toast, fading in as it springs to its place. */
     notice: {

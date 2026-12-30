@@ -8,6 +8,8 @@ export const transitionProperty = defineConsts({
     sheet: "transform, height, width, display, overlay",
     /** A toaster moving above a bar or toolbar that appears. */
     toaster: "bottom",
+    /** Items of a row moving to another place together, such as marks over a canvas. */
+    items: "inset-inline-start, inset-block-start, translate",
     /** A disclosure's panel growing to its content. */
     disclosure: "grid-template-rows, content-visibility",
 });
