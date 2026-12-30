@@ -75,6 +75,7 @@ import {
 import {
     Observable,
     type ObjectReplica,
+    ObjectSource,
     type Submission,
     Subscription,
     type UndoSelection,
@@ -453,9 +454,13 @@ export class ActionHost {
         const isHere = isOpen || governing === scope;
         const decider = isHere ? client : await this.client(governing, signal);
         await decider.$declare(types);
-        const live = decider.$source.check(object, check);
+        const live = ObjectSource.permits(decider.$source, object, check);
         try {
-            yield* Subscription.values(live, signal);
+            for await (const isPermitted of Subscription.values(live, signal)) {
+                if (isPermitted !== undefined) {
+                    yield isPermitted;
+                }
+            }
         } finally {
             await live.close();
         }

@@ -392,6 +392,10 @@ export function useClient<const Objects extends Readonly<Record<string, ObjectTy
         measure: async (object, read) => (await opened(object)).$source.measure(object, read),
         check: (object, check) =>
             Subscription.defer(async () => (await opened(object)).$source.check(object, check)),
+        permissions: (object, reference) =>
+            Subscription.defer(async () =>
+                (await opened(object)).$source.permissions(object, reference),
+            ),
         call: (object, name, input) => {
             // read the replica open now, as an action reads it once
             const node = untrack(() => opened(object));

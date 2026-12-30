@@ -1575,24 +1575,37 @@ test("follow whether the person may run an action", async () => {
     const apples = present(cards[0], "the first card");
     const asked: unknown[] = [];
     const answers = new Map<string | null, WritableStreamDefaultWriter<boolean>>();
-    vi.spyOn(client.$source, "check").mockImplementation((object, { id, permission }) => {
-        // keep the question, and answer it from a stream
-        asked.push([object.name, id, permission]);
+    const answerLater = <Value,>(id: string | null, decide: (isPermitted: boolean) => Value) => {
+        // answer it from a stream
         const { readable, writable } = new TransformStream<boolean, boolean>();
         answers.set(id, writable.getWriter());
 
         return Subscription.from({
             ready: Promise.resolve(),
-            read: () => new Promise(() => {}),
+            read: () => new Promise<Value>(() => {}),
             latest: () => undefined,
             watch: async function* () {
                 for await (const value of readable) {
                     const position = { log: "board", epoch: "first", sequence: 0 };
-                    yield { value, position, isComplete: true };
+                    yield { value: decide(value), position, isComplete: true };
                 }
             },
             close: async () => {},
         });
+    };
+    vi.spyOn(client.$source, "check").mockImplementation((object, { id, permission }) => {
+        asked.push([object.name, id, permission]);
+
+        return answerLater(id, (isPermitted) => isPermitted);
+    });
+    vi.spyOn(client.$source, "permissions").mockImplementation((object, { id }) => {
+        asked.push([object.name, id]);
+        const { permission } = card.method("update");
+
+        return answerLater(id, (isPermitted) => ({
+            permissions: isPermitted ? [permission] : [],
+            isManaged: false,
+        }));
     });
 
     // follow a creation, a change of a card, and an action without a call
@@ -1644,7 +1657,7 @@ test("follow whether the person may run an action", async () => {
         undecided: "undecided",
         asked: [
             ["card", null, card.method("create").permission],
-            ["card", apples.id, card.method("update").permission],
+            ["card", apples.id],
         ],
     });
 });
@@ -1683,10 +1696,10 @@ test("close each check once its reader stops", async () => {
     // count the checks open at the board
     const [client, , , scope] = await openBoards({ card });
     const { $source: source } = client;
-    const check = source.check.bind(source);
+    const permissions = source.permissions.bind(source);
     let open = 0;
-    vi.spyOn(source, "check").mockImplementation((...asked) => {
-        const live = check(...asked);
+    vi.spyOn(source, "permissions").mockImplementation((...asked) => {
+        const live = permissions(...asked);
         open += 1;
 
         return {
@@ -2773,14 +2786,15 @@ test("list an attached creation to those who may create it", async () => {
             listed.filter(({ call }) => call?.isCreation === true).map(({ name }) => name),
         );
     const allowed = await creations();
-    vi.spyOn(client.$source, "check").mockImplementation(() =>
+    const refused = { permissions: [], isManaged: false };
+    vi.spyOn(client.$source, "permissions").mockImplementation(() =>
         Subscription.from({
             ready: Promise.resolve(),
-            read: async () => false,
+            read: async () => refused,
             latest: () => undefined,
             watch: async function* () {
                 const position = { log: "board", epoch: "first", sequence: 0 };
-                yield { value: false, position, isComplete: true };
+                yield { value: refused, position, isComplete: true };
             },
             close: async () => {},
         }),
