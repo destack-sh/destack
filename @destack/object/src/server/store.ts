@@ -195,7 +195,7 @@ import type { RevisionShare } from "../history/line.ts";
 import { Settlement } from "./settlement.ts";
 import { TelemetryScope } from "@destack/telemetry";
 import type { Execution } from "../method/execution.ts";
-import type { HandlerClient } from "../handler/client.ts";
+import { type HandlerClient, HandlerHost } from "../handler/client.ts";
 import type { MountFetch, ObjectPackage, PackageSource } from "./implementation.ts";
 import * as lists from "../query/list.ts";
 import { ObjectFile } from "../file/file.ts";
@@ -729,6 +729,8 @@ export class ObjectStore {
     readonly sink: ObjectSink;
     /** Each row shape's last listing. */
     readonly #rowListings = new Map<RowShape, RowListing>();
+    /** The host of the handlers that run in isolates. */
+    readonly handlerHost = new HandlerHost();
     /** The options each catalog compiles with, apart from the servers and handler clients. */
     readonly #compiling: Omit<CatalogOptions, "servers" | "handlerClients">;
     /** The policies of described types no server here serves yet. */
@@ -888,6 +890,7 @@ export class ObjectStore {
             database: this.database,
             blobs: this.blobs,
             principal: this.principal,
+            handlerHost: this.handlerHost,
             ...(partition === undefined ? {} : { partition }),
         };
         const start = this.#startCompile();

@@ -36,7 +36,9 @@ import {
 } from "./record.ts";
 
 /** A mutation's call whose handler runs in the isolate, with the behaviour a handle phase wraps. */
-interface Session {
+export interface HandlerSession {
+    /** The client that runs the handler. */
+    readonly client: HandlerClient;
     /** The call. */
     readonly context: MethodCall;
     /** Run the behaviour the handler wraps, absent outside a handle phase. */
@@ -63,8 +65,6 @@ export class HandlerClient {
     readonly #send: (request: HandlerRequest) => Promise<Answer>;
     /** The types the installation serves, whose rows its handlers read, by their SQL names. */
     readonly #types = new Map<string, ObjectType>();
-    /** The calls of the handlers running now, by their sessions' tokens. */
-    readonly #sessions = new Map<string, Session>();
 
     /** Run an installation's handlers in its isolate. */
     constructor(options: {
@@ -91,7 +91,7 @@ export class HandlerClient {
     }
 
     /** Serve a type as the installation, the phases its handler describes run in the isolate. */
-    implement(type: ObjectType): ObjectType {
+    implement(type: ObjectType, host: HandlerHost): ObjectType {
         // let the handlers read the rows of every type the installation serves
         this.#types.set(type.table[TABLE].sqlName, type);
 
@@ -108,36 +108,15 @@ export class HandlerClient {
         const methods = Object.fromEntries(
             Object.entries(handler.description.phases).map(([name, phases]) => [
                 name,
-                this.#handler(type, name, phases),
+                this.#handler(type, name, phases, host),
             ]),
         );
 
         return type.implement({ methods });
     }
 
-    /** Answer a request a handler sends in its run's session. */
-    answer(request: StoreRequest): Promise<Answer> {
-        return Answer.of(async () => {
-            // require the handler's open session
-            const session = this.#sessions.get(request.run);
-            if (session === undefined) {
-                throw ObjectError.of("HANDLER_SESSION_NOT_FOUND", "handler session not found");
-            }
-
-            // pass a lost race, which the mutation runs again once the handler fails with it
-            try {
-                return await this.#answer(session, request.request);
-            } catch (error) {
-                if (DatabaseError.is(error, "UPDATE_CONFLICT")) {
-                    session.lost = error;
-                }
-                throw error;
-            }
-        });
-    }
-
     /** Answer a handler's request in its session. */
-    async #answer(session: Session, asked: StoreRequest["request"]): Promise<JsonValue> {
+    async answer(session: HandlerSession, asked: StoreRequest["request"]): Promise<JsonValue> {
         // run a call as the handler's caller or as the installation, allowing the package's own methods
         const { context } = session;
         if (asked.kind === "call") {
@@ -333,7 +312,12 @@ export class HandlerClient {
     }
 
     /** Build a method's handler running its listed phases in the isolate. */
-    #handler(type: ObjectType, name: string, phases: readonly string[]): MethodHandler {
+    #handler(
+        type: ObjectType,
+        name: string,
+        phases: readonly string[],
+        host: HandlerHost,
+    ): MethodHandler {
         // refuse a phase the isolate does not run
         const unknown = phases.find((phase) => !ISOLATED_PHASES.some((each) => each === phase));
         if (unknown !== undefined) {
@@ -344,8 +328,16 @@ export class HandlerClient {
 
         // send each listed phase to the isolate
         const listed = new Set(phases);
-        const run = (context: MethodCall, phase: HandlerRequest["phase"], next?: Session["next"]) =>
-            this.#run({ context, ...(next === undefined ? {} : { next }) }, phase);
+        const run = (
+            context: MethodCall,
+            phase: HandlerRequest["phase"],
+            next?: HandlerSession["next"],
+        ) =>
+            this.#run(
+                { client: this, context, ...(next === undefined ? {} : { next }) },
+                phase,
+                host,
+            );
 
         return {
             ...(listed.has("authorize")
@@ -393,10 +385,14 @@ export class HandlerClient {
     }
 
     /** Run one phase of a call in the isolate, answering its requests in a session meanwhile. */
-    async #run(session: Session, phase: HandlerRequest["phase"]): Promise<JsonValue> {
+    async #run(
+        session: HandlerSession,
+        phase: HandlerRequest["phase"],
+        host: HandlerHost,
+    ): Promise<JsonValue> {
         // open the session while the handler runs
         const run = Uuid.v4(this.server.environment.random);
-        this.#sessions.set(run, session);
+        host.sessions.set(run, session);
         try {
             const call = CallRecord.of(session.context);
             const answer = await this.#send({ run, call, phase });
@@ -408,7 +404,34 @@ export class HandlerClient {
 
             return Answer.result(answer);
         } finally {
-            this.#sessions.delete(run);
+            host.sessions.delete(run);
         }
+    }
+}
+
+/** The sessions of a store's handlers, open while an update replaces their client. */
+export class HandlerHost {
+    /** The sessions of the handlers running now, by their tokens. */
+    readonly sessions = new Map<string, HandlerSession>();
+
+    /** Answer a request that a handler of an installation sends in its session. */
+    answer(subject: Subject, { run, request }: StoreRequest): Promise<Answer> {
+        return Answer.of(async () => {
+            // require an open session of the installation
+            const session = this.sessions.get(run);
+            if (session === undefined || !Subject.same(session.client.subject, subject)) {
+                throw ObjectError.of("HANDLER_SESSION_NOT_FOUND", "handler session not found");
+            }
+
+            // pass a lost race, which the mutation runs again once the handler fails with it
+            try {
+                return await session.client.answer(session, request);
+            } catch (error) {
+                if (DatabaseError.is(error, "UPDATE_CONFLICT")) {
+                    session.lost = error;
+                }
+                throw error;
+            }
+        });
     }
 }

@@ -221,7 +221,7 @@ async function serveCards(
 
     // run the handlers in an isolate called by the store
     const context = await testServerContext(card.package, spaceId, world);
-    const started: { client?: HandlerClient } = {};
+    const started: { store?: ObjectStore } = {};
     const server = new HandlerServer({
         handlers,
         packages: [cards],
@@ -229,10 +229,13 @@ async function serveCards(
         session: async (message) => {
             const { run: runId, request: asked } = StoreRequest.parse(travel(message));
             exchange.push([session(runId), asked.kind, schema.json().parse(asked)]);
-            const answer = await present(started.client, "the client").answer({
-                run: runId,
-                request: asked,
-            });
+            const answer = await present(started.store, "the store").handlerHost.answer(
+                client.subject,
+                {
+                    run: runId,
+                    request: asked,
+                },
+            );
             exchange.push([session(runId), "answer", describe(answer)]);
 
             return answer;
@@ -255,7 +258,6 @@ async function serveCards(
             return answer;
         },
     });
-    started.client = client;
 
     // serve the cards as the build describes them, their routed handlers run in the isolate
     const store = await ObjectStore.memory(space.reference(Scope.universe.id, spaceId), {
@@ -269,6 +271,7 @@ async function serveCards(
         policies: [space],
         handlerClients: [client],
     });
+    started.store = store;
 
     return { store, exchange };
 }

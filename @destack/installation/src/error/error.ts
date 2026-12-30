@@ -50,7 +50,6 @@ export const InstallationError = defineErrorFamily({
 
         // denied
         DATABASE_DENIED: {},
-        HANDLERS_DENIED: {},
         KEY_DENIED: {},
         NETWORK_DENIED: {},
         PARTITION_TOKEN_DENIED: {},

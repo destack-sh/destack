@@ -28,7 +28,7 @@ import type { ExternalStorage } from "./external.ts";
 import { Provisioned } from "../trait/provisioned.ts";
 import { ResourceController, type ResourceControllerOptions } from "./provisioned.ts";
 import { TrackedHistory } from "./tracked.ts";
-import type { HandlerClient } from "../handler/client.ts";
+import type { HandlerClient, HandlerHost } from "../handler/client.ts";
 import type { PackageSource, ObjectPackage, PackageImplementation } from "./implementation.ts";
 import { mapInstalledPackages } from "../installation/package.ts";
 
@@ -71,6 +71,8 @@ export interface CatalogOptions {
     readonly servers: readonly PackageSource[];
     /** The handler clients of the installations whose packages run here without a workload. */
     readonly handlerClients?: readonly HandlerClient[];
+    /** The host of the handlers that the clients run. */
+    readonly handlerHost: HandlerHost;
     /** The principal of the store's work. */
     readonly principal: Subject;
     /** The device the store runs on, whose partition stores device-scoped local objects. */
@@ -365,7 +367,7 @@ export class Catalog {
                     return earlier;
                 }
                 try {
-                    return Catalog.#clientPackages(client, known);
+                    return Catalog.#clientPackages(client, known, given.handlerHost);
                 } catch (error) {
                     const { message } = Failure.of(error);
                     waiting.push({
@@ -919,7 +921,11 @@ export class Catalog {
     }
 
     /** Serve an installation's package, running the code of its types in its isolate. */
-    static #clientPackages(client: HandlerClient, known: Iterable<KnownDeclaration>): Served[] {
+    static #clientPackages(
+        client: HandlerClient,
+        known: Iterable<KnownDeclaration>,
+        handlerHost: HandlerHost,
+    ): Served[] {
         // declare the installation's types and index them beside the known ones by reference
         const { declarations, server } = client;
         const platform = [...known];
@@ -949,7 +955,12 @@ export class Catalog {
                     }
 
                     // implement the package's types in the isolate and route other types as declared
-                    return [name, reference.packageId === owner.id ? client.implement(type) : type];
+                    return [
+                        name,
+                        reference.packageId === owner.id
+                            ? client.implement(type, handlerHost)
+                            : type,
+                    ];
                 }),
             );
 

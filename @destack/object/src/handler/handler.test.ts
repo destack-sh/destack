@@ -57,6 +57,7 @@ const list = defineObject(
     },
     (method) => ({
         create: method.create(),
+        update: method.update(),
         delete: method.delete({ permission: "write" }),
         /** Read tasks in each way a handler asks for them. */
         inspect: method.query({
@@ -186,7 +187,10 @@ async function open(isIsolated: boolean) {
     const lists = definePackage({ ...testIdentity, objects: [list, task] });
     const handler = defineHandler(
         list,
-        { inspect: async (call) => await inspect(call) },
+        {
+            inspect: async (call) => await inspect(call),
+            update: { authorize: async () => {}, handle: async (_call, next) => await next() },
+        },
         { package: list.package },
     );
     const symbol = graph.Moniker.of({ packageId: lists.id, module: "src/index.ts", name: "lists" });
@@ -197,28 +201,34 @@ async function open(isIsolated: boolean) {
         handlers: [handler],
         packages: [lists],
         server: context,
-        session: async (request) => await client.answer(StoreRequest.parse(travel(request))),
-    });
-    const sent: HandlerRequest[] = [];
-    const client: HandlerClient = new HandlerClient({
-        server: context,
-        declarations: [
-            ...[list, task].map((type) => ({
-                symbol,
-                ...OBJECT_KIND.identity,
-                description: ObjectDescription.of(type),
-            })),
-            { symbol, ...HANDLER_KIND.identity, description: handler.describe() },
-            { symbol, ...PACKAGE_KIND.identity, description: describePackage(lists) },
-        ],
-        send: async (request) => {
-            const received = HandlerRequest.parse(travel(request));
-            sent.push(received);
-            await asked?.(received);
+        session: async (request) => {
+            const asked = StoreRequest.parse(travel(request));
 
-            return Answer.parse(travel(await server.answer(received)));
+            return await objects.store.handlerHost.answer(client.subject, asked);
         },
     });
+    const sent: HandlerRequest[] = [];
+    const connect = (): HandlerClient =>
+        new HandlerClient({
+            server: context,
+            declarations: [
+                ...[list, task].map((type) => ({
+                    symbol,
+                    ...OBJECT_KIND.identity,
+                    description: ObjectDescription.of(type),
+                })),
+                { symbol, ...HANDLER_KIND.identity, description: handler.describe() },
+                { symbol, ...PACKAGE_KIND.identity, description: describePackage(lists) },
+            ],
+            send: async (request) => {
+                const received = HandlerRequest.parse(travel(request));
+                sent.push(received);
+                await asked?.(received);
+
+                return Answer.parse(travel(await server.answer(received)));
+            },
+        });
+    const client = connect();
     let asked: ((request: HandlerRequest) => Promise<void>) | undefined;
     const tables: readonly Table[] = [...list.tables, ...task.tables];
     const objects = await TestObjectStore.open({
@@ -258,6 +268,8 @@ async function open(isIsolated: boolean) {
         client,
         sent,
         read,
+        /** Serve the package by a new client, as an update does. */
+        replace: () => objects.store.apply(objects.store.servers, [connect()]),
         /** Run something while a handler runs, in its run. */
         during: (run: (request: HandlerRequest) => Promise<void>) => {
             asked = run;
@@ -327,7 +339,10 @@ test("read only the texts of the installation's own types", async () => {
         for (const [name, query] of Object.entries(requests)) {
             const table = textChunk.table[TABLE].sqlName;
             const asked = { kind: "findMany", columns: "logged", table, ...query };
-            const answer = await client.answer(StoreRequest.parse({ run, request: asked }));
+            const answer = await objects.store.handlerHost.answer(
+                client.subject,
+                StoreRequest.parse({ run, request: asked }),
+            );
             answers[name] =
                 "error" in answer
                     ? answer.error.message
@@ -347,6 +362,25 @@ test("read only the texts of the installation's own types", async () => {
         "a deleted task": [],
         whole: `table '${textChunk.table[TABLE].sqlName}' is forbidden: handlers can only read tables of their installation's types`,
     });
+});
+
+test("finish a call while its client is replaced", async () => {
+    // replace the client once the handler of a call runs
+    const { objects, sent, replace, during } = await open(true);
+    await using _ = objects;
+    const { scope } = objects;
+    const id = present(LISTS[0], "a list");
+    const alice = objects
+        .as(users.alice)
+        .client(definePackage({ ...testIdentity, objects: [list, task] }));
+    during(async () => {
+        replace();
+    });
+
+    // save, then read what is saved
+    await alice.list.update({ scope, id, name: "Renamed" });
+    expect((await alice.list.get({ scope, id })).name).toBe("Renamed");
+    expect(sent.map(({ phase }) => phase.name)).toEqual(["authorize", "handle"]);
 });
 
 test("refuse a request for what a query never offers", async () => {
@@ -369,13 +403,16 @@ test("refuse a request for what a query never offers", async () => {
                 run,
                 request: { kind: "findMany", columns: "logged", ...query },
             });
-            const answer = await client.answer(request);
+            const answer = await objects.store.handlerHost.answer(client.subject, request);
             answers[name] = "error" in answer ? answer.error.message : answer.result;
         }
 
         // read the tasks without their sensitive column
         const request = { kind: "findMany", columns: "logged", table: task.table[TABLE].sqlName };
-        const logged = await client.answer(StoreRequest.parse({ run, request }));
+        const logged = await objects.store.handlerHost.answer(
+            client.subject,
+            StoreRequest.parse({ run, request }),
+        );
         answers["logged"] = JSON.stringify(logged).includes("secret");
     });
     await refusal(read());
