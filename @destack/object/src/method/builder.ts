@@ -334,6 +334,8 @@ export interface CustomDefinition<
     readonly limits?: MethodLimits;
     /** Whether it removes for good, which people confirm first. */
     readonly isDestructive?: boolean;
+    /** Whether it takes its objects out of view, so a toast offers to undo it. */
+    readonly isRemoval?: boolean;
     /** Whether clients predict the method once handled. */
     readonly isPredicted?: boolean;
     /** Whether undo takes the method back through its inverse, true by default. */

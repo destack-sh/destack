@@ -238,6 +238,8 @@ export interface Method<Configuration extends MethodConfiguration = MethodConfig
     readonly event?: Message;
     /** Whether it removes for good, which people confirm first, its kind's by default. */
     readonly isDestructive?: boolean;
+    /** Whether it takes its objects out of view, its kind's by default. */
+    readonly isRemoval?: boolean;
     /** The permission the caller needs on the target. */
     readonly permission: OptionOf<Configuration, "permission", string>;
     /** Whether the method changes state. */

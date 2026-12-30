@@ -186,7 +186,9 @@ export class ActionCall {
 
     /** Whether the call takes its objects out of view, so a person may undo its success. */
     get isRemoval(): boolean {
-        return REMOVAL_KINDS.has(this.object.messageKind(this.method));
+        const { isRemoval } = this.object.method(this.method);
+
+        return isRemoval ?? REMOVAL_KINDS.has(this.object.messageKind(this.method));
     }
 
     /** Whether the call brings its objects back into view. */
