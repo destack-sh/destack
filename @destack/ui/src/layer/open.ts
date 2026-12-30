@@ -513,7 +513,8 @@ function hideHint(content: HTMLElement): () => void {
         }
     };
 
-    // hide it alone by Escape, leaving what is below open
+    // hide it alone by Escape after the page read the key, as the platform does
+    const view = present(ownerDocument.defaultView, "the window of an open hint");
     const escape = (event: KeyboardEvent) => {
         if (event.key === "Escape" && !event.defaultPrevented) {
             event.preventDefault();
@@ -521,11 +522,11 @@ function hideHint(content: HTMLElement): () => void {
         }
     };
     ownerDocument.addEventListener("pointerdown", press, true);
-    ownerDocument.addEventListener("keydown", escape, true);
+    view.addEventListener("keydown", escape);
 
     return () => {
         ownerDocument.removeEventListener("pointerdown", press, true);
-        ownerDocument.removeEventListener("keydown", escape, true);
+        view.removeEventListener("keydown", escape);
     };
 }
 
