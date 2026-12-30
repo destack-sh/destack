@@ -1,7 +1,14 @@
 import { TestDistribution } from "@destack/machine/computer/test";
 import { fileURLToPath } from "node:url";
 import { home } from "@destack/machine/scenario";
-import { boardHome, mentionHome, notebooksHome, starterHome, templatesHome } from "./home.ts";
+import {
+    boardHome,
+    mentionHome,
+    notebooksHome,
+    notesHome,
+    starterHome,
+    templatesHome,
+} from "./home.ts";
 
 /** The fixture packages terminal tests install, by name and directory. */
 const FIXTURES = {
@@ -17,5 +24,5 @@ const FIXTURES = {
 /** Set up the CLI's test run with its fixtures and the home worlds its terminals start in. */
 export default TestDistribution.setup(new URL(import.meta.url), {
     fixtures: FIXTURES,
-    scenarios: [home, notebooksHome, starterHome, templatesHome, boardHome, mentionHome],
+    scenarios: [home, notebooksHome, notesHome, starterHome, templatesHome, boardHome, mentionHome],
 });
