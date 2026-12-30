@@ -69,6 +69,8 @@ const styles = style.create({
         flexDirection: "row",
         alignItems: "center",
         gap: space[2],
+        // leave the space below to the rows
+        marginBlockEnd: 0,
         paddingBlockStart: space[2],
         paddingInline: space[2],
     },
@@ -115,7 +117,7 @@ const styles = style.create({
     // mute a row of text alone, in as many lines as it needs
     plain: { color: color.mutedForeground },
     // set the buttons apart from the detail above
-    actions: { marginBlockStart: space[1] },
+    actions: { marginBlockStart: space[2] },
     bar: {
         inlineSize: "100%",
         marginBlock: space[1],
