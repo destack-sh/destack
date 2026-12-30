@@ -587,7 +587,7 @@ test("route through the us relay", async () => {
     const tunnels = computer.tunnels();
     const captured = computer.telemetry.take().map((each) => each.message);
 
-    // report the peer's stream lost for the lapse
+    // expect no exception of the lapse
     expect([forwarded, lapsed, computer.received, tunnels, captured]).toEqual([
         "hello GET /status",
         await disconnected(computer),
@@ -596,9 +596,7 @@ test("route through the us relay", async () => {
             event(computer, "destack.tunnel.opened"),
             event(computer, "destack.tunnel.closed", "lapsed"),
         ],
-        [
-            "connection is unavailable: the socket to 'wss://eu.machine.test/spaces/space-01a0f4c2-c400-7352-8582-e35a9262e913/package-01a0d462-1b26-7401-be27-6258e0a32141/store/connect' closed with '1006'",
-        ],
+        [],
     ]);
 });
 
@@ -811,7 +809,7 @@ test("end lapsed sockets", async () => {
     const tunnels = computer.tunnels();
     const captured = computer.telemetry.take().map((each) => each.message);
 
-    // report the peer's stream lost for the lapse
+    // expect no exception of the lapse
     expect([before, tunnels, captured]).toEqual([
         "hello GET /",
         [
@@ -819,9 +817,7 @@ test("end lapsed sockets", async () => {
             event(computer, "destack.tunnel.closed", "lapsed"),
             event(computer, "destack.tunnel.opened"),
         ],
-        [
-            "connection is unavailable: the socket to 'wss://eu.machine.test/spaces/space-01a0f4c2-c400-7352-8582-e35a9262e913/package-01a0d462-1b26-7401-be27-6258e0a32141/store/connect' closed with '1006'",
-        ],
+        [],
     ]);
 });
 
