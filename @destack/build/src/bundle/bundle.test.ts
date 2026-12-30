@@ -10,6 +10,7 @@ import {
     type PackageOutput,
     parseImports,
 } from "@destack/package/manifest";
+import { ne } from "@destack/db";
 import { Digest, found, nth, present, toJsonShape } from "@destack/schema";
 import { expect, test } from "@destack/test";
 import { Failure } from "@destack/error";
@@ -18,10 +19,14 @@ import { BuildLayer, type BuildLayerMachine } from "@destack/package/manifest";
 import { PackageFile } from "@destack/package/file";
 import { LocalBuildStore } from "../store/local.ts";
 import { BuildObject } from "../store/object.ts";
+import { buildAttachment } from "../store/table.ts";
 import { BuildStore } from "../store/store.ts";
 import { TestBuildStore, testSimulation } from "../test/index.ts";
 import { BuildBundle, BUNDLE_FORMAT, BuildBundleManifest } from "./bundle.ts";
 import { BuildLinker } from "./link.ts";
+
+/** How long a write or a pull leases its blobs. */
+const LEASE_MILLISECONDS = 30 * 60_000;
 
 /** The app the tests link over a platform. */
 const APP = {
@@ -220,6 +225,39 @@ async function app(
             [reactive]: {},
         }),
     );
+}
+
+/** Publish an app at a value with a chunk that every value shares. */
+async function publish(store: BuildStore, value: number, crypto: Crypto): Promise<BuildBundle> {
+    const code = `export const value = ${value};\nexport const load = () => import("./shared.js");\n`;
+    const files = { "browser/shared.js": "export const shared = 4;\n" };
+    const image = await app(store, code, await platform(store, VIEW, crypto), crypto, files);
+
+    return await new BuildLinker(store, "release").link("browser", [image], "dynamic");
+}
+
+/** Read the image a bundle links as a root to pull. */
+function imageRoot(bundle: BuildBundle) {
+    return { kind: "image", digest: nth(bundle.images, 0) } as const;
+}
+
+/** Delete the attachments of a bundle's files, all but its manifest's. */
+async function loseFiles(store: BuildStore, bundle: BuildBundle): Promise<void> {
+    await store.database.transaction(async (transaction) => {
+        await transaction.delete(buildAttachment).where(ne(buildAttachment.digest, bundle.digest));
+    });
+}
+
+/** Retain a bundle's image alone and collect the rest after the leases. */
+async function retainAlone(
+    store: BuildStore,
+    bundle: BuildBundle,
+    simulation: ReturnType<typeof testSimulation>,
+): Promise<void> {
+    await store.retain("space", new Set([nth(bundle.images, 0)]));
+    await simulation.jump(simulation.clock.now() + LEASE_MILLISECONDS);
+    await store.cache.expire();
+    await store.blobs.collect(0);
 }
 
 /** List the specifiers each chunk of a bundle imports, by chunk. */
@@ -923,6 +961,109 @@ test("refuse an app its layer's platform does not host", async () => {
     await expect(layered.bundle(appImage, "browser")).rejects.toThrow(
         `bundle '${linked.digest}' is not supported: the host's '@example/view' does not export 'added'`,
     );
+});
+
+test("read shared files after a prune", async () => {
+    // publish an app and its update, which share a chunk
+    await using simulation = testSimulation();
+    const environment = simulation.environment("test");
+    await using source = await TestBuildStore.create(environment);
+    await using target = await TestBuildStore.create(environment);
+    const first = await publish(source, 1, environment.crypto);
+    const second = await publish(source, 2, environment.crypto);
+
+    // pull both, counting the files the update brings
+    await target.pull(source, imageRoot(first), "all", BuildOrigin.machine);
+    const sent: string[] = [];
+    const counted: Pick<BuildStore, "closure"> = {
+        async *closure(root, pull) {
+            for await (const entry of source.closure(root, pull)) {
+                sent.push(entry.path);
+                yield entry;
+            }
+        },
+    };
+    await target.pull(counted, imageRoot(second), "all", BuildOrigin.machine, [imageRoot(first)]);
+
+    // prune the app's first image
+    await retainAlone(target, second, simulation);
+    const updated = new Set(second.files().map((file) => file.digest));
+    const shared = first.files().filter((file) => updated.has(file.digest));
+
+    // expect the update whole, without a second transfer of the shared chunk
+    expect({
+        shared: shared.length,
+        resent: shared.filter(({ digest }) =>
+            sent.includes(BuildObject.path({ kind: "file", digest })),
+        ),
+        first: await target.contains(nth(first.images, 0)),
+        attachments: await target.attachments(nth(second.images, 0)),
+        content: await (await BuildBundle.newest(second, target)).content(),
+    }).toEqual({
+        shared: 1,
+        resent: [],
+        first: false,
+        attachments: await source.attachments(nth(second.images, 0)),
+        content: await second.content(),
+    });
+});
+
+test("pull a damaged image again", async () => {
+    // pull an app, then lose every attached file but its bundle's manifest
+    await using simulation = testSimulation();
+    const environment = simulation.environment("test");
+    await using source = await TestBuildStore.create(environment);
+    await using target = await TestBuildStore.create(environment);
+    const bundle = await publish(source, 1, environment.crypto);
+    const image = nth(bundle.images, 0);
+    const root = imageRoot(bundle);
+    const outcomes: unknown[] = [];
+    for (const runtimes of ["all", ["browser"]] as const) {
+        await target.pull(source, root, runtimes, BuildOrigin.machine);
+        await loseFiles(target, bundle);
+        await retainAlone(target, bundle, simulation);
+        const isEarly = await target.isLoadable(root, runtimes);
+
+        // pull it again
+        await target.pull(source, root, runtimes, BuildOrigin.machine);
+        outcomes.push({
+            isEarly,
+            isLoadable: await target.isLoadable(root, runtimes),
+            attachments: await target.attachments(image),
+            content: await (await BuildBundle.newest(bundle, target)).content(),
+        });
+    }
+
+    // expect it whole after each pull
+    const whole = {
+        isEarly: false,
+        isLoadable: true,
+        attachments: await source.attachments(image),
+        content: await bundle.content(),
+    };
+    expect(outcomes).toEqual([whole, whole]);
+});
+
+test("refuse an incomplete image", async () => {
+    // publish an app, then lose every attached file but its bundle's manifest
+    await using simulation = testSimulation();
+    const environment = simulation.environment("test");
+    await using source = await TestBuildStore.create(environment);
+    await using target = await TestBuildStore.create(environment);
+    const bundle = await publish(source, 1, environment.crypto);
+    await loseFiles(source, bundle);
+
+    // expect the pull refused and the image not loadable
+    const root = imageRoot(bundle);
+    const pulling = target.pull(source, root, "all", BuildOrigin.machine);
+    const refused = await pulling.then(
+        () => undefined,
+        (error: unknown) => Failure.of(error).message,
+    );
+    expect({ refused, isLoadable: await target.isLoadable(root, "all") }).toEqual({
+        refused: `files of image '${nth(bundle.images, 0)}' not found: its source lacks files of an attached bundle`,
+        isLoadable: false,
+    });
 });
 
 test("refuse bundles of another link or format as unsupported", async () => {
