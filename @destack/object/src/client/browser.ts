@@ -328,12 +328,11 @@ export class ChannelReplica<
         id: string | null,
         permission: PermissionOf<Object>,
     ): Subscription<boolean> {
-        return this.$source.check(object, {
-            ...object.typeReference,
-            scope: this.$scope,
-            id,
-            permission,
-        });
+        const target = { ...object.typeReference, scope: this.$scope, id };
+
+        return Subscription.map(this.$source.permissions(object, target), ({ permissions }) =>
+            permissions.includes(permission),
+        );
     }
 
     /** Describe what the store serving a scope serves. */

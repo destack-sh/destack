@@ -42,7 +42,8 @@ import { ObjectConnectionState, type ObjectRemote, ObjectSync, type Push } from 
 import { Observable } from "../client/observable.ts";
 import {
     ApplyResult,
-    PermissionCheck,
+    PermissionDecision,
+    PermissionTarget,
     type ObjectQueryInput,
     PushResult,
     StoreDescription,
@@ -184,9 +185,10 @@ const Send = schema.discriminatedUnion("verb", [
     schema.object({ verb: schema.literal("commit"), mutation: schema.string() }),
     schema.object({ verb: schema.literal("cancel"), mutation: schema.string() }),
     schema.object({
-        verb: schema.literal("check"),
+        verb: schema.literal("permissions"),
         scope: schema.string(),
-        check: PermissionCheck,
+        /** The object, or a new one of its type. */
+        target: PermissionTarget,
     }),
     schema.object({ verb: schema.literal("undo"), scope: schema.string() }),
     schema.object({ verb: schema.literal("redo"), scope: schema.string() }),
@@ -238,7 +240,7 @@ export type ObjectSend = Extract<
             | "rows"
             | "results"
             | "hits"
-            | "check"
+            | "permissions"
             | "find"
             | "get"
             | "measure"
@@ -352,7 +354,7 @@ const REPEATED: ReadonlySet<Send["verb"]> = new Set([
     "hits",
     "mutate",
     "mutation",
-    "check",
+    "permissions",
     "latest",
     "history",
     "ready",
@@ -365,7 +367,7 @@ export const FOLLOWS: ReadonlySet<Send["verb"]> = new Set([
     "rows",
     "results",
     "hits",
-    "check",
+    "permissions",
     "history",
 ]);
 
@@ -376,7 +378,7 @@ const DECODER = new TextDecoder();
 const PARTIES = "parties";
 
 /** The format of a channel's frames, which a tab and a device worker of another build refuse. */
-export const CHANNEL_FORMAT = new Format("@destack/object", "channel", { current: 29, oldest: 29 });
+export const CHANNEL_FORMAT = new Format("@destack/object", "channel", { current: 30, oldest: 30 });
 
 /** A frame on the channel with its format, address, W3C trace headers, and whether to trace it. */
 export const ChannelEnvelope = schema.object({
@@ -739,10 +741,10 @@ export class ObjectChannel implements ObjectRemote {
                     () => (value) => groups.parse(value),
                     signal,
                 ),
-            check: (_object, check) =>
+            permissions: (_object, target) =>
                 this.#shared(
-                    { verb: "check", scope, check },
-                    () => (value) => schema.boolean().parse(value),
+                    { verb: "permissions", scope, target: PermissionTarget.parse(target) },
+                    () => (value) => PermissionDecision.parse(value),
                     signal,
                 ),
         };

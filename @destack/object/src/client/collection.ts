@@ -38,7 +38,7 @@ import type {
     FindOptions,
     FindResult,
 } from "../query/item.ts";
-import type { ObjectQueryInput, PermissionCheck } from "../replica/replica.ts";
+import type { ObjectQueryInput, PermissionDecision, PermissionTarget } from "../replica/replica.ts";
 import type { Submission } from "./submission.ts";
 import type { ProcedureRouter } from "../procedure/index.ts";
 import { ObjectLink, ObjectTransport } from "./link.ts";
@@ -123,8 +123,11 @@ export interface ObjectSource {
     ) => Promise<unknown>;
     /** Start sending a file to the store keeping an object type's objects. */
     readonly upload: (object: ObjectType, body: UploadSource, input: UploadInput) => Upload;
-    /** Follow whether the caller has a permission on an object, or on a new one in the scope. */
-    readonly check: (object: ObjectType, check: PermissionCheck) => Subscription<boolean>;
+    /** Follow what the caller may do on an object, or on a new one in the scope. */
+    readonly permissions: (
+        object: ObjectType,
+        target: PermissionTarget,
+    ) => Subscription<PermissionDecision>;
 }
 
 /** The verbs of object sources. */
@@ -181,7 +184,7 @@ export const ObjectSource = {
             find,
             get: async (object, query) => await find(object, query),
             measure: (object) => ObjectSource.refuseAggregate(object),
-            check: source.check,
+            permissions: source.permissions,
             ...ObjectSource.readOnly("a past version"),
         };
     },
@@ -232,7 +235,7 @@ export const ObjectSource = {
             call: (object, name, input) => source.call(object, name, input),
             ask: (object, name, input, options) => source.ask(object, name, input, options),
             upload: (object, body, input) => source.upload(object, body, input),
-            check: (object, check) => source.check(object, check),
+            permissions: (object, target) => source.permissions(object, target),
         };
     },
 
@@ -384,7 +387,9 @@ class Collection<Object extends ObjectType, Objects extends ObjectType> {
         const options = { where: { object }, permission };
 
         return ObjectQuery.of(this.object, options, this.#source.connection, () =>
-            this.#source.check(this.object, { ...object, permission }),
+            Subscription.map(this.#source.permissions(this.object, object), ({ permissions }) =>
+                permissions.includes(permission),
+            ),
         );
     }
 

@@ -71,6 +71,7 @@ import { TEST_SCOPE, TestDatabase } from "@destack/db/test";
 import type { DatabaseConnection } from "@destack/db/database";
 import { BrowserSimulation } from "@destack/environment/browser/simulation";
 import {
+    JsonValue,
     type DigestCrypto,
     Duration,
     Identifier,
@@ -497,6 +498,34 @@ test("mark a follow's spans as lasting", async () => {
         ["rows", true],
         ["rows", true],
     ]);
+});
+
+test("read permissions once for all checks of an object", async () => {
+    // create a notebook, then read three permissions on it as a page's parts do
+    const { simulation, party, query } = await openParty();
+    const created = await party.mutate(spaceId, notebook, "create", { name: "Travel" }, undefined);
+    const id = schema.string().parse(JsonValue.object(created)["id"]);
+    const listed = query.notebook.findMany().subscribe();
+    onTestFinished(() => listed.close());
+    await listed.ready;
+    const before = simulation.telemetry.spans.length;
+    const reads = party.reads(spaceId, new AbortController().signal);
+    const answers = await Promise.all(
+        ["read", "write", "manage"].map(async (permission) => {
+            const live = reads.permissions(notebook, notebook.reference(spaceId, id));
+            const { permissions } = await Subscription.read(live);
+
+            return permissions.includes(permission);
+        }),
+    );
+
+    // expect one follow for the three
+    const sent = () =>
+        simulation.telemetry.spans
+            .slice(before)
+            .filter(({ name, kind }) => name === "permissions" && isCaller(kind)).length;
+    await simulation.until(() => sent() > 0);
+    expect({ answers, sent: sent() }).toEqual({ answers: [true, true, true], sent: 1 });
 });
 
 test("show a write in a follow opened alongside it", async () => {
@@ -2489,9 +2518,11 @@ test("decide a permission that a declared type adds to a held one", async () => 
 
     // declare bulletins, then ask to add one to the report
     await client.$declare([bulletin.typeReference]);
-    const check = bulletin.creationCheck(scope, report.reference(scope, id));
+    const parent = report.reference(scope, id);
+    const { permission } = bulletin.creationCheck(scope, parent);
+    const { permissions } = await client.$permissions(parent).read();
 
-    expect(await client.$permits(check).read()).toBe(true);
+    expect(permissions.includes(permission)).toBe(true);
 });
 
 test("permit what the person has yet to confirm", async () => {
@@ -2558,11 +2589,18 @@ test("permit what the person has yet to confirm", async () => {
         onTestFinished(() => listed.close());
         await listed.ready;
 
-        return await client.$check(key, id, "delete").read();
+        // decide every permission of the key with one authorization
+        const authorize = vi.spyOn(client.$store, "authorize");
+        const isPermitted = await client.$check(key, id, "delete").read();
+
+        return { isPermitted, authorized: authorize.mock.calls.length };
     };
 
     expect([await permits("keyring", ["read", "delete"]), await permits("list", ["read"])]).toEqual(
-        [true, false],
+        [
+            { isPermitted: true, authorized: 1 },
+            { isPermitted: false, authorized: 1 },
+        ],
     );
 });
 

@@ -48,9 +48,9 @@ test("digest the channel beside its format", async () => {
 
     // compare the digest beside the tag: a changed channel takes a raised number and a new digest
     expect(await CHANNEL_FORMAT.describe(described, crypto)).toEqual({
-        format: "destack.object.channel/29",
-        oldest: 29,
-        digest: "b6ebf6c5fed1bd484d20ef1eea7c4c1c02d58f1d3a68ece6d06d8d0232ae1e46",
+        format: "destack.object.channel/30",
+        oldest: 30,
+        digest: "47a93ee66c8f8c447306b6bdcd7a0a34222f472e007250b58de1bbf4a53ed40a",
     });
 });
 
@@ -328,12 +328,12 @@ test("serve sends again once another node serves after a failure", async () => {
 });
 
 test("fail the readiness of a refused follow beside its value", async () => {
-    // follow two checks, giving one a value before every home answered
+    // follow the permissions of two notes, giving one a value before every home answered
     const { party, heard, notify, serve } = openParty();
     serve("node-1");
     const reads = party.reads("inbox", new AbortController().signal);
     const follows = ["note-1", "note-2"].map((id) =>
-        reads.check(note, { ...note.policy.reference("inbox", id), permission: "write" }),
+        reads.permissions(note, note.policy.reference("inbox", id)),
     );
     const failures: unknown[][] = follows.map(() => []);
     follows.forEach((follow, index) =>
@@ -345,7 +345,8 @@ test("fail the readiness of a refused follow beside its value", async () => {
     );
     await expect.poll(() => heard.length).toBe(2);
     const position = { log: "device", epoch: "first", sequence: 0 };
-    const change = { id: 0, position, value: true, isComplete: false };
+    const decision = { permissions: ["write"], manager: null };
+    const change = { id: 0, position, value: decision, isComplete: false };
     notify("tab", { kind: "advance", to: "tab", changes: [change] });
     await expect.poll(() => follows[0]?.latest()).toBeDefined();
 
@@ -371,7 +372,7 @@ test("fail the readiness of a refused follow beside its value", async () => {
     }).toEqual({
         ready: [expected, expected],
         failures: [[], [refused]],
-        values: [true, undefined],
+        values: [decision, undefined],
         later: expected,
     });
 });

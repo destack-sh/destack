@@ -72,6 +72,7 @@ import {
     accessGrant,
     AccessContext,
     accessTables,
+    type Authorization,
     Caller,
     decisionTables,
     HIGHEST_ASSURANCE,
@@ -80,7 +81,6 @@ import {
 import { replicaCaller } from "../replica/caller.ts";
 import { Observable } from "../client/observable.ts";
 import {
-    abortable,
     Backoff,
     Deadline,
     Notify,
@@ -114,7 +114,8 @@ import { Method } from "../method/method.ts";
 import { BatchItem } from "../method/record.ts";
 
 import {
-    type PermissionCheck,
+    type PermissionDecision,
+    type PermissionTarget,
     EPHEMERAL_PUBLICATION,
     EXTERNAL_PUBLICATION,
     ObjectQueryInput,
@@ -463,7 +464,7 @@ export class DeviceReplica<
             ask: (object, name, input) => this.$ask(object, name, input),
             upload: ObjectSource.refuseUpload("a device's replica"),
             clock: options.environment.clock,
-            check: (_object, check) => this.$permits(check),
+            permissions: (_object, target) => this.$permissions(target),
         };
 
         // read the store's replicas of the scope: durable, ephemeral and external objects
@@ -1625,84 +1626,33 @@ export class DeviceReplica<
         id: string | null,
         permission: PermissionOf<Object>,
     ): Subscription<boolean> {
-        return this.$permits({ ...object.typeReference, scope: this.$scope, id, permission });
-    }
+        const target = { ...object.typeReference, scope: this.$scope, id };
 
-    /** Report whether an object's manager leaves people the change that a check asks about. */
-    async #isChangeable(check: PermissionCheck, database: DatabaseConnection): Promise<boolean> {
-        // pass a check of a permission alone
-        const { packageId, type, id, method, field } = check;
-        if (method === undefined || id === null) {
-            return true;
-        }
-
-        // ask the object's row, unless nothing manages its type
-        const object = this.$type({ packageId, type });
-        if (!object.isDeclarable()) {
-            return true;
-        }
-        const row = await database
-            .snapshot()
-            .read(object.table)
-            .findFirst({
-                where: { id: object.identifier(id) },
-            });
-
-        return (
-            row === undefined ||
-            object.isChangeable(row, field === undefined ? { method } : { field })
+        return Subscription.map(this.$permissions(target), ({ permissions }) =>
+            permissions.includes(permission),
         );
     }
 
     /**
-     * Follow whether the caller has a permission on the scope, an object in it or a new one.
+     * Follow what the caller may do on the scope, an object in it or a new one.
      *
      * A permission that waits for the person to confirm it counts, as its call asks them.
      */
-    $permits(check: PermissionCheck): Subscription<boolean> {
+    $permissions(target: PermissionTarget): Subscription<PermissionDecision> {
         // refuse an object another scope decides
-        const { packageId, type, scope, id, permission: name } = check;
+        const { packageId, type, scope, id } = target;
         if (scope !== this.$scope && id !== this.$scope) {
             throw new TypeError(`object '${id}' is invalid: neither '${this.$scope}' nor in it`);
         }
-        // look for any object to add a child to
-        else if (id === null && check.child !== undefined) {
-            return this.#permitsChild(this.$type({ packageId, type }), name);
-        }
 
-        // decide in the store over the replicated access rows
-        const permission = PermissionReference.parse({ packageId, type, name });
+        // decide it once the access rows are there
         const database = this.$database;
-        const decide = async (): Promise<boolean> => {
-            // wait for the access rows, then read the caller as once the person confirmed it
+        const decide = async (): Promise<PermissionDecision> => {
             await this.#access();
-            const context = await this.$store.callerContext(this.$scope, database);
-            const caller = AccessContext.confirm(context, permission, HIGHEST_ASSURANCE);
-            const transaction = Transaction.reading(database);
-            const authorization = await this.$store.authorize(transaction, this.$scope, caller);
 
-            // check the permission on the object
-            if (id !== null) {
-                const decision = await authorization.check(permission, {
-                    packageId,
-                    type,
-                    scope,
-                    id,
-                });
-
-                return decision.isAllowed && (await this.#isChangeable(check, database));
-            }
-
-            // else check it on the row of a new object, which no caller of another kind creates
-            const created = this.$type({ packageId, type });
-            const reference = created.reference(scope, created.generateId(this.$environment));
-            const row = created.newRow(caller.subject, scope, reference.id);
-            if (row === undefined) {
-                return false;
-            }
-            const { permitted } = await authorization.checkRows(permission, scope, [row]);
-
-            return permitted.has(0);
+            return id === null
+                ? await this.#decideNew(this.$type({ packageId, type }))
+                : await this.#decideObject({ packageId, type, scope, id });
         };
 
         // decide again as access, the caller's groups or the object's parents change
@@ -1731,7 +1681,7 @@ export class DeviceReplica<
         const readLineage = () => (isInside ? this.#lineage(this.$type({ packageId, type })) : []);
         const changes = async function* (
             signal: AbortSignal,
-        ): AsyncGenerator<QuerySnapshot<boolean>> {
+        ): AsyncGenerator<QuerySnapshot<PermissionDecision>> {
             const lineage = readLineage();
             const tables = [...decisionTables, accessGrant, sync.replica, ...lineage];
             while (!signal.aborted) {
@@ -1770,70 +1720,76 @@ export class DeviceReplica<
         });
     }
 
-    /** Follow whether the caller has an object of a type to add a child to, or may create one. */
-    #permitsChild(parent: ObjectType, permission: string): Subscription<boolean> {
-        // follow one they may add to, and the creation of one, which another parent needs first
-        const query = this.$collection(parent).findMany({ permission, limit: 1 });
-        const having = query.subscribe();
-        const isFree = parent.parent === undefined || parent.parent.optional;
-        const creating =
-            isFree && parent.creation() !== undefined
-                ? this.$permits(parent.creationCheck(this.$scope))
+    /** Decide what the caller may do on an object. */
+    async #decideObject(reference: ObjectReference): Promise<PermissionDecision> {
+        // decide the permissions of its type together
+        const { authorization, declared } = await this.#confirmed(reference);
+        const granted = await authorization.granted(declared, reference);
+        const permissions = granted.map(({ name }) => name);
+
+        // read what manages it, of a type stacks declare
+        const object = this.$objects.value.find((each) => each.isTypeOf(reference));
+        const row =
+            object?.isDeclarable() === true
+                ? await this.$database
+                      .snapshot()
+                      .read(object.table)
+                      .findFirst({ where: { id: object.identifier(reference.id) } })
                 : undefined;
-        const { connection } = this.#connections;
+        if (row === undefined || row.managerInstallationId === null || row.detachedAt !== null) {
+            return { permissions, manager: null };
+        }
+        const { managerInstallationId, managerObject, detachedFields } = row;
 
-        // answer from the latest commit on, as an open query starts at its earlier result
-        const settle = (signal: AbortSignal) => this.#settle(signal);
-        const settled = async function* (
-            signal: AbortSignal,
-        ): AsyncGenerator<QuerySnapshot<boolean>> {
-            await settle(signal);
-            yield* Observable.latest<
-                QuerySnapshot<boolean> | ObjectConnectionState,
-                QuerySnapshot<boolean>
-            >(
-                [
-                    Subscription.watch(
-                        Subscription.map(having, (rows) => rows.length > 0),
-                        signal,
-                    ),
-                    ...(creating === undefined ? [] : [Subscription.watch(creating, signal)]),
-                    connection.watch(signal),
-                ],
-                (latest) => {
-                    // complete a no once the home answered or is out of reach
-                    const answers = latest.filter((each) => "value" in each);
-                    const isOffline = latest.some(
-                        (each) => "status" in each && ObjectConnectionState.isOffline(each),
-                    );
-                    const value = answers.some((each) => each.value);
-                    const [first, ...rest] = answers.map(({ position }) => position);
+        return { permissions, manager: { managerInstallationId, managerObject, detachedFields } };
+    }
 
-                    return {
-                        value,
-                        position: LogPosition.earliest(present(first, "an answer"), ...rest),
-                        isComplete: value || isOffline || answers.every((each) => each.isComplete),
-                    };
-                },
-            );
-        };
+    /** Decide what the caller may do on a new object of a type, on the row it would have. */
+    async #decideNew(object: ObjectType): Promise<PermissionDecision> {
+        // read the row it would have, none for a caller of a kind that does not create it
+        const scope = this.$scope;
+        const { authorization, declared, caller } = await this.#confirmed(object.typeReference);
+        const id = object.generateId(this.$environment);
+        const row = object.newRow(caller.subject, scope, id);
+        const rows = row === undefined ? [] : [row];
 
-        // give a yes at once, and a no once it is complete
-        const possible = Subscription.from<boolean>({
-            ready: this.#access(),
-            read: async () => {
-                await this.#settle(this.#closing.signal);
+        // decide each permission on it
+        const permissions = await Promise.all(
+            declared.map(async (permission) => {
+                const { permitted } = await authorization.checkRows(permission, scope, rows);
 
-                return (await query).length > 0 || (await creating?.read()) === true;
-            },
-            latest: () => undefined,
-            watch: (signal) => settled(signal),
-            close: async () => {
-                await Promise.all([having.close(), creating?.close()]);
-            },
-        });
+                return permitted.has(0) ? [permission.name] : [];
+            }),
+        );
 
-        return Subscription.whole(possible, (isPossible) => isPossible);
+        return { permissions: permissions.flat(), manager: null };
+    }
+
+    /** Authorize the caller for the permissions of a type, as if they confirmed them now. */
+    async #confirmed(type: sync.ObjectTypeReference): Promise<{
+        readonly authorization: Authorization;
+        readonly declared: readonly PermissionReference[];
+        readonly caller: AccessContext;
+    }> {
+        // read the type's permissions
+        const { packageId, type: name } = type;
+        const { schema: access } = this.$store.authorizer;
+        const { permissions } = access.policy({ packageId, type: name }).definition;
+        const declared = Object.keys(permissions).map((permission) =>
+            PermissionReference.parse({ packageId, type: name, name: permission }),
+        );
+
+        // confirm them together, as a confirmation raises the caller's assurance for each
+        const context = await this.$store.callerContext(this.$scope, this.$database);
+        const [first] = declared;
+        const caller =
+            first === undefined
+                ? context
+                : AccessContext.confirm(context, first, HIGHEST_ASSURANCE);
+        const transaction = Transaction.reading(this.$database);
+        const authorization = await this.$store.authorize(transaction, this.$scope, caller);
+
+        return { authorization, declared, caller };
     }
 
     /** List the tables of a type and of the types its objects may be under, at any depth. */
@@ -2850,19 +2806,6 @@ export class DeviceReplica<
         const isReplicating = this.$objects.value.some((type) => type.storage !== "local");
 
         return isReplicating ? this.#access() : Promise.resolve();
-    }
-
-    /** Wait until every watch of the replica decided the commits so far. */
-    async #settle(signal: AbortSignal): Promise<void> {
-        // read the latest commit
-        const { sequence } = await this.$database.log.position();
-        const { promise, resolve } = Promise.withResolvers<void>();
-
-        // check now and each time the watches settle
-        const check = () => (this.$isSettled(sequence) ? resolve() : undefined);
-        const stop = this.$listen(check);
-        check();
-        await abortable(promise, signal).finally(stop);
     }
 
     /** Report whether every watch of the replica decided a commit. */

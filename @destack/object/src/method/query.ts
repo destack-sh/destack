@@ -130,11 +130,11 @@ export class ViewSource implements ObjectSource {
         return this.results();
     }
 
-    /** Refuse a check, as a method's call decides its own permission. */
-    check(): never {
+    /** Refuse a read of permissions, as a method's call decides its own permission. */
+    permissions(): never {
         throw ObjectError.of(
             "READ_INVALID",
-            "method read is invalid: checks unsupported in method reads",
+            "method read is invalid: permissions unsupported in method reads",
         );
     }
 

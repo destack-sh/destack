@@ -8,6 +8,7 @@ import { TaskGroup } from "@destack/environment";
 import { TestDatabase } from "@destack/db/test";
 import { DeviceReplica } from "../device/index.ts";
 import { defineObject, definePackage, field, trashable } from "../index.ts";
+import type { ObjectChange } from "./object.ts";
 import { testIdentity, TestObjectStore, testSimulation } from "../test/index.ts";
 import { space } from "../test/space.ts";
 import { users } from "../../tests/fixture/user.ts";
@@ -116,7 +117,7 @@ test("offer only what nothing manages, field by field", () => {
     ]);
 });
 
-test("answer on a device that a managed note stays as it is", async () => {
+test("read the manager of a note on a device", async () => {
     // serve alice's note, and follow it on a device
     const notes = definePackage({ ...testIdentity, objects: [note] });
     const caller = principal.user.reference(Scope.universe.id, users.alice);
@@ -151,18 +152,37 @@ test("answer on a device that a managed note stays as it is", async () => {
     onTestFinished(() => live.close());
     await live.ready;
 
-    // ask before and after a declaration manages it: to retitle, to delete, and the permission alone
-    const check = { ...note.reference(scope, id), permission: "write" };
-    const ask = async () => [
-        await client.$permits({ ...check, method: "update", field: "title" }).read(),
-        await client.$permits({ ...check, method: "delete" }).read(),
-        await client.$permits(check).read(),
-    ];
-    const before = await ask();
+    // read what alice may do before and after a declaration manages it, and once detached
+    const read = async () => {
+        const { permissions, manager } = await client
+            .$permissions(note.reference(scope, id))
+            .read();
+        const isChangeable = (change: ObjectChange) => note.isChangeable(manager ?? {}, change);
+
+        return {
+            isWriter: permissions.includes("write"),
+            manager,
+            changeable: [isChangeable({ field: "title" }), isChangeable({ method: "delete" })],
+        };
+    };
+    const free = { isWriter: true, manager: null, changeable: [true, true] };
+    expect(await read()).toEqual(free);
     await home.database.transaction(
         async (transaction) =>
             await transaction.update(note.table).set(MANAGED).where(eq(note.table.id, id)),
     );
-    await expect.poll(async () => await ask()).toEqual([false, false, true]);
-    expect(before).toEqual([true, true, true]);
+    const { managerInstallationId, detachedFields } = MANAGED;
+    await expect.poll(read).toEqual({
+        isWriter: true,
+        manager: { managerInstallationId, managerObject: null, detachedFields },
+        changeable: [false, false],
+    });
+    await home.database.transaction(
+        async (transaction) =>
+            await transaction
+                .update(note.table)
+                .set({ detachedAt: 1 })
+                .where(eq(note.table.id, id)),
+    );
+    await expect.poll(read).toEqual(free);
 });

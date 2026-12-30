@@ -1,7 +1,7 @@
 import { Message } from "@destack/locale";
 import { canonicalize, Digest, schema } from "@destack/schema";
 import { Failure } from "@destack/error";
-import { Caller, Explanation } from "@destack/access";
+import { Caller, Explanation, Manager } from "@destack/access";
 import { DeclarationName, graph, PackageVersion, PackageId } from "@destack/package";
 import { InstallationName } from "../installation/name.ts";
 import { Location, ViewPage } from "../address/address.ts";
@@ -345,25 +345,48 @@ export const ApplyResult = schema.object({
 /** The position a target's replica reached once it applied pushed pages. */
 export type ApplyResult = schema.Infer<typeof ApplyResult>;
 
+/** An object to read permissions on, or a new one in the scope without an id. */
+export const PermissionTarget = ObjectReference.extend({
+    /** The object, null for a new one. */
+    id: schema.string().min(1).nullable(),
+});
+/** An object to read permissions on, or a new one in the scope without an id. */
+export type PermissionTarget = schema.Infer<typeof PermissionTarget>;
+
+/** What a caller may do on one object. */
+export const PermissionDecision = schema.object({
+    /** The names of the permissions the caller has. */
+    permissions: schema.array(schema.string().min(1)),
+    /** The columns of the object's manager, which decide methods and fields, null without one. */
+    manager: schema
+        .object({
+            /** The installation whose code manages the object. */
+            managerInstallationId: schema.identifier("installation"),
+            /** The managing object, null for a declaration. */
+            managerObject: Manager.schema.shape.object.nullable(),
+            /** The declared fields the manager detached. */
+            detachedFields: schema.array(schema.string()),
+        })
+        .nullable(),
+});
+/** What a caller may do on one object. */
+export type PermissionDecision = schema.Infer<typeof PermissionDecision>;
+
 /**
- * Whether a caller has a permission on an object, or on a new one in the scope without an id.
+ * What an action requires: a permission, and what its object's manager leaves to people.
  *
  * With a child and without an id, whether they may add the child to any object of the type.
  */
-export const PermissionCheck = ObjectReference.extend({
-    /** The object, null for a new one. */
-    id: schema.string().min(1).nullable(),
+export interface PermissionCheck extends PermissionTarget {
     /** The permission's name. */
-    permission: schema.string().min(1),
+    readonly permission: string;
     /** The type of the child it adds to the object. */
-    child: ObjectTypeReference.exactOptional(),
+    readonly child?: ObjectTypeReference;
     /** The method it calls on the object, which what manages the object may decide in its place. */
-    method: schema.string().min(1).exactOptional(),
+    readonly method?: string;
     /** The one field it sets, absent for the method's own. */
-    field: schema.string().min(1).exactOptional(),
-});
-/** Whether a caller has a permission on an object, or on a new one in the scope without an id. */
-export type PermissionCheck = schema.Infer<typeof PermissionCheck>;
+    readonly field?: string;
+}
 
 /** A check of one permission on one object, with why it holds or fails. */
 export const CheckRequest = schema.object({

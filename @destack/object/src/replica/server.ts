@@ -255,12 +255,12 @@ export class ObjectChannelServer {
                 );
                 channel.notify({ kind: "answer", to, id, value });
             }
-            // stream a read's values from the scope's node until abandoned, a measure or check whole
+            // stream a read's values from the scope's node until abandoned, others whole
             else if (
                 send.verb === "rows" ||
                 send.verb === "results" ||
                 send.verb === "hits" ||
-                send.verb === "check"
+                send.verb === "permissions"
             ) {
                 const replica = await this.#replica(send, party);
                 if (send.verb === "rows") {
@@ -569,9 +569,9 @@ export class ObjectChannelServer {
         if (send.verb === "hits") {
             return send.types ?? [];
         }
-        // a checked object's type
-        else if (send.verb === "check") {
-            return [sync.ObjectTypeReference.of(send.check)];
+        // the type of an object whose permissions it reads
+        else if (send.verb === "permissions") {
+            return [sync.ObjectTypeReference.of(send.target)];
         }
         // the types of a mutation's calls
         else if (send.verb === "mutation") {
@@ -604,12 +604,12 @@ export class ObjectChannelServer {
 
     /** Follow a read on a node, its values as the channel sends them. */
     static #followed(
-        send: Extract<Send, { readonly verb: "results" | "hits" | "check" }>,
+        send: Extract<Send, { readonly verb: "results" | "hits" | "permissions" }>,
         replica: DeviceReplica,
     ): Subscription<unknown> {
-        // follow whether the caller has a permission on an object
-        if (send.verb === "check") {
-            return replica.$permits(send.check);
+        // follow what the caller may do on an object
+        if (send.verb === "permissions") {
+            return replica.$permissions(send.target);
         }
 
         // search the named types
