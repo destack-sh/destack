@@ -147,13 +147,13 @@ export function usePackages(): Accessor<readonly PackageState[]> {
 
 /** Follow the layouts of the space's apps, with their types. */
 export function useLayouts(): Accessor<readonly TypeLayout[]> {
-    const description = useObjectStoreDescription();
+    const packages = usePackages();
 
-    return createMemo(async () => {
-        const served = description();
-        const found = await Promise.all(served.packages.map((each) => served.layouts(each)));
+    // list each once, as a package may run several times
+    return createMemo(() => {
+        const layouts = packages().flatMap((each) => each.layouts() ?? []);
 
-        return found.flat();
+        return [...new Map(layouts.map((each) => [each.key, each])).values()];
     });
 }
 
