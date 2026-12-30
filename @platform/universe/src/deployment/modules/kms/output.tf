@@ -1,5 +1,5 @@
 output "key_arn" {
-  description = "The ARN of the key sealing the Worker's keys."
+  description = "The ARN of the key sealing the server's keys."
   value       = aws_kms_key.root.arn
 }
 

@@ -22,11 +22,13 @@ resource "aws_internet_gateway" "database" {
 
 resource "aws_route_table" "database" {
   vpc_id = aws_vpc.database.id
-  route {
-    cidr_block = "0.0.0.0/0"
-    gateway_id = aws_internet_gateway.database.id
-  }
-  tags = { Name = var.name }
+  tags   = { Name = var.name }
+}
+
+resource "aws_route" "internet_ipv4" {
+  route_table_id         = aws_route_table.database.id
+  destination_cidr_block = "0.0.0.0/0"
+  gateway_id             = aws_internet_gateway.database.id
 }
 
 # spread the subnets across the region's zones

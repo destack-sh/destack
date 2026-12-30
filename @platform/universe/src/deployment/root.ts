@@ -6,6 +6,32 @@ import type { S3Location } from "@destack/bucket/s3";
 import { schema } from "@destack/schema";
 import { REGIONS } from "../platform/index.ts";
 
+/** Stateful resource types whose deletion or replacement `Root.operate` always refuses. */
+export const PROTECTED_RESOURCE_TYPES: ReadonlySet<string> = new Set([
+    "aws_kms_key",
+    "aws_kms_replica_key",
+    "aws_db_instance",
+    "aws_s3_bucket",
+    "aws_ebs_volume",
+    "aws_secretsmanager_secret",
+    "cloudflare_r2_bucket",
+]);
+
+/** Minimal schema of `tofu show -json <plan>` needed to guard stateful resources. */
+const PlanDocument = schema.looseObject({
+    resource_changes: schema
+        .array(
+            schema.looseObject({
+                address: schema.string(),
+                type: schema.string(),
+                change: schema.looseObject({
+                    actions: schema.array(schema.string()),
+                }),
+            }),
+        )
+        .default([]),
+});
+
 /** The release package's directory. */
 export const ROOT = resolve(import.meta.dirname, "../..");
 
@@ -320,6 +346,24 @@ export class Root {
         };
     }
 
+    /** Refuse a plan that deletes or replaces any protected stateful resource. */
+    static checkPlan(plan: unknown): void {
+        // inspect every planned resource change for delete or replace actions on stateful types
+        const parsed = PlanDocument.parse(plan);
+        const endangered = parsed.resource_changes
+            .filter(
+                (change) =>
+                    PROTECTED_RESOURCE_TYPES.has(change.type) &&
+                    change.change.actions.includes("delete"),
+            )
+            .map((change) => `${change.address} (${change.change.actions.join(",")})`);
+        if (endangered.length > 0) {
+            throw new Error(
+                `refusing plan that deletes or replaces protected resources: '${endangered.join(", ")}'`,
+            );
+        }
+    }
+
     /** Initialize the deployment, then plan it, or apply the reviewed plan. */
     async operate(action: RootAction): Promise<void> {
         // select deployment-specific state, plans and credentials
@@ -342,7 +386,8 @@ export class Root {
                     environment,
                 );
 
-                // confirm outside CI, and apply the plan
+                // inspect the plan JSON on both diff and deploy, refusing any deletion or replacement
+                Root.checkPlan(await this.#showPlan(plan, variables));
                 if (action === "deploy") {
                     const isConfirmed =
                         environment.process.variables["CI"] === "true" ||
@@ -362,6 +407,22 @@ export class Root {
                 await environment.files.remove(planDirectory, { recursive: true, force: true });
             }
         }
+    }
+
+    /** Render a saved binary OpenTofu plan as JSON for pre-apply inspection. */
+    async #showPlan(plan: string, variables: Readonly<Record<string, string>>): Promise<unknown> {
+        // run tofu show -json against the saved plan file
+        const command = this.environment.process.spawn(
+            ["tofu", `-chdir=${this.directory}`, "show", "-json", plan],
+            { workingDirectory: ROOT, variables, stdout: "pipe", stderr: "pipe" },
+        );
+        const ran = await command.output();
+        const decoder = new TextDecoder();
+        if (ran.code !== 0) {
+            throw new Error(`tofu show of '${this.name}' failed: '${decoder.decode(ran.stderr)}'`);
+        }
+
+        return JSON.parse(decoder.decode(ran.stdout));
     }
 
     /** Initialize the root against its remote state, answering its tools' variables. */

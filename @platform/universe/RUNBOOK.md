@@ -57,8 +57,20 @@ Their code is in `src/deployment/roots/`, and OpenTofu encrypts their state and 
 | ---------- | ---------------------------------- | ---------------------------------------------------- |
 | `access`   | `access`                           | who can do what, both people and GitHub workflows    |
 | `global`   | `global`                           | domains, mail, and the buckets we ship releases from |
-| `universe` | `production universe`              | the database, the files, and a KMS key               |
-| `region`   | `production eu` or `production us` | the bucket of that region, and a KMS key             |
+| `universe` | `production universe`              | the database, the universe server, files, and a KMS key |
+| `region`   | `production eu` or `production us` | the region server, space bucket, alarms, and a KMS key  |
+
+### Servers
+
+Production runs three Linux servers behind Cloudflare with Authenticated Origin Pulls.
+
+| Server     | Region         | Size        | Storage          | Role                                       |
+| ---------- | -------------- | ----------- | ---------------- | ------------------------------------------ |
+| `universe` | `eu-central-2` | `t4g.small` | 20 + 20 GiB gp3  | accounts, placements, and `universe.destack.app` |
+| `eu`       | `eu-central-1` | `c8g.large` | 20 + 100 GiB gp3 | EU spaces, `destack.app`, and EU relay     |
+| `us`       | `us-east-1`    | `c8g.large` | 20 + 100 GiB gp3 | US spaces and US relay                     |
+
+Unattended security updates install kernel and package fixes automatically and reboot during maintenance if required.
 
 ### Root keys
 
@@ -73,15 +85,8 @@ Lose a KMS key and its data is gone for good, so we split up who can do what:
 
 ### Release environment
 
-The release workflow reads its secrets from the `production` environment on GitHub.
-
-| Name                           | What it's for                                     |
-| ------------------------------ | ------------------------------------------------- |
-| `CLOUDFLARE_COMPANY_API_TOKEN` | changing our Cloudflare account                   |
-| `GH_CLIENT_SECRET`             | signing in with GitHub                            |
-| `GOOGLE_CLIENT_SECRET`         | signing in with Google                            |
-| `MICROSOFT_CLIENT_SECRET`      | signing in with Microsoft                         |
-| `DESTACK_OPERATOR`             | the account that runs the universe (not a secret) |
+The release workflow uses OIDC to assume `destack-platform-deploy` in AWS and rolls out the published binary over SSM.
+Secrets for each server live in AWS Secrets Manager, not in GitHub.
 
 ## Examples
 
@@ -141,6 +146,52 @@ It then waits for your approval, and the old version simply keeps running.
 ```sh
 destack approvals --space @destack
 destack approvals <id> approve --space @destack
+```
+
+### Deploy a server binary
+
+Connect to the server over SSM and roll out the latest signed release with the installed binary.
+The installed binary stages the new release and hands off to it so the new release writes its own service unit and checks `/readyz`.
+If `/readyz` fails after restart, the previous release comes back automatically.
+
+```sh
+/opt/destack/current/bin/destack self deploy machine
+```
+
+### Add a second server to a region
+
+Change `server_count` from `1` to `2` in the region's variables and deploy the region root.
+The additional server launches in a second availability zone at `<machine>-2--platform.destack.computer` and shares the regional S3 bucket and KMS key for space capacity and manual failover (`destack universe replace`).
+The region's relay (`relay-<region>.destack.computer`) points at server 1 alone and does not survive the loss of server 1 without a load balancer.
+
+```sh
+cd @platform/universe
+bun run src/main.ts platform deploy production eu
+```
+
+### Replace a lost server
+
+An operator notices a lost server from the `server_status` CloudWatch alarm (2 minutes of failed status checks) and raises each affected space's placement epoch to the replacement machine.
+
+```sh
+cd @platform/universe
+bun run src/main.ts platform deploy production eu
+```
+
+After the replacement server boots and enrolls, replace placements from the lost machine to the replacement in one transaction on the universe host; each space restores automatically from `archives/<spaceId>/` on its first request (or gradually in batches of 8 for sleeping spaces with alarms), waiting up to 20 s for closing confirmation if the lost server did not confirm closing before stopping.
+
+```sh
+sudo -u destack /opt/destack/current/bin/destack universe replace <lost-machine-id> <new-machine-id>
+```
+
+### Roll back a cutover
+
+Never run `tofu destroy` on `universe`, `eu`, or `us`.
+Point DNS back in `global` and stop the new services instead.
+
+```sh
+cd @platform/universe
+bun run src/main.ts platform deploy global
 ```
 
 ### Set up a new production universe
