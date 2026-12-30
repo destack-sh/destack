@@ -12,7 +12,6 @@
     "scripts": {
         "build": "bun run src/main.ts distribution build",
         "pack": "bun run src/main.ts distribution pack",
-        "icon": "bun run src/main.ts distribution icon",
         "installer": "bun run src/main.ts installer build",
         "sign": "bun run src/main.ts update sign",
         "publish": "bun run --env-file=../../.env.local src/main.ts update publish",

@@ -5,7 +5,6 @@ import { archiveBackup } from "./key/archive.ts";
 import { buildDistribution } from "./distribution/build.ts";
 import { buildCliExecutable } from "./distribution/cli.ts";
 import { developDistribution } from "./distribution/develop.ts";
-import { buildIcons } from "./distribution/icon.ts";
 import { verifyInstallation } from "./distribution/install.ts";
 import { openDistribution } from "./distribution/open.ts";
 import { packDistribution } from "./distribution/pack.ts";
@@ -31,7 +30,6 @@ const COMMANDS: Readonly<Record<string, Command>> = {
     "distribution build": buildDistribution,
     "distribution cli": buildCliExecutable,
     "distribution pack": packDistribution,
-    "distribution icon": buildIcons,
     "distribution develop": (environment) => developDistribution(environment),
     "distribution open": openDistribution,
     "distribution install-check": verifyInstallation,
