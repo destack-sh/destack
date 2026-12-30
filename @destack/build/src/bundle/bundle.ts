@@ -1,4 +1,4 @@
-import { Catalog } from "@destack/locale";
+import { Catalog, type LocaleTag } from "@destack/locale";
 import { OriginPath, PackageId, PackageModule, PackageRole } from "@destack/package";
 import { MediaType } from "@destack/package/file";
 import type { Runtime } from "@destack/package/runtime";
@@ -802,6 +802,7 @@ export class BuildBundle {
         readonly preloads: readonly string[];
         readonly stylesheets: readonly string[];
         readonly imports?: Readonly<Record<string, string>>;
+        readonly catalogs?: readonly { readonly locale: LocaleTag; readonly href: string }[];
     } {
         // read the export's chunk and the chunks and host modules it imports
         const exported = present(this.exports.get(key), `export '${key}' of '${this.digest}'`);
@@ -827,6 +828,15 @@ export class BuildBundle {
                       }),
                   );
 
+        // address the catalogs of a static page, which has no context listing them
+        const catalogs =
+            imports === "static"
+                ? this.catalogs(key).map((catalog) => ({
+                      locale: catalog.locale,
+                      href: `${base}/${BuildBundle.catalog(catalog)}`,
+                  }))
+                : [];
+
         return {
             script: chunk(exported.chunk),
             preloads: [...reached.keys()]
@@ -836,6 +846,7 @@ export class BuildBundle {
                 BuildBundle.pathname(path, base),
             ),
             ...(mapped === undefined ? {} : { imports: mapped }),
+            ...(catalogs.length === 0 ? {} : { catalogs }),
         };
     }
 
