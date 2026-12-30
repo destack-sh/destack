@@ -1,4 +1,5 @@
 import { Backup, backup, BACKUP_STEP_TITLES, type BackupPhase } from "@destack/installation/object";
+import { EXPORT_EXTENSION } from "@destack/installation/package";
 import { type Message, t } from "@destack/locale";
 import * as style from "@destack/style";
 import { space } from "@destack/theme/tokens.stylex";
@@ -29,7 +30,7 @@ import { type BackupItem, useBackups } from "./backups.ts";
 import { BackupSize } from "./contents.tsx";
 import { BackupQuestion, restoreBackup } from "./restore.tsx";
 import { BackupTitle } from "./revision.tsx";
-import { BackupUpload, FILE_EXTENSION, NOT_IMPORTED } from "./upload.tsx";
+import { BackupUpload, NOT_IMPORTED } from "./upload.tsx";
 
 /** What an import does by its phase, and what a person can do about a failure. */
 const PHASES: Readonly<
@@ -89,7 +90,7 @@ export function BackupImport(properties: {
 
     // send another file after a failure, which replaces this one
     const [file, setFile] = createSignal<File>();
-    const picker = createFilePicker({ accept: FILE_EXTENSION });
+    const picker = createFilePicker({ accept: EXPORT_EXTENSION });
     const pick = () => picker.selectFiles(([picked]) => void setFile(picked?.file));
     const failure = () => {
         // write the reason that a person can change, else what is unchanged

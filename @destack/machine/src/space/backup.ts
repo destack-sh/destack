@@ -1,3 +1,4 @@
+import { SpaceAddress } from "@destack/account/address";
 import { type AccessContext, principal } from "@destack/access";
 import { now } from "@destack/db";
 import type { DatabaseConnection } from "@destack/db/database";
@@ -10,6 +11,7 @@ import {
     installation,
     type BackupOmission,
 } from "@destack/installation/object";
+import { EXPORT_EXTENSION } from "@destack/installation/package";
 import {
     ObjectController,
     ObjectFile,
@@ -17,7 +19,7 @@ import {
     type ObjectServer,
 } from "@destack/object";
 import type { MountFetch } from "@destack/object/server";
-import { Duration, type Identifier, present, Retention, schema } from "@destack/schema";
+import { Duration, type Identifier, present, Retention, schema, TimeZone } from "@destack/schema";
 import { Subject } from "@destack/sync";
 import { MachineError } from "../error/index.ts";
 import { SpaceExport } from "./export.ts";
@@ -205,10 +207,18 @@ export function exportMount(space: Space): MountFetch {
             `the backup '${id}'`,
         );
 
-        // write its file while the person reads it
+        // name its file by the space's address and the day of the copy
+        const origin = present(
+            await space.machine.directory.origin(space.id),
+            `the address of ${space.id}`,
+        );
+        const name = SpaceAddress.of(origin).slice(1).split("/").at(-1);
+        const day = TimeZone.date(TimeZone.utc, row.copiedAt ?? row.createdAt);
+
+        // write it while the person reads it
         return new Response(new SpaceExport(space).write(row), {
             headers: {
-                "content-disposition": "attachment",
+                "content-disposition": `attachment; filename="${name}-${day}${EXPORT_EXTENSION}"`,
                 "content-type": "application/octet-stream",
                 "x-content-type-options": "nosniff",
             },

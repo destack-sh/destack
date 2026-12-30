@@ -7,7 +7,7 @@ import { DatabasePersonalKeyring } from "@destack/event/store";
 import { Pipe } from "@destack/environment";
 import { Worktree } from "@destack/git/test";
 import * as object from "@destack/installation/object";
-import installationPackage from "@destack/installation/package";
+import installationPackage, { EXPORT_PATH } from "@destack/installation/package";
 import { Tarball, TarballEntry } from "@destack/package/archive";
 import {
     canonicalize,
@@ -276,6 +276,22 @@ test("import a file into an empty machine", async () => {
     const written = await notes.create({ scope: spaceId, title: "Back again", body: [] });
     expect((await notes.get({ scope: spaceId, id: written.id })).title).toBe("Back again");
     expect(other.takeRefusals()).toEqual([]);
+});
+
+test("name a downloaded file", async () => {
+    // back up the space, then download the backup as its owner
+    const { fixture } = await openSpace();
+    const owner = fixture.as(fixture.owner.subject).stepUp();
+    const backups = owner.client(installationPackage).backup;
+    const { id } = await backups.create({ spaceId: fixture.id, title: "Before the trip" });
+    await fixture.simulation.idle();
+    const { url, fetch } = owner.endpoint(installationPackage);
+    const answer = await fetch(new Request(`${schema.string().parse(url)}${EXPORT_PATH}/${id}`));
+    await answer.body?.cancel();
+
+    expect(answer.headers.get("content-disposition")).toBe(
+        'attachment; filename="example-2026-10-01.destack"',
+    );
 });
 
 test("refuse damaged and foreign files", async () => {

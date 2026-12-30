@@ -12,6 +12,7 @@ import {
     type BackupOmission,
     READY_CONDITION,
 } from "@destack/installation/object";
+import { EXPORT_EXTENSION } from "@destack/installation/package";
 import { argument, BYTES, type Message, t } from "@destack/locale";
 import { ExportHeader } from "@destack/machine/export";
 import { MachineError } from "@destack/machine/error";
@@ -27,7 +28,6 @@ import { CliError } from "../error/index.ts";
 import { Cell } from "../terminal/cell.ts";
 import { Progress } from "../terminal/progress.ts";
 import type { TableRow } from "../terminal/terminal.ts";
-import { EXTENSION } from "./export.ts";
 import { BackupRow, Restore, type RestoreDialog } from "./restore.ts";
 import { ObjectWatch } from "./status.ts";
 import { readRange, YES_OPTION } from "./type.ts";
@@ -280,7 +280,7 @@ class Import {
         const { path, name: option, isJson } = this.#options;
         const accountId = await context.account();
         const accounts = (await context.session()).client(accountPackage);
-        const title = option ?? basename(path).replace(EXTENSION, "").replace(DATED, "");
+        const title = option ?? basename(path).replace(EXPORT_EXTENSION, "").replace(DATED, "");
         const others = await accounts.space.findMany({ scope: accountId });
         const slug = SpaceName.slug(title) || "space";
         const name = SpaceName.free(slug, new Set(others.map((each) => each.name)));

@@ -8,7 +8,7 @@ import {
     type BackupOmission,
     type TypeCount,
 } from "@destack/installation/object";
-import installationPackage, { EXPORT_PATH } from "@destack/installation/package";
+import installationPackage, { EXPORT_EXTENSION, EXPORT_PATH } from "@destack/installation/package";
 import { argument, BYTES, t } from "@destack/locale";
 import { ExportHeader } from "@destack/machine/export";
 import type { ObjectConnection } from "@destack/object/client";
@@ -24,9 +24,6 @@ import { Progress } from "../terminal/progress.ts";
 import type { TableRow } from "../terminal/terminal.ts";
 import { BackupRow, countRows } from "./restore.ts";
 import { type DiscoveryType, saveFile } from "./type.ts";
-
-/** The end of the name of a space's file. */
-export const EXTENSION = ".destack";
 
 /** The path that means the standard output. */
 const PIPE = "-";
@@ -137,7 +134,9 @@ export class Export {
         const path = this.#options.call.arguments["file"] ?? "";
         const name = present(address.slice(1).split("/").at(-1), "the name of the space");
 
-        return path === "" ? `${name}-${TimeZone.date(timeZone, clock.now())}${EXTENSION}` : path;
+        return path === ""
+            ? `${name}-${TimeZone.date(timeZone, clock.now())}${EXPORT_EXTENSION}`
+            : path;
     }
 
     /** Refuse a path with a file, with the command that writes beside it. */
@@ -149,7 +148,7 @@ export class Export {
         }
 
         // find the next number that no file has
-        const end = path.endsWith(EXTENSION) ? EXTENSION : "";
+        const end = path.endsWith(EXPORT_EXTENSION) ? EXPORT_EXTENSION : "";
         const start = path.slice(0, path.length - end.length);
         let count = 2;
         while (await files.exists(`${start}-${count}${end}`)) {

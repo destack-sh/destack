@@ -14,9 +14,6 @@ import {
 } from "@destack/view";
 import { FileItem } from "../file-item/index.ts";
 
-/** The end of the name of a space's file. */
-export const FILE_EXTENSION = ".destack";
-
 /** The media type of a space's file. */
 const FILE_TYPE = "application/octet-stream";
 
