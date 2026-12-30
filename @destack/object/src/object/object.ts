@@ -4530,12 +4530,20 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         );
     }
 
+    /** Report whether an installation manages a row, which nobody detached. */
+    isManaged(row: Readonly<Record<string, unknown>>): boolean {
+        const { managerInstallationId, detachedAt } = row;
+        const isAttached =
+            (managerInstallationId ?? null) !== null && (detachedAt ?? null) === null;
+
+        return this.isDeclarable() && isAttached;
+    }
+
     /** Report whether people may change a field, or by a method, as far as a row's manager goes. */
     isChangeable(row: Readonly<Record<string, unknown>>, what: ObjectChange): boolean {
         // leave a row nothing manages
-        const { managerInstallationId, managerObject, detachedAt, detachedFields } = row;
-        const isManaged = (managerInstallationId ?? null) !== null && (detachedAt ?? null) === null;
-        if (!this.isDeclarable() || !isManaged) {
+        const { managerObject, detachedFields } = row;
+        if (!this.isManaged(row)) {
             return true;
         }
 

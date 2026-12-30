@@ -37,6 +37,7 @@ import { ObjectConnectionState, type ObjectRemote, ObjectSync, type Push } from 
 import { Observable } from "../client/observable.ts";
 import {
     ApplyResult,
+    PermissionDecision,
     PermissionCheck,
     ObjectQueryInput,
     PushResult,
@@ -179,6 +180,12 @@ const Send = schema.discriminatedUnion("verb", [
         scope: schema.string(),
         check: PermissionCheck,
     }),
+    schema.object({
+        verb: schema.literal("permissions"),
+        scope: schema.string(),
+        /** The object. */
+        object: sync.ObjectReference,
+    }),
     schema.object({ verb: schema.literal("undo"), scope: schema.string() }),
     schema.object({ verb: schema.literal("redo"), scope: schema.string() }),
     schema.object({ verb: schema.literal("close"), scope: schema.string() }),
@@ -230,6 +237,7 @@ export type ObjectSend = Extract<
             | "results"
             | "hits"
             | "check"
+            | "permissions"
             | "find"
             | "get"
             | "measure"
@@ -344,6 +352,7 @@ const REPEATED: ReadonlySet<Send["verb"]> = new Set([
     "mutate",
     "mutation",
     "check",
+    "permissions",
     "latest",
     "history",
     "ready",
@@ -357,6 +366,7 @@ export const FOLLOWS: ReadonlySet<Send["verb"]> = new Set([
     "results",
     "hits",
     "check",
+    "permissions",
     "history",
 ]);
 
@@ -367,7 +377,7 @@ const DECODER = new TextDecoder();
 const PARTIES = "parties";
 
 /** The format of a channel's frames, which a tab and a device worker of another build refuse. */
-export const CHANNEL_FORMAT = new Format("@destack/object", "channel", { current: 27, oldest: 27 });
+export const CHANNEL_FORMAT = new Format("@destack/object", "channel", { current: 28, oldest: 28 });
 
 /** A frame on the channel with its format, address, W3C trace headers, and whether to trace it. */
 export const ChannelEnvelope = schema.object({
@@ -733,6 +743,12 @@ export class ObjectChannel implements ObjectRemote {
                 this.#shared(
                     { verb: "check", scope, check },
                     () => (value) => schema.boolean().parse(value),
+                    signal,
+                ),
+            permissions: (_object, reference) =>
+                this.#shared(
+                    { verb: "permissions", scope, object: sync.ObjectReference.parse(reference) },
+                    () => (value) => PermissionDecision.parse(value),
                     signal,
                 ),
         };

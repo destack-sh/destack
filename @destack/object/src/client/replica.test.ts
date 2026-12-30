@@ -29,7 +29,7 @@ import { defineDatabase, eq, Expression, now, Table } from "@destack/db";
 import { ControlLoop, type DatabaseConnection } from "@destack/db/database";
 import { Duration, Identifier, present, schema, nth } from "@destack/schema";
 import { QUERY_TTL } from "../replica/shape.ts";
-import { DurableParameters } from "../replica/replica.ts";
+import { DurableParameters, type PermissionCheck } from "../replica/replica.ts";
 import { ObjectSync, type Signer } from "../replica/remote.ts";
 import { definePackage } from "@destack/object";
 import { ObjectCollection, ObjectSource, Subscription } from "@destack/object/client";
@@ -39,6 +39,7 @@ import {
     defineObject,
     EVERY_SCOPE,
     field,
+    type ObjectType,
     propagated,
     tablesOf,
     shareable,
@@ -2894,6 +2895,150 @@ test("decide checks on the device under the caller's grant", async () => {
     await device.waitFor(checks, [true, false]);
     expect(device.errors).toEqual([]);
 });
+
+test("answer checks from permissions", async () => {
+    // let bob read alice's notes, and carol nothing
+    const { connect, openDevice, database, environment } = await serveNotes();
+    const alice = connect(users.alice);
+    await new TestAccess(database, environment).replicateRole(
+        space.reference(Scope.universe.id, spaceId),
+        {
+            name: "reader",
+            description: "Read notes",
+            permissions: [notebook.permission("read"), note.permission("read")],
+        },
+        principal.user.reference(Scope.universe.id, users.bob),
+    );
+
+    // create a note and a notebook of each: one of people, one managed, one detached
+    const managed = {
+        managerInstallationId: schema.identifier("installation").parse(MOUNTED.id),
+        managerPackageId: notebook.package.id,
+        managerName: "plan",
+        detachedAt: null,
+        detachedFields: ["name"],
+    };
+    const states = {
+        free: {},
+        managed,
+        detached: { ...managed, managerName: "draft", detachedAt: 1 },
+    };
+    const rows = await Promise.all(
+        Object.entries(states).map(async ([state, manager]) => {
+            const { id } = await alice.notebook.create({ spaceId, name: state });
+            const written = await alice.note.create({
+                spaceId,
+                parent: parentOf(id),
+                title: state,
+            });
+            await database.transaction(async (transaction) => {
+                await transaction
+                    .update(notebook.table)
+                    .set({ revision: 2, ...manager })
+                    .where(eq(notebook.table.id, id));
+            });
+
+            return [
+                { state, object: notebook, id },
+                { state, object: note, id: written.id },
+            ];
+        }),
+    );
+    const objects = rows.flat();
+
+    // answer each both ways on the device of each person
+    const answered = await Promise.all(
+        (["alice", "bob", "carol"] as const).map(async (name) => {
+            const device = await openDevice(users[name]);
+            device.online();
+            const { client } = device;
+            const [first] = objects;
+            const reading = { ...notebook.reference(spaceId, present(first, "a row").id) };
+            const isReading = () => client.$permits({ ...reading, permission: "read" }).read();
+            await device.waitFor(isReading, name !== "carol");
+            const answers = await Promise.all(
+                objects.map(async ({ state, object, id }) => {
+                    const each = await Promise.all(
+                        checksOf(object, id).map(async (check) => ({
+                            check,
+                            alone: await client.$permits(check).read(),
+                            together: await ObjectSource.permits(
+                                client.$source,
+                                object,
+                                check,
+                            ).read(),
+                        })),
+                    );
+
+                    return { row: `${name} ${state} ${object.name}`, each };
+                }),
+            );
+            expect(device.errors).toEqual([]);
+
+            return answers;
+        }),
+    );
+
+    // expect the same answers, and some of both kinds
+    const each = answered.flat();
+    const differing = each.flatMap(({ row, each: checks }) =>
+        checks
+            .filter(({ alone, together }) => alone !== together)
+            .map(({ check }) => ({ row, check })),
+    );
+    const counts = each.map(({ row, each: checks }) => {
+        const passed = checks.filter(({ alone }) => alone).length;
+
+        return `${row}: ${passed} of ${checks.length}`;
+    });
+    expect({ differing, counts }).toEqual({
+        differing: [],
+        counts: [
+            "alice free notebook: 34 of 34",
+            "alice free note: 37 of 37",
+            "alice managed notebook: 32 of 34",
+            "alice managed note: 37 of 37",
+            "alice detached notebook: 34 of 34",
+            "alice detached note: 37 of 37",
+            "bob free notebook: 9 of 34",
+            "bob free note: 7 of 37",
+            "bob managed notebook: 9 of 34",
+            "bob managed note: 7 of 37",
+            "bob detached notebook: 9 of 34",
+            "bob detached note: 7 of 37",
+            "carol free notebook: 0 of 34",
+            "carol free note: 0 of 37",
+            "carol managed notebook: 0 of 34",
+            "carol managed note: 0 of 37",
+            "carol detached notebook: 0 of 34",
+            "carol detached note: 0 of 37",
+        ],
+    });
+});
+
+/** List every permission, method and field of an object as a page checks them. */
+function checksOf(object: ObjectType, id: string): PermissionCheck[] {
+    const reference = object.reference(spaceId, id);
+    const methods = Object.entries(object.methods).flatMap(([method, { permission }]) =>
+        permission === undefined ? [] : [{ ...reference, permission, method }],
+    );
+
+    return [
+        ...object.permissions.map((permission) => ({ ...reference, permission })),
+        ...object.permissions.map((permission) => ({
+            ...reference,
+            permission,
+            child: note.typeReference,
+        })),
+        ...methods,
+        ...Object.keys(object.fields).map((name) => ({
+            ...reference,
+            permission: object.method("update").permission,
+            method: "update",
+            field: name,
+        })),
+    ];
+}
 
 test("decide checks on the scope itself, whose type the device does not serve", async () => {
     // ask on a reader's device whether they may read the space, and whether they may change it

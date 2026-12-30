@@ -76,6 +76,7 @@ import {
     Duration,
     Identifier,
     type JsonObject,
+    JsonValue,
     nth,
     present,
     schema,
@@ -498,6 +499,35 @@ test("mark a follow's spans as lasting", async () => {
         ["rows", true],
         ["rows", true],
     ]);
+});
+
+test("read permissions once for all checks of an object", async () => {
+    // create a notebook, then check three permissions on it as a page's parts do
+    const { simulation, party, query } = await openParty();
+    const created = await party.mutate(spaceId, notebook, "create", { name: "Travel" }, undefined);
+    const id = schema.string().parse(JsonValue.object(created)["id"]);
+    const listed = query.notebook.findMany().subscribe();
+    onTestFinished(() => listed.close());
+    await listed.ready;
+    const before = simulation.telemetry.spans.length;
+    const source = {
+        ...party.reads(spaceId, new AbortController().signal),
+        ...ObjectSource.readOnly("a party's checks"),
+    };
+    const checks = ["read", "write", "manage"].map((permission) =>
+        ObjectSource.permits(source, notebook, { ...notebook.reference(spaceId, id), permission }),
+    );
+    const answers = await Promise.all(checks.map(async (check) => await Subscription.read(check)));
+
+    // expect one follow for the three, and no check of its own
+    await simulation.until(() =>
+        simulation.telemetry.spans.slice(before).some(({ name }) => name === "permissions"),
+    );
+    const sent = simulation.telemetry.spans
+        .slice(before)
+        .filter(({ name, kind }) => ["permissions", "check"].includes(name) && isCaller(kind))
+        .map(({ name }) => name);
+    expect({ answers, sent }).toEqual({ answers: [true, true, true], sent: ["permissions"] });
 });
 
 test("show a write in a follow opened alongside it", async () => {

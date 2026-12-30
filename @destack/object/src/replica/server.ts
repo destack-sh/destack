@@ -261,7 +261,8 @@ export class ObjectChannelServer {
                 send.verb === "rows" ||
                 send.verb === "results" ||
                 send.verb === "hits" ||
-                send.verb === "check"
+                send.verb === "check" ||
+                send.verb === "permissions"
             ) {
                 const replica = await this.#replica(send, party);
                 if (send.verb === "rows") {
@@ -578,6 +579,10 @@ export class ObjectChannelServer {
         else if (send.verb === "check") {
             return [{ package: send.check.packageId, object: send.check.type }];
         }
+        // the type of an object whose permissions it reads
+        else if (send.verb === "permissions") {
+            return [{ package: send.object.packageId, object: send.object.type }];
+        }
         // the types of a mutation's calls
         else if (send.verb === "mutation") {
             return send.types;
@@ -613,12 +618,17 @@ export class ObjectChannelServer {
 
     /** Follow a read on a node, its values as the channel sends them. */
     static #followed(
-        send: Extract<Send, { readonly verb: "results" | "hits" | "check" }>,
+        send: Extract<Send, { readonly verb: "results" | "hits" | "check" | "permissions" }>,
         replica: DeviceReplica,
     ): Subscription<unknown> {
         // follow whether the caller has a permission on an object
         if (send.verb === "check") {
             return replica.$permits(send.check);
+        }
+
+        // follow what the caller may do on an object
+        if (send.verb === "permissions") {
+            return replica.$permissions(send.object);
         }
 
         // search the named types

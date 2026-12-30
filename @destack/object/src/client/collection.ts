@@ -38,7 +38,7 @@ import type {
     FindOptions,
     FindResult,
 } from "../query/item.ts";
-import type { ObjectQueryInput, PermissionCheck } from "../replica/replica.ts";
+import type { ObjectQueryInput, PermissionDecision, PermissionCheck } from "../replica/replica.ts";
 import type { Submission } from "./submission.ts";
 import type { ProcedureRouter } from "../procedure/index.ts";
 import { ObjectLink, ObjectTransport } from "./link.ts";
@@ -125,6 +125,11 @@ export interface ObjectSource {
     readonly upload: (object: ObjectType, body: UploadSource, input: UploadInput) => Upload;
     /** Follow whether the caller has a permission on an object, or on a new one in the scope. */
     readonly check: (object: ObjectType, check: PermissionCheck) => Subscription<boolean>;
+    /** Follow what the caller may do on an object. */
+    readonly permissions: (
+        object: ObjectType,
+        reference: ObjectReference,
+    ) => Subscription<PermissionDecision>;
 }
 
 /** The verbs of object sources. */
@@ -182,6 +187,7 @@ export const ObjectSource = {
             get: async (object, query) => await find(object, query),
             measure: (object) => ObjectSource.refuseAggregate(object),
             check: source.check,
+            permissions: source.permissions,
             ...ObjectSource.readOnly("a past version"),
         };
     },
@@ -233,7 +239,36 @@ export const ObjectSource = {
             ask: (object, name, input, options) => source.ask(object, name, input, options),
             upload: (object, body, input) => source.upload(object, body, input),
             check: (object, check) => source.check(object, check),
+            permissions: (object, reference) => source.permissions(object, reference),
         };
+    },
+
+    /** Follow whether the caller passes a check, undefined until decided. */
+    permits(
+        source: ObjectSource,
+        object: ObjectType,
+        check: PermissionCheck,
+    ): Subscription<boolean | undefined> {
+        // check a new object on its own
+        const { packageId, type, scope, id, permission, method } = check;
+        if (id === null) {
+            return source.check(object, check);
+        }
+
+        // read it off the object's permissions, unless a manager decides the method or field
+        const decision = source.permissions(object, { packageId, type, scope, id });
+        const passes = Subscription.map(decision, ({ permissions, isManaged }) => {
+            const isGranted = permissions.includes(permission);
+
+            return isGranted && isManaged && method !== undefined ? undefined : isGranted;
+        });
+
+        // check what a manager decides on its own
+        return Subscription.either<boolean | undefined>(
+            passes,
+            (isPermitted) => isPermitted === undefined,
+            async () => await Promise.resolve(source.check(object, check)),
+        );
     },
 
     /** Refuse an aggregate, which the home's list does not read at a log position. */

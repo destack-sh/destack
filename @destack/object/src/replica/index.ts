@@ -14,6 +14,7 @@ export {
     type ObjectTypeRequest,
     ObjectTypeEntry,
     PermissionCheck,
+    PermissionDecision,
     ReadMoment,
     VersionId,
     type ObjectStoreProcedures,

@@ -111,6 +111,7 @@ import { Method } from "../method/method.ts";
 import { BatchItem } from "../method/record.ts";
 
 import {
+    type PermissionDecision,
     type PermissionCheck,
     EPHEMERAL_PUBLICATION,
     EXTERNAL_PUBLICATION,
@@ -312,6 +313,8 @@ export class DeviceReplica<
     readonly $sync: Observable<ObjectSync>;
     /** The client's live queries, shared by their readers and kept live a while after the last. */
     readonly #queries: QueryCache;
+    /** The objects of each type whose permissions are decided next. */
+    readonly #deciding = new Map<string, PermissionBatch>();
     /** The refusal the queries open now fail with once the source refuses a follow for good. */
     #refusal = new FollowRefusal();
     /** The remote's refusal of the connection for good, which fails replicated types' follows. */
@@ -459,6 +462,7 @@ export class DeviceReplica<
             upload: ObjectSource.refuseUpload("a device's replica"),
             clock: options.environment.clock,
             check: (_object, check) => this.$permits(check),
+            permissions: (_object, reference) => this.$permissions(reference),
         };
 
         // read the store's replicas of the scope: durable, ephemeral and external objects
@@ -1677,7 +1681,109 @@ export class DeviceReplica<
             return permitted.has(0);
         };
 
+        return this.#decided({ packageId, type, id }, decide);
+    }
+
+    /** Follow what the caller may do on the scope or an object in it, as single checks decide. */
+    $permissions(reference: ObjectReference): Subscription<PermissionDecision> {
+        // refuse an object another scope decides
+        const { packageId, type, scope, id } = reference;
+        if (scope !== this.$scope && id !== this.$scope) {
+            throw new TypeError(`object '${id}' is invalid: neither '${this.$scope}' nor in it`);
+        }
+
+        // decide them with those of the objects of its type read at the same time
+        return this.#decided(reference, async () => {
+            // add it to the next batch of its type
+            await this.#access();
+            const key = canonicalize([packageId, type, scope]);
+            const deciding = this.#deciding.get(key) ?? this.#decideNext(key);
+            deciding.references.set(id, reference);
+            const decisions = await deciding.decisions;
+
+            return present(decisions.get(id), `the permissions of '${id}'`);
+        });
+    }
+
+    /** Decide the objects of one type that the waiting reads add, together. */
+    #decideNext(key: string): PermissionBatch {
+        // decide them once the waiting reads added theirs
+        const references = new Map<string, ObjectReference>();
+        const decisions = this.$environment.scheduler.yield().then(async () => {
+            this.#deciding.delete(key);
+            const [first, ...others] = references.values();
+
+            return await this.#decideAll([present(first, "an object to decide"), ...others]);
+        });
+        const batch = { references, decisions };
+        this.#deciding.set(key, batch);
+
+        return batch;
+    }
+
+    /** Decide what the caller may do on some objects of one type and scope. */
+    async #decideAll(
+        references: readonly [ObjectReference, ...ObjectReference[]],
+    ): Promise<ReadonlyMap<string, PermissionDecision>> {
+        // read the caller as once the person confirmed each permission of the type
+        const [first] = references;
+        const { packageId, type } = first;
+        const { permissions } = this.$store.authorizer.schema.policy(first).definition;
+        const database = this.$database;
+        const context = await this.$store.callerContext(this.$scope, database);
+        const callers = Map.groupBy(
+            Object.keys(permissions).map((name) =>
+                PermissionReference.parse({ packageId, type, name }),
+            ),
+            (permission) => AccessContext.confirm(context, permission, HIGHEST_ASSURANCE),
+        );
+
+        // decide the permissions of each caller together
+        const transaction = Transaction.reading(database);
+        const granted = await Promise.all(
+            [...callers].map(async ([caller, asked]) => {
+                const authorization = await this.$store.authorize(transaction, this.$scope, caller);
+
+                return await authorization.granted(asked, references);
+            }),
+        );
+
+        // read which an installation manages, of a type stacks declare
+        const object = this.$objects.value.find((each) => each.isTypeOf(first));
+        const rows =
+            object?.isDeclarable() === true
+                ? await database
+                      .snapshot()
+                      .read(object.table)
+                      .findMany({
+                          where: { id: { in: references.map(({ id }) => object.identifier(id)) } },
+                      })
+                : [];
+        const managed = new Set<string>(
+            rows.flatMap((row) => (object?.isManaged(row) === true ? [row.id] : [])),
+        );
+
+        // join both by object
+        const decisions = references.map(({ id }): [string, PermissionDecision] => [
+            id,
+            {
+                permissions: granted.flatMap((each) =>
+                    (each.get(id) ?? []).map(({ name }) => name),
+                ),
+                isManaged: managed.has(id),
+            },
+        ]);
+
+        return new Map(decisions);
+    }
+
+    /** Follow a decision on an object, again as access, its row or its parents change. */
+    #decided<Value>(
+        { packageId, type, id }: Pick<PermissionCheck, "packageId" | "type" | "id">,
+        decide: () => Promise<Value>,
+    ): Subscription<Value> {
         // decide again as access, the caller's groups or the object's parents change
+        const database = this.$database;
         const isInside = id !== null && id !== this.$scope;
         const isDeciding = (change: Change, lineage: readonly Table[]): boolean => {
             // compare the fields of its two images
@@ -1703,7 +1809,7 @@ export class DeviceReplica<
         const readLineage = () => (isInside ? this.#lineage(this.$type({ packageId, type })) : []);
         const changes = async function* (
             signal: AbortSignal,
-        ): AsyncGenerator<QuerySnapshot<boolean>> {
+        ): AsyncGenerator<QuerySnapshot<Value>> {
             const lineage = readLineage();
             const tables = [...decisionTables, accessGrant, sync.replica, ...lineage];
             while (!signal.aborted) {
@@ -4355,6 +4461,14 @@ interface Lookup {
     readonly where?: Condition;
     /** The looked-up objects' query, before keying. */
     readonly target: StorageQuery;
+}
+
+/** Objects of one type whose permissions are decided together. */
+interface PermissionBatch {
+    /** The objects, by identifier. */
+    readonly references: Map<string, ObjectReference>;
+    /** What the caller may do on each, by identifier. */
+    readonly decisions: Promise<ReadonlyMap<string, PermissionDecision>>;
 }
 
 /** A query compiled over a client's types, again once a release replaces them. */

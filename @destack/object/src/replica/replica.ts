@@ -368,6 +368,16 @@ export const PermissionCheck = ObjectReference.extend({
 /** Whether a caller has a permission on an object, or on a new one in the scope without an id. */
 export type PermissionCheck = schema.Infer<typeof PermissionCheck>;
 
+/** What a caller may do on one object. */
+export const PermissionDecision = schema.object({
+    /** The names of the permissions the caller has. */
+    permissions: schema.array(schema.string().min(1)),
+    /** Whether an installation manages the object, which then decides methods and fields. */
+    isManaged: schema.boolean(),
+});
+/** What a caller may do on one object. */
+export type PermissionDecision = schema.Infer<typeof PermissionDecision>;
+
 /** A check of one permission on one object, with why it holds or fails. */
 export const CheckRequest = schema.object({
     /** The scope with the object. */

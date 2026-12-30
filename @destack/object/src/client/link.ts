@@ -131,6 +131,14 @@ export class ObjectLink implements ObjectSource {
         );
     }
 
+    /** Refuse a read of permissions, which only a page's client follows. */
+    permissions(object: ObjectType): never {
+        throw ObjectError.of(
+            "READ_INVALID",
+            `permissions of '${object.name}' over a link are invalid: must use a page's client`,
+        );
+    }
+
     /** Refuse an upload, which goes to the store of a space a page is in. */
     upload(object: ObjectType): never {
         throw ObjectError.of(
