@@ -246,7 +246,7 @@ export const SpanRunner = {
                     if (isOutermost) {
                         span.setAttribute(SPAN_OUTERMOST_ATTRIBUTE, true);
                     }
-                    if (clock !== Clock.system) {
+                    if (!isSystem(clock)) {
                         span.setAttribute(SPAN_ELAPSED_ATTRIBUTE, seconds);
                     }
                     span.end(stamp(clock));
@@ -350,7 +350,7 @@ export const SpanRunner = {
         ): void => {
             // add the host's seconds on a simulated clock
             const seconds = times.elapsed / MILLISECONDS_PER_SECOND;
-            const elapsed = clock === Clock.system ? {} : { [SPAN_ELAPSED_ATTRIBUTE]: seconds };
+            const elapsed = isSystem(clock) ? {} : { [SPAN_ELAPSED_ATTRIBUTE]: seconds };
 
             // span the work over its start and end
             const span = tracer.startSpan(
@@ -450,7 +450,12 @@ function isAsyncIterable(value: unknown): value is AsyncIterable<unknown> {
     return value !== null && typeof value === "object" && Symbol.asyncIterator in value;
 }
 
+/** Report whether a clock reads the system's time. */
+function isSystem(clock: Pick<Clock, "now">): boolean {
+    return clock.now === Clock.system.now;
+}
+
 /** Stamp a span on a clock, the system clock at the high-resolution timer's precision. */
 function stamp(clock: Pick<Clock, "now">): number {
-    return clock === Clock.system ? performance.timeOrigin + performance.now() : clock.now();
+    return isSystem(clock) ? performance.timeOrigin + performance.now() : clock.now();
 }

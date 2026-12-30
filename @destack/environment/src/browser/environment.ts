@@ -1,4 +1,5 @@
 import { Broadcast } from "./broadcast/broadcast.ts";
+import { BrowserClock } from "./clock/clock.ts";
 import { Display } from "./display/display.ts";
 import { Environment } from "../environment/environment.ts";
 import type { BrowserCapability } from "./capability.ts";
@@ -9,7 +10,6 @@ import { ServiceWorkerContainer } from "./worker/worker.ts";
 import { Storage } from "./storage/storage.ts";
 import { WorkerHost } from "../worker/worker.ts";
 import { Network } from "../network/network.ts";
-import { Clock } from "../clock/clock.ts";
 import { Telemetry } from "../telemetry/telemetry.ts";
 import { BrowserContext } from "./context/context.ts";
 
@@ -25,8 +25,9 @@ export const BrowserEnvironment = {
     get system(): Environment<"workers" | BrowserCapability> {
         system ??= {
             ...Environment.system,
+            clock: BrowserClock.system,
             // keep the realm's context, which the build carries across awaits
-            telemetry: Telemetry.none(Clock.system, BrowserContext.install()),
+            telemetry: Telemetry.none(BrowserClock.system, BrowserContext.install()),
             network: { ...Network.browser, origin: location.origin },
             workers: WorkerHost.system,
             storage: Storage.system,
