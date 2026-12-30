@@ -1,14 +1,14 @@
 import { accessRelationship, AccessContext, Caller, principal, Role } from "@destack/access";
 import { BuildError } from "@destack/build/error";
 import { S3Location, S3Signature } from "@destack/bucket/s3";
-import { eq, ne, TABLE } from "@destack/db";
+import { and, eq, ne, TABLE } from "@destack/db";
 import { BlobStore, type DatabaseConnection } from "@destack/db/database";
 import { DatabaseError } from "@destack/db/error";
 import { Worktree } from "@destack/git/test";
 import { InstallationError } from "@destack/installation/error";
 import * as object from "@destack/installation/object";
 import installationPackage from "@destack/installation/package";
-import { revision } from "@destack/object";
+import { revision, REVISION_TIMELINE } from "@destack/object";
 import objectPackage from "@destack/object/package";
 import { TrackedHistory } from "@destack/object/server";
 import { repository } from "@destack/registry/object";
@@ -79,6 +79,26 @@ async function openRenamed() {
     };
 
     return { fixture, backup, id, titlesOf };
+}
+
+/** List the restores in the history of a space: the backup of each and how it ended. */
+async function copiesOf(fixture: TestSpace) {
+    // read the entries of copies, without those of the objects
+    const { table } = object.backup;
+    const copies = await fixture.database.select().from(table).orderBy(table.number);
+    const { table: revisions } = revision;
+    const entries = await fixture.database
+        .select()
+        .from(revisions)
+        .where(and(eq(revisions.parentType, "backup"), ne(revisions.kind, "restore")));
+
+    return copies
+        .filter(({ undoesId }) => undoesId !== null)
+        .flatMap(({ id, undoesId, conditions }) =>
+            entries
+                .filter(({ parentId }) => parentId === id)
+                .map(() => [undoesId, conditions[object.RESTORED_CONDITION]?.status]),
+        );
 }
 
 test("back up and restore a space", async () => {
@@ -155,8 +175,14 @@ test("back up and restore a space", async () => {
         { type: "bucket", name: "files", added: 1, changed: 0, deleted: 1 },
         { type: "git", name: "repositories", added: 1, changed: 0, deleted: 0 },
     ]);
+    const restoredAt = fixture.environment.clock.now();
     await backupsOf().restore({ spaceId, id });
     await fixture.simulation.idle();
+
+    // list the restore of many objects as one entry of the space
+    const listed = await objects.revision.findMany({ scope: spaceId, where: REVISION_TIMELINE });
+    const since = listed.filter(({ endedAt }) => endedAt >= restoredAt);
+    expect(since.map(({ parent, kind }) => [parent.type, kind])).toEqual([["backup", "create"]]);
     const { table } = object.backup;
     const rows = await fixture.database.select().from(table).orderBy(table.createdAt);
     expect(
@@ -211,6 +237,7 @@ test("back up and restore a space", async () => {
             .toSorted();
     };
     expect(await historyOf(present(copy?.requestId, "the request of the restore"))).toEqual([
+        "backup create",
         "comment restore",
         "file restore",
         "note restore",
@@ -231,7 +258,7 @@ test("back up and restore a space", async () => {
         destack__object__counter: { added: 2, deleted: 1, changed: [] },
         example__journal__note: { added: 1, deleted: 0, changed: ["revision"] },
         // add to the history, and count on in the rows that came back
-        destack__object__revision: { added: 10, deleted: 0, changed: ["revision"] },
+        destack__object__revision: { added: 11, deleted: 0, changed: ["revision"] },
         destack__object__comment: COUNTED,
         destack__object__file: COUNTED,
         destack__object__link: COUNTED,
@@ -276,6 +303,12 @@ test("back up and restore a space", async () => {
     // undo it, which takes the later note out of the trash
     await backupsOf().restore({ spaceId, id: present(copy, "the copy").id });
     await fixture.simulation.idle();
+
+    // record each as one creation of a copy, by the condition of a space's history
+    expect(await copiesOf(fixture)).toEqual([
+        [id, "true"],
+        [copy?.id, "true"],
+    ]);
     expect(await titlesOf()).toEqual([
         ["Later", true],
         ["Overview", false],
@@ -362,7 +395,7 @@ test("undo a failed restore", async () => {
     const lost = new Set(present(await readRow(), "the backup").blobs).difference(new Set(current));
 
     // lose them in one step until the restore gives up
-    for (const step of ["write", "record"]) {
+    for (const [index, step] of ["write", "record"].entries()) {
         let reads = 0;
         {
             using _ = vi.spyOn(BlobStore.prototype, "read").mockImplementation(async function* (
@@ -409,14 +442,21 @@ test("undo a failed restore", async () => {
                 changed: ["built", "revision", "updatedAt"],
             },
             example__journal__note: COUNTED,
+            // record each restore as the creation of its copy
+            destack__object__revision: { added: index + 1, deleted: 0, changed: [] },
         });
         fixture.takeRefusals();
     }
 
-    // restore it once the store answers
+    // restore it once the store answers, with one entry for each of the three
     await backup.restore({ spaceId, id });
     await fixture.simulation.idle();
     expect((await readRow())?.conditions["ready"]?.status).toBe("true");
+    expect(await copiesOf(fixture)).toEqual([
+        [id, "false"],
+        [id, "false"],
+        [id, "true"],
+    ]);
 });
 
 test("undo a restore whose undo failed", async () => {
@@ -478,7 +518,7 @@ test("undo a restore whose undo failed", async () => {
         // number later backups after the copies
         destack__object__counter: { added: 1, deleted: 1, changed: [] },
         // add to the history, and count on in the rows
-        destack__object__revision: { added: 3, deleted: 0, changed: [] },
+        destack__object__revision: { added: 5, deleted: 0, changed: [] },
         example__journal__note: { added: 0, deleted: 0, changed: ["revision"] },
     });
     fixture.takeRefusals();
@@ -708,7 +748,7 @@ test("undo a restore without its backup", async () => {
         destack__object__counter: { added: 1, deleted: 1, changed: [] },
         example__journal__note: COUNTED,
         // add the restore and its undo to the history, without that of the deleted backup
-        destack__object__revision: { added: 8, deleted: 1, changed: [] },
+        destack__object__revision: { added: 10, deleted: 1, changed: [] },
     });
 });
 
@@ -968,7 +1008,7 @@ test("restore a removed app", async () => {
             changed: ["revision"],
         },
         // add to the history, and count on in the rows that came back
-        destack__object__revision: { added: 4, deleted: 0, changed: [] },
+        destack__object__revision: { added: 5, deleted: 0, changed: [] },
         destack__access__role: COUNTED,
         example__journal__note: COUNTED,
         example__journal__reading_list: COUNTED,
@@ -1028,7 +1068,7 @@ test("restore a removed app", async () => {
         destack__object__link: { added: 0, deleted: 2, changed: [] },
         destack__object__cover: { added: 0, deleted: 1, changed: [] },
         destack__object__reaction: { added: 0, deleted: 1, changed: [] },
-        destack__object__revision: { added: 0, deleted: 5, changed: [] },
+        destack__object__revision: { added: 2, deleted: 5, changed: [] },
         destack__object__former_key: { added: 0, deleted: 1, changed: [] },
         destack__object__tagging: { added: 0, deleted: 2, changed: [] },
         destack__object__text_chunk: { added: 0, deleted: 4, changed: [] },

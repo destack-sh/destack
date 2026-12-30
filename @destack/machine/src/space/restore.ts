@@ -1,5 +1,5 @@
 import type { CatalogueBucketHost } from "@destack/bucket/provider";
-import { and, eq, isNotNull, Key, Table, TABLE } from "@destack/db";
+import { and, eq, isNotNull, Key, type LogPosition, Table, TABLE } from "@destack/db";
 import {
     batchesOf,
     type DatabaseConnection,
@@ -18,6 +18,7 @@ import {
     installation,
     type BackupOmission,
     READY_CONDITION,
+    RESTORED_CONDITION,
 } from "@destack/installation/object";
 import { InstallationError } from "@destack/installation/error";
 import {
@@ -27,6 +28,7 @@ import {
     ObjectController,
     type ObjectType,
     ResourceState,
+    revision,
     SYNCED,
 } from "@destack/object";
 import { type ObjectStore, TrackedHistory } from "@destack/object/server";
@@ -143,7 +145,7 @@ export class SpaceRestore {
             const installed = await this.#installed(difference);
             await database.transaction(
                 async (transaction) => {
-                    await this.#insertCopy(transaction, copy, restore);
+                    await this.#insertCopy(transaction, copy, restore, difference.position);
                     await this.#advance(transaction, { ...restore, step: "write", pending });
                     await installed.write(transaction);
                 },
@@ -339,7 +341,12 @@ export class SpaceRestore {
         /** Whether the copy before the restore expires from now on. */
         readonly isCopyExpiring: boolean;
     }): Promise<void> {
+        // decide the condition, else read the one of the failure for the copy
         const conditions = decision === undefined ? undefined : await this.#decide(decision);
+        const { [READY_CONDITION]: ended } = conditions ?? (await this.#read()).row.conditions;
+        const outcome = present(ended, `the outcome of '${this.#backup.id}'`);
+
+        // write both in one transaction
         try {
             const { database } = this.#space;
             const { table } = backup;
@@ -347,6 +354,7 @@ export class SpaceRestore {
             const { id, restore } = this.#backup;
             const { requestId } = present(restore, `the restore of '${id}'`);
             await database.transaction(async (transaction) => {
+                // open the backup to another restore
                 await transaction
                     .update(table)
                     .set({
@@ -356,11 +364,19 @@ export class SpaceRestore {
                         ...(conditions === undefined ? {} : { conditions }),
                     })
                     .where(eq(table.id, id));
-                if (isCopyExpiring) {
+
+                // record how the restore ended on the copy, none before the copy was made
+                const isCopy = and(eq(table.undoesId, id), eq(table.requestId, requestId));
+                const [copy] = await transaction.select().from(table).where(isCopy);
+                if (copy !== undefined) {
+                    const expiresAt = now + Duration.milliseconds(Retention.month);
                     await transaction
                         .update(table)
-                        .set({ expiresAt: now + Duration.milliseconds(Retention.month) })
-                        .where(and(eq(table.undoesId, id), eq(table.requestId, requestId)));
+                        .set({
+                            conditions: { ...copy.conditions, [RESTORED_CONDITION]: outcome },
+                            ...(isCopyExpiring ? { expiresAt } : {}),
+                        })
+                        .where(isCopy);
                 }
             });
         } catch (error) {
@@ -427,7 +443,8 @@ export class SpaceRestore {
     async #insertCopy(
         transaction: DatabaseConnection,
         { digest, blobs }: { readonly digest: Digest; readonly blobs: readonly Digest[] },
-        { requestId, requestedAt: time }: BackupRestore,
+        { requestId, caller, requestedAt: time }: BackupRestore,
+        from: LogPosition,
     ): Promise<void> {
         // number the copy
         const { table } = backup;
@@ -448,7 +465,14 @@ export class SpaceRestore {
             requestId,
             conditions: { [READY_CONDITION]: Condition.of(undefined, READY, 1, time) },
         };
-        await transaction.insert(table).values(Table.completeRow(table, Table.values(table, copy)));
+        const row = Table.completeRow(table, Table.values(table, copy));
+        await transaction.insert(table).values(row);
+
+        // record the restore in the history as the creation of the copy
+        const { crypto } = this.#space.database.state.environment;
+        const request = { requestId, caller, time, from };
+        const recorded = await TrackedHistory.creation(backup, row, request, crypto);
+        await transaction.insert(revision.table).values(recorded);
     }
 
     /** Count what the copy has, once the types that people see are known. */
@@ -729,6 +753,7 @@ export class SpaceRestore {
             each.kind === "added" && difference.isHistoryAbsent ? undefined : each,
         );
         await TrackedHistory.recordDifference(store, recorded, {
+            kind: "restore",
             requestId,
             caller,
             time: requestedAt,

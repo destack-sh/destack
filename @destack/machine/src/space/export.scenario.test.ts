@@ -228,6 +228,8 @@ test("import a file into an empty machine", async () => {
         // build the branch again, and number later backups after the import
         destack__object__branch: { added: 0, deleted: 0, changed: ["built", "revision"] },
         destack__object__counter: { added: 1, deleted: 0, changed: [] },
+        // record the import as the creation of its copy
+        destack__object__revision: { added: 1, deleted: 0, changed: [] },
         // wait for the values of the secrets
         destack__vault__secret: { added: 0, deleted: 0, changed: ["currentVersion"] },
     });
@@ -266,6 +268,7 @@ test("import a file into an empty machine", async () => {
     expect(differencesOf(after, await contentOf(other))).toEqual({
         // number later backups after both imports
         destack__object__counter: { added: 1, deleted: 1, changed: [] },
+        destack__object__revision: { added: 1, deleted: 0, changed: [] },
     });
 
     // use the app
