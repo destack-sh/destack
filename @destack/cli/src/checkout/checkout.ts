@@ -7,6 +7,9 @@ import { account } from "@destack/account/object";
 import { repository } from "@destack/registry/object";
 import { GitAuthor } from "@destack/git";
 import type { Commit, Identifier } from "@destack/schema";
+import type { ObjectClient, ObjectsOf } from "@destack/object/client";
+import type registryPackage from "@destack/registry/package";
+import { CliError } from "../error/index.ts";
 import type { CommandContext } from "../command/context.ts";
 import type { WorkingTreeSource } from "@destack/machine/checkout";
 import accountPackage from "@destack/account/package";
@@ -111,7 +114,7 @@ export class LocalCheckout {
             limit: 1,
         });
 
-        // create the repository where it is missing, and point the working tree's remote of the universe at it
+        // create the repository where it is missing, and point the working tree's remote at its address
         const found =
             listed ??
             (await registry.repository.create({
@@ -121,7 +124,7 @@ export class LocalCheckout {
                 visibility: packageJson.publishConfig?.access === "public" ? "public" : "private",
                 hosting: "platform",
             }));
-        const remote = new URL(`/${name}.git`, universe).href;
+        const remote = await LocalCheckout.address(registry, home, found.id, name);
         const opened =
             registered.remote === remote ? registered : await register({ kind: "connect", remote });
         const below = relative(opened.directory, canonical);
@@ -137,6 +140,24 @@ export class LocalCheckout {
             name,
             author,
         });
+    }
+
+    /** Read the address of a repository, refusing one whose name another repository has. */
+    static async address(
+        registry: ObjectClient<ObjectsOf<typeof registryPackage>>,
+        spaceId: Identifier<"space">,
+        id: string,
+        name: string,
+    ): Promise<string> {
+        const address = await registry.repository.address({ spaceId, id });
+        if (address === null) {
+            throw CliError.of(
+                "COMMAND_BLOCKED",
+                `cannot check out '${name}': another repository has the name`,
+            );
+        }
+
+        return address;
     }
 
     /** Push the working tree as it is, or HEAD with no uncommitted changes, to the reference. */

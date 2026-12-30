@@ -12,6 +12,7 @@ import { CommandOption, type CommandBody, type CommandOptionValue } from "../com
 import { SentenceError } from "../command/failure.ts";
 import { PackageSpecifier } from "../catalog/specifier.ts";
 import { CliError } from "../error/index.ts";
+import { LocalCheckout } from "./checkout.ts";
 
 /** The template a package is made from unless another is asked for. */
 const DEFAULT_TEMPLATE = "@destack/template-blank";
@@ -116,8 +117,7 @@ async function make(
             hosting: "platform",
         }));
     const session = await context.session();
-    const { universe } = session;
-    const remote = new URL(`/${name}.git`, universe).href;
+    const remote = await LocalCheckout.address(forge.client, forge.home, repository.id, name);
     const lease = await forge.client.repository.push({
         spaceId: forge.home,
         id: repository.id,
