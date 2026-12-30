@@ -197,7 +197,7 @@ export const canvasPen = defineScenario({
     ],
 });
 
-/** Draw a stroke to the edge without scrolling, and a second beside it. */
+/** Draw a stroke to the edge without scrolling, a second beside it, then frame that one. */
 export const canvasStrokes = defineScenario({
     of: Canvas,
     interaction: viewInteraction,
@@ -227,8 +227,12 @@ export const canvasStrokes = defineScenario({
         { pointerMove: PLANE, position: { x: 360, y: 730 } },
         {
             pointerUp: {},
-            then: [{ count: { css: "[data-shape=shape-2]" }, is: 1 }],
+            then: [
+                { count: { css: "[data-shape=shape-2]" }, is: 1 },
+                { count: { css: "[data-handle]" }, is: 0 },
+            ],
         },
+        { press: "v", then: [{ count: { css: "[data-handle=top-left]" }, is: 1 }] },
     ],
 });
 
