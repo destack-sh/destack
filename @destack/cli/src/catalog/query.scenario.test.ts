@@ -341,7 +341,7 @@ test("change several objects at once, and undo each change", async () => {
             "error  cannot run 'delete' in a batch: run 'destack installation archive delete --yes' instead\n",
         ],
         cards: "Launch\n",
-        said: [`“Costs” created CARD-2\nRemark edited ${id}\n`, ""],
+        said: [`“Costs” created CARD-2\n“Costs less” edited ${id}\n`, ""],
         changed: "Ship it",
         batched: ["Costs", 0, ""],
         lasting: [0, false],
