@@ -64,6 +64,7 @@ export const organization = defineObject(
                 replicate: contained(principal.space),
                 write: none(),
                 delete: permission("administer"),
+                restore: permission("administer"),
                 place: none(),
                 provision: none(),
             },
@@ -71,7 +72,7 @@ export const organization = defineObject(
             reserved: ["administer", "replicate", "place", "provision"],
             elevated: { delete: sudo, administer: sudo },
         },
-        traits: [trashable({ within: Retention.month, by: "delete" })],
+        traits: [trashable({ within: Retention.month, by: "delete", restore: "restore" })],
     },
     (method) => ({
         list: method.list(),

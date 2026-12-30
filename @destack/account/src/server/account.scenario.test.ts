@@ -19,6 +19,7 @@ import {
     TestAccount,
     TestJwt,
     type TestPerson,
+    OPERATOR_EMAIL,
     OWNER_EMAIL,
     INSTALLATIONS,
     STRANGER_EMAIL,
@@ -312,6 +313,55 @@ test("exchange tokens as a user", async () => {
         id: lent.id,
     });
     expect(await refusal(exchange(assistant))).toEqual(refused);
+});
+
+test("restore an account", async () => {
+    // delete an account, then let the confirmation lapse
+    await using fixture = await TestAccount.open();
+    const owner = await fixture.elevate(await fixture.signIn(OWNER_EMAIL));
+    const { id } = await fixture.createAccount(owner);
+    const client = owner.client(accountPackage).account;
+    const target = { id, scope: owner.id };
+    await client.delete(target);
+    await fixture.simulation.jump(fixture.clock.now() + sudo.maxAge);
+
+    // refuse its purge, and restore it
+    const refused = await refusal(client.purge(target));
+    const { deletedAt } = await client.restore(target);
+    expect({ refused, deletedAt }).toEqual({
+        refused: [
+            "UNAUTHORIZED",
+            "ASSURANCE_UNAUTHENTICATED",
+            "authentication required: authentication assurance is too low",
+        ],
+        deletedAt: null,
+    });
+});
+
+test("resume a user", async () => {
+    // suspend a person, then let the operator's confirmation lapse
+    await using fixture = await TestAccount.open();
+    const { id } = await fixture.signIn(OWNER_EMAIL);
+    const operator = await fixture.elevate(await fixture.signIn(OPERATOR_EMAIL));
+    const client = operator.client(accountPackage).user;
+    await client.suspend({ id });
+    await fixture.simulation.jump(fixture.clock.now() + sudo.maxAge);
+
+    // resume the person, and refuse to suspend them again
+    await client.resume({ id });
+    const refused = await refusal(client.suspend({ id }));
+    const [row] = await fixture.database
+        .select({ suspendedAt: user.table.suspendedAt })
+        .from(user.table)
+        .where(eq(user.table.id, id));
+    expect({ row, refused }).toEqual({
+        row: { suspendedAt: null },
+        refused: [
+            "UNAUTHORIZED",
+            "ASSURANCE_UNAUTHENTICATED",
+            "authentication required: authentication assurance is too low",
+        ],
+    });
 });
 
 test("give an agent a robot in the hue of its id unless the caller picks", async () => {

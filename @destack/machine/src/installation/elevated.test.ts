@@ -58,17 +58,13 @@ test("list elevated methods by scope", () => {
 
     expect(methods).toEqual([
         "universe user.delete mutation",
-        "universe user.restore mutation",
         "universe user.purge mutation",
         "universe user.suspend mutation",
-        "universe user.resume mutation",
         "user factor.delete mutation",
         "user or account client.issue mutation",
         "universe organization.delete mutation",
-        "universe organization.restore mutation",
         "universe organization.purge mutation",
         "user or organization account.delete mutation",
-        "user or organization account.restore mutation",
         "user or organization account.purge mutation",
         "account space.delete mutation",
         "space installation.purge mutation",

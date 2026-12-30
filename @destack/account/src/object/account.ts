@@ -117,6 +117,7 @@ export const account = defineObject(
                 create: union(through("user", "act"), through("organization", "manage")),
                 write: none(),
                 delete: permission("manage"),
+                restore: permission("manage"),
                 publish: union(permission("manage"), relation("publisher")),
                 administer: permission("manage"),
                 impersonate: permission("manage"),
@@ -134,7 +135,10 @@ export const account = defineObject(
             reserved: ["administer", "replicate", "serve", "sell", "claim", "place", "provision"],
             elevated: { delete: sudo, administer: sudo, impersonate: sudo },
         },
-        traits: [trashable({ within: Retention.month, by: "delete" }), shareable({})],
+        traits: [
+            trashable({ within: Retention.month, by: "delete", restore: "restore" }),
+            shareable({}),
+        ],
     },
     (method) => ({
         list: method.list(),
