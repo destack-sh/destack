@@ -14,27 +14,29 @@ const SERVICE_GROUP = "destack";
 /** Mode for `/etc/destack` configuration and CA files: root writes, `destack` group reads. */
 const CONFIGURATION_MODE = 0o640;
 
-/** Parse `--flag value` pairs from a command argument list. */
-function parseFlags(
-    arguments_: readonly string[],
-    allowed: readonly string[],
-    usage: string,
-): Record<string, string> {
-    const flags: Record<string, string> = {};
-    for (let index = 0; index < arguments_.length; index += 1) {
-        const flag = arguments_[index];
-        const value = arguments_[index + 1];
-        if (flag === undefined || !allowed.includes(flag) || value === undefined) {
-            throw CliError.of(
-                "SETTING_INVALID",
-                `setting '${flag ?? ""}' is invalid: usage is '${usage}'`,
-            );
-        }
-        flags[flag] = value;
-        index += 1;
-    }
+/** Options for installing a signed release into a system directory. */
+export interface InstallOptions {
+    /** Local archive or directory carrying the downloaded release. */
+    readonly source?: string;
+    /** Target installation directory, defaulting to `/opt/destack`. */
+    readonly directory?: string;
+}
 
-    return flags;
+/** Options for deploying a signed release and configuration to a Linux service. */
+export interface DeployOptions {
+    /** Service role to deploy: `machine` or `universe`. */
+    readonly role?: string;
+    /** Optional configuration JSON path to validate and install. */
+    readonly configuration?: string;
+    /** Optional Cloudflare Authenticated Origin Pull CA file path to install. */
+    readonly originPullCa?: string;
+    /** Optional systemd service override for tests. */
+    readonly service?: Pick<
+        SystemdService,
+        "path" | "install" | "restart" | "isRunning" | "waitReady" | "readUnit" | "restore"
+    >;
+    /** Optional readiness timeout override for tests. */
+    readonly readyTimeoutMilliseconds?: number;
 }
 
 /** Write a configuration or CA file atomically with `0640` and `root:destack` group ownership. */
@@ -109,21 +111,16 @@ function serializeConfiguration(
 /** Handle `destack self install --source <dir> [--directory <dir>]` invoked by `install.sh`. */
 export async function runInstall(
     environment: Environment<"files" | "process" | "host">,
-    arguments_: readonly string[],
+    options: InstallOptions,
 ): Promise<void> {
-    // parse required --source and optional --directory flags
-    const flags = parseFlags(
-        arguments_,
-        ["--source", "--directory"],
-        "destack self install --source <dir> [--directory <dir>]",
-    );
-    const source = flags["--source"];
+    // require a release source and resolve the target directory
+    const { source } = options;
     if (source === undefined || source.trim() === "") {
         throw CliError.of("SETTING_INVALID", "setting '--source' is invalid: must be set");
     }
     const { variables } = environment.process;
     const directory =
-        flags["--directory"] ?? variables["DESTACK_INSTALL_DIRECTORY"] ?? DEFAULT_INSTALL_DIRECTORY;
+        options.directory ?? variables["DESTACK_INSTALL_DIRECTORY"] ?? DEFAULT_INSTALL_DIRECTORY;
     const repository = new URL(variables["DESTACK_UPDATE_URL"] ?? Install.feed());
     const root = variables["DESTACK_UPDATE_ROOT"] ?? Install.root();
     const target = Release.target(environment.host.os, environment.host.architecture);
@@ -154,28 +151,16 @@ export async function runInstall(
 /** Handle `destack self deploy <machine|universe> [--config <path>] [--origin-pull-ca <path>]`. */
 export async function runDeploy(
     environment: Environment<"files" | "process" | "host">,
-    arguments_: readonly string[],
-    options?: {
-        readonly service?: Pick<
-            SystemdService,
-            "path" | "install" | "restart" | "isRunning" | "waitReady" | "readUnit" | "restore"
-        >;
-        readonly readyTimeoutMilliseconds?: number;
-    },
+    options: DeployOptions,
 ): Promise<void> {
-    // parse role and optional --config / --origin-pull-ca file paths
-    const [role, ...rest] = arguments_;
+    // validate the service role once
+    const { role } = options;
     if (role !== "machine" && role !== "universe") {
         throw CliError.of(
             "SETTING_INVALID",
             "setting 'role' is invalid: must be 'machine' or 'universe'",
         );
     }
-    const flags = parseFlags(
-        rest,
-        ["--config", "--origin-pull-ca"],
-        "destack self deploy <machine|universe> [--config <path>] [--origin-pull-ca <path>]",
-    );
     const { variables } = environment.process;
     const configurationPath = variables["DESTACK_CONFIG_FILE"] ?? `/etc/destack/${role}.json`;
     const caPath =
@@ -184,7 +169,7 @@ export async function runDeploy(
     // validate incoming configuration and CA in memory before modifying any file on disk
     let configuration: MachineConfiguration | UniverseConfiguration;
     let nextConfigurationText: string | undefined;
-    const sourceConfigurationPath = flags["--config"];
+    const sourceConfigurationPath = options.configuration;
     if (sourceConfigurationPath !== undefined) {
         const raw: unknown = JSON.parse(
             await environment.files.readTextFile(sourceConfigurationPath),
@@ -197,7 +182,7 @@ export async function runDeploy(
         configuration =
             role === "machine" ? MachineConfiguration.parse(raw) : UniverseConfiguration.parse(raw);
     }
-    const sourceCaPath = flags["--origin-pull-ca"];
+    const sourceCaPath = options.originPullCa;
     const nextCaText =
         sourceCaPath === undefined
             ? undefined

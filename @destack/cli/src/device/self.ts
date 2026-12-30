@@ -73,11 +73,10 @@ export const selfCommand: CommandBody = {
                     context.environment.process.variables["DESTACK_INSTALL_DIRECTORY"]?.trim();
                 if (directory !== undefined && directory !== "") {
                     const { runInstall } = await import("../server/deploy.ts");
-                    await runInstall(context.environment, [
-                        ...(source === undefined ? [] : ["--source", source]),
-                        "--directory",
+                    await runInstall(context.environment, {
+                        ...(source === undefined ? {} : { source }),
                         directory,
-                    ]);
+                    });
 
                     return;
                 }
@@ -99,20 +98,19 @@ export const selfCommand: CommandBody = {
                     example: "/tmp/ca.pem",
                 },
             },
-            async run({ arguments: positionals, options }, context) {
+            async run({ arguments: { role }, options }, context) {
                 // delegate system service deployment to runDeploy
                 const { runDeploy } = await import("../server/deploy.ts");
-                const role = positionals[0];
                 const configuration = CommandOption.string(options["config"], "config");
                 const originPullCa = CommandOption.string(
                     options["origin-pull-ca"],
                     "origin-pull-ca",
                 );
-                await runDeploy(context.environment, [
-                    ...(role === undefined ? [] : [role]),
-                    ...(configuration === undefined ? [] : ["--config", configuration]),
-                    ...(originPullCa === undefined ? [] : ["--origin-pull-ca", originPullCa]),
-                ]);
+                await runDeploy(context.environment, {
+                    ...(role === undefined ? {} : { role }),
+                    ...(configuration === undefined ? {} : { configuration }),
+                    ...(originPullCa === undefined ? {} : { originPullCa }),
+                });
             },
         },
         update: {

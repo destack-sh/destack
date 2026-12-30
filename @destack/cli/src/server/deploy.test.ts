@@ -253,7 +253,7 @@ test("refuse local envelope, log mail, and tls without probePort", async () => {
                     variables: { DESTACK_CONFIG_FILE: targetMachinePath },
                 },
             },
-            ["machine", "--config", sourceMachinePath],
+            { role: "machine", configuration: sourceMachinePath },
         ),
     );
     const logMailError = await errorOf(
@@ -265,7 +265,7 @@ test("refuse local envelope, log mail, and tls without probePort", async () => {
                     variables: { DESTACK_CONFIG_FILE: targetUniversePath },
                 },
             },
-            ["universe", "--config", sourceUniversePath],
+            { role: "universe", configuration: sourceUniversePath },
         ),
     );
     const tlsWithoutProbe = MachineConfiguration.safeParse({
@@ -413,7 +413,7 @@ test("start, skip unchanged, restart on config change, and roll back broken conf
             },
         },
     };
-    await runInstall(installFeedEnvironment, ["--source", feed.source]);
+    await runInstall(installFeedEnvironment, { source: feed.source });
 
     // build a simulated systemd service tracking restarts and running state
     let isRunning = false;
@@ -458,32 +458,32 @@ test("start, skip unchanged, restart on config change, and roll back broken conf
     };
     const sourceV1Path = join(temporary, "v1.json");
     await host.files.writeTextFile(sourceV1Path, JSON.stringify(configurationV1));
-    await runDeploy(
-        deployEnvironment,
-        ["machine", "--config", sourceV1Path, "--origin-pull-ca", caPath],
-        {
-            service: fakeService,
-            readyTimeoutMilliseconds: 50,
-        },
-    );
+    await runDeploy(deployEnvironment, {
+        role: "machine",
+        configuration: sourceV1Path,
+        originPullCa: caPath,
+        service: fakeService,
+        readyTimeoutMilliseconds: 50,
+    });
     const restartsAfterFirst = restarts;
 
     // 2. unchanged deploy while running -> MUST NOT restart
-    await runDeploy(
-        deployEnvironment,
-        ["machine", "--config", sourceV1Path, "--origin-pull-ca", caPath],
-        {
-            service: fakeService,
-            readyTimeoutMilliseconds: 50,
-        },
-    );
+    await runDeploy(deployEnvironment, {
+        role: "machine",
+        configuration: sourceV1Path,
+        originPullCa: caPath,
+        service: fakeService,
+        readyTimeoutMilliseconds: 50,
+    });
     const restartsAfterUnchanged = restarts;
 
     // 3. only configuration changed -> MUST restart
     const configurationV2: MachineConfiguration = { ...configurationV1, region: "us" };
     const sourceV2Path = join(temporary, "v2.json");
     await host.files.writeTextFile(sourceV2Path, JSON.stringify(configurationV2));
-    await runDeploy(deployEnvironment, ["machine", "--config", sourceV2Path], {
+    await runDeploy(deployEnvironment, {
+        role: "machine",
+        configuration: sourceV2Path,
         service: fakeService,
         readyTimeoutMilliseconds: 50,
     });
@@ -494,7 +494,9 @@ test("start, skip unchanged, restart on config change, and roll back broken conf
     const brokenPath = join(temporary, "broken.json");
     await host.files.writeTextFile(brokenPath, JSON.stringify(brokenConfiguration));
     const brokenError = await errorOf(
-        runDeploy(deployEnvironment, ["machine", "--config", brokenPath], {
+        runDeploy(deployEnvironment, {
+            role: "machine",
+            configuration: brokenPath,
             service: fakeService,
             readyTimeoutMilliseconds: 50,
         }),
@@ -531,14 +533,13 @@ test("start, skip unchanged, restart on config change, and roll back broken conf
         },
     };
     const downloadError = await errorOf(
-        runDeploy(
-            failingDownloadEnvironment,
-            ["machine", "--config", sourceV3Path, "--origin-pull-ca", caV3Path],
-            {
-                service: fakeService,
-                readyTimeoutMilliseconds: 50,
-            },
-        ),
+        runDeploy(failingDownloadEnvironment, {
+            role: "machine",
+            configuration: sourceV3Path,
+            originPullCa: caV3Path,
+            service: fakeService,
+            readyTimeoutMilliseconds: 50,
+        }),
     );
     const isConfigurationUnchanged =
         (await host.files.readTextFile(installedConfigurationPath)) ===
@@ -547,14 +548,13 @@ test("start, skip unchanged, restart on config change, and roll back broken conf
         (await host.files.readTextFile(installedCaPath)) === caBeforeDownloadFailure;
     const isUnitUnchanged = (await host.files.readTextFile(unitPath)) === unitBeforeDownloadFailure;
     const restartsAfterDownloadFailure = restarts;
-    await runDeploy(
-        deployEnvironment,
-        ["machine", "--config", sourceV3Path, "--origin-pull-ca", caV3Path],
-        {
-            service: fakeService,
-            readyTimeoutMilliseconds: 50,
-        },
-    );
+    await runDeploy(deployEnvironment, {
+        role: "machine",
+        configuration: sourceV3Path,
+        originPullCa: caV3Path,
+        service: fakeService,
+        readyTimeoutMilliseconds: 50,
+    });
     const deployedPublishers = MachineConfiguration.parse(
         JSON.parse(await host.files.readTextFile(installedConfigurationPath)),
     ).publishers;
@@ -630,4 +630,40 @@ test("install into DESTACK_INSTALL_DIRECTORY", async () => {
     // verify current symlink points at versions/<release.directory>
     const active = await host.files.readLink(join(feed.options.directory, "current"));
     expect(active).toBe(join("versions", new Release("2026.9.1", feed.target).directory));
+});
+
+test("deploy a machine from the command line", async () => {
+    // invoke self deploy with a parsed role and verify it reaches configuration loading
+    const host = testHost();
+    const temporary = await host.files.makeTemporaryDirectory("destack-self-deploy-");
+    onTestFinished(() => host.files.remove(temporary, { recursive: true, force: true }));
+    const missingConfiguration = join(temporary, "missing.json");
+    const environment = {
+        ...host,
+        process: {
+            ...host.process,
+            stdout: { ...host.process.stdout, writeSync: () => {} },
+            stderr: { ...host.process.stderr, writeSync: () => {} },
+            variables: { DESTACK_CONFIG_FILE: missingConfiguration },
+        },
+    };
+    const deploy = selfCommand.commands?.["deploy"];
+    if (deploy === undefined || deploy.run === undefined) {
+        throw new Error("expected self deploy subcommand");
+    }
+    await using context = new CommandContext(
+        () => Promise.reject(new Error("deploy opens no device")),
+        () => Promise.reject(new Error("deploy reads no device home")),
+        undefined,
+        environment,
+    );
+
+    // role is accepted and fails with FILE_NOT_FOUND on the missing configuration file
+    const caught = await errorOf(
+        deploy.run(
+            { arguments: { role: "machine" }, options: {}, rest: [], isJson: false },
+            context,
+        ),
+    );
+    expect(caught).toBe(`cannot read ${missingConfiguration}: ENOENT`);
 });
