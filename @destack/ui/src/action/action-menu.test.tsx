@@ -15,6 +15,7 @@ import { DeclarationName } from "@destack/package";
 import { present, schema } from "@destack/schema";
 import {
     ActionRegistry,
+    createSignal,
     flush,
     type MenuEntry,
     type MenuSource,
@@ -455,6 +456,7 @@ function entry(name: string, fields: Partial<MenuEntry> = {}): MenuEntry {
         isDestructive: false,
         isRemoval: false,
         origin: { kind: "engine" },
+        isEnabled: true,
         state: { kind: "run" },
         ...fields,
     };
@@ -524,6 +526,70 @@ test("fold actions without keys", async () => {
     });
 });
 
+test("enable an entry in its place", () => {
+    // open a menu whose second entry has nothing to pick yet
+    const bare = entry("untag", { title: "Remove tag", isEnabled: false });
+    const [entries, setEntries] = createSignal<readonly MenuEntry[]>([
+        entry("rename", { title: "Rename" }),
+        bare,
+        entry("archive", { title: "Archive", isRemoval: true }),
+    ]);
+    const ran: string[] = [];
+    stubPopovers();
+    const { container } = render(() => {
+        const source: MenuSource = {
+            entries,
+            follow: () => ({ choices: () => [], values: () => [], shortcut: () => null }),
+            run: ({ title }) => void ran.push(title),
+            preview: () => undefined,
+            create: async () => await Promise.resolve(undefined),
+            command: async () => await Promise.resolve(""),
+        };
+
+        return (
+            <Autocomplete>
+                <DropdownMenu defaultOpen>
+                    <DropdownMenuTrigger>Note</DropdownMenuTrigger>
+                    <DropdownMenuContent>
+                        <MenuEntryList source={source} />
+                    </DropdownMenuContent>
+                </DropdownMenu>
+            </Autocomplete>
+        );
+    });
+    flush();
+    const find = () => [...container.querySelectorAll<HTMLElement>("[data-menu-item]")];
+    const read = () =>
+        find().map((item) => [titleOf(item), item.getAttribute("aria-disabled") === "true"]);
+    const elements = find();
+    const before = read();
+
+    // press it while disabled, then once it has something to pick
+    elements[1]?.click();
+    const pressed = [...ran];
+    setEntries((all) => all.map((each) => (each === bare ? { ...bare, isEnabled: true } : each)));
+    flush();
+    const after = read();
+    const isSame = find().every((item, index) => item === elements[index]);
+    elements[1]?.click();
+
+    expect({ before, pressed, after, isSame, ran }).toEqual({
+        before: [
+            ["Rename", false],
+            ["Remove tag", true],
+            ["Archive", false],
+        ],
+        pressed: [],
+        after: [
+            ["Rename", false],
+            ["Remove tag", false],
+            ["Archive", false],
+        ],
+        isSame: true,
+        ran: ["Remove tag"],
+    });
+});
+
 test("list a bar's keyed action, main properties and another choice, then archive and delete", () => {
     // list the actions as a menu does, in another order and with one on a single note
     const actions: readonly Action[] = [
@@ -551,6 +617,7 @@ test("list a bar's keyed action, main properties and another choice, then archiv
             shortcut: keys.get(action) ?? null,
             isDestructive: false,
             isRemoval: action.isRemoval,
+            isEnabled: true,
             origin: { kind: action === sweep || action === finish ? "app" : "engine" },
             state:
                 picked === undefined

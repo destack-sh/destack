@@ -393,9 +393,12 @@ export function mainActions(
         return action === undefined ? [] : [{ entry, action }];
     });
 
-    // choose the first main properties in the order of the type
+    // choose the first main properties in the order of the type, leaving a tag's removal to the menu
     const picks = bulk
-        .filter(({ entry }) => !entry.isRemoval && entry.state.kind === "pick")
+        .filter(
+            ({ entry, action }) =>
+                !entry.isRemoval && entry.state.kind === "pick" && action.child === undefined,
+        )
         .map(({ action }) => action);
     const setters = picks
         .flatMap((action) => {
@@ -868,6 +871,7 @@ export function MenuEntryItem(properties: MenuEntryProperties): JSX.Element {
                     when={check() !== undefined}
                     fallback={
                         <MenuItem
+                            disabled={!properties.entry.isEnabled}
                             variant={properties.entry.isDestructive ? "destructive" : "default"}
                             onSelect={run}
                         >
@@ -877,7 +881,11 @@ export function MenuEntryItem(properties: MenuEntryProperties): JSX.Element {
                         </MenuItem>
                     }
                 >
-                    <MenuCheckboxItem checked={check()?.isOn === true} onCheckedChange={run}>
+                    <MenuCheckboxItem
+                        checked={check()?.isOn === true}
+                        disabled={!properties.entry.isEnabled}
+                        onCheckedChange={run}
+                    >
                         <MenuEntryIcon icon={properties.entry.icon} />
                         {title()}
                         <MenuEntryKeys keys={properties.entry.shortcut} />
@@ -888,7 +896,7 @@ export function MenuEntryItem(properties: MenuEntryProperties): JSX.Element {
             {/* Submenu that asks for the input, searched by its own field */}
             <Autocomplete filter={null}>
                 <Menu>
-                    <MenuSubTrigger>
+                    <MenuSubTrigger disabled={!properties.entry.isEnabled}>
                         <MenuEntryIcon icon={properties.entry.icon} />
                         {title()}
                         <Show when={properties.entry.shortcut}>

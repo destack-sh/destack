@@ -104,6 +104,7 @@ async function openMenu(app: App, row: string, element: HTMLElement): Promise<vo
                     isDestructive: false,
                     isRemoval: false,
                     origin: { kind: "app" },
+                    isEnabled: true,
                     state: { kind: "run" },
                 },
             ],

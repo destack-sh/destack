@@ -759,10 +759,11 @@ function ObjectActions(properties: {
     const actions = useActions();
     const listed = createMemo(async () => await actions.on(properties.element));
     const source = new PageMenu(actions, () => properties.element, listed);
+    const entries = createMemo(() => source.entries().filter(({ isEnabled }) => isEnabled));
 
     return (
         <CommandGroup>
-            <For each={source.entries()} keyed={(entry) => DeclarationReference.key(entry.action)}>
+            <For each={entries()} keyed={(entry) => DeclarationReference.key(entry.action)}>
                 {(entry) => {
                     const key = untrack(() => DeclarationReference.key(entry().action));
 
