@@ -72,15 +72,18 @@ const TOGGLE_ICONS: Readonly<Record<PanelRegion, IconName>> = {
     end: "panel-right",
 };
 
-/** The width of a region beside the content, at most its share of the shell. */
-const BESIDE = `min(${bands.region}, ${bands.share})`;
+/** The least width of a region beside the content, which fits a property's name and value. */
+const LEAST = "12rem";
+
+/** The width of a region beside the content, between its least and its share of the shell. */
+const BESIDE = `max(${LEAST}, min(${bands.region}, ${bands.share}))`;
 
 /**
  * The most width each of two regions takes beside the content.
  *
- * They halve what the 24 rem of the content and the 4 rem of a rail leave, at least 12 rem each.
+ * They halve what the 24 rem of the content and the 4 rem of a rail leave, down to the least width.
  */
-const SHARED = "clamp(12rem, calc((100cqw - 28rem) / 2), 50cqw)";
+const SHARED = `clamp(${LEAST}, calc((100cqw - 28rem) / 2), 50cqw)`;
 
 /** A shell with a region on each side. */
 const BOTH = ":has(> [data-slot=shell-start]):has(> [data-slot=shell-end])";

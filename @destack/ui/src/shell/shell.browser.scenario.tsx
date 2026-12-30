@@ -88,6 +88,21 @@ export const shellSmall = defineScenario({
     ],
 });
 
+/** A space's frame whose sidebar shrinks by the keys to its least width. */
+export const shellLeast = defineScenario({
+    of: Shell,
+    interaction: viewInteraction,
+    name: "least",
+    layout: "fullscreen",
+    globals: { width: 1280 },
+    render: () => <SpaceFrame />,
+    when: [
+        { focus: { css: "[data-slot=shell-start] [role=separator]" } },
+        ...Array.from({ length: 8 }, () => ({ press: "ArrowLeft" })),
+    ],
+    then: [{ style: "width", of: { css: "[data-slot=shell-start]" }, is: "192px" }],
+});
+
 /**
  * The most elements one more element may restyle in the shell.
  *
