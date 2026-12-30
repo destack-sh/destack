@@ -514,6 +514,7 @@ async function follow(database: DatabaseConnection, followed: Followed, feed: Fe
         subscription,
         audience: "contained" as const,
         direction: "pull" as const,
+        isHome: () => false,
         clock: new SimulatedClock(TEST_START),
     };
     await replica.register(database, options);

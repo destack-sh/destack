@@ -1,4 +1,4 @@
-import { ReleaseTypes, type SpaceDatabase } from "../space/database.ts";
+import { ReleaseTypes, SpaceDatabase } from "../space/database.ts";
 import { abortable, waitAborted } from "@destack/environment";
 import {
     and,
@@ -7,8 +7,6 @@ import {
     eq,
     inArray,
     isNull,
-    lt,
-    or,
     sql,
     type SQL,
     Table,
@@ -104,6 +102,8 @@ export interface TransferOptions {
     readonly runtime: Runtime;
     /** Flush the space's events still in its log into segments, which a move takes alone. */
     readonly flush: () => Promise<void>;
+    /** Push the target region's first base copy at the new epoch before placement flips. */
+    readonly stageFirstBase?: (epoch: number) => Promise<void>;
 }
 
 /** The space's object store a move runs its calls through as its principal. */
@@ -183,9 +183,17 @@ export function transferServer(options: TransferOptions): ObjectServer<typeof tr
                         );
                     }
 
-                    // place the space at the next epoch
+                    // stamp the space's database at N+2 first so any staged N+1 target copy never counts
                     const located = await SpaceTransfer.locate(options, record);
-                    const next = { ...located, epoch: located.epoch + 1 };
+                    const next = { ...located, epoch: located.epoch + 2 };
+                    const currentPosition = await SpaceDatabase.readPosition(
+                        options.database,
+                        next.space,
+                    );
+                    await SpaceDatabase.writePosition(options.database, next.space, {
+                        epoch: next.epoch,
+                        sequence: (currentPosition?.sequence ?? 0) + 1,
+                    });
                     await ObjectRemote.mutate(options.remote, next.scope, {
                         id: RequestId.create(context.environment),
                         calls: [SpaceTransfer.placing(next)],
@@ -304,64 +312,6 @@ async function unmark(context: SettlementContext, options: TransferOptions): Pro
 
 /** The move of one space to another machine. */
 export class SpaceTransfer {
-    /** Report whether a machine's volume of a space predates its move away. */
-    static async isStale(
-        database: DatabaseConnection,
-        spaceId: Identifier<"space">,
-        machine: Identifier<"machine">,
-        epoch: number,
-    ): Promise<boolean> {
-        // read the moves away before the epoch and back at the epoch
-        const rows = await database
-            .select({ sourceId: transfer.table.sourceId, targetId: transfer.table.targetId })
-            .from(transfer.table)
-            .where(
-                and(
-                    eq(transfer.table.scope, spaceId),
-                    or(
-                        and(
-                            eq(transfer.table.sourceId, machine),
-                            or(
-                                isNull(transfer.table.outcome),
-                                eq(transfer.table.outcome, "succeeded"),
-                            ),
-                            lt(transfer.table.sourceEpoch, epoch),
-                        ),
-                        and(
-                            eq(transfer.table.targetId, machine),
-                            eq(transfer.table.sourceEpoch, epoch),
-                        ),
-                    ),
-                ),
-            );
-        const isDeparted = rows.some((row) => row.sourceId === machine);
-        const isReturning = rows.some((row) => row.targetId === machine);
-
-        return isDeparted && !isReturning;
-    }
-
-    /** Report whether a machine received a space at an epoch or a later one. */
-    static async isNewer(
-        database: DatabaseConnection,
-        spaceId: Identifier<"space">,
-        machine: Identifier<"machine">,
-        epoch: number,
-    ): Promise<boolean> {
-        const received = await database
-            .snapshot()
-            .read(transfer.table)
-            .findFirst({
-                where: {
-                    scope: spaceId,
-                    target: { id: machine },
-                    outcome: "succeeded",
-                    sourceEpoch: { gte: epoch },
-                },
-            });
-
-        return received !== undefined;
-    }
-
     /** The space as its source serves it. */
     readonly placement: Placement;
     /** The machine receiving the space. */
@@ -658,7 +608,11 @@ export class SpaceTransfer {
                         { signal: stop },
                     ),
                 following,
-                { synced: () => isSynced.resolve(), network: store.environment.network },
+                {
+                    synced: () => isSynced.resolve(),
+                    network: store.environment.network,
+                    isHome: () => false,
+                },
             )
             .catch((error: unknown) => halted.abort(error));
         try {
@@ -967,7 +921,7 @@ export class SpaceTransfer {
 
                 // drop a replica still following its source
                 if (await this.space.replica.isRecorded(database.snapshot())) {
-                    await Replica.drop(database, this.space.replica);
+                    await Replica.drop(database, this.space.replica, { isHome: () => false });
                 }
                 // delete the rows taken over
                 else {
@@ -1001,11 +955,14 @@ export class SpaceTransfer {
         spaceId: Identifier<"space">,
         restores: SQL | undefined,
     ): Promise<void> {
-        // forget the restores and read what each recorded
-        const forgotten = await database.transaction(
-            async (transaction) =>
-                await transaction.delete(restore.table).where(restores).returning(),
-        );
+        // read restored rows without writing when destroying the whole space database
+        const forgotten =
+            restores === undefined
+                ? await database.select().from(restore.table)
+                : await database.transaction(
+                      async (transaction) =>
+                          await transaction.delete(restore.table).where(restores).returning(),
+                  );
 
         // destroy each resource a restore recorded through its provider here
         const records = forgotten.map((entry) => Table.record(restore.table, entry));
@@ -1228,9 +1185,14 @@ export class SpaceTransfer {
             await earlier.abort(options.providers, database);
         }
 
-        // settle a move taken over already, and place the space here
+        // settle a move taken over already, stamp { N+1, 1 }, stage its first regional copy, and place here
         if (isTakenOver) {
             await move.settle(options, store);
+            await SpaceDatabase.writePosition(database, move.spaceId, {
+                epoch: moving.epoch + 1,
+                sequence: 1,
+            });
+            await options.stageFirstBase?.(moving.epoch + 1);
             await move.place(options, database, store.environment);
         }
         // otherwise create the source's main tables, then move the space
@@ -1255,8 +1217,13 @@ export class SpaceTransfer {
                 states,
             );
 
-            // cut over to this machine and place the space here
+            // cut over to this machine, stamp { N+1, 1 }, stage the first regional copy, and place here
             await moved.cutover(source, signal, options, store);
+            await SpaceDatabase.writePosition(database, move.spaceId, {
+                epoch: moving.epoch + 1,
+                sequence: 1,
+            });
+            await options.stageFirstBase?.(moving.epoch + 1);
             await moved.place(options, database, store.environment);
         }
     }

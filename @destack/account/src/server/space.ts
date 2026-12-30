@@ -19,7 +19,7 @@ import { Directory } from "../client/directory.ts";
 import { account } from "../object/account.ts";
 import { identity } from "../object/identity.ts";
 import { machine } from "../object/machine.ts";
-import { Placement, placement } from "../object/placement.ts";
+import { INITIAL_PLACEMENT_EPOCH, Placement, placement } from "../object/placement.ts";
 import type { Entitlement } from "./entitlement.ts";
 import { decideSchedule } from "./placement.ts";
 import {
@@ -381,7 +381,7 @@ async function placementCall(
         ...placement.in(placed.scope),
         space: placed.space,
         machine: placed.machine,
-        epoch: 1,
+        epoch: INITIAL_PLACEMENT_EPOCH,
         schedule: decided,
     });
 }

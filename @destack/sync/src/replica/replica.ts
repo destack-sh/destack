@@ -13,6 +13,7 @@ import {
     lt,
     not,
     or,
+    sql,
     TABLE,
     type SQL,
     Condition,
@@ -955,6 +956,7 @@ export class Replica {
     static async drop(
         database: DatabaseConnection,
         { name, scope, tables }: Pick<Replica, "name" | "scope" | "tables">,
+        { isHome }: Pick<ApplyOptions, "isHome">,
     ): Promise<void> {
         // drop it in one serialized transaction, in its span
         const dropped = new Replica({ name, scope, tables });
@@ -969,8 +971,9 @@ export class Replica {
                             await dropped.#excludeAll(
                                 transaction,
                                 dropped.#retired(transaction, record),
+                                isHome,
                             );
-                            await dropped.#excludeAll(transaction, tables);
+                            await dropped.#excludeAll(transaction, tables, isHome);
 
                             // forget the groups, staged pages and record
                             await transaction
@@ -999,6 +1002,48 @@ export class Replica {
 
         // forget the dropped rows' mark, so nothing reads the replica live until it is followed again
         database.tracker.unmark(ReplicaSet.owner(name, scope));
+    }
+
+    /** Drop every recorded replica in a database, preserving owned local rows. */
+    static async dropAll(
+        database: DatabaseConnection,
+        options: Pick<ApplyOptions, "isHome">,
+    ): Promise<void> {
+        // read the recorded replicas
+        const recorded = await database
+            .select({ name: replica.name, scope: replica.scope, tables: replica.tables })
+            .from(replica);
+
+        // refuse an undeclared table that exists in this database, whose followed rows would stay as owned ones
+        const declared = new Set(database.tables.map((table) => table[TABLE].sqlName));
+        const existingRows =
+            database.dialect === "sqlite"
+                ? await database.all(sql`SELECT name FROM sqlite_schema WHERE type = 'table'`)
+                : await database.all(
+                      sql`SELECT c.relname AS name
+                          FROM pg_depend d JOIN pg_class c ON c.oid = d.objid
+                          WHERE d.classid = 'pg_class'::regclass AND d.refclassid = 'pg_namespace'::regclass
+                              AND d.refobjid = ${database.state.schema ?? null}::regnamespace AND c.relkind IN ('r', 'p')`,
+                  );
+        const existing = new Set(
+            existingRows
+                .map((row) => row["name"])
+                .filter((name): name is string => typeof name === "string"),
+        );
+        for (const { name, scope, tables } of recorded) {
+            const undeclared = tables.find((table) => existing.has(table) && !declared.has(table));
+            if (undeclared !== undefined) {
+                throw DatabaseError.of(
+                    "DATABASE_BROKEN",
+                    `cannot drop replica '${name}' of '${scope}': table '${undeclared}' is undeclared`,
+                );
+            }
+        }
+
+        // drop each replica
+        for (const { name, scope } of recorded) {
+            await Replica.drop(database, { name, scope, tables: [] }, options);
+        }
     }
 
     /** Receive one page of a stream: buffer or spill it, or apply the run it completes. */
@@ -1108,7 +1153,7 @@ export class Replica {
     async *apply(
         database: DatabaseConnection,
         pages: AsyncIterable<Page> | Iterable<Page>,
-        options: ApplyOptions = {},
+        options: ApplyOptions,
     ): AsyncGenerator<Page> {
         // start at the record, staging nothing yet
         const { telemetry } = database.state.environment;
@@ -1661,7 +1706,7 @@ export class Replica {
             await transaction.delete(replicaResult).where(this.#match(replicaResult));
         }
         const retired = this.#retired(transaction, record);
-        await this.#excludeAll(transaction, retired);
+        await this.#excludeAll(transaction, retired, options.isHome);
 
         // write spilled, buffered and completing pages, past retired tables, and prune what a snapshot left out
         const delivered = run.isSnapshot ? this.#deliveries() : undefined;
@@ -1682,7 +1727,7 @@ export class Replica {
         }
         relayed = page.origin ?? relayed;
         if (delivered !== undefined) {
-            await this.#pruneUndelivered(transaction, delivered, isFirst);
+            await this.#pruneUndelivered(transaction, delivered, isFirst, options.isHome);
         }
 
         // register what the run follows and publish the position its rows reflect
@@ -1885,11 +1930,15 @@ export class Replica {
     }
 
     /** Take every row the replica includes out of some tables, children first. */
-    async #excludeAll(database: DatabaseConnection, tables: readonly Table[]): Promise<void> {
+    async #excludeAll(
+        database: DatabaseConnection,
+        tables: readonly Table[],
+        isHome: ApplyOptions["isHome"],
+    ): Promise<void> {
         for (const table of tables.toReversed()) {
             let keys = await this.#keys(database, table);
             while (keys.length > 0) {
-                await this.#exclude(database, table, keys);
+                await this.#exclude(database, table, keys, isHome);
                 keys = await this.#keys(database, table);
             }
         }
@@ -1950,6 +1999,7 @@ export class Replica {
         transaction: DatabaseConnection,
         delivered: ReadonlyMap<string, Set<string>>,
         isFirst: boolean,
+        isHome: ApplyOptions["isHome"],
     ): Promise<void> {
         // read the rows the replica includes that the snapshot left out, absent on a first snapshot
         const stale = isFirst
@@ -1958,9 +2008,9 @@ export class Replica {
         for (const table of this.tables.toReversed()) {
             // take them out, then the rows of the replica's scope and condition it did not write
             const name = table[TABLE].sqlName;
-            await this.#exclude(transaction, table, stale.get(name) ?? []);
+            await this.#exclude(transaction, table, stale.get(name) ?? [], isHome);
             if (!this.#isKeyed(table)) {
-                await this.#pruneSelected(transaction, table, found(delivered, name));
+                await this.#pruneSelected(transaction, table, found(delivered, name), isHome);
             }
         }
     }
@@ -1982,14 +2032,15 @@ export class Replica {
         pages: readonly Page[],
         delivered: ReadonlyMap<string, Set<string>> | undefined,
         left: ReadonlySet<string>,
-        { open, isChanged }: WriteOptions,
+        options: WriteOptions,
     ): Promise<LogPosition | undefined> {
         // batch each table's writes across the pages
+        const { isHome, isChanged } = options;
         const batches = new Map<Table, Batch>();
         let origin: LogPosition | undefined;
         const results: NonNullable<Page["results"]>[number][] = [];
         for (const page of pages) {
-            const collected = await this.#collect(page, delivered, left, open, batches);
+            const collected = await this.#collect(page, delivered, left, options, batches);
             origin = collected.origin ?? origin;
             if (page.results !== undefined) {
                 results.push(...page.results);
@@ -2011,12 +2062,12 @@ export class Replica {
                 await this.#writeGaps(transaction, table, batch, delivered, isChanged);
             }
             if (batch.removed.size > 0) {
-                await this.#exclude(transaction, table, [...batch.removed.keys()]);
+                await this.#exclude(transaction, table, [...batch.removed.keys()], isHome);
             }
         }
         for (const [table, batch] of ordered) {
             if (batch.shown.size > 0) {
-                await this.#writeRows(transaction, table[TABLE].ciphertext, batch);
+                await this.#writeRows(transaction, table, batch, isHome);
             }
         }
 
@@ -2070,16 +2121,27 @@ export class Replica {
             }
 
             // record and log it
-            await transaction
-                .insert(replicaGap)
-                .values({ name: this.name, scope: this.scope, table: name, key })
-                .onConflictDoNothing();
-            this.#scope(transaction).log.warn("destack.replica.gap", {
-                "destack.replica.table": name,
-                "destack.replica.key": key,
-                "error.message": schema.prettifyError(error),
-            });
+            await this.#recordGap(transaction, table, key, schema.prettifyError(error));
         }
+    }
+
+    /** Record a row that the replica leaves out, and log the reason. */
+    async #recordGap(
+        transaction: DatabaseConnection,
+        table: Table,
+        key: string,
+        reason: string,
+    ): Promise<void> {
+        const name = table[TABLE].sqlName;
+        await transaction
+            .insert(replicaGap)
+            .values({ name: this.name, scope: this.scope, table: name, key })
+            .onConflictDoNothing();
+        this.#scope(transaction).log.warn("destack.replica.gap", {
+            "destack.replica.table": name,
+            "destack.replica.key": key,
+            "error.message": reason,
+        });
     }
 
     /** Collect a page's changes into table batches, past those of the tables the run left. */
@@ -2087,7 +2149,7 @@ export class Replica {
         page: Page,
         delivered: ReadonlyMap<string, Set<string>> | undefined,
         left: ReadonlySet<string>,
-        open: ApplyOptions["open"],
+        options: ApplyOptions,
         batches: Map<Table, Batch> = new Map<Table, Batch>(),
     ): Promise<{
         readonly batches: Map<Table, Batch>;
@@ -2115,7 +2177,7 @@ export class Replica {
             }
             // stage a replicated row's change with its machine-bound values opened
             else {
-                await Replica.#collectBatched(batches, table, change, delivered, open);
+                await Replica.#collectBatched(batches, table, change, delivered, options);
             }
         }
 
@@ -2143,7 +2205,12 @@ export class Replica {
     }
 
     /** Write a table's retained rows of one page and record them as included. */
-    async #writeRows(transaction: DatabaseConnection, table: Table, batch: Batch): Promise<void> {
+    async #writeRows(
+        transaction: DatabaseConnection,
+        table: Table,
+        batch: Batch,
+        isHome: ApplyOptions["isHome"],
+    ): Promise<void> {
         // extract retained rows, keys and hidden columns once from the netted map
         const keys: string[] = [];
         const shown: Row[] = [];
@@ -2155,38 +2222,75 @@ export class Replica {
         }
 
         // write the retained rows with hidden columns cleared and record them as included
-        const rows = await this.#conceal(transaction, table, shown, hidden);
-        const isKeyed = table[TABLE].uniqueKeys.length > 1;
+        const { ciphertext } = table[TABLE];
+        const rows = await this.#conceal(transaction, ciphertext, shown, hidden);
+        const isKeyed = ciphertext[TABLE].uniqueKeys.length > 1;
         // write a table of no further unique key directly, as its rows conflict only by their own key
         if (!isKeyed) {
-            await transaction.upsert(table, rows);
+            await transaction.upsert(ciphertext, rows);
         }
         // write the others in a savepoint, and once a stale row holds a unique key, drop it and write again: the source keeps keys unique
         else {
             try {
-                await transaction.transaction((savepoint) => savepoint.upsert(table, rows));
+                await transaction.transaction((savepoint) => savepoint.upsert(ciphertext, rows));
             } catch (error) {
                 if (!DatabaseError.is(error, "ROW_EXISTS")) {
                     throw error;
                 }
-                await Replica.#dropStale(transaction, table, shown);
-                await transaction.upsert(table, rows);
+
+                // write the rows again, without those whose unique key a row that lives here has
+                const refused = await Replica.#dropStale(transaction, ciphertext, shown, (row) =>
+                    isHome(table, row),
+                );
+                if (refused.size > 0) {
+                    await this.#refuse(transaction, table, batch, refused, isHome);
+
+                    return;
+                }
+                await transaction.upsert(ciphertext, rows);
             }
         }
-        await this.#include(transaction, table, keys, hidden);
+        await this.#include(transaction, ciphertext, keys, hidden);
     }
 
-    /** Delete rows holding a written row's unique key: stale ones with all replicas' records. */
+    /** Leave out the rows whose unique key a row that lives here has, and write the others. */
+    async #refuse(
+        transaction: DatabaseConnection,
+        table: Table,
+        batch: Batch,
+        refused: ReadonlySet<string>,
+        isHome: ApplyOptions["isHome"],
+    ): Promise<void> {
+        // delete their earlier copies, and record each as a gap
+        await this.#exclude(transaction, table, [...refused], isHome);
+        for (const key of refused) {
+            await this.#recordGap(transaction, table, key, "unique key of a row that lives here");
+        }
+
+        // write the other rows
+        const shown = new Map([...batch.shown].filter(([key]) => !refused.has(key)));
+        if (shown.size > 0) {
+            await this.#writeRows(transaction, table, { ...batch, shown }, isHome);
+        }
+    }
+
+    /**
+     * Delete rows holding a written row's unique key: stale ones with all replicas' records.
+     *
+     * Return the keys of the written rows whose unique key a row that lives here has.
+     */
     static async #dropStale(
         transaction: DatabaseConnection,
         table: Table,
         rows: readonly Row[],
-    ): Promise<void> {
+        isHome: (row: Row) => boolean,
+    ): Promise<ReadonlySet<string>> {
         // index the written rows by their own key
         const declared = table[TABLE];
         const written = new Map(rows.map((row) => [Key.name(table, row), row]));
         const stale = new Map<string, Key>();
         const moving = new Map<string, Key>();
+        const refused = new Set<string>();
         for (const unique of declared.uniqueKeys) {
             // compile the condition of the rows that the key covers
             const where = unique.where ?? {};
@@ -2241,6 +2345,14 @@ export class Replica {
                 ) {
                     continue;
                 }
+                // refuse the written rows with the key of a row that lives here
+                else if (isHome(row)) {
+                    for (const each of rows.filter(covers)) {
+                        if (unique.columns.every((column) => each[column] === row[column])) {
+                            refused.add(Key.name(table, each));
+                        }
+                    }
+                }
                 // drop a row the page writes again with other values, keeping every replica's record
                 else if (page !== undefined) {
                     moving.set(name, Key.parse(table, name));
@@ -2269,6 +2381,8 @@ export class Replica {
                 );
             await transaction.remove(table, [...stale.values()]);
         }
+
+        return refused;
     }
 
     /** Retain or let go of groups, or every group of a query, a batch of groups per statement. */
@@ -2378,6 +2492,7 @@ export class Replica {
         database: DatabaseConnection,
         table: Table,
         delivered: ReadonlySet<string>,
+        isHome: ApplyOptions["isHome"],
     ): Promise<void> {
         // select the keys of the replica's rows in key order
         const order = Order.complete([], table);
@@ -2405,7 +2520,7 @@ export class Replica {
             const stale = rows
                 .map((row) => Key.name(table, row))
                 .filter((name) => !delivered.has(name));
-            await this.#exclude(database, table, stale);
+            await this.#exclude(database, table, stale, isHome);
         } while (last !== undefined);
     }
 
@@ -2503,11 +2618,12 @@ export class Replica {
         );
     }
 
-    /** Take some rows out of the replica, deleting those no replica includes any longer. */
+    /** Take some rows out of the replica, deleting the copies no replica includes any longer. */
     async #exclude(
         database: DatabaseConnection,
         table: Table,
         keys: readonly string[],
+        isHome: ApplyOptions["isHome"],
     ): Promise<void> {
         // leave the predefined rows to the database, which stores them identical everywhere
         const declared = keys.filter((key) => !Key.isPredefined(table, Key.parse(table, key)));
@@ -2527,15 +2643,31 @@ export class Replica {
                 .where(selected);
             await database.delete(replicaKey).where(selected);
 
-            // delete the rows no other replica includes
-            const others = await this.#others(database, table, batch);
-            const deleted = batch
+            // leave the rows that live here as they are
+            const stored = await Replica.#storedRows(
+                database,
+                table[TABLE].ciphertext,
+                batch.map((key) => Key.parse(table, key)),
+            );
+            const homes = new Set(
+                stored.filter((row) => isHome(table, row)).map((row) => Key.name(table, row)),
+            );
+            const copies = batch.filter((key) => !homes.has(key));
+
+            // delete the copies no other replica includes
+            const others = await this.#others(database, table, copies);
+            const deleted = copies
                 .filter((key) => !others.has(key))
                 .map((key) => Key.parse(table, key));
             await database.remove(table, deleted);
 
-            // clear the columns only this replica showed on the rows the others retain
-            await Replica.#clearShown(database, table, shown, others);
+            // clear the columns only this replica showed on the copies the others retain
+            await Replica.#clearShown(
+                database,
+                table,
+                shown.filter(({ key }) => !homes.has(key)),
+                others,
+            );
         }
     }
 
@@ -2571,11 +2703,16 @@ export class Replica {
         table: Table,
         change: RowChange,
         delivered: ReadonlyMap<string, Set<string>> | undefined,
-        open: ApplyOptions["open"],
+        { open, isHome }: ApplyOptions,
     ): Promise<void> {
         // leave a predefined row to the database, which stores it identical everywhere
         const { decoded, error } = Replica.#decode(table[TABLE].ciphertext, change);
         if (Key.isPredefined(table, decoded)) {
+            return;
+        }
+
+        // leave out the copy of a row that lives in this database
+        if (change.operation !== "delete" && isHome(table, decoded)) {
             return;
         }
 
@@ -2916,6 +3053,8 @@ export type RegisterOptions<Followed extends SubscriptionRecord = SubscriptionRe
 /** How a replica applies its source's pages. */
 export type ApplyOptions<Followed extends SubscriptionRecord = SubscriptionRecord> =
     RegisterOptions<Followed> & {
+        /** Whether a row lives in this database, so that no copy writes, lists or deletes it. */
+        readonly isHome: (table: Table, row: Row) => boolean;
         /** The client's predictions to confirm or rebase. */
         readonly prediction?: Prediction;
         /** Notify a relay of confirmed mutations grouped by origin after commit. */

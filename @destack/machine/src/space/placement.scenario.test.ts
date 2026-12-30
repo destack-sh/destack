@@ -1,9 +1,20 @@
+import { Database } from "bun:sqlite";
+import { basename, dirname, join } from "node:path";
+import { MemoryBucket } from "@destack/bucket";
+import { MachineError } from "../error/index.ts";
+import { SpaceArchiveStore } from "./archive/index.ts";
 import accountPackage from "@destack/account/package";
 import * as accountObject from "@destack/account/object";
 import { HOME_INSTALLATION } from "@destack/account/object";
 import { eq } from "@destack/db";
+import { backupSchedule } from "@destack/installation/setting";
+import { PackageMount, SpaceMount } from "@destack/object";
+import { createClient } from "@destack/object/client";
+import { JsonValue, present, Uuid } from "@destack/schema";
+import settingPackage from "@destack/setting/package";
 import { testSignal } from "@destack/test/world";
 import { expect, refusal, test } from "@destack/test";
+import { testHost } from "@destack/test/host";
 import { fixtureBuild, ids, TestSpace } from "../test/index.ts";
 import { installation, database } from "@destack/installation/object";
 import { MAIN_DATABASE } from "@destack/installation/declare";
@@ -214,5 +225,537 @@ test("install Home at birth", async () => {
         mains: [{ provider: "space" }],
         // install Home once, targeting its release
         installed: [[HOME_INSTALLATION, home.id, true]],
+    });
+});
+
+test("open a starting space without disk", async () => {
+    // create a fresh space placed on a bucket-backed machine while starting at epoch 1, then wipe its local disk
+    const bucket = new MemoryBucket(testHost());
+    const fixture = await TestSpace.empty({ bucket });
+    const accounts = fixture.owner.client(accountPackage);
+    const created = await accounts.space.create({
+        accountId: fixture.owner.account,
+        name: "fresh-starting",
+        title: "Fresh Starting",
+        machine: fixture.machine.id,
+    });
+    await fixture.simulation.idle();
+    const localPath = fixture.databasePath(created.id);
+    await fixture.machine.pool.closeAll();
+    await fixture.environment.files.remove(localPath, { force: true });
+
+    // reopening succeeds with no local file or bucket copy because epoch 1 is still starting
+    await fixture.machine.open(created.id);
+    const isFilePresent = await fixture.environment.files.exists(localPath);
+    expect({ isFilePresent }).toEqual({ isFilePresent: true });
+});
+
+test("refuse a serving space without disk or archive", async () => {
+    // create a space, mark its universe placement serving, then close and wipe local disk and bucket copies
+    const bucket = new MemoryBucket(testHost());
+    const fixture = await TestSpace.empty({ bucket });
+    const accounts = fixture.owner.client(accountPackage);
+    const created = await accounts.space.create({
+        accountId: fixture.owner.account,
+        name: "lost-serving",
+        title: "Lost Serving",
+        machine: fixture.machine.id,
+    });
+    await fixture.simulation.idle();
+    await fixture.markServing(created.id);
+    await fixture.simulation.idle();
+    const localPath = fixture.databasePath(created.id);
+    await fixture.machine.pool.closeAll();
+    await fixture.environment.files.remove(localPath, { force: true });
+    const copies = await bucket.list({ prefix: `archives/${created.id}/` });
+    await Promise.all(copies.files.map((file) => bucket.delete(file.key)));
+
+    // reopening refuses loudly without creating a local database or writing anything to the bucket
+    const denied = await refusal(fixture.machine.open(created.id));
+    const isFilePresent = await fixture.environment.files.exists(localPath);
+    const remainingCopies = (await bucket.list({ prefix: `archives/${created.id}/` })).files;
+    expect({ denied, isFilePresent, remainingCopies }).toEqual({
+        denied: [
+            "SERVICE_UNAVAILABLE",
+            "SERVER_UNAVAILABLE",
+            `space '${created.id}' is unavailable: cannot start: cannot open space: local files are missing and no archive exists`,
+        ],
+        isFilePresent: false,
+        remainingCopies: [],
+    });
+});
+
+test("refuse a space behind live placement", async () => {
+    // mark universe placement serving, close space, wipe disk and copies, and rewind local directory replica to starting
+    const bucket = new MemoryBucket(testHost());
+    const fixture = await TestSpace.empty({ bucket });
+    const accounts = fixture.owner.client(accountPackage);
+    const created = await accounts.space.create({
+        accountId: fixture.owner.account,
+        name: "lagging-directory",
+        title: "Lagging Directory",
+        machine: fixture.machine.id,
+    });
+    await fixture.simulation.idle();
+    await fixture.markServing(created.id);
+    const localPath = fixture.databasePath(created.id);
+    await fixture.machine.pool.closeAll();
+    await fixture.environment.files.remove(localPath, { force: true });
+    const copies = await bucket.list({ prefix: `archives/${created.id}/` });
+    await Promise.all(copies.files.map((file) => bucket.delete(file.key)));
+    await fixture.machine.database.commit(async (transaction) => {
+        const local = await transaction
+            .view()
+            .read(accountObject.placement.table)
+            .findFirst({ where: { space: { id: created.id } } });
+        if (local !== undefined) {
+            await transaction.write({
+                table: accountObject.placement.table,
+                before: local,
+                after: { ...local, status: "starting", epoch: 1 },
+            });
+        }
+    });
+
+    // live placement lookup against the universe sees serving and refuses without creating local or bucket files
+    const denied = await refusal(fixture.machine.open(created.id));
+    const isFilePresent = await fixture.environment.files.exists(localPath);
+    const remainingCopies = (await bucket.list({ prefix: `archives/${created.id}/` })).files;
+    expect({ denied, isFilePresent, remainingCopies }).toEqual({
+        denied: [
+            "SERVICE_UNAVAILABLE",
+            "SERVER_UNAVAILABLE",
+            `space '${created.id}' is unavailable: cannot start: cannot open space: local files are missing and no archive exists`,
+        ],
+        isFilePresent: false,
+        remainingCopies: [],
+    });
+});
+
+test("keep local files on failed restore", async () => {
+    // set up a bucket that can fail base downloads on demand
+    const host = testHost();
+    let shouldFailDownload = false;
+    /** Memory bucket failing base downloads on demand. */
+    class FaultBucket extends MemoryBucket {
+        /** Fail base copy downloads while failure injection is enabled. */
+        override async get(...arguments_: Parameters<MemoryBucket["get"]>) {
+            const [key] = arguments_;
+            if (shouldFailDownload && key.endsWith(".zst")) {
+                throw MachineError.of("ARCHIVE_BROKEN", "simulated download failure");
+            }
+
+            return await super.get(...arguments_);
+        }
+    }
+    const bucket = new FaultBucket(host);
+    const fixture = await TestSpace.empty({ bucket });
+    const accounts = fixture.owner.client(accountPackage);
+    const created = await accounts.space.create({
+        accountId: fixture.owner.account,
+        name: "fault-real-space",
+        title: "Fault Real Space",
+        machine: fixture.machine.id,
+    });
+    await fixture.simulation.idle();
+    await fixture.machine.open(created.id);
+    await fixture.simulation.idle();
+    const spaceDirectory = fixture.machine.spaceDirectory(created.id);
+    const localPath = fixture.databasePath(created.id);
+
+    // write an undeclared junk text file named notes.db inside the space directory: copy must ignore it
+    await fixture.environment.files.mkdir(spaceDirectory, { recursive: true });
+    await fixture.environment.files.writeTextFile(
+        join(spaceDirectory, "notes.db"),
+        "not a sqlite file",
+    );
+
+    // mark the space serving so on-demand mode does not auto-reopen it after close
+    await fixture.markServing(created.id);
+    await fixture.simulation.idle();
+
+    // close the space and stop the machine cleanly (retiring its start and flushing without choking on notes.db)
+    await fixture.machine.pool.closeAll();
+    await fixture.stop();
+
+    // push an epoch 2 copy into the bucket while epoch 1 sits on local disk, and fail download mid-restore
+    const copy = new SpaceArchiveStore(bucket, host, created.id);
+    const existing = await copy.read();
+    const pushed = await copy.base({
+        position: { epoch: 2, sequence: 1 },
+        databases: [{ name: "", filePath: localPath }],
+        mode: "current",
+        expectedEtag: existing?.etag ?? null,
+    });
+    shouldFailDownload = true;
+    const midRestoreFailed = await refusal(
+        copy.restore({
+            entry: pushed.entry,
+            mainPath: localPath,
+            spaceDirectory,
+        }),
+    );
+    const hasLocalAfterFailedRestore = await fixture.environment.files.exists(localPath);
+
+    // clear the download fault, bump placement to epoch 2, and restart: restored file replaces epoch 1 with no .earlier-* left
+    shouldFailDownload = false;
+    await fixture.markServing(created.id, 2);
+    await fixture.start({});
+    await fixture.machine.open(created.id);
+    await fixture.simulation.idle();
+    const parentEntries = (await fixture.environment.files.readDirectory(dirname(localPath))).map(
+        (entry) => entry.name,
+    );
+    const hasLeftoverEarlierFile = parentEntries.some((name) =>
+        name.startsWith(`${basename(localPath)}.earlier-`),
+    );
+
+    expect({
+        midRestoreFailedReason: midRestoreFailed[1],
+        hasLocalAfterFailedRestore,
+        hasLeftoverEarlierFile,
+    }).toEqual({
+        midRestoreFailedReason: "ARCHIVE_BROKEN",
+        hasLocalAfterFailedRestore: true,
+        hasLeftoverEarlierFile: false,
+    });
+});
+
+test("retry deleting a space after deleteSpace fails", async () => {
+    // create and open a space backed by a regional bucket
+    const host = testHost();
+    const bucket = new MemoryBucket(host);
+    const fixture = await TestSpace.empty({ bucket });
+    const accounts = fixture.owner.client(accountPackage);
+    const created = await accounts.space.create({
+        accountId: fixture.owner.account,
+        name: "retry-delete-space",
+        title: "Retry Delete Space",
+        machine: fixture.machine.id,
+    });
+    await fixture.simulation.idle();
+    await fixture.machine.open(created.id);
+    await fixture.markServing(created.id);
+    await fixture.simulation.idle();
+    const localPath = fixture.databasePath(created.id);
+
+    // fail deleteSpace once, then delegate to the real removal
+    let deleteCalls = 0;
+    const originalDeleteSpace = fixture.machine.deleteSpace.bind(fixture.machine);
+    fixture.machine.deleteSpace = async (spaceId) => {
+        deleteCalls += 1;
+        if (deleteCalls === 1) {
+            throw new Error("simulated delete failure");
+        }
+        await originalDeleteSpace(spaceId);
+    };
+
+    // mark the space deleted and remove its placement so the machine destroys it
+    const deletedAt = fixture.environment.clock.now();
+    await fixture.universe.storage.database.commit(async (transaction) => {
+        const view = transaction.view();
+        const row = await view
+            .read(accountObject.space.table)
+            .findFirst({ where: { id: created.id } });
+        const placed = await view
+            .read(accountObject.placement.table)
+            .findFirst({ where: { space: { id: created.id } } });
+        if (row !== undefined) {
+            await transaction.write({
+                table: accountObject.space.table,
+                before: row,
+                after: { ...row, deletedAt },
+            });
+        }
+        if (placed !== undefined) {
+            await transaction.write({
+                table: accountObject.placement.table,
+                before: placed,
+                after: null,
+            });
+        }
+    });
+
+    // wait for the first destroy attempt to fail and arm its retry, then advance time for the retry
+    await fixture.simulation.idle();
+    await fixture.simulation.until(() => deleteCalls === 1);
+    await fixture.simulation.sleep(10_000);
+    await fixture.simulation.until(() => deleteCalls === 2);
+    await fixture.simulation.idle();
+
+    // verify local files are gone, one deleted tag was published, and the first failure was captured
+    const hasLocalAfterRetry = await fixture.environment.files.exists(localPath);
+    const archive = new SpaceArchiveStore(bucket, host, created.id);
+    const index = (await archive.read())?.index;
+    const deletedTags = [index?.current, ...(index?.history ?? [])].filter(
+        (entry) => entry?.tag === "deleted",
+    );
+    const captured = fixture.telemetry.take().map(({ message }) => message);
+
+    expect({
+        deleteCalls,
+        hasLocalAfterRetry,
+        currentTag: index?.current?.tag,
+        deletedTagCount: deletedTags.length,
+        hasSimulatedFailure: captured.includes("simulated delete failure"),
+    }).toEqual({
+        deleteCalls: 2,
+        hasLocalAfterRetry: false,
+        currentTag: "deleted",
+        deletedTagCount: 1,
+        hasSimulatedFailure: true,
+    });
+});
+
+test("resume a clean space by segment", async () => {
+    // open a real space backed by a bucket, close it cleanly, reopen, write a setting, and restore
+    const host = testHost();
+    const bucket = new MemoryBucket(host);
+    const fixture = await TestSpace.empty({ bucket });
+    const accounts = fixture.owner.client(accountPackage);
+    const created = await accounts.space.create({
+        accountId: fixture.owner.account,
+        name: "direct-resume-space",
+        title: "Direct Resume Space",
+        machine: fixture.machine.id,
+    });
+    const countBases = async () => {
+        const listed = await bucket.list({ prefix: `archives/${created.id}/` });
+        const generations = new Set<string>();
+        for (const file of listed.files) {
+            if (file.key.endsWith(".zst") && !file.key.endsWith(".seg.zst")) {
+                const parts = file.key.split("/");
+                generations.add(`${parts[2]}/${parts[3]}`);
+            }
+        }
+
+        return generations.size;
+    };
+    const countSegments = async () => {
+        const listed = await bucket.list({ prefix: `archives/${created.id}/` });
+
+        return listed.files.filter((file) => file.key.endsWith(".seg.zst")).length;
+    };
+
+    // open, serve, flush, and close cleanly so the space records its clean mark
+    await fixture.simulation.idle();
+    await fixture.machine.open(created.id);
+    await fixture.markServing(created.id);
+    await fixture.simulation.sleep(6_000);
+    await fixture.simulation.idle();
+    await fixture.machine.pool.close(created.id);
+    await fixture.simulation.idle();
+    const store = new SpaceArchiveStore(bucket, host, created.id);
+    const basesAfterClose = await countBases();
+    const segmentsAfterClose = await countSegments();
+    const hasCleanMark = await fixture.environment.files.exists(
+        `${fixture.databasePath(created.id)}.clean`,
+    );
+
+    // reopen the clean space, write a setting through the space client, and flush by segment
+    const reopened = await fixture.machine.open(created.id);
+    await fixture.simulation.idle();
+    const { accessToken } = await fixture.owner.exchange(settingPackage.id, {
+        partition: created.id,
+    });
+    const settings = createClient(
+        settingPackage,
+        {
+            url: `${SpaceMount.url(fixture.machine.origin, created.id)}${PackageMount.path(settingPackage.id)}`,
+            fetch: (request) => fixture.machine.serve(request),
+            headers: () => ({ authorization: `Bearer ${accessToken}` }),
+        },
+        fixture.environment,
+    );
+    await settings.setting.create({
+        requestId: Uuid.v7(fixture.environment),
+        scope: created.id,
+        ...backupSchedule.reference,
+        mode: "set",
+        edition: 1,
+        value: { hours: 0, days: 30, weeks: 52 },
+    });
+    const isDirtyBeforeSleep = reopened.oldestArchiveDirtyAt() !== undefined;
+    await fixture.simulation.sleep(6_000);
+    await fixture.simulation.until(() => reopened.oldestArchiveDirtyAt() === undefined);
+    const basesAfterResume = await countBases();
+    const segmentsAfterResume = await countSegments();
+
+    // restore the bucket archive into a fresh directory and read the written setting back
+    const restoredDirectory = await host.files.makeTemporaryDirectory("destack-resume-restore-");
+    const restoredMain = join(restoredDirectory, "main.sqlite");
+    const latest = await store.read();
+    if (latest === null || latest.index.current === null) {
+        throw new Error("missing archive entry after resume");
+    }
+    await store.restore({
+        entry: latest.index.current,
+        mainPath: restoredMain,
+        spaceDirectory: restoredDirectory,
+    });
+    const restoredHandle = new Database(restoredMain);
+    let restoredSettingValue: string | undefined;
+    try {
+        restoredHandle.run("PRAGMA query_only = ON");
+        const table = restoredHandle
+            .query<{ readonly name: string }, []>(
+                "SELECT name FROM sqlite_schema WHERE type = 'table' AND name LIKE '%setting'",
+            )
+            .get();
+        if (table !== null) {
+            const row = restoredHandle
+                .query<{ readonly value: string }, []>(`SELECT value FROM "${table.name}" LIMIT 1`)
+                .get();
+            restoredSettingValue = row?.value;
+        }
+    } finally {
+        restoredHandle.close();
+        await host.files.remove(restoredDirectory, { recursive: true, force: true });
+    }
+
+    expect({
+        hasCleanMark,
+        isDirtyBeforeSleep,
+        basesAfterClose,
+        basesAfterResume,
+        addedSegments: segmentsAfterResume - segmentsAfterClose,
+        restoredSetting:
+            restoredSettingValue === undefined ? undefined : JsonValue.parse(restoredSettingValue),
+    }).toEqual({
+        hasCleanMark: true,
+        isDirtyBeforeSleep: true,
+        basesAfterClose: 1,
+        basesAfterResume: 1,
+        addedSegments: 1,
+        restoredSetting: { hours: 0, days: 30, weeks: 52 },
+    });
+});
+
+test("mark a moved space after restart", async () => {
+    // move a space to another region and restart before destroy
+    const host = testHost();
+    const bucket = new MemoryBucket(host);
+    const fixture = await TestSpace.empty({ bucket });
+    const accounts = fixture.owner.client(accountPackage);
+    const created = await accounts.space.create({
+        accountId: fixture.owner.account,
+        name: "moved-after-restart",
+        title: "Moved After Restart",
+        machine: fixture.machine.id,
+    });
+
+    // open, serve, and archive the space in its original region
+    await fixture.simulation.idle();
+    await fixture.machine.open(created.id);
+    await fixture.markServing(created.id);
+    await fixture.simulation.sleep(6_000);
+    const store = new SpaceArchiveStore(bucket, host, created.id);
+    await fixture.simulation.until(async () => (await store.read()) !== null);
+    await fixture.simulation.idle();
+    const beforeMove = (await store.read())?.index;
+    expect({
+        epoch: beforeMove?.current?.position.epoch,
+        tag: beforeMove?.current?.tag,
+    }).toEqual({ epoch: 1, tag: undefined });
+
+    // stop the old machine, assign distinct regions, and move placement
+    await fixture.stop();
+    const otherMachineId = "machine-01996ab0-0000-7000-8000-0000000000f2";
+    const euId = "region-01996ab0-0000-7000-8000-0000000000e1";
+    const usId = "region-01996ab0-0000-7000-8000-0000000000e2";
+    await fixture.universe.storage.database.commit(async (transaction) => {
+        const view = transaction.view();
+        const ownRow = present(
+            await view
+                .read(accountObject.machine.table)
+                .findFirst({ where: { id: fixture.machine.id } }),
+            "source machine row",
+        );
+        const placed = present(
+            await view
+                .read(accountObject.placement.table)
+                .findFirst({ where: { space: { id: created.id } } }),
+            "space placement row",
+        );
+        const now = fixture.environment.clock.now();
+        await transaction.write({
+            table: accountObject.region.table,
+            before: null,
+            after: {
+                id: euId,
+                scope: ownRow.scope,
+                code: "eu",
+                name: "European Union",
+                relay: "https://eu.relay.test",
+                countries: [],
+                createdAt: now,
+                updatedAt: now,
+            },
+        });
+        await transaction.write({
+            table: accountObject.region.table,
+            before: null,
+            after: {
+                id: usId,
+                scope: ownRow.scope,
+                code: "us",
+                name: "United States",
+                relay: "https://us.relay.test",
+                countries: [],
+                createdAt: now,
+                updatedAt: now,
+            },
+        });
+        await transaction.write({
+            table: accountObject.machine.table,
+            before: ownRow,
+            after: {
+                ...ownRow,
+                kind: "managed",
+                region: { scope: ownRow.scope, id: euId },
+            },
+        });
+        await transaction.write({
+            table: accountObject.machine.table,
+            before: null,
+            after: {
+                ...ownRow,
+                id: otherMachineId,
+                name: "target-us",
+                kind: "managed",
+                region: { scope: ownRow.scope, id: usId },
+            },
+        });
+        await transaction.write({
+            table: accountObject.placement.table,
+            before: placed,
+            after: {
+                ...placed,
+                machine: { scope: placed.machine.scope, id: otherMachineId },
+                epoch: placed.epoch + 1,
+            },
+        });
+    });
+
+    // restart the old machine so the space opens as leaving and destroys itself
+    await fixture.start({});
+    await fixture.simulation.sleep(5_000);
+    await fixture.simulation.until(
+        async () => !(await fixture.environment.files.exists(fixture.databasePath(created.id))),
+    );
+    await fixture.simulation.idle();
+    const index = (await store.read())?.index;
+    const movedEntries = [index?.current, ...(index?.history ?? [])].filter(
+        (entry) => entry?.tag === "moved",
+    );
+
+    expect({
+        currentTag: index?.current?.tag,
+        movedCount: movedEntries.length,
+        hasLocalFile: await fixture.environment.files.exists(fixture.databasePath(created.id)),
+    }).toEqual({
+        currentTag: "moved",
+        movedCount: 1,
+        hasLocalFile: false,
     });
 });

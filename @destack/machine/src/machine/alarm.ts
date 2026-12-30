@@ -1,10 +1,13 @@
-import { asc, defineTable, eq, integer, notInArray, text } from "@destack/db";
+import { defineTable, eq, integer, text } from "@destack/db";
 import type { Alarm, DatabaseConnection } from "@destack/db/database";
 import { type Environment, RetryPolicy, waitAborted } from "@destack/environment";
 import { type Identifier, schema } from "@destack/schema";
 
 /** Backoff for failed wakes and database reads: 1 s doubling up to 60 s. */
 const WAKE_RETRY = RetryPolicy.of({ maximumInterval: 60_000 });
+
+/** Maximum wanted spaces woken concurrently, leaving persisted alarms unbounded. */
+const MAX_CONCURRENT_WANTED = 8;
 
 /** Options for constructing a machine-wide space alarm scheduler. */
 export interface MachineAlarmOptions {
@@ -15,7 +18,7 @@ export interface MachineAlarmOptions {
     /** Wake an evicted or sleeping space when its alarm fires. */
     readonly wake: (spaceId: Identifier<"space">) => Promise<void>;
     /** Report background wake-up or database errors. */
-    readonly capture: (error: unknown) => void;
+    readonly capture: (error: unknown, spaceId?: Identifier<"space">) => void;
 }
 
 /** Schedules per-space wake-ups in the machine's database while the machine serves. */
@@ -32,6 +35,8 @@ export class MachineAlarm implements AsyncDisposable {
     readonly #options: MachineAlarmOptions;
     /** Spaces currently waking, excluded from re-firing until their wake settles. */
     readonly #waking = new Set<Identifier<"space">>();
+    /** Wanted spaces currently waking, bounded separately from persisted alarms. */
+    readonly #wakingWanted = new Set<Identifier<"space">>();
     /** Spaces woken for their current row, cleared on set, delete, eviction or stop. */
     readonly #woken = new Set<Identifier<"space">>();
     /** In-flight wake tasks awaited on stop. */
@@ -40,6 +45,12 @@ export class MachineAlarm implements AsyncDisposable {
     readonly #failures = new Map<Identifier<"space">, number>();
     /** Earliest retry timestamp per space after a failed wake, kept in memory only. */
     readonly #retryAt = new Map<Identifier<"space">, number>();
+    /** Earliest due timestamp per space, loaded once on start and kept in memory. */
+    readonly #due = new Map<Identifier<"space">, number>();
+    /** Spaces wanted by placement sync and when each was first wanted, kept in memory only. */
+    readonly #wanted = new Map<Identifier<"space">, number>();
+    /** Whether `#due` has been loaded from the machine's database for the current run. */
+    #isLoaded = false;
     /** Consecutive database read failures in the scheduler loop. */
     #databaseFailures = 0;
     /** The current run, absent while stopped. */
@@ -54,6 +65,11 @@ export class MachineAlarm implements AsyncDisposable {
     /** Create a machine alarm scheduler backed by the machine's database. */
     constructor(options: MachineAlarmOptions) {
         this.#options = options;
+    }
+
+    /** Return the next scheduled wake-up timestamp for a space, absent when none is recorded. */
+    nextDue(spaceId: Identifier<"space">): number | undefined {
+        return this.#due.get(spaceId);
     }
 
     /** Return an Alarm handle bound to one space. */
@@ -91,8 +107,10 @@ export class MachineAlarm implements AsyncDisposable {
 
             // read every row and retry at once in the next run
             this.#woken.clear();
+            this.#wanted.clear();
             this.#retryAt.clear();
             this.#failures.clear();
+            this.#isLoaded = false;
             this.#databaseFailures = 0;
         });
 
@@ -105,6 +123,7 @@ export class MachineAlarm implements AsyncDisposable {
         this.#woken.delete(spaceId);
         this.#failures.delete(spaceId);
         this.#retryAt.delete(spaceId);
+        this.#due.set(spaceId, dueAt);
         await this.#options.database.transaction(async (transaction) => {
             await transaction
                 .insert(MachineAlarm.table)
@@ -123,6 +142,7 @@ export class MachineAlarm implements AsyncDisposable {
         this.#woken.delete(spaceId);
         this.#failures.delete(spaceId);
         this.#retryAt.delete(spaceId);
+        this.#due.delete(spaceId);
         await this.#options.database.transaction(async (transaction) => {
             await transaction
                 .delete(MachineAlarm.table)
@@ -131,11 +151,80 @@ export class MachineAlarm implements AsyncDisposable {
         this.#wakeLoop();
     }
 
+    /** Sync the set of spaces wanted open by placement, ordered from when each was first wanted. */
+    sync(spaces: ReadonlySet<Identifier<"space">>): void {
+        // add newly wanted spaces at the current clock time
+        let isChanged = false;
+        const now = this.#options.environment.clock.now();
+        for (const spaceId of spaces) {
+            if (!this.#wanted.has(spaceId)) {
+                this.#wanted.set(spaceId, now);
+                this.#woken.delete(spaceId);
+                isChanged = true;
+            }
+        }
+
+        // drop spaces no longer wanted, clearing retry state if no persisted alarm remains
+        for (const spaceId of this.#wanted.keys()) {
+            if (!spaces.has(spaceId)) {
+                this.#wanted.delete(spaceId);
+                if (!this.#due.has(spaceId)) {
+                    this.#failures.delete(spaceId);
+                    this.#retryAt.delete(spaceId);
+                    this.#woken.delete(spaceId);
+                }
+                isChanged = true;
+            }
+        }
+        if (isChanged) {
+            this.#wakeLoop();
+        }
+    }
+
+    /** Remove one space from the wanted set without waiting for the next sync. */
+    drop(spaceId: Identifier<"space">): void {
+        if (!this.#wanted.delete(spaceId)) {
+            return;
+        }
+        if (!this.#due.has(spaceId)) {
+            this.#failures.delete(spaceId);
+            this.#retryAt.delete(spaceId);
+            this.#woken.delete(spaceId);
+        }
+        this.#wakeLoop();
+    }
+
     /** Mark a space evicted so any remaining persisted row wakes it again when due. */
     evicted(spaceId: Identifier<"space">): void {
+        this.#failures.delete(spaceId);
+        this.#retryAt.delete(spaceId);
         if (this.#woken.delete(spaceId)) {
             this.#wakeLoop();
         }
+    }
+
+    /** Schedule a retry with WAKE_RETRY backoff after a post-wake failure such as destroy. */
+    retry(spaceId: Identifier<"space">): void {
+        // add the space for the next pass
+        if (!this.#wanted.has(spaceId)) {
+            this.#wanted.set(spaceId, this.#options.environment.clock.now());
+        }
+
+        // clear the woken mark, advance backoff, and wake the loop
+        this.#woken.delete(spaceId);
+        this.#scheduleRetry(spaceId);
+        this.#wakeLoop();
+    }
+
+    /** Advance failure count and record the next WAKE_RETRY backoff timestamp for a space. */
+    #scheduleRetry(spaceId: Identifier<"space">): void {
+        // increment failures and schedule the next retry timestamp
+        const failures = (this.#failures.get(spaceId) ?? 0) + 1;
+        this.#failures.set(spaceId, failures);
+        const delay = RetryPolicy.interval(WAKE_RETRY, failures, () =>
+            RetryPolicy.draw(`${spaceId}:${failures}`),
+        );
+        this.#retryAt.set(spaceId, this.#options.environment.clock.now() + delay);
     }
 
     /** Signal the scheduler loop that persisted alarms or woken state changed. */
@@ -149,7 +238,13 @@ export class MachineAlarm implements AsyncDisposable {
         while (!signal.aborted) {
             // read the earliest pending space, backing off on database errors instead of stopping
             this.#isDirty = false;
-            let next: { readonly spaceId: Identifier<"space">; readonly at: number } | undefined;
+            let next:
+                | {
+                      readonly spaceId: Identifier<"space">;
+                      readonly at: number;
+                      readonly isWanted: boolean;
+                  }
+                | undefined;
             try {
                 next = await this.#nextDue();
                 this.#databaseFailures = 0;
@@ -183,11 +278,15 @@ export class MachineAlarm implements AsyncDisposable {
             }
 
             // launch wake concurrently so one slow space never blocks other due spaces
-            const { spaceId } = next;
+            const { spaceId, isWanted } = next;
             this.#waking.add(spaceId);
+            if (isWanted) {
+                this.#wakingWanted.add(spaceId);
+            }
             const task = this.#fire(spaceId, signal).finally(() => {
                 // clear in-flight markers and wake the loop to schedule any remaining alarms
                 this.#waking.delete(spaceId);
+                this.#wakingWanted.delete(spaceId);
                 this.#inFlight.delete(task);
                 this.#wakeLoop();
             });
@@ -195,31 +294,58 @@ export class MachineAlarm implements AsyncDisposable {
         }
     }
 
-    /** Query pending alarm rows excluding waking and woken spaces, returning the earliest. */
+    /** Pick the earliest pending space from persisted alarms and wanted openings. */
     async #nextDue(): Promise<
-        { readonly spaceId: Identifier<"space">; readonly at: number } | undefined
+        | {
+              readonly spaceId: Identifier<"space">;
+              readonly at: number;
+              readonly isWanted: boolean;
+          }
+        | undefined
     > {
-        // filter out spaces already waking or already woken for their current row
-        const excluded = [...this.#waking, ...this.#woken];
-        const query = this.#options.database
-            .select({
-                spaceId: MachineAlarm.table.spaceId,
-                dueAt: MachineAlarm.table.dueAt,
-            })
-            .from(MachineAlarm.table);
-        const rows = await (
-            excluded.length > 0
-                ? query.where(notInArray(MachineAlarm.table.spaceId, excluded))
-                : query
-        ).orderBy(asc(MachineAlarm.table.dueAt));
+        // load all persisted alarms once per run
+        if (!this.#isLoaded) {
+            const rows = await this.#options.database
+                .select({
+                    spaceId: MachineAlarm.table.spaceId,
+                    dueAt: MachineAlarm.table.dueAt,
+                })
+                .from(MachineAlarm.table);
+            this.#due.clear();
+            for (const row of rows) {
+                this.#due.set(schema.identifier("space").parse(row.spaceId), row.dueAt);
+            }
+            this.#isLoaded = true;
+        }
 
-        // pick the earliest effective wake time, accounting for in-memory retry backoff
-        let earliest: { readonly spaceId: Identifier<"space">; readonly at: number } | undefined;
-        for (const row of rows) {
-            const spaceId = schema.identifier("space").parse(row.spaceId);
-            const at = Math.max(row.dueAt, this.#retryAt.get(spaceId) ?? 0);
+        // pick the earliest persisted alarm unconditionally, skipping waking and woken spaces
+        let earliest:
+            | {
+                  readonly spaceId: Identifier<"space">;
+                  readonly at: number;
+                  readonly isWanted: boolean;
+              }
+            | undefined;
+        for (const [spaceId, dueAt] of this.#due) {
+            if (this.#waking.has(spaceId) || this.#woken.has(spaceId)) {
+                continue;
+            }
+            const at = Math.max(dueAt, this.#retryAt.get(spaceId) ?? 0);
             if (earliest === undefined || at < earliest.at) {
-                earliest = { spaceId, at };
+                earliest = { spaceId, at, isWanted: false };
+            }
+        }
+
+        // consider wanted openings only while below the wanted concurrency bound
+        if (this.#wakingWanted.size < MAX_CONCURRENT_WANTED) {
+            for (const [spaceId, wantedAt] of this.#wanted) {
+                if (this.#waking.has(spaceId) || this.#woken.has(spaceId)) {
+                    continue;
+                }
+                const at = Math.max(wantedAt, this.#retryAt.get(spaceId) ?? 0);
+                if (earliest === undefined || at < earliest.at) {
+                    earliest = { spaceId, at, isWanted: true };
+                }
             }
         }
 
@@ -240,8 +366,11 @@ export class MachineAlarm implements AsyncDisposable {
             } else {
                 await waitAborted(controller.signal);
             }
-        } catch {
-            // abort from wakeLoop or stop wakes the loop cleanly
+        } catch (error) {
+            // only abort from wakeLoop or stop wakes the loop quietly; rethrow unexpected errors
+            if (!controller.signal.aborted && !signal.aborted) {
+                throw error;
+            }
         } finally {
             if (this.#waiting === controller) {
                 this.#waiting = undefined;
@@ -254,22 +383,22 @@ export class MachineAlarm implements AsyncDisposable {
         // wake the space; only the space itself sets or deletes its persisted row
         try {
             await this.#options.wake(spaceId);
-            this.#failures.delete(spaceId);
-            this.#retryAt.delete(spaceId);
-            this.#woken.add(spaceId);
+            if ((this.#retryAt.get(spaceId) ?? 0) <= this.#options.environment.clock.now()) {
+                this.#failures.delete(spaceId);
+                this.#retryAt.delete(spaceId);
+                this.#woken.add(spaceId);
+            }
         } catch (error: unknown) {
-            this.#options.capture(error);
             if (signal.aborted) {
+                return;
+            }
+            this.#options.capture(error, spaceId);
+            if (!this.#due.has(spaceId) && !this.#wanted.has(spaceId)) {
                 return;
             }
 
             // back off in memory while keeping the original due row durable across restarts
-            const failures = (this.#failures.get(spaceId) ?? 0) + 1;
-            this.#failures.set(spaceId, failures);
-            const delay = RetryPolicy.interval(WAKE_RETRY, failures, () =>
-                RetryPolicy.draw(`${spaceId}:${failures}`),
-            );
-            this.#retryAt.set(spaceId, this.#options.environment.clock.now() + delay);
+            this.#scheduleRetry(spaceId);
         }
     }
 

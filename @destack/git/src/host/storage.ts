@@ -1,6 +1,7 @@
 import { TelemetryScope } from "@destack/telemetry";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { basename, dirname, join } from "node:path";
+import type { Bucket } from "@destack/bucket";
 import { type Environment, FileSystemError, Pipe } from "@destack/environment";
 import {
     type Connector,
@@ -14,6 +15,7 @@ import { type GitListing, GitReference } from "../storage/index.ts";
 import { Git } from "./git.ts";
 import { ReferenceIndex } from "./reference.ts";
 import { GitError } from "../error/index.ts";
+import { GitBucketStorage } from "./bucket.ts";
 
 /** The provider and connector code of local Git storage. */
 export const LOCAL_PROVIDER = "local";
@@ -49,12 +51,18 @@ const CGI_DEFAULT_STATUS = 200;
 /** The user git http-backend sees on writes, which enables receive-pack (git-http-backend(1)). */
 const WRITER = "destack";
 
-/** The settings of a repository: sync each push, and let a branch only move forward. */
+/** The settings of a repository: sync pushes, pack each push, refuse forced pushes, disable gc. */
 const CONFIGURATION = `[core]
 	fsync = all
 	fsyncMethod = fsync
+[gc]
+	auto = 0
+[maintenance]
+	auto = false
 [receive]
 	denyNonFastForwards = true
+	unpackLimit = 1
+	autogc = false
 `;
 
 /** A reference as git for-each-ref lists it. */
@@ -71,6 +79,9 @@ interface ListedReference {
     readonly taggedType: string;
 }
 
+/** Packfile count triggering an in-queue geometric repack, matching git's gc.autoPackLimit. */
+const REPACK_PACK_THRESHOLD = 50;
+
 /** The host capabilities local storage runs git and moves its directories with. */
 export type GitEnvironment = Environment<"files" | "process" | "host">;
 
@@ -82,25 +93,64 @@ export class GitStorage {
     readonly directory: string;
     /** The host's files and processes. */
     readonly environment: GitEnvironment;
+    /** Bucket sync helper persisting manifests, packs and refs when a regional bucket is set. */
+    readonly #sync: GitBucketStorage | undefined;
+    /** Key prefix distinguishing repositories across storages sharing one queue map. */
+    readonly #prefix: string;
     /** The spans and durations of the storage's verbs. */
     readonly #scope: TelemetryScope;
+    /** Per-repository queue serializing concurrent pushes, creates and deletes. */
+    readonly #queues: Map<string, Promise<void>>;
 
-    /** Store repositories in a directory of a host. */
-    constructor(directory: string, environment: GitEnvironment) {
-        // keep the storage's place and transport, instrumenting on the host's telemetry
+    /** Store repositories in a directory of a host, backed by a regional bucket when given. */
+    constructor(
+        directory: string,
+        environment: GitEnvironment,
+        bucket?: Bucket,
+        prefix = "git",
+        queues: Map<string, Promise<void>> = new Map(),
+    ) {
+        // keep the storage's place, shared queue map and regional bucket sync helper
         this.directory = directory;
         this.environment = environment;
+        this.#prefix = prefix;
+        this.#queues = queues;
+        this.#sync =
+            bucket === undefined
+                ? undefined
+                : new GitBucketStorage({
+                      directory,
+                      environment,
+                      bucket,
+                      prefix,
+                      configuration: CONFIGURATION,
+                  });
         this.#scope = TelemetryScope.of(import.meta.destack.package, environment.telemetry);
     }
 
-    /** Open storages at their references below a host directory, as the local provider does. */
-    static connector(directory: string, environment: GitEnvironment): Connector<GitStorage> {
+    /** Open storages at their references below a host directory, sharing one queue per repo. */
+    static connector(
+        directory: string,
+        environment: GitEnvironment,
+        bucket?: Bucket,
+    ): Connector<GitStorage> {
+        const queues = new Map<string, Promise<void>>();
+
         return {
             code: LOCAL_PROVIDER,
             connect: async (binding) =>
-                Object.assign(new GitStorage(join(directory, binding.reference), environment), {
-                    [Symbol.asyncDispose]: async () => {},
-                }),
+                Object.assign(
+                    new GitStorage(
+                        join(directory, binding.reference),
+                        environment,
+                        bucket,
+                        `git/${binding.reference}`,
+                        queues,
+                    ),
+                    {
+                        [Symbol.asyncDispose]: async () => {},
+                    },
+                ),
         };
     }
 
@@ -111,30 +161,45 @@ export class GitStorage {
         return this.#scope.span(name, provider, run, { duration: { attributes: provider } });
     }
 
-    /** Create an empty bare repository with HEAD at main, or leave an existing one. */
+    /** Create an empty bare repository with HEAD at main, or restore one from bucket. */
     create(id: string): Promise<string> {
-        return this.#span("destack.git.create", async () => {
-            // stage the repository in a directory outside the repository names
-            const path = this.#path(id);
-            const { files, random } = this.environment;
-            const staging = join(this.directory, `${STAGING_PREFIX}${Uuid.v4(random)}`);
-            await files.mkdir(staging, { recursive: true });
+        return this.#span("destack.git.create", () =>
+            this.#enqueue(id, async () => {
+                // check the regional bucket first so a new server never replaces a pushed repo with an empty one
+                const path = this.#path(id);
+                const { files, random } = this.environment;
+                if (this.#sync !== undefined) {
+                    const synced = await this.#sync.syncFromBucket(id, path);
+                    if (await files.exists(path)) {
+                        if (synced.etag === null) {
+                            await this.#sync.syncToBucket(id, path, synced);
+                        }
 
-            // initialize it there and move it into place in one rename, dropping it where another create finished first
-            try {
-                await this.#initialize(staging);
-                await files.rename(staging, path);
-                await files.sync(this.directory, "device");
-            } catch (error) {
-                // drop the staging directory, accepting a repository another create finished
-                await files.remove(staging, { recursive: true, force: true });
-                if (!FileSystemError.is(error, "FILE_EXISTS")) {
-                    throw error;
+                        return this.#remote(id);
+                    }
                 }
-            }
 
-            return this.#remote(id);
-        });
+                // stage the repository in a directory outside the repository names
+                const staging = join(this.directory, `${STAGING_PREFIX}${Uuid.v4(random)}`);
+                await files.mkdir(staging, { recursive: true });
+
+                // initialize it there and move it into place in one rename, dropping it where another create finished first
+                try {
+                    await this.#initialize(staging);
+                    await files.rename(staging, path);
+                    await files.sync(this.directory, "device");
+                    await this.#sync?.syncToBucket(id, path, { etag: null, manifest: undefined });
+                } catch (error) {
+                    // drop the staging directory, accepting a repository another create finished
+                    await files.remove(staging, { recursive: true, force: true });
+                    if (!FileSystemError.is(error, "FILE_EXISTS")) {
+                        throw error;
+                    }
+                }
+
+                return this.#remote(id);
+            }),
+        );
     }
 
     /** Initialize an empty repository in a directory, on the device once it returns. */
@@ -160,6 +225,12 @@ export class GitStorage {
 
     /** List the names of the stored repositories. */
     async list(): Promise<string[]> {
+        // read the regional bucket alone when bucket-backed, treating local disk as a cache
+        if (this.#sync !== undefined) {
+            const listed = await this.#sync.list();
+
+            return [...listed.keys()].filter((name) => NAME.test(name)).toSorted();
+        }
         const entries = await this.environment.files.readDirectory(this.directory);
 
         return entries
@@ -172,8 +243,18 @@ export class GitStorage {
     /** Read the digests of a repository's reference files, absent for one that is gone. */
     mark(id: string): Promise<DirectorySnapshot | undefined> {
         return this.#span("destack.git.mark", async () => {
-            // digest each file without storing it
+            // read the bucket manifest ETag without hydrating when bucket-backed
             const { crypto, files } = this.environment;
+            if (this.#sync !== undefined) {
+                const entry = await this.#sync.readManifest(id);
+                if (entry === undefined) {
+                    return undefined;
+                }
+
+                return { HEAD: await Digest.of(entry.etag, crypto) };
+            }
+
+            // digest each file without storing it
             const digesting = {
                 write: (body: AsyncIterable<Uint8Array>) => Digest.of(body, crypto),
             };
@@ -192,34 +273,44 @@ export class GitStorage {
         store: Pick<ContentStore, "write">,
         base: DirectorySnapshot = {},
     ): Promise<DirectorySnapshot | undefined> {
-        return this.#span("destack.git.snapshot", async () => {
-            // copy the references until two copies agree
-            const path = this.#path(id);
-            const { files } = this.environment;
-            const read = () =>
-                DirectorySnapshot.copy(path, files, store, {
-                    paths: REFERENCES,
+        return this.#span("destack.git.snapshot", () =>
+            this.#enqueue(id, async () => {
+                // hydrate from the bucket when bucket-backed, returning absent if deleted
+                const path = this.#path(id);
+                if (this.#sync !== undefined) {
+                    const synced = await this.#sync.syncFromBucket(id, path);
+                    if (synced.manifest === undefined) {
+                        return undefined;
+                    }
+                }
+
+                // copy the references until two copies agree
+                const { files } = this.environment;
+                const read = () =>
+                    DirectorySnapshot.copy(path, files, store, {
+                        paths: REFERENCES,
+                        filter: isSnapshotFile,
+                    });
+                let references = await read();
+                let again = await read();
+                while (canonicalize(references) !== canonicalize(again)) {
+                    references = again;
+                    again = await read();
+                }
+
+                // copy the objects after them, as git writes an object before a reference to it
+                const known = Object.fromEntries(
+                    Object.entries(base).filter(([each]) => PACK_FILE.test(each)),
+                );
+                const objects = await DirectorySnapshot.copy(path, files, store, {
+                    paths: ["objects"],
                     filter: isSnapshotFile,
+                    known,
                 });
-            let references = await read();
-            let again = await read();
-            while (canonicalize(references) !== canonicalize(again)) {
-                references = again;
-                again = await read();
-            }
 
-            // copy the objects after them, as git writes an object before a reference to it
-            const known = Object.fromEntries(
-                Object.entries(base).filter(([each]) => PACK_FILE.test(each)),
-            );
-            const objects = await DirectorySnapshot.copy(path, files, store, {
-                paths: ["objects"],
-                filter: isSnapshotFile,
-                known,
-            });
-
-            return references["HEAD"] === undefined ? undefined : { ...references, ...objects };
-        });
+                return references["HEAD"] === undefined ? undefined : { ...references, ...objects };
+            }),
+        );
     }
 
     /** Report whether a repository lacks a reference of a snapshot, as a missing one does. */
@@ -231,6 +322,32 @@ export class GitStorage {
     ): Promise<boolean> {
         return this.#span("destack.git.compare", () =>
             this.#stage(id, snapshot, store, async (staging) => {
+                // answer at once when the bucket manifest already has every wanted reference
+                if (this.#sync !== undefined) {
+                    const entry = await this.#sync.readManifest(id);
+                    if (entry === undefined) {
+                        return true;
+                    }
+                    const wanted = await ReferenceIndex.read(staging, this.environment);
+                    let isEqual = true;
+                    for (const [name, object] of wanted.objects) {
+                        const present = entry.manifest.references[name];
+                        if (GitReference.isCheckout(name) && present !== undefined) {
+                            continue;
+                        }
+                        if (present !== object) {
+                            isEqual = false;
+                            break;
+                        }
+                    }
+                    if (isEqual) {
+                        return false;
+                    }
+
+                    // hydrate inside the repository queue so concurrent hydrations never race
+                    const sync = this.#sync;
+                    await this.#enqueue(id, () => sync.syncFromBucket(id, this.#path(id)));
+                }
                 const missing = await this.#missing(id, staging, date);
 
                 return missing === undefined || missing.size > 0;
@@ -246,44 +363,60 @@ export class GitStorage {
         date: PlainDate,
     ): Promise<void> {
         return this.#span("destack.git.restore", () =>
-            this.#stage(id, snapshot, store, async (staging) => {
-                // leave a repository that has every reference
-                const missing = await this.#missing(id, staging, date);
-                if (missing?.size === 0) {
-                    return;
-                }
-
-                // stage the objects too, and require every one its references reach
+            this.#enqueue(id, async () => {
                 const path = this.#path(id);
-                const { files } = this.environment;
-                const objects = Object.entries(snapshot).filter(([file]) => isObject(file));
-                await DirectorySnapshot.place(Object.fromEntries(objects), staging, files, store);
-                await Git.run(
-                    staging,
-                    ["fsck", "--connectivity-only", "--no-dangling"],
-                    this.environment,
-                );
+                const synced =
+                    this.#sync === undefined
+                        ? undefined
+                        : await this.#sync.syncFromBucket(id, path);
+                await this.#stage(id, snapshot, store, async (staging) => {
+                    // leave a repository that has every reference
+                    const missing = await this.#missing(id, staging, date);
+                    if (missing?.size === 0) {
+                        return;
+                    }
 
-                // fetch the missing references into the present repository
-                if (missing !== undefined) {
-                    const refspecs = await Promise.all(
-                        [...missing].map(([name, target]) =>
-                            this.#refspec(path, staging, name, target),
-                        ),
+                    // stage the objects too, and require every one its references reach
+                    const { files } = this.environment;
+                    const objects = Object.entries(snapshot).filter(([file]) => isObject(file));
+                    await DirectorySnapshot.place(
+                        Object.fromEntries(objects),
+                        staging,
+                        files,
+                        store,
                     );
                     await Git.run(
-                        path,
-                        ["fetch", "--quiet", "--atomic", "--no-tags", "--stdin", staging],
+                        staging,
+                        ["fsck", "--connectivity-only", "--no-dangling"],
                         this.environment,
-                        { input: refspecs.map((each) => `${each}\n`).join("") },
                     );
-                }
-                // move a missing repository into place
-                else {
-                    await files.sync(staging, "device");
-                    await files.rename(staging, path);
-                    await files.sync(this.directory, "device");
-                }
+
+                    // fetch the missing references into the present repository
+                    if (missing !== undefined) {
+                        const refspecs = await Promise.all(
+                            [...missing].map(([name, target]) =>
+                                this.#refspec(path, staging, name, target),
+                            ),
+                        );
+                        await Git.run(
+                            path,
+                            ["fetch", "--quiet", "--atomic", "--no-tags", "--stdin", staging],
+                            this.environment,
+                            { input: refspecs.map((each) => `${each}\n`).join("") },
+                        );
+                    }
+                    // move a missing repository into place
+                    else {
+                        await files.sync(staging, "device");
+                        await files.rename(staging, path);
+                        await files.sync(this.directory, "device");
+                    }
+
+                    // publish the restored references to the regional bucket
+                    if (this.#sync !== undefined && synced !== undefined) {
+                        await this.#sync.syncToBucket(id, path, synced);
+                    }
+                });
             }),
         );
     }
@@ -411,129 +544,260 @@ export class GitStorage {
 
     /** Delete a repository's directory after moving it away in one rename. */
     delete(id: string): Promise<void> {
-        return this.#span("destack.git.delete", async () => {
-            // move the repository away from its name and skip one already gone
-            const { files, random } = this.environment;
-            const trash = join(this.directory, `${DELETION_PREFIX}${Uuid.v4(random)}`);
-            try {
-                await files.rename(this.#path(id), trash);
-            } catch (error) {
-                if (FileSystemError.is(error, "FILE_NOT_FOUND")) {
-                    return;
-                }
-                throw error;
-            }
+        return this.#span("destack.git.delete", () =>
+            this.#enqueue(id, async () => {
+                // remove the regional manifest first, then objects (bucket versioning keeps 30-day history)
+                await this.#sync?.deleteFromBucket(id);
 
-            // remove it where nothing else opens it
-            await files.remove(trash, { recursive: true, force: true });
-        });
+                // move the repository away from its name and skip one already gone
+                const { files, random } = this.environment;
+                const trash = join(this.directory, `${DELETION_PREFIX}${Uuid.v4(random)}`);
+                try {
+                    await files.rename(this.#path(id), trash);
+                } catch (error) {
+                    if (FileSystemError.is(error, "FILE_NOT_FOUND")) {
+                        return;
+                    }
+                    throw error;
+                }
+
+                // remove it where nothing else opens it
+                await files.remove(trash, { recursive: true, force: true });
+            }),
+        );
     }
 
     /** List the branches, tags and checkouts with HEAD. */
     references(id: string): Promise<GitListing> {
-        return this.#span("destack.git.references", async () => {
-            // list the branches, tags and checkouts beside HEAD's branch
-            const path = this.#path(id);
-            const [listed, symbolic] = await Promise.all([
-                Git.run(
-                    path,
-                    [
-                        "for-each-ref",
-                        "--format=%(refname) %(objectname) %(objecttype) %(*objectname) %(*objecttype)",
-                        ...Object.values(GitReference.namespaces),
-                    ],
-                    this.environment,
-                ),
-                Git.run(path, ["symbolic-ref", "HEAD"], this.environment),
-            ]);
+        return this.#span("destack.git.references", () =>
+            this.#enqueue(id, async () => {
+                // ensure local bare repo matches the regional bucket manifest before reading refs
+                const path = this.#path(id);
+                await this.#sync?.syncFromBucket(id, path);
+                const [listed, symbolic] = await Promise.all([
+                    Git.run(
+                        path,
+                        [
+                            "for-each-ref",
+                            "--format=%(refname) %(objectname) %(objecttype) %(*objectname) %(*objecttype)",
+                            ...Object.values(GitReference.namespaces),
+                        ],
+                        this.environment,
+                    ),
+                    Git.run(path, ["symbolic-ref", "HEAD"], this.environment),
+                ]);
 
-            // read each reference with its object and tagged object
-            const rows = listed
-                .split("\n")
-                .filter((line) => line !== "")
-                .map((line) => GitStorage.#row(line));
+                // read each reference with its object and tagged object
+                const rows = listed
+                    .split("\n")
+                    .filter((line) => line !== "")
+                    .map((line) => GitStorage.#row(line));
 
-            // peel tags of tags in one batch
-            const nested = rows.filter((row) => row.taggedType === "tag").map((row) => row.name);
-            const peeled =
-                nested.length === 0
-                    ? ""
-                    : await Git.run(
-                          path,
-                          ["cat-file", "--batch-check=%(objectname) %(objecttype)"],
-                          this.environment,
-                          { input: nested.map((name) => `${name}^{commit}\n`).join("") },
-                      );
+                // peel tags of tags in one batch
+                const nested = rows
+                    .filter((row) => row.taggedType === "tag")
+                    .map((row) => row.name);
+                const peeled =
+                    nested.length === 0
+                        ? ""
+                        : await Git.run(
+                              path,
+                              ["cat-file", "--batch-check=%(objectname) %(objecttype)"],
+                              this.environment,
+                              { input: nested.map((name) => `${name}^{commit}\n`).join("") },
+                          );
 
-            // map each tag of tags to its final commit or to none
-            const answers = peeled.split("\n").filter((line) => line !== "");
-            const commits = new Map(
-                zip(nested, answers).map(([name, answer]) => {
-                    const [object, type] = answer.split(" ");
+                // map each tag of tags to its final commit or to none
+                const answers = peeled.split("\n").filter((line) => line !== "");
+                const commits = new Map(
+                    zip(nested, answers).map(([name, answer]) => {
+                        const [object, type] = answer.split(" ");
 
-                    return [
-                        name,
-                        type === "commit" && object !== undefined ? object : null,
-                    ] as const;
-                }),
-            );
+                        return [
+                            name,
+                            type === "commit" && object !== undefined ? object : null,
+                        ] as const;
+                    }),
+                );
 
-            // resolve each reference to its commit
-            const references: GitReference[] = rows.map((row) => ({
-                name: row.name,
-                object: row.object,
-                commit: GitStorage.#commit(row, commits),
-            }));
-            const head = symbolic.trim();
+                // resolve each reference to its commit
+                const references: GitReference[] = rows.map((row) => ({
+                    name: row.name,
+                    object: row.object,
+                    commit: GitStorage.#commit(row, commits),
+                }));
+                const head = symbolic.trim();
 
-            return {
-                defaultReference: references.some((reference) => reference.name === head)
-                    ? head
-                    : null,
-                references,
-            };
-        });
+                return {
+                    defaultReference: references.some((reference) => reference.name === head)
+                        ? head
+                        : null,
+                    references,
+                };
+            }),
+        );
     }
 
     /** Lease a repository through its local path, which needs no credential and never lapses. */
     open(id: string, mode: LeaseMode): Promise<Lease> {
-        return this.#span("destack.git.open", async () => {
-            return { url: this.#remote(id), mode, headers: {} };
-        });
+        return this.#span("destack.git.open", () =>
+            this.#enqueue(id, async () => {
+                await this.#sync?.syncFromBucket(id, this.#path(id));
+
+                return { url: this.#remote(id), mode, headers: {} };
+            }),
+        );
     }
 
     /** Answer a smart HTTP request below a leased repository with git http-backend. */
     serve(lease: Lease, path: string, request: Request): Promise<Response> {
         return this.#span("destack.git.serve", async () => {
-            // run git's smart HTTP server on the repository, enabling receive-pack for writes only
+            // identify pushes when a regional bucket backs this storage
             const repository = fileURLToPath(lease.url);
-            const { search } = new URL(request.url);
-            const header = (name: string) => request.headers.get(name) ?? "";
-            const child = this.environment.process.spawn(["git", "http-backend"], {
-                variables: {
-                    ...Git.variables(this.environment, []),
-                    GIT_PROJECT_ROOT: dirname(repository),
-                    GIT_HTTP_EXPORT_ALL: "1",
-                    PATH_INFO: `/${basename(repository)}${path}`,
-                    REQUEST_METHOD: request.method,
-                    QUERY_STRING: search.slice(1),
-                    CONTENT_TYPE: header("content-type"),
-                    HTTP_CONTENT_ENCODING: header("content-encoding"),
-                    GIT_PROTOCOL: header("git-protocol"),
-                    ...(lease.mode === "write" ? { REMOTE_USER: WRITER } : {}),
-                },
-                stdin: "pipe",
-                stdout: "pipe",
-                stderr: "inherit",
-            });
+            const repoName = basename(repository, ".git");
+            const sync = this.#sync;
+            const isPush =
+                sync !== undefined && path === "/git-receive-pack" && request.method === "POST";
 
-            // stream the request body in while the response streams out
-            const written =
-                request.body === null ? child.stdin.close() : Pipe.to(request.body, child.stdin);
-            written.catch(() => child.kill());
+            // run git http-backend: pushes hold the queue end-to-end; fetches only queue syncFromBucket
+            const runBackend = async (
+                synced: Awaited<ReturnType<GitBucketStorage["syncFromBucket"]>> | undefined,
+            ): Promise<Response> => {
+                // refuse pushes to a missing repository directory
+                if (isPush && !(await this.environment.files.exists(repository))) {
+                    return new Response("repository not found", { status: 404 });
+                }
 
-            return GitStorage.#respond(child.stdout);
+                // snapshot pre-push references and clear local ETag so a mid-push crash forces re-hydration
+                const beforeReferences =
+                    isPush && sync !== undefined
+                        ? await sync.readReferences(repository)
+                        : undefined;
+                if (isPush && sync !== undefined) {
+                    await sync.clearLocalEtag(repository);
+                }
+
+                // run git's smart HTTP server on the repository, enabling receive-pack for writes only
+                const { search } = new URL(request.url);
+                const header = (name: string) => request.headers.get(name) ?? "";
+                const child = this.environment.process.spawn(["git", "http-backend"], {
+                    variables: {
+                        ...Git.variables(this.environment, []),
+                        GIT_PROJECT_ROOT: dirname(repository),
+                        GIT_HTTP_EXPORT_ALL: "1",
+                        PATH_INFO: `/${basename(repository)}${path}`,
+                        REQUEST_METHOD: request.method,
+                        QUERY_STRING: search.slice(1),
+                        CONTENT_TYPE: header("content-type"),
+                        HTTP_CONTENT_ENCODING: header("content-encoding"),
+                        GIT_PROTOCOL: header("git-protocol"),
+                        ...(lease.mode === "write" ? { REMOTE_USER: WRITER } : {}),
+                    },
+                    stdin: "pipe",
+                    stdout: "pipe",
+                    stderr: "inherit",
+                });
+
+                // stream the request body in while the response streams out
+                const written =
+                    request.body === null
+                        ? child.stdin.close()
+                        : Pipe.to(request.body, child.stdin);
+                written.catch(() => child.kill());
+
+                // await receive-pack completion and publish to bucket guarded by remembered ETag
+                if (isPush && sync !== undefined && synced !== undefined) {
+                    const response = await GitStorage.#respond(child.stdout);
+                    const body = new Uint8Array(await response.arrayBuffer());
+                    const exitCode = await child.exited;
+                    if (exitCode === 0 && (await this.environment.files.exists(repository))) {
+                        try {
+                            // repack inside the repository queue before uploading so new packs land before old ones go
+                            await this.#repackIfNeeded(repository);
+                            await sync.syncToBucket(repoName, repository, synced);
+                        } catch (error) {
+                            // revert local references if persisting to the bucket failed
+                            if (beforeReferences !== undefined) {
+                                await sync
+                                    .restoreReferences(repository, beforeReferences)
+                                    .catch((restoreError: unknown) => {
+                                        this.#scope.log.warn(
+                                            "destack.git.restore_references.failed",
+                                            {
+                                                "destack.git.repository": repoName,
+                                                "error.message":
+                                                    restoreError instanceof Error
+                                                        ? restoreError.message
+                                                        : String(restoreError),
+                                            },
+                                        );
+                                    });
+                            }
+                            throw error;
+                        }
+                    }
+
+                    return new Response(body, {
+                        status: exitCode === 0 ? response.status : 500,
+                        headers: response.headers,
+                    });
+                }
+
+                return GitStorage.#respond(child.stdout);
+            };
+
+            // serialize push end-to-end; serialize fetch hydration only
+            if (isPush) {
+                return await this.#enqueue(repoName, async () => {
+                    const synced =
+                        sync === undefined
+                            ? undefined
+                            : await sync.syncFromBucket(repoName, repository);
+
+                    return await runBackend(synced);
+                });
+            }
+            const synced =
+                sync === undefined
+                    ? undefined
+                    : await this.#enqueue(repoName, () =>
+                          sync.syncFromBucket(repoName, repository),
+                      );
+
+            return await runBackend(synced);
         });
+    }
+
+    /** Repack a repository geometrically past the packfile threshold. */
+    async #repackIfNeeded(repository: string): Promise<void> {
+        // count packfiles and run geometric repack once past the threshold
+        const packDirectory = join(repository, "objects/pack");
+        if (!(await this.environment.files.exists(packDirectory))) {
+            return;
+        }
+        const entries = await this.environment.files.readDirectory(packDirectory);
+        const packCount = entries.filter((entry) => entry.name.endsWith(".pack")).length;
+        if (packCount >= REPACK_PACK_THRESHOLD) {
+            await Git.run(repository, ["repack", "--geometric=2", "-d", "-q"], this.environment);
+        }
+    }
+
+    /** Serialize an operation per repository across all storages sharing `#queues`. */
+    async #enqueue<Result>(name: string, operation: () => Promise<Result>): Promise<Result> {
+        // chain onto the previous operation for this repository key
+        const key = `${this.#prefix}/${name}`;
+        const previous = this.#queues.get(key) ?? Promise.resolve();
+        const next = Promise.withResolvers<void>();
+        this.#queues.set(key, next.promise);
+        await previous;
+        try {
+            return await operation();
+        } finally {
+            next.resolve();
+            if (this.#queues.get(key) === next.promise) {
+                this.#queues.delete(key);
+            }
+        }
     }
 
     /** Read a CGI program's output as a response: its headers, then its body as it streams. */
@@ -590,7 +854,7 @@ export class GitStorage {
 
     /** Join two byte arrays. */
     static #concat(first: Uint8Array, second: Uint8Array): Uint8Array<ArrayBuffer> {
-        // copy both into one new array
+        // allocate a contiguous buffer and copy both slices into it
         const joined = new Uint8Array(first.length + second.length);
         joined.set(first);
         joined.set(second, first.length);
@@ -600,6 +864,7 @@ export class GitStorage {
 
     /** Find the first index of a byte sequence, or -1. */
     static #find(bytes: Uint8Array, sequence: Uint8Array): number {
+        // scan sequentially for the first matching byte offset
         for (let index = 0; index + sequence.length <= bytes.length; index += 1) {
             if (sequence.every((byte, offset) => bytes[index + offset] === byte)) {
                 return index;

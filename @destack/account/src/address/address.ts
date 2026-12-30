@@ -1,10 +1,11 @@
-import { Forwarded, HostAddress } from "@destack/environment";
+import { Forwarded, HostAddress, TIMEOUT_HEADER } from "@destack/environment";
 import { type Identifier, present, schema } from "@destack/schema";
 import { AccountHandle, HANDLE_LENGTH } from "./handle.ts";
 import { MachineName } from "../object/machine.ts";
 import { HOME_INSTALLATION, HOME_SPACE } from "../object/account.ts";
 import { Hostname } from "../object/domain.ts";
-import { InstallationName, PackageMount } from "@destack/object";
+import { EDITION_HEADER, InstallationName, PackageMount, VERSION_HEADER } from "@destack/object";
+import { BOOKMARK_HEADER } from "@destack/object/client";
 import { RepositoryName } from "@destack/package";
 import { ObjectReference } from "@destack/sync";
 import { Label } from "./label.ts";
@@ -153,14 +154,16 @@ export type UniverseLink =
           readonly path: string;
       };
 
-/** A universe's address: its origin, and the parent domains of its spaces' and machines' names. */
+/** A universe's address: its origin, and the parent domains of its Home, spaces and machines. */
 export class UniverseOrigin {
     /** A universe's address as JSON: its origin and its domains. */
     static readonly schema = schema.object({
-        /** The universe's origin, its issuer's, such as `https://destack.app`. */
+        /** The universe's origin, its issuer's, such as `https://universe.destack.app`. */
         origin: schema.url(),
         /** The domains the universe serves beside its origin's. */
         domains: schema.object({
+            /** The domain of Home's account pages, such as `destack.app`. */
+            home: Hostname,
             /** The domain of spaces' views, such as `destack.space`. */
             space: Hostname,
             /** The domain of machines, such as `destack.computer`. */
@@ -285,9 +288,34 @@ export class UniverseOrigin {
         return target.href;
     }
 
-    /** Build the URL of one of the universe's pages, such as `https://destack.app/sign-in`. */
+    /** Redirect public universe paths arriving at Home's origin with 307, absent elsewhere. */
+    redirect(request: Request): Response | undefined {
+        // leave requests to the universe itself or non-universe paths alone
+        const url = new URL(request.url);
+        if (url.origin !== this.pages || this.pages === this.origin) {
+            return undefined;
+        }
+        const kind = UniverseOrigin.path(url.pathname);
+        if (kind === "link" || kind === "object" || kind === "npm" || kind === "schema") {
+            return new Response(null, {
+                status: 307,
+                headers: {
+                    location: `${this.origin}${url.pathname}${url.search}`,
+                },
+            });
+        }
+
+        return undefined;
+    }
+
+    /** The origin of Home's account pages, such as `https://destack.app`. */
+    get pages(): string {
+        return this.url(this.domains.home);
+    }
+
+    /** Build the URL of one of Home's account pages, such as `https://destack.app/sign-in`. */
     page(page: keyof typeof UNIVERSE_PAGES): URL {
-        return new URL(UniverseOrigin.page(page), this.origin);
+        return new URL(UniverseOrigin.page(page), this.pages);
     }
 
     /** The universe's own domain, its origin's host name. */
@@ -357,6 +385,22 @@ export class UniverseOrigin {
     toJSON(): schema.Infer<typeof UniverseOrigin.schema> {
         return { origin: this.origin, domains: this.domains };
     }
+
+    /** Request headers Home pages send to the universe, shared by CORS preflight and clients. */
+    static readonly corsRequestHeaders: readonly string[] = [
+        "accept",
+        "authorization",
+        "content-type",
+        "traceparent",
+        "tracestate",
+        BOOKMARK_HEADER,
+        EDITION_HEADER,
+        TIMEOUT_HEADER,
+        VERSION_HEADER,
+    ];
+
+    /** Response headers the universe exposes to Home pages across origins. */
+    static readonly corsResponseHeaders: readonly string[] = [BOOKMARK_HEADER];
 }
 
 /** A machine of an account: `<machine>--<handle>.destack.computer`. */

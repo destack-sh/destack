@@ -2,7 +2,7 @@ import { type Environment, type FileLock, FileSystemError } from "@destack/envir
 import { Digest, schema, Uuid } from "@destack/schema";
 import { UpdateError } from "../error/error.ts";
 import { dirname, isAbsolute, join, resolve } from "node:path";
-import { type Manifest, RECEIPT } from "../manifest/manifest.ts";
+import { FormatRange, type Manifest, RECEIPT } from "../manifest/manifest.ts";
 import type { Download } from "../repository/repository.ts";
 import { Release } from "../release/release.ts";
 import { installApplication } from "../apple/install.ts";
@@ -13,8 +13,8 @@ export const PRIVATE_DIRECTORY_MODE = 0o700;
 /** The mode of a device's private files: the owner's alone. */
 const PRIVATE_FILE_MODE = 0o600;
 
-/** The persisted record of the current release, read without a later release's fields. */
-const CurrentRecord = schema
+/** One release identity stored in installation records. */
+const ReleaseRecord = schema
     .object({
         /** The calendar version. */
         version: schema.string(),
@@ -25,25 +25,61 @@ const CurrentRecord = schema
     })
     .strip();
 
+/** The persisted record of the current release, read without a later release's fields. */
+const CurrentRecord = ReleaseRecord.extend({
+    /** The release active immediately before this one, for rollback. */
+    previous: ReleaseRecord.exactOptional(),
+});
+
 /** The persisted record of a staged release. */
-const StagedRecord = CurrentRecord.extend({
+const StagedRecord = ReleaseRecord.extend({
     /** The archive digest installed before staging, when present. */
     previous: Digest.exactOptional(),
 });
 
 /** The persisted intent to activate a staged release. */
-const ActivationRecord = CurrentRecord.extend({
+const ActivationRecord = ReleaseRecord.extend({
     /** The absolute native application destination, for macOS releases. */
     application: schema.string().exactOptional(),
     /** The native application bundle identifier, for macOS releases. */
     applicationIdentifier: schema.string().exactOptional(),
+    /** Whether this activation restores the recorded previous release. */
+    isRollback: schema.boolean().exactOptional(),
 });
+
+/** One stored data format raised between an older release and a newer release. */
+export interface FormatChange {
+    /** Stored format name, such as `database` or `copy`. */
+    readonly name: string;
+    /** Version in the older release, absent if the format did not exist there. */
+    readonly from: number | undefined;
+    /** Version in the newer release. */
+    readonly to: number;
+}
+
+/** Find stored formats whose current version is higher in `newer` than in `older`. */
+function compareFormats(
+    older: Readonly<Record<string, { readonly current: number; readonly oldest: number }>>,
+    newer: Readonly<Record<string, { readonly current: number; readonly oldest: number }>>,
+): readonly FormatChange[] {
+    const changes: FormatChange[] = [];
+    for (const [name, newerRange] of Object.entries(newer)) {
+        const olderRange = older[name];
+        if (olderRange === undefined || newerRange.current > olderRange.current) {
+            changes.push({ name, from: olderRange?.current, to: newerRange.current });
+        }
+    }
+
+    return changes;
+}
 
 /** The receipt in a verified distribution directory, read without a later release's fields. */
 const Receipt = schema
     .object({
         /** The archive digest the distribution was extracted from. */
         sha256: Digest,
+        /** Format version ranges recorded in the release's signed manifest. */
+        formats: schema.record(schema.string(), FormatRange).exactOptional(),
     })
     .strip();
 
@@ -129,19 +165,40 @@ export class Installer {
     /** Read the current release without modifying application files. */
     async current(): Promise<InstalledRelease | undefined> {
         // read the current release record, absent before installation
+        const record = await this.#currentRecord();
+        if (record === undefined) {
+            return undefined;
+        }
+        const release = new Release(record.version, record.target);
+
+        return { release, sha256: record.sha256, directory: this.path(release) };
+    }
+
+    /** Read the previous release recorded for rollback, absent when none is stored. */
+    async previous(): Promise<InstalledRelease | undefined> {
+        // read the recorded previous release from current.json
+        const record = await this.#currentRecord();
+        if (record?.previous === undefined) {
+            return undefined;
+        }
+        const release = new Release(record.previous.version, record.previous.target);
+
+        return { release, sha256: record.previous.sha256, directory: this.path(release) };
+    }
+
+    /** Read and parse current.json, absent before installation. */
+    async #currentRecord() {
+        // read and validate current.json, absent before installation
         const source = await this.#read("current.json");
         if (source === undefined) {
             return undefined;
         }
-
-        // validate the persisted release before constructing its path
         const record = CurrentRecord.safeParse(JSON.parse(source));
         if (!record.success) {
             throw UpdateError.of("RECORD_BROKEN", "installed release record does not parse");
         }
-        const release = new Release(record.data.version, record.data.target);
 
-        return { release, sha256: record.data.sha256, directory: this.path(release) };
+        return record.data;
     }
 
     /** Check a download's executables, then keep it as a version before activation. */
@@ -193,7 +250,11 @@ export class Installer {
         // check the download, then move it beside the active version with its receipt
         await check(download.directory);
         await files.mkdir(dirname(directory), { recursive: true, mode: PRIVATE_DIRECTORY_MODE });
-        const receipt = JSON.stringify({ sha256: download.sha256 });
+        const { formats } = download.manifest;
+        const receipt = JSON.stringify({
+            sha256: download.sha256,
+            ...(formats === undefined ? {} : { formats }),
+        });
         await files.writeTextFile(join(download.directory, RECEIPT), receipt, {
             mode: PRIVATE_FILE_MODE,
         });
@@ -296,7 +357,9 @@ export class Installer {
                 "could not verify the activation receipt: it does not match the staged release",
             );
         }
-        await this.checkActivation(release, record.sha256);
+        if (record.isRollback !== true) {
+            await this.checkActivation(release, record.sha256);
+        }
         if (release.target.endsWith("apple-darwin")) {
             const { application, applicationIdentifier } = record;
             if (
@@ -318,26 +381,157 @@ export class Installer {
             );
         }
 
-        // select the release only after platform installation succeeds
+        // select the release idempotently, keeping previous across repeated recoveries
+        const prior = await this.#currentRecord();
+        const isSameCurrent =
+            prior !== undefined &&
+            prior.version === release.version &&
+            prior.sha256 === record.sha256;
+        const previous =
+            record.isRollback === true
+                ? undefined
+                : isSameCurrent
+                  ? prior.previous
+                  : prior === undefined
+                    ? undefined
+                    : {
+                          version: prior.version,
+                          target: prior.target,
+                          sha256: prior.sha256,
+                      };
         const current =
             JSON.stringify({
                 version: release.version,
                 target: release.target,
                 sha256: record.sha256,
+                ...(previous === undefined ? {} : { previous }),
             }) + "\n";
         await this.#replace("current.json", current);
+
+        // keep the current symlink aligned with current.json, which decides, for systemd and SSM
+        if (!release.target.endsWith("pc-windows-msvc")) {
+            const link = join(this.directory, "current");
+            const temporary = join(this.directory, "current.next");
+            await files.remove(temporary, { force: true });
+            await files.symlink(join("versions", release.directory), temporary);
+            await files.rename(temporary, link);
+        }
         await files.remove(join(this.directory, "staged.json"), { force: true });
         await files.remove(join(this.directory, "activate.json"));
     }
 
+    /** List formats a target manifest raises above the active release, which block rollback. */
+    async formatChanges(manifest: Manifest): Promise<readonly FormatChange[]> {
+        // refuse a release manifest without recorded stored formats
+        if (manifest.formats === undefined) {
+            throw UpdateError.of(
+                "RELEASE_BLOCKED",
+                "cannot evaluate rollback safety: target release manifest has no recorded formats",
+            );
+        }
+        const current = await this.current();
+        if (current === undefined) {
+            return [];
+        }
+        const currentReceipt = await this.#receiptRecord(current.directory);
+        if (currentReceipt?.formats === undefined) {
+            throw UpdateError.of(
+                "RELEASE_BLOCKED",
+                `cannot evaluate rollback safety: current release '${current.release.version}' has no recorded formats`,
+            );
+        }
+
+        return compareFormats(currentReceipt.formats, manifest.formats);
+    }
+
+    /** Switch back to the previous release after verifying its receipt and manifest formats. */
+    async rollback(
+        application?: string,
+        applicationIdentifier?: string,
+    ): Promise<InstalledRelease> {
+        // require a recorded previous release
+        const current = await this.current();
+        const previous = await this.previous();
+        if (previous === undefined || current === undefined) {
+            throw UpdateError.of(
+                "RELEASE_BLOCKED",
+                "cannot roll back: no previous release is recorded",
+            );
+        }
+
+        // require a destination for native macOS bundles
+        const isMac = previous.release.target.endsWith("apple-darwin");
+        const isIdentified = applicationIdentifier !== undefined && applicationIdentifier !== "";
+        if (isMac !== (application !== undefined) || (isMac && !isIdentified)) {
+            throw UpdateError.of(
+                "OPTIONS_INVALID",
+                "macOS release option set is invalid: must have an application destination and identifier",
+            );
+        }
+
+        // verify the previous release's directory, receipt and format compatibility against current
+        if (!(await this.environment.files.exists(previous.directory))) {
+            throw UpdateError.of(
+                "VERIFICATION_BROKEN",
+                `cannot roll back to '${previous.release.version}': release directory is missing`,
+            );
+        }
+        const previousReceipt = await this.#receiptRecord(previous.directory);
+        if (previousReceipt?.sha256 !== previous.sha256) {
+            throw UpdateError.of(
+                "VERIFICATION_BROKEN",
+                `cannot roll back to '${previous.release.version}': receipt does not match`,
+            );
+        }
+        const currentReceipt = await this.#receiptRecord(current.directory);
+        if (currentReceipt?.formats === undefined) {
+            throw UpdateError.of(
+                "RELEASE_BLOCKED",
+                `cannot roll back to '${previous.release.version}': current release '${current.release.version}' has no recorded formats`,
+            );
+        }
+        if (previousReceipt.formats === undefined) {
+            throw UpdateError.of(
+                "RELEASE_BLOCKED",
+                `cannot roll back to '${previous.release.version}': previous release has no recorded formats`,
+            );
+        }
+        const [firstRaised] = compareFormats(previousReceipt.formats, currentReceipt.formats);
+        if (firstRaised !== undefined) {
+            throw UpdateError.of(
+                "RELEASE_BLOCKED",
+                `cannot roll back to '${previous.release.version}': format '${firstRaised.name}' was raised from '${firstRaised.from ?? "none"}' to '${firstRaised.to}'`,
+            );
+        }
+
+        // activate the previous release through the same recovery path as forward updates
+        const record = {
+            version: previous.release.version,
+            target: previous.release.target,
+            sha256: previous.sha256,
+            isRollback: true,
+            application,
+            applicationIdentifier,
+        };
+        await this.#replace("activate.json", JSON.stringify(record));
+        await this.recover();
+
+        return previous;
+    }
+
     /** Read the archive digest in a distribution's receipt, absent for a broken receipt. */
     async #receipt(directory: string): Promise<Digest | undefined> {
+        return (await this.#receiptRecord(directory))?.sha256;
+    }
+
+    /** Read a distribution's receipt record, absent for a broken receipt. */
+    async #receiptRecord(directory: string): Promise<schema.Infer<typeof Receipt> | undefined> {
         // read the receipt, which staging wrote
         const text = await this.environment.files.readTextFile(join(directory, RECEIPT));
 
         // take a cut file as a broken receipt
         try {
-            return Receipt.safeParse(JSON.parse(text)).data?.sha256;
+            return Receipt.safeParse(JSON.parse(text)).data;
         } catch {
             return undefined;
         }

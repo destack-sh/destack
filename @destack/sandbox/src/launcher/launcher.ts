@@ -1,8 +1,9 @@
-import { dirname, sep } from "node:path";
+import { dirname, join, sep } from "node:path";
 import { SandboxManager, getDefaultWritePaths } from "@anthropic-ai/sandbox-runtime";
 import { getApplySeccompBinaryPath } from "@anthropic-ai/sandbox-runtime/dist/sandbox/generate-seccomp-filter.js";
 import {
     type Environment,
+    HostAddress,
     type OperatingSystem,
     type Process,
     FileSystemError,
@@ -10,8 +11,15 @@ import {
     type Signal,
     type Subprocess,
 } from "@destack/environment";
+import { Uuid } from "@destack/schema";
+import { TelemetryScope } from "@destack/telemetry";
 import { SandboxError } from "../error/index.ts";
-import { LauncherRequest, type SandboxExit, type SandboxOptions } from "../sandbox/message.ts";
+import {
+    LauncherRequest,
+    type SandboxExit,
+    type SandboxLimits,
+    type SandboxOptions,
+} from "../sandbox/message.ts";
 import { SandboxTool } from "../sandbox/tools.ts";
 
 /** The macOS service delivering file events, which file watchers such as a bundler's read. */
@@ -45,6 +53,133 @@ const RELAY_PORTS = [3128, 1080] as const;
 /** The checks of the relays before a start fails, one each 10 ms: 10 s, past any loaded host. */
 const RELAY_CHECKS = 1000;
 
+/** Cgroup v2 mount root on Linux. */
+const CGROUP_ROOT = "/sys/fs/cgroup";
+
+/** Cgroup v2 controllers required for sandbox resource limits. */
+const CGROUP_CONTROLLERS = "+memory +cpu +pids";
+
+/** Maximum wait for a killed sandbox cgroup to drain before removing it (5 s). */
+const CGROUP_DRAIN_ATTEMPTS = 500;
+
+/** A delegated Linux cgroup v2 leaf directory enforcing one sandbox's resource limits. */
+export class SandboxCgroup {
+    /** Absolute path to the leaf cgroup directory under `/sys/fs/cgroup`. */
+    readonly directory: string;
+
+    /** Wrap an existing leaf cgroup directory path. */
+    constructor(directory: string) {
+        this.directory = directory;
+    }
+
+    /** Create a leaf cgroup v2 directory with memory, swap, CPU, and task limits. */
+    static async create(
+        limits: SandboxLimits,
+        environment: Environment<"files">,
+        root: string = CGROUP_ROOT,
+        scope?: TelemetryScope,
+    ): Promise<SandboxCgroup> {
+        // locate this process's delegated parent cgroup from /proc/self/cgroup
+        const { files, random } = environment;
+        const raw = await files.readTextFile("/proc/self/cgroup").catch(() => undefined);
+        const match = raw === undefined ? null : /^0::(.*)$/mu.exec(raw);
+        if (match === null || match[1] === undefined) {
+            throw SandboxError.of(
+                "START_BROKEN",
+                "cannot apply sandbox limits: Linux cgroup v2 hierarchy is unavailable",
+            );
+        }
+        const selfRelative = match[1].replace(/^\/+/u, "");
+        const parentRelative = selfRelative.endsWith("/server")
+            ? selfRelative.slice(0, -"/server".length)
+            : selfRelative;
+        const parentDirectory = parentRelative === "" ? root : join(root, parentRelative);
+        const cgroupDirectory = join(parentDirectory, `sandbox-${Uuid.v4(random)}`);
+
+        // enable controllers on the delegated parent, create the leaf cgroup, and write limits
+        try {
+            await files.writeTextFile(
+                join(parentDirectory, "cgroup.subtree_control"),
+                CGROUP_CONTROLLERS,
+            );
+        } catch (error) {
+            scope?.log.warn("destack.sandbox.cgroup.subtree_control_failed", {
+                "destack.sandbox.cgroup": parentDirectory,
+                "error.message": error instanceof Error ? error.message : String(error),
+            });
+        }
+        try {
+            await files.mkdir(cgroupDirectory);
+            await files.writeTextFile(
+                join(cgroupDirectory, "memory.max"),
+                `${limits.memoryBytes}\n`,
+            );
+            await files.writeTextFile(join(cgroupDirectory, "memory.swap.max"), "0\n");
+            await files.writeTextFile(
+                join(cgroupDirectory, "cpu.max"),
+                `${Math.round(limits.cpuPercent * 1000)} 100000\n`,
+            );
+            await files.writeTextFile(join(cgroupDirectory, "pids.max"), `${limits.maxTasks}\n`);
+        } catch (error) {
+            await files.remove(cgroupDirectory, { force: true }).catch(() => {});
+            const detail = error instanceof Error ? error.message : String(error);
+            throw SandboxError.of(
+                "START_BROKEN",
+                `cannot apply sandbox limits in '${parentDirectory}': ${detail}`,
+            );
+        }
+
+        return new SandboxCgroup(cgroupDirectory);
+    }
+
+    /** Build the spawn argv, passing cgroup path and command as positional arguments. */
+    static command(wrapped: string, cgroup?: SandboxCgroup): [string, ...string[]] {
+        if (cgroup !== undefined) {
+            return [
+                "/bin/sh",
+                "-c",
+                'printf "%s\\n" "$$" > "$1/cgroup.procs" && exec /bin/sh -c "$2"',
+                "sh",
+                cgroup.directory,
+                wrapped,
+            ];
+        }
+
+        return ["/bin/sh", "-c", wrapped];
+    }
+
+    /** Kill surviving descendants, wait until empty, and remove the cgroup directory. */
+    async remove(environment: Environment<"files">, scope?: TelemetryScope): Promise<void> {
+        // kill all processes in the cgroup and wait until cgroup.procs is empty before rmdir
+        const { files, clock } = environment;
+        await files.writeTextFile(join(this.directory, "cgroup.kill"), "1\n").catch(() => {});
+        let isDrained = false;
+        for (let attempt = 0; attempt < CGROUP_DRAIN_ATTEMPTS; attempt += 1) {
+            const procs = await files
+                .readTextFile(join(this.directory, "cgroup.procs"))
+                .catch(FileSystemError.absent);
+            if (procs === undefined || procs.trim() === "") {
+                isDrained = true;
+                break;
+            }
+            await clock.sleep(10);
+        }
+        if (!isDrained) {
+            scope?.log.warn("destack.sandbox.cgroup.drain_timeout", {
+                "destack.sandbox.cgroup": this.directory,
+            });
+        }
+        try {
+            await files.remove(this.directory, { force: true });
+        } catch (error) {
+            scope?.log.warn("destack.sandbox.cgroup.remove_failed", {
+                "destack.sandbox.cgroup": this.directory,
+                "error.message": error instanceof Error ? error.message : String(error),
+            });
+        }
+    }
+}
+
 /** Run one sandbox manager under a private parent connection. */
 export async function runLauncher(
     environment: Environment<"process" | "host" | "files">,
@@ -58,7 +193,9 @@ export async function runLauncher(
     }
     const request = Promise.withResolvers<SandboxOptions>();
     const stopped = new AbortController();
+    const scope = TelemetryScope.of(import.meta.destack.package, environment.telemetry);
     let child: Subprocess | undefined;
+    let cgroup: SandboxCgroup | undefined;
     let exit: SandboxExit | undefined;
     let gracePeriod = 0;
     let isConnected = true;
@@ -132,19 +269,12 @@ export async function runLauncher(
                     denyRead: ["/", ...nested],
                     allowRead: [...read, ...write],
                     allowWrite: write,
-                    denyWrite: getDefaultWritePaths().filter((path) => !path.startsWith("/dev/")),
+                    denyWrite: [
+                        ...getDefaultWritePaths().filter((path) => !path.startsWith("/dev/")),
+                        CGROUP_ROOT,
+                    ],
                 },
-                network: {
-                    allowedDomains: options.network,
-                    deniedDomains: [],
-                    allowUnixSockets: [...options.sockets, temporary],
-                    // allow Unix sockets on Linux, bounded by the sandbox's mounts and network namespace
-                    allowAllUnixSockets: host.os === "linux",
-                    // bind loopback ports for the workload's own processes when it may serve
-                    allowLocalBinding: options.listening === "loopback",
-                    // watch readable files through macOS file events, as Linux's inotify watches them in the mounts
-                    allowMachLookup: [FILE_EVENTS_SERVICE],
-                },
+                network: launcherNetworkConfiguration(options, host.os, temporary),
             },
             undefined,
             false,
@@ -161,7 +291,10 @@ export async function runLauncher(
             undefined,
             stopped.signal,
         );
-        const workload = process.spawn(["/bin/sh", "-c", wrapped], {
+        if (host.os === "linux" && options.limits !== undefined) {
+            cgroup = await SandboxCgroup.create(options.limits, environment, CGROUP_ROOT, scope);
+        }
+        const workload = process.spawn(SandboxCgroup.command(wrapped, cgroup), {
             workingDirectory: options.directory,
             variables: options.environment,
             isDetached: true,
@@ -208,8 +341,11 @@ export async function runLauncher(
         }
         process.exitCode = 1;
     } finally {
-        // report completion only after releasing proxies
+        // report completion only after killing and removing any cgroup and releasing proxies
         try {
+            if (cgroup !== undefined) {
+                await cgroup.remove(environment, scope);
+            }
             await SandboxManager.reset();
             if (exit && isConnected) {
                 parent.send({ type: "exit", exit });
@@ -220,6 +356,30 @@ export async function runLauncher(
             }
         }
     }
+}
+
+/** Build the sandbox-runtime network configuration from launcher options. */
+export function launcherNetworkConfiguration(
+    options: Pick<SandboxOptions, "network" | "sockets" | "listening" | "isPublicOnly">,
+    os: OperatingSystem,
+    temporary: string,
+) {
+    const deniedDomains: string[] = [];
+
+    return {
+        allowedDomains: [...options.network],
+        deniedDomains,
+        ...(options.isPublicOnly
+            ? { deniedResolvedAddresses: [...HostAddress.privateNetworks] }
+            : {}),
+        allowUnixSockets: [...options.sockets, temporary],
+        // allow Unix sockets on Linux, bounded by the sandbox's mounts and network namespace
+        allowAllUnixSockets: os === "linux",
+        // bind loopback ports for the workload's own processes when it may serve
+        allowLocalBinding: options.listening === "loopback",
+        // watch readable files through macOS file events, as Linux's inotify watches them in the mounts
+        allowMachLookup: [FILE_EVENTS_SERVICE],
+    };
 }
 
 /**

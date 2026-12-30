@@ -4,8 +4,13 @@ import { DEVICE_CODE, EMAIL_CODE, OAuthClient } from "./party.ts";
 
 /** Test universe origin for OAuth client resolution tests. */
 const UNIVERSE = UniverseOrigin.of({
-    origin: "https://destack.app",
-    domains: { space: "destack.space", machine: "destack.machine", site: "destack.site" },
+    origin: "https://universe.destack.app",
+    domains: {
+        home: "destack.app",
+        space: "destack.space",
+        machine: "destack.machine",
+        site: "destack.site",
+    },
 });
 
 /** Minimal database stub for tests that resolve CIMD documents before querying applications. */
@@ -63,8 +68,8 @@ test("resolve a Client ID Metadata Document and enforce its redirects, grants, a
     const party = await OAuthClient.find(validId, EMPTY_DATABASE, UNIVERSE, network);
     party.requireRedirect("https://claude.ai/api/mcp/auth_callback");
     party.requireGrant("authorization_code");
-    party.requireResource("https://destack.app/mcp");
-    party.requireResource("https://destack.app/mcp/readonly");
+    party.requireResource("https://universe.destack.app/mcp");
+    party.requireResource("https://universe.destack.app/mcp/readonly");
     party.requireResource("https://home--alice.destack.space/mcp");
     party.requireResource("https://home--alice.destack.space/mcp/readonly");
     const badResource = await refusal(async () =>

@@ -136,3 +136,63 @@ test("count clients by address", () => {
         "192.0.2.7",
     ]);
 });
+
+test("read cf-connecting-ip from Cloudflare peers alone, dropping forged Forwarded", () => {
+    // build a request carrying both Forwarded and cf-connecting-ip, and one missing cf-connecting-ip
+    const both = new Request("http://127.0.0.1/tasks", {
+        headers: {
+            forwarded: "for=10.0.0.9;host=evil.example;proto=http",
+            "cf-connecting-ip": "198.51.100.7",
+            "x-forwarded-proto": "https",
+            host: "tasks.destack.space",
+        },
+    });
+    const missing = new Request("http://127.0.0.1/tasks", {
+        headers: { forwarded: "for=10.0.0.9;host=evil.example" },
+    });
+    // check Cloudflare with both headers, Cloudflare without header, loopback, and untrusted peer
+    const fromCloudflare = Forwarded.first(
+        Forwarded.receive(
+            both,
+            "173.245.48.1",
+            (peer) => HostAddress.isLoopback(peer),
+            (peer) => peer === "173.245.48.1",
+        ),
+    );
+    const fromCloudflareMissing = Forwarded.first(
+        Forwarded.receive(
+            missing,
+            "173.245.48.1",
+            (peer) => HostAddress.isLoopback(peer),
+            (peer) => peer === "173.245.48.1",
+        ),
+    );
+    const fromLoopback = Forwarded.first(
+        Forwarded.receive(
+            both,
+            "127.0.0.1",
+            (peer) => HostAddress.isLoopback(peer),
+            (peer) => peer === "173.245.48.1",
+        ),
+    );
+    const fromUntrusted = Forwarded.first(
+        Forwarded.receive(
+            both,
+            "203.0.113.9",
+            (peer) => HostAddress.isLoopback(peer),
+            (peer) => peer === "173.245.48.1",
+        ),
+    );
+
+    expect({
+        fromCloudflare,
+        fromCloudflareMissing,
+        fromLoopback,
+        fromUntrusted,
+    }).toEqual({
+        fromCloudflare: { for: "198.51.100.7", host: "tasks.destack.space", proto: "https" },
+        fromCloudflareMissing: { for: "173.245.48.1" },
+        fromLoopback: { for: "10.0.0.9", host: "evil.example", proto: "http" },
+        fromUntrusted: { for: "203.0.113.9" },
+    });
+});

@@ -43,12 +43,14 @@ test("configure self-hosted database URL, roles, and public endpoint", () => {
         {
             databases: server.databases instanceof URL ? server.databases.href : server.databases,
             endpoint: server.endpoint,
+            isPublicOnly: server.isPublicOnly,
             relay: server.relay,
             roles: server.roles,
         },
         {
             databases: runner.databases,
             endpoint: runner.endpoint,
+            isPublicOnly: runner.isPublicOnly,
             relay: runner.relay,
             roles: runner.roles,
         },
@@ -56,12 +58,14 @@ test("configure self-hosted database URL, roles, and public endpoint", () => {
         {
             databases: "postgres://postgres@127.0.0.1:5432/destack",
             endpoint: "https://eu.example.com",
+            isPublicOnly: false,
             relay: undefined,
             roles: ["host", "runner"],
         },
         {
             databases: "files",
             endpoint: undefined,
+            isPublicOnly: false,
             relay: { kind: "region" },
             roles: ["runner"],
         },

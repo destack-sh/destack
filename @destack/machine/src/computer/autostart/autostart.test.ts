@@ -1,4 +1,6 @@
 import type { OperatingSystem } from "@destack/environment";
+import { Health, type HealthState } from "@destack/object/server";
+import { present } from "@destack/schema";
 import { expect, onTestFinished, test } from "@destack/test";
 import { Autostart } from "./autostart.ts";
 import { LaunchAgent } from "./launchd.ts";
@@ -85,6 +87,94 @@ WantedBy=default.target
     });
 });
 
+test("describe system systemd units for machine and universe", async () => {
+    // render system units for machine and universe processes
+    const { commands } = await autostart("linux");
+    const machine = new SystemdService("destack-machine", "/var/lib/destack", commands, {
+        scope: "system",
+        process: "machine",
+        environment: {
+            DESTACK_CONFIG_FILE: "/etc/destack/machine.json",
+        },
+    });
+    const universe = new SystemdService("destack-universe", "/var/lib/destack", commands, {
+        scope: "system",
+        process: "universe",
+        environment: {
+            DESTACK_CONFIG_FILE: "/etc/destack/universe.json",
+        },
+    });
+
+    expect({
+        paths: [machine.path, universe.path],
+        machine: machine.describe("/opt/destack/current/bin/destack"),
+        universe: universe.describe("/opt/destack/current/bin/destack"),
+    }).toEqual({
+        paths: [
+            "/etc/systemd/system/destack-machine.service",
+            "/etc/systemd/system/destack-universe.service",
+        ],
+        machine: `[Unit]
+Description=Destack machine
+After=network-online.target local-fs.target
+Wants=network-online.target
+RequiresMountsFor=/var/lib/destack
+StartLimitIntervalSec=0
+
+[Service]
+Type=exec
+User=destack
+Group=destack
+WorkingDirectory=/var/lib/destack
+ExecStart=:"/opt/destack/current/bin/destack" "--process=machine"
+Environment="DESTACK_DIRECTORY=/var/lib/destack"
+Environment="DESTACK_CONFIG_FILE=/etc/destack/machine.json"
+Restart=always
+RestartSec=5
+TimeoutStopSec=30
+LimitNOFILE=65536
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+ReadWritePaths=/var/lib/destack
+Delegate=memory cpu pids
+DelegateSubgroup=server
+
+[Install]
+WantedBy=multi-user.target
+`,
+        universe: `[Unit]
+Description=Destack universe
+After=network-online.target local-fs.target
+Wants=network-online.target
+RequiresMountsFor=/var/lib/destack
+StartLimitIntervalSec=0
+
+[Service]
+Type=exec
+User=destack
+Group=destack
+WorkingDirectory=/var/lib/destack
+ExecStart=:"/opt/destack/current/bin/destack" "--process=universe"
+Environment="DESTACK_DIRECTORY=/var/lib/destack"
+Environment="DESTACK_CONFIG_FILE=/etc/destack/universe.json"
+Restart=always
+RestartSec=5
+TimeoutStopSec=30
+LimitNOFILE=65536
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+ReadWritePaths=/var/lib/destack
+Environment="NODE_EXTRA_CA_CERTS=/etc/ssl/certs/ca-certificates.crt"
+NoNewPrivileges=yes
+
+[Install]
+WantedBy=multi-user.target
+`,
+    });
+});
+
 test.skipIf(testHost().host.os !== "darwin")(
     "start a launchd job again right after its stop",
     async () => {
@@ -126,3 +216,110 @@ test.skipIf(testHost().host.os !== "darwin")(
         expect(isWaited).toBe(true);
     },
 );
+
+/** Create a system systemd service with a simulated clock, probe handler and restart counter. */
+async function probeService(
+    answer: (elapsed: number) => HealthState,
+    restarts: (elapsed: number) => string = () => "0",
+) {
+    // build a simulated linux host whose clock advances on sleep and whose systemctl answers NRestarts
+    const { commands } = await autostart("linux");
+    let now = 0;
+    const clock = Object.assign(commands.clock, {
+        now: () => now,
+        sleep: async (milliseconds: number) => {
+            now += milliseconds;
+        },
+    });
+    const network = Object.assign(commands.network, {
+        fetch: async (request: Request | string | URL) =>
+            present(
+                Health.probe(
+                    request instanceof Request ? request : new Request(String(request)),
+                    answer(now),
+                ),
+                "the readiness probe response",
+            ),
+    });
+    const process = Object.assign(commands.process, {
+        spawn: () => ({
+            pid: 1,
+            exited: Promise.resolve(0),
+            stdin: undefined,
+            stdout: new Response(`${restarts(now)}\n`).body ?? undefined,
+            stderr: new Response("").body ?? undefined,
+            kill: () => {},
+        }),
+    });
+    const service = new SystemdService(
+        "destack-machine",
+        "/var/lib/destack",
+        { ...commands, clock, network, process },
+        { scope: "system", process: "machine" },
+    );
+
+    return { service, elapsed: () => now };
+}
+
+test("wait through starting until ready", async () => {
+    // answer starting for 60 s, then up
+    const { service, elapsed } = await probeService((now) =>
+        now < 60_000
+            ? { status: "starting", reason: "space s1: it starts" }
+            : { status: "up", reason: "ok" },
+    );
+
+    await service.waitReady("http://127.0.0.1:443/readyz");
+    expect(elapsed()).toBe(60_000);
+});
+
+test("fail waitReady on down", async () => {
+    // fail immediately when the probe reports down
+    const { service, elapsed } = await probeService(() => ({
+        status: "down",
+        reason: "sandbox check failed",
+    }));
+
+    await expect(service.waitReady("http://127.0.0.1:443/readyz")).rejects.toThrow(
+        "is 'down': 'sandbox check failed'",
+    );
+    expect(elapsed()).toBe(0);
+});
+
+test("fail waitReady on restart", async () => {
+    // fail as soon as NRestarts grows during startup
+    let calls = 0;
+    const { service } = await probeService(
+        () => ({ status: "starting", reason: "it starts" }),
+        () => (calls++ >= 2 ? "1" : "0"),
+    );
+
+    await expect(service.waitReady("http://127.0.0.1:443/readyz")).rejects.toThrow(
+        "service 'destack-machine' restarted during startup: '1'",
+    );
+});
+
+test("fail waitReady on invalid restart count", async () => {
+    // fail loudly when systemctl returns a non-numeric restart count
+    const { service } = await probeService(
+        () => ({ status: "up", reason: "ok" }),
+        () => "not-a-number",
+    );
+
+    await expect(service.waitReady("http://127.0.0.1:443/readyz")).rejects.toThrow(
+        "invalid restart count for 'destack-machine': 'not-a-number'",
+    );
+});
+
+test("fail waitReady after starting cap", async () => {
+    // fail once the 10 minute starting cap expires
+    const { service, elapsed } = await probeService(() => ({
+        status: "starting",
+        reason: "space s1: it starts",
+    }));
+
+    await expect(service.waitReady("http://127.0.0.1:443/readyz")).rejects.toThrow(
+        "is 'starting': 'space s1: it starts'",
+    );
+    expect(elapsed()).toBe(599_000);
+});

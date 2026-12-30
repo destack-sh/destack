@@ -93,6 +93,7 @@ const host: WorkloadSandboxOptions = {
     egress: "http://127.0.0.1:7470/.destack/workload/egress",
     environment: { PATH: "/usr/bin:/bin", GITHUB_TOKEN: "token", HOME: "/Users/person" },
     which: (command) => (command === "git" ? "/opt/homebrew/bin/git" : undefined),
+    isPublicOnly: false,
 };
 
 test("confine a workload", () => {
@@ -122,6 +123,7 @@ test("confine a workload", () => {
         network: ["127.0.0.1:7470"],
         sockets: [channels.socket],
         listening: "denied",
+        isPublicOnly: false,
     });
 });
 
@@ -220,4 +222,112 @@ test("refuse any-host sandboxes", async () => {
         "ABILITY_INVALID",
         "connect ability is invalid: connecting to any host is not enforced by this machine's sandbox, which allows listed hosts only",
     ]);
+});
+
+test("refuse private and link-local hosts on a public-only server", async () => {
+    const privateHost = Sandbox.parse({ network: { connect: ["10.10.0.5:5432"] } });
+    const linkLocal = Sandbox.parse({ network: { connect: ["169.254.169.254"] } });
+    const loopback = Sandbox.parse({ network: { connect: ["localhost:8080"] } });
+    const publicName = Sandbox.parse({ network: { connect: ["api.github.com"] } });
+    const localName = Sandbox.parse({ network: { connect: ["nas.local"] } });
+
+    const server = new WorkloadSandbox({ ...host, isPublicOnly: true });
+    const personal = new WorkloadSandbox({ ...host, isPublicOnly: false });
+
+    expect({
+        serverPrivate: await refusal(() => server.options({ ...spec, sandbox: privateHost })),
+        serverLinkLocal: await refusal(() => server.options({ ...spec, sandbox: linkLocal })),
+        serverLoopback: await refusal(() => server.options({ ...spec, sandbox: loopback })),
+        serverPublicFlag: server.options({ ...spec, sandbox: publicName }).isPublicOnly,
+        personalPrivate: personal.options({ ...spec, sandbox: privateHost }).network,
+        personalLocalName: personal.options({ ...spec, sandbox: localName }).network,
+        personalPublicFlag: personal.options({ ...spec, sandbox: localName }).isPublicOnly,
+    }).toEqual({
+        serverPrivate: [
+            "BAD_REQUEST",
+            "ABILITY_INVALID",
+            "connect ability is invalid: '10.10.0.5:5432' is not a public address",
+        ],
+        serverLinkLocal: [
+            "BAD_REQUEST",
+            "ABILITY_INVALID",
+            "connect ability is invalid: '169.254.169.254' is not a public address",
+        ],
+        serverLoopback: [
+            "BAD_REQUEST",
+            "ABILITY_INVALID",
+            "connect ability is invalid: 'localhost:8080' is not a public address",
+        ],
+        serverPublicFlag: true,
+        personalPrivate: ["127.0.0.1:7470", "10.10.0.5:5432"],
+        personalLocalName: ["127.0.0.1:7470", "nas.local"],
+        personalPublicFlag: false,
+    });
+});
+
+test("refuse private hosts in any notation on a public-only server", async () => {
+    // check dotted, shorthand, octal, localhost, and private IP:port entries on a public-only server
+    const server = new WorkloadSandbox({ ...host, isPublicOnly: true });
+    const check = async (entry: string) => {
+        const parsed = Sandbox.safeParse({ network: { connect: [entry] } });
+        if (!parsed.success) {
+            return { stage: "parse", message: parsed.error.issues[0]?.message };
+        }
+        try {
+            const options = server.options({ ...spec, sandbox: parsed.data });
+
+            return { stage: "allowed", network: options.network };
+        } catch (error) {
+            return { stage: "options", refusal: await refusal(() => Promise.reject(error)) };
+        }
+    };
+
+    expect({
+        dottedImds: await check("169.254.169.254"),
+        shorthandImds: await check("169.254.43518"),
+        octalImds: await check("0251.0376.0251.0376"),
+        localhost: await check("localhost"),
+        privatePort: await check("10.0.0.5:5432"),
+    }).toEqual({
+        dottedImds: {
+            stage: "options",
+            refusal: [
+                "BAD_REQUEST",
+                "ABILITY_INVALID",
+                "connect ability is invalid: '169.254.169.254' is not a public address",
+            ],
+        },
+        shorthandImds: {
+            stage: "options",
+            refusal: [
+                "BAD_REQUEST",
+                "ABILITY_INVALID",
+                "connect ability is invalid: '169.254.43518' is not a public address",
+            ],
+        },
+        octalImds: {
+            stage: "options",
+            refusal: [
+                "BAD_REQUEST",
+                "ABILITY_INVALID",
+                "connect ability is invalid: '0251.0376.0251.0376' is not a public address",
+            ],
+        },
+        localhost: {
+            stage: "options",
+            refusal: [
+                "BAD_REQUEST",
+                "ABILITY_INVALID",
+                "connect ability is invalid: 'localhost' is not a public address",
+            ],
+        },
+        privatePort: {
+            stage: "options",
+            refusal: [
+                "BAD_REQUEST",
+                "ABILITY_INVALID",
+                "connect ability is invalid: '10.0.0.5:5432' is not a public address",
+            ],
+        },
+    });
 });

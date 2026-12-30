@@ -402,8 +402,8 @@ jobs:
 
     publish:
         name: Publish release
-        # publish the clients only once production runs their servers
-        needs: [prepare, sign, deploy]
+        # publish the signed release to the TUF feed so servers and clients can install it
+        needs: [prepare, sign]
         if: needs.prepare.outputs.publish == 'true'
         runs-on: ubuntu-24.04
         timeout-minutes: 20
@@ -526,11 +526,11 @@ jobs:
         defaults:
             run:
                 working-directory: "@platform/universe"
-        needs: [prepare, build]
-        # deploy the built releases beside the desktop's signing, on the roots and keys the operator applied once
+        needs: [prepare, build, publish]
+        # roll out the published binary to the servers and publish the built releases into the forge
         if: needs.prepare.outputs.publish == 'true'
         runs-on: ubuntu-24.04
-        timeout-minutes: 60
+        timeout-minutes: 30
         environment: production
         permissions:
             contents: read
@@ -541,20 +541,14 @@ jobs:
         env:
             DESTACK_VERSION: ${{ needs.prepare.outputs.version }}
             AWS_REGION: eu-central-1
-            TF_IN_AUTOMATION: "true"
-            CLOUDFLARE_COMPANY_API_TOKEN: ${{ secrets.CLOUDFLARE_COMPANY_API_TOKEN }}
-            GH_CLIENT_SECRET: ${{ secrets.GH_CLIENT_SECRET }}
-            GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
-            MICROSOFT_CLIENT_SECRET: ${{ secrets.MICROSOFT_CLIENT_SECRET }}
-            DESTACK_OPERATOR: ${{ vars.DESTACK_OPERATOR }}
         steps:
             - name: Check out repository
               uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
               with:
                   persist-credentials: false
                   ref: ${{ needs.prepare.outputs.commit }}
-            - name: Set up the toolchain the platform build compiles in
-              uses: ./.github/actions/setup-toolchain
+            - name: Set up
+              uses: ./.github/actions/setup
             - name: Restore the release store
               uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
               with:
@@ -565,28 +559,52 @@ jobs:
                       !target/cache/builds/v*/*.lock
                   key: release-store-${{ needs.prepare.outputs.commit }}
                   fail-on-cache-miss: true
-            # start from the deployed layer, whose files the pages open now still load
-            - name: Restore the deployed layer
-              uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-              with:
-                  path: target/production/cloud
-                  key: deployed-layer-${{ needs.prepare.outputs.commit }}
-                  restore-keys: deployed-layer-
             - name: Assume deploy role
               uses: aws-actions/configure-aws-credentials@e1253824e5c10ff9df46874f81ed3ec929e19cfd # v6.3.0
               with:
                   role-to-assume: arn:aws:iam::903685415634:role/destack-platform-deploy
                   role-session-name: deploy-${{ github.run_id }}
                   aws-region: ${{ env.AWS_REGION }}
-            - name: Deploy production
-              run: bun run src/main.ts platform deploy production
-            # keep it after a failed deploy too, which may have shipped its files
-            - name: Keep the deployed layer
-              if: ${{ !cancelled() }}
-              uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-              with:
-                  path: target/production/cloud
-                  key: deployed-layer-${{ needs.prepare.outputs.commit }}
+            - name: Roll out production servers
+              run: |
+                  for target in "eu-central-2:destack-production-universe:universe" "eu-central-1:destack-production-machine-eu:machine" "us-east-1:destack-production-machine-us:machine"; do
+                      IFS=: read -r region name role <<< "$target"
+                      instance=$(aws ec2 describe-instances --region "$region" \
+                          --filters "Name=tag:Name,Values=$name" "Name=instance-state-name,Values=running" \
+                          --query 'Reservations[0].Instances[0].InstanceId' --output text)
+                      if [ -z "$instance" ] || [ "$instance" = "None" ]; then
+                          echo "::error::no running instance found for '$name' in '$region'" >&2
+                          exit 1
+                      fi
+                      command_id=$(aws ssm send-command --region "$region" \
+                          --instance-ids "$instance" \
+                          --document-name "${name}-deploy" \
+                          --parameters "role=${role}" \
+                          --query 'Command.CommandId' --output text)
+                      deadline=$((SECONDS + 600))
+                      while true; do
+                          status=$(aws ssm get-command-invocation --region "$region" \
+                              --command-id "$command_id" --instance-id "$instance" \
+                              --query 'Status' --output text 2>/dev/null || echo "Pending")
+                          case "$status" in
+                              Success)
+                                  break
+                                  ;;
+                              Failed|TimedOut|Cancelled|Cancelling)
+                                  echo "::error::SSM deploy of '$name' ($role) ended with status '$status'" >&2
+                                  aws ssm get-command-invocation --region "$region" \
+                                      --command-id "$command_id" --instance-id "$instance" \
+                                      --query '{Stdout:StandardOutputContent,Stderr:StandardErrorContent}' --output json >&2
+                                  exit 1
+                                  ;;
+                          esac
+                          if [ "$SECONDS" -ge "$deadline" ]; then
+                              echo "::error::SSM deploy of '$name' ($role) timed out after 600 s (status '$status')" >&2
+                              exit 1
+                          fi
+                          sleep 5
+                      done
+                  done
             - name: Publish the platform's releases
               run: bun run src/main.ts platform publish production
 

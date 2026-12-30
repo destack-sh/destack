@@ -29,8 +29,12 @@ export interface FetchOptions {
     readonly decompress?: boolean;
     /** Whether to refuse a host resolving into this computer or a private network. */
     readonly isPublicOnly?: boolean;
-    /** The HTTP version to send over where the host's fetch takes one, such as HTTP/2. */
-    readonly protocol?: "http2";
+}
+
+/** How a WebSocket opens. */
+export interface WebSocketOptions {
+    /** Whether to refuse a host resolving into this computer or a private network. */
+    readonly isPublicOnly?: boolean;
 }
 
 /** A WebSocket a client opened, its binary messages arriving as ArrayBuffers. */
@@ -93,7 +97,11 @@ export interface Network {
     /** Open a connection to a host and port, such as an SMTP server's, or to a Unix socket. */
     readonly connect: (address: SocketAddress, options?: ConnectOptions) => Socket;
     /** Open a WebSocket to a URL, offering subprotocols. */
-    readonly websocket: (url: string, protocols?: string | readonly string[]) => ClientSocket;
+    readonly websocket: (
+        url: string,
+        protocols?: string | readonly string[],
+        options?: WebSocketOptions,
+    ) => ClientSocket;
     /** Open a WebSocket to a URL as a forwarded upgrade, sending its subprotocols and headers. */
     readonly forward: (upgrade: Request, url: string) => RelaySocket;
     /** Read the addresses a host name resolves to, an address literal as itself. */

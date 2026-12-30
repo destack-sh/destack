@@ -2535,6 +2535,7 @@ test("replicate an account another replica included first", async () => {
             ),
         early.signal,
         {
+            isHome: () => false,
             subscription: {
                 ...residents,
                 revision: FOLLOWER_REVISION,
@@ -2794,6 +2795,36 @@ const cardsDatabase = defineDatabase({
         follows: [],
         tables: [],
     }),
+});
+
+test("read home rows by partition", async () => {
+    // store the cards of a space
+    const world = testSimulation().environment("test");
+    const storage = await TestDatabase.create(cardsDatabase, {
+        environment: world,
+        isMigrated: true,
+    });
+    onTestFinished(() => storage.close());
+    const events = await testEvents(storage.database, world);
+    const serve = (partitions: readonly string[]) =>
+        new ObjectStore({
+            chain: async () => undefined,
+            environment: world,
+            principal: spacePrincipal(spaceId),
+            servers: serversOf([card]),
+            callKey: testCallKey,
+            events,
+            origin: { package: card.package },
+            partitions,
+        });
+
+    // expect the cards of its own partition alone, and none without a partition
+    const served = serve([spaceId, accountId]);
+    const device = serve([]);
+    expect([
+        ...[spaceId, accountId, otherSpaceId].map((scope) => served.isHome(card.table, { scope })),
+        device.isHome(card.table, { scope: spaceId }),
+    ]).toEqual([true, false, false, false]);
 });
 
 test("route calls by partition", async () => {

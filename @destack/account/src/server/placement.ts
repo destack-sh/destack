@@ -94,12 +94,13 @@ async function place(
     const caller = schema.identifier("machine").parse(Caller.sender(context.caller).id);
     const { epoch } = context.input;
 
-    // leave the placement at its epoch, advance the epoch, or take the space over
+    // leave the placement at its epoch, advance to N+1 on move, or advance to N+2 on cancel
     const current = context.target;
     const isRetained = current.epoch === epoch && current.machine.id === caller;
     const isAdvanced =
-        current.epoch + 1 === epoch &&
-        (current.machine.id === caller || current.target?.id === caller);
+        (current.epoch + 1 === epoch &&
+            (current.machine.id === caller || current.target?.id === caller)) ||
+        (current.epoch + 2 === epoch && current.machine.id === caller && current.target !== null);
 
     // refuse any other epoch or machine
     if (!isRetained && !isAdvanced) {
@@ -426,7 +427,12 @@ async function report(
 ): Promise<ResultOf<typeof placement, "report">> {
     Placement.requireServed(context.target, context.input.epoch);
 
-    return context.update({ status: context.input.status });
+    return context.update({
+        status: context.input.status,
+        ...(context.input.status === "serving" && context.target.servedAt === null
+            ? { servedAt: context.now }
+            : {}),
+    });
 }
 
 /** Give a machine work in a space once, as the machine serving it at its epoch. */

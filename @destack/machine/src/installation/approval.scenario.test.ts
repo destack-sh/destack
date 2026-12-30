@@ -181,7 +181,7 @@ test("refuse another site, person and plan", async () => {
 
     // compare every answer: the replaced version ran nothing, and the next one still waits
     const missing = ["NOT_FOUND", "APPROVAL_NOT_FOUND", "approval not found"];
-    const own = "https://universe.test/start";
+    const own = "https://destack.test/start";
     const texts = {
         isDecider: true,
         isAct: true,

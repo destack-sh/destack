@@ -146,6 +146,8 @@ export interface TransactionOptions {
     readonly isReadOnly?: boolean;
     /** Check foreign keys per statement or at commit. */
     readonly constraints?: "immediate" | "deferred";
+    /** Skip the connection's `beforeWrite` guard for this transaction. */
+    readonly isUnchecked?: boolean;
 }
 
 /** The marking of a transaction's writes as a replica's, which its savepoints share. */

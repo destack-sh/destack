@@ -1,5 +1,6 @@
 import type { FileSystem } from "@destack/environment";
 import { dirname, extname } from "node:path";
+import { applyAfterTransforms } from "@destack/package/bun";
 import { Resolver } from "@destack/package/resolver";
 import { Version } from "@destack/schema";
 import {
@@ -8,6 +9,7 @@ import {
     ModuleTransformer,
 } from "@destack/package/transform";
 import { type ModuleMetadata, PackageModule } from "@destack/package";
+import "@destack/view/bun/preload";
 
 /** The namespace the declaration recorder loads from, apart from the files. */
 const DECLARED_NAMESPACE = "destack-declared";
@@ -71,17 +73,20 @@ export function modulePlugin(files: FileSystem, version?: string): Bun.BunPlugin
                     return;
                 }
 
-                // stamp the distribution version into the package's metadata
+                // stamp the distribution version into the package's metadata and run after-transforms
                 const metadata = stamp(owner.metadata);
                 const source = await files.readTextFile(path);
-                const contents = await transformer.stamp(source, path, { ...owner, metadata });
-                if (contents === undefined) {
-                    return;
-                }
+                const stamped =
+                    (await transformer.stamp(source, path, { ...owner, metadata })) ?? source;
+                const applied = await applyAfterTransforms(
+                    stamped,
+                    path,
+                    LOADERS[extname(path)] ?? "ts",
+                );
 
                 return {
-                    contents,
-                    loader: LOADERS[extname(path)] ?? "ts",
+                    contents: applied.contents,
+                    loader: applied.loader,
                     resolveDir: dirname(path),
                 };
             });

@@ -39,11 +39,14 @@ export class SocketRegistry implements AsyncDisposable {
     readonly storage: EphemeralStorage;
     /** The environment the sockets run in. */
     readonly #environment: Environment;
-    /** Number of open socket leases per space. */
+    /** The host machine scope of this registry. */
+    readonly #scope: string;
+    /** The open sockets of others by space. */
     readonly #open = new Map<Identifier<"space">, number>();
 
     /** Write sockets into a memory store. */
-    private constructor(storage: EphemeralStorage, environment: Environment) {
+    private constructor(scope: string, storage: EphemeralStorage, environment: Environment) {
+        this.#scope = scope;
         this.storage = storage;
         this.#environment = environment;
     }
@@ -71,6 +74,7 @@ export class SocketRegistry implements AsyncDisposable {
         );
 
         return new SocketRegistry(
+            options.scope,
             present(storage, "the stack package's ephemeral storage"),
             options.environment,
         );
@@ -110,8 +114,13 @@ export class SocketRegistry implements AsyncDisposable {
             throw error;
         }
 
-        // track open lease count for idle checks and remove on close
-        this.#open.set(spaceId, (this.#open.get(spaceId) ?? 0) + 1);
+        // track open sockets of others, ignoring this host machine and this space's own workloads
+        const isOwn =
+            (options.kind === "machine" && options.principal.id === this.#scope) ||
+            (options.kind === "workload" && options.principal.scope === spaceId);
+        if (!isOwn) {
+            this.#open.set(spaceId, (this.#open.get(spaceId) ?? 0) + 1);
+        }
         let isClosed = false;
 
         return {
@@ -146,11 +155,13 @@ export class SocketRegistry implements AsyncDisposable {
                         }
                     });
                 } finally {
-                    const remaining = (this.#open.get(spaceId) ?? 1) - 1;
-                    if (remaining <= 0) {
-                        this.#open.delete(spaceId);
-                    } else {
-                        this.#open.set(spaceId, remaining);
+                    if (!isOwn) {
+                        const remaining = (this.#open.get(spaceId) ?? 1) - 1;
+                        if (remaining <= 0) {
+                            this.#open.delete(spaceId);
+                        } else {
+                            this.#open.set(spaceId, remaining);
+                        }
                     }
                     release();
                 }

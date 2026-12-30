@@ -1,3 +1,5 @@
+import type { Bucket } from "@destack/bucket";
+import type { LocalKeyring } from "@destack/identity";
 import { installation } from "@destack/installation/object";
 import { testIdentity } from "@destack/object/test";
 import { type ResourceDeclaration } from "@destack/resource";
@@ -153,7 +155,12 @@ export function workloads(environment: Environment): ReadonlyMap<string, Workloa
 export type Echo = Awaited<ReturnType<typeof openEcho>>;
 
 /** Serve a space on a computer of the owner's account through a relay, running echo in process. */
-export async function openEcho(world: TestWorld, name: string, relay: TestRegionRelay) {
+export async function openEcho(
+    world: TestWorld,
+    name: string,
+    relay: TestRegionRelay,
+    options?: { readonly bucket?: Bucket; readonly keyring?: LocalKeyring },
+) {
     // run instances in the test's process with their packages' workloads, on the computer's node
     const node = `computer-${name}`;
     const runners = workloads(world.simulation.environment(node));
@@ -162,6 +169,8 @@ export async function openEcho(world: TestWorld, name: string, relay: TestRegion
     const served = await TestComputer.serve(world, world.owner.account, name, {
         node,
         relay: { kind: "url", url: relay.url },
+        ...(options?.bucket === undefined ? {} : { bucket: options.bucket }),
+        ...(options?.keyring === undefined ? {} : { keyring: options.keyring }),
         runtime: (egress, identity, packages) => {
             const runtime = new LocalRuntime({
                 telemetry: world.simulation.telemetry,
@@ -303,15 +312,29 @@ export async function steppedUp(computer: TestComputer, space: Identifier<"space
 }
 
 /** Serve a source space and a caller space on two of the owner's computers through a relay. */
-export async function openComputers() {
+export async function openComputers(options?: {
+    readonly buckets?: {
+        readonly source?: (world: TestWorld) => Bucket;
+        readonly caller?: (world: TestWorld) => Bucket;
+    };
+    readonly keyring?: LocalKeyring;
+}) {
     // serve the owner's home and example organization on the region's cloud computer
     const world = await TestWorld.open(scenarios.home);
     const home = await world.computer(HOME);
 
     // serve both spaces through the relay the home's managed computer hosts
     const relay = home.relay();
-    const source = await openEcho(world, "source", relay);
-    const caller = await openEcho(world, "caller", relay);
+    const sourceBucket = options?.buckets?.source?.(world);
+    const callerBucket = options?.buckets?.caller?.(world);
+    const source = await openEcho(world, "source", relay, {
+        ...(sourceBucket === undefined ? {} : { bucket: sourceBucket }),
+        ...(options?.keyring === undefined ? {} : { keyring: options.keyring }),
+    });
+    const caller = await openEcho(world, "caller", relay, {
+        ...(callerBucket === undefined ? {} : { bucket: callerBucket }),
+        ...(options?.keyring === undefined ? {} : { keyring: options.keyring }),
+    });
 
     // publish the echo package and the visitor as the owner of their example organization
     const { crypto } = world.simulation.environment("builds");
@@ -471,8 +494,11 @@ export async function placementRow(database: DatabaseConnection) {
 }
 
 /** Read the space's placement in the universe, none while unplaced. */
-export async function placementOf(universe: DatabaseConnection): Promise<Placement | undefined> {
-    const [placed] = await Placement.find(universe.snapshot(), [ids.space]);
+export async function placementOf(
+    universe: DatabaseConnection,
+    spaceId: Identifier<"space"> = ids.space,
+): Promise<Placement | undefined> {
+    const [placed] = await Placement.find(universe.snapshot(), [spaceId]);
 
     return placed;
 }

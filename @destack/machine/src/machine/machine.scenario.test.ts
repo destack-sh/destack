@@ -1,6 +1,12 @@
 import { TEST_UNIVERSE } from "@destack/universe/test";
 import { eq } from "@destack/db";
 import * as accountObject from "@destack/account/object";
+import {
+    deployment,
+    installation,
+    installationRevision,
+    instance,
+} from "@destack/installation/object";
 import { PackageMount, SpaceMount } from "@destack/object";
 import { MachineOrigin } from "@destack/account/address";
 import accountPackage from "@destack/account/package";
@@ -9,7 +15,9 @@ import { present, schema } from "@destack/schema";
 import { expect, test, vi } from "@destack/test";
 import { TestComputer } from "../computer/test/index.ts";
 import { DOCUMENT } from "../gateway/test/origin.ts";
-import { ids, TestSpace } from "../test/index.ts";
+import { DEFAULT_IDLE_MILLISECONDS } from "../space/pool.ts";
+import { workload } from "../test/build.ts";
+import { ids, NOTES_INSTANCE, TestRuntime, TestSpace } from "../test/index.ts";
 import { TestWorld } from "../test/world.ts";
 
 test("keep the origin on rename", async () => {
@@ -143,7 +151,7 @@ test("follow a space another object of the machine serves without waiting for it
     const { machine } = computer;
     await computer.ready(space);
     await world.simulation.idle();
-    await machine.partitions.evict(space);
+    await machine.pool.evict(space);
     const position = { log: "work", epoch: "first", sequence: 1 };
     const resumed = {
         name: "stack",
@@ -183,18 +191,18 @@ test("wake a due space after restart and after drain then resume without a calle
     // start the machine again without calling the space: the alarm wakes it once up
     await fixture.start({});
     await fixture.simulation.idle();
-    const isAwakeAfterRestart = fixture.machine.partitions.get(ids.space) !== undefined;
+    const isAwakeAfterRestart = fixture.machine.pool.get(ids.space) !== undefined;
 
     // drain the machine, schedule another alarm due while drained, then resume without calling the space
     await fixture.machine.drain();
     const afterDrain = fixture.machine.clock.now() + 5_000;
     await fixture.machine.alarm.alarm(ids.space).setAlarm(afterDrain);
     await fixture.simulation.jump(afterDrain + 1_000);
-    const isAsleepWhileDrained = fixture.machine.partitions.get(ids.space) === undefined;
+    const isAsleepWhileDrained = fixture.machine.pool.get(ids.space) === undefined;
 
     await fixture.machine.resume();
     await fixture.simulation.idle();
-    const isAwakeAfterResume = fixture.machine.partitions.get(ids.space) !== undefined;
+    const isAwakeAfterResume = fixture.machine.pool.get(ids.space) !== undefined;
 
     expect({ isAwakeAfterRestart, isAsleepWhileDrained, isAwakeAfterResume }).toEqual({
         isAwakeAfterRestart: true,
@@ -203,25 +211,129 @@ test("wake a due space after restart and after drain then resume without a calle
     });
 });
 
-test("wake an evicted space when its alarm comes due", async () => {
-    // open a real on-demand machine and schedule an alarm
-    const fixture = await TestSpace.open();
-    const dueAt = fixture.machine.clock.now() + 60_000;
+test("evict an idle space and wake it at its alarm", async () => {
+    // open a real on-demand machine with an idle window and schedule an alarm past it
+    const fixture = await TestSpace.open({
+        activation: { kind: "on-demand", idleMilliseconds: DEFAULT_IDLE_MILLISECONDS },
+    });
+    const start = fixture.machine.clock.now();
+    const dueAt = start + DEFAULT_IDLE_MILLISECONDS * 3;
     await fixture.machine.alarm.alarm(ids.space).setAlarm(dueAt);
-    const isAwakeInitially = fixture.machine.partitions.get(ids.space) !== undefined;
+    const isAwakeInitially = fixture.machine.pool.get(ids.space) !== undefined;
 
-    // evict the space
-    await fixture.simulation.wait(fixture.machine.partitions.evict(ids.space));
-    const isEvicted = fixture.machine.partitions.get(ids.space) === undefined;
+    // jump past the idle window without touching the space: the idle sweep evicts it
+    await fixture.simulation.jump(start + DEFAULT_IDLE_MILLISECONDS * 2);
+    await fixture.simulation.idle();
+    const isEvictedWhenIdle = fixture.machine.pool.get(ids.space) === undefined;
 
     // jump past the alarm's due time without a caller: MachineAlarm wakes the space again
     await fixture.simulation.jump(dueAt + 1_000);
     await fixture.simulation.idle();
-    const isAwakeAfterAlarm = fixture.machine.partitions.get(ids.space) !== undefined;
+    const isAwakeAfterAlarm = fixture.machine.pool.get(ids.space) !== undefined;
 
-    expect({ isAwakeInitially, isEvicted, isAwakeAfterAlarm }).toEqual({
+    expect({ isAwakeInitially, isEvictedWhenIdle, isAwakeAfterAlarm }).toEqual({
         isAwakeInitially: true,
-        isEvicted: true,
+        isEvictedWhenIdle: true,
         isAwakeAfterAlarm: true,
+    });
+});
+
+test("stop with a hanging sandbox check", async () => {
+    // open a public-only machine whose runtime sandbox check never resolves
+    const fixture = await TestSpace.empty();
+    await fixture.stop();
+
+    // restart with a hanging check so readiness reports starting before the timeout
+    await fixture.start({
+        isPublicOnly: true,
+        runtime: (context) => {
+            const inner = new TestRuntime(context);
+
+            return Object.assign(inner, {
+                checkSandbox: () => new Promise<void>(() => {}),
+            });
+        },
+    });
+    await fixture.simulation.idle();
+    const beforeTimeout = await fixture.machine.probe(new Request("http://127.0.0.1/readyz"));
+    const beforeBody = beforeTimeout === undefined ? undefined : await beforeTimeout.text();
+
+    // advance past the check timeout and verify readiness reports down and stop finishes
+    await fixture.simulation.sleep(16_000);
+    await fixture.simulation.idle();
+    const afterTimeout = await fixture.machine.probe(new Request("http://127.0.0.1/readyz"));
+    const afterBody = afterTimeout === undefined ? undefined : await afterTimeout.text();
+
+    await fixture.stop();
+    const captured = fixture.telemetry.take().map(({ message }) => message);
+
+    expect({
+        beforeStatus: beforeTimeout?.status,
+        beforeBody,
+        afterStatus: afterTimeout?.status,
+        afterBody,
+        captured,
+    }).toEqual({
+        beforeStatus: 503,
+        beforeBody: "starting: it checks the sandbox\n",
+        afterStatus: 503,
+        afterBody: "down: sandbox check timed out\n",
+        captured: ["sandbox check timed out"],
+    });
+});
+
+test("keep machine readiness up when one app instance fails", async () => {
+    // open a serving space and record one failed app instance
+    const fixture = await TestSpace.open();
+    const [revision] = await fixture.database.select().from(installationRevision.table).limit(1);
+    const existing = present(revision, "an installation revision");
+    const [installedRow] = await fixture.database
+        .select()
+        .from(installation.table)
+        .where(eq(installation.table.id, existing.installationId))
+        .limit(1);
+    const installed = present(installedRow, "an installation");
+    const now = fixture.machine.clock.now();
+    const record = { scope: ids.space, createdAt: now, updatedAt: now };
+    const deploymentId = schema
+        .identifier("deployment")
+        .parse("deployment-01996ab0-0000-7000-8000-0000000000e4");
+    await fixture.database.transaction(async (transaction) => {
+        await transaction.insert(deployment.table).values({
+            ...record,
+            id: deploymentId,
+            installationId: existing.installationId,
+            packageId: installed.packageId,
+            installationRevisionId: existing.id,
+            output: "server",
+            workload: "main",
+            runtime: "bun",
+            release: "2026.9.0",
+            description: workload,
+            activatedAt: now,
+        });
+        await transaction.insert(instance.table).values({
+            ...record,
+            id: NOTES_INSTANCE,
+            deploymentId,
+            machineScope: "universe",
+            machineId: fixture.machine.id,
+            status: "failed",
+            message: "app crashed",
+            observedAt: now,
+            startedAt: now,
+            stoppedAt: now,
+        });
+    });
+
+    // verify machine readiness stays up even with a failed app instance
+    const machineProbe = await fixture.machine.probe(new Request("http://127.0.0.1/readyz"));
+
+    expect({
+        status: machineProbe?.status,
+        body: machineProbe === undefined ? undefined : await machineProbe.text(),
+    }).toEqual({
+        status: 200,
+        body: "ok\n",
     });
 });

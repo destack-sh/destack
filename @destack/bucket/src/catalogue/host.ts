@@ -1,80 +1,103 @@
-import type { Table } from "@destack/db";
-import type { DatabaseConnection, PageEnvironment } from "@destack/db/database";
-import type { LeaseMode } from "@destack/resource";
-import type { Identifier } from "@destack/schema";
+import { join } from "node:path";
+import type { PageEnvironment } from "@destack/db/database";
+import type { BlobStorage, LeaseMode } from "@destack/resource";
+import { type Identifier, schema } from "@destack/schema";
 import { BucketError } from "../error/index.ts";
 import type { BucketEndpoint, BucketHost, BucketReference, S3Credentials } from "../s3/index.ts";
-import type { CatalogueBucket } from "./bucket.ts";
-import type { CatalogueEnvironment, CatalogueProvider } from "./storage.ts";
+import { CatalogueBucket, type CatalogueBucketEnvironment } from "./bucket.ts";
+import type { CatalogueProvider } from "./storage.ts";
 
-/** The databases a host keeps its buckets' catalogues in, one each. */
-export interface CatalogueStore {
-    /** Report whether a bucket has a catalogue. */
-    readonly has: (bucketId: Identifier<"bucket">) => Promise<boolean>;
-    /** Connect to a bucket's catalogue declaring some tables. */
-    readonly connect: (
-        bucketId: Identifier<"bucket">,
-        tables: readonly Table[],
-    ) => Promise<DatabaseConnection & { readonly close: () => Promise<void> }>;
-    /** Remove a bucket's catalogue. */
-    readonly destroy: (bucketId: Identifier<"bucket">) => Promise<void>;
-}
+/** The file in a bucket's directory marking it fenced while a transfer copies it. */
+const FENCE_FILE = "fence";
 
-/** A host that keeps buckets over catalogues, each opened once at a time. */
-export abstract class CatalogueBucketHost<Opened extends CatalogueBucket = CatalogueBucket>
-    implements BucketHost, AsyncDisposable
-{
-    /** The clock, randomness, network and telemetry the buckets run on. */
-    abstract readonly environment: CatalogueEnvironment & PageEnvironment;
-    /** The provider code of the host's buckets, such as `local` or `r2`. */
-    abstract readonly provider: CatalogueProvider;
+/** Options for hosting SQLite-catalogue buckets under a directory over S3. */
+export interface CatalogueBucketHostOptions {
+    /** The directory with one subdirectory per bucket. */
+    readonly directory: string;
     /** The URL serving the host's buckets over S3. */
     readonly endpoint: URL;
     /** The region requests are signed for. */
     readonly region: string;
     /** Read the S3 credentials of a scope, absent for a scope without credentials on the host. */
     readonly credentials: (scope: string) => Promise<S3Credentials | undefined>;
-    /** The opening and opened buckets, by resource. */
-    readonly #buckets = new Map<Identifier<"bucket">, Promise<Opened>>();
+    /** The files the catalogues live in, and their clock and randomness. */
+    readonly environment: CatalogueBucketEnvironment & PageEnvironment;
+    /** External blob storage (e.g. regional S3 bucket) per bucket. */
+    readonly blobs?: (bucket: Pick<BucketReference, "bucketId">) => BlobStorage;
+    /** Grace period before collecting retired blobs and moved packs. */
+    readonly graceMilliseconds?: number;
+    /** Called after a bucket catalogue commits a write. */
+    readonly onWrite?: (bucket: Pick<BucketReference, "bucketId">) => void;
+    /** Async guard checked before a bucket catalogue commits a write. */
+    readonly beforeWrite?: () => Promise<void>;
+}
 
-    /** Serve a host's buckets over S3 at one endpoint. */
-    constructor(options: {
-        /** The URL serving the host's buckets over S3. */
-        readonly endpoint: URL;
-        /** The region requests are signed for. */
-        readonly region: string;
-        /** Read the S3 credentials of a scope. */
-        readonly credentials: (scope: string) => Promise<S3Credentials | undefined>;
-    }) {
-        // keep the endpoint, the region and the credentials
+/** A host keeping SQLite-catalogue buckets under a directory, each opened once at a time. */
+export class CatalogueBucketHost implements BucketHost, AsyncDisposable {
+    /** The provider code of the host's buckets: local files or external bucket blobs. */
+    readonly provider: CatalogueProvider;
+    /** The directory with one subdirectory per bucket. */
+    readonly directory: string;
+    /** The URL serving the host's buckets over S3. */
+    readonly endpoint: URL;
+    /** The region requests are signed for. */
+    readonly region: string;
+    /** Read the S3 credentials of a scope, absent for a scope without credentials on the host. */
+    readonly credentials: (scope: string) => Promise<S3Credentials | undefined>;
+    /** The files the catalogues live in, and their clock and randomness. */
+    readonly environment: CatalogueBucketEnvironment & PageEnvironment;
+    /** External blob storage per bucket. */
+    readonly #blobs: CatalogueBucketHostOptions["blobs"];
+    /** Blob collection grace window. */
+    readonly #graceMilliseconds: number | undefined;
+    /** Callback invoked after a bucket catalogue commits a write. */
+    readonly #onWrite: ((bucket: Pick<BucketReference, "bucketId">) => void) | undefined;
+    /** Async guard checked before a bucket catalogue commits a write. */
+    readonly #beforeWrite: (() => Promise<void>) | undefined;
+    /** The opening and opened buckets, by resource. */
+    readonly #buckets = new Map<Identifier<"bucket">, Promise<CatalogueBucket>>();
+
+    /** Serve a host's buckets under a directory over S3 at one endpoint. */
+    constructor(options: CatalogueBucketHostOptions) {
+        // keep the directory, endpoint, region, credentials and external blob storage
+        this.provider = options.blobs === undefined ? "local" : "bucket";
+        this.directory = options.directory;
         this.endpoint = options.endpoint;
         this.region = options.region;
         this.credentials = options.credentials;
+        this.environment = options.environment;
+        this.#blobs = options.blobs;
+        this.#graceMilliseconds = options.graceMilliseconds;
+        this.#onWrite = options.onWrite;
+        this.#beforeWrite = options.beforeWrite;
     }
 
-    /** Name where a bucket lives. */
-    abstract reference(bucket: Pick<BucketReference, "bucketId">): string;
+    /** Build the directory of a bucket. */
+    path(bucket: Pick<BucketReference, "bucketId">): string {
+        return join(this.directory, bucket.bucketId);
+    }
+
+    /** Read where a bucket lives below the host's directory: its identifier. */
+    reference(bucket: Pick<BucketReference, "bucketId">): string {
+        return bucket.bucketId;
+    }
 
     /** Open the bucket an S3 request addresses by its resource, absent when the host has none. */
-    abstract named(name: string): Promise<Opened | undefined>;
+    async named(name: string): Promise<CatalogueBucket | undefined> {
+        // refuse a name no bucket takes, and a bucket without a directory
+        const bucketId = schema.identifier("bucket").safeParse(name);
+        if (!bucketId.success) {
+            return undefined;
+        }
+        const isPresent = await this.environment.files.exists(
+            this.path({ bucketId: bucketId.data }),
+        );
 
-    /** Fence a bucket while a transfer copies it, across restarts until lifted. */
-    abstract fence(bucket: Pick<BucketReference, "bucketId">): Promise<boolean>;
-
-    /** Lift a bucket's fence, accepting its writes again. */
-    abstract lift(bucket: Pick<BucketReference, "bucketId">): Promise<void>;
-
-    /** Close a bucket and delete its files. */
-    abstract destroy(bucket: Pick<BucketReference, "bucketId">): Promise<void>;
-
-    /** Open a bucket from its storage, or create it in the scope it belongs to. */
-    protected abstract load(
-        bucket: Pick<BucketReference, "bucketId">,
-        scope: string | undefined,
-    ): Promise<Opened>;
+        return isPresent ? this.open({ bucketId: bucketId.data }) : undefined;
+    }
 
     /** Open a bucket, or create it in the scope it belongs to, reusing the one opened before. */
-    open(bucket: Pick<BucketReference, "bucketId">, scope?: string): Promise<Opened> {
+    open(bucket: Pick<BucketReference, "bucketId">, scope?: string): Promise<CatalogueBucket> {
         // reuse a bucket opened before
         const opened = this.#buckets.get(bucket.bucketId);
         if (opened !== undefined) {
@@ -82,7 +105,7 @@ export abstract class CatalogueBucketHost<Opened extends CatalogueBucket = Catal
         }
 
         // open the bucket, deleting what writes a crash interrupted, and keep the opening
-        const opening = this.load(bucket, scope).then(async (loaded) => {
+        const opening = this.#load(bucket, scope).then(async (loaded) => {
             await loaded.prune();
 
             return loaded;
@@ -97,6 +120,33 @@ export abstract class CatalogueBucketHost<Opened extends CatalogueBucket = Catal
         });
 
         return opening;
+    }
+
+    /** Fence a bucket while a transfer copies it, across restarts until lifted. */
+    async fence(bucket: Pick<BucketReference, "bucketId">): Promise<boolean> {
+        // mark the bucket fenced in its directory, then refuse its writes
+        const opened = await this.open(bucket);
+        const { files } = this.environment;
+        await files.writeFile(join(this.path(bucket), FENCE_FILE), new Uint8Array());
+        await files.sync(this.path(bucket), "device");
+
+        return await opened.fence();
+    }
+
+    /** Lift a bucket's fence, accepting its writes again. */
+    async lift(bucket: Pick<BucketReference, "bucketId">): Promise<void> {
+        // remove the fence file, then accept the bucket's writes
+        const opened = await this.open(bucket);
+        const { files } = this.environment;
+        await files.remove(join(this.path(bucket), FENCE_FILE), { force: true });
+        await files.sync(this.path(bucket), "device");
+        await opened.lift();
+    }
+
+    /** Close a bucket and remove its directory with its files. */
+    async destroy(bucket: Pick<BucketReference, "bucketId">): Promise<void> {
+        await this.close(bucket);
+        await this.environment.files.remove(this.path(bucket), { recursive: true, force: true });
     }
 
     /** Locate a bucket at the host's S3 endpoint. */
@@ -140,5 +190,30 @@ export abstract class CatalogueBucketHost<Opened extends CatalogueBucket = Catal
         for (const bucketId of this.#buckets.keys()) {
             await this.close({ bucketId });
         }
+    }
+
+    /** Open a bucket's directory, fenced when its fence file remains from a transfer. */
+    async #load(
+        bucket: Pick<BucketReference, "bucketId">,
+        scope: string | undefined,
+    ): Promise<CatalogueBucket> {
+        // read whether a transfer fenced the bucket, then open it
+        const isFenced = await this.environment.files.exists(join(this.path(bucket), FENCE_FILE));
+        const blobs = this.#blobs?.(bucket);
+        const opened = await CatalogueBucket.open(this.path(bucket), scope, this.environment, {
+            ...(blobs === undefined ? {} : { blobs }),
+            ...(this.#graceMilliseconds === undefined
+                ? {}
+                : { graceMilliseconds: this.#graceMilliseconds }),
+            ...(this.#onWrite === undefined ? {} : { onWrite: () => this.#onWrite?.(bucket) }),
+            ...(this.#beforeWrite === undefined ? {} : { beforeWrite: this.#beforeWrite }),
+        });
+
+        // refuse writes while the fence file remains
+        if (isFenced) {
+            await opened.fence();
+        }
+
+        return opened;
     }
 }

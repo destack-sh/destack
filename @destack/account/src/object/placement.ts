@@ -8,9 +8,9 @@ import {
     through,
     union,
 } from "@destack/access";
-import type { SelectRecord } from "@destack/db";
+import { eq, type SelectRecord, sql } from "@destack/db";
 import type { ObjectReference } from "@destack/sync";
-import type { Snapshot } from "@destack/db/database";
+import type { DatabaseConnection, Snapshot } from "@destack/db/database";
 import {
     Decision,
     defineObject,
@@ -25,6 +25,9 @@ import { machine } from "./machine.ts";
 import { space } from "./space.ts";
 import { AccountError } from "../error/error.ts";
 import { argument, plural, t } from "@destack/locale";
+
+/** The first placement epoch a newly created space starts at. */
+export const INITIAL_PLACEMENT_EPOCH = 1;
 
 /** Where the universe places a space for its tenancy: stay on its machine or move. */
 export const Schedule = schema.discriminatedUnion("kind", [
@@ -96,6 +99,14 @@ export const Placement = Object.assign(PlacementSchema, {
             machine: row.machine.id,
             epoch: row.epoch,
         }));
+    },
+
+    /** Report whether a placed space has never served yet. */
+    isUnserved(row: {
+        readonly servedAt: number | null;
+        readonly status: PlacementStatus;
+    }): boolean {
+        return row.servedAt === null && row.status !== "serving";
     },
 
     /** Report whether a space is on a machine: it runs there, or moves there now. */
@@ -201,6 +212,87 @@ export const Placement = Object.assign(PlacementSchema, {
             );
         }
     },
+
+    /** Replace `fromMachine` with `toMachine` across all its spaces, raising each epoch by 1. */
+    async replace(
+        database: DatabaseConnection,
+        fromMachine: Identifier<"machine">,
+        toMachine: Identifier<"machine">,
+    ): Promise<readonly { readonly space: Identifier<"space">; readonly epoch: number }[]> {
+        // refuse no-op self-reassignment before opening a transaction
+        if (fromMachine === toMachine) {
+            throw AccountError.of(
+                "MACHINE_INVALID",
+                `machine '${toMachine}' is invalid: replacement must differ from lost machine`,
+            );
+        }
+
+        // validate the replacement host and raise each affected placement's epoch atomically
+        return await database.transaction(async (transaction) => {
+            // require an enabled, non-deleted host machine in the same region as the lost machine
+            const [[lost], [replacement]] = await Promise.all([
+                transaction
+                    .select({
+                        id: machine.table.id,
+                        regionId: machine.table.regionId,
+                    })
+                    .from(machine.table)
+                    .where(eq(machine.table.id, fromMachine)),
+                transaction
+                    .select({
+                        id: machine.table.id,
+                        regionId: machine.table.regionId,
+                        status: machine.table.status,
+                        roles: machine.table.roles,
+                        deletedAt: machine.table.deletedAt,
+                    })
+                    .from(machine.table)
+                    .where(eq(machine.table.id, toMachine)),
+            ]);
+            const isStandingHost =
+                replacement !== undefined &&
+                replacement.deletedAt === null &&
+                replacement.status === "enabled" &&
+                replacement.roles.includes("host");
+            if (!isStandingHost) {
+                throw AccountError.of(
+                    "MACHINE_INVALID",
+                    `machine '${toMachine}' is invalid: must be an enabled host machine`,
+                );
+            }
+            if (lost === undefined) {
+                throw AccountError.of(
+                    "MACHINE_INVALID",
+                    `machine '${fromMachine}' is invalid: lost machine does not exist`,
+                );
+            }
+            if (lost.regionId !== replacement.regionId) {
+                throw AccountError.of(
+                    "MACHINE_INVALID",
+                    `machine '${toMachine}' is invalid: replacement must be in the same region as '${fromMachine}'`,
+                );
+            }
+
+            // cancel any in-flight move targeting the lost machine (its source stays primary)
+            await transaction
+                .update(placement.table)
+                .set({ targetId: null, transferId: null })
+                .where(eq(placement.table.targetId, fromMachine));
+
+            // reassign every space on or moving from the lost machine in one atomic UPDATE
+            return await transaction
+                .update(placement.table)
+                .set({
+                    machineId: toMachine,
+                    epoch: sql`${placement.table.epoch} + 1`,
+                    targetId: null,
+                    transferId: null,
+                    status: "starting",
+                })
+                .where(eq(placement.table.machineId, fromMachine))
+                .returning({ space: placement.table.spaceId, epoch: placement.table.epoch });
+        });
+    },
 });
 /** Where a space runs. */
 export type Placement = schema.Infer<typeof PlacementSchema>;
@@ -281,6 +373,8 @@ export const placement = defineObject(
             schedule: field.json(Schedule),
             /** Whether the machine serves the space yet, as the machine reports. */
             status: field.enum(PLACEMENT_STATUSES).default("starting"),
+            /** Timestamp when the space first served, absent until it has a database. */
+            servedAt: field.integer().optional(),
         },
         constraints: {
             space: { kind: "unique", on: ["space"] },

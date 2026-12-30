@@ -1,13 +1,13 @@
 import type { Program } from "@destack/package/bun";
 import { Answer, RequestBody } from "@destack/object";
 import { Authentication } from "@destack/access";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { Deadline, type Environment, Pipe, abortable } from "@destack/environment";
 import { BuildTree, type LocalBuildStore } from "@destack/build";
 import { DependencyName } from "@destack/package";
 import { PackageFile } from "@destack/package/file";
 import { BuildImage, BuildManifest, type BuildReader } from "@destack/package/manifest";
-import { Sandbox, type SandboxOptions } from "@destack/sandbox";
+import { Sandbox, type SandboxLimits, type SandboxOptions } from "@destack/sandbox";
 import { type Digest, type Identifier, JsonValue, present, schema } from "@destack/schema";
 import type { Deriver } from "@destack/identity";
 import {
@@ -155,6 +155,10 @@ export class ProcessRuntime implements Runtime {
     readonly #environment: Environment<"files" | "process" | "host">;
     /** How the runners are isolated. */
     readonly #isolation: Isolation;
+    /** Whether to restrict sandboxed workload egress to public addresses only. */
+    readonly #isPublicOnly: boolean;
+    /** Optional cgroups v2 resource limits applied to Linux sandboxes. */
+    readonly #sandboxLimits: SandboxLimits | undefined;
 
     /** The runtime's spans and durations. */
     readonly #scope: TelemetryScope;
@@ -189,6 +193,10 @@ export class ProcessRuntime implements Runtime {
         readonly environment: Environment<"files" | "process" | "host">;
         /** How the runners are isolated. */
         readonly isolation: Isolation;
+        /** Whether to restrict sandboxed workload egress to public addresses only. */
+        readonly isPublicOnly: boolean;
+        /** Optional cgroups v2 resource limits applied to Linux sandboxes. */
+        readonly sandboxLimits?: SandboxLimits;
         /** Shared immutable module cache reused across runtimes when given. */
         readonly modules?: Map<string, Promise<unknown>>;
     }) {
@@ -204,6 +212,8 @@ export class ProcessRuntime implements Runtime {
         this.#identity = options.identity;
         this.#environment = options.environment;
         this.#isolation = options.isolation;
+        this.#isPublicOnly = options.isPublicOnly;
+        this.#sandboxLimits = options.sandboxLimits;
         this.#scope = TelemetryScope.of(import.meta.destack.package, options.environment.telemetry);
         this.#registry = new InstanceRegistry(BUN_RUNTIME, options.environment.telemetry);
         this.#modules = options.modules ?? new Map<string, Promise<unknown>>();
@@ -433,6 +443,64 @@ export class ProcessRuntime implements Runtime {
         return specifier === "." ? name : `${name}${specifier.slice(1)}`;
     }
 
+    /** Check that the Linux server sandbox can start a child process through the launcher. */
+    async checkSandbox(signal: AbortSignal): Promise<void> {
+        // skip the check on personal computers, non-sandboxed runtimes, and non-Linux hosts
+        if (
+            !this.#isPublicOnly ||
+            this.#isolation !== "sandbox" ||
+            this.#environment.host.os !== "linux"
+        ) {
+            return;
+        }
+
+        // run one minimal expression through the same launcher apps use, stopping on abort
+        const executable = this.#environment.process.executable;
+        const temporary =
+            await this.#environment.files.makeTemporaryDirectory("destack-sandbox-check-");
+        try {
+            await using sandbox = await Sandbox.start(
+                {
+                    executable,
+                    arguments: ["--no-env-file", "--eval", "console.log('ok')"],
+                    directory: temporary,
+                    environment: { BUN_BE_BUN: "1" },
+                    read: [dirname(executable)],
+                    write: [],
+                    network: [],
+                    sockets: [],
+                    listening: "denied",
+                    isPublicOnly: true,
+                },
+                this.#environment,
+            );
+            if (signal.aborted) {
+                await sandbox.stop(0).catch(() => {});
+                signal.throwIfAborted();
+            }
+            const stopOnAbort = () => {
+                void sandbox.stop(0).catch(() => {});
+            };
+            signal.addEventListener("abort", stopOnAbort, { once: true });
+            try {
+                const [stdout, stderr, exit] = await Promise.all([
+                    new Response(sandbox.stdout).text(),
+                    new Response(sandbox.stderr).text(),
+                    sandbox.exited,
+                ]);
+                signal.throwIfAborted();
+                if (exit.code !== 0 || stdout.trim() !== "ok") {
+                    const detail = stderr.trim() || `exit ${exit.code ?? exit.signal ?? "unknown"}`;
+                    throw MachineError.of("SERVER_BROKEN", `sandbox check failed: ${detail}`);
+                }
+            } finally {
+                signal.removeEventListener("abort", stopOnAbort);
+            }
+        } finally {
+            await this.#environment.files.remove(temporary, { recursive: true, force: true });
+        }
+    }
+
     /** Call an export in a sandboxed process confined to the build, its closure and no network. */
     async #runSandboxed(
         layout: Pick<InstanceLayout, "build" | "roots">,
@@ -454,6 +522,7 @@ export class ProcessRuntime implements Runtime {
                 network: [],
                 sockets: [],
                 listening: "denied",
+                isPublicOnly: true,
             },
             this.#environment,
         );
@@ -646,6 +715,8 @@ export class ProcessRuntime implements Runtime {
             egress: this.#egress(spec.scope),
             environment: process.variables,
             which: (command) => process.which(command),
+            isPublicOnly: this.#isPublicOnly,
+            ...(this.#sandboxLimits === undefined ? {} : { sandboxLimits: this.#sandboxLimits }),
         }).options(spec);
         const sandbox = await this.#run(options, start, spec, signal);
 

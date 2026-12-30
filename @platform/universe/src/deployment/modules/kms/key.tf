@@ -46,12 +46,12 @@ data "aws_iam_policy_document" "key" {
     resources = ["*"]
   }
 
-  # let the Worker decrypt only what is sealed for its owner
+  # let the server decrypt only what is sealed for its owner
   statement {
     sid = "Unseal"
     principals {
       type        = "AWS"
-      identifiers = [var.worker]
+      identifiers = [var.principal]
     }
     actions   = ["kms:Decrypt"]
     resources = ["*"]
@@ -62,7 +62,7 @@ data "aws_iam_policy_document" "key" {
     }
   }
 
-  # refuse decrypting to anyone but the Worker, whatever a grant or an identity policy allows
+  # refuse decrypting to anyone but the server, whatever a grant or an identity policy allows
   statement {
     sid    = "Confine"
     effect = "Deny"
@@ -75,7 +75,7 @@ data "aws_iam_policy_document" "key" {
     condition {
       test     = "StringNotEquals"
       variable = "aws:PrincipalArn"
-      values   = [var.worker]
+      values   = [var.principal]
     }
   }
 
@@ -104,18 +104,29 @@ data "aws_iam_policy_document" "key" {
   }
 }
 
-# seal the Worker's keys under an HSM-backed key
+# seal the server's keys under an HSM-backed key
 resource "aws_kms_key" "root" {
   description             = "The root keys of ${var.name}."
   key_usage               = "ENCRYPT_DECRYPT"
   multi_region            = true
   enable_key_rotation     = true
-  deletion_window_in_days = 30
+  deletion_window_in_days = var.deletion_window_in_days
   policy                  = data.aws_iam_policy_document.key.json
   tags                    = { "destack-root" = var.name }
+
+  lifecycle {
+    prevent_destroy = var.is_protected
+  }
+}
+
+# preserve existing production aliases after adding count for ephemeral trials
+moved {
+  from = aws_kms_alias.root
+  to   = aws_kms_alias.root[0]
 }
 
 resource "aws_kms_alias" "root" {
+  count         = var.is_alias_enabled ? 1 : 0
   name          = "alias/${var.name}"
   target_key_id = aws_kms_key.root.key_id
 }

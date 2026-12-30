@@ -1,5 +1,10 @@
 export * from "./build/index.ts";
-export { BuildBundle, BUNDLE_RUNTIMES, type BuildBundleRuntime } from "./bundle/bundle.ts";
+export {
+    BUNDLE_FORMAT,
+    BuildBundle,
+    BUNDLE_RUNTIMES,
+    type BuildBundleRuntime,
+} from "./bundle/bundle.ts";
 export { BuildLinker } from "./bundle/link.ts";
 export * from "./dependency/index.ts";
 export * from "./error/index.ts";

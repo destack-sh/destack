@@ -53,7 +53,9 @@ import { PLATFORM, type PlatformRegion, REGIONS } from "../platform/index.ts";
 import { Custody } from "../deployment/custody.ts";
 import { Deployment, LOOPBACK } from "../deployment/deployment.ts";
 import { LocalTransport } from "@destack/email/local";
-import { UniverseMail } from "../email/index.ts";
+import { mailConnector } from "@destack/email/transport";
+import { LOOPBACK_DOMAIN } from "@destack/account/address";
+import { Mail } from "@destack/cli/email";
 import { LocalPublisher } from "./publisher.ts";
 import { LocalProcess } from "./process.ts";
 import { LocalPorts, LOCAL_DOMAIN } from "./ports.ts";
@@ -1457,7 +1459,7 @@ export class LocalUniverse {
         );
 
         // print the universe's emails, keeping them for sign-ins to read
-        const emails = await UniverseMail.open({
+        const emails = await Mail.open({
             transport: new PrintTransport(async (text) => {
                 this.print("mail", text);
                 await mail.push(text);
@@ -1482,6 +1484,7 @@ export class LocalUniverse {
                 report: (error) => Computer.capture(environment.telemetry, "universe", error),
                 distribution: DistributionManifest.releases(manifest, target),
                 layer,
+                isPublicOnly: false,
             }),
         );
         this.scope.log.info("platform.universe.started", {
@@ -1567,6 +1570,14 @@ export class LocalUniverse {
         started = stack.use(
             await Computer.start({
                 isolation: "sandbox",
+                isPublicOnly: false,
+                mail: mailConnector(
+                    "print",
+                    new PrintTransport((text) => environment.process.stdout.write(text)),
+                ),
+                publishers: [PLATFORM.handle, ...PLATFORM.publishers],
+                entitlements: "ignore",
+                domain: LOOPBACK_DOMAIN,
                 directory: located,
                 universe: deployment.universe.origin,
                 port: Number(origin.port),

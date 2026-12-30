@@ -2,7 +2,7 @@ import { expect, test } from "@destack/test";
 import { schema } from "@destack/schema";
 import { CLIENT_HEAD_HEADER, ClientHead, PARTITION_HEADER } from "@destack/object/workload";
 import { ROUTE_HEADER } from "@destack/object/workload";
-import { PartitionRequest, SPACE_HEADER, SpaceRequest } from "./route.ts";
+import { SPACE_HEADER, SpaceRequest } from "./route.ts";
 
 /** A machine partition a request addresses. */
 const MACHINE = "machine-01996ab0-0000-7000-8000-000000000007";
@@ -269,7 +269,7 @@ test("read the partition", async () => {
         { request: post("/store/push", { scope: SPACE }), path: "/store/push" },
     ];
     const partitions = await Promise.all(
-        requests.map(({ request, path }) => PartitionRequest.of(request, path)),
+        requests.map(({ request, path }) => SpaceRequest.partition(request, path)),
     );
 
     // take the header over the path, the body only without either, and no body of a push

@@ -7,6 +7,7 @@ import {
     Table,
 } from "@destack/db";
 import { accessTables } from "@destack/access";
+import { subscriptionTable } from "@destack/sync";
 import { settlement } from "../method/settlement.ts";
 import { claimReservation } from "../claim/reservation.ts";
 import { shapeFollower } from "../replica/follower.ts";
@@ -23,6 +24,17 @@ export const STORE_TABLES: readonly Table[] = [
     shapeFollower,
     replicaRequest,
     replicaCaller,
+];
+
+/** The store tables whose rows belong to the serving machine. */
+export const STORE_MACHINE_TABLES: readonly Table[] = [
+    ...CONTROL_TABLES,
+    lease,
+    bucket,
+    shapeFollower,
+    replicaRequest,
+    replicaCaller,
+    subscriptionTable,
 ];
 
 /** A method store's tables: its own, settlements, claims and rate limits. */

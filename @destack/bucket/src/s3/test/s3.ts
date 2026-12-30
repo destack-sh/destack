@@ -5,7 +5,7 @@ import { Simulation } from "@destack/environment/simulation";
 import { Buffer } from "node:buffer";
 import { Readable } from "node:stream";
 import { S3Client } from "@aws-sdk/client-s3";
-import { LocalBucket } from "../../file/index.ts";
+import { CatalogueBucket } from "../../catalogue/index.ts";
 import { S3Server } from "../server.ts";
 import { testSimulation } from "@destack/test/world";
 
@@ -17,7 +17,7 @@ export const REGION = "us-east-1";
 /** Two local buckets served over S3, and clients calling them in-process. */
 export class TestS3 implements AsyncDisposable {
     /** The served buckets by name. */
-    readonly buckets: Map<string, LocalBucket>;
+    readonly buckets: Map<string, CatalogueBucket>;
     /** The S3 server over the buckets. */
     readonly server: S3Server;
     /** The payload hashes of the requests SDK clients sent, in order. */
@@ -31,7 +31,7 @@ export class TestS3 implements AsyncDisposable {
     }
 
     /** Serve the buckets, checking signed requests against the world's clock. */
-    private constructor(simulation: Simulation, buckets: Map<string, LocalBucket>) {
+    private constructor(simulation: Simulation, buckets: Map<string, CatalogueBucket>) {
         // keep the world and the buckets, and serve them on the world's clock
         this.#simulation = simulation;
         this.buckets = buckets;
@@ -68,7 +68,9 @@ export class TestS3 implements AsyncDisposable {
 
         // open the files and archive buckets in the world's files
         const open = async (name: string) =>
-            opening.use(await LocalBucket.open(join(directory, name), "space-test", environment));
+            opening.use(
+                await CatalogueBucket.open(join(directory, name), "space-test", environment),
+            );
         const buckets = new Map([
             ["files", await open("files")],
             ["archive", await open("archive")],

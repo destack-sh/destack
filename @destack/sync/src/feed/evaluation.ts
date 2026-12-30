@@ -406,7 +406,7 @@ export class Evaluation {
             const run = base.with();
             const batches = await dataflow.hydrate(run);
             while ((await batches.next()).done !== true) {
-                // select every batch
+                await this.#feed.scheduler.yield();
             }
             patches.push(run.patch);
         }
@@ -705,7 +705,7 @@ export class Evaluation {
             const run = base.with();
             const batches = await dataflow.hydrate(run);
             while ((await batches.next()).done !== true) {
-                // collect every batch
+                await this.#feed.scheduler.yield();
             }
             patches.push(run.patch);
         }

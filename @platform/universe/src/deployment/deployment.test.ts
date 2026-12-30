@@ -172,12 +172,12 @@ test("refuse a device of another universe", () => {
         "production",
         testSimulation().environment("operator"),
     );
-    production.requireIssuer("https://destack.app/oauth");
+    production.requireIssuer("https://universe.destack.app/oauth");
 
     // refuse the issuer of a local universe
-    expect(() => production.requireIssuer("http://destack.localhost:4100/oauth")).toThrow(
+    expect(() => production.requireIssuer("http://universe.destack.localhost:4100/oauth")).toThrow(
         new Error(
-            "cannot seed 'https://destack.app': the device is signed in at 'http://destack.localhost:4100'",
+            "cannot seed 'https://universe.destack.app': the device is signed in at 'http://universe.destack.localhost:4100'",
         ),
     );
 });

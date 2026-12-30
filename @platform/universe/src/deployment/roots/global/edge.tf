@@ -1,20 +1,84 @@
-# answer every name the platform region's machine routes: installations, machines and the universe
+# route destack.app, *.destack.space, and *.destack.computer to the EU server by default, or all three to the Cloudflare Load Balancer via edge_balancer
 locals {
-  edge = {
-    "*.destack.computer" = "destack.computer"
-    "*.destack.space"    = "destack.space"
-    "destack.app"        = "destack.app"
+  edge_record = var.edge_balancer != "" ? {
+    type    = "CNAME"
+    content = var.edge_balancer
+    } : var.edge_origin != "" ? {
+    type    = "A"
+    content = var.edge_origin
+    } : {
+    type    = "AAAA"
+    content = "100::"
   }
+
+  edge = {
+    "destack.app"        = "destack.app"
+    "*.destack.space"    = "destack.space"
+    "*.destack.computer" = "destack.computer"
+  }
+
+  edge_zones = toset(["destack.app", "destack.space", "destack.computer"])
+}
+
+# enforce strict Origin CA verification and Authenticated Origin Pulls mTLS on all serving zones
+resource "cloudflare_zone_setting" "edge_ssl" {
+  for_each   = local.edge_zones
+  zone_id    = cloudflare_zone.domains[each.key].id
+  setting_id = "ssl"
+  value      = "strict"
+}
+
+resource "cloudflare_zone_setting" "edge_origin_pull" {
+  for_each   = local.edge_zones
+  zone_id    = cloudflare_zone.domains[each.key].id
+  setting_id = "tls_client_auth"
+  value      = "on"
+}
+
+# enable zone-level custom Authenticated Origin Pulls before uploading our client certificate
+resource "cloudflare_authenticated_origin_pulls_settings" "edge" {
+  for_each = local.edge_zones
+  zone_id  = cloudflare_zone.domains[each.key].id
+  enabled  = true
+}
+
+# upload our per-zone client certificate for Authenticated Origin Pulls
+resource "cloudflare_authenticated_origin_pulls_certificate" "edge" {
+  for_each    = local.edge_zones
+  zone_id     = cloudflare_zone.domains[each.key].id
+  certificate = var.origin_pull_certificate
+  private_key = var.origin_pull_private_key
+
+  depends_on = [cloudflare_authenticated_origin_pulls_settings.edge]
 }
 
 resource "cloudflare_dns_record" "edge" {
   for_each = local.edge
   zone_id  = cloudflare_zone.domains[each.value].id
   name     = each.key
-  type     = "AAAA"
-  content  = "100::"
+  type     = local.edge_record.type
+  content  = local.edge_record.content
   proxied  = true
   ttl      = 1
+
+  depends_on = [
+    cloudflare_zone_setting.edge_ssl,
+    cloudflare_zone_setting.edge_origin_pull,
+  ]
+}
+
+resource "cloudflare_dns_record" "universe" {
+  zone_id = cloudflare_zone.domains["destack.app"].id
+  name    = "universe.destack.app"
+  type    = "A"
+  content = var.universe_origin
+  proxied = true
+  ttl     = 1
+
+  depends_on = [
+    cloudflare_zone_setting.edge_ssl,
+    cloudflare_zone_setting.edge_origin_pull,
+  ]
 }
 
 moved {
@@ -25,4 +89,9 @@ moved {
 moved {
   from = cloudflare_dns_record.edge["destack.space"]
   to   = cloudflare_dns_record.edge["*.destack.space"]
+}
+
+moved {
+  from = cloudflare_dns_record.universe[0]
+  to   = cloudflare_dns_record.universe
 }

@@ -1,4 +1,4 @@
-import type { RelaySocket } from "./network.ts";
+import type { ClientSocket, RelaySocket } from "./network.ts";
 
 /** The prefix of the subprotocol with a bearer token, written as it is. */
 const BEARER_PROTOCOL_PREFIX = "destack.bearer.";
@@ -423,6 +423,153 @@ export class MemoryWebSocket implements RelaySocket {
     ): void {
         handler?.(event);
         this.#events.dispatchEvent(event);
+    }
+}
+
+/** ClientSocket that resolves and validates a public host before opening its WebSocket. */
+export class HostWebSocket implements ClientSocket {
+    /** The original requested URL. */
+    readonly url: string;
+    /** Underlying opened socket once DNS resolution passes. */
+    #socket: ClientSocket | undefined;
+    /** Current WebSocket readyState (CONNECTING=0, OPEN=1, CLOSING=2, CLOSED=3). */
+    #state = 0;
+    /** Event target dispatching lifecycle and message events. */
+    readonly #events = new EventTarget();
+
+    /** Resolve the host and open the underlying socket, failing closed if resolution is denied. */
+    constructor(url: string, open: () => Promise<ClientSocket>) {
+        this.url = url;
+        void open().then(
+            (socket) => {
+                // close immediately if the caller already closed before resolution finished
+                if (this.#state >= 2) {
+                    socket.close();
+
+                    return;
+                }
+                this.#socket = socket;
+                socket.addEventListener("open", () => {
+                    this.#events.dispatchEvent(new Event("open"));
+                });
+                socket.addEventListener("message", (event) => {
+                    const data: unknown = event.data;
+                    this.#events.dispatchEvent(
+                        new MessageEvent("message", {
+                            data,
+                            origin: event.origin,
+                            lastEventId: event.lastEventId,
+                        }),
+                    );
+                });
+                socket.addEventListener("error", () => {
+                    this.#events.dispatchEvent(new Event("error"));
+                });
+                socket.addEventListener("close", (event) => {
+                    this.#state = 3;
+                    this.#events.dispatchEvent(
+                        new CloseEvent("close", {
+                            code: event.code,
+                            reason: event.reason,
+                            wasClean: event.wasClean,
+                        }),
+                    );
+                });
+            },
+            (error: unknown) => {
+                // notify listeners with the refusal or resolution reason unless already closed
+                if (this.#state >= 2) {
+                    return;
+                }
+                this.#state = 3;
+                const reason = error instanceof Error ? error.message : String(error);
+                this.#events.dispatchEvent(new Event("error"));
+                this.#events.dispatchEvent(
+                    new CloseEvent("close", { code: 1006, reason, wasClean: false }),
+                );
+            },
+        );
+    }
+
+    /** The subprotocol chosen by the server once open. */
+    get protocol(): string {
+        return this.#socket?.protocol ?? "";
+    }
+
+    /** Current connection state. */
+    get readyState(): number {
+        return this.#socket?.readyState ?? this.#state;
+    }
+
+    /** Send a message on the open socket. */
+    send(message: string | Uint8Array<ArrayBuffer>): void {
+        if (this.#socket === undefined) {
+            throw new DOMException("WebSocket is not open", "InvalidStateError");
+        }
+        this.#socket.send(message);
+    }
+
+    /** Close the socket, or finish closing immediately if DNS resolution is still running. */
+    close(code?: typeof WebSocketClosure.normal, reason?: string): void {
+        // forward to the opened socket when resolution has already finished
+        if (this.#socket !== undefined) {
+            this.#state = 2;
+            this.#socket.close(code, reason);
+
+            return;
+        }
+
+        // finish closing immediately while still resolving so waiting callers never hang
+        if (this.#state >= 2) {
+            return;
+        }
+        this.#state = 3;
+        queueMicrotask(() => {
+            this.#events.dispatchEvent(
+                new CloseEvent("close", {
+                    code: code ?? WebSocketClosure.normal,
+                    reason: reason ?? "",
+                    wasClean: true,
+                }),
+            );
+        });
+    }
+
+    /** Take the open or a failure. */
+    addEventListener(
+        type: "open" | "error",
+        listener: (event: Event) => void,
+        options?: AddEventListenerOptions,
+    ): void;
+    /** Take a message. */
+    addEventListener(
+        type: "message",
+        listener: (event: MessageEvent) => void,
+        options?: AddEventListenerOptions,
+    ): void;
+    /** Take the close. */
+    addEventListener(
+        type: "close",
+        listener: (event: CloseEvent) => void,
+        options?: AddEventListenerOptions,
+    ): void;
+    /** Take an event. */
+    addEventListener(
+        type: string,
+        listener:
+            | ((event: MessageEvent) => void)
+            | ((event: CloseEvent) => void)
+            | ((event: Event) => void),
+        options?: AddEventListenerOptions,
+    ): void {
+        // delegate to EventTarget so once and signal options work identically to MemoryWebSocket
+        this.#events.addEventListener(
+            type,
+            (event: Event) => {
+                Reflect.apply(listener, this, [event]);
+            },
+            options,
+        );
     }
 }
 

@@ -29,6 +29,7 @@ import {
     TestObjectStore,
     testSimulation,
     testIdentity,
+    serversOf,
     testEvents,
     TestBearer,
     testBlobs,
@@ -38,7 +39,10 @@ import { note, notebook, notesPackage, notesDatabase } from "../test/note.ts";
 import { space, openSpace, spacePrincipal } from "../test/space.ts";
 import { users, userContext } from "../../tests/fixture/user.ts";
 import { createRouterClient } from "@destack/object/server";
-import { defineDatabase, TABLE, type Table } from "@destack/db";
+import { defineDatabase, Lease, LEASE_MILLISECONDS, lock, TABLE, type Table } from "@destack/db";
+import { replicaCaller } from "../replica/caller.ts";
+import { SYSTEM_TABLES } from "../stack/db.ts";
+import { Caller } from "@destack/access";
 import { Failure } from "@destack/error";
 import { AccessContext, principal, relation, Role, through } from "@destack/access";
 import { TestAccess } from "@destack/access/test";
@@ -2946,5 +2950,83 @@ test("call the package's own methods for a person while preparing, within their 
     expect({ denied: denied.slice(0, 2), signed: signed.title }).toEqual({
         denied: ["FORBIDDEN", "PERMISSION_DENIED"],
         signed: "Lease, stamped",
+    });
+});
+
+test("acquire a lease after a takeover", async () => {
+    // open a migrated store database and acquire a lease, lock, and caller as machine-1
+    const simulation = testSimulation();
+    const environment = simulation.environment("host");
+    const machineOne = "machine-01996ab0-0000-7000-8000-000000000001";
+    const machineTwo = "machine-01996ab0-0000-7000-8000-000000000002";
+    const now = environment.clock.now();
+    const storage = await TestDatabase.create(
+        defineDatabase({ name: "store", tables: [...SYSTEM_TABLES, card.table] }),
+        { environment, isMigrated: true, scope: spaceId },
+    );
+    onTestFinished(() => storage.close());
+    const store = new ObjectStore({
+        chain: async () => undefined,
+        environment,
+        principal: spacePrincipal(spaceId),
+        servers: serversOf([card]),
+        callKey: testCallKey,
+        events: await testEvents(storage.database, environment),
+        origin: { package: card.package },
+        partitions: [spaceId],
+    });
+
+    const firstAcquire = await Lease.acquire(storage.database, {
+        name: "controller",
+        key: spaceId,
+        holder: machineOne,
+        duration: LEASE_MILLISECONDS,
+        now,
+    });
+    await storage.database.transaction(async (transaction) => {
+        await transaction.insert(lock).values({
+            name: "controller",
+            instance: spaceId,
+            holder: machineOne,
+        });
+        await transaction.insert(replicaCaller).values({
+            scope: Scope.universe.id,
+            caller: Caller.schema.parse(
+                Caller.of(principal.machine.reference(Scope.universe.id, machineOne)),
+            ),
+        });
+    });
+
+    // machine-2 is blocked while machine-1's lease is present, then acquires immediately after forgetMachine
+    const blocked = await Lease.acquire(storage.database, {
+        name: "controller",
+        key: spaceId,
+        holder: machineTwo,
+        duration: LEASE_MILLISECONDS,
+        now,
+    });
+    await store.forgetMachine();
+    const secondAcquire = await Lease.acquire(storage.database, {
+        name: "controller",
+        key: spaceId,
+        holder: machineTwo,
+        duration: LEASE_MILLISECONDS,
+        now,
+    });
+    const remainingLocks = await storage.database.select().from(lock);
+    const remainingCallers = await storage.database.select().from(replicaCaller);
+
+    expect({
+        firstKind: firstAcquire.kind,
+        blockedKind: blocked.kind,
+        secondKind: secondAcquire.kind,
+        remainingLocks: remainingLocks.length,
+        remainingCallers: remainingCallers.length,
+    }).toEqual({
+        firstKind: "acquired",
+        blockedKind: "busy",
+        secondKind: "acquired",
+        remainingLocks: 0,
+        remainingCallers: 0,
     });
 });
