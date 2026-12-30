@@ -11,6 +11,7 @@ import {
     createContext,
     createControllableSignal,
     createUniqueId,
+    isTextField,
     type JSX,
     omit,
     Show,
@@ -658,8 +659,8 @@ function navigate(
     const node = active === undefined ? undefined : tree.node(active);
     const closes = direction === "rtl" ? "ArrowRight" : "ArrowLeft";
 
-    // handle the keys in order
-    if (event.defaultPrevented || actions.press(event)) {
+    // leave the keys of a field in an item to it, then handle the others in order
+    if (isTextField(event.target) || event.defaultPrevented || actions.press(event)) {
         return;
     } else if (node !== undefined && expandOrCollapse(event, tree, node, direction)) {
         return;

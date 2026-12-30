@@ -3725,6 +3725,7 @@
             "source": "Trips",
             "context": "title",
             "locations": [
+                "src/inspector/files.browser.scenario.tsx",
                 "src/inspector/section.browser.scenario.tsx",
                 "src/object-header/text.browser.scenario.tsx"
             ],
@@ -4057,6 +4058,7 @@
                 "src/frame/pane.browser.scenario.tsx",
                 "src/history/history.browser.scenario.tsx",
                 "src/inspector/activity.browser.scenario.tsx",
+                "src/inspector/files.browser.scenario.tsx",
                 "src/inspector/list.browser.scenario.tsx",
                 "src/inspector/panel.browser.scenario.tsx",
                 "src/inspector/section.browser.scenario.tsx",
@@ -4770,6 +4772,7 @@
             "context": "action",
             "locations": [
                 "src/action/action-bar.scenario.tsx",
+                "src/action/action.ts",
                 "src/object-properties/object-properties.tsx"
             ],
             "translation": "Hernoemen"
@@ -9146,7 +9149,10 @@
         },
         "iyjiebdsa18g": {
             "source": [".input {$count :number}", ".match $count", "one {{trip}}", "* {{trips}}"],
-            "locations": ["src/inspector/section.browser.scenario.tsx"],
+            "locations": [
+                "src/inspector/files.browser.scenario.tsx",
+                "src/inspector/section.browser.scenario.tsx"
+            ],
             "translation": [
                 ".input {$count :number}",
                 ".match $count",

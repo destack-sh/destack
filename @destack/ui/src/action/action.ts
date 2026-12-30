@@ -226,6 +226,16 @@ export const zoomToSelection = defineAction({
     keybinding: "shift+2",
 });
 
+/** Write the title of the item where it stands. */
+export const renameItem = defineAction({
+    name: "item.rename",
+    title: t.context("action")`Rename`,
+    icon: "pencil",
+    category: t.context("title")`Edit`,
+    keybinding: "f2",
+    input: { items },
+});
+
 /** Add an item where the person is. */
 export const createItem = defineAction({
     name: "item.create",

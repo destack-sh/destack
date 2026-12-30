@@ -42,7 +42,7 @@ import {
     omit,
 } from "@destack/view";
 import { copyLink, type Shell, useShell } from "@destack/view/frame";
-import { openItem, openMenu, openTab } from "./action.ts";
+import { openItem, openMenu, openTab, renameItem } from "./action.ts";
 import { Autocomplete, AutocompleteContext, AutocompleteState } from "../autocomplete/index.ts";
 import { type CommandCopy, useCommandCopy } from "../copy-button/index.ts";
 import { Button, type ButtonProperties } from "../button/index.ts";
@@ -501,12 +501,17 @@ function propertyOf(action: Action): number | undefined {
 
 /** List the actions of a menu, without those shown above it and the setters of other fields. */
 function listedOf(actions: readonly Action[], above: ReadonlySet<string>): readonly Action[] {
+    // find whether the rows write their titles in place
+    const isInRow = actions.includes(renameItem);
+
     // keep the setters of properties and of the title, as every other field has a control of its own
     return actions.filter((action) => {
+        // list the setter of the title unless its row writes it
         const { call } = action;
         const isProperty = call?.field === undefined || call.object.properties.includes(call.field);
+        const isListed = isRename(action) ? !isInRow : isProperty;
 
-        return !above.has(action.name) && (isProperty || isRename(action));
+        return !above.has(action.name) && isListed;
     });
 }
 

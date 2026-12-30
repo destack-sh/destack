@@ -6,6 +6,7 @@ import {
     file,
     link,
     ObjectFile,
+    ObjectRow,
     Place,
     tag,
     tagging,
@@ -43,7 +44,7 @@ import {
     useDocument,
     useSelection,
 } from "@destack/view";
-import { ObjectRowIcon, ObjectTitle } from "../avatar/index.ts";
+import { ObjectRowIcon } from "../avatar/index.ts";
 import { text } from "@destack/theme/text";
 import { FieldSizeContext } from "../field/index.ts";
 import { FrameHeader } from "../frame/index.ts";
@@ -66,9 +67,23 @@ import {
     useObjectLinks,
 } from "../link-list/index.ts";
 import { Dropzone, DropzoneOverlay, useDropzone } from "../dropzone/index.ts";
-import { FileItem, FileItemGroup } from "../file-item/index.ts";
+import {
+    FileItem,
+    FileItemActions,
+    FileItemContent,
+    FileItemGroup,
+    FileItemMedia,
+    FileItemOpen,
+    FileItemTitle,
+} from "../file-item/index.ts";
 import { addFiles, ObjectUploadItems, ObjectUploads } from "../object-upload/index.ts";
-import { ObjectIconInput, ObjectTitleInput } from "../object-header/index.ts";
+import {
+    ObjectIconInput,
+    ObjectItemTitle,
+    ObjectTitleInput,
+    ObjectItemEditor,
+    ObjectItemEditorContext,
+} from "../object-header/index.ts";
 import { GlyphPickerTrigger } from "../glyph-picker/index.ts";
 import { LineText } from "../line-text/index.ts";
 import { ObjectTypeLink } from "../object-type/index.ts";
@@ -285,34 +300,9 @@ export function InspectorTitle(properties: {
 
             {/* Title, its own or that of the object titling it */}
             <HeaderTitle>
-                <Show
-                    when={type.titleReference(properties.object.row)}
-                    fallback={<ObjectTitleInput object={type} row={properties.object.row} />}
-                >
-                    {(reference) => <InspectorReferenceTitle reference={reference()} />}
-                </Show>
+                <ObjectTitleInput object={type} row={properties.object.row} />
             </HeaderTitle>
         </>
-    );
-}
-
-/** Render the title of the object titling another, such as an embedded file, to rename there. */
-function InspectorReferenceTitle(properties: {
-    /** The object. */
-    readonly reference: ObjectReference;
-}): JSX.Element {
-    const found = useObject(() => properties.reference);
-
-    return (
-        <AsyncBoundary fallback={null}>
-            <For
-                each={[found()].filter((each) => each !== undefined)}
-                keyed={({ row }) => row.id}
-                fallback={<ObjectTitle reference={properties.reference} />}
-            >
-                {(object) => <ObjectTitleInput object={object().type} row={object().row} />}
-            </For>
-        </AsyncBoundary>
     );
 }
 
@@ -724,6 +714,14 @@ function InspectorFiles(properties: { readonly object: LookupObject }): JSX.Elem
         { loadingValue: false },
     );
 
+    // edit the title of a file in its item
+    const editor = new ObjectItemEditor((target) => {
+        const item = target.closest<HTMLElement>("[data-slot=file-item]");
+        const row = files().find(({ id }) => id === item?.dataset["file"]);
+
+        return row === undefined ? undefined : { object: file, row: ObjectRow.of(row) };
+    });
+
     // delete a file through the attached delete
     let element: HTMLDivElement | undefined;
     const remove = (reference: ObjectReference) => {
@@ -749,38 +747,56 @@ function InspectorFiles(properties: { readonly object: LookupObject }): JSX.Elem
                 add={isAdding() ? addFiles : null}
                 when={files().length > 0 || uploads.list().length > 0}
             >
-                <FileItemGroup
-                    ref={(each) => {
-                        element = each;
-                    }}
-                    aria-label={locale().capitalize(locale().render(file.title, { count: 2 }))}
-                >
-                    <For each={files()}>
-                        {(one) => {
-                            const reference = file.reference(one.scope, one.id);
-                            const content = ObjectFile.parse(one.content);
-
-                            return (
-                                <FileItem
-                                    size="sm"
-                                    file={{
-                                        name: one.name,
-                                        size: content.size,
-                                        type: content.type,
-                                    }}
-                                    source={lookup.address(
-                                        { type: file, row: one },
-                                        "content",
-                                        content,
-                                    )}
-                                    reference={reference}
-                                    onRemove={() => remove(reference)}
-                                />
-                            );
+                <ObjectItemEditorContext value={editor}>
+                    <FileItemGroup
+                        ref={(each: HTMLDivElement) => {
+                            element = each;
+                            editor.reference(each);
                         }}
-                    </For>
-                    <ObjectUploadItems uploads={uploads} size="sm" />
-                </FileItemGroup>
+                        aria-label={locale().capitalize(locale().render(file.title, { count: 2 }))}
+                    >
+                        <For each={files()} keyed={({ id }) => id}>
+                            {(one) => {
+                                const reference = untrack(() =>
+                                    file.reference(one().scope, one().id),
+                                );
+                                const content = () => ObjectFile.parse(one().content);
+
+                                return (
+                                    <FileItem
+                                        size="sm"
+                                        file={{
+                                            name: one().name,
+                                            size: content().size,
+                                            type: content().type,
+                                        }}
+                                        source={lookup.address(
+                                            { type: file, row: one() },
+                                            "content",
+                                            content(),
+                                        )}
+                                        reference={reference}
+                                        data-file={reference.id}
+                                        onRemove={() => remove(reference)}
+                                    >
+                                        <FileItemOpen />
+                                        <FileItemMedia />
+                                        <FileItemContent>
+                                            <FileItemTitle>
+                                                <ObjectItemTitle
+                                                    object={file}
+                                                    row={ObjectRow.of(one())}
+                                                />
+                                            </FileItemTitle>
+                                        </FileItemContent>
+                                        <FileItemActions />
+                                    </FileItem>
+                                );
+                            }}
+                        </For>
+                        <ObjectUploadItems uploads={uploads} size="sm" />
+                    </FileItemGroup>
+                </ObjectItemEditorContext>
                 <DropzoneOverlay />
             </PanelSection>
         </Dropzone>

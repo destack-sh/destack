@@ -51,7 +51,7 @@ function ObjectIconEditor(properties: ObjectIconInputProperties): JSX.Element {
     );
     const locale = useLocale();
     const objects = useClient({ type: object }, { scope: () => properties.row.scope });
-    const isWritable = useWritable(properties, field);
+    const isWritable = useWritable(() => ({ object, row: properties.row, field }));
 
     // send images to the collection of the shown object
     const hasImages = glyph !== undefined && "limits" in glyph && glyph.limits !== undefined;

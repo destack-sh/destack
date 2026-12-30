@@ -1,6 +1,8 @@
 import {
     type Field,
+    file,
     LocalTextBuffer,
+    ObjectFile,
     type TextBuffer,
     type ObjectRow,
     type ObjectType,
@@ -13,6 +15,7 @@ import {
     createEffect,
     createMemo,
     createSignal,
+    For,
     type JSX,
     onCleanup,
     onSettled,
@@ -22,11 +25,15 @@ import {
     useAppearance,
     useEnvironment,
     useLocale,
+    useObject,
 } from "@destack/view";
+import type { ObjectReference } from "@destack/sync";
 import * as style from "@destack/style";
 import { isFocusFree } from "@destack/view/primitives/focus";
 import { debounce } from "@destack/view/primitives/scheduled";
 import { color } from "@destack/theme/tokens.stylex";
+import { ObjectTitle } from "../avatar/index.ts";
+import { AsyncBoundary } from "../boundary/index.ts";
 import { TextEditor, TextEditorContent, useTextEditor } from "../text-editor/index.ts";
 import { headerMarker } from "../header/marker.stylex.ts";
 import { titleMarker } from "./marker.stylex.ts";
@@ -115,6 +122,15 @@ const styles = style.create({
         lineHeight: "inherit",
         letterSpacing: "inherit",
     },
+
+    // rename on one line, over what opens the row
+    renamed: {
+        position: "relative",
+        zIndex: 2,
+        whiteSpace: "pre",
+        overflow: "hidden",
+        cursor: "text",
+    },
 });
 
 /** The properties of an object's title input. */
@@ -127,6 +143,12 @@ export interface ObjectTitleInputProperties {
     readonly autofocus?: boolean;
     /** Whether people only read it, as a preview shows it. */
     readonly readonly?: boolean;
+    /**
+     * Handle the end of a rename, which begins as the title shows and which Escape undoes.
+     *
+     * The caller begins one only where the person may write the title.
+     */
+    readonly onEnd?: () => void;
 }
 
 /** The text field an object stores its title in, by name. */
@@ -137,8 +159,45 @@ interface TitleField {
     readonly field: Field;
 }
 
-/** Render an object's title, edited in place when a text field stores it. */
+/** Render an object's title, edited in place in the object whose text field stores it. */
 export function ObjectTitleInput(properties: ObjectTitleInputProperties): JSX.Element {
+    return (
+        <Show
+            when={properties.object.titleReference(properties.row)}
+            fallback={<OwnTitleInput {...properties} />}
+        >
+            {(reference) => <ReferenceTitleInput {...properties} reference={reference()} />}
+        </Show>
+    );
+}
+
+/** Render the title of the object that titles another, such as an embedded file. */
+function ReferenceTitleInput(
+    properties: ObjectTitleInputProperties & {
+        /** The object that titles it. */
+        readonly reference: ObjectReference;
+    },
+): JSX.Element {
+    const found = useObject(() => properties.reference);
+    const title = () => <ObjectTitle reference={properties.reference} />;
+
+    return (
+        <AsyncBoundary fallback={title()}>
+            <For
+                each={[found()].filter((each) => each !== undefined)}
+                keyed={({ row }) => row.id}
+                fallback={title()}
+            >
+                {(object) => (
+                    <OwnTitleInput {...properties} object={object().type} row={object().row} />
+                )}
+            </For>
+        </AsyncBoundary>
+    );
+}
+
+/** Render the title of an object, edited in place when a text field of its own stores it. */
+function OwnTitleInput(properties: ObjectTitleInputProperties): JSX.Element {
     // find the editable title field
     const object = untrack(() => properties.object);
     const { title } = object.presentation;
@@ -152,10 +211,13 @@ export function ObjectTitleInput(properties: ObjectTitleInputProperties): JSX.El
     const shown = () => appearance(properties.row);
 
     // read it only where asked, without the permission, or while the object's phase refuses changes
-    const isWritable = useWritable(properties, isStored ? title : undefined);
-    const isEditable = () => properties.readonly !== true && isWritable();
+    const isWritable = useWritable(() =>
+        source === undefined ? undefined : { object, row: properties.row, field: source.name },
+    );
+    const isEditable = () =>
+        properties.readonly !== true && (properties.onEnd !== undefined || isWritable());
 
-    // show a read-only, derived or referenced title, grayed while untitled
+    // show a read-only or derived title, grayed while untitled
     return (
         <Show
             when={isEditable() ? source : undefined}
@@ -171,6 +233,7 @@ export function ObjectTitleInput(properties: ObjectTitleInputProperties): JSX.El
                     row={properties.row}
                     source={target()}
                     isAutofocus={untrack(() => properties.autofocus === true)}
+                    onEnd={untrack(() => properties.onEnd)}
                 />
             )}
         </Show>
@@ -187,9 +250,11 @@ function TitleEditor(properties: {
     readonly source: TitleField;
     /** Whether it takes the focus once shown, unless a field has it. */
     readonly isAutofocus: boolean;
+    /** Handle the end of a rename, undefined outside one. */
+    readonly onEnd: (() => void) | undefined;
 }): JSX.Element {
     // read the object's type and its title field, which stay for the editor's lifetime
-    const { object, source, isAutofocus } = untrack(() => ({ ...properties }));
+    const { object, source, isAutofocus, onEnd } = untrack(() => ({ ...properties }));
     const appearance = useAppearance(object);
     const { clock } = useEnvironment();
 
@@ -265,10 +330,11 @@ function TitleEditor(properties: {
         start = draft();
         setWritten(value);
 
-        // show the row's title again once settled
+        // show the row's title again once settled, which ends a rename
         const clear = () => {
             if (latest === writes) {
                 setWritten(undefined);
+                onEnd?.();
             }
         };
         submitted.then(clear, clear);
@@ -323,10 +389,10 @@ function TitleEditor(properties: {
         },
     };
 
-    // write the draft as typing pauses
+    // write the draft as typing pauses, a rename only at its end
     const paused = debounce(save, TITLE_PAUSE, clock);
     const type = () => {
-        if (isEditing()) {
+        if (isEditing() && onEnd === undefined) {
             paused();
         }
     };
@@ -339,10 +405,37 @@ function TitleEditor(properties: {
         if (isEmptied()) {
             open(title());
         }
-        // write an edited title
-        else {
+
+        // write an edited title, which ends a rename once settled
+        if (isEdited()) {
             save();
         }
+        // end a rename that changes nothing
+        else {
+            onEnd?.();
+        }
+    };
+
+    // leave the title on Enter or Escape, keeping what the person typed outside a rename
+    const leave = (event: KeyboardEvent): void => {
+        if ((event.key !== "Enter" && event.key !== "Escape") || !isEditing()) {
+            return;
+        }
+        event.preventDefault();
+
+        // put back a renamed title on Escape, and find the row around it
+        const isRenamed = onEnd !== undefined;
+        const row = isRenamed ? element?.closest<HTMLElement>("[tabindex]") : undefined;
+        if (isRenamed) {
+            event.stopPropagation();
+        }
+        if (isRenamed && event.key === "Escape") {
+            open(title());
+        }
+
+        // leave the text for the row
+        element?.querySelector<HTMLElement>("[contenteditable]")?.blur();
+        row?.focus();
     };
 
     // write the draft as the editor goes, where the focus never left it
@@ -380,9 +473,16 @@ function TitleEditor(properties: {
                     )}
                     placeholder={shown().title}
                     autofocus={isAutofocus}
-                    xstyle={[styles.content, isMarked() && styles.under]}
+                    xstyle={[
+                        styles.content,
+                        isMarked() && styles.under,
+                        onEnd !== undefined && styles.renamed,
+                    ]}
                 />
                 <TitleTyping onType={type} />
+                <Show when={onEnd !== undefined}>
+                    <TitleSelection end={title().length - extensionOf(object, title()).length} />
+                </Show>
             </TextEditor>
         </div>
     );
@@ -440,13 +540,23 @@ function TitleTyping(properties: {
     return null;
 }
 
-/** Leave a title on Enter or Escape, keeping what the person typed. */
-function leave(event: KeyboardEvent & { readonly currentTarget: HTMLElement }): void {
-    // leave only from inside the title
-    const content = event.currentTarget.querySelector<HTMLElement>("[contenteditable]");
-    const isInside = event.currentTarget.contains(event.currentTarget.ownerDocument.activeElement);
-    if ((event.key === "Enter" || event.key === "Escape") && isInside) {
-        event.preventDefault();
-        content?.blur();
-    }
+/** Select a title's text once shown, as a rename begins. */
+function TitleSelection(properties: {
+    /** The characters selected from its start. */
+    readonly end: number;
+}): JSX.Element {
+    const editor = useTextEditor();
+    onSettled(() => {
+        editor.state.select(0, properties.end);
+        editor.focus();
+    });
+
+    return null;
+}
+
+/** Read the end of a title that a rename leaves alone: a file's extension with its dot. */
+function extensionOf(object: ObjectType, title: string): string {
+    const extension = object.same(file) ? ObjectFile.extension(title) : "";
+
+    return extension === "" ? "" : `.${extension}`;
 }

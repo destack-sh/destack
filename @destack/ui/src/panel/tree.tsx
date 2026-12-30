@@ -33,7 +33,12 @@ import { ObjectPath } from "@destack/view/declare";
 import { FrameBadge, useShell } from "@destack/view/frame";
 import { ActionButton } from "../action/action-button.tsx";
 import { indentItems, moveItems, outdentItems } from "../action/action.ts";
-import { ObjectRowIcon, ObjectRowTitle } from "../avatar/index.ts";
+import { ObjectRowIcon } from "../avatar/index.ts";
+import {
+    ObjectItemTitle,
+    ObjectItemEditor,
+    ObjectItemEditorContext,
+} from "../object-header/index.ts";
 import { INDENT, indentAt } from "../disclosure/index.ts";
 import { nest } from "../disclosure/nest.stylex.ts";
 import { DragAnnouncer, Draggable, useDragManager } from "../drag/index.ts";
@@ -413,6 +418,14 @@ export function ObjectTree(properties: {
         },
     });
 
+    // edit an item in place
+    const editor = new ObjectItemEditor((target) => {
+        const each = keyAt(target);
+        const row = each === undefined ? undefined : byId().get(each);
+
+        return row === undefined ? undefined : { object: type, row };
+    });
+
     // indent and outdent the focused row by tab and shift+tab
     const nestings = (
         [
@@ -502,8 +515,10 @@ export function ObjectTree(properties: {
                                 <TreeItemToggle />
                                 <ObjectRowIcon object={type} row={row()} />
                             </Show>
-                            <TreeItemTitle>
-                                <ObjectRowTitle object={type} row={row()} />
+                            <TreeItemTitle
+                                onDblClick={({ currentTarget }) => editor.start(currentTarget)}
+                            >
+                                <ObjectItemTitle object={type} row={row()} />
                             </TreeItemTitle>
                             <PanelMenuEnd
                                 presences={presencesOn(row().id)}
@@ -539,12 +554,17 @@ export function ObjectTree(properties: {
     );
 
     return (
-        <>
+        <ObjectItemEditorContext value={editor}>
             {/* Rows */}
             <Tree
                 aria-label={locale().capitalize(locale().render(type.declared.title, { count: 2 }))}
                 value={shown()}
-                ref={[(created: HTMLElement) => (element = created), moving, ...nestings]}
+                ref={[
+                    (created: HTMLElement) => (element = created),
+                    moving,
+                    editor.reference,
+                    ...nestings,
+                ]}
                 xstyle={styles.tree}
                 onValueChange={(each) => properties.onPick(rowOf(each))}
                 reference={(each) => {
@@ -571,7 +591,7 @@ export function ObjectTree(properties: {
             <Show when={droppable !== undefined && !drags.isShared}>
                 <DragAnnouncer manager={drags.manager} />
             </Show>
-        </>
+        </ObjectItemEditorContext>
     );
 }
 

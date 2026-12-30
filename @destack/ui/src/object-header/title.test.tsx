@@ -3,6 +3,7 @@ import { argument, plural, t } from "@destack/locale";
 import {
     defineObject,
     field,
+    file,
     LocalTextBuffer,
     type ObjectRow,
     presentable,
@@ -15,6 +16,7 @@ import { ActionHost, ActionRegistry, createSignal, flush, onCleanup, Show } from
 import { render, stubPopovers, wait } from "@destack/view/test";
 import { objectHeaderCode, objectHeaderFixed } from "./object-header.scenario.tsx";
 import { TextEditor, TextEditorContent, TextEditorGroup } from "../text-editor/index.ts";
+import { ObjectItemEditor } from "./editor.tsx";
 import { ObjectTitleInput } from "./title.tsx";
 
 /** A note, titled by its name. */
@@ -141,6 +143,50 @@ test("write the draft of an object that goes with its editor", async () => {
     await wait(0);
 
     expect({ draft, written }).toEqual({ draft: "New Plan", written: ["New Plan"] });
+});
+
+test("select a renamed file up to its extension", () => {
+    // begin a rename of a file, and of a note with a dot in its title
+    stubPopovers();
+    const scope = "space-01996ab0-0000-7000-8000-0000000000c1";
+    const id = "file-01996ab0-0000-7000-8000-000000000001";
+    const titles = [
+        { object: file, row: { id, scope, name: "Harbour at dusk.png" } },
+        { object: note, row: noteRow("v1.2") },
+    ].map(({ object, row }) => {
+        render(() => <ObjectTitleInput object={object} row={row} onEnd={() => undefined} />);
+        flush();
+
+        return document.getSelection()?.toString();
+    });
+
+    expect(titles).toEqual(["Harbour at dusk", "v1.2"]);
+});
+
+test("end the edit of one item alone", () => {
+    // start editing a second item while the first is still writing
+    const [first, second] = ["note-first", "note-second"].map((id) => ({
+        object: note,
+        row: { ...noteRow("Plan"), id },
+    }));
+    const rows = [present(first, "the first row"), present(second, "the second row")];
+    let created: ObjectItemEditor | undefined;
+    const { container } = render(() => {
+        created = new ObjectItemEditor((element) => rows.find(({ row }) => row.id === element.id));
+
+        return rows.map(({ row }) => <p id={row.id} />);
+    });
+    const editor = present(created, "the editor");
+    for (const { row } of rows) {
+        editor.start(present(container.querySelector(`#${row.id}`), "the row"));
+        flush();
+    }
+
+    // end the first
+    editor.end(present(first, "the first row"));
+    flush();
+
+    expect(rows.map((row) => editor.isEditing(row))).toEqual([false, true]);
 });
 
 /** Build a note's row with a title. */

@@ -8,6 +8,7 @@ import {
     createSignal,
     createUniqueId,
     flush,
+    isTextField,
     onCleanup,
     type Setter,
 } from "@destack/view";
@@ -392,10 +393,10 @@ export class Draggable implements DragSource {
 
     /** Lift, drop, cancel or step a keyboard drag on a key pressed on the element. */
     #key(event: KeyboardEvent, lifts: readonly string[]): void {
-        // leave keys alone on a disabled item between drags
+        // leave the keys of a field in the item, and those on a disabled item between drags
         const manager = this.#manager;
         const isIdle = manager.current() === undefined;
-        if (this.isDisabled() && isIdle) {
+        if (isIdle && (this.isDisabled() || isTextField(event.target))) {
             return;
         }
 

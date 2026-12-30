@@ -37,7 +37,7 @@ import {
 } from "./state.ts";
 import type { FileKind } from "./kind.ts";
 import { describeReason } from "./limits.ts";
-import { FileSize } from "@destack/object";
+import { FileSize, ObjectFile } from "@destack/object";
 import {
     type ComponentProperties,
     defineComponent,
@@ -57,9 +57,6 @@ const ICONS = {
     text: "file-text",
     video: "file-video",
 } satisfies Record<FileKind, IconName>;
-
-/** The longest extension that names a file's format, as `.webmanifest` would not. */
-const EXTENSION_LENGTH = 5;
 
 /** The layouts of a file, as a person chooses one. */
 const FILE_ITEM_LAYOUTS = {
@@ -781,11 +778,8 @@ function describe(item: FileItemState, locale: Localization): string {
     }
 
     // write its extension as people call its format, and its size
-    const dot = file.name.lastIndexOf(".");
-    const extension = dot > 0 ? file.name.slice(dot + 1) : "";
+    const extension = ObjectFile.extension(file.name);
     const written = FileSize.write(file.size, locale.number);
 
-    return extension === "" || extension.length > EXTENSION_LENGTH
-        ? written
-        : `${extension.toUpperCase()} · ${written}`;
+    return extension === "" ? written : `${extension.toUpperCase()} · ${written}`;
 }
