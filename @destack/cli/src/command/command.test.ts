@@ -164,6 +164,7 @@ test("hide hidden commands", async () => {
             "     start       Start Destack",
             "     stop        Stop Destack",
             "     install     Install Destack",
+            "     deploy      Deploy a signed release to a Linux service",
             "     update      Update Destack",
             "     uninstall   Uninstall Destack",
         ],

@@ -85,6 +85,21 @@ function serveHttp<Attachment>(options: ServeOptions<Attachment>): Listener {
                   ...(options.idleTimeout === undefined
                       ? {}
                       : { idleTimeout: options.idleTimeout }),
+                  ...(options.tls === undefined
+                      ? {}
+                      : {
+                            tls: {
+                                cert: options.tls.cert,
+                                key: options.tls.key,
+                                ...(options.tls.ca === undefined
+                                    ? {}
+                                    : {
+                                          ca: options.tls.ca,
+                                          requestCert: true,
+                                          rejectUnauthorized: true,
+                                      }),
+                            },
+                        }),
                   ...handler,
               })
             : Bun.serve<BunSocketData<Attachment>>({ unix: options.unix, ...handler });

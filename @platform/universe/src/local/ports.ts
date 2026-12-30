@@ -1,8 +1,11 @@
 import type { RegionCode } from "@destack/account/object";
 import { PLATFORM, REGIONS } from "../platform/index.ts";
 
-/** The local universe's domain, which resolves to loopback by RFC 6761. */
+/** The local Home domain, which resolves to loopback by RFC 6761. */
 export const LOCAL_DOMAIN = "destack.localhost";
+
+/** The local universe server domain, same-site with `LOCAL_DOMAIN`. */
+export const LOCAL_UNIVERSE_DOMAIN = "universe.destack.localhost";
 
 /** The redirect host that providers accept without HTTPS. */
 export const PROVIDER_HOST = "localhost";

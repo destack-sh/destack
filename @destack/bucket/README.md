@@ -9,7 +9,7 @@ You store files by key in a directory, R2, an S3 endpoint or memory, with the sa
 
 1. **Files**: store, read, list and delete files by key in the `Bucket` of a `defineBucket` declaration.
 2. **Uploads**: send a large file in parts with a `MultipartUpload`.
-3. **Backends**: store files in a directory, R2, an S3 endpoint or memory, such as with `LocalBucket`.
+3. **Backends**: store files in a directory, an S3 endpoint or memory, such as with `CatalogueBucket`.
 4. **Servers**: serve buckets over the S3 API with `S3Server`.
 
 For example, this is how you declare a bucket, then store, read, list and delete a file.
@@ -252,24 +252,24 @@ Every backend is a `Bucket`, so the same code runs on a computer, on a server an
 
 ```ts
 import { BunEnvironment } from "@destack/environment/bun";
-import { LocalBucket } from "@destack/bucket/file";
+import { CatalogueBucket } from "@destack/bucket/catalogue";
 
 // store a space's files in a directory
-export const bucket = await LocalBucket.open(
+export const bucket = await CatalogueBucket.open(
     "/var/destack/files",
     "space-0199…",
     BunEnvironment.system,
 );
 ```
 
-`LocalBucket.open` creates the bucket on first use, and `LocalBucket` also takes the S3 verbs of `S3Server`.
+`CatalogueBucket.open` creates the bucket on first use, and `CatalogueBucket` also takes the S3 verbs of `S3Server`.
 
-| Backend                                               | Entry                  | Where the files are                              |
-| ----------------------------------------------------- | ---------------------- | ------------------------------------------------ |
-| `LocalBucket.open(directory, scope, environment)`     | `@destack/bucket/file` | a directory, with a SQLite catalogue             |
-| `S3Client.of({ location, credentials }, environment)` | `@destack/bucket/s3`   | a bucket at an S3 endpoint, with signed requests |
-| `new S3Client(url, fetch, environment)`               | `@destack/bucket/s3`   | a bucket's URL, with requests through a fetch    |
-| `new MemoryBucket(environment)`                       | `@destack/bucket`      | memory, without multipart uploads                |
+| Backend                                               | Entry                       | Where the files are                              |
+| ----------------------------------------------------- | --------------------------- | ------------------------------------------------ |
+| `CatalogueBucket.open(directory, scope, environment)` | `@destack/bucket/catalogue` | a directory, with a SQLite catalogue             |
+| `S3Client.of({ location, credentials }, environment)` | `@destack/bucket/s3`        | a bucket at an S3 endpoint, with signed requests |
+| `new S3Client(url, fetch, environment)`               | `@destack/bucket/s3`        | a bucket's URL, with requests through a fetch    |
+| `new MemoryBucket(environment)`                       | `@destack/bucket`           | memory, without multipart uploads                |
 
 ### Servers
 

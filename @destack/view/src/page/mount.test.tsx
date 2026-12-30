@@ -61,6 +61,7 @@ const CONTEXT = ViewContext.parse({
     base: "",
     root: "/notes",
     universe: "https://destack.app",
+    pages: "https://destack.app",
     catalogs: [],
     locale: "en",
     timeZone: "UTC",

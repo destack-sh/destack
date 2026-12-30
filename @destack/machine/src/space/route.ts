@@ -60,14 +60,14 @@ export interface SpaceMove {
     readonly url: string;
 }
 
-/** The partition a request addresses: the innermost scoped route's, else its scoped body's. */
-export const PartitionRequest = {
+/** Find the space or partition a request is for, as a machine routes it to the space's object. */
+export const SpaceRequest = {
     /** Read the partition of a request: its header's, its path's or its body's. */
-    async of(request: Request, pathname: string): Promise<string | undefined> {
+    async partition(request: Request, pathname: string): Promise<string | undefined> {
         return (
-            PartitionRequest.header(request) ??
-            PartitionRequest.path(pathname) ??
-            (await PartitionRequest.body(request, pathname))
+            SpaceRequest.header(request) ??
+            SpaceRequest.path(pathname) ??
+            (await SpaceRequest.body(request, pathname))
         );
     },
 
@@ -100,10 +100,6 @@ export const PartitionRequest = {
 
         return parsed?.scope;
     },
-};
-
-/** Find the space a request is for, as a machine routes it to the space's object. */
-export const SpaceRequest = {
     /** Redirect a request to where it moves: a former name's for good, a placed space's for now. */
     move(moved: SpaceMove): Response {
         return Response.redirect(
@@ -169,7 +165,7 @@ export const SpaceRequest = {
         const s3 = S3Origin.of(request, origins.domain);
         const installed = InstallationMount.of(request);
         const explicit = SpaceMount.parse(url.pathname);
-        const scoped = PartitionRequest.path(url.pathname);
+        const scoped = SpaceRequest.path(url.pathname);
 
         // take the space of a space or installation origin
         if (origin !== undefined) {
@@ -353,7 +349,7 @@ async function bodySpace(
     }
     // take the scope of any other body
     else {
-        const space = await PartitionRequest.body(request, pathname);
+        const space = await SpaceRequest.body(request, pathname);
 
         return isSpace(space) ? space : undefined;
     }

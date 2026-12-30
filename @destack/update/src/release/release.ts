@@ -33,7 +33,7 @@ const ARCHITECTURES: Readonly<Record<string, string | undefined>> = {
 };
 
 /** The processes a release's executable runs besides its command line, by their package. */
-export const PROCESSES = ["machine", "build", "sandbox", "desktop"] as const;
+export const PROCESSES = ["machine", "universe", "build", "sandbox", "desktop"] as const;
 
 /** A process a release's executable runs besides its command line. */
 export type ReleaseProcess = (typeof PROCESSES)[number];

@@ -79,7 +79,9 @@ test("trust local peers' headers", () => {
             });
 
             return Forwarded.first(
-                Forwarded.receive(sent, peer, (each) => HostAddress.isLoopback(each)),
+                Forwarded.receive(sent, peer, (each) =>
+                    HostAddress.isLoopback(each) ? "proxy" : undefined,
+                ),
             );
         },
     );
@@ -98,7 +100,7 @@ test("keep the last local hop", () => {
         headers: { forwarded: "for=10.0.0.1;host=forged.example, for=192.0.2.43" },
     });
     const received = Forwarded.receive(appended, "127.0.0.1", (peer) =>
-        HostAddress.isLoopback(peer),
+        HostAddress.isLoopback(peer) ? "proxy" : undefined,
     );
 
     expect(received.headers.get("forwarded")).toBe("for=192.0.2.43");
@@ -135,4 +137,41 @@ test("count clients by address", () => {
         "2001:db8:cafe:17::/64",
         "192.0.2.7",
     ]);
+});
+
+test("read cf-connecting-ip from Cloudflare peers alone, dropping forged Forwarded", () => {
+    // build a request carrying both Forwarded and cf-connecting-ip, and one missing cf-connecting-ip
+    const both = new Request("http://127.0.0.1/tasks", {
+        headers: {
+            forwarded: "for=10.0.0.9;host=evil.example;proto=http",
+            "cf-connecting-ip": "198.51.100.7",
+            "x-forwarded-proto": "https",
+            host: "tasks.destack.space",
+        },
+    });
+    const missing = new Request("http://127.0.0.1/tasks", {
+        headers: { forwarded: "for=10.0.0.9;host=evil.example" },
+    });
+    const cloudflarePeer = "173.245.48.1";
+    const trust = (peer: string) =>
+        peer === cloudflarePeer ? "cloudflare" : HostAddress.isLoopback(peer) ? "proxy" : undefined;
+    // check Cloudflare with both headers, Cloudflare without header, loopback, and untrusted peer
+    const fromCloudflare = Forwarded.first(Forwarded.receive(both, "173.245.48.1", trust));
+    const fromCloudflareMissing = Forwarded.first(
+        Forwarded.receive(missing, "173.245.48.1", trust),
+    );
+    const fromLoopback = Forwarded.first(Forwarded.receive(both, "127.0.0.1", trust));
+    const fromUntrusted = Forwarded.first(Forwarded.receive(both, "203.0.113.9", trust));
+
+    expect({
+        fromCloudflare,
+        fromCloudflareMissing,
+        fromLoopback,
+        fromUntrusted,
+    }).toEqual({
+        fromCloudflare: { for: "198.51.100.7", host: "tasks.destack.space", proto: "https" },
+        fromCloudflareMissing: { for: "173.245.48.1" },
+        fromLoopback: { for: "10.0.0.9", host: "evil.example", proto: "http" },
+        fromUntrusted: { for: "203.0.113.9" },
+    });
 });

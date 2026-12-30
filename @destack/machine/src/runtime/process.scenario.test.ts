@@ -94,6 +94,7 @@ test("run an instance as a process", async () => {
     onTestFinished(() => packages[Symbol.asyncDispose]());
     const runtime = new ProcessRuntime({
         isolation: "sandbox",
+        isPublicOnly: false,
         program: Program.of({}, world.process.loader),
         environment: world,
         identity: async () => testKeys(world),
@@ -432,6 +433,7 @@ async function openRuns() {
     );
     const runtime = new ProcessRuntime({
         isolation: "sandbox",
+        isPublicOnly: false,
         program: Program.of({}, world.process.loader),
         environment: world,
         identity: async () => testKeys(world),
@@ -621,6 +623,7 @@ test("deny undeclared hosts", async () => {
     onTestFinished(() => packages[Symbol.asyncDispose]());
     const runtime = new ProcessRuntime({
         isolation: "sandbox",
+        isPublicOnly: false,
         program: Program.of({}, world.process.loader),
         environment: world,
         identity: async () => testKeys(world),
@@ -759,6 +762,7 @@ test("call a shared package's export", async () => {
     const own = { marker: "own", describe: () => "own" };
     const runtime = new ProcessRuntime({
         isolation: "sandbox",
+        isPublicOnly: false,
         program: Program.of(
             {
                 "@example/shared/server": async () => own,
@@ -920,6 +924,7 @@ test("share the modules that a placed builtin imports", async () => {
     const loading = runtime.adopt(
         new ProcessRuntime({
             isolation: "sandbox",
+            isPublicOnly: false,
             program: Program.of(
                 { "@example/shared/server": async () => ({ shared }) },
                 world.process.loader,
@@ -993,6 +998,7 @@ test("load native addons on hosts only", async () => {
     // call it sandboxed, then import it as a host installation does, on one sandboxed runtime
     const runtime = new ProcessRuntime({
         isolation: "sandbox",
+        isPublicOnly: false,
         program: Program.of({}, world.process.loader),
         environment: world,
         identity: async () => testKeys(world),

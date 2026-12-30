@@ -468,6 +468,16 @@ export class SpaceStore {
                 const store = await space.store();
                 await store.events.flush();
             },
+            stageFirstBase: async (epoch) => {
+                await space.archive?.stage(epoch);
+            },
+            ...(space.archive === undefined
+                ? {}
+                : {
+                      advanceEpoch: async (epoch) => {
+                          await space.archive?.advanceEpoch(epoch);
+                      },
+                  }),
         };
     }
 }

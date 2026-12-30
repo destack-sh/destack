@@ -185,6 +185,7 @@ function renderTree(shown: () => JSX.Element = Tree): HTMLElement {
                     base: "",
                     root,
                     universe: "https://destack.app",
+                    pages: "https://destack.app",
                     catalogs: [],
                     locale: "en",
                     timeZone: "UTC",

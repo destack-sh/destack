@@ -189,6 +189,7 @@ export class TestUpdate implements AsyncDisposable {
                         version,
                         commit: COMMIT,
                         directory: repository.source,
+                        formats: { database: { current: 3, oldest: 3 } },
                     },
                 ],
                 repository.environment,

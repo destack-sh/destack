@@ -364,6 +364,7 @@ export class MemorySpace {
     };
     /** The universe's address. */
     static readonly #origin = new UniverseOrigin("https://destack.test", {
+        home: "destack.test",
         space: "space.destack.test",
         machine: "machine.destack.test",
         site: "site.destack.test",
@@ -1987,6 +1988,7 @@ export class MemorySpace {
             base: "",
             root: `/${view}`,
             universe: MemorySpace.#universe,
+            pages: MemorySpace.#universe,
             catalogs: [],
             locale: profile.locale,
             timeZone: profile.timeZone,

@@ -524,7 +524,7 @@ test("sign in with a device code on a terminal", async () => {
     }).toEqual({
         page: [
             "◐  Enter this code",
-            `${world.universe.origin}/verification?user_code=CODE`,
+            `${world.universe.universe.origin.pages}/verification?user_code=CODE`,
             "CODE",
             "Cancel   esc",
         ],

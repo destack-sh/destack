@@ -36,6 +36,81 @@ const SPECIAL_IPV6: readonly (readonly [number, number])[] = [
     [0x3f_ff_00_00, 20],
 ];
 
+/** Format a 128-bit IPv6 network and prefix length as CIDR notation. */
+function formatIpv6Range(network: bigint, length: number): string {
+    // split the 128-bit address into eight 16-bit hexadecimal groups
+    const groups: string[] = [];
+    for (let index = 7; index >= 0; index -= 1) {
+        groups.push(((network >> BigInt(index * 16)) & 0xff_ffn).toString(16));
+    }
+
+    return `${groups.join(":")}/${length}`;
+}
+
+/** Subtract one CIDR block from another in 128-bit IPv6 space, returning exact disjoint CIDRs. */
+function subtractIpv6Cidr(
+    baseNetwork: bigint,
+    baseLength: number,
+    excludedNetwork: bigint,
+    excludedLength: number,
+): readonly (readonly [bigint, number])[] {
+    // return unchanged when the excluded block does not fall inside the base block
+    const shift = BigInt(128 - baseLength);
+    if (baseLength > excludedLength || baseNetwork >> shift !== excludedNetwork >> shift) {
+        return [[baseNetwork, baseLength]];
+    }
+    if (baseLength === excludedLength) {
+        return [];
+    }
+
+    // bisect the base block down to excludedLength, keeping every sibling half
+    const kept: [bigint, number][] = [];
+    let current = baseNetwork;
+    for (let length = baseLength + 1; length <= excludedLength; length += 1) {
+        const bit = 1n << BigInt(128 - length);
+        const isHigh = (excludedNetwork & bit) !== 0n;
+        kept.push([isHigh ? current : current | bit, length]);
+        current = isHigh ? current | bit : current;
+    }
+
+    return kept;
+}
+
+/** Build exact non-global IPv6 CIDRs outside `2000::/3`, excluding IPv4-mapped and NAT64. */
+function nonGlobalIpv6Cidrs(): string[] {
+    // start with 0000::/3, 4000::/2 and 8000::/1, then subtract ::ffff:0:0/96 and 64:ff9b::/96
+    const mappedPrefix = BigInt(IPV4_MAPPED) << 32n;
+    const nat64Prefix = (BigInt(NAT64) << 112n) | (0xff_9bn << 96n);
+    let blocks: readonly (readonly [bigint, number])[] = [
+        [0n, 3],
+        [0x4000n << 112n, 2],
+        [0x8000n << 112n, 1],
+    ];
+    blocks = blocks.flatMap(([net, len]) => subtractIpv6Cidr(net, len, mappedPrefix, 96));
+    blocks = blocks.flatMap(([net, len]) => subtractIpv6Cidr(net, len, nat64Prefix, 96));
+
+    return blocks.map(([net, len]) => formatIpv6Range(net, len));
+}
+
+/** Format an IPv4 `[network, prefixLength]` entry as CIDR notation. */
+function formatIpv4Cidr([network, length]: readonly [number, number]): string {
+    // split the 32-bit network address into four decimal octets
+    const first = (network >>> 24) & 0xff;
+    const second = (network >>> 16) & 0xff;
+    const third = (network >>> 8) & 0xff;
+    const fourth = network & 0xff;
+
+    return `${first}.${second}.${third}.${fourth}/${length}`;
+}
+
+/** Format an IPv6 `[first32Bits, prefixLength]` entry as CIDR notation. */
+function formatIpv6Cidr([prefix, length]: readonly [number, number]): string {
+    const high = ((prefix >>> 16) & 0xff_ff).toString(16);
+    const low = (prefix & 0xff_ff).toString(16);
+
+    return `${high}:${low}::/${length}`;
+}
+
 /** The 16-bit groups of an IPv6 address. */
 const IPV6_GROUPS = 8;
 
@@ -44,6 +119,13 @@ const IPV4_MAPPED = 0xff_ff;
 
 /** The first group of the NAT64 prefix embedding IPv4 addresses (RFC 6052). */
 const NAT64 = 0x00_64;
+
+/** Private, loopback, link-local and non-global CIDR ranges matching `HostAddress.isPublic`. */
+const PRIVATE_NETWORKS: readonly string[] = [
+    ...PRIVATE_IPV4.map(formatIpv4Cidr),
+    ...nonGlobalIpv6Cidrs(),
+    ...SPECIAL_IPV6.map(formatIpv6Cidr),
+];
 
 /** The prefix Bun writes an IPv4 peer mapped into IPv6 with (RFC 4291 2.5.5.2). */
 const MAPPED_PREFIX = "::ffff:";
@@ -67,6 +149,9 @@ export interface HostAddress {
 
 /** The TCP endpoints URLs connect to. */
 export const HostAddress = {
+    /** Private, loopback, link-local, special and non-global CIDR ranges refused by `isPublic`. */
+    privateNetworks: PRIVATE_NETWORKS,
+
     /** Read the endpoint a URL connects to, at its scheme's default port unless it names one. */
     of(url: URL): HostAddress {
         const port = url.port === "" ? DEFAULT_PORTS[url.protocol] : Number(url.port);
@@ -94,6 +179,12 @@ export const HostAddress = {
         }
         // refuse an unreadable address
         else if (name.includes(":")) {
+            return false;
+        }
+
+        // refuse numeric last labels that are not four plain decimal octets
+        const lastLabel = name.split(".").at(-1) ?? "";
+        if (/^(?:\d+|0x[0-9a-f]+)$/u.test(lastLabel)) {
             return false;
         }
 
@@ -148,11 +239,11 @@ export const HostAddress = {
 
 /** Read a dotted IPv4 address as a number, absent for any other text. */
 function ipv4Number(text: string): number | undefined {
-    // require four decimal octets
+    // require four plain decimal octets without leading zeros
     const octets = text.split(".");
     const isDotted =
         octets.length === 4 &&
-        octets.every((octet) => /^\d{1,3}$/u.test(octet) && Number(octet) < 256);
+        octets.every((octet) => /^(?:0|[1-9]\d{0,2})$/u.test(octet) && Number(octet) < 256);
 
     return isDotted ? octets.reduce((total, octet) => total * 256 + Number(octet), 0) : undefined;
 }

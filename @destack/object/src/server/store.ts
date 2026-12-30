@@ -65,7 +65,7 @@ import {
     LogPosition,
     defineDatabase,
 } from "@destack/db";
-import { tablesOf } from "../stack/db.ts";
+import { STORE_MACHINE_TABLES, tablesOf } from "../stack/db.ts";
 import objectPackage from "../package.ts";
 import {
     type Alarm,
@@ -1293,6 +1293,22 @@ export class ObjectStore {
                 { retryAfter: STARTING_RETRY_MILLISECONDS },
             );
         }
+    }
+
+    /** Forget what belongs to the serving machine in a restored store. */
+    async forgetMachine(): Promise<void> {
+        // drop every replica and its followed rows through @destack/sync
+        const { database } = this;
+        await dataflow.Replica.dropAll(database, {
+            isHome: (table, row) => this.isHome(table, row),
+        });
+
+        // clear every table whose rows belong to the serving machine
+        await database.transaction(async (transaction) => {
+            for (const table of STORE_MACHINE_TABLES) {
+                await transaction.delete(table);
+            }
+        });
     }
 
     /** Find the object a value names in the store: by identifier, live key, or former key. */

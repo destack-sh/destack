@@ -5,6 +5,7 @@
     "language": "typescript",
     "runtimes": ["bun"],
     "entrypoints": [
+        "src/space/worker.ts",
         "src/computer/process/test/ready.ts",
         "src/computer/process/test/slow.ts",
         "src/computer/process/test/stuck.ts",

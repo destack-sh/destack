@@ -915,6 +915,7 @@ test("write after a restore ends", async () => {
         await notes.update({ scope: spaceId, id: note, title: "Before" });
         await fixture.simulation.idle();
         let writing: Promise<unknown> = Promise.resolve();
+        let reading: Promise<string> = Promise.resolve("");
         const titles: string[] = [];
         {
             using _record = vi
@@ -923,7 +924,7 @@ test("write after a restore ends", async () => {
                     writing = refusal(notes.update({ scope: spaceId, id: note, title: "During" }));
                     titles.push(await titleOf());
                     const outcome = await record.call(this, store);
-                    titles.push(await titleOf());
+                    reading = titleOf();
 
                     return outcome;
                 });
@@ -934,11 +935,12 @@ test("write after a restore ends", async () => {
             await backup.restore({ spaceId, id });
             await fixture.simulation.idle();
         }
+        titles.push(await fixture.simulation.wait(reading));
         outcomes.push([titles, await fixture.simulation.wait(writing), await titleOf()]);
     }
     expect(outcomes).toEqual([
         [["Plans", "Plans"], "done", "During"],
-        [["Plans", "Plans"], "done", "During"],
+        [["Plans", "Before"], "done", "During"],
     ]);
     fixture.takeRefusals();
 });

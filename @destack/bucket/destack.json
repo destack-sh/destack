@@ -19,6 +19,10 @@
             "runtimes": ["bun"],
             "internal": true
         },
+        "./catalogue": {
+            "runtimes": ["bun"],
+            "internal": true
+        },
         "./file": {
             "runtimes": ["bun"],
             "internal": true

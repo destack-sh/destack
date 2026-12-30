@@ -43,7 +43,12 @@ import { canonicalize, present } from "@destack/schema";
 import type { UniverseDefinition } from "@destack/universe";
 import { PLATFORM, type PlatformRegion, REGIONS } from "../platform/index.ts";
 import type { Custody } from "./custody.ts";
-import { LOCAL_DOMAIN, type LocalPorts, PROVIDER_HOST } from "../local/ports.ts";
+import {
+    LOCAL_DOMAIN,
+    LOCAL_UNIVERSE_DOMAIN,
+    type LocalPorts,
+    PROVIDER_HOST,
+} from "../local/ports.ts";
 
 /** How long the seed waits for an install to apply: 2 min, a space pulling a closure in ~30 s. */
 const INSTALL_MILLISECONDS = 120_000;
@@ -65,16 +70,18 @@ export const LOOPBACK = "127.0.0.1";
 
 /** The domains of the universe on Cloudflare beside its origin's. */
 const PRODUCTION_DOMAINS = {
+    home: "destack.app",
     space: "destack.space",
     machine: "destack.computer",
     site: "destack.sh",
 };
 
 /** The origin of the universe on Cloudflare. */
-const PRODUCTION_ORIGIN = "https://destack.app";
+const PRODUCTION_ORIGIN = "https://universe.destack.app";
 
 /** The local universe's domains beside its origin's, resolving to loopback (RFC 6761). */
 const LOCAL_DOMAINS = {
+    home: LOCAL_DOMAIN,
     space: "space.localhost",
     machine: "computer.localhost",
     site: "site.localhost",
@@ -225,7 +232,7 @@ export class Deployment {
             {
                 name: LOCAL,
                 universe: new UniverseOrigin(
-                    `http://${LOCAL_DOMAIN}:${ports.universe}`,
+                    `http://${LOCAL_UNIVERSE_DOMAIN}:${ports.universe}`,
                     LOCAL_DOMAINS,
                 ),
                 regions,
@@ -320,11 +327,11 @@ export class Deployment {
             ),
         );
 
-        // serve the universe's pages from Home
-        const { domain } = this.universe;
+        // serve Home and its account pages on Home's domain, redirecting root page loads to the universe
+        const homeDomain = this.universe.domains.home;
         const routes = [
-            Deployment.#homeRoute(domain, installed.id),
-            Deployment.#originRoute(domain, installed.id),
+            Deployment.#homeRoute(homeDomain, this.universe.domain, installed.id),
+            Deployment.#originRoute(homeDomain, installed.id),
         ];
         for (const route of routes) {
             await Deployment.#route(stack, home, route);
@@ -662,7 +669,11 @@ export class Deployment {
     }
 
     /** Route a hostname's root alone: a page load to the person's Home, else to the start view. */
-    static #homeRoute(hostname: string, installed: Identifier<"installation">): RouteInput {
+    static #homeRoute(
+        hostname: string,
+        universeHost: string,
+        installed: Identifier<"installation">,
+    ): RouteInput {
         // match the page loads the issuer sends on, as a link preview sends no fetch metadata
         const document = { name: "sec-fetch-dest", value: "document", kind: "exact" } as const;
         const path = { kind: "full", value: `${OAUTH_PATH}${HOME_LOCATION_PATH}` } as const;
@@ -675,7 +686,7 @@ export class Deployment {
             rules: [
                 {
                     matches: { headers: [document] },
-                    filters: [{ kind: "redirect", path, status: 302 }],
+                    filters: [{ kind: "redirect", hostname: universeHost, path, status: 302 }],
                 },
                 { entry: { kind: "view", view: UNIVERSE_PAGES.start } },
             ],
@@ -754,11 +765,11 @@ export class Deployment {
 
     /** Declare the platform's domains, and the hostnames its home's routes serve on. */
     #domains(): Pick<PlatformDefinition, "domains" | "hostnames"> {
-        const { domain, domains } = this.universe;
+        const { domains } = this.universe;
 
         return {
-            domains: [domains.space, domains.machine, domain, domains.site],
-            hostnames: [domain],
+            domains: [domains.space, domains.machine, domains.home, domains.site],
+            hostnames: [domains.home],
         };
     }
 }

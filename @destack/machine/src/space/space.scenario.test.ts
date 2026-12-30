@@ -497,3 +497,51 @@ test("refuse a missing package once every installation served", async () => {
         `installation serving package '${missing}' in this space not found`,
     ]);
 });
+
+test("retry failed follower wake", async () => {
+    // serve the space until startup commits settle, then fail one follower wake on a single commit
+    const fixture = await TestSpace.open();
+    await fixture.serve();
+    await fixture.simulation.idle();
+    const space = await fixture.space;
+    const attempts: number[] = [];
+    let succeededSequence: number | undefined;
+    const originalWake = fixture.machine.wakeBehindFollowers.bind(fixture.machine);
+    fixture.machine.wakeBehindFollowers = async (sourceSpaceId, sequence) => {
+        if (sourceSpaceId === space.id) {
+            attempts.push(sequence);
+            if (attempts.length === 1) {
+                throw new Error("temporary follower wake failure");
+            }
+            await originalWake(sourceSpaceId, sequence);
+            succeededSequence = sequence;
+
+            return;
+        }
+        await originalWake(sourceSpaceId, sequence);
+    };
+
+    // write one commit, let the first wake fail, and wait for backoff to retry without another commit
+    const home = await readHome(fixture.database);
+    await fixture.database.transaction(async (transaction) => {
+        await transaction
+            .update(installation.table)
+            .set({ name: "home-retry" })
+            .where(eq(installation.table.id, home.id));
+    });
+    const committedSequence = (await fixture.database.log.position()).sequence;
+    await fixture.simulation.until(async () => succeededSequence !== undefined);
+    const captured = fixture.telemetry.take().map((entry) => entry.message);
+
+    expect({
+        attempts,
+        succeededSequence,
+        committedSequence,
+        captured,
+    }).toEqual({
+        attempts: [committedSequence, committedSequence],
+        succeededSequence: committedSequence,
+        committedSequence,
+        captured: ["temporary follower wake failure"],
+    });
+});

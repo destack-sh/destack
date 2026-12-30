@@ -923,7 +923,11 @@ export class SpaceDifference {
             omissions.set(packageId, { kind, id, title: name, count });
         }
 
-        return omissions;
+        return new Map(
+            [...omissions].toSorted(([, one], [, other]) =>
+                one.title.localeCompare(other.title, "en"),
+            ),
+        );
     }
 
     /** Read the applied tables of each app in the file by package. */

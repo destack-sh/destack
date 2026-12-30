@@ -476,3 +476,260 @@ test("dispose cleanly while a database read is in flight", async () => {
     await simulation.jump(started + 5_000);
     expect(errors).toEqual([]);
 });
+
+test("retry a failed opening", async () => {
+    // set up an alarm whose wanted wake fails once and succeeds on retry
+    const simulation = testSimulation();
+    const environment = simulation.environment("machine");
+    const testDatabase = await TestDatabase.create(ALARM_DATABASE, {
+        environment,
+        isMigrated: true,
+    });
+    const space = Identifier.create("space", environment);
+    let attempts = 0;
+    const errors: unknown[] = [];
+
+    try {
+        const alarm = new MachineAlarm({
+            database: testDatabase.database,
+            environment,
+            wake: async () => {
+                attempts += 1;
+                if (attempts === 1) {
+                    throw new Error("bucket refused");
+                }
+            },
+            capture: (error) => {
+                errors.push(error);
+            },
+        });
+        alarm.start();
+        alarm.sync(new Set([space]));
+        await simulation.idle();
+
+        // advance past backoff without calling sync again: the alarm retries and succeeds
+        await simulation.sleep(10_000);
+        await simulation.idle();
+        await alarm.stop();
+
+        expect({ attempts, captured: errors.length }).toEqual({ attempts: 2, captured: 1 });
+    } finally {
+        await testDatabase.close();
+    }
+});
+
+test("run alarms beside hanging openings", async () => {
+    // hang 9 wanted openings (exceeding the bound of 8) and schedule one persisted alarm
+    const simulation = testSimulation();
+    const environment = simulation.environment("machine");
+    const testDatabase = await TestDatabase.create(ALARM_DATABASE, {
+        environment,
+        isMigrated: true,
+    });
+    const wanted = Array.from({ length: 9 }, () => Identifier.create("space", environment));
+    const scheduled = Identifier.create("space", environment);
+    const resolvers = new Map<Identifier<"space">, PromiseWithResolvers<void>>();
+    const started: Identifier<"space">[] = [];
+    const wokenScheduled: Identifier<"space">[] = [];
+
+    try {
+        const alarm = new MachineAlarm({
+            database: testDatabase.database,
+            environment,
+            wake: async (spaceId) => {
+                if (spaceId === scheduled) {
+                    wokenScheduled.push(spaceId);
+                    await alarm.alarm(spaceId).deleteAlarm();
+
+                    return;
+                }
+                started.push(spaceId);
+                const pending = Promise.withResolvers<void>();
+                resolvers.set(spaceId, pending);
+                await pending.promise;
+            },
+            capture: (error) => {
+                throw error;
+            },
+        });
+        alarm.start();
+        alarm.sync(new Set(wanted));
+        await simulation.idle();
+        const concurrentWhileHung = started.length;
+
+        // a persisted alarm fires even while all 8 wanted slots are occupied
+        const startedAt = environment.clock.now();
+        await alarm.alarm(scheduled).setAlarm(startedAt + 100);
+        await simulation.sleep(100);
+        await simulation.idle();
+        const scheduledRan = wokenScheduled.length;
+
+        // release the hung openings and stop cleanly
+        for (const pending of resolvers.values()) {
+            pending.resolve();
+        }
+        await simulation.idle();
+        for (const pending of resolvers.values()) {
+            pending.resolve();
+        }
+        await alarm.stop();
+
+        expect({ concurrentWhileHung, scheduledRan, totalStarted: started.length }).toEqual({
+            concurrentWhileHung: 8,
+            scheduledRan: 1,
+            totalStarted: 9,
+        });
+    } finally {
+        await testDatabase.close();
+    }
+});
+
+test("back off after failed destroys", async () => {
+    // fail destroy three times through MachineAlarm.retry, verify backoff gaps, then succeed on fourth try
+    const simulation = testSimulation();
+    const environment = simulation.environment("machine");
+    const testDatabase = await TestDatabase.create(ALARM_DATABASE, {
+        environment,
+        isMigrated: true,
+    });
+    const space = Identifier.create("space", environment);
+    const attemptTimes: number[] = [];
+    let isGone = false;
+
+    try {
+        const alarm = new MachineAlarm({
+            database: testDatabase.database,
+            environment,
+            wake: async (spaceId) => {
+                attemptTimes.push(environment.clock.now());
+                if (attemptTimes.length <= 3) {
+                    alarm.retry(spaceId);
+
+                    return;
+                }
+                isGone = true;
+                alarm.drop(spaceId);
+            },
+            capture: (error) => {
+                throw error;
+            },
+        });
+        alarm.start();
+        alarm.sync(new Set([space]));
+        await simulation.idle();
+        await simulation.sleep(20_000);
+        await simulation.idle();
+        await alarm.stop();
+
+        // verify 4 total tries, increasing backoff intervals between retries, and space gone at the end
+        const gaps = attemptTimes.slice(1).map((at, index) => at - (attemptTimes[index] ?? 0));
+        expect({
+            attempts: attemptTimes.length,
+            isBackedOff: gaps.every((gap) => gap >= 500) && (gaps[2] ?? 0) > (gaps[0] ?? 0),
+            isGone,
+        }).toEqual({
+            attempts: 4,
+            isBackedOff: true,
+            isGone: true,
+        });
+    } finally {
+        await testDatabase.close();
+    }
+});
+
+test("retry a failed destroy without prior sync", async () => {
+    // arm retry for a space never added via sync, fail the first wake through retry, then drop on the second
+    const simulation = testSimulation();
+    const environment = simulation.environment("machine");
+    const testDatabase = await TestDatabase.create(ALARM_DATABASE, {
+        environment,
+        isMigrated: true,
+    });
+    const space = Identifier.create("space", environment);
+    const attemptTimes: number[] = [];
+
+    try {
+        const alarm = new MachineAlarm({
+            database: testDatabase.database,
+            environment,
+            wake: async (spaceId) => {
+                attemptTimes.push(environment.clock.now());
+                if (attemptTimes.length === 1) {
+                    alarm.retry(spaceId);
+
+                    return;
+                }
+                alarm.drop(spaceId);
+            },
+            capture: (error) => {
+                throw error;
+            },
+        });
+        alarm.start();
+        const armedAt = environment.clock.now();
+        alarm.retry(space);
+        await simulation.idle();
+        await simulation.sleep(10_000);
+        await simulation.idle();
+        await alarm.stop();
+
+        const firstDelay = (attemptTimes[0] ?? 0) - armedAt;
+        const secondDelay = (attemptTimes[1] ?? 0) - (attemptTimes[0] ?? 0);
+        expect({
+            attempts: attemptTimes.length,
+            isBackedOff: firstDelay >= 500 && secondDelay > firstDelay,
+        }).toEqual({
+            attempts: 2,
+            isBackedOff: true,
+        });
+    } finally {
+        await testDatabase.close();
+    }
+});
+
+test("retry a failed reopen", async () => {
+    // arm a retry, run sync without the space while its reopen is in flight, and fail that reopen
+    const simulation = testSimulation();
+    const environment = simulation.environment("machine");
+    const testDatabase = await TestDatabase.create(ALARM_DATABASE, {
+        environment,
+        isMigrated: true,
+    });
+    const space = Identifier.create("space", environment);
+    const attempts: number[] = [];
+    const errors: unknown[] = [];
+
+    try {
+        const alarm = new MachineAlarm({
+            database: testDatabase.database,
+            environment,
+            wake: async (spaceId) => {
+                attempts.push(environment.clock.now());
+                if (attempts.length === 1) {
+                    alarm.sync(new Set());
+                    throw new Error("reopen failed mid-sync");
+                }
+                alarm.drop(spaceId);
+            },
+            capture: (error) => {
+                errors.push(error);
+            },
+        });
+        alarm.start();
+        alarm.retry(space);
+        await simulation.idle();
+        await simulation.sleep(10_000);
+        await simulation.idle();
+        await alarm.stop();
+
+        expect({
+            attempts: attempts.length,
+            capturedCount: errors.length,
+        }).toEqual({
+            attempts: 2,
+            capturedCount: 1,
+        });
+    } finally {
+        await testDatabase.close();
+    }
+});

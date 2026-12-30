@@ -50,17 +50,25 @@ export class FederationVerifier {
     readonly #endpoint: string;
     /** The environment fetching issuers' keys and verifying tokens. */
     readonly #environment: Environment;
+    /** Whether issuer discovery and key fetches are restricted to public addresses. */
+    readonly #isPublicOnly: boolean;
     /** Each issuer's discovered keys, discovered once, again after a failed discovery. */
     readonly #issuers = new Map<string, Promise<IssuerKeys>>();
     /** The verifier's spans and durations. */
     readonly #scope: TelemetryScope;
 
     /** Verify tokens for the token endpoint against the federated clients in a database. */
-    constructor(database: DatabaseConnection, endpoint: string, environment: Environment) {
-        // take the database, the endpoint and the environment, and trace on its telemetry
+    constructor(
+        database: DatabaseConnection,
+        endpoint: string,
+        environment: Environment,
+        options: { readonly isPublicOnly: boolean },
+    ) {
+        // take the database, the endpoint, the egress rule and the environment, and trace on its telemetry
         this.#database = database;
         this.#endpoint = endpoint;
         this.#environment = environment;
+        this.#isPublicOnly = options.isPublicOnly;
         this.#scope = TelemetryScope.of(import.meta.destack.package, environment.telemetry);
     }
 
@@ -177,6 +185,7 @@ export class FederationVerifier {
             new Request(`${issuer}${DISCOVERY_PATH}`, {
                 signal: clock.timeout(KEY_TIMEOUT_MILLISECONDS),
             }),
+            { isPublicOnly: this.#isPublicOnly },
         );
         if (!response.ok) {
             await response.body?.cancel();
@@ -202,7 +211,7 @@ export class FederationVerifier {
         const keys = Jwks.remote(
             new URL(discovery.jwks_uri),
             {
-                fetch: (request) => network.fetch(request),
+                fetch: (request) => network.fetch(request, { isPublicOnly: this.#isPublicOnly }),
                 maxAge: KEY_CACHE_MILLISECONDS,
                 cooldown: KEY_TIMEOUT_MILLISECONDS,
                 timeout: KEY_TIMEOUT_MILLISECONDS,

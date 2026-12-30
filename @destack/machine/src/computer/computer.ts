@@ -1,3 +1,4 @@
+import type { SandboxLimits } from "@destack/sandbox";
 import signInHandler from "./device/object/sign-in.handler.ts";
 import type { TunnelStatus } from "@destack/tunnel";
 import { BunDistribution, Program } from "@destack/package/bun";
@@ -12,6 +13,7 @@ import {
     CallKey,
     type ObjectType,
     CallError,
+    ObjectError,
 } from "@destack/object";
 import objectPackage from "@destack/object/package";
 import { checkout } from "./checkout/index.ts";
@@ -20,6 +22,7 @@ export type { PackageConfigurator };
 import { defineDatabase, TABLE } from "@destack/db";
 import { LOCAL_BUILD_STORE_TABLES } from "@destack/build/store";
 import { join } from "node:path";
+import type { Bucket } from "@destack/bucket";
 import { Install } from "@destack/update";
 import type { Toolchain } from "@destack/package/toolchain";
 import { distribution } from "@destack/update/object";
@@ -62,6 +65,7 @@ import {
     DRAIN_TIMEOUT_MILLISECONDS,
     Machine,
     MachineAlarm,
+    SpaceFollower,
     type MachineOptions,
 } from "../machine/index.ts";
 import { Authenticator } from "./device/authentication/index.ts";
@@ -82,9 +86,15 @@ import { ENDPOINT_FORMAT, MachineProcess, LOCK_FILE, MachineHome } from "./proce
 import { Builder } from "../machine/builder.ts";
 import { type JobHandler, MachineRunner } from "../machine/runner.ts";
 import { computerServer, machineWorkload, deviceWorkload } from "./server/workload.ts";
-import { Environment, HostAddress, Once, REQUEST_TIMEOUT_MILLISECONDS } from "@destack/environment";
+import {
+    Environment,
+    HostAddress,
+    Once,
+    REQUEST_TIMEOUT_MILLISECONDS,
+    type ServerTls,
+} from "@destack/environment";
 import { LineExporter } from "@destack/environment/line";
-import { PartitionRequest } from "../space/index.ts";
+import { SpaceRequest } from "../space/index.ts";
 
 /** The origin the machine's own exports are addressed below until its owner's home is located. */
 const OWN_TELEMETRY_ORIGIN = "http://machine.local";
@@ -127,7 +137,7 @@ export interface ComputerOptions {
     /** The directory with the machine's state, by its real path. */
     readonly directory: string;
     /** The host the machine runs on: its clock, network, files, processes, platform and server. */
-    readonly environment: Environment<"files" | "process" | "host" | "server">;
+    readonly environment: Environment<"files" | "process" | "host" | "server" | "workers">;
     /** The origin of the universe people sign in at. */
     readonly universe: string;
     /** The port the machine's listener answers at. */
@@ -136,6 +146,10 @@ export interface ComputerOptions {
     readonly endpoint?: string;
     /** Where the spaces' databases live: SQLite files below the directory, or a Postgres URL. */
     readonly databases?: "files" | URL;
+    /** Optional regional bucket storing space databases, blobs, buckets and Git data. */
+    readonly bucket?: Bucket;
+    /** Optional shared regional keyring replacing the per-machine local root keyring. */
+    readonly keyring?: Keyring;
     /** The roles the machine serves, `["host", "runner"]` by default. */
     readonly roles?: readonly MachineRole[];
     /** Handlers the machine's runner executes for placed space jobs, by name. */
@@ -178,6 +192,18 @@ export interface ComputerOptions {
     };
     /** How the machine isolates its instances: in sandboxed processes, or in this process. */
     readonly isolation: Isolation;
+    /** Whether workload network egress is restricted to public addresses only. */
+    readonly isPublicOnly: boolean;
+    /** Optional cgroups v2 resource ceiling for Linux sandboxes. */
+    readonly sandboxLimits?: SandboxLimits;
+    /** Mail connector used by spaces hosted on this computer. */
+    readonly mail: ReturnType<typeof mailConnector>;
+    /** Platform publisher handles whose releases are trusted on this machine. */
+    readonly publishers: readonly string[];
+    /** Entitlement policy for spaces hosted on this computer (`"enforce"` or `"ignore"`). */
+    readonly entitlements: "enforce" | "ignore";
+    /** Space origin domain served by this machine (e.g. `destack.space` or `localhost`). */
+    readonly domain: string;
     /** Run the machine's instances, calling out through an egress and reading its builds. */
     readonly runtime?: (
         egress: (scope: Identifier<"space">) => string,
@@ -212,8 +238,13 @@ export class Computer implements AsyncDisposable {
         ...tablesOf({
             packages: [objectPackage, { objects: { checkout }, tables: [] }],
             follows: [],
-            // index the machine's build store and space alarms beside its objects
-            tables: [...LOCAL_BUILD_STORE_TABLES, MachineAlarm.table],
+            // index the machine's build store, alarms, open spaces and followers beside its objects
+            tables: [
+                ...LOCAL_BUILD_STORE_TABLES,
+                MachineAlarm.table,
+                Machine.openTable,
+                SpaceFollower.table,
+            ],
         }),
         // replicate the directory, people's clients, placed jobs and installations selecting checkouts
         replicated: [client.table, job.table, installation.table, ...Machine.replicated],
@@ -320,11 +351,13 @@ export class Computer implements AsyncDisposable {
                 // open the machine's database, the device's objects, the sessions and the keys
                 const state = await Computer.#openState(stack, options);
                 const { machineId, database } = state;
-                const keyring = await LocalKeyring.open(
-                    options.keychain(ROOT_KEYS),
-                    machineId,
-                    options.environment,
-                );
+                const keyring =
+                    options.keyring ??
+                    (await LocalKeyring.open(
+                        options.keychain(ROOT_KEYS),
+                        machineId,
+                        options.environment,
+                    ));
 
                 // encrypt the sensitive values of both databases under the machine's root
                 const cipher = await AesColumnCipher.derive(keyring, options.environment.random);
@@ -418,16 +451,11 @@ export class Computer implements AsyncDisposable {
                         database,
                         data: join(options.directory, "spaces"),
                         databases: options.databases ?? "files",
+                        ...(options.bucket === undefined ? {} : { bucket: options.bucket }),
                         ...(options.templates === undefined
                             ? {}
                             : { templates: options.templates }),
-                        // print the spaces' mail, as a computer sends none
-                        mail: mailConnector(
-                            "print",
-                            new PrintTransport((text) =>
-                                options.environment.process.stdout.write(text),
-                            ),
-                        ),
+                        mail: options.mail,
                         enrollment: (view) =>
                             Computer.#enrollment(
                                 view ?? state.device.database.snapshot(),
@@ -445,11 +473,12 @@ export class Computer implements AsyncDisposable {
                             ),
                         builds,
                         types: Machine.typeCache(options.environment.telemetry),
-                        publishers: [],
+                        publishers: options.publishers,
                         roles: options.roles ?? ["host", "runner"],
-                        isEnforcingEntitlements: false,
+                        isEnforcingEntitlements: options.entitlements === "enforce",
                         // serve accounts' hostnames on a managed machine, which their DNS points at
                         isServingHostnames: options.enrollment?.kind === "managed",
+                        isPublicOnly: options.isPublicOnly,
                         // keep the memory of its spaces and its region's relay in this process
                         memory: () => ({
                             open: (tables) =>
@@ -460,7 +489,7 @@ export class Computer implements AsyncDisposable {
                                         : { images: options.templates }),
                                 }),
                         }),
-                        domain: LOOPBACK_DOMAIN,
+                        domain: options.domain,
                         runtime,
                         instances: async (instanceId, path, request) => {
                             // hand a partition's socket event to its servers, and an installation's to its runtime
@@ -581,9 +610,6 @@ export class Computer implements AsyncDisposable {
                     announcing.abort();
                     await announced;
                 });
-
-                // stop the spaces' instances first on close, while the spaces' gateways still send their calls
-                stack.defer(() => runtime.close());
 
                 // own the lazy headless browser and warm scenario servers, disposed on shutdown
                 const browser = stack.use(new Browser(options.environment));
@@ -856,6 +882,10 @@ export class Computer implements AsyncDisposable {
             program,
             environment: options.environment,
             isolation: options.isolation,
+            isPublicOnly: options.isPublicOnly,
+            ...(options.sandboxLimits === undefined
+                ? {}
+                : { sandboxLimits: options.sandboxLimits }),
             identity,
             directory: join(options.directory, "workers"),
             packages,
@@ -885,16 +915,30 @@ export class Computer implements AsyncDisposable {
                 const exported = {
                     resourceLogs: [{ scopeLogs: [{ scope, logRecords: [record] }] }],
                 };
-                machine()
+                // skip runtime output forwarding once the machine drains or stops
+                const currentMachine = machine();
+                if (currentMachine.health.status !== "up") {
+                    return;
+                }
+                currentMachine
                     .space(running.scope)
                     .then((space) => space.telemetry(running, "logs", exported))
-                    .catch((error: unknown) =>
+                    .catch((error: unknown) => {
+                        // skip a refusal of a machine that drained meanwhile
+                        if (
+                            currentMachine.health.status !== "up" &&
+                            ObjectError.is(error, "SERVER_UNAVAILABLE")
+                        ) {
+                            return;
+                        }
+
+                        // report any other failure
                         Computer.capture(
                             options.environment.telemetry,
                             "runtime.output.failed",
                             error,
-                        ),
-                    );
+                        );
+                    });
             },
         });
     }
@@ -1126,7 +1170,18 @@ export class Computer implements AsyncDisposable {
     /** Read the machine's configuration from its release channel and environment. */
     static configure(host: Environment<"process" | "host">): Pick<
         ComputerOptions,
-        "directory" | "universe" | "port" | "endpoint" | "databases" | "roles" | "relay"
+        | "directory"
+        | "universe"
+        | "port"
+        | "endpoint"
+        | "databases"
+        | "roles"
+        | "relay"
+        | "isPublicOnly"
+        | "mail"
+        | "publishers"
+        | "entitlements"
+        | "domain"
     > & {
         /** The directory of the distribution the computer ships: its manifest and its layer. */
         readonly resources: string;
@@ -1201,6 +1256,14 @@ export class Computer implements AsyncDisposable {
             universe,
             port,
             databases,
+            isPublicOnly: false,
+            mail: mailConnector(
+                "print",
+                new PrintTransport((text) => host.process.stdout.write(text)),
+            ),
+            publishers: [],
+            entitlements: "ignore",
+            domain: LOOPBACK_DOMAIN,
             ...(endpoint === undefined ? {} : { endpoint }),
             ...(roles === undefined ? {} : { roles }),
             ...(relay === undefined ? {} : { relay }),
@@ -1263,9 +1326,32 @@ export class Computer implements AsyncDisposable {
 
     /** Serve this computer until shutdown, with its device's local objects. */
     static async run(
-        bundle: Pick<ComputerOptions, "localObjects" | "configure" | "command">,
+        bundle: Pick<
+            ComputerOptions,
+            "localObjects" | "configure" | "command" | "bucket" | "keyring"
+        >,
         base: ComputerOptions["environment"],
-        configuration = Computer.configure(base),
+        configuration: ReturnType<typeof Computer.configure> & {
+            /** Interface to listen on, `127.0.0.1` by default. */
+            readonly hostname?: string;
+            /** Optional loopback-only plain HTTP port serving `/livez` and `/readyz`. */
+            readonly probePort?: number;
+            /** Optional cgroups v2 resource ceiling for Linux sandboxes. */
+            readonly sandboxLimits?: SandboxLimits;
+            /** Optional TLS certificate, key and client CA for HTTPS/mTLS termination. */
+            readonly tls?: ServerTls;
+            /** Optional managed regional machine identity, enrollment and signing key. */
+            readonly machine?: {
+                /** The machine's identifier declared by the universe. */
+                readonly id: Identifier<"machine">;
+                /** The machine's enrollment record. */
+                readonly enrollment: MachineEnrollment;
+                /** The machine's private signing key saved into the keychain before start. */
+                readonly key: string;
+            };
+            /** Optional hook called once the listener is ready, returning a stop callback. */
+            readonly onReady?: (computer: Computer) => (() => void) | void;
+        } = Computer.configure(base),
     ): Promise<void> {
         // take the directory exclusively, so clients find no machine until this one publishes
         const { port } = configuration;
@@ -1293,12 +1379,30 @@ export class Computer implements AsyncDisposable {
         const opened = new Once<Toolchain>();
         const toolchain = () => opened.get(() => installed.distribution.toolchain());
         const manifest = await BunDistribution.read(configuration.resources, environment.files);
+        const keychain = (service: string) => new BunKeychain(service, environment.files, store);
+        if (configuration.machine !== undefined) {
+            await keychain(MACHINE_KEYS).save(configuration.machine.id, configuration.machine.key);
+        }
         const started = await Computer.start({
             isolation: "sandbox",
+            isPublicOnly: configuration.isPublicOnly,
+            ...(configuration.sandboxLimits === undefined
+                ? {}
+                : { sandboxLimits: configuration.sandboxLimits }),
+            mail: configuration.mail,
+            publishers: configuration.publishers,
+            entitlements: configuration.entitlements,
+            domain: configuration.domain,
             directory,
             environment,
             universe: configuration.universe,
             port,
+            ...(configuration.machine === undefined
+                ? {}
+                : {
+                      machineId: configuration.machine.id,
+                      enrollment: configuration.machine.enrollment,
+                  }),
             ...(configuration.endpoint === undefined ? {} : { endpoint: configuration.endpoint }),
             ...(configuration.databases === undefined
                 ? {}
@@ -1309,7 +1413,7 @@ export class Computer implements AsyncDisposable {
             manifest,
             layer: await Computer.#layer(configuration.resources, manifest, toolchain, environment),
             trees: Computer.ownedTrees(directory),
-            keychain: (service) => new BunKeychain(service, environment.files, store),
+            keychain,
             process: {
                 version: MACHINE_PACKAGE.version,
                 pid: environment.process.id,
@@ -1341,12 +1445,24 @@ export class Computer implements AsyncDisposable {
         await serveProcess({
             endpoints: [
                 {
-                    hostname: "127.0.0.1",
+                    hostname: configuration.hostname ?? "127.0.0.1",
                     port,
                     fetch: (request) => started.fetch(request),
                     sockets: started.sockets,
                     idleTimeout: Computer.idleTimeout,
+                    ...(configuration.tls === undefined ? {} : { tls: configuration.tls }),
                 },
+                ...(configuration.probePort === undefined
+                    ? []
+                    : [
+                          {
+                              hostname: "127.0.0.1",
+                              port: configuration.probePort,
+                              fetch: async (request: Request) =>
+                                  (await started.machine.probe(request)) ??
+                                  new Response(null, { status: 404 }),
+                          },
+                      ]),
             ],
             environment,
             signal: stopping.signal,
@@ -1374,6 +1490,10 @@ export class Computer implements AsyncDisposable {
                     machine: started.machine.id,
                     device: started.device.id,
                 });
+                const stopReady = configuration.onReady?.(started);
+                if (stopReady !== undefined) {
+                    cleanup.defer(stopReady);
+                }
                 note("destack.machine.started", {
                     "process.pid": environment.process.id,
                     "server.port": listening,
@@ -1551,7 +1671,7 @@ export class Computer implements AsyncDisposable {
         if (mounted === undefined) {
             return undefined;
         }
-        const partition = await PartitionRequest.of(request, mounted.path);
+        const partition = await SpaceRequest.partition(request, mounted.path);
         const server = this.#services(partition, mounted.packageId);
         if (server === undefined) {
             return undefined;

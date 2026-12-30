@@ -746,12 +746,16 @@ export class Issuer {
         definition: Definition,
         body?: object,
     ): Promise<schema.Infer<Definition>> {
-        // send JSON with the browser's session
+        // send JSON with the browser's session, omitting content-type on GET to avoid preflight
+        const headers: Record<string, string> =
+            body === undefined
+                ? { accept: "application/json" }
+                : { "content-type": "application/json", accept: "application/json" };
         const response = await this.#send(
             new Request(`${this.url}${path}`, {
                 method: body === undefined ? "GET" : "POST",
-                headers: { "content-type": "application/json", accept: "application/json" },
-                credentials: "same-origin",
+                headers,
+                credentials: "include",
                 ...(body === undefined ? {} : { body: JSON.stringify(body) }),
             }),
         );

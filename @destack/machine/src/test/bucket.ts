@@ -26,7 +26,7 @@ import {
 } from "@destack/object/server";
 import { testEvents, serversOf, testCallKey } from "@destack/object/test";
 import type { EventStore } from "@destack/event/store";
-import { LocalBucket } from "@destack/bucket/file";
+import { CatalogueBucket } from "@destack/bucket/catalogue";
 import installationPackage from "@destack/installation/package";
 import {
     type BucketReference,
@@ -94,7 +94,7 @@ export class TestBucket implements AsyncDisposable {
     /** The migrated spaces database. */
     readonly database: DatabaseConnection;
     /** The bucket's files. */
-    readonly files: LocalBucket;
+    readonly files: CatalogueBucket;
     /** The credentials presigning transfers. */
     readonly credentials = { accessKeyId: ACCESS_KEY_ID, secretAccessKey: SECRET_ACCESS_KEY };
     /** The S3 server over the bucket for presigned transfers. */
@@ -119,7 +119,7 @@ export class TestBucket implements AsyncDisposable {
     /** Retain the provisioned state. */
     private constructor(
         database: DatabaseConnection,
-        files: LocalBucket,
+        files: CatalogueBucket,
         directory: UniverseDirectory,
         events: EventStore,
         close: () => Promise<void>,
@@ -314,7 +314,7 @@ export class TestBucket implements AsyncDisposable {
     }
 
     /** Open the fixture's bucket, the only one it serves. */
-    async #open(reference: BucketReference): Promise<LocalBucket> {
+    async #open(reference: BucketReference): Promise<CatalogueBucket> {
         if (reference.scope !== this.spaceId || reference.bucketId !== this.bucketId) {
             throw CallError.http("NOT_FOUND", {
                 message: `bucket '${reference.bucketId}' not found`,
@@ -424,7 +424,7 @@ export class TestBucket implements AsyncDisposable {
     ): Promise<TestBucket> {
         // open the bucket's files directory, and the universe's database with its directory
         const root = await environment.files.makeTemporaryDirectory("destack-bucket-files-");
-        const files = await LocalBucket.open(root, "space-test", environment);
+        const files = await CatalogueBucket.open(root, "space-test", environment);
         const universe = await TestDatabase.create(TestAccount.database, {
             environment,
             isMigrated: true,

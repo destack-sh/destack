@@ -37,7 +37,9 @@ test("refuse plain HTTP issuers", async () => {
         jti: "token-1",
     };
     const token = await Jwt.sign(claims, { alg: "ES256" }, pair.privateKey, crypto);
-    const verifier = new FederationVerifier(fixture.database, endpoint, fixture.environment);
+    const verifier = new FederationVerifier(fixture.database, endpoint, fixture.environment, {
+        isPublicOnly: true,
+    });
     const verified = verifier.verify(token, PackageId.parse(accountPackage.id), clock.now());
 
     // refuse it for its plain issuer

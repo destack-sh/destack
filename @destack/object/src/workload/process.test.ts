@@ -3,7 +3,7 @@ import { fileURLToPath } from "node:url";
 import { expect, test } from "@destack/test";
 import { testHost } from "@destack/test/host";
 import { WORKLOAD_FORMAT } from "./start.ts";
-import { runWorkload } from "./process.ts";
+import { cloudflarePeerMatcher, runWorkload } from "./process.ts";
 
 /** The child that serves until its parent disconnects, then tells its parent it closed. */
 const SERVER = `
@@ -85,4 +85,24 @@ test("refuse a start in a format the runner does not speak", async () => {
             refusal: `format '${later}' is not supported: this reads 'destack.object.workload/${WORKLOAD_FORMAT.oldest}' to '${WORKLOAD_FORMAT.tag}'`,
         },
     ]);
+});
+
+test("trust non-loopback peers as Cloudflare only when a client CA is configured", () => {
+    const withoutTls = cloudflarePeerMatcher(undefined);
+    const withoutCa = cloudflarePeerMatcher({ cert: "CERT", key: "KEY" });
+    const withCa = cloudflarePeerMatcher({ cert: "CERT", key: "KEY", ca: "CA" });
+
+    expect({
+        withoutTls,
+        withoutCa,
+        loopbackV4: withCa?.("127.0.0.1"),
+        loopbackV6: withCa?.("::1"),
+        edgePeer: withCa?.("173.245.48.1"),
+    }).toEqual({
+        withoutTls: undefined,
+        withoutCa: undefined,
+        loopbackV4: false,
+        loopbackV6: false,
+        edgePeer: true,
+    });
 });

@@ -330,8 +330,16 @@ export class DatabaseDriver {
             return result;
         }
 
-        // commit
+        // run write guard for standalone writes outside a transaction
+        if (statement.operation !== "TRANSACTION") {
+            await this.state.beforeWrite?.();
+        }
+
+        // commit and re-verify write guard before returning success to caller
         const result = await this.run(run, statement);
+        if (statement.operation !== "TRANSACTION") {
+            await this.state.beforeWrite?.();
+        }
 
         // keep the triggers that exist
         if (triggerLog?.isUnchecked === true) {
@@ -343,6 +351,7 @@ export class DatabaseDriver {
         const logged = await sequence();
         if ((tables.size > 0 && changed(result) > 0) || logged !== undefined) {
             this.state.commits.notify(tables, scripted, logged);
+            this.state.afterWrite?.();
         }
 
         return result;

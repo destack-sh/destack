@@ -1,4 +1,8 @@
+import { fileURLToPath } from "node:url";
 import { TelemetryScope } from "@destack/telemetry";
+import { mailConnector } from "@destack/email/transport";
+import { PrintTransport } from "@destack/email/print";
+import { LOOPBACK_DOMAIN } from "@destack/account/address";
 import { testHost } from "@destack/test/host";
 import { bucket, installation, Instance } from "@destack/installation/object";
 import { InstallationFollow } from "@destack/installation/client";
@@ -103,6 +107,10 @@ export interface TestComputerOptions {
     readonly node?: string;
     /** The region whose managed machine the computer runs, a personal machine by default. */
     readonly region?: RegionCode;
+    /** Optional regional bucket storing space databases, blobs, buckets and Git data. */
+    readonly bucket?: ComputerOptions["bucket"];
+    /** Optional shared regional keyring so multiple servers can decrypt the same space keys. */
+    readonly keyring?: ComputerOptions["keyring"];
     /** The relay the computer tunnels through once enrolled, none by default. */
     readonly relay?: ComputerOptions["relay"];
     /** Run the machine's instances through an egress, like Bun processes by default. */
@@ -370,11 +378,18 @@ export class TestComputer implements AsyncDisposable {
         const computer = await Computer.start({
             // run instances in this process on the world's clock and network, deterministic under simulation
             isolation: "host",
+            isPublicOnly: false,
+            mail: mailConnector("print", new PrintTransport(() => {})),
+            publishers: [],
+            entitlements: "ignore",
+            domain: LOOPBACK_DOMAIN,
             environment,
             directory,
             universe: universe.origin,
             port,
             ...(declared === undefined ? {} : { endpoint: declared }),
+            ...(options.bucket === undefined ? {} : { bucket: options.bucket }),
+            ...(options.keyring === undefined ? {} : { keyring: options.keyring }),
             ...(options.roles === undefined ? {} : { roles: options.roles }),
             ...(options.jobs === undefined ? {} : { jobs: options.jobs }),
             ...(options.relay === undefined ? {} : { relay: options.relay }),
@@ -705,6 +720,17 @@ export class TestComputer implements AsyncDisposable {
         return id;
     }
 
+    /** Resolve the local SQLite database path of a space on this computer, failing if absent. */
+    databasePath(spaceId: Identifier<"space">): string {
+        const reference = this.machine.databases.reference(spaceId, spaceId);
+        const resolved = present(
+            this.machine.databases.resolve?.(reference),
+            `local database path for '${spaceId}'`,
+        );
+
+        return resolved.startsWith("file://") ? fileURLToPath(resolved) : resolved;
+    }
+
     /** Read the buckets this computer stores for a space. */
     async buckets(spaceId: Identifier<"space">) {
         return (await this.machine.space(spaceId)).buckets;
@@ -869,8 +895,12 @@ export class TestComputer implements AsyncDisposable {
         // wait on the world until the machine serves the space, then each installation
         const deadline = this.clock.timeout(READY_MILLISECONDS);
         const served = async () => {
-            // wait until the machine and the space serve, then until the space serves each installation
+            // wait until the machine serves, has the space's placement, and serves each installation
             await this.machine.health.waitUp(deadline);
+            await this.machine.database.log.waitUntil(
+                async () => (await this.machine.directory.placement(spaceId)) !== undefined,
+                deadline,
+            );
             const space = await this.machine.space(spaceId);
             await space.health.waitUp(deadline);
             const isServing = async () => {

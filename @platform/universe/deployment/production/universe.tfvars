@@ -1,6 +1,6 @@
 environment = "production"
-account_id  = "27c0d00fb3a27a4ccbf46a3cceab9301"
 mail_region = "eu-central-2"
+alarm_email = "florian@symbol.industries"
 
 database = {
   instance_class = "db.t4g.small"

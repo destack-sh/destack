@@ -6,6 +6,12 @@ const NAMES = ["release", "local"] as const;
 
 /** The universe origin each profile signs people in at by default. */
 const UNIVERSES = {
+    release: "https://universe.destack.app",
+    local: "http://universe.destack.localhost:4100",
+} as const satisfies Readonly<Record<(typeof NAMES)[number], string>>;
+
+/** The pages origin each profile serves account pages and checkouts under by default. */
+const PAGES = {
     release: "https://destack.app",
     local: "http://destack.localhost:4100",
 } as const satisfies Readonly<Record<(typeof NAMES)[number], string>>;
@@ -50,6 +56,11 @@ export class Profile {
     /** The origin of the universe the profile signs people in at by default. */
     get universe(): string {
         return UNIVERSES[this.name];
+    }
+
+    /** The origin of the profile's account pages and checkouts by default. */
+    get pages(): string {
+        return PAGES[this.name];
     }
 
     /** The suffix of the profile's commands, directories and artwork, empty for a release. */

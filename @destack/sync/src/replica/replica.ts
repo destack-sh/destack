@@ -13,6 +13,7 @@ import {
     lt,
     not,
     or,
+    sql,
     TABLE,
     type SQL,
     Condition,
@@ -1001,6 +1002,48 @@ export class Replica {
 
         // forget the dropped rows' mark, so nothing reads the replica live until it is followed again
         database.tracker.unmark(ReplicaSet.owner(name, scope));
+    }
+
+    /** Drop every recorded replica in a database, preserving owned local rows. */
+    static async dropAll(
+        database: DatabaseConnection,
+        options: Pick<ApplyOptions, "isHome">,
+    ): Promise<void> {
+        // read the recorded replicas
+        const recorded = await database
+            .select({ name: replica.name, scope: replica.scope, tables: replica.tables })
+            .from(replica);
+
+        // refuse an undeclared table that exists in this database, whose followed rows would stay as owned ones
+        const declared = new Set(database.tables.map((table) => table[TABLE].sqlName));
+        const existingRows =
+            database.dialect === "sqlite"
+                ? await database.all(sql`SELECT name FROM sqlite_schema WHERE type = 'table'`)
+                : await database.all(
+                      sql`SELECT c.relname AS name
+                          FROM pg_depend d JOIN pg_class c ON c.oid = d.objid
+                          WHERE d.classid = 'pg_class'::regclass AND d.refclassid = 'pg_namespace'::regclass
+                              AND d.refobjid = ${database.state.schema ?? null}::regnamespace AND c.relkind IN ('r', 'p')`,
+                  );
+        const existing = new Set(
+            existingRows
+                .map((row) => row["name"])
+                .filter((name): name is string => typeof name === "string"),
+        );
+        for (const { name, scope, tables } of recorded) {
+            const undeclared = tables.find((table) => existing.has(table) && !declared.has(table));
+            if (undeclared !== undefined) {
+                throw DatabaseError.of(
+                    "DATABASE_BROKEN",
+                    `cannot drop replica '${name}' of '${scope}': table '${undeclared}' is undeclared`,
+                );
+            }
+        }
+
+        // drop each replica
+        for (const { name, scope } of recorded) {
+            await Replica.drop(database, { name, scope, tables: [] }, options);
+        }
     }
 
     /** Receive one page of a stream: buffer or spill it, or apply the run it completes. */

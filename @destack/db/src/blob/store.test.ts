@@ -104,7 +104,7 @@ const coverless = defineTable(
 );
 
 /** Open a blob store over memory storage and a test database with attachments and bundles. */
-async function openBlobs() {
+async function openBlobs(options: { readonly graceMilliseconds?: number } = {}) {
     const simulation = testSimulation({ seed: 1, start: START });
     const environment = simulation.environment("bucket");
     const opened = await TestDatabase.create(
@@ -116,7 +116,14 @@ async function openBlobs() {
     );
     onTestFinished(() => opened.close());
     const storage = new MemoryBlobStorage(environment.crypto);
-    const store = new BlobStore({ storage, database: opened.database, environment });
+    const store = new BlobStore({
+        storage,
+        database: opened.database,
+        environment,
+        ...(options.graceMilliseconds === undefined
+            ? {}
+            : { graceMilliseconds: options.graceMilliseconds }),
+    });
 
     return { simulation, environment, store, storage, database: opened.database };
 }
@@ -464,14 +471,14 @@ test("lock blobs under a locked lease", async () => {
     await simulation.until(async () => (await stateOf(database, storage)).stored.length === 0);
     expect({
         packs: placed.map(({ pack }) => pack),
-        locked,
-        shorter,
+        locked: locked.toSorted(),
+        shorter: shorter.toSorted(),
         kept,
         left: await stateOf(database, storage),
     }).toEqual({
         packs: ["pack-1", "pack-1"],
-        locked: ["pack-1"],
-        shorter: ["pack-1"],
+        locked: [shared.digest, "pack-1"].toSorted(),
+        shorter: [shared.digest, "pack-1"].toSorted(),
         kept: {
             stored: ["pack-1", "pack-2"],
             blobs: [
@@ -484,6 +491,36 @@ test("lock blobs under a locked lease", async () => {
             ],
         },
         left: { stored: [], blobs: [], locks: [] },
+    });
+});
+
+test("keep retired blobs and moved packs for a custom grace window", async () => {
+    // open a blob store with a 25-hour grace window matching snapshot retention
+    const graceMilliseconds = 25 * GRACE_MILLISECONDS;
+    const { simulation, environment, store, storage, database } = await openBlobs({
+        graceMilliseconds,
+    });
+    collectingPacks(store);
+
+    // upload a blob unlocked, then move it into a locked pack so the old pack is left behind
+    const upload = await BlobUpload.bytes(new TextEncoder().encode("moved"), environment.crypto);
+    await store.put([upload]);
+    const lockedUntil = simulation.clock.now() + GRACE_MILLISECONDS;
+    await store.put([upload], { until: lockedUntil, isLocked: true });
+
+    // jump past the 1-hour lock: the moved-from pack stays until the 25-hour grace expires
+    await simulation.jump(lockedUntil + 1_000);
+    await store.collect();
+    const duringGrace = (await Array.fromAsync(storage.packs())).toSorted();
+
+    // jump past the full custom grace window: both moved-from and locked packs are collected
+    await simulation.jump(simulation.clock.now() + graceMilliseconds + 1_000);
+    await settle(simulation, store);
+    await simulation.until(async () => (await stateOf(database, storage)).stored.length === 0);
+
+    expect({ duringGrace, afterGrace: await stateOf(database, storage) }).toEqual({
+        duringGrace: [upload.digest, "pack-1"].toSorted(),
+        afterGrace: { stored: [], blobs: [], locks: [] },
     });
 });
 

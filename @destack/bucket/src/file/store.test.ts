@@ -9,7 +9,7 @@ import type { FileHandle, FileSyncTarget, OpenOptions } from "@destack/environme
 import type { BlobPlacement } from "@destack/resource";
 import { LocalBlobStorage } from "./store.ts";
 import { exerciseBlobStorage } from "../../tests/scenario/store.ts";
-import { LocalBucket } from "./index.ts";
+import { CatalogueBucket } from "../catalogue/index.ts";
 import { BucketBlobStorage } from "../blob/index.ts";
 
 /** How long a test locks a pack: an hour. */
@@ -253,7 +253,7 @@ test("store under prefixes", async () => {
     await using simulation = testSimulation();
     const world = simulation.environment("host");
     const directory = await world.files.makeTemporaryDirectory("store-");
-    await using local = await LocalBucket.open(join(directory, "local"), "space-test", world);
+    await using local = await CatalogueBucket.open(join(directory, "local"), "space-test", world);
     await exerciseBlobStorage(local, world);
 });
 
@@ -262,7 +262,7 @@ test("lock packs below their class's prefix", async () => {
     await using simulation = testSimulation();
     const world = simulation.environment("host");
     const directory = await world.files.makeTemporaryDirectory("bucket-classes-");
-    await using bucket = await LocalBucket.open(join(directory, "local"), "space-test", world);
+    await using bucket = await CatalogueBucket.open(join(directory, "local"), "space-test", world);
     const store = new BucketBlobStorage(bucket, "space-1/blobs/", world, {
         kind: "prefix",
         days: [30, 400],
@@ -303,7 +303,7 @@ test("lock bucket packs until a moment", async () => {
     await using simulation = testSimulation();
     const world = simulation.environment("host");
     const directory = await world.files.makeTemporaryDirectory("bucket-locks-");
-    await using bucket = await LocalBucket.open(join(directory, "local"), "space-test", world);
+    await using bucket = await CatalogueBucket.open(join(directory, "local"), "space-test", world);
     const store = new BucketBlobStorage(bucket, "bucket-source/", world, { kind: "file" });
     const until = simulation.clock.now() + LOCK_MILLISECONDS;
     const {

@@ -53,6 +53,7 @@ const TEST_ORIGIN = "https://universe.test";
 
 /** The address of a test universe: its origin, and Destack's domains. */
 export const TEST_UNIVERSE = new UniverseOrigin(TEST_ORIGIN, {
+    home: "destack.test",
     space: "destack.space",
     machine: "destack.computer",
     site: "destack.sh",
@@ -375,8 +376,8 @@ export class TestUniverse implements AsyncDisposable {
                 mail: new TestAccountMail(mail, environment),
                 providers: {},
                 blobs: new MemoryBlobStorage(environment.crypto),
-                ipAddress: { disableIpTracking: true },
                 environment,
+                isPublicOnly: true,
                 report: (error) => simulation.scheduler.fail(error),
                 ...(options.distribution === undefined
                     ? await TestUniverse.#distribution(opening, options.builtins)
@@ -646,7 +647,7 @@ export class TestUniverse implements AsyncDisposable {
                 code: () => this.code(),
                 authenticator: () => this.#authenticatorCode(person, enrolled),
             },
-            (page) => page.origin !== TEST_ORIGIN,
+            (page) => page.origin !== TEST_UNIVERSE.origin && page.origin !== TEST_UNIVERSE.pages,
         );
 
         return next;

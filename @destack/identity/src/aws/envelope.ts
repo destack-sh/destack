@@ -67,6 +67,11 @@ export class Envelope {
         return `machine ${id}`;
     }
 
+    /** Write the owner of a region's shared keyring, which its KMS key policy matches. */
+    static region(code: string): string {
+        return `region ${code}`;
+    }
+
     /** Generate a keyset with a new root key, inside KMS for a KMS envelope, else in the clear. */
     async generate(environment: KeyringEnvironment): Promise<string> {
         const kms = this.#kms;

@@ -9,13 +9,7 @@ import {
 } from "@destack/resource";
 import { ResourceError } from "@destack/resource/error";
 import { Digest, present, Uuid } from "@destack/schema";
-import {
-    type Bucket,
-    type BucketFile,
-    type MultipartOptions,
-    type UploadedPart,
-    MAX_BATCH_FILES,
-} from "../bucket/index.ts";
+import { Bucket, MAX_BATCH_FILES } from "../bucket/index.ts";
 import { BucketError } from "../error/index.ts";
 
 /** The bytes of each part of a blob written in parts: 5 MiB, the S3 and R2 minimum. */
@@ -105,25 +99,18 @@ export class BucketBlobStorage implements BlobStorage {
             return { placements: BlobPack.place(pack, [known]), lockedUntil };
         }
 
-        // read up to two parts to tell a pack of one part from a longer one, placing each blob read
+        // stream verified bodies into one put or a multipart upload
         const blobs: { readonly digest: Digest; readonly size: number }[] = [];
-        const parts = partsOf(verifiedBodies(bodies, (blob) => blobs.push(blob)));
-        const first = await parts.next();
-        const second = await parts.next();
-
-        // store a pack of one part at once, a lone blob of known digest under its checksum
-        let file: BucketFile;
-        if (first.done === true || second.done === true) {
-            const bytes = first.done === true ? new Uint8Array() : first.value;
-            file = await this.#files.put(key, bytes, {
+        const file = await Bucket.putStream(
+            this.#files,
+            key,
+            verifiedBodies(bodies, (blob) => blobs.push(blob)),
+            {
                 ...locked,
                 ...(known === undefined ? {} : { sha256: known.digest }),
-            });
-        }
-        // upload a longer pack in parts
-        else {
-            file = await this.#upload(key, resumed([first.value, second.value], parts), locked);
-        }
+                partBytes: PART_BYTES,
+            },
+        );
 
         // end a pack's class lock its days after the bucket's upload time
         const days = BucketBlobStorage.#days(pack);
@@ -179,34 +166,6 @@ export class BucketBlobStorage implements BlobStorage {
     async clear(): Promise<void> {
         for await (const keys of this.#pages(this.#prefix)) {
             await this.#files.delete(keys);
-        }
-    }
-
-    /** Upload a body in parts of one size under a key, skipping an empty last part. */
-    async #upload(
-        key: string,
-        parts: AsyncIterable<Uint8Array<ArrayBuffer>>,
-        options: MultipartOptions,
-    ): Promise<BucketFile> {
-        const upload = await this.#files.createMultipartUpload(key, options);
-        try {
-            const uploaded: UploadedPart[] = [];
-            for await (const part of parts) {
-                if (part.byteLength > 0) {
-                    uploaded.push(await upload.uploadPart(uploaded.length + 1, part));
-                }
-            }
-            return await upload.complete(uploaded);
-        } catch (error) {
-            // abort the upload, keeping the failure beside a failure to abort
-            try {
-                await upload.abort();
-            } catch (cleanup) {
-                throw new AggregateError([error, cleanup], "pack upload and abort failed", {
-                    cause: cleanup,
-                });
-            }
-            throw error;
         }
     }
 
@@ -295,54 +254,4 @@ async function* verifiedBodies(
         BlobPack.verify(body, digest, size);
         placed({ digest, size });
     }
-}
-
-/** Split a body into parts of one size and a last shorter or empty one. */
-async function* partsOf(
-    body: AsyncIterable<Uint8Array>,
-): AsyncGenerator<Uint8Array<ArrayBuffer>, void> {
-    // buffer chunks until they fill a part
-    let buffered: Uint8Array[] = [];
-    let size = 0;
-    for await (const chunk of body) {
-        // pass on each full part
-        let rest = chunk;
-        while (size + rest.byteLength >= PART_BYTES) {
-            const taken = PART_BYTES - size;
-            buffered.push(rest.subarray(0, taken));
-            yield joined(buffered, PART_BYTES);
-            buffered = [];
-            size = 0;
-            rest = rest.subarray(taken);
-        }
-
-        // buffer the rest for the next part
-        if (rest.byteLength > 0) {
-            buffered.push(rest);
-            size += rest.byteLength;
-        }
-    }
-    yield joined(buffered, size);
-}
-
-/** Pass on the parts read so far, then the rest. */
-async function* resumed(
-    read: readonly Uint8Array<ArrayBuffer>[],
-    rest: AsyncGenerator<Uint8Array<ArrayBuffer>, void>,
-): AsyncIterable<Uint8Array<ArrayBuffer>> {
-    yield* read;
-    yield* rest;
-}
-
-/** Join chunks into one array of their total size. */
-function joined(chunks: readonly Uint8Array[], size: number): Uint8Array<ArrayBuffer> {
-    // copy each chunk after the one before
-    const bytes = new Uint8Array(size);
-    let offset = 0;
-    for (const chunk of chunks) {
-        bytes.set(chunk, offset);
-        offset += chunk.byteLength;
-    }
-
-    return bytes;
 }

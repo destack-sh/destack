@@ -77,6 +77,8 @@ export interface BlobStoreOptions<Storage extends BlobStorage = BlobStorage> {
     readonly environment: Pick<Environment, "clock">;
     /** How long a write's lease lasts for a row to reference it, half an hour by default. */
     readonly leaseMilliseconds?: number;
+    /** How long unreferenced blobs and packs wait before deletion, an hour by default. */
+    readonly graceMilliseconds?: number;
 }
 
 /** How long a put leases its blobs, and whether their packs lock as long. */
@@ -122,16 +124,19 @@ export class BlobStore<Storage extends BlobStorage = BlobStorage> implements Con
     readonly environment: Pick<Environment, "clock">;
     /** How long a write's lease lasts, in milliseconds. */
     readonly leaseMilliseconds: number;
+    /** How long unreferenced blobs and packs wait before deletion, in milliseconds. */
+    readonly graceMilliseconds: number;
     /** The bytes of blobs read and written, by database and direction. */
     readonly #io;
 
     /** Store a partition's blobs in a storage, indexed and referenced from its database. */
     constructor(options: BlobStoreOptions<Storage>) {
-        // store the storage, database, environment and lease length
+        // store the storage, database, environment, lease and grace lengths
         this.storage = options.storage;
         this.database = options.database;
         this.environment = options.environment;
         this.leaseMilliseconds = options.leaseMilliseconds ?? LEASE_MILLISECONDS;
+        this.graceMilliseconds = options.graceMilliseconds ?? GRACE_MILLISECONDS;
 
         // count the bytes the store moves
         this.#io = options.database.state.scope.metric.counter("destack.blob.io", {
@@ -650,7 +655,7 @@ export class BlobStore<Storage extends BlobStorage = BlobStorage> implements Con
             when: { collectAt: { lte: new Now() } },
             by: [],
             reconcile: async () => {
-                await this.#collectBlobs(this.environment.clock.now(), GRACE_MILLISECONDS);
+                await this.#collectBlobs(this.environment.clock.now(), this.graceMilliseconds);
             },
         };
 
@@ -692,23 +697,23 @@ export class BlobStore<Storage extends BlobStorage = BlobStorage> implements Con
         }
     }
 
-    /** Keep some packs until now, or until a later moment already stored. */
-    static async #end(database: DatabaseConnection, packs: readonly string[], now: number) {
-        // keep each until now, or until its later moment
+    /** Keep some packs until a moment, or until a later moment already stored. */
+    static async #end(database: DatabaseConnection, packs: readonly string[], until: number) {
+        // keep each until the given moment, or until its later moment
         if (packs.length === 0) {
             return;
         }
         await database
             .insert(blobPackTable)
-            .values([...new Set(packs)].map((pack) => ({ pack, until: now })))
+            .values([...new Set(packs)].map((pack) => ({ pack, until })))
             .onConflictDoUpdate({
                 target: [blobPackTable.pack],
-                set: { until: BlobStore.#later(blobPackTable.until, now) },
+                set: { until: BlobStore.#later(blobPackTable.until, until) },
             });
     }
 
     /** Delete retired blobs a grace after no row or lease referenced them. */
-    collect(grace: number = GRACE_MILLISECONDS): Promise<number | undefined> {
+    collect(grace: number = this.graceMilliseconds): Promise<number | undefined> {
         return this.#trace("collect", () => this.#collect(grace));
     }
 
@@ -863,12 +868,13 @@ export class BlobStore<Storage extends BlobStorage = BlobStorage> implements Con
         const bytes = written.reduce((sum, { size }) => sum + size, 0);
         this.#count("write", bytes);
 
-        // delete the packs left unused
+        // delete packs that never entered the table immediately, and hold moved-from packs for grace
+        const now = this.environment.clock.now();
         const used = new Set(written.map(({ pack }) => pack));
         const unused = placements.filter(({ pack }) => !used.has(pack)).map(({ pack }) => pack);
-        const ended = [...new Set([...unused, ...left])];
-        await BlobStore.#end(this.database, ended, this.environment.clock.now());
-        await this.#deletePacks(ended);
+        await BlobStore.#end(this.database, unused, now);
+        await BlobStore.#end(this.database, left, now + this.graceMilliseconds);
+        await this.#deletePacks([...new Set([...unused, ...left])]);
     }
 
     /** Point a recorded blob at the locked pack an insert placed it in. */
