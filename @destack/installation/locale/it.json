@@ -381,6 +381,11 @@
             "locations": ["src/object/backup.ts"],
             "translation": "Prima viene fatto un backup di adesso, così puoi annullare. Lo spazio è chiuso a tutti fino alla fine."
         },
+        "2842ffg2pcbar": {
+            "source": "Isolated from other apps, as its publisher is not verified",
+            "locations": ["src/object/backup.ts"],
+            "translation": "Isolata dalle altre app, perché l’editore non è verificato"
+        },
         "2aemtq4cewf6q": {
             "source": "activated",
             "context": "label",
@@ -577,6 +582,12 @@
             "locations": ["src/object/backup.ts"],
             "translation": "modifiche"
         },
+        "2z0ymvkz83bhb": {
+            "source": "apps of another version",
+            "context": "label",
+            "locations": ["src/object/backup.ts"],
+            "translation": "app di un’altra versione"
+        },
         "2z42all0lzufw": {
             "source": "Remove the files from {$objects}?",
             "locations": ["src/object/bucket.ts"],
@@ -755,6 +766,11 @@
             ],
             "locations": ["src/object/mail.ts"],
             "translation": ".input {$count :number} .match $count one {{servizio di posta}} * {{servizi di posta}}"
+        },
+        "3qt04sunwx0i2": {
+            "source": "The version here cannot read its objects, so they are left out.",
+            "locations": ["src/object/backup.ts"],
+            "translation": "La versione qui non può leggere i suoi oggetti, quindi mancano."
         },
         "3rmlbf0u43tky": {
             "source": [".input {$count :number}", ".match $count", "one {{build}}", "* {{builds}}"],

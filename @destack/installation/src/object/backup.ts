@@ -120,6 +120,7 @@ export const BACKUP_OMISSION_KINDS = [
     "member",
     "share",
     "installation",
+    "release",
     "event",
 ] as const;
 
@@ -154,6 +155,11 @@ export const BACKUP_OMISSIONS: Readonly<
         title: t.context("label")`missing apps`,
         amount: t`${plural(argument("count"), { one: "# app", other: "# apps" })}`,
         reason: t`The app cannot run here, so its objects are left out.`,
+    },
+    release: {
+        title: t.context("label")`apps of another version`,
+        amount: t`${plural(argument("count"), { one: "# app", other: "# apps" })}`,
+        reason: t`The version here cannot read its objects, so they are left out.`,
     },
     event: {
         title: t.context("label")`events`,
@@ -237,6 +243,9 @@ export const PersonCount = schema.object({
 /** How many objects give a person, a group, an agent or a contact access by a field. */
 export type PersonCount = schema.Infer<typeof PersonCount>;
 
+/** What it means for a person that a space does not trust an app. */
+export const ISOLATED = t`Isolated from other apps, as its publisher is not verified`;
+
 /** The title of the apps, which people do not know as installations. */
 const APPS = t.context("label")`apps`;
 
@@ -277,7 +286,7 @@ const backupComparison = schema.object({
         .object({
             /** The apps that the space lacks. */
             installations: schema.array(BackupInstallation),
-            /** The apps that it leaves out, as they have no release here. */
+            /** The apps that it leaves out, as they cannot run here or read their objects. */
             omitted: schema.array(BackupOmission),
         })
         .nullable(),
@@ -504,8 +513,8 @@ export const backup = defineObject(
             title: t.context("action")`Import`,
             icon: "upload",
             permission: "restore",
-            fields: ["title", "file", "reason", "expiresAt"],
-            filled: ["reason", "expiresAt"],
+            fields: ["title", "file", "reason"],
+            filled: ["reason"],
             isPredicted: false,
         }),
         delete: method.delete({ isUndoable: false }),
@@ -529,6 +538,18 @@ export const backup = defineObject(
                 selection: SpaceSelection.exactOptional(),
             }),
             output: BackupComparison,
+        }),
+
+        /** Report whether the space has nothing besides an import, so a no can delete it. */
+        isNew: method.query({
+            isHidden: true,
+            permission: "restore",
+            target: "scope",
+            input: schema.object({
+                /** The import, absent before the space has it. */
+                importId: schema.identifier("backup").exactOptional(),
+            }),
+            output: schema.boolean(),
         }),
 
         /** Make the space, or the chosen objects, equal to the backup. */
