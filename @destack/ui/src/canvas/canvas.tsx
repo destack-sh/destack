@@ -5,7 +5,16 @@ import { media } from "@destack/style/media.stylex";
 import { swatches } from "@destack/theme/swatch";
 import { state } from "@destack/theme/state";
 import { text } from "@destack/theme/text";
-import { color, font, radius, shadow, space, stroke, swatch } from "@destack/theme/tokens.stylex";
+import {
+    color,
+    font,
+    motion,
+    radius,
+    shadow,
+    space,
+    stroke,
+    swatch,
+} from "@destack/theme/tokens.stylex";
 import { autofocus } from "@destack/view/primitives/focus";
 import {
     alignShapes,
@@ -84,6 +93,7 @@ import { Choice, Place, type Preset } from "@destack/object";
 import { ChoiceIcon } from "../choice-icon/index.ts";
 import type { ObjectReference } from "@destack/sync";
 import { Loader } from "../loader/index.ts";
+import { loading } from "../loader/loader.stylex.ts";
 import { ObjectTitle } from "../avatar/index.ts";
 import { SwatchName, SWATCHES } from "@destack/style";
 import { isSameList, present, schema } from "@destack/schema";
@@ -264,6 +274,9 @@ const PICTURE_MARGIN = 24;
 const OVERLAYS = ["selection", "presence", "sketch", "laser"]
     .map((slot) => `[data-slot=canvas-${slot}]`)
     .join(", ");
+
+/** Cover the controls by half. */
+const mute = style.keyframes({ to: { opacity: 0.5 } });
 
 /** The styles of a canvas and its parts. */
 const styles = style.create({
@@ -646,6 +659,22 @@ const styles = style.create({
         borderColor: color.border,
         boxShadow: shadow.overlay,
     },
+    // mute the controls once the loading sign shows
+    waiting: {
+        "::after": {
+            content: "''",
+            position: "absolute",
+            inset: 0,
+            borderRadius: "inherit",
+            backgroundColor: color.popover,
+            opacity: 0,
+            animationName: mute,
+            animationDuration: motion.durationShort,
+            animationTimingFunction: motion.easingStandard,
+            animationDelay: loading.delay,
+            animationFillMode: "forwards",
+        },
+    },
     // lay the zoom out before the toolbar, which stays centred while the sides have room
     controls: {
         // stack toasts above the controls
@@ -710,8 +739,9 @@ const styles = style.create({
         borderWidth: 1.5,
         borderStyle: "solid",
     },
+    // fit three digits, so the buttons beside it stay
     percent: {
-        minInlineSize: 52,
+        minInlineSize: 64,
         fontVariantNumeric: "tabular-nums",
     },
 });
@@ -1097,7 +1127,7 @@ export function CanvasViewport(properties: CanvasViewportProperties): JSX.Elemen
 
         // lay dots under a canvas a person edits without its own pattern
         const { backdrop } = canvas.options;
-        const pattern = backdrop?.pattern ?? (canvas.isEditable() ? "dots" : "none");
+        const pattern = backdrop?.pattern ?? (canvas.isReadOnly() ? "none" : "dots");
 
         return [
             styles.viewport,
@@ -1150,6 +1180,11 @@ export function CanvasViewport(properties: CanvasViewportProperties): JSX.Elemen
     return (
         <>
             {plane}
+
+            {/* Sign that the shapes are on their way */}
+            <Show when={canvas.isLoading()}>
+                <Loader xstyle={styles.overlay} />
+            </Show>
 
             {/* Menu of the selection, else of the canvas */}
             <Menu state={menu}>
@@ -2455,8 +2490,11 @@ export function CanvasToolbar(properties: CanvasElementProperties): JSX.Element 
         "div",
         "canvas-toolbar",
         properties,
-        [[surface.popover, styles.dock], styles.tools],
+        () => [surface.popover, styles.dock, styles.tools, canvas.isLoading() && styles.waiting],
         {
+            get inert() {
+                return canvas.isLoading();
+            },
             role: "toolbar" as const,
             get "aria-label"() {
                 return locale().render(t.context("label")`Tools`);
@@ -2465,7 +2503,7 @@ export function CanvasToolbar(properties: CanvasElementProperties): JSX.Element 
                 return (
                     <Overflow>
                         <CanvasToolGroup />
-                        <Show when={canvas.isEditable()}>
+                        <Show when={!canvas.isReadOnly()}>
                             {/* Undo */}
                             <Show when={pageWindow.size() === "compact"}>
                                 <CanvasUndo />
@@ -3049,8 +3087,11 @@ export function CanvasZoom(properties: CanvasElementProperties): JSX.Element {
             "div",
             "canvas-zoom",
             properties,
-            [[surface.popover, styles.dock], styles.zoom],
+            () => [surface.popover, styles.dock, styles.zoom, canvas.isLoading() && styles.waiting],
             {
+                get inert() {
+                    return canvas.isLoading();
+                },
                 get children() {
                     return (
                         <>
@@ -3074,7 +3115,11 @@ export function CanvasZoom(properties: CanvasElementProperties): JSX.Element {
                                     )}
                                     aria-label={locale().render(t.context("label")`Zoom`)}
                                 >
-                                    {locale().number(canvas.camera().zoom, { style: "percent" })}
+                                    {canvas.isLoading()
+                                        ? null
+                                        : locale().number(canvas.camera().zoom, {
+                                              style: "percent",
+                                          })}
                                 </DropdownMenuTrigger>
                                 <DropdownMenuContent align="center" side="top">
                                     <MenuAction action={zoomIn} />

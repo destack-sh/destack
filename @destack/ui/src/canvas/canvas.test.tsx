@@ -1,7 +1,7 @@
 import { Submission } from "@destack/object/client";
 import { present } from "@destack/schema";
 import { expect, onTestFinished, test, vi } from "@destack/test";
-import { ActionRegistry, createSignal, flush, For } from "@destack/view";
+import { ActionRegistry, createMemo, createSignal, flush, For } from "@destack/view";
 import { render } from "@destack/view/test";
 import { duplicateItems, removeItems } from "../action/action.ts";
 import {
@@ -66,6 +66,50 @@ function boxAt(x: number): CanvasShape {
 
 /** The milliseconds between two places a 125 Hz device reads. */
 const SAMPLE_INTERVAL = 8;
+
+test("wait for the shapes, then edit them", async () => {
+    // give a canvas shapes that are still on their way
+    const { promise, resolve } = Promise.withResolvers<readonly CanvasShape[]>();
+    let canvas: CanvasState | undefined;
+    render(() => {
+        const shapes = createMemo(() => promise);
+        canvas = new CanvasState({
+            get shapes() {
+                return shapes();
+            },
+            name: "Plan",
+            newId: () => "box",
+            onShapesChange: () => new Submission(Promise.resolve(), Promise.resolve()),
+        });
+
+        return null;
+    });
+    const state = present(canvas, "the canvas");
+    const read = () => ({
+        isLoading: state.isLoading(),
+        isEditable: state.isEditable(),
+        tools: state.tools().length,
+        shapes: state.shapes().map(({ id }) => id),
+    });
+
+    // read it, pan far away, then read it again once they arrive
+    state.measure({ x: 0, y: 0, width: 400, height: 400 });
+    state.pan({ x: 5000, y: 0 });
+    flush();
+    const before = read();
+    resolve([boxAt(0)]);
+    await settle();
+    state.place();
+    flush();
+
+    // expect the same tools throughout, and the box in the middle of the view
+    const tools = before.tools;
+    expect({ before, after: read(), camera: state.camera() }).toEqual({
+        before: { isLoading: true, isEditable: false, tools, shapes: [] },
+        after: { isLoading: false, isEditable: true, tools, shapes: ["box"] },
+        camera: { x: 180, y: 180, zoom: 1 },
+    });
+});
 
 test("show a shape written again over its removal while the owner settles both", async () => {
     // hold each write's answer until the test gives it, the owner keeping its box at 0

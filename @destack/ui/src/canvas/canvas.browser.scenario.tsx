@@ -1,11 +1,23 @@
 import { present } from "@destack/schema";
+import { CallError } from "@destack/object";
+import { Submission } from "@destack/object/client";
 import { defineScenario } from "@destack/scenario";
-import { createSignal, type JSX, Show } from "@destack/view";
+import { createMemo, createSignal, type JSX, Show } from "@destack/view";
 import { viewInteraction } from "@destack/view/scenario";
-import { Canvas } from "./canvas.tsx";
+import { AsyncBoundary } from "../boundary/index.ts";
+import { ViewErrored } from "../view-state/index.ts";
+import {
+    Canvas,
+    CanvasFooter,
+    CanvasSelection,
+    CanvasShapes,
+    CanvasToolbar,
+    CanvasViewport,
+    CanvasZoom,
+} from "./canvas.tsx";
 import { canvasMenu, EDITOR, Plan, PLANE } from "./canvas.scenario.tsx";
 import { CanvasSearch } from "./search.tsx";
-import { useCanvas } from "./state.ts";
+import { type CanvasShape, useCanvas } from "./state.ts";
 import { CanvasSvg } from "./svg.ts";
 
 /** Paste the copied step from the menu of the empty ground. */
@@ -22,6 +34,88 @@ export const canvasPaste = defineScenario({
         },
     ],
 });
+
+/** Press a tool's key while the shapes are on their way. */
+export const canvasLoad = defineScenario({
+    of: Canvas,
+    interaction: viewInteraction,
+    name: "load",
+    layout: "fullscreen",
+    render: () => <ReadPlan shapes={() => new Promise(() => {})} />,
+    when: [
+        {
+            press: "r",
+            then: [
+                { count: { css: "[data-slot=loader]" }, is: 1 },
+                { count: { css: "[data-value=select][aria-checked=true]" }, is: 1 },
+                { count: { css: "[data-slot=canvas-toolbar][inert]" }, is: 1 },
+            ],
+        },
+    ],
+});
+
+/** Refuse the shapes of a canvas, which shows no canvas. */
+export const canvasRefuse = defineScenario({
+    of: Canvas,
+    interaction: viewInteraction,
+    name: "refuse",
+    layout: "fullscreen",
+    render: () => (
+        <AsyncBoundary fallback={null} failure={ViewErrored}>
+            <ReadPlan
+                shapes={() =>
+                    Promise.reject(
+                        new CallError("FORBIDDEN", {
+                            reason: "FORBIDDEN",
+                            domain: "http",
+                            message: "permission denied",
+                        }),
+                    )
+                }
+            />
+        </AsyncBoundary>
+    ),
+    then: [
+        { count: PLANE, is: 0 },
+        { count: { role: "alert" }, is: 1 },
+    ],
+});
+
+/** A canvas without shapes. */
+export const canvasEmpty = defineScenario({
+    of: Canvas,
+    interaction: viewInteraction,
+    name: "empty",
+    layout: "fullscreen",
+    render: () => <Plan shapes={[]} />,
+    then: [{ count: { css: "[data-slot=loader]" }, is: 0 }],
+});
+
+/** Render a plan once its shapes are read. */
+function ReadPlan(properties: {
+    /** Read the shapes. */
+    readonly shapes: () => Promise<readonly CanvasShape[]>;
+}): JSX.Element {
+    const shapes = createMemo(() => properties.shapes());
+
+    return (
+        <Canvas
+            shapes={shapes()}
+            name="Plan"
+            newId={() => "shape"}
+            onShapesChange={() => new Submission(Promise.resolve(), Promise.resolve())}
+        >
+            <CanvasViewport>
+                <CanvasShapes />
+                <CanvasSelection />
+            </CanvasViewport>
+            <CanvasFooter>
+                <CanvasZoom />
+                <CanvasToolbar />
+            </CanvasFooter>
+        </Canvas>
+    );
+}
 
 /** Search the plan for a word two shapes have, step through them, and close the bar. */
 export const canvasSearch = defineScenario({

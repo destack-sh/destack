@@ -198,7 +198,7 @@ function CanvasCommentField(properties: {
     const referenceOf = (id: string) => properties.shape.reference(properties.object.row.scope, id);
     onCleanup(
         actions.handle(commentShapes, {
-            isEnabled: () => canvas.selection().length <= BATCH_LIMIT,
+            isEnabled: () => !canvas.isLoading() && canvas.selection().length <= BATCH_LIMIT,
             run: ({ values }) => {
                 // read the selected shapes, else the point given, pointed at or in the middle
                 const shapes = canvas.selected(canvas.selection());

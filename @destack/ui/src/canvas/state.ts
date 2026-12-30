@@ -609,7 +609,7 @@ export type CanvasHandle =
 
 /** The shapes of a canvas, and what it tells their owner. */
 export interface CanvasOptions {
-    /** The shapes, back to front. */
+    /** The shapes, back to front, which may still be on their way. */
     readonly shapes: readonly CanvasShape[];
     /** The name its exported files take, such as its title. */
     readonly name: string;
@@ -642,6 +642,8 @@ export class CanvasState {
     readonly options: CanvasOptions;
     /** The shapes as they stand, a person's edits in flight over the owner's. */
     readonly shapes: Accessor<readonly CanvasShape[]>;
+    /** Whether the owner's shapes are still on their way, which leaves the canvas inert. */
+    readonly isLoading: Accessor<boolean>;
     /** The shapes by identifier. */
     readonly byId: Accessor<ReadonlyMap<string, CanvasShape>>;
     /** The shapes in each parent, null for the top. */
@@ -904,9 +906,13 @@ export class CanvasState {
         this.#setGuides = (next) => void setGuides(next);
         this.#setErasing = (next) => void setErasing(next);
 
+        // draw no shapes until the owner's arrive
+        const arrived = createMemo(() => options.shapes, { loadingValue: undefined });
+        this.isLoading = createMemo(() => arrived() === undefined);
+
         // lay the writes over the owner's shapes, by identifier
         this.#stored = createMemo(() => {
-            const shapes = new Map(options.shapes.map((shape) => [shape.id, shape]));
+            const shapes = new Map(arrived()?.map((shape) => [shape.id, shape]));
             for (const [id, write] of writes()) {
                 // draw an added shape whole
                 const shape = shapes.get(id);
@@ -1397,7 +1403,10 @@ export class CanvasState {
 
     /** Leave the camera to the person, once they work on the canvas. */
     stopFitting(): void {
-        this.#fitting = "none";
+        // fit the shapes still on their way as they arrive
+        if (!untrack(this.isLoading)) {
+            this.#fitting = "none";
+        }
         this.#setFollowing(null);
     }
 
@@ -1586,16 +1595,21 @@ export class CanvasState {
         });
     }
 
-    /** Whether a person may change the shapes: only with an owner to tell. */
+    /** Whether a person may only view the shapes, without an owner to tell. */
+    isReadOnly(): boolean {
+        return this.options.onShapesChange === undefined;
+    }
+
+    /** Whether a person may change the shapes, once they are here. */
     isEditable(): boolean {
-        return this.options.onShapesChange !== undefined;
+        return !this.isReadOnly() && !this.isLoading();
     }
 
     /** List the tools the canvas offers, only the viewing ones while read only. */
     tools(): readonly CanvasTool[] {
-        return this.isEditable()
-            ? CANVAS_TOOLS
-            : CANVAS_TOOLS.filter((tool) => VIEW_TOOLS.has(tool));
+        return this.isReadOnly()
+            ? CANVAS_TOOLS.filter((tool) => VIEW_TOOLS.has(tool))
+            : CANVAS_TOOLS;
     }
 
     /** Pick what a press does, keeping the selection. */
@@ -1754,6 +1768,7 @@ export class CanvasState {
 
             // pick the tool, and leave the selection, then the tool
             handle(useTool, {
+                isEnabled: () => !this.isLoading(),
                 run: ({ values }) => {
                     // take only a tool the canvas offers, after the path under the pen
                     if (this.tools().includes(values.tool)) {
@@ -1783,7 +1798,10 @@ export class CanvasState {
                 },
             }),
 
-            handle(lockTool, { run: () => this.#setToolLocked(!untrack(this.isToolLocked)) }),
+            handle(lockTool, {
+                isEnabled: () => !this.isLoading(),
+                run: () => this.#setToolLocked(!untrack(this.isToolLocked)),
+            }),
             handle(snapToGrid, { run: () => this.#setGridOn(!untrack(this.isGridOn)) }),
 
             // copy the look of the first selected shape, and give it to others
@@ -2024,7 +2042,7 @@ export class CanvasState {
     /** Create a shape a person drew, select it, and edit its text when it is mostly text. */
     create(shape: CanvasShape): void {
         // ask the owner to keep the shape
-        if (this.options.onShapesChange === undefined) {
+        if (!untrack(() => this.isEditable())) {
             return;
         }
         this.stopFitting();
