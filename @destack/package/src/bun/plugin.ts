@@ -28,6 +28,45 @@ export function registerAfterTransform(transform: AfterTransform): void {
     }
 }
 
+/** Apply all registered after-transform hooks in order to a stamped module. */
+export async function applyAfterTransforms(
+    code: string,
+    path: string,
+    loader: Bun.Loader,
+): Promise<{
+    readonly contents: string;
+    readonly loader: Bun.Loader;
+    readonly isChanged: boolean;
+}> {
+    // run each registered after-transform hook sequentially
+    let current = code;
+    let currentLoader = loader;
+    let isChanged = false;
+    const after: unknown = Reflect.get(globalThis, AFTER_TRANSFORM_SYMBOL);
+    if (Array.isArray(after)) {
+        for (let index = 0; index < after.length; index += 1) {
+            const hook: unknown = after[index];
+            if (typeof hook !== "function") {
+                throw new TypeError("registered after-transform hook is not a function");
+            }
+            const transformed: unknown = await Reflect.apply(hook, undefined, [current, path]);
+            if (typeof transformed === "object" && transformed !== null) {
+                const contents: unknown = Reflect.get(transformed, "contents");
+                const nextLoader: unknown = Reflect.get(transformed, "loader");
+                if (typeof contents === "string") {
+                    current = contents;
+                    if (nextLoader === "ts" || nextLoader === "tsx" || nextLoader === "js") {
+                        currentLoader = nextLoader;
+                    }
+                    isChanged = true;
+                }
+            }
+        }
+    }
+
+    return { contents: current, loader: currentLoader, isChanged };
+}
+
 /** Inject Destack module metadata while Bun loads package sources, stamped once per text. */
 export function modulePlugin(transformer: ModuleTransformer): Bun.BunPlugin {
     return {
@@ -59,41 +98,18 @@ export function modulePlugin(transformer: ModuleTransformer): Bun.BunPlugin {
                 const result = await transformer.transform(code, path);
                 const stamped = result ?? code;
                 // run registered after-transform hooks in order when not bundling
-                let current = stamped;
-                let currentLoader: Bun.Loader = /\.[cm]?tsx$/u.test(path) ? "tsx" : "ts";
-                const after: unknown = Reflect.get(globalThis, AFTER_TRANSFORM_SYMBOL);
-                if (!isBundling && Array.isArray(after)) {
-                    let isTransformed = false;
-                    for (let index = 0; index < after.length; index += 1) {
-                        const hook: unknown = after[index];
-                        if (typeof hook !== "function") {
-                            continue;
-                        }
-                        const transformed: unknown = await Reflect.apply(hook, undefined, [
-                            current,
-                            path,
-                        ]);
-                        if (typeof transformed === "object" && transformed !== null) {
-                            const contents: unknown = Reflect.get(transformed, "contents");
-                            const loader: unknown = Reflect.get(transformed, "loader");
-                            if (typeof contents === "string") {
-                                current = contents;
-                                if (loader === "ts" || loader === "tsx" || loader === "js") {
-                                    currentLoader = loader;
-                                }
-                                isTransformed = true;
-                            }
-                        }
-                    }
-                    if (isTransformed) {
-                        return { contents: current, loader: currentLoader };
+                const loader: Bun.Loader = /\.[cm]?tsx$/u.test(path) ? "tsx" : "ts";
+                if (!isBundling) {
+                    const applied = await applyAfterTransforms(stamped, path, loader);
+                    if (applied.isChanged) {
+                        return { contents: applied.contents, loader: applied.loader };
                     }
                 }
                 if (result === undefined && isBundling) {
                     return undefined;
                 }
 
-                return { contents: current, loader: currentLoader };
+                return { contents: stamped, loader };
             });
         },
     };
