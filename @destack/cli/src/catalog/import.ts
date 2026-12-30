@@ -58,6 +58,9 @@ const READING = t.context("label")`reading`;
 /** The sentence after a file that is not imported. */
 const FAILED = t`Could not import “${argument("file")}”`;
 
+/** What to know about a file that a full disk stops. */
+const DISK_FULL = t`The disk is full. Nothing was imported.`;
+
 /** What an import says. */
 const DIALOG: RestoreDialog = {
     question: t`Import into ${argument("space")}?`,
@@ -208,19 +211,46 @@ class Import {
         const spaceId = present ?? (await this.#create());
         const { address } = await this.#context.place(spaceId);
         const remote = await (await BackupRow.noun(this.#context)).client(this.#context, spaceId);
-        const { id, omitted } = await this.#send(spaceId, address, remote);
+        if (present === undefined) {
+            await this.#fill(spaceId, address, remote);
 
-        // restore it
+            return;
+        }
+
+        // restore the file
+        const { id, omitted } = await this.#send(spaceId, remote);
         const restore = new Restore({ id, spaceId, remote, isJson, dialog: DIALOG }, this.#context);
-        const json = { space: spaceId, address, omitted };
-        await (present === undefined
-            ? restore.create({ json, next: `destack switch ${shellWord(address)}` })
-            : restore.run({
-                  isApproved,
-                  json,
-                  details: this.#details(),
-                  rowsOf: ({ file }) => this.#rows(file, [...omitted, ...(file?.omitted ?? [])]),
-              }));
+        await restore.run({
+            isApproved,
+            json: { space: spaceId, address, omitted },
+            details: this.#details(),
+            rowsOf: ({ file }) => this.#rows(file, [...omitted, ...(file?.omitted ?? [])]),
+        });
+    }
+
+    /** Restore the file into its new space, and delete the space when nothing was written. */
+    async #fill(
+        spaceId: Identifier<"space">,
+        address: string,
+        remote: ObjectConnection,
+    ): Promise<void> {
+        const { isJson } = this.#options;
+        let restore: Restore | undefined;
+        try {
+            // send the file, then restore it
+            const { id, omitted } = await this.#send(spaceId, remote);
+            restore = new Restore({ id, spaceId, remote, isJson, dialog: DIALOG }, this.#context);
+            await restore.create({
+                json: { space: spaceId, address, omitted },
+                next: `destack switch ${shellWord(address)}`,
+            });
+        } catch (error) {
+            // delete the empty space
+            if (restore?.isUnchanged !== false) {
+                await this.#remove(spaceId, address, error);
+            }
+            throw error;
+        }
     }
 
     /** Find the person's space for the file: the one selected, its own, or a home for a home. */
@@ -293,6 +323,38 @@ class Import {
         return id;
     }
 
+    /** Delete a new space without content after a failure, or write the command that does. */
+    async #remove(spaceId: Identifier<"space">, address: string, cause: unknown): Promise<void> {
+        const context = this.#context;
+        try {
+            // delete it, which frees its address
+            const accounts = (await context.session()).client(accountPackage);
+            await accounts.space.delete({ accountId: await context.account(), id: spaceId });
+        } catch (error) {
+            // write the command that deletes it
+            const values = { file: basename(this.#options.path) };
+            const next = `destack space ${shellWord(address)} delete`;
+            throw new SentenceError(
+                { ...FAILED, values },
+                next,
+                new AggregateError([cause, error], "the new space is not deleted"),
+            );
+        }
+    }
+
+    /** The command that imports the file again. */
+    get #retry(): string {
+        // name the new space, else the one that the command line selects
+        const { path, name } = this.#options;
+        const { spaceOption } = this.#context;
+        if (name !== undefined) {
+            return `destack import ${shellWord(path)} --name ${shellWord(name)}`;
+        }
+        const selected = spaceOption === undefined ? "" : `--space ${shellWord(spaceOption)} `;
+
+        return `destack ${selected}import ${shellWord(path)}`;
+    }
+
     /** Show what a new space gets, which the space checks against the content of the file. */
     async #show(title: string, accountId: string): Promise<void> {
         // count the objects as added ones, and people where the account stays the same
@@ -335,16 +397,14 @@ class Import {
     /** Send the file to a space, and wait until it has read it as a backup. */
     async #send(
         spaceId: Identifier<"space">,
-        address: string,
         remote: ObjectConnection,
     ): Promise<{ readonly id: Identifier<"backup">; readonly omitted: readonly BackupOmission[] }> {
-        // name the file and the command that tries again
+        // name the file
         const context = this.#context;
         const { path, isJson } = this.#options;
         const values = { file: basename(path) };
-        const next = `destack --space ${address} import ${shellWord(path)}`;
 
-        return await SentenceError.wrap({ ...FAILED, values }, next, async () => {
+        return await SentenceError.wrap({ ...FAILED, values }, this.#retry, async () => {
             // upload it
             using interrupted = new Interrupt(context.environment.process);
             await using progress = new Progress({ ...IMPORTING, values }, context, isJson);
@@ -375,9 +435,18 @@ class Import {
             const { id } = schema.looseObject({ id: schema.string() }).parse(created);
             const { row } = await noun.get(remote, id);
             const condition = BackupRow.parse(row).conditions[READY_CONDITION];
-            throw condition?.reason === "FILE_INVALID"
-                ? Import.#refuse(this.#options.path, "DAMAGED", Failure.of(error).message)
-                : error;
+            if (condition?.reason === "FILE_INVALID") {
+                throw Import.#refuse(this.#options.path, "DAMAGED", Failure.of(error).message);
+            }
+            // refuse a full disk
+            else if (condition?.reason === "DISK_EXHAUSTED") {
+                const { path } = this.#options;
+                const values = { file: basename(path) };
+                const detail = this.#context.terminal.localization.render(DISK_FULL);
+                throw new SentenceError({ ...FAILED, values }, this.#retry, error, detail);
+            } else {
+                throw error;
+            }
         }
     }
 

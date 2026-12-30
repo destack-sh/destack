@@ -1,14 +1,16 @@
 import { join } from "node:path";
 import { principal } from "@destack/access";
 import { Table } from "@destack/db";
-import { TerminalSize } from "@destack/environment";
+import { DatabaseDifference } from "@destack/db/database";
+import { FileSystemError, TerminalSize } from "@destack/environment";
 import { GitStorage } from "@destack/git/host";
 import { Worktree } from "@destack/git/test";
 import { bucket, gitStorage } from "@destack/installation/object";
+import { SpaceSnapshot } from "@destack/machine";
 import { ChangeCount } from "@destack/resource";
 import { Identifier, schema } from "@destack/schema";
 import { Scope } from "@destack/sync";
-import { expect, test } from "@destack/test";
+import { expect, test, vi } from "@destack/test";
 import { create, open } from "../test/catalog.ts";
 import { TERMINAL_NODE, type TerminalInput, type TestCli } from "../test/cli.ts";
 import { boardHome } from "../test/home.ts";
@@ -22,8 +24,14 @@ const CONFIRMING = / {2}◐ {2}(?:Confirm in|Opening) your browser[^\n]*\n/gu;
 /** The erasure of such a line, which wraps over several rows. */
 const ERASURE = /\u001B\[\d+F\u001B\[J/gu;
 
+/** The terminal of a person. */
+const PERSON: TerminalInput = { terminal: TerminalSize.VT100 };
+
 /** How long a person takes to confirm: longer than a request may take. */
 const CONFIRM_MILLISECONDS = 40_000;
+
+/** The time in which a person tries 5 codes, the CODE_RATE of @destack/account. */
+const CODES_MILLISECONDS = 15 * 60_000;
 
 /** How long a space takes at most to provision a resource. */
 const PROVISION_MILLISECONDS = 60_000;
@@ -107,6 +115,25 @@ async function confirmed(terminal: TestCli, words: readonly string[], input: Ter
     }
 
     return await ended;
+}
+
+/** Run a command line, and write what a person sees without what differs in each run. */
+async function shownOf(
+    terminal: TestCli,
+    directory: string,
+    words: readonly string[],
+    input: TerminalInput,
+) {
+    const { code, output, error } = await confirmed(terminal, words, input);
+    const shown = `${error}${output}`
+        .replaceAll(ERASED, "")
+        .replaceAll(CONFIRMING, "")
+        .replaceAll(ERASURE, "")
+        .replaceAll(`${directory}/`, "")
+        .replaceAll(/\d+(?:\.\d+)? [kM]B/gu, "<size>")
+        .replaceAll(/backup-[-0-9a-f]+/gu, "<id>");
+
+    return [code, ...shown.trimEnd().split("\n")];
 }
 
 test("back up a space, restore it and undo the restore", async () => {
@@ -210,20 +237,9 @@ test("export a space and import the file", async () => {
     const terminal = await open(boardHome);
     const { files } = terminal.computer.world.simulation.environment(TERMINAL_NODE);
     const directory = await files.makeTemporaryDirectory("export-");
-    const person = { terminal: TerminalSize.VT100 };
     const home = terminal.computer.world.owner.handle;
-    const show = async (words: readonly string[], input: TerminalInput = person) => {
-        const { code, output, error } = await confirmed(terminal, words, input);
-        const shown = `${error}${output}`
-            .replaceAll(ERASED, "")
-            .replaceAll(CONFIRMING, "")
-            .replaceAll(ERASURE, "")
-            .replaceAll(`${directory}/`, "")
-            .replaceAll(/\d+(?:\.\d+)? [kM]B/gu, "<size>")
-            .replaceAll(/backup-[-0-9a-f]+/gu, "<id>");
-
-        return [code, ...shown.trimEnd().split("\n")];
-    };
+    const show = async (words: readonly string[], input: TerminalInput = PERSON) =>
+        await shownOf(terminal, directory, words, input);
     await create(terminal, "Plans");
 
     // export it, but never over a file that is there
@@ -247,7 +263,7 @@ test("export a space and import the file", async () => {
 
     // stop at a no, which changes nothing
     await create(terminal, "Later");
-    const declined = await show(["import", path], { ...person, stdin: "n" });
+    const declined = await show(["import", path], { ...PERSON, stdin: "n" });
 
     // import it into its own space, which undoes a change, then into a new one
     const restored = await show(["import", path, "--yes"]);
@@ -296,5 +312,69 @@ test("export a space and import the file", async () => {
             `  →  destack switch @${home}/copy`,
         ],
         cards: [0, "Plans"],
+    });
+});
+
+test("import a file on a full disk", async () => {
+    // export a space, and change it
+    const terminal = await open(boardHome);
+    const { world } = terminal.computer;
+    const { files } = world.simulation.environment(TERMINAL_NODE);
+    const directory = await files.makeTemporaryDirectory("export-");
+    const path = files.join(directory, "trip.destack");
+    await create(terminal, "Plans");
+    await confirmed(terminal, ["export", path]);
+    await create(terminal, "Later");
+
+    // fill the disk while the file is read, while it is compared and while the space is copied
+    const full = FileSystemError.posix("ENOSPC", "write 'pack'");
+    const failures: unknown[] = [];
+    const run = async (...words: string[]) => {
+        const [code, ...shown] = await shownOf(
+            terminal,
+            directory,
+            ["import", path, ...words, "--yes"],
+            PERSON,
+        );
+        const lines = shown.filter((line) => /[✕→✓]|^ {5}[A-Z]/u.test(String(line)));
+        failures.push([code, ...lines]);
+    };
+    {
+        using _ = vi.spyOn(SpaceSnapshot, "write").mockRejectedValueOnce(full);
+        await run("--name", "Copy");
+    }
+    {
+        using _ = vi.spyOn(SpaceSnapshot, "create").mockRejectedValueOnce(full);
+        await run("--name", "Copy");
+    }
+    {
+        using written = vi.spyOn(DatabaseDifference.prototype, "write");
+        written.mockRejectedValueOnce(full);
+        await run("--name", "Copy");
+        written.mockRejectedValueOnce(full);
+        await run();
+    }
+    const captured = new Set(world.telemetry.take().map(({ message }) => message));
+
+    // delete each new space, and give its address to the next one
+    const { output: spaces } = await terminal.run(["spaces", "--fields", "title"]);
+    await world.simulation.sleep(CODES_MILLISECONDS);
+    await run("--name", "Copy");
+    const home = world.owner.handle;
+    expect({ failures, captured, spaces }).toEqual({
+        failures: [
+            [
+                1,
+                "  ✕  Could not import “trip.destack”",
+                "     The disk is full. Nothing was imported.",
+                "  →  destack import trip.destack --name Copy",
+            ],
+            [1, "  ✕  Copy not imported: the disk is full", "     Nothing changed"],
+            [1, "  ✕  Copy not imported: the disk is full", "     Nothing changed"],
+            [1, `  ✕  ${home} not imported: the disk is full`, "     Nothing changed"],
+            [0, "  ✓  Copy imported", `  →  destack switch @${home}/copy`],
+        ],
+        captured: new Set([full.message]),
+        spaces: `${home}\n`,
     });
 });

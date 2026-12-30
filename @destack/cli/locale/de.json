@@ -232,6 +232,11 @@
             "locations": ["src/device/switch.ts"],
             "translation": "Zu „{$space}“ gewechselt"
         },
+        "2izqatsjg2goe": {
+            "source": "The disk is full. Nothing was imported.",
+            "locations": ["src/catalog/import.ts"],
+            "translation": "Die Festplatte ist voll. Nichts wurde importiert."
+        },
         "2jvybsc4mkq6i": {
             "source": "“{$file}” exists already",
             "locations": ["src/catalog/export.ts"],
@@ -661,6 +666,12 @@
             "source": "Several apps are called “{$name}”. Use one of these instead.",
             "locations": ["src/catalog/package.ts"],
             "translation": "Mehrere Apps heißen „{$name}“. Nimm stattdessen eine davon."
+        },
+        "zywazln5y8mu": {
+            "source": "the disk is full",
+            "context": "label",
+            "locations": ["src/catalog/restore.ts"],
+            "translation": "die Festplatte ist voll"
         }
     }
 }

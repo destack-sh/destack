@@ -232,6 +232,11 @@
             "locations": ["src/device/switch.ts"],
             "translation": "Gewisseld naar ‘{$space}’"
         },
+        "2izqatsjg2goe": {
+            "source": "The disk is full. Nothing was imported.",
+            "locations": ["src/catalog/import.ts"],
+            "translation": "De schijf is vol. Er is niets geïmporteerd."
+        },
         "2jvybsc4mkq6i": {
             "source": "“{$file}” exists already",
             "locations": ["src/catalog/export.ts"],
@@ -661,6 +666,12 @@
             "source": "Several apps are called “{$name}”. Use one of these instead.",
             "locations": ["src/catalog/package.ts"],
             "translation": "Er zijn meerdere apps met de naam “{$name}”. Gebruik een van deze."
+        },
+        "zywazln5y8mu": {
+            "source": "the disk is full",
+            "context": "label",
+            "locations": ["src/catalog/restore.ts"],
+            "translation": "de schijf is vol"
         }
     }
 }

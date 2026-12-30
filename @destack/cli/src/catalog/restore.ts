@@ -89,6 +89,9 @@ const EQUAL = t`Nothing to change`;
 /** The state of the space after a failed restore that was undone. */
 const UNDONE = t.context("title")`Nothing changed`;
 
+/** Why a full disk stops a restore. */
+const DISK_FULL = t.context("label")`the disk is full`;
+
 /** The state of the space after a failed restore that could not be undone. */
 const PARTIAL = t`Restored in part`;
 
@@ -163,11 +166,19 @@ export class Restore {
     /** The command. */
     readonly #context: CommandContext;
 
+    /** Whether the space is as it was before the restore. */
+    #isUnchanged = true;
+
     /** Restore a backup in a command. */
     constructor(options: RestoreOptions, context: CommandContext) {
         // set the backup and the command
         this.#options = options;
         this.#context = context;
+    }
+
+    /** Whether the space is as it was before the restore, false while that is unknown. */
+    get isUnchanged(): boolean {
+        return this.#isUnchanged;
     }
 
     /** Restore it once a person confirms what it changes, unless it changes nothing. */
@@ -230,9 +241,20 @@ export class Restore {
 
     /** Count what the backup changes in its space. */
     async #compare(): Promise<BackupComparison> {
-        const { id, remote } = this.#options;
-
-        return BackupComparison.parse(await remote.run(backup, "compare", { id }));
+        const { id, spaceId, remote, dialog } = this.#options;
+        try {
+            return BackupComparison.parse(await remote.run(backup, "compare", { id }));
+        } catch (error) {
+            // refuse a full disk, before anything is written
+            if (Failure.find(error)?.reason !== "DISK_EXHAUSTED") {
+                throw error;
+            }
+            const space = await this.#context.spaceTitle(spaceId);
+            const { localization } = this.#context.terminal;
+            const values = { space, reason: localization.render(DISK_FULL) };
+            const detail = localization.render(UNDONE);
+            throw new SentenceError({ ...dialog.failed, values }, undefined, error, detail);
+        }
     }
 
     /** Restore it, and tell how it ended. */
@@ -248,14 +270,17 @@ export class Restore {
             { id, requestId, space, remote, isJson, running },
             this.#context,
         );
+        this.#isUnchanged = false;
         const { copy, condition } = await watch.run(
             async () => void (await remote.run(backup, "restore", { id, requestId })),
         );
 
         // tell why it failed, and whether anything changed
         if (condition?.status === "false") {
-            const reason = reasonOf(condition);
+            const isFull = condition.reason === "DISK_EXHAUSTED";
+            const reason = isFull ? terminal.localization.render(DISK_FULL) : reasonOf(condition);
             const isPartial = condition.reason === BACKUP_INCOMPLETE;
+            this.#isUnchanged = !isPartial;
             throw new SentenceError(
                 { ...dialog.failed, values: { space, reason } },
                 isPartial ? await this.#undo(copy) : undefined,
@@ -574,12 +599,16 @@ export class RestoreWatch {
         const row = BackupRow.parse(present(rows[0], `the backup '${id}'`));
         const copy = copies.map((each) => BackupRow.parse(each).id).at(0);
         const isRunning = row.restore?.requestId === requestId;
+        const condition = row.conditions[READY_CONDITION];
+
+        // find one that failed before its copy was there
+        const isFailed = row.restore === null && condition?.status === "false";
 
         return {
-            isStored: isRunning || copy !== undefined,
+            isStored: isRunning || copy !== undefined || isFailed,
             step: isRunning ? row.restore?.step : undefined,
             copy,
-            condition: row.conditions[READY_CONDITION],
+            condition,
         };
     }
 }
