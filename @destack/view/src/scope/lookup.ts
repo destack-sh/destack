@@ -568,7 +568,7 @@ async function* follow(
     else {
         const read = { ...readOf(type, reference.scope), where: { id: { in: [...ids] } } };
         const query = replica.$collection(type).findMany(read);
-        const live = query.subscribe();
+        const live = Subscription.counted(query.subscribe(), replica.$environment.scheduler);
         try {
             // watch each snapshot until the remote goes offline
             const snapshots = Subscription.watch(live, signal)[Symbol.asyncIterator]();

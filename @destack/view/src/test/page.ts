@@ -298,7 +298,7 @@ export class BrowserViewDriver implements Driver<Step, Observation> {
         return driver;
     }
 
-    /** Settle the page, pause its clock if asked, and take the start's steps. */
+    /** Settle the page, also after pausing its clock if asked, and run the start's steps. */
     async #start(
         steps: Iterable<SetStep | Step | SimulationStep>,
         isPaused: boolean,
@@ -307,6 +307,7 @@ export class BrowserViewDriver implements Driver<Step, Observation> {
         await this.#limit(this.#screen.settle(), "page");
         if (isPaused) {
             await this.#tab.page.clock.pauseAt(this.simulation.clock.now() + LOAD_TIME);
+            await this.#limit(this.#screen.settle(), "page");
         }
         await this.#screen.requireClean();
         this.#tab.page.on("load", this.#reloaded);
