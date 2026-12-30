@@ -9,7 +9,7 @@ import { TestObjectStore, testIdentity } from "@destack/object/test";
 import { argument, plural, t } from "@destack/locale";
 import { S3Origin } from "@destack/account/address";
 import { TEST_UNIVERSE } from "@destack/universe/test";
-import { space } from "@destack/account/object";
+import { INITIAL_PLACEMENT_EPOCH, space } from "@destack/account/object";
 import accountPackage from "@destack/account/package";
 import { present, schema } from "@destack/schema";
 import { expect, onTestFinished, refusal, test } from "@destack/test";
@@ -177,6 +177,26 @@ test("refuse unroutable names", async () => {
     expect([...answers, await computer.request(relay, computer.notes, "/")]).toEqual([
         ...names.map(unresolved),
         ["BAD_GATEWAY", "ENDPOINT_UNREACHABLE", "could not reach 'https://computer.test/'"],
+    ]);
+});
+
+test("refuse unplaced spaces", async () => {
+    await using computer = await TestTunnelMachine.open();
+    const relay = await computer.relay();
+
+    // withdraw the space's placement as its machine
+    await computer.accounts().placement.withdraw({
+        accountId: computer.accountId,
+        id: computer.spaceId,
+        epoch: INITIAL_PLACEMENT_EPOCH,
+    });
+    await computer.waitCaughtUp(relay);
+
+    // refuse the space until a machine runs it
+    expect(await computer.request(relay, computer.notes, "/")).toEqual([
+        "SERVICE_UNAVAILABLE",
+        "SPACE_UNAVAILABLE",
+        `space '${computer.notes}' is unavailable: no machine runs it yet`,
     ]);
 });
 

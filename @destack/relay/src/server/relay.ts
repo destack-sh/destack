@@ -470,13 +470,22 @@ export class Relay {
 
     /** Find the machine a space is placed at through the directory's replica. */
     async #locatePlacement(name: string, spaceId: Identifier<"space">): Promise<Destination> {
-        // refuse a space placed nowhere
+        // route to the placement's machine
         const [placed] = await Placement.find(this.#view, [spaceId]);
-        if (placed === undefined) {
-            throw RelayError.of("NAME_NOT_FOUND", `name '${name}' not found`);
+        if (placed !== undefined) {
+            return this.#destination(placed.machine);
         }
 
-        return this.#destination(placed.machine);
+        // refuse a space without a placement, until a machine runs it when it has a name
+        const origin = await this.#directory.origin(spaceId);
+        if (origin === undefined) {
+            throw RelayError.of("NAME_NOT_FOUND", `name '${name}' not found`);
+        } else {
+            throw RelayError.of(
+                "SPACE_UNAVAILABLE",
+                `space '${name}' is unavailable: no machine runs it yet`,
+            );
+        }
     }
 
     /** Find a standing machine of any region by its name within its account. */
