@@ -609,6 +609,11 @@ export class TableDefinition<
         };
     }
 
+    /** Read a property's SQL name, or return the SQL name of a column that the table had before. */
+    columnName(property: string): string {
+        return this.columns[property]?.definition.name ?? property;
+    }
+
     /** Where the rows live. */
     get storage(): TableStorage {
         return this.retention === "checkpoint" ? "log" : "table";
@@ -1335,7 +1340,7 @@ export type RowConversion<Columns = ColumnMap> = {
 export interface TableMove {
     /** The table's previous name within its package. */
     readonly table?: string;
-    /** The previous SQL column names by property. */
+    /** The previous SQL column names by property, or by SQL name for a column renamed again. */
     readonly columns?: Readonly<Partial<Record<string, string>>>;
 }
 

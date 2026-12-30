@@ -3,7 +3,7 @@ import { post, remark } from "../dependent/test/fixture.ts";
 import { defineTable, TABLE, text } from "../table/index.ts";
 import { playlist } from "../multikey/test/fixture.ts";
 import { mergeStates, retainStates } from "./merge.ts";
-import { declareState, ENGINE, localState, namespaceState } from "./state.ts";
+import { declareState, ENGINE, localState, namespaceState, previousNames } from "./state.ts";
 
 /** Two releases of the package. */
 const RELEASES = ["2026.10.0", "2026.10.1"].map((version) => ({
@@ -93,6 +93,23 @@ test("retain the properties and log of older columns", () => {
             },
             logged: ["id", "sender", "price", "seat_row", "old_price"],
         },
+    ]);
+});
+
+test("list previous names of a column", () => {
+    // rename a column twice, and another back to a name that it had before
+    const columns = {
+        address: "street_name",
+        street_name: "street",
+        label: "title",
+        title: "name",
+        name: "title",
+    };
+    const read = (column: string) => previousNames({ moved: { columns } }, column);
+    expect([read("address"), read("label"), read("weight")]).toEqual([
+        ["street_name", "street"],
+        ["title", "name"],
+        [],
     ]);
 });
 

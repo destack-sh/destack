@@ -1,7 +1,7 @@
 import { canonicalize, Version } from "@destack/schema";
 import { Order } from "../query/order.ts";
 import type { TableDescription } from "../table/description.ts";
-import { type AppliedState, logOf, previousOf, type TableState } from "./state.ts";
+import { type AppliedState, logOf, previousNames, previousOf, type TableState } from "./state.ts";
 
 /** The merged table states of several declarations, and their conflicts. */
 export interface Merge {
@@ -73,12 +73,17 @@ export function retainStates(
         // find its undeclared columns, with the ones a bridge writes
         const previous = previousOf(state, owned)?.state;
         const bridges = (previous?.bridges ?? []).filter(
-            ({ to }) => state.moved?.columns[to] !== undefined,
+            ({ to }) =>
+                state.table.columns.some(({ name }) => name === to) &&
+                state.moved?.columns[to] !== undefined,
         );
         const bridged = new Set(bridges.map(({ from }) => from));
+        const stored = new Set(previous?.table.columns.map(({ name }) => name));
         const known = new Set([
             ...state.table.columns.map((column) => column.name),
-            ...Object.values(state.moved?.columns ?? {}).filter((name) => !bridged.has(name)),
+            ...state.table.columns
+                .map(({ name }) => previousNames(state, name).find((each) => stored.has(each)))
+                .filter((name) => name !== undefined && !bridged.has(name)),
         ]);
         const left = (previous?.table.columns ?? [])
             .filter((column) => !known.has(column.name) && column.generated === undefined)
@@ -186,13 +191,14 @@ function bridgeMoves(
     // bridge each moved column another release still declares
     const moves = { ...newest.moved?.columns };
     const bridges = [...(newest.bridges ?? [])];
-    for (const [column, previous] of Object.entries(moves)) {
-        const isDeclared = others.some((state) =>
-            state.table.columns.some((entry) => entry.name === previous),
-        );
-        if (isDeclared) {
-            delete moves[column];
-            bridges.push({ from: previous, to: column });
+    const declared = new Set(
+        others.flatMap((state) => state.table.columns.map((column) => column.name)),
+    );
+    for (const { name } of newest.table.columns) {
+        const previous = previousNames(newest, name).find((each) => declared.has(each));
+        if (previous !== undefined) {
+            delete moves[name];
+            bridges.push({ from: previous, to: name });
         }
     }
 

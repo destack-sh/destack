@@ -815,13 +815,35 @@ export function deleteState(table: string, namespace?: string): string {
     return `DELETE FROM ${quote(relation(STATE, namespace))} WHERE "table" = ${literal(table)}`;
 }
 
+/** List a column's previous names, the latest first, up to a name used before. */
+export function previousNames({ moved }: Pick<TableState, "moved">, column: string): string[] {
+    // follow the renames back
+    const names: string[] = [];
+    let previous = moved?.columns[column];
+    while (previous !== undefined && previous !== column && !names.includes(previous)) {
+        names.push(previous);
+        previous = moved?.columns[previous];
+    }
+
+    return names;
+}
+
+/** Map every previous name of a table's columns to the present one. */
+export function presentNames(state: TableState): ReadonlyMap<string, string> {
+    return new Map(
+        state.table.columns.flatMap(({ name }) =>
+            previousNames(state, name).map((previous) => [previous, name] as const),
+        ),
+    );
+}
+
 /** Describe a table's previous names in SQL terms. */
 function describeMoves(table: Table): TableState["moved"] {
     // map each moved column to its previous name
     const definition = table[TABLE];
     const columns = Object.fromEntries(
         Object.entries(definition.moved.columns ?? {}).flatMap(([property, previous]) =>
-            previous === undefined ? [] : [[definition.column(property).definition.name, previous]],
+            previous === undefined ? [] : [[definition.columnName(property), previous]],
         ),
     );
     if (definition.moved.table === undefined && Object.keys(columns).length === 0) {
@@ -867,8 +889,7 @@ function describeConversions(table: Table): TableState["conversions"] {
     if (releases.length === 0) {
         return undefined;
     }
-    const columnOf = (property: string) =>
-        definition.columns[property]?.definition.name ?? property;
+    const columnOf = (property: string) => definition.columnName(property);
 
     return Object.fromEntries(
         releases.map(([release, conversion]) => [
@@ -877,12 +898,7 @@ function describeConversions(table: Table): TableState["conversions"] {
                 Object.entries(conversion).flatMap(([property, expression]) =>
                     expression === undefined
                         ? []
-                        : [
-                              [
-                                  definition.column(property).definition.name,
-                                  Expression.rename(expression, columnOf),
-                              ],
-                          ],
+                        : [[columnOf(property), Expression.rename(expression, columnOf)]],
                 ),
             ),
         ]),

@@ -511,7 +511,7 @@ export const ObjectTable = {
                 Object.fromEntries(
                     Object.entries(assignments).flatMap(([field, expression]) =>
                         renamedFrom(columns, expression) === undefined
-                            ? [[field, Expression.rename(expression, columnOf)]]
+                            ? [[columnOf(field), Expression.rename(expression, columnOf)]]
                             : [],
                     ),
                 ),
@@ -525,11 +525,13 @@ export const ObjectTable = {
         columns: Readonly<Record<string, unknown>>,
     ): Record<string, string> {
         // take each conversion copying a column the table no longer has as that field's rename
+        const columnOf = (field: string) =>
+            Object.hasOwn(columns, field) ? field : Casing.snake(field);
         const renames = Object.values(definition.convert ?? {}).flatMap((assignments) =>
             Object.entries(assignments).flatMap(([field, expression]): [string, string][] => {
                 const previous = renamedFrom(columns, expression);
 
-                return previous === undefined ? [] : [[field, Casing.snake(previous)]];
+                return previous === undefined ? [] : [[columnOf(field), Casing.snake(previous)]];
             }),
         );
 

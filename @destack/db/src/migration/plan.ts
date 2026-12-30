@@ -15,6 +15,8 @@ import {
     ENGINE,
     previousOf,
     type AppliedState,
+    presentNames,
+    previousNames,
     type TableState,
 } from "./state.ts";
 import { STATE } from "../log/format.ts";
@@ -585,7 +587,7 @@ function planChange(
     const changed = changeTable(
         { ...previous.table, name },
         state.table,
-        state.moved?.columns ?? {},
+        state,
         assigned,
         isEmpty,
         problems,
@@ -641,15 +643,16 @@ function convertSteps(
     const conversions = Object.entries(state.conversions ?? {})
         .filter(([edition]) => previous.conversions?.[edition] === undefined)
         .toSorted(([left], [right]) => Number(left) - Number(right));
-    const editions = conversions.map(([edition]) => edition);
 
     // update rows for each edition assigning columns, an edition that only drops some updating none
-    const assigning = conversions.filter(([, assignments]) => Object.keys(assignments).length > 0);
+    const assigning = conversions.filter(
+        ([edition]) => Object.keys(rendered[edition] ?? {}).length > 0,
+    );
     const updates = assigning.map(([edition]) =>
         convertRows(state, edition, rendered[edition] ?? {}, stored.isReloaded),
     );
 
-    return [...updates, ...changeValues(previous, state, editions, stored, problems)];
+    return [...updates, ...changeValues(previous, state, rendered, stored, problems)];
 }
 
 /** Backfill the columns the declared state newly bridges from their previous names. */
@@ -986,7 +989,7 @@ interface ColumnChange {
 function changeTable(
     previous: TableDescription,
     next: TableDescription,
-    moved: Readonly<Record<string, string>>,
+    state: TableState,
     assigned: Readonly<Record<string, string>>,
     isEmpty: boolean,
     problems: Problem[],
@@ -996,7 +999,7 @@ function changeTable(
     const steps: TableStep[] = [];
     const columns = new Map(previous.columns.map((column) => [column.name, column]));
     for (const column of next.columns) {
-        const from = moved[column.name];
+        const from = previousNames(state, column.name).find((each) => columns.has(each));
         const renamed = from === undefined ? undefined : columns.get(from);
         if (from !== undefined && renamed !== undefined && !columns.has(column.name)) {
             steps.push(
@@ -1492,15 +1495,17 @@ function convertRows(
 function changeValues(
     previous: TableState,
     state: TableState,
-    editions: readonly string[],
+    rendered: Readonly<Record<string, Readonly<Record<string, string>>>>,
     { isEmpty, values, isReloaded }: StoredValues,
     problems: Problem[],
 ): TableStep[] {
     // compare each retained column's value schema, under its previous name when moved
     const steps: TableStep[] = [];
     const name = state.table.name;
+    const stored = new Set(previous.table.columns.map((column) => column.name));
     for (const column of state.table.columns) {
-        const from = state.moved?.columns[column.name] ?? column.name;
+        const from =
+            previousNames(state, column.name).find((each) => stored.has(each)) ?? column.name;
         const old = previous.table.columns.find(
             (entry) => entry.name === from || entry.name === column.name,
         );
@@ -1511,7 +1516,7 @@ function changeValues(
         // plan the change, leaving convert steps to row conversions, which an empty table skips
         const isConverted =
             isEmpty ||
-            editions.some((edition) => state.conversions?.[edition]?.[column.name] !== undefined);
+            Object.values(rendered).some((assigned) => assigned[column.name] !== undefined);
         try {
             const planned = Plan.of({
                 target: Address.join("table", name, "column", column.name),
@@ -1563,20 +1568,42 @@ function renderConversions(
     problems: Problem[],
 ): Record<string, Record<string, string>> {
     // start from the row as stored, under the table's new name and its moved columns' new names
-    const moved = new Map(
-        Object.entries(state.moved?.columns ?? {}).map(([to, from]) => [from, to]),
-    );
-    const columns = previous.table.columns.map((column) => ({
-        ...column,
-        name: moved.get(column.name) ?? column.name,
-    }));
+    const moved = presentNames(state);
+    const nameOf = (column: string) => moved.get(column) ?? column;
+    const before = new Set(previous.table.columns.map((column) => column.name));
+    const columns = previous.table.columns.map((column) => {
+        const name = nameOf(column.name);
+
+        return before.has(name) ? column : { ...column, name };
+    });
 
     // render the new editions in order, each over the row the earlier editions converted
     const editions = Object.entries(state.conversions ?? {})
         .filter(([edition]) => previous.conversions?.[edition] === undefined)
         .toSorted(([left], [right]) => Number(left) - Number(right));
     const rendered: Record<string, Record<string, string>> = {};
-    for (const [edition, assignments] of editions) {
+    const names = new Set(state.table.columns.map((column) => column.name));
+    const lost: Record<string, Expression> = {};
+    const stale = new Set<string>();
+    for (const [edition, declared] of editions) {
+        // refuse to read a lost column whose sources an edition has changed since
+        for (const [column, expression] of Object.entries(declared)) {
+            const read = [...Expression.columns(expression)].find((name) => stale.has(name));
+            if (read !== undefined) {
+                problems.push({
+                    target: Address.join("table", state.table.name, "column", column),
+                    detail: `convert ${column} without ${read}: an edition changes what ${read} is read from`,
+                });
+            }
+        }
+
+        // read a column that the table has lost as its assignment
+        const assignments = Object.fromEntries(
+            Object.entries(declared).map(([column, expression]) => [
+                nameOf(column),
+                Expression.inline(Expression.rename(expression, nameOf), lost),
+            ]),
+        );
         const row = {
             ...previous.table,
             name: state.table.name,
@@ -1585,11 +1612,27 @@ function renderConversions(
         const stored = Table.from(row, previous.package);
         rendered[edition] = Object.fromEntries(
             Object.entries(assignments).flatMap(([column, expression]) => {
+                // leave out a lost column
+                if (!names.has(column)) {
+                    lost[column] = expression;
+
+                    return [];
+                }
                 const assigned = renderAssignment(state, column, expression, stored, problems);
 
                 return assigned === undefined ? [] : [[column, assigned]];
             }),
         );
+
+        // find the lost columns that this edition makes unreadable
+        for (const [column, expression] of Object.entries(lost)) {
+            const isChanged = [...Expression.columns(expression)].some(
+                (name) => rendered[edition]?.[name] !== undefined,
+            );
+            if (isChanged) {
+                stale.add(column);
+            }
+        }
 
         // add the columns this edition fills to the row the next edition reads
         for (const column of state.table.columns) {
