@@ -37,7 +37,9 @@ export function TopBar() {
                         <SocialLink destination={github} />
                         <SocialLink destination={discord} />
                         <LanguagePicker />
-                        <Start />
+                        <span {...style.attrs(styles.start)}>
+                            <Start />
+                        </span>
                     </div>
                 </div>
             </div>
@@ -101,6 +103,7 @@ const styles = style.create({
         columnGap: "0.25rem",
         display: "flex",
     },
+    start: { marginInlineStart: "0.5rem" },
     social: { color: color.foreground },
     tool: {
         height: "20px",

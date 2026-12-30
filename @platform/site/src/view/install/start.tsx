@@ -1,24 +1,61 @@
+import type { IconName } from "@destack/icon";
 import { t } from "@destack/locale";
 import * as style from "@destack/style";
 import { media } from "@destack/style/media.stylex";
-import { state } from "@destack/theme/state";
-import { color, radius } from "@destack/theme/tokens.stylex";
+import { radius, weight } from "@destack/theme/tokens.stylex";
 import { Button } from "@destack/ui/button";
+import {
+    DropdownMenu,
+    DropdownMenuContent,
+    DropdownMenuItem,
+    DropdownMenuLabel,
+    DropdownMenuMedia,
+    DropdownMenuSeparator,
+    DropdownMenuTrigger,
+} from "@destack/ui/dropdown-menu";
 import { Icon } from "@destack/ui/icon";
-import { createSignal, Show, useLocale } from "@destack/view";
+import { Hint } from "@destack/ui/tooltip";
+import { createSignal, For, useEnvironment, useLocale } from "@destack/view";
 import { writeClipboard } from "@destack/view/primitives/clipboard";
 import { Timeout } from "@destack/view/primitives/timer";
 
 import { agentPrompt, product, setupGuide } from "../content/site";
 import { createDownloads } from "./download";
 
-/** How long the button tells what came of a press, long enough to read it. */
+/** How long the button tells that the prompt is copied, long enough to read it. */
 const TOLD_MILLISECONDS = 4000;
 
-/** What came of copying the prompt: nothing yet, copied, or refused by the browser. */
-type Outcome = "idle" | "copied" | "refused";
+/** An agent on the reader's computer, which opens with a prompt from a link. */
+type LinkedAgent = {
+    /** Its name. */
+    readonly name: string;
+    /** Its logo. */
+    readonly icon: IconName;
+    /** Write the link that opens it with a prompt, which the reader still sends. */
+    readonly link: (prompt: string) => string;
+};
 
-/** Offer the ways to start: the prompt for an agent, then the download for this machine. */
+/** The agents that open from a link, as each documents it. */
+const AGENTS: readonly LinkedAgent[] = [
+    {
+        name: "Claude Code",
+        icon: "logo/claude",
+        link: (prompt) => `claude-cli://open?q=${encodeURIComponent(prompt)}`,
+    },
+    {
+        name: "Codex",
+        icon: "logo/openai",
+        link: (prompt) => `codex://new?prompt=${encodeURIComponent(prompt)}`,
+    },
+    {
+        name: "Cursor",
+        icon: "logo/cursor",
+        link: (prompt) =>
+            `cursor://anysphere.cursor-deeplink/prompt?text=${encodeURIComponent(prompt)}`,
+    },
+];
+
+/** Offer the ways to start as two buttons alike: your agent, then the download. */
 export function Start() {
     // offer the product itself on a machine without a build
     const { selected } = createDownloads();
@@ -26,30 +63,15 @@ export function Start() {
 
     return (
         <div {...style.attrs(styles.start)}>
-            {/* Product, for a person who has it, in a wide window */}
-            <Show when={selected()}>
-                <span {...style.attrs(styles.wide)}>
-                    <Button
-                        variant="ghost"
-                        render={(attributes) => <a {...attributes} href={product} />}
-                    >
-                        {locale().render(t.context("action")`open`)}
-                    </Button>
-                </span>
-            </Show>
-
-            {/* Prompt, under the page on a phone */}
-            <span {...style.attrs(styles.wide)}>
-                <AgentPrompt />
+            <span {...style.attrs(styles.agent)}>
+                <AgentStart />
             </span>
-
-            {/* Download */}
             <Button
                 size="lg"
                 xstyle={styles.action}
                 render={(attributes) => <a {...attributes} href={selected()?.url ?? product} />}
             >
-                <Icon icon={selected() === undefined ? "arrow-up-right" : "download"} />
+                <Icon icon={selected() === undefined ? "arrow-up-right" : "download"} size={18} />
                 {locale().render(
                     selected() === undefined
                         ? t.context("action")`open`
@@ -60,73 +82,77 @@ export function Start() {
     );
 }
 
-/** Copy the prompt that sets up Destack with an agent. */
-export function AgentPrompt() {
-    // copy the prompt, then tell what came of it for a while
+/** Open the setup prompt in the reader's agent, or copy it for any other. */
+function AgentStart() {
+    // copy the prompt, and tell so for a while
     const locale = useLocale();
-    const [outcome, setOutcome] = createSignal<Outcome>("idle", { ownedWrite: true });
+    const { navigation } = useEnvironment();
+    const [isCopied, setCopied] = createSignal(false, { ownedWrite: true });
     const timeout = new Timeout();
-    const tell = (next: Outcome) => {
-        setOutcome(next);
-        timeout.set(() => setOutcome("idle"), TOLD_MILLISECONDS);
+    const prompt = () => locale().render(agentPrompt(setupGuide));
+    const copy = async () => {
+        await writeClipboard(prompt());
+        setCopied(true);
+        timeout.set(() => setCopied(false), TOLD_MILLISECONDS);
     };
-    const copy = () =>
-        void writeClipboard(locale().render(agentPrompt(setupGuide))).then(
-            () => tell("copied"),
-            () => tell("refused"),
-        );
+
+    // open an agent, with the prompt copied too for one that is not installed
+    const open = (agent: LinkedAgent) => {
+        copy().catch(reportError);
+        navigation.assign(agent.link(prompt()));
+    };
 
     return (
-        <button
-            type="button"
-            title={locale().render(t.context("action")`Copy the prompt`)}
-            onClick={copy}
-            {...style.attrs(state.focus, styles.agent)}
-        >
-            <Icon icon="bot" size={18} />
-
-            {/* keep the width of the prompt while it tells what came of it */}
-            <span {...style.attrs(styles.words, outcome() === "copied" && styles.hidden)}>
-                {locale().render(agentPrompt(new URL(setupGuide).host))}
-            </span>
-            <Show when={outcome() === "copied"}>
-                <span role="status" {...style.attrs(styles.words, styles.told)}>
-                    {locale().render(t`copied, paste it to your agent`)}
-                </span>
-            </Show>
-            <Icon icon={outcome() === "copied" ? "check" : "copy"} size={14} />
-        </button>
+        <DropdownMenu>
+            <Hint text={locale().render(t`your agent sets up Destack for you`)}>
+                {(hint) => (
+                    <DropdownMenuTrigger
+                        {...hint}
+                        render={(attributes) => (
+                            <Button {...attributes} size="lg" xstyle={styles.action} />
+                        )}
+                    >
+                        <Icon icon={isCopied() ? "check" : "bot"} size={18} />
+                        {new URL(setupGuide).host}
+                    </DropdownMenuTrigger>
+                )}
+            </Hint>
+            <DropdownMenuContent align="end">
+                <DropdownMenuLabel>{prompt()}</DropdownMenuLabel>
+                <For each={AGENTS}>
+                    {(agent) => (
+                        <DropdownMenuItem onSelect={() => open(agent)}>
+                            <DropdownMenuMedia>
+                                <Icon icon={agent.icon} />
+                            </DropdownMenuMedia>
+                            {locale().render(t`Open in ${agent.name}`)}
+                        </DropdownMenuItem>
+                    )}
+                </For>
+                <DropdownMenuSeparator />
+                <DropdownMenuItem onSelect={() => void copy().catch(reportError)}>
+                    <DropdownMenuMedia>
+                        <Icon icon="copy" />
+                    </DropdownMenuMedia>
+                    {locale().render(t.context("action")`Copy the prompt`)}
+                </DropdownMenuItem>
+            </DropdownMenuContent>
+        </DropdownMenu>
     );
 }
 
 /** The styles of the ways to start. */
 const styles = style.create({
-    start: {
-        alignItems: "center",
-        display: "flex",
-        gap: "0.5rem",
-    },
-    wide: { display: { default: "inline-flex", [media.maxMd]: "none" } },
-    action: { blockSize: "2.5rem", borderRadius: radius[5], paddingInline: "1rem" },
-    agent: {
-        alignItems: "center",
-        backgroundColor: {
-            default: color.popover,
-            ":hover": { default: null, [media.hover]: color.muted },
-        },
+    start: { alignItems: "center", display: "flex", gap: "0.5rem" },
+    // leave out agents on a phone, which has none
+    agent: { display: { default: "inline-flex", [media.maxMd]: "none" } },
+    // keep both buttons as wide as each other
+    action: {
         blockSize: "2.5rem",
         borderRadius: radius[5],
-        borderWidth: 0,
-        color: color.foreground,
-        cursor: "pointer",
-        display: "inline-flex",
-        fontFamily: "inherit",
-        fontSize: "0.9375rem",
-        gap: "0.625rem",
+        fontWeight: weight.semibold,
+        justifyContent: "center",
+        minInlineSize: "8.5rem",
         paddingInline: "1rem",
-        position: "relative",
     },
-    words: { whiteSpace: "nowrap" },
-    hidden: { visibility: "hidden" },
-    told: { insetInlineStart: "2.75rem", position: "absolute" },
 });

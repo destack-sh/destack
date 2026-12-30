@@ -1,13 +1,11 @@
-import { media } from "@destack/style/media.stylex";
 import { color, font } from "@destack/theme/tokens.stylex";
 import * as style from "@destack/style";
 import { createMemo, type JSX, Loading, useLocale } from "@destack/view";
 import { defineMetadata, Metadata } from "@destack/view/document";
 
 import { brand } from "../brand";
-import { origin, tagline } from "../content/site";
+import { origin, product, tagline } from "../content/site";
 import Actions from "../islands/actions";
-import PromptIsland from "../islands/prompt";
 import TopBarIsland from "../islands/topbar";
 import { type Message, t } from "@destack/locale";
 import { ink } from "./lattice.stylex";
@@ -34,8 +32,9 @@ const metadata = defineMetadata({
     manifest: "/manifest.webmanifest",
 });
 
-/** The pages the footer links: the essay, then the legal pages. */
+/** The pages the footer links: the product, the essay, then the legal pages. */
 const FOOTER: readonly { readonly href: string; readonly label: Message }[] = [
+    { href: product, label: t.context("title")`sign in` },
     { href: "/blog/introducing-destack/", label: t.context("title")`why destack` },
     { href: "/legal/privacy/", label: t.context("title")`privacy` },
     { href: "/legal/terms/", label: t.context("title")`terms` },
@@ -64,17 +63,12 @@ export function Layout(properties: { readonly children: JSX.Element }) {
     );
 }
 
-/** Link the essay and the legal pages under every page. */
+/** Link the product, the essay and the legal pages under every page. */
 function Footer() {
     const locale = useLocale();
 
     return (
         <footer {...style.attrs(typography.label, styles.footer)}>
-            {/* prompt, in the bar on a wider screen */}
-            <div {...style.attrs(styles.prompt)}>
-                <PromptIsland />
-            </div>
-
             {/* pages */}
             {FOOTER.map(({ href, label }) => (
                 <a href={href} {...style.attrs(styles.link)}>
@@ -111,11 +105,6 @@ const styles = style.create({
         rowGap: "1.25rem",
         justifyContent: "center",
         paddingBlock: "1.25rem",
-    },
-    prompt: {
-        display: { default: "none", [media.maxMd]: "flex" },
-        inlineSize: "100%",
-        justifyContent: "center",
     },
     link: { color: ink.quiet },
     main: {
