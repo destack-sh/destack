@@ -22,6 +22,7 @@ import {
     type JSX,
     ObjectLookupContext,
     omit,
+    onFlush,
     place,
     Show,
     untrack,
@@ -298,7 +299,7 @@ export function ObjectHeader(properties: ObjectHeaderProperties): JSX.Element {
     });
     createEffect(
         () => ({ key: location.key(), details: details() }),
-        (read) => location.change({ details: read.details }),
+        (read) => onFlush(() => location.change({ details: read.details })),
     );
 
     // report where the title shows
