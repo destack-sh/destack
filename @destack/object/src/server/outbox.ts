@@ -24,10 +24,11 @@ const MILLISECONDS = 1000;
 /** The failed pushes in a row past which a change is failing, about seven seconds of retries. */
 const LASTING_FAILURES = 3;
 
-/** The refusals no retry passes: without a sign-in or a grant, or of a push over its limit. */
+/** The refusals no retry passes: of a sign-in, a grant or a sender, or of a push over its limit. */
 const FINAL_REFUSALS: ReadonlySet<string> = new Set([
     "ASSURANCE_UNAUTHENTICATED",
     "GRANT_DENIED",
+    "SENDER_DENIED",
     "VIEW_GRANT_DENIED",
     "INSTALLATION_NOT_FOUND",
     "BODY_SIZE_INVALID",

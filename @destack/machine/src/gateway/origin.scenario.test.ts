@@ -39,6 +39,8 @@ import {
     tasksBuild,
     openHome,
     openSecond,
+    openShared,
+    MEMBER_EMAIL,
     openWork,
     install,
     installTasks,
@@ -422,6 +424,40 @@ test("refuse a socket of Home's page with an app's session", async () => {
         "UNAUTHORIZED",
         "SESSION_UNAUTHENTICATED",
     ]);
+});
+
+test("refuse a push with the session of another person", async () => {
+    // sign two people in at the Home of the space they share
+    const opened = await openShared(await openHome());
+    const { computer, spaceId } = opened;
+    const { universe } = computer.world;
+    await install(opened, await notesBuild(computer.environment.crypto), "notes");
+    const owner = await TestHome.signIn(opened, await universe.signIn(OWNER_EMAIL));
+    const member = await TestHome.signIn(opened, await universe.signIn(MEMBER_EMAIL));
+
+    // send a message and more than one from the owner's page with the member's session
+    const page = connectPage(
+        opened,
+        { origin: owner.origin, fetch: (request) => owner.send(request) },
+        spaceId,
+    );
+    const mixed = callAs(page, await member.exchange("notes"));
+    const refusals = [
+        await refusal(mixed.runMany(longCalls(note).slice(0, 1))),
+        await refusal(mixed.runMany(longCalls(note))),
+    ];
+
+    // go on with the page's own calls over the same connection
+    const listed = await page.list(installationObject.installation);
+    const refused = [
+        "FORBIDDEN",
+        "SENDER_DENIED",
+        "call is forbidden: its session is another person's",
+    ];
+    expect({ refusals, hasNotes: listed.some((row) => row["name"] === "notes") }).toEqual({
+        refusals: [refused, refused],
+        hasNotes: true,
+    });
 });
 
 /** Open Home beside notes, whose grant its person ends and gives again. */
