@@ -56,11 +56,13 @@ export interface BearerOptions {
     readonly endpoint: string;
     /** The clock assertions are verified at, and the WebCrypto verifying them. */
     readonly environment: Environment;
+    /** Whether federated OIDC issuer fetches are restricted to public addresses. */
+    readonly isPublicOnly: boolean;
 }
 
 /** Verify the tokens of a type machines and spaces sign by their keys, spending each once. */
 export function assertionVerifier(
-    options: BearerOptions,
+    options: Pick<BearerOptions, "database" | "endpoint" | "environment">,
     type: string = ASSERTION_TYPE,
 ): AssertionVerifier {
     const { database } = options;
@@ -81,7 +83,9 @@ export function bearerGrant(options: BearerOptions): GrantType {
     // verify assertions by the machines' keys that authenticate, spending each once
     const { database } = options;
     const assertions = assertionVerifier(options);
-    const federation = new FederationVerifier(database, options.endpoint, options.environment);
+    const federation = new FederationVerifier(database, options.endpoint, options.environment, {
+        isPublicOnly: options.isPublicOnly,
+    });
 
     return async ({ body }) => {
         // read the request and the package it asks a token for

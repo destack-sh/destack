@@ -455,15 +455,15 @@ test("refuse malformed reviews", async () => {
 });
 
 test("locate the person's Home", async () => {
-    // sign a person up, which places their home at the region's machine, starting
+    // sign a person up, which places their home at the region's answering machine
     await using fixture = await TestAccount.open();
     const { person, browser } = await fixture.signInBrowser("ada@example.com", "ada");
     const located = async (): Promise<unknown> =>
         await (await browser.fetch(HOME_LOCATION_PATH)).json();
-    const placed = await located();
-    const startingPage = await browser.navigate(HOME_LOCATION_PATH);
+    const serving = await located();
+    const servingPage = await browser.navigate(HOME_LOCATION_PATH);
 
-    // report the home serving as its machine does, then withdraw the machine's endpoint
+    // withdraw the machine's endpoint so the home is starting again
     const home = Account.home(Account.personal(person.id));
     const row = single(
         await fixture.database
@@ -471,15 +471,6 @@ test("locate the person's Home", async () => {
             .from(placement.table)
             .where(eq(placement.table.spaceId, home)),
     );
-    await fixture.database.transaction(
-        async (transaction) =>
-            await transaction
-                .update(placement.table)
-                .set({ status: "serving" })
-                .where(eq(placement.table.spaceId, home)),
-    );
-    const serving = await located();
-    const servingPage = await browser.navigate(HOME_LOCATION_PATH);
     await TestDirectory.writeMachine(
         fixture.database,
         row.machineId,
@@ -488,20 +479,19 @@ test("locate the person's Home", async () => {
         fixture.clock,
     );
     const unanswered = await located();
+    const startingPage = await browser.navigate(HOME_LOCATION_PATH);
     const signedOut = await fixture.browser().fetch(HOME_LOCATION_PATH);
     const signedOutPage = await fixture.browser().navigate(HOME_LOCATION_PATH);
 
     expect({
-        placed,
         serving,
         unanswered,
         signedOut: [signedOut.status, await signedOut.json()],
-        pages: [startingPage, servingPage, signedOutPage].map((page) => [
+        pages: [servingPage, startingPage, signedOutPage].map((page) => [
             page.status,
             TestBrowser.location(page),
         ]),
     }).toEqual({
-        placed: { status: "starting" },
         serving: {
             status: "serving",
             url: `${UNIVERSE.url("ada.destack.space")}/`,
@@ -517,8 +507,8 @@ test("locate the person's Home", async () => {
             },
         ],
         pages: [
-            [302, UNIVERSE.page("start").href],
             [302, `${UNIVERSE.url("ada.destack.space")}/`],
+            [302, UNIVERSE.page("start").href],
             [302, UNIVERSE.page("signIn").href],
         ],
     });

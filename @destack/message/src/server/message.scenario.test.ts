@@ -230,7 +230,7 @@ test("email an address in an object until it stops the space", async () => {
             ...letterhead.wrap(CARD),
             to: GUEST,
             sender: title,
-            stop: `${new URL(page).origin}/oauth/email/stop?token=${token}`,
+            stop: `${fixture.space.universe.origin}/oauth/email/stop?token=${token}`,
             key: sent,
             date: mail.date,
         },

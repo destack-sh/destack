@@ -160,6 +160,8 @@ export interface BetterAuthAuthenticatorOptions {
     events: EventStore;
     /** The emails of the account. */
     mail: Pick<AccountMail, "signIn">;
+    /** Whether federated OIDC issuer fetches are restricted to public addresses. */
+    isPublicOnly: boolean;
 }
 
 /** The universe's sign-in through Better Auth, answering below the issuer's URL. */
@@ -264,6 +266,7 @@ export class BetterAuthAuthenticator {
                 (await readBrowserSession(auth, headers, environment.scheduler))?.session.id,
             codes,
             context: auth.$context,
+            isPublicOnly: options.isPublicOnly,
             pages: {
                 signIn: pages.signIn,
                 confirm: pages.confirm,
@@ -539,7 +542,7 @@ function settings(
         basePath: issuer.pathname,
         secrets,
         database: betterAuthAdapter(options.database, options.objects),
-        trustedOrigins: [options.universe.origin],
+        trustedOrigins: [...new Set([options.universe.origin, options.universe.pages])],
         telemetry: { enabled: false },
         disabledPaths: [...OBJECT_ROUTES, ...CODE_ROUTES],
         logger: { log: (level) => audit.log(level) },
