@@ -1,6 +1,6 @@
 import { Release, type ReleaseProcess } from "@destack/update/release";
 import { FileSystemError } from "@destack/environment";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import type { AutostartRegistration } from "./autostart.ts";
 import { Command, type CommandHost, SERVICE_MILLISECONDS } from "../process/command.ts";
 import { MachineError } from "../../error/index.ts";
@@ -10,6 +10,12 @@ const REGISTRATION_MODE = 0o600;
 
 /** The permissions of a system unit file: root writes, systemd reads. */
 const SYSTEM_UNIT_MODE = 0o644;
+
+/** The sysctl drop-in allowing the unprivileged service user to bind HTTPS port 443. */
+const SYSTEM_PORT_SYSCTL_PATH = "/etc/sysctl.d/99-destack-port.conf";
+
+/** The sysctl rule allowing port 443 binding without ambient capabilities. */
+const SYSTEM_PORT_SYSCTL_CONTENT = "net.ipv4.ip_unprivileged_port_start=443\n";
 
 /** The file descriptor limit for a headless server hosting many SQLite spaces (3 FDs/WAL DB). */
 const SYSTEM_NOFILE_LIMIT = 65_536;
@@ -82,8 +88,21 @@ export class SystemdService implements AutostartRegistration {
 
     /** Publish the complete unit atomically through a temporary file, and enable it. */
     async install(executable: string, temporary: string): Promise<void> {
-        // publish, load and enable the unit
+        // allow binding port 443 without ambient capabilities on system services
         const { files } = this.#environment;
+        if (this.scope === "system") {
+            const sysctlTemporary = `${SYSTEM_PORT_SYSCTL_PATH}.tmp`;
+            await files.mkdir(dirname(SYSTEM_PORT_SYSCTL_PATH), { recursive: true });
+            await files.writeTextFile(sysctlTemporary, SYSTEM_PORT_SYSCTL_CONTENT, {
+                mode: SYSTEM_UNIT_MODE,
+            });
+            await files.rename(sysctlTemporary, SYSTEM_PORT_SYSCTL_PATH);
+            await Command.run(this.#environment, ["sysctl", "-p", SYSTEM_PORT_SYSCTL_PATH], {
+                timeout: SERVICE_MILLISECONDS,
+            });
+        }
+
+        // publish, load and enable the unit
         const mode = this.scope === "system" ? SYSTEM_UNIT_MODE : REGISTRATION_MODE;
         await files.writeTextFile(temporary, this.describe(executable), {
             createNew: true,
@@ -182,10 +201,14 @@ export class SystemdService implements AutostartRegistration {
 
     /** Disable and remove the stopped service's unit. */
     async uninstall(): Promise<void> {
+        // disable the unit, remove its files, and reload systemd
         await Command.run(this.#environment, this.#systemctl(["disable", `${this.name}.service`]), {
             timeout: SERVICE_MILLISECONDS,
         });
         await this.#environment.files.remove(this.path);
+        if (this.scope === "system") {
+            await this.#environment.files.remove(SYSTEM_PORT_SYSCTL_PATH, { force: true });
+        }
         await Command.run(this.#environment, this.#systemctl(["daemon-reload"]), {
             timeout: SERVICE_MILLISECONDS,
         });
@@ -235,7 +258,6 @@ export class SystemdService implements AutostartRegistration {
                 "RestartSec=5",
                 `TimeoutStopSec=${SYSTEM_STOP_SECONDS}`,
                 `LimitNOFILE=${SYSTEM_NOFILE_LIMIT}`,
-                "AmbientCapabilities=CAP_NET_BIND_SERVICE",
                 // harden filesystem access; omit NoNewPrivileges on server so bubblewrap can enter user namespaces
                 "ProtectSystem=strict",
                 "ProtectHome=yes",
