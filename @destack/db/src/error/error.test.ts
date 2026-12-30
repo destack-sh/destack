@@ -43,11 +43,19 @@ test("classify driver failures", () => {
     // a domain error explaining the same failure differently
     const domain = new Error("package version was already published", { cause: driver });
 
+    // a write of SQLite and one of PostgreSQL on a full disk
+    const full = [
+        new Error("database or disk is full"),
+        Object.assign(new Error("could not extend file"), { code: "53100" }),
+    ];
+
     // classify the driver failure, and rethrow the domain error as thrown
-    const classified = [classifyError(driver, NOTES), classifyError(domain, NOTES)];
+    const classified = [driver, domain, ...full].map((error) => classifyError(error, NOTES));
     expect(classified.map((error) => (DatabaseError.is(error) ? error.reason : error))).toEqual([
         "ROW_EXISTS",
         domain,
+        "DISK_EXHAUSTED",
+        "DISK_EXHAUSTED",
     ]);
 });
 

@@ -96,6 +96,7 @@ const machineError = defineErrorFamily({
         TREE_BLOCKED: {},
 
         // exhausted
+        DISK_EXHAUSTED: {},
         RATE_EXHAUSTED: {},
         RUN_EXHAUSTED: {},
 

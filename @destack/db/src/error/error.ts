@@ -57,6 +57,9 @@ export const DatabaseError = defineErrorFamily({
         // unsupported
         SNAPSHOT_UNSUPPORTED: {},
 
+        // exhausted
+        DISK_EXHAUSTED: {},
+
         // unavailable
         CONNECTION_UNAVAILABLE: {},
         CONTENT_UNAVAILABLE: {},
@@ -150,6 +153,10 @@ export function classifyError(error: unknown, declared: NameTable): unknown {
                 cause: error,
             },
         );
+    } else if (code === "53100" || error.message.includes("database or disk is full")) {
+        return DatabaseError.of("DISK_EXHAUSTED", "transaction exceeds the space on the disk", {
+            cause: error,
+        });
     } else if (code === "25P01" || OUTSIDE_TRANSACTION.test(error.message)) {
         return DatabaseError.of(
             "TRANSACTION_BROKEN",
