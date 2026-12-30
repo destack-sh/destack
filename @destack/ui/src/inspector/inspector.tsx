@@ -43,7 +43,6 @@ import {
     useSelection,
 } from "@destack/view";
 import { ObjectRowIcon, ObjectRowTitle } from "../avatar/index.ts";
-import { Emblem } from "../emblem/index.ts";
 import { text } from "@destack/theme/text";
 import { FieldSizeContext } from "../field/index.ts";
 import { FrameHeader } from "../frame/index.ts";
@@ -77,7 +76,6 @@ import { ObjectIconInput, ObjectTitleInput } from "../object-header/index.ts";
 import { GlyphPickerTrigger } from "../glyph-picker/index.ts";
 import { LineText } from "../line-text/index.ts";
 import { ObjectTypeLink } from "../object-type/index.ts";
-import { Empty, EmptyHeader, EmptyMedia, EmptyTitle } from "../empty/index.ts";
 import { InspectorList, InspectorListHeader, InspectorListSections } from "./list.tsx";
 import { contentMarker } from "../card/marker.stylex.ts";
 import { touchLines } from "../position/index.ts";
@@ -99,6 +97,14 @@ const styles = style.create({
         paddingBlockEnd: space[4],
         // set its content at the pane's inset, under its header's first glyph
         paddingInline: `calc(${space[2]} + ${space.rowInset})`,
+    },
+    // stand in the middle of the pane
+    empty: {
+        display: "flex",
+        flexGrow: 1,
+        alignItems: "center",
+        justifyContent: "center",
+        color: color.mutedForeground,
     },
     // stack an object's groups of properties as the inspector stacks its objects
     object: {
@@ -511,14 +517,9 @@ export function InspectorEmpty(): JSX.Element {
     const locale = useLocale();
 
     return (
-        <Empty status="complete">
-            <EmptyHeader>
-                <EmptyMedia>
-                    <Emblem icon="target" look="bare" />
-                </EmptyMedia>
-                <EmptyTitle>{locale().render(t.context("title")`Nothing selected`)}</EmptyTitle>
-            </EmptyHeader>
-        </Empty>
+        <div data-slot="inspector-empty" {...style.attrs(text.sm, styles.empty)}>
+            {locale().render(t.context("title")`Nothing selected`)}
+        </div>
     );
 }
 
