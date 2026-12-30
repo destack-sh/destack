@@ -43,25 +43,28 @@ import { Observable } from "../client/observable.ts";
 import {
     ApplyResult,
     PermissionCheck,
-    ObjectQueryInput,
+    type ObjectQueryInput,
     PushResult,
     StoreDescription,
     ObjectTypeRequest,
     ObjectStorePage,
+    QueryFields,
 } from "./replica.ts";
 import { ObjectDescription } from "../object/description.ts";
 import { OtlpSignal } from "@destack/telemetry/otlp";
 
-/** The fields of a read a party sends the serving node, once or to follow. */
-const READ = { scope: schema.string(), query: ObjectQueryInput };
+/** A query of the object type a read refers to. */
+const QUERY: schema.Schema<Omit<ObjectQueryInput, "object" | "package">> = schema.object({
+    scope: schema.string().min(1).exactOptional(),
+    ...QueryFields,
+});
 
-/** An object type as the channel refers to it. */
-const TYPE = schema.object({ package: schema.string(), object: schema.string() });
+/** The fields of a read a party sends the serving node, once or to follow. */
+const READ = { scope: schema.string(), type: sync.ObjectTypeReference, query: QUERY };
 
 /** A call of an object type's method as the channel sends it. */
 const CALL = {
-    package: schema.string(),
-    object: schema.string(),
+    type: sync.ObjectTypeReference,
     method: schema.string(),
     input: schema.jsonObject(),
     release: sync.Call.shape.release,
@@ -138,7 +141,7 @@ const Send = schema.discriminatedUnion("verb", [
         verb: schema.literal("hits"),
         scope: schema.string(),
         text: schema.string(),
-        types: schema.array(TYPE).exactOptional(),
+        types: schema.array(sync.ObjectTypeReference).exactOptional(),
         limit: schema.number(),
         where: Condition.schema.exactOptional(),
         permission: schema.string().exactOptional(),
@@ -173,7 +176,7 @@ const Send = schema.discriminatedUnion("verb", [
         /** What the nodes before this one did with it. */
         stage: MutationStage,
         /** The types of the calls a node before this one predicted. */
-        types: schema.array(TYPE),
+        types: schema.array(sync.ObjectTypeReference),
         /** The installation acting for the person, absent for the page's own. */
         actor: sync.Subject.exactOptional(),
     }),
@@ -373,7 +376,7 @@ const DECODER = new TextDecoder();
 const PARTIES = "parties";
 
 /** The format of a channel's frames, which a tab and a device worker of another build refuse. */
-export const CHANNEL_FORMAT = new Format("@destack/object", "channel", { current: 28, oldest: 28 });
+export const CHANNEL_FORMAT = new Format("@destack/object", "channel", { current: 29, oldest: 29 });
 
 /** A frame on the channel with its format, address, W3C trace headers, and whether to trace it. */
 export const ChannelEnvelope = schema.object({
@@ -705,12 +708,12 @@ export class ObjectChannel implements ObjectRemote {
             clock: this.#environment.clock,
             connection: ObjectSync.connection(this.sync, scope, signal),
             find: (object, query) =>
-                this.#found({ verb: "find", scope, query: ObjectChannel.#whole(object, query) }),
+                this.#found({ verb: "find", scope, ...ObjectChannel.#read(object, query) }),
             get: (object, query, references) =>
                 this.#found({
                     verb: "get",
                     scope,
-                    query: ObjectChannel.#whole(object, query),
+                    ...ObjectChannel.#read(object, query),
                     // send each reference's address alone, as callers pass whole references
                     references: references.map(({ scope: at, id }) =>
                         at === undefined ? { id } : { scope: at, id },
@@ -721,18 +724,18 @@ export class ObjectChannel implements ObjectRemote {
                     await this.#once({
                         verb: "measure",
                         scope,
-                        query: ObjectChannel.#whole(object, query),
+                        ...ObjectChannel.#read(object, query),
                     }),
                 ),
             rows: (object, query) =>
                 this.#shared(
-                    ObjectChannel.#read("rows", scope, object, query),
+                    { verb: "rows", scope, ...ObjectChannel.#read(object, query) },
                     () => ObjectChannel.#applied(),
                     signal,
                 ),
             results: (object, query) =>
                 this.#shared(
-                    ObjectChannel.#read("results", scope, object, query),
+                    { verb: "results", scope, ...ObjectChannel.#read(object, query) },
                     () => (value) => groups.parse(value),
                     signal,
                 ),
@@ -784,8 +787,7 @@ export class ObjectChannel implements ObjectRemote {
             mutation,
             stage: "new",
             ...(actor === undefined ? {} : { actor }),
-            package: object.package.id,
-            object: object.name,
+            type: object.typeReference,
             method,
             input: object.generateIds(method, input, this.#environment),
             ...object.version(method),
@@ -834,8 +836,7 @@ export class ObjectChannel implements ObjectRemote {
             verb: "ask",
             scope,
             ...(actor === undefined ? {} : { actor }),
-            package: object.package.id,
-            object: object.name,
+            type: object.typeReference,
             method,
             input,
             ...object.version(method),
@@ -893,10 +894,7 @@ export class ObjectChannel implements ObjectRemote {
                         mutation: id,
                         stage,
                         ...sender,
-                        types: calls.map((call) => ({
-                            package: call.package,
-                            object: call.object,
-                        })),
+                        types: calls.map((call) => call.type),
                     };
                 },
             },
@@ -957,8 +955,7 @@ export class ObjectChannel implements ObjectRemote {
             const call: SendOf<"invoke"> = {
                 verb: "invoke",
                 mutation: id,
-                package: object.package.id,
-                object: object.name,
+                type: object.typeReference,
                 method,
                 input: object.generateIds(method, input, this.#environment),
                 ...version,
@@ -1204,8 +1201,7 @@ export class ObjectChannel implements ObjectRemote {
 
     /** Read a call a party sent as its home reads it. */
     static #callOf(send: SendOf<"mutate" | "invoke">): sync.Call {
-        const { package: packageId, object, method, input, release, edition } = send;
-        const type = sync.ObjectTypeReference.parse({ packageId, type: object });
+        const { type, method, input, release, edition } = send;
 
         return { type, method, input, release, edition };
     }
@@ -1227,41 +1223,19 @@ export class ObjectChannel implements ObjectRemote {
             verb: "hits",
             scope,
             text,
-            ...(types === undefined
-                ? {}
-                : {
-                      types: types.map((type) => ({ package: type.package.id, object: type.name })),
-                  }),
+            ...(types === undefined ? {} : { types: types.map((type) => type.typeReference) }),
             ...rest,
         };
 
         return this.#live(send, (value) => SearchResult.parse(value));
     }
 
-    /** Describe a read of one object type at the node. */
+    /** Write what a read of an object type sends. */
     static #read(
-        verb: "rows" | "results",
-        scope: string,
         object: ObjectType,
         query: Omit<ObjectQueryInput, "object" | "package">,
-    ): Send {
-        return {
-            verb,
-            scope,
-            query: ObjectChannel.#whole(object, query),
-        };
-    }
-
-    /** Write a query of an object type in its whole form. */
-    static #whole(
-        object: ObjectType,
-        query: Omit<ObjectQueryInput, "object" | "package">,
-    ): ObjectQueryInput {
-        return ObjectQueryInput.parse({
-            object: object.name,
-            package: object.package.id,
-            ...query,
-        });
+    ): Pick<SendOf<"rows">, "type" | "query"> {
+        return { type: object.typeReference, query: QUERY.parse(query) };
     }
 
     /** Follow a send for one reader until its signal aborts, sharing the same send's follow. */

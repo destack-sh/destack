@@ -27,7 +27,6 @@ import {
     type SendOf,
 } from "./channel.ts";
 import type { ObjectRemote, ObjectSync } from "./remote.ts";
-import type { ObjectQueryInput } from "./replica.ts";
 
 /** The encoder of the parties' OTLP/JSON exports, which travel as text. */
 const ENCODER = new TextEncoder();
@@ -277,8 +276,8 @@ export class ObjectChannelServer {
             // send a read's value once, then end
             else if (send.verb === "find" || send.verb === "get" || send.verb === "measure") {
                 const replica = await this.#replica(send, party);
-                const { object: name, package: packageId, ...query } = send.query;
-                const object = ObjectChannelServer.#object(replica, packageId, name);
+                const { query } = send;
+                const object = ObjectChannelServer.#object(replica, send.type);
                 const value =
                     send.verb === "find"
                         ? await replica.$source.find(object, query)
@@ -295,7 +294,7 @@ export class ObjectChannelServer {
                     await this.#resume(frame, party, replica, send, signal);
                     return;
                 }
-                const object = ObjectChannelServer.#object(replica, send.package, send.object);
+                const object = ObjectChannelServer.#object(replica, send.type);
 
                 // send the prediction at its position, unless the node stops before it
                 signal.throwIfAborted();
@@ -333,7 +332,7 @@ export class ObjectChannelServer {
             // answer a read method's value
             else if (send.verb === "ask") {
                 const replica = await this.#replica(send, party);
-                const object = ObjectChannelServer.#object(replica, send.package, send.object);
+                const object = ObjectChannelServer.#object(replica, send.type);
                 const value = await replica.$ask(object, send.method, send.input, send.actor, {
                     release: send.release,
                     edition: send.edition,
@@ -383,7 +382,7 @@ export class ObjectChannelServer {
                     party.mutations.get(send.mutation),
                     `mutation '${send.mutation}'`,
                 );
-                const object = ObjectChannelServer.#object(open.replica, send.package, send.object);
+                const object = ObjectChannelServer.#object(open.replica, send.type);
                 const value = await open.mutation.call(object, send.method, send.input, {
                     release: send.release,
                     edition: send.edition,
@@ -532,14 +531,10 @@ export class ObjectChannelServer {
         // declare the types the send reads that the replica lacks
         const types = ObjectChannelServer.#types(send);
         const missing = types.filter(
-            (each) => ObjectChannelServer.#find(replica, each.package, each.object) === undefined,
+            (type) => !replica.$objects.value.some((each) => each.isTypeOf(type)),
         );
         if (missing.length > 0) {
-            await replica.$declare(
-                missing.map((each) =>
-                    sync.ObjectTypeReference.parse({ packageId: each.package, type: each.object }),
-                ),
-            );
+            await replica.$declare(missing);
         }
 
         return replica;
@@ -550,17 +545,17 @@ export class ObjectChannelServer {
         // a search's types and how much it searches for
         if (send.verb === "hits") {
             return {
-                "destack.object.type": (send.types ?? []).map((type) => type.object),
+                "destack.object.type": (send.types ?? []).map(({ type }) => type),
                 "destack.search.length": send.text.length,
             };
         }
         // a call's type and method
         else if (send.verb === "ask" || send.verb === "mutate") {
-            return { "destack.object.type": send.object, "destack.object.method": send.method };
+            return { "destack.object.type": send.type.type, "destack.object.method": send.method };
         }
         // a read's type
         else if ("query" in send) {
-            return { "destack.object.type": send.query.object };
+            return { "destack.object.type": send.type.type };
         }
         // nothing to label
         else {
@@ -568,27 +563,23 @@ export class ObjectChannelServer {
         }
     }
 
-    /** List the object types a send reads, by package and name. */
-    static #types(send: ObjectSend): readonly { package: string; object: string }[] {
+    /** List the object types a send reads. */
+    static #types(send: ObjectSend): readonly sync.ObjectTypeReference[] {
         // a search's types
         if (send.verb === "hits") {
             return send.types ?? [];
         }
         // a checked object's type
         else if (send.verb === "check") {
-            return [{ package: send.check.packageId, object: send.check.type }];
+            return [sync.ObjectTypeReference.of(send.check)];
         }
         // the types of a mutation's calls
         else if (send.verb === "mutation") {
             return send.types;
         }
-        // a read's type
-        else if ("query" in send) {
-            return [send.query];
-        }
-        // a method's type
+        // the type of a read or a method
         else {
-            return [send];
+            return [send.type];
         }
     }
 
@@ -629,17 +620,15 @@ export class ObjectChannelServer {
                 ...(types === undefined
                     ? {}
                     : {
-                          types: types.map((type) =>
-                              ObjectChannelServer.#object(replica, type.package, type.object),
-                          ),
+                          types: types.map((type) => ObjectChannelServer.#object(replica, type)),
                       }),
             });
         }
 
         // follow the groups of one object type
-        const { object, query } = ObjectChannelServer.#target(send, replica);
+        const object = ObjectChannelServer.#object(replica, send.type);
 
-        return replica.$source.results(object, query);
+        return replica.$source.results(object, send.query);
     }
 
     /** Follow the rows of one object type on a node. */
@@ -647,37 +636,16 @@ export class ObjectChannelServer {
         send: Extract<Send, { readonly verb: "rows" }>,
         replica: ObjectReplica,
     ): Subscription<readonly FindResult[]> {
-        const { object, query } = ObjectChannelServer.#target(send, replica);
+        const object = ObjectChannelServer.#object(replica, send.type);
 
-        return replica.$source.rows(object, query);
+        return replica.$source.rows(object, send.query);
     }
 
-    /** Read a followed send's object type on a node and its query. */
-    static #target(
-        send: Extract<Send, { readonly verb: "rows" | "results" }>,
-        replica: ObjectReplica,
-    ): {
-        readonly object: ObjectType;
-        readonly query: Omit<ObjectQueryInput, "object" | "package">;
-    } {
-        // find the type on the node, and keep the rest of the query
-        const { object: name, package: packageId, ...query } = send.query;
-        const object = ObjectChannelServer.#object(replica, packageId, name);
-
-        return { object, query };
-    }
-
-    /** Find a node's object type by package and name. */
-    static #find(replica: ObjectReplica, packageId: string, name: string): ObjectType | undefined {
-        return replica.$objects.value.find(
-            (type) => type.package.id === packageId && type.name === name,
-        );
-    }
-
-    /** Find a node's object type by package and name, refusing one it lacks. */
-    static #object(replica: ObjectReplica, packageId: string, name: string): ObjectType {
-        const object = ObjectChannelServer.#find(replica, packageId, name);
+    /** Find a node's object type, refusing one it lacks. */
+    static #object(replica: ObjectReplica, type: sync.ObjectTypeReference): ObjectType {
+        const object = replica.$objects.value.find((each) => each.isTypeOf(type));
         if (object === undefined) {
+            const { type: name } = type;
             throw new TypeError(`the replica of '${replica.$scope}' has no object '${name}'`);
         }
 

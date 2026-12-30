@@ -1,6 +1,6 @@
 import { expect, onTestFinished, refusal, test } from "@destack/test";
-import { PackageVersion } from "@destack/package";
-import { principal, relation, through, union } from "@destack/access";
+import { PackageId, PackageVersion } from "@destack/package";
+import { none, Policy, principal, relation, self, through, union } from "@destack/access";
 import { Package } from "../declare/package.ts";
 import { TaskGroup, abortable } from "@destack/environment";
 import { Identifier, nth, present } from "@destack/schema";
@@ -28,6 +28,9 @@ const METERS = {
     }),
 };
 
+/** The policy of meters, which another package than theirs declares. */
+const meterPolicy = new Policy(principal.space.package, { name: "meter", permissions: {} });
+
 /** Meters their owners add to, and reset after a recent sign-in. */
 const meter = defineObject(
     {
@@ -41,6 +44,7 @@ const meter = defineObject(
             resets: field.integer().default(0),
         },
         access: {
+            represents: meterPolicy,
             permissions: {
                 read: relation("owner"),
                 write: union(relation("owner"), through("scope", "manage")),
@@ -62,8 +66,26 @@ const meter = defineObject(
     METERS,
 );
 
+/** Installations of a space, whose policy the engine declares. */
+const installation = defineObject(
+    {
+        name: "installation",
+        plural: "installations",
+        title: t`${plural(argument("count"), { one: "installation", other: "installations" })}`,
+        scope: [principal.space],
+        fields: { packageId: field.string(PackageId) },
+        access: {
+            represents: principal.installation,
+            permissions: { read: none(), replicate: self(), run: self() },
+            reserved: ["replicate", "run"],
+        },
+    },
+    () => ({}),
+    METERS,
+);
+
 /** The package of the meters. */
-const meters = Package.of(meter.package, { objects: [meter] });
+const meters = Package.of(meter.package, { objects: [meter, installation] });
 
 /** Serve a meter in a space, with a device of its owner over a remote the test controls. */
 async function serveMeter() {
@@ -395,7 +417,7 @@ async function serveTabs(
             actor: undefined,
             environment,
             name: "notes",
-            objects,
+            objects: { meter, installation },
             scope: spaceId,
             caller: owner,
             election,
@@ -427,15 +449,24 @@ test("repeat a call once across tabs", async () => {
     });
     const [{ tab: first }, { tab: second }] = [await open(), await open()];
 
-    // reset it from the first tab, which retains the refused mutation alone
-    const reset = Promise.resolve(first.meter.reset({ id }));
-    const refused = await simulation.wait(
-        reset.then(
-            () => undefined,
-            (error: unknown) => error,
-        ),
+    // reset it from the first tab in one call and in two, which retains each refused mutation alone
+    const refuse = async (submission: PromiseLike<unknown>) => {
+        const refused = await simulation.wait(
+            Promise.resolve(submission).then(
+                () => undefined,
+                (error: unknown) => error,
+            ),
+        );
+
+        return present(ElevatedError.mutation(refused), "the refused mutation");
+    };
+    const denied = await refuse(first.meter.reset({ id }));
+    const several = await refuse(
+        first.$mutation(async (mutation) => {
+            await mutation.call(meter, "reset", { id });
+            await mutation.call(meter, "reset", { id });
+        }),
     );
-    const denied = present(ElevatedError.mutation(refused), "the refused mutation");
     const { refusals: stored } = first.$sync.value.push;
 
     // send it from both tabs under one identifier
@@ -449,10 +480,22 @@ test("repeat a call once across tabs", async () => {
         }, request);
     await simulation.wait(Promise.all([repeat(first), repeat(second)]));
 
-    expect({ stored, meter: await read() }).toEqual({
+    const call = { ...meter.call("reset", { id, scope: fixture.spaceId }), input: { id } };
+    expect({ denied, several, stored, meter: await read() }).toEqual({
+        denied: { scope: fixture.spaceId, calls: [call] },
+        several: { scope: fixture.spaceId, calls: [call, call] },
         stored: [],
         meter: { title: "Visits", resets: 1 },
     });
+});
+
+test("read a type the device lacks", async () => {
+    // read installations in a tab over a device that knows meters alone
+    const fixture = await serveMeter();
+    const { open } = await serveTabs(fixture, (scope) => fixture.home.at(scope));
+    const { tab } = await open();
+
+    expect(await fixture.simulation.wait(tab.installation.findMany())).toEqual([]);
 });
 
 test("repeat an elevated call at a later node", async () => {
