@@ -865,12 +865,13 @@ function entryModule(
             ``,
         ].join("\n");
     }
-    // hydrate only the components of the package's islands directories, as Fresh does, loading no view code
+    // hydrate only the components of the package's islands directories, as Fresh does, linking the base styles itself
     else {
         const page = `{ name: ${JSON.stringify(view.name)}, package: ${PackageModule.binding}, keys: ${JSON.stringify(view.keys)} }`;
 
         return [
             baseline,
+            `import "${VIEW_PACKAGE}/styles";`,
             ...stylesheets,
             `import { Display, IslandSchedule } from "${VIEW_PACKAGE}/static/schedule";`,
             PackageModule.import(compilation.package.id),

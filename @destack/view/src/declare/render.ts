@@ -1,3 +1,4 @@
+import { LocaleTag } from "@destack/locale";
 import { schema } from "@destack/schema";
 import { CONTEXT_ELEMENT, HOST_PARAMETER, ViewContext } from "./context.ts";
 import { ViewError } from "../error/error.ts";
@@ -192,6 +193,12 @@ export const TELEMETRY_META = "destack-telemetry";
 /** The placeholder in a prerendered page's head where its host injects the page's head. */
 export const HEAD_PLACEHOLDER = "<!--destack:head-->";
 
+/** The language a page's root element declares. */
+const PAGE_LANGUAGE = /<html\b[^>]*\slang="([^"]*)"/u;
+
+/** The attribute of the links to the catalogs a static page's islands read. */
+export const CATALOG_ATTRIBUTE = "data-catalog";
+
 /** The element holding a server-preloaded mount head for the page's initial route. */
 export const MOUNT_ELEMENT = "destack-mount";
 
@@ -207,6 +214,11 @@ const pageHead = schema.object({
     imports: schema.record(schema.string(), schema.string()).exactOptional(),
     /** The path the origin serving the page takes its telemetry at, absent where it takes none. */
     telemetry: schema.string().exactOptional(),
+    /** The catalogs a static page's islands read, by locale, absent when none. */
+    catalogs: schema
+        .array(schema.object({ locale: LocaleTag, href: schema.string() }).readonly())
+        .readonly()
+        .exactOptional(),
     /** What the host gives a client view, absent on a static page. */
     context: ViewContext.exactOptional(),
 });
@@ -244,13 +256,22 @@ export const PageHead = Object.assign(pageHead, {
         ].join("");
     },
 
-    /** Inject a head into a prerendered page's placeholder, refusing a page without one. */
+    /** Inject a head into a static page's placeholder, with the catalogs of the page's language. */
     inject(html: string, head: Omit<PageHead, "context">): string {
         if (!html.includes(HEAD_PLACEHOLDER)) {
             throw ViewError.of("PAGE_INVALID", "page is invalid: its head has no placeholder");
         }
 
-        return html.replace(HEAD_PLACEHOLDER, PageHead.links(head));
+        // link the catalogs of the language the page is in
+        const [, language] = PAGE_LANGUAGE.exec(html) ?? [];
+        const catalogs = (head.catalogs ?? [])
+            .filter(({ locale }) => locale === language)
+            .map(
+                ({ href }) =>
+                    `<link rel="preload" as="fetch" crossorigin href="${PageHead.escape(href)}" ${CATALOG_ATTRIBUTE}>`,
+            );
+
+        return html.replace(HEAD_PLACEHOLDER, () => [PageHead.links(head), ...catalogs].join(""));
     },
 
     /** Write the rule that prerenders a hovered link to another origin below a domain. */

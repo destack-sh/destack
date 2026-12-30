@@ -105,8 +105,7 @@ export class ViewServer {
             return await endpoint({ request, origin: this.render.origin, environment });
         }
 
-        // render the page, linking the head or leaving the placeholder
-        const links = head === null ? HEAD_PLACEHOLDER : PageHead.links(head);
+        // render the page, injecting the head or leaving the placeholder
         const instruments = TelemetryScope.of(
             import.meta.destack.package,
             this.environment.telemetry,
@@ -115,14 +114,14 @@ export class ViewServer {
         return await instruments.span(
             "destack.view.serve",
             { "destack.view.name": view.name },
-            async () => await this.#render(request, links, catalogs),
+            async () => await this.#render(request, head, catalogs),
         );
     }
 
     /** Render a page whole, failing it once RENDER_DEADLINE passes. */
     async #render(
         request: Request,
-        links: string,
+        head: PageHead | null,
         catalogs: readonly Catalog[],
     ): Promise<Response> {
         // load the view's code and icon sheets together, so the page renders in one pass
@@ -184,9 +183,10 @@ export class ViewServer {
             throw failure.error;
         }
 
-        // link the head, and write the icons drawn into the body
-        const linked = html.replace("</head>", `${links}</head>`);
-        const document = `${DOCTYPE}${linked.replace("</body>", `${sprite.take()}</body>`)}`;
+        // leave the head's placeholder, and write the icons drawn into the body
+        const open = html.replace("</head>", `${HEAD_PLACEHOLDER}</head>`);
+        const drawn = `${DOCTYPE}${open.replace("</body>", `${sprite.take()}</body>`)}`;
+        const document = head === null ? drawn : PageHead.inject(drawn, head);
 
         // send a redirect the page set as it is, else the page with its status
         return await createSSRResponse(

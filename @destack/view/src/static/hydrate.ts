@@ -1,7 +1,7 @@
 import { Environment } from "@destack/environment";
 import type { BrowserCapability } from "@destack/environment/browser";
-import { SOURCE_LOCALIZATION } from "@destack/locale";
-import type { JsonObject } from "@destack/schema";
+import { Catalog, Localization, SOURCE_LOCALE } from "@destack/locale";
+import { type JsonObject, present, TimeZone } from "@destack/schema";
 import type { Keybinding } from "@destack/object";
 import type { DeclarationKey } from "@destack/package/declare";
 import { TelemetryScope } from "@destack/telemetry";
@@ -10,7 +10,7 @@ import { startTelemetry } from "@destack/telemetry/browser";
 import { OtlpExporter } from "@destack/telemetry/otlp";
 import { TelemetryMeterProvider } from "@destack/telemetry/sdk";
 import type { PageDeclarations } from "../page/view.ts";
-import { IconSprite } from "@destack/icon";
+import { IconName, IconSprite } from "@destack/icon";
 import { IconLibrary } from "@destack/icon/library";
 import { themeOf } from "@destack/theme/declare";
 import { ViewState } from "../declare/state.ts";
@@ -24,7 +24,7 @@ import { ActionRegistry } from "../page/action.ts";
 import { ViewRoot, type ViewRootProperties } from "../page/mount.ts";
 import type { IslandProperties } from "./island.tsx";
 import type { IslandHydrator } from "./schedule.ts";
-import { TELEMETRY_META } from "../declare/render.ts";
+import { CATALOG_ATTRIBUTE, TELEMETRY_META } from "../declare/render.ts";
 import { LOG_PARAMETER } from "../declare/context.ts";
 import { IconSpriteDocument } from "../page/sprite.ts";
 
@@ -74,8 +74,10 @@ export class PageIslands implements IslandHydrator {
         // record through the page's telemetry
         const telemetry = await startPageTelemetry(view, environment);
         const rendered = Environment.instrument(environment, telemetry);
-        const localization = SOURCE_LOCALIZATION;
         const icons = new IconLibrary(declared.icons);
+
+        // read the page's translations
+        const localization = await loadLocalization(rendered);
 
         // run the keys of the actions its islands share, the view's over each action's own
         const closing = new AbortController();
@@ -104,8 +106,12 @@ export class PageIslands implements IslandHydrator {
 
     /** Hydrate some roots in document order, each by the id the server rendered it under. */
     async hydrate(roots: readonly HTMLElement[]): Promise<void> {
-        // load every component at once, each root with its properties
-        const loaded = await Promise.all(roots.map((root) => loadIsland(root, this.#modules)));
+        // load every component at once, each root with its properties and its emblems' drawings
+        const { library } = this.#root.sprite;
+        const [loaded] = await Promise.all([
+            Promise.all(roots.map((root) => loadIsland(root, this.#modules))),
+            Promise.all(roots.map((root) => loadEmblems(root, library))),
+        ]);
 
         // claim the served elements of all, keeping their children in their slots
         for (const { root, Island, properties } of loaded) {
@@ -148,6 +154,41 @@ async function loadIsland(
         "islandChildren" in root.dataset ? { ...parsed, children: islandSlot(root) } : parsed;
 
     return { root, Island, properties };
+}
+
+/** Load the drawings of the emblems a root was served with, which its rendering claims at once. */
+async function loadEmblems(root: HTMLElement, library: IconLibrary): Promise<void> {
+    const emblems = [...root.querySelectorAll<HTMLElement>("[data-slot=emblem]")];
+    const icons = new Set(emblems.map(({ dataset }) => present(dataset["icon"], "its icon")));
+    await Promise.all(
+        [...icons].map((icon) => library.loadEmblem(IconName.parse(JSON.parse(icon)))),
+    );
+}
+
+/** Load the localization the page was rendered in, from the catalogs its head links. */
+async function loadLocalization(
+    environment: Environment<"workers" | BrowserCapability>,
+): Promise<Localization> {
+    // fetch each catalog
+    const links = document.querySelectorAll<HTMLLinkElement>(`link[${CATALOG_ATTRIBUTE}]`);
+    const catalogs = await Promise.all(
+        [...links].map(async ({ href }) => {
+            const response = await environment.network.fetch(new Request(href));
+            if (!response.ok) {
+                throw ViewError.of(
+                    "CATALOG_UNAVAILABLE",
+                    `catalog '${href}' is unavailable: status ${response.status}`,
+                );
+            }
+
+            return Catalog.parse(await response.json());
+        }),
+    );
+
+    // read instants in UTC, as the server renders them
+    const locale = catalogs[0]?.locale ?? SOURCE_LOCALE;
+
+    return Localization.of(locale, catalogs, { timeZone: TimeZone.utc });
 }
 
 /** Find the served slot with an island's children. */

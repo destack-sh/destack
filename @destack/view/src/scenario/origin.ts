@@ -850,6 +850,10 @@ export class ScenarioServer {
         else if (isCatalog && (await build.reader.has(path))) {
             return await serve(build.reader, path);
         }
+        // answer a catalog the page's bundle publishes
+        else if (isCatalog && build.bundle.stack().some((each) => each.has(path))) {
+            return await this.#chunk(path, build);
+        }
         // answer a page of the static site, its modules at the server's addresses, or where it moved
         else {
             return await this.#page(pathname, build);

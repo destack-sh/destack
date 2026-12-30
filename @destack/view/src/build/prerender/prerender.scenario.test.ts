@@ -347,6 +347,7 @@ test("prerender browser-only pages", async () => {
             "@destack/view/runtime",
             "@destack/view/static/browser",
             "@destack/view/static/schedule",
+            "@destack/view/styles",
         ],
         prerender: false,
         isClaiming: true,
