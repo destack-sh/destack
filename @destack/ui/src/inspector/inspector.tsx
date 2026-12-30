@@ -36,13 +36,14 @@ import {
     useContext,
     useLocale,
     useLocationState,
+    useObject,
     useObjectAppearance,
     useObjects,
     useQuery,
     useDocument,
     useSelection,
 } from "@destack/view";
-import { ObjectRowIcon, ObjectRowTitle } from "../avatar/index.ts";
+import { ObjectRowIcon, ObjectTitle } from "../avatar/index.ts";
 import { text } from "@destack/theme/text";
 import { FieldSizeContext } from "../field/index.ts";
 import { FrameHeader } from "../frame/index.ts";
@@ -194,6 +195,13 @@ export function InspectorHeader(properties: {
         return rest.every((each) => each.type === first?.type) ? first?.type : undefined;
     });
 
+    // find the object titling a single one, such as an embedded file
+    const titling = () => {
+        const [first, ...rest] = found();
+
+        return rest.length === 0 ? first?.type.titleReference(first.row) : undefined;
+    };
+
     // build the toggles anew for other objects, as the title is
     const key = () => properties.objects.map((object) => object.id).join(" ");
 
@@ -210,7 +218,9 @@ export function InspectorHeader(properties: {
 
             {/* Type, toggles and menu */}
             <HeaderActions>
-                <Show when={type()}>{(one) => <ObjectTypeLink object={one()} />}</Show>
+                <Show when={type()}>
+                    {(one) => <InspectorType object={one()} reference={titling()} />}
+                </Show>
                 <For each={[key()]}>
                     {() => (
                         <>
@@ -222,6 +232,24 @@ export function InspectorHeader(properties: {
                 </For>
             </HeaderActions>
         </FrameHeader>
+    );
+}
+
+/** Render the type of an inspector's objects, or of the object titling a single one. */
+function InspectorType(properties: {
+    /** The type of the objects. */
+    readonly object: ObjectType;
+    /** The object titling a single one. */
+    readonly reference: ObjectReference | undefined;
+}): JSX.Element {
+    const found = useObject(() => properties.reference);
+
+    return (
+        <Show when={properties.reference} fallback={<ObjectTypeLink object={properties.object} />}>
+            <AsyncBoundary fallback={null}>
+                <ObjectTypeLink object={found()?.type ?? properties.object} />
+            </AsyncBoundary>
+        </Show>
     );
 }
 
@@ -255,16 +283,36 @@ export function InspectorTitle(properties: {
                 </Show>
             </HeaderIcon>
 
-            {/* Title, set here unless another object titles it */}
+            {/* Title, its own or that of the object titling it */}
             <HeaderTitle>
                 <Show
                     when={type.titleReference(properties.object.row)}
                     fallback={<ObjectTitleInput object={type} row={properties.object.row} />}
                 >
-                    <ObjectRowTitle object={type} row={properties.object.row} />
+                    {(reference) => <InspectorReferenceTitle reference={reference()} />}
                 </Show>
             </HeaderTitle>
         </>
+    );
+}
+
+/** Render the title of the object titling another, such as an embedded file, to rename there. */
+function InspectorReferenceTitle(properties: {
+    /** The object. */
+    readonly reference: ObjectReference;
+}): JSX.Element {
+    const found = useObject(() => properties.reference);
+
+    return (
+        <AsyncBoundary fallback={null}>
+            <For
+                each={[found()].filter((each) => each !== undefined)}
+                keyed={({ row }) => row.id}
+                fallback={<ObjectTitle reference={properties.reference} />}
+            >
+                {(object) => <ObjectTitleInput object={object().type} row={object().row} />}
+            </For>
+        </AsyncBoundary>
     );
 }
 
