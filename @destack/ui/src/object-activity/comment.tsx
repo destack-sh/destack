@@ -44,7 +44,8 @@ const styles = style.create({
     comments: {
         maxHeight: TALLEST,
         overflowY: "auto",
-        paddingBlock: 0,
+        paddingBlockStart: 0,
+        paddingBlockEnd: 0,
         paddingInline: space[3],
     },
     answer: {
