@@ -154,9 +154,7 @@ export function useQuery<Value>(query: () => ObjectQuery<Value>): QueryAccessor<
         // measure each value until the frame that shows it
         const state = follow();
         const value = state.read();
-        if (!(value instanceof Promise)) {
-            render(value);
-        }
+        render(value);
 
         return value;
     });
@@ -569,8 +567,10 @@ export class QueryState<Value> {
     readonly hasValue: Accessor<boolean>;
     /** Set whether the query has a value. */
     readonly #setHasValue: Setter<boolean>;
-    /** The first value, for the reads before it. */
-    readonly #first = Promise.withResolvers<Value>();
+    /** The arrival of the first value or the failure. */
+    readonly #arrival = Promise.withResolvers<void>();
+    /** Wait for the arrival. */
+    readonly #waiting: Accessor<void>;
     /** The latest value, or the failure that stopped the follow, absent before the first. */
     #latest: QueryRead<Value> | undefined;
     /** Follow the latest value, which changes with the readiness in one update. */
@@ -592,34 +592,42 @@ export class QueryState<Value> {
             { ownedWrite: true },
         );
 
-        // leave a failure before the first read to that read
-        this.#first.promise.catch(() => undefined);
+        // wait once, however often the readers run
+        this.#waiting = createMemo(() => this.#arrival.promise);
     }
 
     /** Read the latest value, waiting for the first and throwing the failure. */
-    read(): Value | Promise<Value> {
-        // read the latest itself, as its signal changes at the next update
-        this.#followed();
-        const latest = this.#latest;
-
+    read(): Value {
         // wait for the first value
-        if (latest === undefined) {
-            return this.#first.promise;
+        if (this.#latest === undefined) {
+            this.#waiting();
         }
-        // throw the failure
-        else if (latest.status === "failed") {
+        // follow the later ones
+        else {
+            this.#followed();
+        }
+
+        // read the latest itself, as its signal changes at the next update
+        const latest = present(this.#latest, "the value of the query");
+        if (latest.status === "failed") {
             throw latest.failure;
         }
-        // read the value
-        else {
-            return latest.value;
-        }
+
+        return latest.value;
     }
 
     /** Set the latest value or the failure. */
     #set(latest: QueryRead<Value>): void {
+        // end the wait for the first one
+        const isFirst = this.#latest === undefined;
         this.#latest = latest;
-        this.#setFollowed(latest);
+        if (isFirst) {
+            this.#arrival.resolve();
+        }
+        // follow each later one
+        else {
+            this.#setFollowed(latest);
+        }
     }
 
     /** Follow a query's subscription until aborted. */
@@ -643,7 +651,6 @@ export class QueryState<Value> {
             if (before === undefined || before.value !== value) {
                 state.#set({ status: "read", value });
                 state.#setHasValue(true);
-                state.#first.resolve(value);
             }
         };
 
@@ -678,7 +685,6 @@ export class QueryState<Value> {
             if (!signal.aborted) {
                 state.#set({ status: "failed", failure: error });
                 state.#setReadiness({ status: "failed", failure: error });
-                state.#first.reject(error);
             }
         };
 
