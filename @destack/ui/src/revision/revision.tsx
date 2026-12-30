@@ -259,6 +259,14 @@ export function RevisionLayout(properties: {
     );
 }
 
+/** The titles of an object around a change of its title alone. */
+interface RevisionTitles {
+    /** The title before. */
+    readonly before: string;
+    /** The title after. */
+    readonly after: string;
+}
+
 /** Render a change's row: who changed which object and how, its undo, and when. */
 export function RevisionRow(properties: ObjectListItemProperties<ActivitySessionRow>): JSX.Element {
     // read the changed object
@@ -280,24 +288,27 @@ export function RevisionRow(properties: ObjectListItemProperties<ActivitySession
     );
 
     // read both titles of a change of the title alone
-    const renamed = (): { readonly before: string; readonly after: string } | undefined => {
-        // read the one line of the change
-        const object = changed();
-        const fields = object === undefined ? {} : objects.properties(object.type);
-        const [first, ...others] = object?.type.lines(item(), fields) ?? [];
-        if (first === undefined || !("before" in first) || others.length > 0) {
-            return undefined;
-        }
+    const renamed = createMemo(
+        (): RevisionTitles | undefined => {
+            // read the one line of the change
+            const object = changed();
+            const fields = object === undefined ? {} : objects.properties(object.type);
+            const [first, ...others] = object?.type.lines(item(), fields) ?? [];
+            if (first === undefined || !("before" in first) || others.length > 0) {
+                return undefined;
+            }
 
-        // read a title before and after
-        const { field, before, after } = first;
-        const isTitle = field === object?.type.presentation.title;
-        const isWritten = typeof before === "string" && typeof after === "string";
+            // read a title before and after
+            const { field, before, after } = first;
+            const isTitle = field === object?.type.presentation.title;
+            const isWritten = typeof before === "string" && typeof after === "string";
 
-        return isTitle && isWritten && before !== "" && after !== ""
-            ? { before, after }
-            : undefined;
-    };
+            return isTitle && isWritten && before !== "" && after !== ""
+                ? { before, after }
+                : undefined;
+        },
+        { equals: (one, other) => one?.before === other?.before && one?.after === other?.after },
+    );
     const value = (name: string) => ({
         object: revision,
         row: properties.item,
