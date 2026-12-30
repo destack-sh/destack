@@ -1521,7 +1521,14 @@ test("preserve durability across seeded simulation walks", async () => {
                 else if (action === 9) {
                     bucket.isCutOff = !bucket.isCutOff;
                     if (!bucket.isCutOff) {
-                        await active.waitClean(host, ARCHIVE_INTERVAL_MILLISECONDS * 10, 8);
+                        try {
+                            await active.waitClean(host, ARCHIVE_INTERVAL_MILLISECONDS * 10, 8);
+                        } catch (error) {
+                            throw new Error(
+                                `seed '${seed}' never reached clean after bucket rejoin: '${steps.join(" -> ")}'`,
+                                { cause: error },
+                            );
+                        }
                     } else if (isUniverseCutOff) {
                         await advanceClock(simulation, host, ARCHIVE_LEASE_MILLISECONDS + 1000);
                     }

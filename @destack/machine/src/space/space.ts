@@ -2180,7 +2180,6 @@ export class Space {
 
                 // snapshot a deleted or moved space into the regional bucket before removing local files
                 const isDeleted = await this.#isDeleted();
-                const hasArchive = this.#archive !== undefined;
                 await this.#archive?.close();
                 const localPath = localDatabasePath(
                     this.machine.databases,
@@ -2205,41 +2204,12 @@ export class Space {
                             tag: "deleted",
                             epoch: placed?.epoch ?? stored?.epoch ?? 1,
                         };
-                    } else if (
-                        hasArchive &&
-                        placed !== undefined &&
-                        placed.machine !== this.machine.id
-                    ) {
-                        const [ownRow, targetRow] = await Promise.all([
-                            this.machine.directory.snapshot
-                                .read(accountObject.machine.table)
-                                .findFirst({ where: { id: this.machine.id } }),
-                            this.machine.directory.snapshot
-                                .read(accountObject.machine.table)
-                                .findFirst({ where: { id: placed.machine } }),
-                        ]);
-                        if (ownRow?.kind === "managed") {
-                            if (ownRow.region?.id === undefined) {
-                                throw MachineError.of(
-                                    "ARCHIVE_BROKEN",
-                                    `cannot check move region for space '${this.id}': machine region is missing in directory`,
-                                );
-                            }
-                            if (
-                                targetRow?.kind === "managed" &&
-                                targetRow.region?.id === undefined
-                            ) {
-                                throw MachineError.of(
-                                    "ARCHIVE_BROKEN",
-                                    `cannot check move region for space '${this.id}': target machine region is missing in directory`,
-                                );
-                            }
-                        }
-                        const isDifferentRegion =
-                            ownRow?.kind === "managed" &&
-                            ownRow.region?.id !== targetRow?.region?.id;
-                        if (isDifferentRegion) {
-                            mark = { tag: "moved", epoch: placed.epoch };
+                    }
+                    // mark the archive moved when the space left this region at a newer epoch
+                    else if (placed !== undefined && placed.machine !== this.machine.id) {
+                        const movedEpoch = await this.#movedEpoch(this.machine.bucket, placed);
+                        if (movedEpoch !== undefined) {
+                            mark = { tag: "moved", epoch: movedEpoch };
                         }
                     }
                     if (mark !== undefined) {
@@ -2274,6 +2244,63 @@ export class Space {
                 await this.machine.deleteSpace(this.id);
             },
         );
+    }
+
+    /** Return the epoch to mark moved when the space left this region, else undefined. */
+    async #movedEpoch(
+        archiveBucket: NonNullable<Machine["bucket"]>,
+        placed: {
+            readonly machine: Identifier<"machine">;
+            readonly epoch: number;
+        },
+    ): Promise<number | undefined> {
+        // read both machines from the directory to compare their regions
+        const [ownRow, targetRow] = await Promise.all([
+            this.machine.directory.snapshot
+                .read(accountObject.machine.table)
+                .findFirst({ where: { id: this.machine.id } }),
+            this.machine.directory.snapshot
+                .read(accountObject.machine.table)
+                .findFirst({ where: { id: placed.machine } }),
+        ]);
+        if (ownRow?.kind !== "managed") {
+            return undefined;
+        }
+        if (ownRow.region?.id === undefined) {
+            throw MachineError.of(
+                "ARCHIVE_BROKEN",
+                `cannot check move region for space '${this.id}': machine region is missing in directory`,
+            );
+        }
+        if (targetRow?.kind === "managed" && targetRow.region?.id === undefined) {
+            throw MachineError.of(
+                "ARCHIVE_BROKEN",
+                `cannot check move region for space '${this.id}': target machine region is missing in directory`,
+            );
+        }
+
+        // skip moves within the same region
+        if (ownRow.region.id === targetRow?.region?.id) {
+            return undefined;
+        }
+
+        // mark moved only when this region's bucket still has an untagged earlier epoch
+        const existing = await new SpaceArchiveStore(
+            archiveBucket,
+            this.machine.environment,
+            this.id,
+        ).read();
+        const current = existing?.index.current;
+        if (
+            current === null ||
+            current === undefined ||
+            current.tag !== undefined ||
+            current.position.epoch >= placed.epoch
+        ) {
+            return undefined;
+        }
+
+        return placed.epoch;
     }
 
     /** Read the account the space is placed in. */

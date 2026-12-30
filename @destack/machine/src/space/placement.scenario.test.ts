@@ -10,7 +10,7 @@ import { eq } from "@destack/db";
 import { backupSchedule } from "@destack/installation/setting";
 import { PackageMount, SpaceMount } from "@destack/object";
 import { createClient } from "@destack/object/client";
-import { JsonValue, Uuid } from "@destack/schema";
+import { JsonValue, present, Uuid } from "@destack/schema";
 import settingPackage from "@destack/setting/package";
 import { testSignal } from "@destack/test/world";
 import { expect, refusal, test } from "@destack/test";
@@ -476,7 +476,8 @@ test("retry deleting a space after deleteSpace fails", async () => {
         }
     });
 
-    // wait for the first destroy attempt to fail, then advance time for the retry to succeed
+    // wait for the first destroy attempt to fail and arm its retry, then advance time for the retry
+    await fixture.simulation.idle();
     await fixture.simulation.until(() => deleteCalls === 1);
     await fixture.simulation.sleep(10_000);
     await fixture.simulation.until(() => deleteCalls === 2);
@@ -627,5 +628,134 @@ test("resume a clean space by segment", async () => {
         basesAfterResume: 1,
         addedSegments: 1,
         restoredSetting: { hours: 0, days: 30, weeks: 52 },
+    });
+});
+
+test("mark a moved space after restart", async () => {
+    // move a space to another region and restart before destroy
+    const host = testHost();
+    const bucket = new MemoryBucket(host);
+    const fixture = await TestSpace.empty({ bucket });
+    const accounts = fixture.owner.client(accountPackage);
+    const created = await accounts.space.create({
+        accountId: fixture.owner.account,
+        name: "moved-after-restart",
+        title: "Moved After Restart",
+        machine: fixture.machine.id,
+    });
+
+    // open, serve, and archive the space in its original region
+    await fixture.simulation.idle();
+    await fixture.machine.open(created.id);
+    await fixture.markServing(created.id);
+    await fixture.simulation.sleep(6_000);
+    const store = new SpaceArchiveStore(bucket, host, created.id);
+    await fixture.simulation.until(async () => (await store.read()) !== null);
+    await fixture.simulation.idle();
+    const beforeMove = (await store.read())?.index;
+    expect({
+        epoch: beforeMove?.current?.position.epoch,
+        tag: beforeMove?.current?.tag,
+    }).toEqual({ epoch: 1, tag: undefined });
+
+    // stop the old machine, assign distinct regions, and move placement
+    await fixture.stop();
+    const otherMachineId = "machine-01996ab0-0000-7000-8000-0000000000f2";
+    const euId = "region-01996ab0-0000-7000-8000-0000000000e1";
+    const usId = "region-01996ab0-0000-7000-8000-0000000000e2";
+    await fixture.universe.storage.database.commit(async (transaction) => {
+        const view = transaction.view();
+        const ownRow = present(
+            await view
+                .read(accountObject.machine.table)
+                .findFirst({ where: { id: fixture.machine.id } }),
+            "source machine row",
+        );
+        const placed = present(
+            await view
+                .read(accountObject.placement.table)
+                .findFirst({ where: { space: { id: created.id } } }),
+            "space placement row",
+        );
+        const now = fixture.environment.clock.now();
+        await transaction.write({
+            table: accountObject.region.table,
+            before: null,
+            after: {
+                id: euId,
+                scope: ownRow.scope,
+                code: "eu",
+                name: "European Union",
+                relay: "https://eu.relay.test",
+                countries: [],
+                createdAt: now,
+                updatedAt: now,
+            },
+        });
+        await transaction.write({
+            table: accountObject.region.table,
+            before: null,
+            after: {
+                id: usId,
+                scope: ownRow.scope,
+                code: "us",
+                name: "United States",
+                relay: "https://us.relay.test",
+                countries: [],
+                createdAt: now,
+                updatedAt: now,
+            },
+        });
+        await transaction.write({
+            table: accountObject.machine.table,
+            before: ownRow,
+            after: {
+                ...ownRow,
+                kind: "managed",
+                region: { scope: ownRow.scope, id: euId },
+            },
+        });
+        await transaction.write({
+            table: accountObject.machine.table,
+            before: null,
+            after: {
+                ...ownRow,
+                id: otherMachineId,
+                name: "target-us",
+                kind: "managed",
+                region: { scope: ownRow.scope, id: usId },
+            },
+        });
+        await transaction.write({
+            table: accountObject.placement.table,
+            before: placed,
+            after: {
+                ...placed,
+                machine: { scope: placed.machine.scope, id: otherMachineId },
+                epoch: placed.epoch + 1,
+            },
+        });
+    });
+
+    // restart the old machine so the space opens as leaving and destroys itself
+    await fixture.start({});
+    await fixture.simulation.sleep(5_000);
+    await fixture.simulation.until(
+        async () => !(await fixture.environment.files.exists(fixture.databasePath(created.id))),
+    );
+    await fixture.simulation.idle();
+    const index = (await store.read())?.index;
+    const movedEntries = [index?.current, ...(index?.history ?? [])].filter(
+        (entry) => entry?.tag === "moved",
+    );
+
+    expect({
+        currentTag: index?.current?.tag,
+        movedCount: movedEntries.length,
+        hasLocalFile: await fixture.environment.files.exists(fixture.databasePath(created.id)),
+    }).toEqual({
+        currentTag: "moved",
+        movedCount: 1,
+        hasLocalFile: false,
     });
 });
