@@ -4,6 +4,7 @@ import { viewInteraction } from "@destack/view/scenario";
 import {
     notes,
     textEditorCallouts,
+    textEditorCard,
     textEditorDocument,
     textEditorEmpty,
     textEditorPlan,
@@ -27,6 +28,30 @@ const COLORS = [
     "Purple",
     "Pink",
 ];
+
+/** Step onto a card from the line above it, then delete it. */
+export const textEditorDeleteCard = defineScenario({
+    of: TextEditor,
+    interaction: viewInteraction,
+    name: "deleteCard",
+    from: textEditorCard,
+    parameters: {},
+    when: [
+        { click: { text: "Read the plan first." } },
+        { press: "End" },
+        { press: "ArrowDown" },
+        {
+            press: "Delete",
+            then: [
+                { count: { css: "[data-type=bookmark]" }, is: 0 },
+                {
+                    texts: { css: "[data-type=paragraph]" },
+                    is: ["Read the plan first.", "Then ask."],
+                },
+            ],
+        },
+    ],
+});
 
 /** Italicize and link selected words from the bubble over them. */
 export const textEditorFormatFromBubble = defineScenario({
