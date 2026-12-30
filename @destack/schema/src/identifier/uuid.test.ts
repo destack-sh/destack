@@ -131,3 +131,18 @@ test("refuse invalid namespaces", async () => {
         ),
     );
 });
+
+test("shift UUIDs apart", () => {
+    // draw some in a millisecond, and shift them by offsets below and above the range
+    const environment = { clock: { now: () => TEST_START }, random: ones() };
+    const drawn = [Uuid.v7(environment), Uuid.v7(environment), Uuid.v7(environment)];
+    const shifted = drawn.map((uuid) => Uuid.shift(uuid, 2n));
+
+    // expect their order, their time and their version to stay
+    expect(shifted).toEqual([
+        "01a0f4c2-c400-77ff-8000-000000000001",
+        "01a0f4c2-c400-7800-8000-000000000001",
+        "01a0f4c2-c400-7801-8000-000000000001",
+    ]);
+    expect(shifted.map((uuid) => Uuid.shift(uuid, 2n ** 62n - 2n))).toEqual(drawn);
+});
