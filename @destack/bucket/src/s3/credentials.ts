@@ -4,12 +4,14 @@ import { schema } from "@destack/schema";
 /** The label of a space's S3 secret, distinct from every other key its root secret derives. */
 const LABEL = { label: "@destack/bucket/s3-secret", context: "" } as const;
 
-/** An S3 access key and its secret. */
+/** An S3 access key, its secret, and an optional temporary session token. */
 const s3Credentials = schema.object({
     /** The public access key identifier. */
     accessKeyId: schema.string().min(1),
     /** The secret signing key. */
     secretAccessKey: schema.string().min(1),
+    /** Optional STS / IMDSv2 session token for temporary credentials. */
+    sessionToken: schema.string().min(1).exactOptional(),
 });
 
 /** An S3 access key and its secret. */

@@ -6,8 +6,8 @@ import { fileURLToPath } from "node:url";
 import { expect, onTestFinished, refusal, test } from "@destack/test";
 import { join } from "node:path";
 import { type UploadedPart, StorageClass } from "../bucket/index.ts";
-import { collectLater } from "./test/collect.ts";
-import { LocalBucket } from "./index.ts";
+import { collectLater } from "../file/test/collect.ts";
+import { CatalogueBucket } from "./index.ts";
 import {
     exerciseContents,
     exerciseConditions,
@@ -16,9 +16,9 @@ import {
     exerciseMarkers,
 } from "../../tests/scenario/bucket.ts";
 import { connectBunSqlite } from "@destack/db/sqlite/host";
-import { part, upload } from "../catalogue/stack/db.ts";
-import { CatalogueStorage } from "../catalogue/storage.ts";
-import { UPLOAD_RETENTION } from "../catalogue/multipart.ts";
+import { part, upload } from "./stack/db.ts";
+import { CatalogueStorage } from "./storage.ts";
+import { UPLOAD_RETENTION } from "./multipart.ts";
 import { exerciseMultipart } from "../../tests/scenario/multipart.ts";
 
 /** The files the stress test puts, 1.6 ms each on macOS for the fsync of blob and directory. */
@@ -28,7 +28,7 @@ test("put read and delete files", async () => {
     const simulation = testSimulation();
     const world = simulation.environment("host");
     const directory = await world.files.makeTemporaryDirectory("bucket-stress-");
-    await using bucket = await LocalBucket.open(directory, "space-test", world);
+    await using bucket = await CatalogueBucket.open(directory, "space-test", world);
 
     // put the files one at a time, read each back, then delete every other one
     const keys = Array.from(
@@ -62,14 +62,14 @@ test("retain across reopen", async () => {
     const world = simulation.environment("host");
     const directory = await world.files.makeTemporaryDirectory("bucket-reopen-");
     // refuse creating a bucket without the scope it belongs to
-    expect(await refusal(LocalBucket.open(directory, undefined, world))).toEqual([
+    expect(await refusal(CatalogueBucket.open(directory, undefined, world))).toEqual([
         "NOT_FOUND",
         "BUCKET_NOT_FOUND",
         `bucket at '${directory}' not found`,
     ]);
 
     {
-        await using bucket = await LocalBucket.open(directory, "space-test", world);
+        await using bucket = await CatalogueBucket.open(directory, "space-test", world);
         await bucket.put("document", "original", {
             httpMetadata: { contentType: "text/plain" },
         });
@@ -89,7 +89,7 @@ test("retain across reopen", async () => {
             "object checksum is invalid: does not match its contents",
         ]);
     }
-    await using restored = await LocalBucket.open(directory, "space-test", world);
+    await using restored = await CatalogueBucket.open(directory, "space-test", world);
     const document = present(await restored.get("document"), "document");
     expect(await new Response(document.body).text()).toBe("original");
     expect(document.httpMetadata.contentType).toBe("text/plain");
@@ -107,10 +107,10 @@ test("recover after termination", async () => {
     const module = new URL("./index.ts", import.meta.url).href;
     const bun = import.meta.resolve("@destack/environment/bun");
     const script = `
-        import { LocalBucket } from ${JSON.stringify(module)};
+        import { CatalogueBucket } from ${JSON.stringify(module)};
         import { BunEnvironment } from ${JSON.stringify(bun)};
         setInterval(() => {}, 1000);
-        const bucket = await LocalBucket.open(${JSON.stringify(directory)}, "space-test", BunEnvironment.system);
+        const bucket = await CatalogueBucket.open(${JSON.stringify(directory)}, "space-test", BunEnvironment.system);
         await bucket.put("document", "committed");
         let sent = false;
         globalThis.stalled = Promise.withResolvers();
@@ -142,7 +142,7 @@ test("recover after termination", async () => {
     await child.stdout.cancel();
 
     // reopen the bucket once the operating system releases the lock, keeping the interrupted write until a prune
-    await using restored = await LocalBucket.open(directory, "space-test", world);
+    await using restored = await CatalogueBucket.open(directory, "space-test", world);
     const document = present(await restored.get("document"), "document");
     const listed = async () =>
         (await world.files.readDirectory(join(directory, "files"))).map((entry) => entry.name);
@@ -165,7 +165,7 @@ test("close after consuming", async () => {
     const written = new Uint8Array(128 * 1024).map((_, index) => index % 251);
     const read: boolean[] = [];
     for (const operation of ["consume", "cancel"] as const) {
-        await using bucket = await LocalBucket.open(directory, "space-test", world);
+        await using bucket = await CatalogueBucket.open(directory, "space-test", world);
         await bucket.put("document", written);
         const file = present(await bucket.get("document"), "file");
         if (operation === "consume") {
@@ -187,7 +187,7 @@ test("prune abandoned files", async () => {
     let uploadId: string;
     let selected: UploadedPart;
     {
-        await using bucket = await LocalBucket.open(directory, "space-test", world);
+        await using bucket = await CatalogueBucket.open(directory, "space-test", world);
         await bucket.put("document", "retained");
         const multipart = await bucket.createMultipartUpload("multipart");
         uploadId = multipart.uploadId;
@@ -205,7 +205,7 @@ test("prune abandoned files", async () => {
         join(directory, "files", `.${Uuid.v4(world.random)}`),
         "interrupted",
     );
-    await using bucket = await LocalBucket.open(directory, "space-test", world);
+    await using bucket = await CatalogueBucket.open(directory, "space-test", world);
     const reopened = (await world.files.readDirectory(join(directory, "files"))).map(
         (entry) => entry.name,
     ).length;
@@ -224,7 +224,7 @@ test("report reclamation failures", async () => {
     const simulation = testSimulation();
     const world = simulation.environment("host");
     const directory = await world.files.makeTemporaryDirectory("bucket-collect-");
-    await using bucket = await LocalBucket.open(directory, "space-test", world);
+    await using bucket = await CatalogueBucket.open(directory, "space-test", world);
     await bucket.put("document", "original");
     const path = join(directory, "files", digestOf("original"));
     const retained = `${path}.retained`;
@@ -258,7 +258,7 @@ test("share copied contents", async () => {
     const simulation = testSimulation();
     const world = simulation.environment("host");
     const directory = await world.files.makeTemporaryDirectory("bucket-copy-");
-    await using bucket = await LocalBucket.open(directory, "space-test", world);
+    await using bucket = await CatalogueBucket.open(directory, "space-test", world);
     const source = await bucket.put("source", "shared", {
         httpMetadata: { contentType: "text/plain" },
         customMetadata: { author: "alice" },
@@ -318,7 +318,7 @@ test("record storage classes", async () => {
     const simulation = testSimulation();
     const world = simulation.environment("host");
     const directory = await world.files.makeTemporaryDirectory("bucket-class-");
-    await using bucket = await LocalBucket.open(directory, "space-test", world);
+    await using bucket = await CatalogueBucket.open(directory, "space-test", world);
     const cold = await bucket.put("cold", "rarely read", { storageClass: "InfrequentAccess" });
     expect({
         put: cold.storageClass,
@@ -342,7 +342,7 @@ test("encrypt under customer keys", async () => {
     const simulation = testSimulation();
     const world = simulation.environment("host");
     const directory = await world.files.makeTemporaryDirectory("bucket-customer-");
-    await using bucket = await LocalBucket.open(directory, "space-test", world);
+    await using bucket = await CatalogueBucket.open(directory, "space-test", world);
     const ssecKey = "a1".repeat(32);
     const md5 = createHash("md5").update(Uint8Array.fromHex(ssecKey)).digest("base64");
     const text = "customer encrypted contents, longer than one AES block";
@@ -426,7 +426,7 @@ test("count published bytes", async () => {
     const world = simulation.environment("host");
     const directory = await world.files.makeTemporaryDirectory("bucket-bytes-");
     // publish two files, replace one and delete the other
-    await using bucket = await LocalBucket.open(directory, "space-test", world);
+    await using bucket = await CatalogueBucket.open(directory, "space-test", world);
     const empty = await bucket.bytes();
     await bucket.put("plans", "twelve bytes");
     await bucket.put("notes", "five!");
@@ -447,7 +447,7 @@ test("enforce object locks", async () => {
     const world = simulation.environment("host");
     const directory = await world.files.makeTemporaryDirectory("bucket-lock-");
     // lock a file for a moment beside an unlocked one
-    await using bucket = await LocalBucket.open(directory, "space-test", world);
+    await using bucket = await CatalogueBucket.open(directory, "space-test", world);
     const retainUntil = new Date(world.clock.now() + 200);
     await bucket.put("audit/segment", "sealed", { retainUntil });
     await bucket.put("notes", "free");
@@ -491,9 +491,9 @@ test("share between processes", async () => {
     const world = simulation.environment("host");
     const directory = await world.files.makeTemporaryDirectory("bucket-shared-");
     // write a file, then open the bucket in a second process writing its own and reading this one
-    await using bucket = await LocalBucket.open(directory, "space-test", world);
+    await using bucket = await CatalogueBucket.open(directory, "space-test", world);
     await bucket.put("parent", "from parent");
-    const opener = fileURLToPath(new URL("./test/open.ts", import.meta.url));
+    const opener = fileURLToPath(new URL("../file/test/open.ts", import.meta.url));
     const child = world.process.spawn([world.process.executable, "run", opener, directory], {
         workingDirectory: fileURLToPath(new URL("../..", import.meta.url)),
         stdin: "pipe",
@@ -548,7 +548,7 @@ test("clone plain files", async () => {
     const simulation = testSimulation();
     const world = simulation.environment("host");
     const directory = await world.files.makeTemporaryDirectory("bucket-clone-");
-    await using bucket = await LocalBucket.open(join(directory, "bucket"), "space-test", world);
+    await using bucket = await CatalogueBucket.open(join(directory, "bucket"), "space-test", world);
 
     // clone a plain file
     await bucket.put("plain", "plain contents");
@@ -605,7 +605,7 @@ test.each(cases)("$name through local buckets", async ({ run }) => {
     const simulation = testSimulation();
     const world = simulation.environment("host");
     const directory = await world.files.makeTemporaryDirectory("bucket-");
-    await using local = await LocalBucket.open(join(directory, "local"), "space-test", world);
+    await using local = await CatalogueBucket.open(join(directory, "local"), "space-test", world);
     await run(local);
 });
 
@@ -616,7 +616,7 @@ test("resume multipart uploads", async () => {
     let uploadId: string;
     let selected: UploadedPart;
     {
-        await using bucket = await LocalBucket.open(directory, "space-test", world);
+        await using bucket = await CatalogueBucket.open(directory, "space-test", world);
         await bucket.put("document", "original");
         const multipart = await bucket.createMultipartUpload("document", {
             httpMetadata: {
@@ -629,7 +629,7 @@ test("resume multipart uploads", async () => {
         selected = await multipart.uploadPart(1, "replacement");
     }
     {
-        await using bucket = await LocalBucket.open(directory, "space-test", world);
+        await using bucket = await CatalogueBucket.open(directory, "space-test", world);
         const multipart = bucket.resumeMultipartUpload("document", uploadId);
         expect(await refusal(multipart.complete([{ ...selected, etag: "changed" }]))).toEqual([
             "BAD_REQUEST",
@@ -651,7 +651,7 @@ test("resume multipart uploads", async () => {
         ]);
     }
     {
-        await using bucket = await LocalBucket.open(directory, "space-test", world);
+        await using bucket = await CatalogueBucket.open(directory, "space-test", world);
         const file = await bucket.head("document");
         await collectLater(simulation, bucket);
         expect(
@@ -673,7 +673,7 @@ test("reject undersized completions", async () => {
     const world = simulation.environment("host");
     const directory = await world.files.makeTemporaryDirectory("multipart-abort-");
     {
-        await using bucket = await LocalBucket.open(directory, "space-test", world);
+        await using bucket = await CatalogueBucket.open(directory, "space-test", world);
         const original = await bucket.put("document", "original");
         const multipart = await bucket.createMultipartUpload("document");
         const uploaded = [
@@ -713,7 +713,7 @@ test("reject undersized completions", async () => {
     }
 
     // reopen the bucket, and collect the aborted upload's blobs once their leases end
-    await using bucket = await LocalBucket.open(directory, "space-test", world);
+    await using bucket = await CatalogueBucket.open(directory, "space-test", world);
     await collectLater(simulation, bucket);
     expect(
         (await world.files.readDirectory(join(directory, "files"))).map((entry) => entry.name),
@@ -725,7 +725,7 @@ test("reclaim expired uploads", async () => {
     const world = simulation.environment("host");
     const directory = await world.files.makeTemporaryDirectory("multipart-expire-");
     {
-        await using bucket = await LocalBucket.open(directory, "space-test", world);
+        await using bucket = await CatalogueBucket.open(directory, "space-test", world);
         await bucket.put("document", "retained");
         const multipart = await bucket.createMultipartUpload("document");
         await multipart.uploadPart(1, "expired");
@@ -747,7 +747,7 @@ test("reclaim expired uploads", async () => {
         await database.close();
     }
 
-    await using bucket = await LocalBucket.open(directory, "space-test", world);
+    await using bucket = await CatalogueBucket.open(directory, "space-test", world);
     const file = present(await bucket.get("document"), "document");
     expect([await file.text(), await bucket.prune()]).toEqual(["retained", true]);
     await collectLater(simulation, bucket);
@@ -760,7 +760,7 @@ test("read across parts", async () => {
     const simulation = testSimulation();
     const world = simulation.environment("host");
     const directory = await world.files.makeTemporaryDirectory("multipart-segments-");
-    await using bucket = await LocalBucket.open(directory, "space-test", world);
+    await using bucket = await CatalogueBucket.open(directory, "space-test", world);
     await bucket.put("retained", "kept");
     const multipart = await bucket.createMultipartUpload("document");
 
@@ -803,7 +803,7 @@ test("list and copy parts", async () => {
     const simulation = testSimulation();
     const world = simulation.environment("host");
     const directory = await world.files.makeTemporaryDirectory("multipart-list-");
-    await using bucket = await LocalBucket.open(directory, "space-test", world);
+    await using bucket = await CatalogueBucket.open(directory, "space-test", world);
     await bucket.put("source", "0123456789");
     const first = await bucket.createMultipartUpload("media/a", {
         storageClass: "InfrequentAccess",
@@ -872,7 +872,7 @@ test("expire uploads after a week", async () => {
     const { clock } = simulation;
     const world = simulation.environment("bucket");
     const directory = await world.files.makeTemporaryDirectory("multipart-expiry-");
-    const bucket = await LocalBucket.open(directory, "space-test", world);
+    const bucket = await CatalogueBucket.open(directory, "space-test", world);
     const multipart = await bucket.createMultipartUpload("document");
     await multipart.uploadPart(1, "part");
 
@@ -890,7 +890,7 @@ test("expire uploads after a week", async () => {
     await draft.uploadPart(1, "draft part");
     await simulation.jump(clock.now() + UPLOAD_RETENTION);
     await bucket[Symbol.asyncDispose]();
-    await using reopened = await LocalBucket.open(directory, "space-test", world);
+    await using reopened = await CatalogueBucket.open(directory, "space-test", world);
     expect({ before, written, started, closed: await uploadsOf(reopened) }).toEqual({
         before: [1, 1],
         written: [1, 1],
@@ -900,7 +900,7 @@ test("expire uploads after a week", async () => {
 });
 
 /** Count a bucket's uploads and their parts. */
-async function uploadsOf(bucket: LocalBucket): Promise<[number, number]> {
+async function uploadsOf(bucket: CatalogueBucket): Promise<[number, number]> {
     const { database } = bucket.database();
 
     return [
@@ -913,6 +913,6 @@ test("publish identical files", async () => {
     const simulation = testSimulation();
     const world = simulation.environment("host");
     const directory = await world.files.makeTemporaryDirectory("multipart-");
-    await using local = await LocalBucket.open(join(directory, "local"), "space-test", world);
+    await using local = await CatalogueBucket.open(join(directory, "local"), "space-test", world);
     await exerciseMultipart(local);
 });

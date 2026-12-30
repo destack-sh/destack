@@ -1,9 +1,12 @@
 import type { BucketFile, BucketFileBody, StorageClass } from "./file.ts";
 import type { BucketHttpMetadata } from "./metadata.ts";
-import type { MultipartOptions, MultipartUpload } from "./multipart.ts";
+import type { MultipartOptions, MultipartUpload, UploadedPart } from "./multipart.ts";
 import type { BucketCondition } from "./condition.ts";
 import type { BucketRange } from "./range.ts";
 import type { BucketListing } from "./list.ts";
+
+/** Default part size for streamed multipart uploads: 5 MiB, the S3 and R2 minimum. */
+const DEFAULT_PART_BYTES = 5 * 1024 * 1024;
 
 /** File storage supplied by the host. */
 export interface Bucket {
@@ -30,6 +33,113 @@ export interface Bucket {
     readonly resumeMultipartUpload: (key: string, uploadId: string) => MultipartUpload;
 }
 
+/** Shared helpers operating over any `Bucket`. */
+export const Bucket = {
+    /** Store a streamed body as one put when under `partBytes`, else a multipart upload. */
+    async putStream(
+        bucket: Bucket,
+        key: string,
+        body: AsyncIterable<Uint8Array>,
+        options: BucketPutOptions & {
+            /** Bytes per multipart part, defaulting to 5 MiB. */
+            readonly partBytes?: number;
+        } = {},
+    ): Promise<BucketFile> {
+        // read up to two parts to tell a single put from a multipart upload
+        const { partBytes = DEFAULT_PART_BYTES, ...putOptions } = options;
+        const parts = streamParts(body, partBytes);
+        const first = await parts.next();
+        const second = await parts.next();
+        if (first.done === true || second.done === true) {
+            const bytes = first.done === true ? new Uint8Array() : first.value;
+
+            return await bucket.put(key, bytes, putOptions);
+        }
+
+        // upload longer streams in parts and abort on any failure
+        const multipartOptions: MultipartOptions = {
+            ...(putOptions.retainUntil === undefined
+                ? {}
+                : { retainUntil: putOptions.retainUntil }),
+            ...(putOptions.httpMetadata === undefined
+                ? {}
+                : { httpMetadata: putOptions.httpMetadata }),
+            ...(putOptions.customMetadata === undefined
+                ? {}
+                : { customMetadata: putOptions.customMetadata }),
+            ...(putOptions.storageClass === undefined
+                ? {}
+                : { storageClass: putOptions.storageClass }),
+            ...(putOptions.ssecKey === undefined ? {} : { ssecKey: putOptions.ssecKey }),
+        };
+        const upload = await bucket.createMultipartUpload(key, multipartOptions);
+        try {
+            const uploaded: UploadedPart[] = [];
+            for (const initial of [first.value, second.value]) {
+                if (initial.byteLength > 0) {
+                    uploaded.push(await upload.uploadPart(uploaded.length + 1, initial));
+                }
+            }
+            for await (const part of parts) {
+                if (part.byteLength > 0) {
+                    uploaded.push(await upload.uploadPart(uploaded.length + 1, part));
+                }
+            }
+
+            return await upload.complete(uploaded);
+        } catch (error) {
+            // abort the upload, surfacing any cleanup failure beside the original error
+            try {
+                await upload.abort();
+            } catch (cleanup) {
+                throw new AggregateError([error, cleanup], "multipart upload and abort failed", {
+                    cause: cleanup,
+                });
+            }
+            throw error;
+        }
+    },
+};
+
+/** Split an async byte stream into fixed-size parts and a final shorter or empty part. */
+async function* streamParts(
+    body: AsyncIterable<Uint8Array>,
+    partBytes: number,
+): AsyncGenerator<Uint8Array<ArrayBuffer>, void> {
+    // buffer chunks until they fill a part
+    let buffered: Uint8Array[] = [];
+    let size = 0;
+    for await (const chunk of body) {
+        let rest = chunk;
+        while (size + rest.byteLength >= partBytes) {
+            const taken = partBytes - size;
+            buffered.push(rest.subarray(0, taken));
+            yield joinChunks(buffered, partBytes);
+            buffered = [];
+            size = 0;
+            rest = rest.subarray(taken);
+        }
+        if (rest.byteLength > 0) {
+            buffered.push(rest);
+            size += rest.byteLength;
+        }
+    }
+    yield joinChunks(buffered, size);
+}
+
+/** Join byte chunks into one contiguous array of `size` bytes. */
+function joinChunks(chunks: readonly Uint8Array[], size: number): Uint8Array<ArrayBuffer> {
+    // copy each chunk sequentially
+    const bytes = new Uint8Array(size);
+    let offset = 0;
+    for (const chunk of chunks) {
+        bytes.set(chunk, offset);
+        offset += chunk.byteLength;
+    }
+
+    return bytes;
+}
+
 /** Read options. */
 export interface BucketGetOptions {
     /** The preconditions the current file must meet to return its body. */
@@ -48,6 +158,8 @@ export interface BucketPutOptions {
     onlyIf?: BucketCondition;
     /** The HTTP headers the file is served with, such as `contentType`. */
     httpMetadata?: BucketHttpMetadata;
+    /** Exact byte length of a streamed body so S3 sets Content-Length without chunked transfer. */
+    contentLength?: number;
     /** The names and values of your own, at most 2 KiB together. */
     customMetadata?: Record<string, string>;
     /** The MD5 digest the body must match, as hexadecimal text or bytes. */

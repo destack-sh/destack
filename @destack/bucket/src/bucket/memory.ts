@@ -116,6 +116,14 @@ export class MemoryBucket implements Bucket {
                 digests[algorithm] = actual;
             }
         }
+        // re-evaluate preconditions and lock atomically right before publishing
+        const latest = this.#files.get(key)?.file ?? null;
+        if (!BucketCondition.matches(latest, options.onlyIf)) {
+            throw preconditionFailed(latest);
+        }
+        this.#requireUnlocked(latest);
+
+        // publish the new version with its verified digests and metadata
         const file = new BucketFile(
             key,
             String(this.#version++),

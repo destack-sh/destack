@@ -6,7 +6,7 @@ import { present, schema } from "@destack/schema";
 import { expect, refusal, test } from "@destack/test";
 import { BucketError } from "../error/index.ts";
 import { S3Location, S3Server, S3Signature } from "../s3/index.ts";
-import { LocalBucketHost } from "./host.ts";
+import { CatalogueBucketHost } from "./host.ts";
 
 /** The bucket the scenarios keep. */
 const BUCKET_ID = "bucket-01996ab0-0000-7000-8000-000000000002";
@@ -21,7 +21,7 @@ test("serve buckets over S3", async () => {
 
     // serve the buckets the host keeps, and no other name, with one space's credentials
     const credentials = { accessKeyId: SPACE_ID, secretAccessKey: "space-secret" };
-    await using buckets = new LocalBucketHost({
+    await using buckets = new CatalogueBucketHost({
         environment: world,
         directory,
         endpoint: new URL("http://s3.localhost:4200"),
@@ -82,7 +82,7 @@ test("prune on open", async () => {
     const directory = await world.files.makeTemporaryDirectory("buckets-");
 
     // keep a file and a blob no file references, as an interrupted write leaves it
-    await using buckets = new LocalBucketHost({
+    await using buckets = new CatalogueBucketHost({
         environment: world,
         directory,
         endpoint: new URL("http://s3.localhost:4200"),
@@ -108,7 +108,7 @@ test("reopen after failure", async () => {
     await using simulation = testSimulation();
     const world = simulation.environment("host");
     const directory = await world.files.makeTemporaryDirectory("buckets-");
-    await using buckets = new LocalBucketHost({
+    await using buckets = new CatalogueBucketHost({
         environment: world,
         directory,
         endpoint: new URL("http://s3.localhost:4200"),
@@ -144,7 +144,7 @@ test("fence during transfer", async () => {
     };
 
     // keep a file and an upload with one part, and stream another file's body
-    const buckets = new LocalBucketHost({ ...options, environment: world });
+    const buckets = new CatalogueBucketHost({ ...options, environment: world });
     const bucket = await buckets.open(reference, "space-test");
     await bucket.put("notes/a.txt", "first");
     const upload = await bucket.createMultipartUpload("notes/b.txt");
@@ -225,7 +225,7 @@ test("fence during transfer", async () => {
 
     // keep refusing writes after a restart, until the fence lifts
     await buckets[Symbol.asyncDispose]();
-    await using restarted = new LocalBucketHost({ ...options, environment: world });
+    await using restarted = new CatalogueBucketHost({ ...options, environment: world });
     const reopened = await restarted.open(reference);
     const refused = await reopened.put("notes/d.txt", "fourth").catch((error: unknown) => error);
     await restarted.lift(reference);
