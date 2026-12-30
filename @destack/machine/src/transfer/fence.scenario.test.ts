@@ -10,6 +10,7 @@ import { Scope } from "@destack/sync";
 import * as stackObject from "@destack/installation/object";
 import installationPackage from "@destack/installation/package";
 import { principal } from "@destack/access";
+import { TOKEN_LIFETIME_MILLISECONDS } from "@destack/access/token";
 import { expect, refusal, test } from "@destack/test";
 import machinePackage from "../package.ts";
 import { OWNER_EMAIL, TestComputer } from "../computer/test/index.ts";
@@ -50,7 +51,7 @@ test("authorize a move by step-up", async () => {
 
     // challenge the token of an owner who has a factor but signed in without it
     await world.universe.elevate(world.owner);
-    await world.simulation.run(world.simulation.clock.now() + 2 * 60_000);
+    await world.simulation.run(world.simulation.clock.now() + TOKEN_LIFETIME_MILLISECONDS + 1_000);
     const { credential: user } = await computer.device.session(served.login.id);
     const challenge = await served.computer
         .stack(space, await user.token(installationPackage.id, { partition: space }))
