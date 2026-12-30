@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, test } from "@destack/test";
-import { createSignal, flush } from "@destack/view";
+import { createMemo, createSignal, flush, Loading, Show } from "@destack/view";
 import { render } from "@destack/view/test";
 import { Empty, EmptyHeader, EmptyMedia } from "../empty/index.ts";
 import { Rail, RailItem } from "../rail/index.ts";
@@ -80,4 +80,43 @@ test("move once as an empty state shows", async () => {
     // move each part and its shadow once
     const parts = [...container.querySelectorAll("[data-part]")];
     expect(moved).toEqual(parts.map((part) => part.getAttribute("data-part")));
+});
+
+test("draw after another emblem loaded", async () => {
+    // show an emblem in an update that waits, before the drawings loaded
+    const answer = Promise.withResolvers<string>();
+    const [isOpen, setOpen] = createSignal(false);
+    const Page = () => {
+        const title = createMemo(() => (isOpen() ? answer.promise : "Closed"));
+
+        return (
+            <>
+                <p>{title()}</p>
+                <Emblem icon="piggy-bank" />
+                <Show when={isOpen()}>
+                    <Emblem icon="trash" />
+                </Show>
+            </>
+        );
+    };
+    const { container } = render(() => (
+        <Loading fallback={null}>
+            <Page />
+        </Loading>
+    ));
+    const drawn = () =>
+        [...container.querySelectorAll("svg")].map(
+            (svg) => svg.querySelectorAll("[data-part]").length > 0,
+        );
+    flush();
+    expect(drawn()).toEqual([false]);
+    setOpen(true);
+    flush();
+
+    // expect both once the update lands after the first is drawn
+    await expect.poll(drawn).toEqual([true]);
+    expect(container.textContent).toBe("Closed");
+    answer.resolve("Open");
+    await expect.poll(() => container.textContent).toBe("Open");
+    await expect.poll(drawn).toEqual([true, true]);
 });

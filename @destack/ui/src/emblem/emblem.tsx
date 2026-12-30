@@ -194,9 +194,9 @@ export function Emblem(properties: EmblemProperties): JSX.Element {
         return library.emblem(properties.icon);
     });
     createEffect(
-        () => properties.icon,
+        () => (emblem() === undefined ? properties.icon : undefined),
         (icon) => {
-            if (library.emblem(icon) === undefined) {
+            if (icon !== undefined) {
                 library
                     .loadEmblem(icon)
                     .then(() => setLoads((count) => count + 1))
