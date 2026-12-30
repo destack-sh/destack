@@ -8,12 +8,27 @@ import { callableTrait } from "./trait.ts";
 import { t } from "@destack/locale";
 
 /** The methods suspendable objects take. */
-export type SuspendableMethodMap<Suspend> = [Suspend] extends [string]
+export type SuspendableMethodMap<Definition> = Definition extends SuspendableDefinition
     ? {
-          readonly suspend: Method<{ kind: "custom"; permission: Suspend; mutates: true }>;
-          readonly resume: Method<{ kind: "custom"; permission: Suspend; mutates: true }>;
+          readonly suspend: Method<{
+              kind: "custom";
+              permission: Definition["by"];
+              mutates: true;
+          }>;
+          readonly resume: Method<{
+              kind: "custom";
+              permission: ResumePermission<Definition>;
+              mutates: true;
+          }>;
       }
     : {};
+
+/** The permission resuming needs: the one `resume` sets, else `by`. */
+type ResumePermission<Definition extends SuspendableDefinition> = Definition extends {
+    readonly resume: infer Resume extends string;
+}
+    ? Resume
+    : Definition["by"];
 
 /** The field recording when an object was suspended. */
 const SUSPENSION_FIELDS = {
@@ -34,6 +49,8 @@ export type SuspensionFieldMap<Definition> = Definition extends SuspendableDefin
 export interface SuspendableDefinition<
     Permission extends string = string,
 > extends TraitPermission<Permission> {
+    /** The permission resuming the object, `by` when absent. */
+    readonly resume?: Permission;
     /** The permission reading when the object was suspended, anyone reading it by default. */
     readonly read?: Permission;
     /** Where the methods show, everywhere by default. */
@@ -74,6 +91,7 @@ export const Suspendable = {
     ): Method<{ kind: "custom"; permission: Permission; mutates: true }> {
         // title it by its kind, and undo it by the other kind
         const inverse = kind === "suspend" ? "resume" : "suspend";
+        const { by, resume = by, visibility } = options;
         const title =
             kind === "suspend" ? t.context("action")`Suspend` : t.context("action")`Resume`;
 
@@ -81,10 +99,10 @@ export const Suspendable = {
             .mutation({
                 title,
                 icon: kind === "suspend" ? "circle-pause" : "circle-play",
-                permission: options.by,
+                permission: kind === "suspend" ? by : resume,
                 inverse,
                 isPredicted: false,
-                ...(options.visibility === undefined ? {} : { visibility: options.visibility }),
+                ...(visibility === undefined ? {} : { visibility }),
             })
             .replace(async (call) => {
                 // refuse a caller suspending itself, which could leave none to resume it

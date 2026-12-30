@@ -7819,7 +7819,7 @@ export type TraitMethods<
     TimedMethodMap<TraitOf<Traits, "timed">> &
     ControlledMethodMap<TraitOf<Traits, "controlled">> &
     MoveMethodMap<Fields, TraitOf<Traits, "nested">, TraitOf<Traits, "orderable">> &
-    SuspendableMethodMap<TraitPermissionOf<TraitOf<Traits, "suspendable">>> &
+    SuspendableMethodMap<TraitOf<Traits, "suspendable">> &
     VerifiableMethodMap<TraitOf<Traits, "verifiable">> &
     SnoozableMethodMap<TraitOf<Traits, "snoozable">> &
     FencingMethodMap<TraitPermissionOf<TraitOf<Traits, "fencing">>> &

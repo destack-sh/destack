@@ -1675,10 +1675,12 @@ test("suspend and resume scopes", () => {
         fields: {},
         container: "scope",
         access: {
-            permissions: ["read", "manage"],
+            permissions: ["read", "write", "manage"],
         },
-        traits: [suspendable({ by: "manage" })],
+        traits: [suspendable({ by: "manage", resume: "write" })],
     });
+    const { suspend, resume } = room.methods;
+    expect([suspend.permission, resume.permission]).toEqual(["manage", "write"]);
     expect(Object.keys(room.methods).toSorted()).toEqual([
         "get",
         "list",
