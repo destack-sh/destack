@@ -1,4 +1,5 @@
-import { eq, TABLE } from "@destack/db";
+import { buildManifest } from "@destack/build/table";
+import { blobTable, eq, inArray, TABLE } from "@destack/db";
 import { DatabaseHandle, RowReference } from "@destack/db/database";
 import * as object from "@destack/installation/object";
 import installationPackage from "@destack/installation/package";
@@ -9,6 +10,7 @@ import settingPackage from "@destack/setting/package";
 import { expect, test } from "@destack/test";
 import { openSpace } from "../../tests/fixture/content.ts";
 import { fill, journal, JOURNAL_PACKAGE } from "../../tests/fixture/journal.ts";
+import { SpaceDifference } from "./difference.ts";
 import { SpaceSnapshot } from "./snapshot.ts";
 
 /** The tables without an owner whose rows only change with an object or an app. */
@@ -130,6 +132,44 @@ test("undo the restore of a text", async () => {
         { body, revisions: revisions.slice(0, 3) },
         { body: later, revisions },
     ]);
+});
+
+test("skip builds without their files", async () => {
+    // copy a space with a build, and one whose files are deleted later
+    const { fixture } = await openSpace();
+    const space = await fixture.space;
+    const [retained, deleted] = await Promise.all(
+        ["present", "deleted"].map(async (name) => await space.blobs.writeJson({ name })),
+    );
+    const rows = [retained, deleted].map((digest) => ({
+        digest: present(digest, "the build"),
+        size: 1,
+        isComplete: false,
+        layer: null,
+    }));
+    const written = rows.map(({ digest }) => digest);
+    const isWritten = inArray(buildManifest.digest, written);
+    await fixture.database.transaction(async (transaction) => {
+        await transaction.insert(buildManifest).values(rows);
+    });
+    const { digest: wanted } = await SpaceSnapshot.create(space);
+    await fixture.database.transaction(async (transaction) => {
+        await transaction.delete(buildManifest).where(isWritten);
+        await transaction.delete(blobTable).where(eq(blobTable.digest, nth(rows, 1).digest));
+    });
+
+    // restore the build whose files are there
+    const { digest: base } = await SpaceSnapshot.create(space);
+    const { subject: caller } = fixture.owner;
+    const time = fixture.environment.clock.now();
+    const restore = { undone: null, caller, time };
+    const compared = await SpaceDifference.of(space, { base, wanted, selection: null, restore });
+    const difference = await compared.database([buildManifest]);
+    await fixture.database.transaction((transaction) => difference.write(transaction), {
+        constraints: "deferred",
+    });
+    const restored = await fixture.database.select().from(buildManifest).where(isWritten);
+    expect(restored).toEqual(rows.slice(0, 1));
 });
 
 test("know the owner of each table", async () => {
