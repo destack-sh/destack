@@ -3212,6 +3212,56 @@ test.each([
     expect(await database.select().from(later)).toHaveLength(rows);
 });
 
+/** Define styles whose shape reads the size that the edition before it assigns. */
+function shapedStyles(size: string) {
+    return defineTable(
+        "style",
+        {
+            id: text("id").primaryKey(),
+            size: text("size").notNull(),
+            shape: json("shape", schema.object({ kind: schema.string().max(5) })).notNull(),
+        },
+        {
+            convert: {
+                2: {
+                    size: Expression.literal(size),
+                },
+                3: { shape: Expression.object({ kind: Expression.column("size") }) },
+            },
+        },
+        { package: { ...import.meta.destack.package, version: Version.parse("2026.11.0") } },
+    );
+}
+
+test.each([
+    { name: "convert replicated rows", size: "round", rows: [{ kind: "round" }] },
+    { name: "delete invalid converted rows", size: "rounded", rows: [] },
+])("$name", async ({ size, rows }) => {
+    // store a style in a table whose rows load again
+    const earlier = defineTable(
+        "style",
+        { id: text("id").primaryKey() },
+        {},
+        { package: { ...import.meta.destack.package, version: Version.parse("2026.10.0") } },
+    );
+    const later = shapedStyles(size);
+    const database = await open([earlier]);
+    const names = new Set([earlier[TABLE].sqlName]);
+    const options = { scope: TEST_SCOPE, replicated: names, reloaded: names };
+    await database.migrate([earlier], options);
+    await database.transaction(
+        async (transaction) =>
+            await transaction.log.asReplica(
+                async () => await transaction.insert(earlier).values({ id: "1" }),
+            ),
+    );
+
+    // convert it through two editions
+    await database.migrate([later], options);
+    const converted = await database.select({ shape: later.shape }).from(later);
+    expect(converted.map(({ shape }) => shape)).toEqual(rows);
+});
+
 test("delete the rows of a reloaded table alone", async () => {
     // store a folder in a replicated table
     const short = defineTable(

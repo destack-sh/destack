@@ -3,7 +3,6 @@ import { insertEpoch } from "../log/schema.ts";
 import { placed, sql } from "../sql/index.ts";
 import type { DatabaseConnection } from "../database/connection.ts";
 import { DatabaseError } from "../error/error.ts";
-import type { ColumnDescription } from "../table/description.ts";
 import { FullTextIndex } from "../search/fulltext.ts";
 import {
     localName,
@@ -278,7 +277,7 @@ async function runStatements(
     );
 }
 
-/** Require a table's stored JSON values to pass their columns' recorded schemas. */
+/** Require a table's stored JSON values to pass their schemas, or empty a table that loads again. */
 async function requireValid(
     database: DatabaseConnection,
     checked: NonNullable<TableStep["checked"]>,
@@ -294,43 +293,37 @@ async function requireValid(
         (column) => column.kind === "json" && checked.columns.includes(column.name),
     );
 
-    // refuse the first invalid value
-    for (const column of columns) {
-        const error = await validateColumn(database, checked.table, column.name, column, dialect);
-        if (error !== undefined) {
+    // parse each column's stored values by its schema
+    const table = placed(checked.table, database.state);
+    for (const { name, value: valueSchema, nullable } of columns) {
+        const validator = fromJsonSchema(valueSchema);
+        const rows = await database.execute(
+            sql.raw(`SELECT ${quote(name)} AS value FROM ${table}`),
+            schema.object({ value: schema.unknown() }),
+        );
+        for (const { value } of rows) {
+            const json: unknown =
+                dialect === "sqlite" && typeof value === "string" ? JSON.parse(value) : value;
+            const parsed = json === null && nullable ? undefined : validator.safeParse(json);
+            if (parsed?.success !== false) {
+                continue;
+            }
+
+            // delete the rows that load again
+            if (checked.isReloaded) {
+                await database.log.asReplica(
+                    async () => await database.run(sql.raw(`DELETE FROM ${table}`)),
+                );
+
+                return;
+            }
+
+            // refuse any other invalid value
             throw DatabaseError.of(
                 "MIGRATION_BROKEN",
-                `'${checked.table}.${column.name}' has a value its new schema rejects: '${schema.prettifyError(error)}'`,
-                { cause: error },
+                `'${checked.table}.${name}' has a value its new schema rejects: '${schema.prettifyError(parsed.error)}'`,
+                { cause: parsed.error },
             );
         }
     }
-}
-
-/** Parse a JSON column's stored values by a description's schema, returning the first error. */
-export async function validateColumn(
-    database: DatabaseConnection,
-    table: string,
-    name: string,
-    { value: valueSchema, nullable }: Pick<ColumnDescription, "value" | "nullable">,
-    dialect: Dialect,
-): Promise<schema.Error | undefined> {
-    // read the stored values
-    const validator = fromJsonSchema(valueSchema);
-    const rows = await database.execute(
-        sql.raw(`SELECT ${quote(name)} AS value FROM ${placed(table, database.state)}`),
-        schema.object({ value: schema.unknown() }),
-    );
-
-    // parse each until one fails
-    for (const { value } of rows) {
-        const json: unknown =
-            dialect === "sqlite" && typeof value === "string" ? JSON.parse(value) : value;
-        const parsed = json === null && nullable ? undefined : validator.safeParse(json);
-        if (parsed?.success === false) {
-            return parsed.error;
-        }
-    }
-
-    return undefined;
 }

@@ -58,8 +58,8 @@ export interface TableStep extends Step {
     readonly checked?: {
         readonly table: string;
         readonly columns: readonly string[];
-        /** The applied table and column with the values, absent for values the plan converts. */
-        readonly applied?: { readonly table: string; readonly column: string };
+        /** Whether the table's rows load again, so that an invalid value empties it. */
+        readonly isReloaded: boolean;
     };
     /** The table a SQLite replace step rebuilds, written with the plan's other rebuilds. */
     readonly rebuild?: statement.TableRebuild;
@@ -127,8 +127,6 @@ export interface PlanInput {
     readonly purged?: ReadonlySet<string>;
     /** The tables whose rows load again from their homes, emptied when they block a change. */
     readonly reloaded?: ReadonlySet<string>;
-    /** The reloaded tables with a stored value that its new schema refuses, by applied name. */
-    readonly refused?: ReadonlySet<string>;
 }
 
 /** What a plan knows of a table's stored values. */
@@ -137,6 +135,8 @@ interface StoredValues {
     readonly isEmpty: boolean;
     /** Whether the values are checked as the plan applies. */
     readonly values: NonNullable<PlanInput["values"]>;
+    /** Whether the rows load again from their homes. */
+    readonly isReloaded: boolean;
 }
 
 /** List the applied tables whose declared state differs, by applied name. */
@@ -455,13 +455,8 @@ function planDeclared(
             const changes = plan(input.empty.has(name), found);
 
             // empty a table whose rows load again when they block the change
-            const applied = previous.table.name;
-            const isBlocked =
-                found.length > 0 ||
-                input.refused?.has(applied) === true ||
-                changes.some((change) => isUncheckable(change, state));
-            if (isBlocked && input.reloaded?.has(name) === true) {
-                emptied.push(applied);
+            if (found.length > 0 && input.reloaded?.has(name) === true) {
+                emptied.push(previous.table.name);
                 const target = Address.join("table", name, "rows");
                 steps.push(step("delete", target, "safe", "load the rows again", []));
                 steps.push(...plan(true, problems));
@@ -475,15 +470,6 @@ function planDeclared(
     }
 
     return { steps, created, emptied };
-}
-
-/** Report whether a step converts rows into a JSON column, whose values only its apply checks. */
-function isUncheckable({ checked }: TableStep, { table }: TableState): boolean {
-    return (
-        checked !== undefined &&
-        checked.applied === undefined &&
-        table.columns.some(({ name, kind }) => kind === "json" && checked.columns.includes(name))
-    );
 }
 
 /** Plan the creation of a missing table. */
@@ -575,7 +561,7 @@ function planChange(
     isEmpty: boolean,
     problems: Problem[],
     isFollowing: boolean,
-    { namespace, values = "checked" }: PlanInput,
+    { namespace, values = "checked", reloaded }: PlanInput,
 ): TableStep[] {
     // rename a moved table before changing it, with its state under the new name alone
     const name = state.table.name;
@@ -608,7 +594,8 @@ function planChange(
 
     // change the tables, convert rows, then run the changes that need the converted rows
     const changes = changed.filter((each) => each.phase === "tables");
-    changes.push(...convertSteps(state, previous, rendered, { isEmpty, values }, problems));
+    const stored = { isEmpty, values, isReloaded: reloaded?.has(name) === true };
+    changes.push(...convertSteps(state, previous, rendered, stored, problems));
     changes.push(...changed.filter((each) => each.phase === "rows"));
     changes.push(...changed.filter((each) => each.phase === "contract"));
 
@@ -659,7 +646,7 @@ function convertSteps(
     // update rows for each edition assigning columns, an edition that only drops some updating none
     const assigning = conversions.filter(([, assignments]) => Object.keys(assignments).length > 0);
     const updates = assigning.map(([edition]) =>
-        convertRows(state, edition, rendered[edition] ?? {}),
+        convertRows(state, edition, rendered[edition] ?? {}, stored.isReloaded),
     );
 
     return [...updates, ...changeValues(previous, state, editions, stored, problems)];
@@ -1480,6 +1467,7 @@ function convertRows(
     state: TableState,
     edition: string,
     assignments: Readonly<Record<string, string>>,
+    isReloaded: boolean,
 ): TableStep {
     // assign every converted column in one statement
     const name = state.table.name;
@@ -1496,7 +1484,7 @@ function convertRows(
             [`UPDATE ${quote(name)} SET ${set}`],
             "rows",
         ),
-        checked: { table: name, columns: Object.keys(assignments) },
+        checked: { table: name, columns: Object.keys(assignments), isReloaded },
     };
 }
 
@@ -1505,7 +1493,7 @@ function changeValues(
     previous: TableState,
     state: TableState,
     editions: readonly string[],
-    { isEmpty, values }: StoredValues,
+    { isEmpty, values, isReloaded }: StoredValues,
     problems: Problem[],
 ): TableStep[] {
     // compare each retained column's value schema, under its previous name when moved
@@ -1546,11 +1534,7 @@ function changeValues(
                 const target = Address.join("table", name, "column", column.name);
                 steps.push({
                     ...step("convert", target, "fallible", "check the stored values", [], "rows"),
-                    checked: {
-                        table: name,
-                        columns: [column.name],
-                        applied: { table: previous.table.name, column: old.name },
-                    },
+                    checked: { table: name, columns: [column.name], isReloaded },
                 });
             } else {
                 problems.push(...error.data.problems);

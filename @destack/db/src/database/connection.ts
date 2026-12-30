@@ -11,7 +11,7 @@ import {
 } from "../sql/index.ts";
 import { Cache, type Clock, type Environment } from "@destack/environment";
 import { PreparedQueryCache } from "../query/prepared.ts";
-import { present, canonicalize, Digest, schema, Version } from "@destack/schema";
+import { canonicalize, Digest, schema, Version } from "@destack/schema";
 import {
     type Counter,
     type DomainAttributes,
@@ -47,12 +47,11 @@ import {
     deleteStamps,
     writeStamp,
 } from "../migration/state.ts";
-import { applyPlan, validateColumn } from "../migration/apply.ts";
+import { applyPlan } from "../migration/apply.ts";
 import {
     changedTables,
     droppedTables,
     type DatabasePlan,
-    type PlanInput,
     planTables,
     type TablePlan,
 } from "../migration/plan.ts";
@@ -850,7 +849,7 @@ export class DatabaseConnection<
         const reloaded = new Set(
             [...(state.reloaded ?? [])].map((name) => relation(name, namespace)),
         );
-        const input: PlanInput = {
+        const plan = planTables({
             applied,
             others,
             existing,
@@ -867,39 +866,12 @@ export class DatabaseConnection<
             triggers: this.state.triggers,
             reloaded,
             ...(namespace === undefined ? {} : { namespace }),
-        };
-
-        // plan again without the rows of a reloaded table that its new schemas refuse
-        const drafted = planTables(input);
-        const refused = await this.#findRefused(drafted, reloaded);
-        const plan = refused.size === 0 ? drafted : planTables({ ...input, refused });
+        });
 
         return {
             ...plan,
             appliedAt: Object.fromEntries(read.map((entry) => [entry.table, entry.appliedAt])),
         };
-    }
-
-    /** List a plan's reloaded tables with a value that its new schema refuses, by applied name. */
-    async #findRefused(plan: TablePlan, reloaded: ReadonlySet<string>): Promise<Set<string>> {
-        // check the stored values of each unconverted column
-        const refused = new Set<string>();
-        for (const { checked } of plan.steps) {
-            if (checked?.applied === undefined || !reloaded.has(checked.table)) {
-                continue;
-            }
-            const { table, column } = checked.applied;
-            const declared = plan.state
-                .find(({ state }) => state.table.name === checked.table)
-                ?.state.table.columns.find(({ name }) => checked.columns.includes(name));
-            const description = present(declared, `the column checked in ${checked.table}`);
-            const error = await validateColumn(this, table, column, description, this.dialect);
-            if (error !== undefined) {
-                refused.add(table);
-            }
-        }
-
-        return refused;
     }
 
     /** Report whether a manager's tables meet the declaration of a stamp. */
