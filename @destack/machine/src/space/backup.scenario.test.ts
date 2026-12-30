@@ -175,14 +175,15 @@ test("back up and restore a space", async () => {
         { type: "bucket", name: "files", added: 1, changed: 0, deleted: 1 },
         { type: "git", name: "repositories", added: 1, changed: 0, deleted: 0 },
     ]);
-    const restoredAt = fixture.environment.clock.now();
+    const stored = await fixture.database.select().from(revision.table);
+    const earlier = new Set(stored.map((row) => row.id));
     await backupsOf().restore({ spaceId, id });
     await fixture.simulation.idle();
 
     // list the restore of many objects as one entry of the space
-    const listed = await objects.revision.findMany({ scope: spaceId, where: REVISION_TIMELINE });
-    const since = listed.filter(({ endedAt }) => endedAt >= restoredAt);
-    expect(since.map(({ parent, kind }) => [parent.type, kind])).toEqual([["backup", "create"]]);
+    const timeline = await objects.revision.findMany({ scope: spaceId, where: REVISION_TIMELINE });
+    const added = timeline.filter((row) => !earlier.has(row.id));
+    expect(added.map(({ parent, kind }) => [parent.type, kind])).toEqual([["backup", "create"]]);
     const { table } = object.backup;
     const rows = await fixture.database.select().from(table).orderBy(table.createdAt);
     expect(
