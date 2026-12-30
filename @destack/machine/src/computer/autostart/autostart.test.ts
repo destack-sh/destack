@@ -166,6 +166,7 @@ ProtectSystem=strict
 ProtectHome=yes
 PrivateTmp=yes
 ReadWritePaths=/var/lib/destack
+Environment="NODE_EXTRA_CA_CERTS=/etc/ssl/certs/ca-certificates.crt"
 NoNewPrivileges=yes
 
 [Install]

@@ -241,7 +241,7 @@ export class SystemdService implements AutostartRegistration {
                 "ProtectHome=yes",
                 "PrivateTmp=yes",
                 `ReadWritePaths=${this.directory}`,
-                // delegate memory, cpu, and pids cgroup v2 controllers on machine (never set ProtectControlGroups)
+                // delegate cgroups v2 on machine; trust system CA bundle (including AWS RDS) on universe
                 ...(role === "machine"
                     ? ["Delegate=memory cpu pids", "DelegateSubgroup=server"]
                     : [
