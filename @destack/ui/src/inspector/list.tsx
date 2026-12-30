@@ -21,7 +21,7 @@ import {
     type JSX,
     LayoutCatalog,
     Loading,
-    type LocationList,
+    LocationList,
     Show,
     useClient,
     useLocale,
@@ -220,7 +220,7 @@ function InspectorListRoot(properties: {
     const relations = useRelations();
     const { change } = useLocationState();
     const filter = (condition: JsonCondition) =>
-        change({ list: { ...state.list(), filter: condition } });
+        change({ list: LocationList.filtered(state.list(), condition) });
 
     return (
         <InspectorListContext value={state}>

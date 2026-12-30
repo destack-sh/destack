@@ -36,9 +36,12 @@ const locationList = schema.object({
 
 /** The list an entry shows: a type's objects within a condition, as the person filters them. */
 export const LocationList = Object.assign(locationList, {
-    /** Return a list as it reads its first page, null for none. */
-    first(list: LocationList | null): LocationList | null {
-        return list && { object: list.object, within: list.within, filter: list.filter };
+    /** Return a list with another filter, from its first page. */
+    filtered(
+        { object, within }: Pick<LocationList, "object" | "within">,
+        filter: LocationList["filter"],
+    ): LocationList {
+        return { object, within, filter };
     },
 });
 /** The list an entry shows: a type's objects within a condition, as the person filters them. */
@@ -330,10 +333,11 @@ export function useLocation<State extends schema.Object>(
 
         // keep the list of the same page, and that the route's pages show none
         const isKept = isSameParameters || (isSameRoute && current.list === null);
-        const list =
-            isKept && current.list !== undefined
-                ? { list: isSameLayout ? current.list : LocationList.first(current.list) }
-                : undefined;
+        const shown =
+            isSameLayout || !current.list
+                ? current.list
+                : LocationList.filtered(current.list, current.list.filter);
+        const list = isKept && shown !== undefined ? { list: shown } : undefined;
 
         // log the move, then move
         log.info("destack.view.navigate", {

@@ -18,7 +18,7 @@ import { testBrowser } from "../test/browser.ts";
 import { framedMount } from "../test/frame.ts";
 import { frameShell } from "../test/shell.ts";
 import { createEffect, flush, onCleanup, untrack } from "../solid/reactive.ts";
-import { LocationState, useLocation } from "./location.ts";
+import { LocationList, LocationState, useLocation } from "./location.ts";
 import { useLink } from "./link.tsx";
 import { Outlet } from "./outlet.tsx";
 import { PanelOutlet } from "./panel.tsx";
@@ -457,6 +457,16 @@ test("leave the list of a page behind", () => {
         listAfter(null, "recipes"),
         listAfter(null, "trips"),
     ]).toEqual([list, undefined, null, null]);
+});
+
+test("read the first page of another filter", () => {
+    const list = { object: space.typeReference, within: { name: "home" }, filter: {}, limit: 200 };
+
+    expect(LocationList.filtered(list, { name: "trips" })).toEqual({
+        object: space.typeReference,
+        within: { name: "home" },
+        filter: { name: "trips" },
+    });
 });
 
 test("read the first page of another layout", () => {
