@@ -1,6 +1,6 @@
 import { expect, test } from "@destack/test";
 import { render } from "@destack/view/test";
-import { flush } from "@destack/view";
+import { createSignal, flush, type JSX, onCleanup, Show } from "@destack/view";
 import { Field, FieldLabel } from "../field/index.ts";
 import { OtpField, OtpFieldGroup, OtpFieldSlot } from "./index.ts";
 
@@ -23,6 +23,14 @@ function drawCode(changes: string[], completions: string[]): HTMLElement {
             </OtpField>
         </Field>
     )).container;
+}
+
+/** Render a code input that blurs as it unmounts, as one in a closing dialog does. */
+function Closing(): JSX.Element {
+    let input: HTMLInputElement | undefined;
+    onCleanup(() => input?.blur());
+
+    return <OtpField maxLength={4} ref={(element) => (input = element)} />;
 }
 
 /** Type text into an input as a paste or autofill would. */
@@ -98,4 +106,20 @@ test("focus an autofocused field once mounted, after the document's first", () =
     flush();
 
     expect(document.activeElement === container.querySelector("input")).toBe(true);
+});
+
+test("unmount a focused field", () => {
+    const [isShown, setShown] = createSignal(true);
+    const { container } = render(() => (
+        <Show when={isShown()}>
+            <Closing />
+        </Show>
+    ));
+    container.querySelector("input")?.focus();
+    flush();
+
+    // expect the field to leave without an error
+    setShown(false);
+    flush();
+    expect(container.querySelector("input")).toBeNull();
 });

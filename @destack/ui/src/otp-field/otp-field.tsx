@@ -145,8 +145,10 @@ export class OtpFieldState {
             defaultValue: untrack(() => properties.defaultValue) ?? "",
             onChange: (next) => properties.onValueChange?.(next),
         });
-        const [isFocused, setFocused] = createSignal(false);
-        const [selection, setSelection] = createSignal<readonly [number, number]>([0, 0]);
+        const [isFocused, setFocused] = createSignal(false, { ownedWrite: true });
+        const [selection, setSelection] = createSignal<readonly [number, number]>([0, 0], {
+            ownedWrite: true,
+        });
         this.#properties = properties;
         this.value = value;
         this.isFocused = isFocused;
