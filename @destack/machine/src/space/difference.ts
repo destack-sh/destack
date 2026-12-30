@@ -234,6 +234,7 @@ export class SpaceDifference {
         identifiers: ReadonlyMap<string, string>,
         additions: Additions,
         isHistoryAbsent: boolean,
+        unrestored: ReadonlySet<string | undefined>,
     ) {
         // set the space and the snapshots
         this.#space = space;
@@ -244,11 +245,7 @@ export class SpaceDifference {
         this.#identifiers = identifiers;
         this.#additions = additions;
         this.isHistoryAbsent = isHistoryAbsent;
-        this.#unrestored = new Set(
-            space.database.tables
-                .filter((table) => table[TABLE].restore === "none")
-                .flatMap((table) => table[TABLE].tags?.names ?? []),
-        );
+        this.#unrestored = unrestored;
     }
 
     /** Compare two snapshots, the wanted one with the identifiers that its objects have here. */
@@ -293,6 +290,15 @@ export class SpaceDifference {
             ]),
             rewrite: async (table: Table, row: Row) => rewrite(table, row, identifiers),
         };
+
+        // list the types that no restore writes
+        const unrestored = new Set(
+            (await space.tables())
+                .filter((table) => table[TABLE].restore === "none")
+                .flatMap((table) => table[TABLE].tags?.names ?? []),
+        );
+
+        // compare without a restore
         const { restore } = options;
         if (restore === null) {
             const stamp = { properties: stampedOf, write: (_table: Table, row: Row) => row };
@@ -305,6 +311,7 @@ export class SpaceDifference {
                 identifiers,
                 { objects: new Set(), tables: [], links: new Set() },
                 false,
+                unrestored,
             );
         }
 
@@ -330,6 +337,7 @@ export class SpaceDifference {
             identifiers,
             additions,
             isHistoryAbsent,
+            unrestored,
         );
     }
 

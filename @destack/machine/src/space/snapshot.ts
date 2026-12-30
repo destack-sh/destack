@@ -174,7 +174,7 @@ export const SpaceSnapshot = Object.assign(snapshotSchema, {
             space: space.id,
             ancestors: null,
             database: rows,
-            types: typesOf(database.tables),
+            types: typesOf(await space.tables()),
             resources,
             selection: null,
             omitted: 0,

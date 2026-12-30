@@ -22,7 +22,7 @@ import { TelemetryScope } from "@destack/telemetry";
 import * as registryObject from "@destack/registry/object";
 import { findOwnerHome } from "../machine/registry.ts";
 import * as packageRuntime from "@destack/package/runtime";
-import { and, eq, isNotNull, TABLE, type TableState } from "@destack/db";
+import { and, eq, isNotNull, Table, TABLE, type TableState } from "@destack/db";
 import { Failure } from "@destack/error";
 import { SpaceStore } from "./store.ts";
 import { SpaceNetwork } from "./network.ts";
@@ -711,6 +711,14 @@ export class Space {
                 return start;
             },
         );
+    }
+
+    /** List the declared tables with those of the applied releases, which declare theirs later. */
+    async tables(): Promise<readonly Table[]> {
+        const main = await SpaceTransfer.main(this, this.id);
+        const types = (main?.states ?? []).flatMap((state) => SpaceDatabase.types(state));
+
+        return [...Table.affected(types.flatMap((type) => type.tables)), ...this.database.tables];
     }
 
     /** Set the main database up for this engine and new releases, answering the ones it refuses. */

@@ -23,7 +23,14 @@ import { MAIN_DATABASE } from "@destack/installation/declare";
 import { SPACE_PROVIDER } from "@destack/installation/object";
 import installationPackage from "@destack/installation/package";
 import { KNOWN_TYPES, spaceReplicated, spaceTables } from "@destack/installation/stack";
-import { call, ObjectDescription, type ObjectType, type Package, tablesOf } from "@destack/object";
+import {
+    call,
+    ObjectDescription,
+    type ObjectType,
+    ObjectTypePool,
+    type Package,
+    tablesOf,
+} from "@destack/object";
 import objectPackage from "@destack/object/package";
 import { PackageId } from "@destack/package";
 import { packageObject } from "@destack/registry/object";
@@ -137,6 +144,14 @@ export class SpaceDatabase {
         const replicated = derived.replicated ?? [];
 
         return [...new Set(replicated)].filter((table) => !kernel.has(table));
+    }
+
+    /** Declare the types a release stores, with those of the protocols it implements. */
+    static types({ protocols, types }: ReleaseTypes): ObjectType[] {
+        const declared = ObjectTypePool.of(ENGINE_TYPES).declare(types);
+        const implemented = ENGINE_TYPES.filter((type) => protocols.includes(type.package.id));
+
+        return [...declared, ...implemented];
     }
 
     /** Describe the tables a release requires. */
