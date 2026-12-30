@@ -8,6 +8,7 @@ import {
     type ObjectFacetValue,
     type ObjectType,
     type QuickFilter,
+    revision,
 } from "@destack/object";
 import { canonicalize, present } from "@destack/schema";
 import * as style from "@destack/style";
@@ -492,12 +493,23 @@ function useChoice(): Accessor<Choice> {
         if (chosen === null) {
             return Choice.none(locale(), field);
         }
-        // a type by its plural
+        // a type by its entries in a history, else by its plural
         else if (shown !== undefined) {
+            const { title, tracked } = shown.declared;
+            const isHistory = ObjectTypeReference.isSame(
+                object.typeReference,
+                revision.typeReference,
+            );
+            const entries = isHistory ? tracked?.entries : undefined;
+
             return {
                 value: chosen,
-                title: locale().capitalize(locale().render(shown.declared.title, { count: 2 })),
-                icon: { icon: shown.declared.icon ?? "box" },
+                title: locale().capitalize(
+                    entries === undefined
+                        ? locale().render(title, { count: 2 })
+                        : locale().render(entries.title),
+                ),
+                icon: { icon: entries?.icon ?? shown.declared.icon ?? "box" },
             };
         }
         // a value of the field

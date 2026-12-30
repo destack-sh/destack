@@ -17,7 +17,8 @@ import { Step } from "../method/step.ts";
 import type { ObjectType } from "../object/object.ts";
 import type { Procedure, ReplayFields, TargetFields } from "../method/procedure.ts";
 import { type TraitPermission, type TraitBehavior, callableTrait } from "./trait.ts";
-import { t } from "@destack/locale";
+import type { IconName } from "@destack/icon";
+import { type Message, t } from "@destack/locale";
 import { ObjectError } from "../error/error.ts";
 import { FieldRevision, REVISION_KINDS } from "../history/line.ts";
 import { ReadMoment } from "../replica/replica.ts";
@@ -49,6 +50,8 @@ export interface TrackedDefinition<
     readonly session?: Duration;
     /** The fields without a history, such as the count of an issue's events. */
     readonly except?: readonly string[];
+    /** What its entries in a history are, such as restores, the type itself by default. */
+    readonly entries?: { readonly title: Message; readonly icon: IconName };
 }
 
 /** The methods history derives. */
