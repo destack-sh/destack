@@ -5,6 +5,7 @@ import { Condition, type SelectRecord } from "@destack/db";
 import type { Snapshot } from "@destack/db/database";
 import { argument, plural, t } from "@destack/locale";
 import {
+    AccessPresentation,
     controlled,
     defineObject,
     expiring,
@@ -133,6 +134,16 @@ export const ExportInstallation = schema.object({
 /** An app of a file. */
 export type ExportInstallation = schema.Infer<typeof ExportInstallation>;
 
+/** An app that a restore of a file installs. */
+export const BackupInstallation = ExportInstallation.extend({
+    /** Whether the space trusts it. */
+    trust: schema.enum(["trusted", "untrusted"]),
+    /** What it may do from its first deploy on, empty for one that requests nothing. */
+    access: schema.array(AccessPresentation),
+});
+/** An app that a restore of a file installs. */
+export type BackupInstallation = schema.Infer<typeof BackupInstallation>;
+
 /** How many objects give a person, a group, an agent or a contact access by a field. */
 export const PersonCount = schema.object({
     /** The identifier. */
@@ -157,7 +168,7 @@ export const BackupComparison = schema.object({
     file: schema
         .object({
             /** The apps that the space lacks. */
-            installations: schema.array(ExportInstallation),
+            installations: schema.array(BackupInstallation),
             /** The apps that it leaves out, as they have no release here. */
             omitted: schema.array(BackupOmission),
         })
