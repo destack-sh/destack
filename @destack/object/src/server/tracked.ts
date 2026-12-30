@@ -46,6 +46,8 @@ interface DifferenceRequest {
     readonly time: number;
     /** The log position before the difference. */
     readonly from: LogPosition;
+    /** The kind of its revisions. */
+    readonly kind: "create" | "restore";
 }
 
 /** The fields that a difference changed outside the row of an object. */
@@ -436,6 +438,29 @@ export const TrackedHistory = {
         }
     },
 
+    /** Create the revision of the creation of an object that no call makes. */
+    async creation(
+        object: ObjectType,
+        row: Row,
+        request: Omit<DifferenceRequest, "kind">,
+        crypto: DigestCrypto,
+    ): Promise<Select<typeof revision.table>> {
+        // record every value of the object
+        const { tracked } = object.declared;
+        const definition = present(tracked, `the history of '${object.name}'`);
+        const difference = { kind: "added", row } as const;
+        const created = await revisionOf(
+            object,
+            definition,
+            difference,
+            new Map(),
+            { ...request, kind: "create" },
+            crypto,
+        );
+
+        return present(created, `the revision of '${object.name}'`);
+    },
+
     /** Find the first object a permission reads through whose record decides it without history. */
     refusal(
         recorder: ObjectType,
@@ -643,7 +668,7 @@ async function revisionOf(
     options: TrackedDefinition,
     difference: RowDifference,
     edits: ReadonlyMap<string, ObjectEdit>,
-    { requestId, caller, time, from }: DifferenceRequest,
+    { requestId, caller, time, from, kind: action }: DifferenceRequest,
     crypto: DigestCrypto,
 ): Promise<Select<typeof revision.table> | undefined> {
     // leave a deleted object, whose history is deleted with it
@@ -677,7 +702,7 @@ async function revisionOf(
             parent: object.reference(scope, id),
             caller,
             actors: [],
-            kind: "restore",
+            kind: action,
             requestId,
             startedAt: time,
             endedAt: time,

@@ -67,6 +67,9 @@ export type RevisionTable = ObjectTable<
     { readonly nested: { readonly in: "any"; readonly add: "revision" } }
 >;
 
+/** The condition of a space's timeline, where a restore is one entry: the creation of its copy. */
+export const REVISION_TIMELINE = { kind: { ne: "restore" } } as const;
+
 /** The revisions of a scope, one per writer's session of changes to an object. */
 export const revision = defineObject({
     name: "revision",
@@ -83,6 +86,11 @@ export const revision = defineObject({
         recent: {
             kind: "index",
             on: ["scope", "endedAt"],
+        },
+        timeline: {
+            kind: "index",
+            on: ["scope", "endedAt"],
+            where: REVISION_TIMELINE,
         },
         type: {
             kind: "index",
