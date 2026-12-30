@@ -2759,6 +2759,11 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
             return [{ kind: session.kind, message, subject }];
         }
 
+        // write a revision of a later edition as an edit, whose fields this one lacks
+        if (session.edition > this.edition) {
+            return [this.event("update")];
+        }
+
         // read the revision in the type's edition
         const upgraded = this.upgradeRevision(session);
         const isOverride = session.kind === "override";

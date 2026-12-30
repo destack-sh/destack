@@ -1159,6 +1159,17 @@ test("read an earlier edition's revision in the type's edition", () => {
     expect(() => note.upgradeRevision({ edition: 3, fields: {}, texts: [] })).toThrow(
         "edition '3' is invalid: a revision has it, but 'note' is at edition '2'",
     );
+
+    // expect an edit alone
+    const later = {
+        kind: "update" as const,
+        caller: principal.user.reference("universe", users.alice),
+        edition: 3,
+        fields: { label: { before: "Plan", after: "Roadmap" } },
+        texts: [],
+        share: null,
+    };
+    expect(note.lines(later, {})).toEqual([note.event("update")]);
 });
 
 test("phrase a field's changes in its own words", () => {
