@@ -26,7 +26,7 @@ import { mergeStates } from "./merge.ts";
 import { DatabaseHandle } from "../database/handle.ts";
 import { applyPlan } from "./apply.ts";
 import { TestDatabase } from "../test/database.ts";
-import { post, remark } from "../dependent/test/fixture.ts";
+import { post, remark, section } from "../dependent/test/fixture.ts";
 import { placed } from "../sql/index.ts";
 import { declareState, ENGINE, readState } from "./state.ts";
 import { DATABASE_MANAGER, STAMP, STATE } from "../log/format.ts";
@@ -796,6 +796,19 @@ test("drop referencing tables first", async () => {
         `destructive delete table/${table(page)}: drop table`,
         `destructive delete table/${table(folderTwo)}: drop table`,
     ]);
+});
+
+test("drop tables with dependent triggers", async () => {
+    // apply the posts and sections deleting their remarks, then purge the package
+    const database = await open([]);
+    const { id } = post[TABLE].package;
+    const applied = { scope: TEST_SCOPE, manager: "posts", packages: [id] };
+    await database.migrate([remark, post, section], applied);
+    await database.migrate([], { ...applied, purged: [id] });
+
+    expect(await database.unapplied([remark, post, section])).toEqual(
+        [remark, post, section].map(table),
+    );
 });
 
 test("refuse dropping a table that a staying table references", async () => {

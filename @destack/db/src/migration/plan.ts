@@ -268,12 +268,11 @@ export function planTables(input: PlanInput): TablePlan {
 
     // find the other tables whose triggers read or write a rebuilt table
     const replaced = new Set(rebuilds.map(({ table }) => table.name));
-    const isTriggering = (state: TableState) =>
-        TRIGGERS.some((set) => set.tables(state).some((name) => replaced.has(name)));
     const triggered = others.filter(
-        (state) => !following.has(state.table.name) && isTriggering(state),
+        (state) =>
+            !following.has(state.table.name) &&
+            TRIGGERS.some((set) => set.tables(state).some((name) => replaced.has(name))),
     );
-    const removed = applied.filter((state) => leaving.has(state.table.name) && isTriggering(state));
 
     // reinstall the changed tables' triggers around the steps, leaving lazy SQLite log triggers out
     const log = input.log ?? "durable";
@@ -329,7 +328,10 @@ export function planTables(input: PlanInput): TablePlan {
             // delete the rows while the triggers still maintain their indexes
             ...emptied.map((name) => `DELETE FROM ${quote(name)}`),
             ...triggers.before,
-            ...removed.flatMap((state) => TRIGGERS.flatMap((set) => set.remove(state, dialect))),
+            // remove the dropped tables' triggers, as SQLite drops no table whose trigger names a dropped one
+            ...applied
+                .filter((state) => leaving.has(state.table.name))
+                .flatMap((state) => TRIGGERS.flatMap((set) => set.remove(state, dialect))),
         ],
         released,
         restored,
