@@ -41,11 +41,23 @@ export function useAnchorReveal(reveal: AnchorReveal): void {
     onCleanup(() => reveals?.delete(reveal));
 }
 
+/** Report whether the entry has the place of what scrolls here, outside a preview or a page. */
+function useEntryPlace(): boolean {
+    return useContext(EntryScrollContext) && useContext(AnchorContext) === null;
+}
+
+/** Read how far the entry's page or list is scrolled at first, in pixels. */
+export function useEntryTop(): number {
+    const { state } = useLocationState();
+
+    return useEntryPlace() ? (untrack(state).scroll?.top ?? 0) : 0;
+}
+
 /** Keep where a page or its list is scrolled to in its entry, and scroll it where that says. */
 export function useEntryScroll(scroller: Accessor<HTMLElement | undefined>): AnchorReveals {
     // leave out a preview over the entry's page, and a list that scrolls inside a page
     const reveals = new Set<AnchorReveal>();
-    if (!useContext(EntryScrollContext) || useContext(AnchorContext) !== null) {
+    if (!useEntryPlace()) {
         return reveals;
     }
 

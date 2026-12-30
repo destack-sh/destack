@@ -1,11 +1,12 @@
 import { none } from "@destack/access";
+import { MemoryNavigation } from "@destack/environment/browser";
 import { argument, plural, t } from "@destack/locale";
 import { defineObject, field } from "@destack/object";
 import { Repeat, schema } from "@destack/schema";
 import { Scope } from "@destack/sync";
 import { expect, onTestFinished, test, vi } from "@destack/test";
-import { ActionRegistry, flush, For } from "@destack/view";
-import { render, stubPopovers, wait } from "@destack/view/test";
+import { ActionRegistry, flush, For, LocationState } from "@destack/view";
+import { render, stubPopovers, testBrowser, wait } from "@destack/view/test";
 import { TableHead, TableHeader, TableRow } from "../table/index.ts";
 import { ObjectTable, ObjectTableRow, ObjectTableRows, ObjectTableValue } from "./object-table.tsx";
 import { layOutElements, layOutItems } from "../virtualizer/test/layout.ts";
@@ -109,6 +110,55 @@ test("render the rows in view and some after them", () => {
         Number(row.getAttribute("data-anchor")),
     );
     expect(shown).toEqual(Array.from({ length: 18 }, (_, index) => index));
+});
+
+test("draw the rows of the entry's place first", () => {
+    // go back to an entry scrolled to row 300 of 400
+    const height = 41;
+    layOutElements({ client: 10 * height, scroll: 400 * height });
+    layOutItems(() => height);
+    const navigation = new MemoryNavigation("https://gym.example.test/lessons");
+    LocationState.update(navigation, navigation.currentEntry.key, {
+        scroll: { top: 300 * height, anchor: { key: "300", offset: 0 } },
+    });
+
+    // move the rows up as their viewport scrolls
+    const place = vi
+        .spyOn(HTMLTableSectionElement.prototype, "getBoundingClientRect")
+        .mockImplementation(function (this: HTMLTableSectionElement) {
+            const viewport = this.closest("[data-slot=object-table-viewport]");
+
+            return new DOMRect(0, -(viewport?.scrollTop ?? 0));
+        });
+    onTestFinished(() => place.mockRestore());
+    const rows = Array.from({ length: 400 }, (_, index) => ({ ...ROW, id: String(index) }));
+
+    // record each row drawn
+    const drawn = new Set<number>();
+    render(
+        () => (
+            <ObjectTable object={lesson}>
+                <ObjectTableRows each={rows}>
+                    {(row) => {
+                        drawn.add(Number(row().id));
+
+                        return (
+                            <ObjectTableRow object={lesson} row={row()}>
+                                <td>{row().level}</td>
+                            </ObjectTableRow>
+                        );
+                    }}
+                </ObjectTableRows>
+            </ObjectTable>
+        ),
+        { actions: new ActionRegistry(), environment: { ...testBrowser(), navigation } },
+    );
+    flush();
+
+    // expect the ten in view, with eight more on either side
+    expect([...drawn].toSorted((left, right) => left - right)).toEqual(
+        Array.from({ length: 26 }, (_, index) => 292 + index),
+    );
 });
 
 test("fix the column widths as a person scrolls, until the room across changes", () => {

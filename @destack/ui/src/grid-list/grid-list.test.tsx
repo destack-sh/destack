@@ -1,7 +1,7 @@
 import { t } from "@destack/locale";
 import { defineAction } from "@destack/object";
 import { expect, onTestFinished, test, vi } from "@destack/test";
-import { createMemo, createSignal, flush, handle, Loading, omit } from "@destack/view";
+import { createMemo, createSignal, flush, handle, Loading, omit, untrack } from "@destack/view";
 import { markup, render } from "@destack/view/test";
 import {
     AutocompleteContext,
@@ -18,6 +18,7 @@ import {
     GridListProvider,
     GridListViewport,
 } from "./index.ts";
+import { layOutElements, layOutItems } from "../virtualizer/test/layout.ts";
 
 /** The digits of a test grid list, four of them. */
 const DIGITS: readonly CollectionSection<string>[] = [
@@ -451,6 +452,47 @@ test("skip remeasuring on insert", () => {
     flush();
 
     expect(measured).toEqual(["d"]);
+});
+
+test("draw the rows of the first place first", () => {
+    // start at row 300 of 400 in a viewport with room for ten
+    const height = 36;
+    layOutElements({ client: 10 * height, scroll: 400 * height });
+    layOutItems(() => height);
+    const drawn = new Set<number>();
+    render(() => {
+        const grid = new GridListState<number>({
+            sections: () => [{ key: "", items: Array.from({ length: 400 }, (_, index) => index) }],
+            key: String,
+            text: String,
+            rowHeight: height,
+            initialOffset: 300 * height,
+        });
+
+        return (
+            <GridListProvider state={grid}>
+                <GridListViewport>
+                    <GridList state={grid} label={String}>
+                        {(cell) => {
+                            drawn.add(untrack(() => cell.item));
+
+                            return (
+                                <div {...omit(cell, "item", "isActive", "isSelected")}>
+                                    {cell.item}
+                                </div>
+                            );
+                        }}
+                    </GridList>
+                </GridListViewport>
+            </GridListProvider>
+        );
+    });
+    flush();
+
+    // expect the 24 drawn before a measurement, with eight more on either side
+    expect([...drawn].toSorted((left, right) => left - right)).toEqual(
+        Array.from({ length: 40 }, (_, index) => 292 + index),
+    );
 });
 
 test("head empty sections", () => {

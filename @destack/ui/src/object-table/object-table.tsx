@@ -31,6 +31,7 @@ import {
     PERSON_EVENTS,
     useAnchorReveal,
     useEntryScroll,
+    useEntryTop,
 } from "../scroll-area/anchor.ts";
 import { followOffset, type Scroll, ScrollerContext } from "../scroll-area/scroller.ts";
 import { ActionSelect } from "../action/index.ts";
@@ -116,7 +117,12 @@ export type ObjectTableProperties = TableElementProperties<JSX.HTMLAttributes<HT
 };
 
 /** What scrolls the rows of the table around, null outside one. */
-const ObjectTableScrollerContext = createContext<Accessor<HTMLElement | undefined> | null>(null);
+const ObjectTableScrollerContext = createContext<{
+    /** The element that scrolls them. */
+    readonly element: Accessor<HTMLElement | undefined>;
+    /** Where it is scrolled to at first, in pixels. */
+    readonly top: number;
+} | null>(null);
 
 /** The place of a row among those a table draws, null for a row drawn on its own. */
 const ObjectTableRowContext = createContext<{
@@ -135,6 +141,7 @@ export function ObjectTable(properties: ObjectTableProperties): JSX.Element {
 
     // keep where the table is scrolled to in its entry
     const [scroller, setScroller] = createSignal<HTMLElement>();
+    const top = useEntryTop();
     const reveals = useEntryScroll(scroller);
 
     // scroll the rows with the page around the table where it says so
@@ -148,7 +155,7 @@ export function ObjectTable(properties: ObjectTableProperties): JSX.Element {
 
     // draw the table in what scrolls its rows
     const content = () => (
-        <ObjectTableScrollerContext value={rows}>
+        <ObjectTableScrollerContext value={rows === null ? null : { element: rows, top }}>
             <Table
                 {...omit(properties, "object", "scroll", "children")}
                 ref={[place(starting), setTable]}
@@ -257,7 +264,7 @@ export function ObjectTableRows<Row extends ObjectRow>(
     properties: ObjectTableRowsProperties<Row>,
 ): JSX.Element {
     // follow where the rows start in what scrolls them
-    const scroller = present(
+    const { element: scroller, top } = present(
         useContext(ObjectTableScrollerContext),
         "the scroller of the table around",
     );
@@ -283,6 +290,7 @@ export function ObjectTableRows<Row extends ObjectRow>(
             return (index) => known[index] ?? index;
         },
         scrollElement: scroller,
+        initialOffset: top,
         scrollMargin: () => offset() ?? 0,
         persisted: () => {
             const index = keys().indexOf(focused() ?? "");
