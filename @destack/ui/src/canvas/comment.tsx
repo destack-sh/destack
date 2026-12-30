@@ -38,6 +38,7 @@ import {
     useCommentable,
 } from "../object-activity/index.ts";
 import { type CanvasPoint, commentShapes } from "./action.ts";
+import { pixels } from "./pixels.ts";
 import { type CanvasBox, CanvasState, useCanvas } from "./state.ts";
 
 /** The width of a mark in pixels: a small avatar and the ring around it. */
@@ -267,11 +268,6 @@ interface CanvasMark {
     readonly threads: readonly ActivityCommentRow[];
     /** The place of each thread on the canvas. */
     readonly places: readonly CanvasBox[];
-}
-
-/** Write a distance in pixels. */
-function pixels(distance: number): string {
-    return `${String(distance)}px`;
 }
 
 /** Read the empty box at a point. */

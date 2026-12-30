@@ -2803,7 +2803,10 @@
         },
         "22wcgdbte9p99": {
             "source": [".input {$count :number}", ".match $count", "one {{box}}", "* {{boxes}}"],
-            "locations": ["src/canvas/comment.browser.scenario.tsx"],
+            "locations": [
+                "src/canvas/comment.browser.scenario.tsx",
+                "src/canvas/reaction.browser.scenario.tsx"
+            ],
             "translation": [
                 ".input {$count :number}",
                 ".match $count",
@@ -3164,7 +3167,10 @@
         "280mktufp8lpq": {
             "source": "left",
             "context": "label",
-            "locations": ["src/canvas/comment.browser.scenario.tsx"],
+            "locations": [
+                "src/canvas/comment.browser.scenario.tsx",
+                "src/canvas/reaction.browser.scenario.tsx"
+            ],
             "translation": "links"
         },
         "281o1vmbyp5tn": {
@@ -4047,6 +4053,7 @@
                 "src/action/action.scenario.tsx",
                 "src/activity/activity.browser.scenario.tsx",
                 "src/canvas/comment.browser.scenario.tsx",
+                "src/canvas/reaction.browser.scenario.tsx",
                 "src/frame/pane.browser.scenario.tsx",
                 "src/history/history.browser.scenario.tsx",
                 "src/inspector/activity.browser.scenario.tsx",
@@ -9329,6 +9336,12 @@
             "context": "option",
             "locations": ["src/text-editor/block.tsx"],
             "translation": "Aufgabenliste"
+        },
+        "lw2hl1t1wmm0": {
+            "source": "Boxes",
+            "context": "title",
+            "locations": ["src/canvas/reaction.browser.scenario.tsx"],
+            "translation": "Kästen"
         },
         "lyiwi59n3dx4": {
             "source": "Connections",

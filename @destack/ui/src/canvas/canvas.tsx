@@ -41,6 +41,7 @@ import {
 } from "./action.ts";
 import { ArrowPath } from "./arrow.ts";
 import { backdropFill } from "./backdrop.ts";
+import { pixels } from "./pixels.ts";
 import { CanvasSvg } from "./svg.ts";
 import { Ink, type InkSample, InkStroke } from "./ink.ts";
 import { Outline } from "./outline.ts";
@@ -546,13 +547,15 @@ const styles = style.create({
         borderColor: swatch.accentMark,
         borderRadius: 2,
     }),
-    below: {
+    // stand below the end corner of the selected shape
+    below: (left: string, top: string) => ({
         position: "absolute",
-        insetBlockStart: "100%",
-        insetInlineEnd: 0,
+        left,
+        top,
         marginBlockStart: space[3],
+        translate: "-100% 0",
         pointerEvents: "auto",
-    },
+    }),
     // ring a shape another person selects, outside its own border
     presenceSelection: (left: string, top: string, width: string, height: string, hue: string) => ({
         position: "absolute",
@@ -2245,10 +2248,9 @@ export function CanvasSelection(properties: {
         { equals: (one, other) => CanvasState.isSame(one, other) },
     );
     // list what each part draws, as a list's item keeps its last value while it goes
+    const isDrawing = () => canvas.editing() !== undefined || STROKE_TOOLS.has(canvas.tool());
     const frames = () => {
-        const isBare =
-            isArrow() || canvas.editing() !== undefined || STROKE_TOOLS.has(canvas.tool());
-        const framed = isBare ? undefined : box();
+        const framed = isArrow() || isDrawing() ? undefined : box();
 
         return framed === undefined ? [] : [framed];
     };
@@ -2333,21 +2335,30 @@ export function CanvasSelection(properties: {
                                 )}
                             </For>
                         </Show>
-
-                        {/* What the owner adds below one shape, which takes its own presses */}
-                        <For each={singles()} keyed={(shape) => shape.id}>
-                            {(shape) => (
-                                <div
-                                    {...style.attrs(styles.below)}
-                                    onPointerDown={(event) => event.stopPropagation()}
-                                    onDblClick={(event) => event.stopPropagation()}
-                                >
-                                    {properties.children?.(shape)}
-                                </div>
-                            )}
-                        </For>
                     </div>
                 )}
+            </For>
+
+            {/* What the owner adds below one shape, which takes its own presses */}
+            <For each={isDrawing() ? [] : singles()} keyed={(shape) => shape.id}>
+                {(shape) => {
+                    const at = () => canvas.toScreen(canvas.bounds(shape()));
+
+                    return (
+                        <div
+                            {...style.attrs(
+                                styles.below(
+                                    pixels(at().x + at().width),
+                                    pixels(at().y + at().height),
+                                ),
+                            )}
+                            onPointerDown={(event) => event.stopPropagation()}
+                            onDblClick={(event) => event.stopPropagation()}
+                        >
+                            {properties.children?.(shape)}
+                        </div>
+                    );
+                }}
             </For>
 
             {/* Arrow ends, and the middle that bends a curve */}
@@ -4049,11 +4060,6 @@ function handleCursor(handle: CanvasHandle): string {
     };
 
     return cursors[handle];
-}
-
-/** Write a length in CSS pixels. */
-function pixels(value: number): string {
-    return `${String(value)}px`;
 }
 
 /** Save the shapes an export takes as a file. */
