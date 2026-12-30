@@ -1,6 +1,6 @@
 import { testSimulation } from "@destack/test/world";
 import { expect, test } from "@destack/test";
-import { MimeMessage, type Envelope } from "../mime/index.ts";
+import { MimeMessage } from "../mime/index.ts";
 import { AwsSigner } from "@destack/identity/aws";
 import type { Network } from "@destack/environment";
 import { MailError, type MailReason, SesFailure } from "../error/index.ts";
@@ -30,8 +30,8 @@ const CREDENTIALS = {
 /** The time the requests are signed at. */
 const SENT_AT = new Date("2026-10-03T10:00:00Z");
 
-/** The envelope every test sends. */
-const ENVELOPE: Envelope = { sender: "notices@destack.app", recipients: ["ada@example.com"] };
+/** The recipients every test sends to. */
+const RECIPIENTS = ["ada@example.com"];
 
 /** The message every test sends. */
 const MESSAGE = await MimeMessage.compose(
@@ -192,7 +192,7 @@ test("post to SESv2", async () => {
     });
 
     // send and read the MessageId
-    expect(await client.send(ENVELOPE, MESSAGE, SENT_AT)).toBe("0102018f-message");
+    expect(await client.send(RECIPIENTS, MESSAGE, SENT_AT)).toBe("0102018f-message");
     const [request] = ses.received;
     if (request === undefined) {
         throw new TypeError("expected one request");
@@ -204,7 +204,7 @@ test("post to SESv2", async () => {
         "https://email.eu-central-1.amazonaws.com/v2/email/outbound-emails",
         "POST",
         {
-            FromEmailAddress: "notices@destack.app",
+            FromEmailAddress: "Destack <notices@destack.app>",
             Destination: { ToAddresses: ["ada@example.com"] },
             Content: { Raw: { Data: btoa(MESSAGE.content) } },
             ConfigurationSetName: "destack",
@@ -255,8 +255,8 @@ test("omit unset configuration", async () => {
         },
         environment: environment(ses.fetch),
     });
-    await client.send(ENVELOPE, MESSAGE, SENT_AT);
-    await client.send(ENVELOPE, MESSAGE, SENT_AT);
+    await client.send(RECIPIENTS, MESSAGE, SENT_AT);
+    await client.send(RECIPIENTS, MESSAGE, SENT_AT);
 
     // post only the envelope and message, unsigned by any session token
     const [request] = ses.received;
@@ -268,7 +268,7 @@ test("omit unset configuration", async () => {
     ]).toEqual([
         2,
         {
-            FromEmailAddress: "notices@destack.app",
+            FromEmailAddress: "Destack <notices@destack.app>",
             Destination: { ToAddresses: ["ada@example.com"] },
             Content: { Raw: { Data: btoa(MESSAGE.content) } },
         },
@@ -296,7 +296,9 @@ test.each(REFUSALS)("map %s to its failure with the AWS code", async (_, answer,
         environment: environment(fakeSes(answer).fetch),
     });
 
-    const error = await client.send(ENVELOPE, MESSAGE, SENT_AT).catch((caught: unknown) => caught);
+    const error = await client
+        .send(RECIPIENTS, MESSAGE, SENT_AT)
+        .catch((caught: unknown) => caught);
     if (!MailError.is(error)) {
         throw new TypeError(`expected a MailError, got '${String(error)}'`);
     }
@@ -314,7 +316,9 @@ test("retry failed connections", async () => {
         }),
     });
 
-    const error = await client.send(ENVELOPE, MESSAGE, SENT_AT).catch((caught: unknown) => caught);
+    const error = await client
+        .send(RECIPIENTS, MESSAGE, SENT_AT)
+        .catch((caught: unknown) => caught);
     if (!MailError.is(error)) {
         throw new TypeError(`expected a MailError, got '${String(error)}'`);
     }

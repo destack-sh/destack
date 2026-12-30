@@ -1,7 +1,7 @@
 import { type AwsCredentials, AwsSigner } from "@destack/identity/aws";
 import { schema } from "@destack/schema";
 import type { Environment } from "@destack/environment";
-import type { Envelope, MimeMessage } from "../mime/index.ts";
+import type { MimeMessage } from "../mime/index.ts";
 import type { FamilyError } from "@destack/error";
 import { MailError, SesFailure } from "../error/error.ts";
 
@@ -109,13 +109,13 @@ export class SesClient {
         return signer;
     }
 
-    /** Send a message to the envelope's recipients from its sender and return SES's MessageId. */
-    async send(envelope: Envelope, message: MimeMessage, now: Date): Promise<string> {
-        // send the message's bytes as SES's raw content
+    /** Send a message to its recipients and return SES's MessageId. */
+    async send(recipients: readonly string[], message: MimeMessage, now: Date): Promise<string> {
+        // send the raw message, whose From header SES replaces with this address
         const configurationSet = this.options.configurationSet;
         const body = JSON.stringify({
-            FromEmailAddress: envelope.sender,
-            Destination: { ToAddresses: envelope.recipients },
+            FromEmailAddress: message.from,
+            Destination: { ToAddresses: recipients },
             Content: { Raw: { Data: btoa(message.content) } },
             ...(configurationSet === undefined ? {} : { ConfigurationSetName: configurationSet }),
         });

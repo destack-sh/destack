@@ -9,17 +9,15 @@ export class SesTransport implements MailTransport {
     readonly client: SesClient;
     /** The sender's mailbox, such as `Destack <notices@destack.app>`. */
     readonly from: string;
-    /** The sender's address in the envelope. */
-    readonly #sender: string;
     /** The spans and durations of the sends. */
     readonly #scope: TelemetryScope;
 
     /** Send through a client from a sender's mailbox, refusing a malformed one. */
     constructor(client: SesClient, options: { readonly from: string }) {
-        // keep the client and the sender, and instrument on the client's telemetry
+        // refuse a malformed mailbox, and instrument on the client's telemetry
+        Mailbox.parse(options.from);
         this.client = client;
         this.from = options.from;
-        this.#sender = Mailbox.parse(options.from).address;
         this.#scope = TelemetryScope.of(
             import.meta.destack.package,
             client.options.environment.telemetry,
@@ -38,8 +36,7 @@ export class SesTransport implements MailTransport {
                 // compose the message and send it to its one recipient
                 const { crypto } = this.client.options.environment;
                 const message = await Mail.compose(mail, this.from, crypto);
-                const envelope = { sender: this.#sender, recipients: [mail.to] };
-                await this.client.send(envelope, message, new Date(mail.date));
+                await this.client.send([mail.to], message, new Date(mail.date));
             },
             { kind: "client", duration: { attributes: transport } },
         );

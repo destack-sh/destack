@@ -53,13 +53,16 @@ export interface Draft {
 
 /** A composed RFC 5322 message with MIME bodies, ready for SMTP DATA. */
 export class MimeMessage {
+    /** The author's mailbox as the From header writes it, such as `Destack <notices@destack.app>`. */
+    readonly from: string;
     /** The Message-ID, in angle brackets. */
     readonly messageId: string;
     /** The message in 7-bit ASCII, lines ending in CRLF. */
     readonly content: string;
 
     /** Create a composed message. */
-    private constructor(messageId: string, content: string) {
+    private constructor(from: string, messageId: string, content: string) {
+        this.from = from;
         this.messageId = messageId;
         this.content = content;
     }
@@ -76,6 +79,7 @@ export class MimeMessage {
         // derive the Message-ID and the boundary from the digest of the From address and the key
         const from = typeof draft.from === "string" ? Mailbox.parse(draft.from) : draft.from;
         const digest = await digestKey(from.address, draft.key, crypto);
+        const author = from.tokens().join(" ");
         const messageId = `<${digest}@${from.domain}>`;
         const boundary = `=_${digest}`;
 
@@ -114,7 +118,7 @@ export class MimeMessage {
         // write only a text body
         const text = writePart("text/plain", draft.text);
         if (draft.html === undefined) {
-            return new MimeMessage(messageId, `${writeHeaders(headers)}${text}`);
+            return new MimeMessage(author, messageId, `${writeHeaders(headers)}${text}`);
         }
 
         // write both bodies as alternatives, text first
@@ -125,7 +129,11 @@ export class MimeMessage {
         ]);
         const body = `--${boundary}\r\n${text}--${boundary}\r\n${html}--${boundary}--\r\n`;
 
-        return new MimeMessage(messageId, `${writeHeaders([...headers, alternative])}\r\n${body}`);
+        return new MimeMessage(
+            author,
+            messageId,
+            `${writeHeaders([...headers, alternative])}\r\n${body}`,
+        );
     }
 }
 

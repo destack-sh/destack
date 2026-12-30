@@ -84,7 +84,7 @@ test("send through SES", async () => {
         node.crypto,
     );
     expect([request.from, request.to, content]).toEqual([
-        "notices@destack.app",
+        "Destack <notices@destack.app>",
         ["ada@example.com"],
         expected.content,
     ]);
