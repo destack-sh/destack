@@ -1617,6 +1617,40 @@ test("filter replicated rows by permission", async () => {
     });
 });
 
+test("refuse a query for one caller alone", async () => {
+    // follow the same query in both orders
+    const first = await followMemos(["full", "limited"]);
+    const last = await followMemos(["limited", "full"]);
+
+    // expect the memo for one and the refusal for the other, whoever comes first
+    for (const { answers, grantId } of [first, last]) {
+        expect(answers).toEqual({
+            full: { refusals: undefined, rows: ["memo-01996ab0-0000-7000-8000-000000000001"] },
+            limited: {
+                refusals: {
+                    memos: {
+                        code: "FORBIDDEN",
+                        domain: "@destack/object",
+                        reason: "GRANT_DENIED",
+                        message: `'list' on memo in '${spaceId}' is forbidden: outside grant '${grantId}'`,
+                        data: {
+                            grant: grantId,
+                            objectId: null,
+                            permission: {
+                                packageId: objectPackage.id,
+                                type: "memo",
+                                name: "list",
+                            },
+                            scope: spaceId,
+                        },
+                    },
+                },
+                rows: [],
+            },
+        });
+    }
+});
+
 test("answer uninstalled follows empty", async () => {
     // run in a world of its own
     const world = testSimulation().environment("test");
@@ -3188,4 +3222,90 @@ async function openChained() {
 /** Read a page's changes to task rows. */
 function taskChanges(page: Page) {
     return page.changes.filter((change) => change.table === task.table[TABLE].sqlName);
+}
+
+/** Follow a space's memos in some order, as a caller who may list them and as a limited one. */
+async function followMemos(
+    order: readonly ("full" | "limited")[],
+): Promise<{ readonly answers: Record<string, unknown>; readonly grantId: string }> {
+    // store a memo in a store of its own
+    const world = testSimulation().environment("test");
+    const memo = defineObject({
+        name: "memo",
+        plural: "memos",
+        title: t`${plural(argument("count"), { one: "memo", other: "memos" })}`,
+        scope: space,
+        fields: { text: field.string() },
+        access: { permissions: { read: through("scope", "read"), write: none() } },
+    });
+    const storage = await TestDatabase.create(
+        tablesOf({
+            packages: [objectPackage, { objects: { mention, memo }, tables: [] }],
+            follows: [],
+            tables: [],
+        }).tables,
+        { environment: world, isMigrated: true },
+    );
+    onTestFinished(() => storage.close());
+    const { database } = storage;
+    await openSpace(database, world, spaceId);
+    const store = new ObjectStore({
+        chain: async () => undefined,
+        environment: world,
+        principal: spacePrincipal(spaceId),
+        servers: serversOf([mention, memo]),
+        callKey: testCallKey,
+        events: await testEvents(database, world),
+        origin: { package: memo.package },
+    });
+    const id = "memo-01996ab0-0000-7000-8000-000000000001";
+    const row = Table.values(memo.table, {
+        id,
+        scope: spaceId,
+        text: "Plan",
+        createdAt: world.clock.now(),
+        updatedAt: world.clock.now(),
+    });
+    await database.transaction(
+        async (transaction) =>
+            await transaction.insert(memo.table).values(Table.completeRow(memo.table, row)),
+    );
+
+    // read each caller's first page
+    const alice = principal.user.reference("universe", users.alice);
+    const token = principal.client.reference(Scope.universe.id, "client-alice");
+    const granted = await new TestAccess(database, world).replicateGrant(alice, token, [
+        { permission: mention.permission("read"), scope: spaceId },
+    ]);
+    const following = new AbortController();
+    onTestFinished(() => following.abort());
+    const answers: Record<string, unknown> = {};
+    for (const caller of order) {
+        const first = await store.source
+            .relay(
+                {
+                    name: DURABLE_PUBLICATION,
+                    publication: store.source.durablePublication.name,
+                    scope: spaceId,
+                    target: spaceId,
+                    parameters: schema.jsonObject().parse({ queries: { memos: memo.query({}) } }),
+                    revision: FOLLOWER_REVISION,
+                },
+                subjectContext(alice, spaceId, {
+                    signal: following.signal,
+                    environment: world,
+                    ...(caller === "full" ? {} : { actors: [token], grants: [granted] }),
+                }),
+            )
+            .next();
+        const { parameters, changes = [] } = first.done === true ? {} : first.value;
+        answers[caller] = {
+            refusals: parameters?.["refusals"],
+            rows: changes
+                .filter((change) => change.table === memo.table[TABLE].sqlName)
+                .map((change) => change.row["id"]),
+        };
+    }
+
+    return { answers, grantId: granted.id };
 }

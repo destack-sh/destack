@@ -715,6 +715,49 @@ test("refuse invalid junctions", () => {
     );
 });
 
+test("compile equal queries once", () => {
+    // accept a query, an equal one under another name, another one and one the types refuse
+    const graph = new RelationGraph([label]);
+    const chain = ["device-01996ab0-0000-7000-8000-000000000001"];
+    const query = { ...label.query({}), where: { name: "urgent" } };
+    const refused = { ...label.query({}), permission: "lend" };
+    const { queries } = graph.accept({ urgent: query }, chain);
+    const again = graph.accept({ other: { ...query }, all: label.query({}), refused }, chain);
+    const elsewhere = graph.accept({ urgent: query }, [`${chain.join()}2`, ...chain]);
+
+    expect({
+        equal: again.queries["other"] === queries["urgent"],
+        another: again.queries["all"] === queries["urgent"],
+        chain: elsewhere.queries["urgent"] === queries["urgent"],
+        names: [Object.keys(again.queries), Object.keys(again.refusals)],
+    }).toEqual({
+        equal: true,
+        another: false,
+        chain: false,
+        names: [["other", "all"], ["refused"]],
+    });
+});
+
+test("drop the least recently used query", () => {
+    // fill the cache, reading the first query again before one more
+    const graph = new RelationGraph([label]);
+    const chain = ["device-01996ab0-0000-7000-8000-000000000001"];
+    const accept = (limit: number) =>
+        graph.accept({ labels: label.query({ limit }) }, chain).queries["labels"];
+    const [first, second] = [accept(1), accept(2)];
+    for (let limit = 3; limit <= 1024; limit++) {
+        accept(limit);
+    }
+    const again = accept(1);
+    accept(1025);
+
+    expect([again === first, accept(1) === first, accept(2) === second]).toEqual([
+        true,
+        true,
+        false,
+    ]);
+});
+
 /** Store a device's tasks, labels and their junction in memory, as the device. */
 async function openClient() {
     const environment = testSimulation().environment("device");

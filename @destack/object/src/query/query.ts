@@ -14,7 +14,7 @@ import { ObjectError } from "../error/error.ts";
 import { Policy, type TableMapping } from "@destack/access";
 import { Scope, type Query } from "@destack/sync";
 
-import { present, schema } from "@destack/schema";
+import { canonicalize, present, schema } from "@destack/schema";
 import type { ObjectQueryInput } from "../replica/replica.ts";
 import type { ValueType } from "../presentation/value.ts";
 import { ObjectType } from "../object/object.ts";
@@ -28,6 +28,9 @@ import { Searchable } from "../trait/searchable.ts";
 
 /** Maximum cached rollup namespaces kept per relation graph. */
 const ROLLUP_NAMESPACE_CACHE_LIMIT = 256;
+
+/** Maximum accepted queries cached per relation graph, about ten times those one device follows. */
+const QUERY_CACHE_LIMIT = 1024;
 
 /** The lifecycle phases a root query selects: the trash, the archive and the templates. */
 const SELECTIONS: readonly {
@@ -83,6 +86,9 @@ export interface Compilation {
     readonly refusals: Readonly<Record<string, Failure>>;
 }
 
+/** A compiled query, or its refusal. */
+type Acceptance = { readonly query: Query } | { readonly refusal: Failure };
+
 /** The relations between a set of served object types, which their queries compile against. */
 export class RelationGraph {
     /** The served object types, with the text types any of them needs. */
@@ -108,6 +114,8 @@ export class RelationGraph {
     };
     /** Cached rollup namespaces by object, scope, and visibility SQL text. */
     readonly #rollupNamespaces = new Map<string, Namespace>();
+    /** Cached queries and refusals by scope chain and query, the same for every caller. */
+    readonly #accepted = new Map<string, Acceptance>();
 
     /** Derive served types' relations: references, parents, children, attachments, join types. */
     constructor(served: readonly ObjectType[]) {
@@ -246,19 +254,10 @@ export class RelationGraph {
     namespace(node: sync.Node, visibility: sync.Visibility, dialect: Dialect): Namespace {
         // reuse the namespace: the selection fixes the order of the conditions
         const key = JSON.stringify([node.selection, visibility.key(dialect)]);
-        const cached = this.#rollupNamespaces.get(key);
-        if (cached !== undefined) {
-            return cached;
-        }
 
-        // build it once within the bound
-        const namespace = node.namespace(visibility);
-        if (this.#rollupNamespaces.size >= ROLLUP_NAMESPACE_CACHE_LIMIT) {
-            this.#rollupNamespaces.clear();
-        }
-        this.#rollupNamespaces.set(key, namespace);
-
-        return namespace;
+        return reuse(this.#rollupNamespaces, key, ROLLUP_NAMESPACE_CACHE_LIMIT, () =>
+            node.namespace(visibility),
+        );
     }
 
     /** Compile object queries of a scope chain, nearest first, into queries of their tables. */
@@ -299,27 +298,47 @@ export class RelationGraph {
         queries: Readonly<Record<string, ObjectQueryInput>> | undefined,
         chain: readonly string[],
     ): Compilation {
-        // compile each query, or read its refusal
-        const compiled: Record<string, Query> = {};
+        // sort each query into the accepted ones or the refusals
+        const accepted: Record<string, Query> = {};
         const refusals: Record<string, Failure> = {};
         for (const [name, query] of Object.entries(this.#named(queries, chain))) {
-            // resolve its tree too, which reads its columns
-            try {
-                const { [name]: accepted } = this.queries({ [name]: query }, chain);
-                const resolved = present(accepted, `the compiled query '${name}'`);
-                sync.Node.tables(resolved);
-                compiled[name] = resolved;
-            } catch (error) {
-                // fail loudly on anything but an invalid query or an unknown type
-                const failure = Failure.of(error);
-                if (failure.code !== "BAD_REQUEST" && failure.code !== "NOT_FOUND") {
-                    throw error;
-                }
-                refusals[name] = failure;
+            const acceptance = this.#accept(query, chain);
+            if ("query" in acceptance) {
+                accepted[name] = acceptance.query;
+            } else {
+                refusals[name] = acceptance.refusal;
             }
         }
 
-        return { queries: compiled, refusals };
+        return { queries: accepted, refusals };
+    }
+
+    /** Compile or reuse a query of a scope chain. */
+    #accept(query: ObjectQueryInput, chain: readonly string[]): Acceptance {
+        // reuse the query: its content and the chain fix the outcome
+        const key = canonicalize([chain, query]);
+
+        return reuse(this.#accepted, key, QUERY_CACHE_LIMIT, () => this.#compile(query, chain));
+    }
+
+    /** Compile a query of a scope chain, or read its refusal. */
+    #compile(query: ObjectQueryInput, chain: readonly string[]): Acceptance {
+        // resolve its tree too, which reads its columns
+        try {
+            const { query: compiled } = this.queries({ query }, chain);
+            const resolved = present(compiled, "the compiled query");
+            sync.Node.tables(resolved);
+
+            return { query: resolved };
+        } catch (error) {
+            // fail loudly on anything but an invalid query or an unknown type
+            const failure = Failure.of(error);
+            if (failure.code !== "BAD_REQUEST" && failure.code !== "NOT_FOUND") {
+                throw error;
+            }
+
+            return { refusal: failure };
+        }
     }
 
     /** Read the given queries, by default every listed object type of the scope's level. */
@@ -968,3 +987,27 @@ const QueryDerivation = {
         return only === undefined || others.length === 0 ? only : { AND: conditions };
     },
 };
+
+/** Read an entry of a map in order of use, else build it in place of the least recently used. */
+function reuse<Value extends object>(
+    entries: Map<string, Value>,
+    key: string,
+    limit: number,
+    build: () => Value,
+): Value {
+    // read the entry, else build it
+    const known = entries.get(key);
+    const value = known ?? build();
+
+    // drop the least recently used entry for a new one
+    const [oldest] = entries.keys();
+    if (known === undefined && oldest !== undefined && entries.size >= limit) {
+        entries.delete(oldest);
+    }
+
+    // move the entry to the end
+    entries.delete(key);
+    entries.set(key, value);
+
+    return value;
+}
