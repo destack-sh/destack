@@ -57,17 +57,20 @@ export function bucketProvider<Object>(
             // copy the bucket's catalogue and the blobs of the files it lists
             snapshot: async (resource, _desired, store) =>
                 BucketSnapshot.take((await buckets.open(bucketOf(resource))).database(), store),
-            compare: async (resource, digest, store) => {
+            compare: async (resource, digest, store, { rename }) => {
                 const bucket =
                     resource === undefined
                         ? undefined
                         : (await buckets.open(bucketOf(resource.record))).database();
 
-                return await BucketSnapshot.compare(bucket, digest, store, buckets.environment);
+                return await BucketSnapshot.compare(bucket, digest, store, {
+                    environment: buckets.environment,
+                    rename,
+                });
             },
             restore: async (resource, _desired, digest, store, options) => {
                 const bucket = (await buckets.open(bucketOf(resource))).database();
-                await BucketSnapshot.restore(bucket, digest, store, options.base);
+                await BucketSnapshot.restore(bucket, digest, store, options);
             },
         },
     };
