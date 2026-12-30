@@ -1,4 +1,3 @@
-import { principal } from "@destack/access";
 import type { JsonCondition } from "@destack/db";
 import { AsyncBoundary } from "../boundary/index.ts";
 import {
@@ -6,6 +5,7 @@ import {
     type ObjectType,
     type QueryPhase,
     revision,
+    REVISION_TIMELINE,
     tag,
     tagging,
 } from "@destack/object";
@@ -458,13 +458,12 @@ function ListActivity(): JSX.Element {
     // skip what installations change by themselves
     const state = useInspectorList();
     const client = useClient({ object: state.object, revision });
-    const where = { caller: { type: { ne: principal.installation.name } } } as const;
 
     // find the objects changed last, the same while their order stays
     const changed = useQuery(() =>
         client.object.findMany({
             layout: state.layout(),
-            ...state.where(state.list().filter, { [revision.plural]: where }),
+            ...state.where(state.list().filter, { [revision.plural]: REVISION_TIMELINE }),
             orderBy: { updatedAt: "desc" },
             limit: FEW_CHANGED,
         }),
@@ -476,7 +475,7 @@ function ListActivity(): JSX.Element {
     // read their revisions
     const revisions = useQuery(() =>
         client.revision.findMany({
-            where: { ...where, parent: { id: { in: [...ids()] } } },
+            where: { ...REVISION_TIMELINE, parent: { id: { in: [...ids()] } } },
             orderBy: { endedAt: "desc", id: "desc" },
             limit: FEW_REVISIONS,
         }),
