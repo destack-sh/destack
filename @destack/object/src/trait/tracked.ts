@@ -269,19 +269,33 @@ export const Tracked = {
             return { inverse: {}, relations: [], left: [] };
         }
 
-        // find the texts and relations another revision changed since its start
+        // find the texts and relations that other revisions changed since, unless undone
         const others = await revisions.findMany({
             where: { parent, endedAt: { gte: session.startedAt }, id: { ne: id } },
         });
-        const later = new Set(
-            others.flatMap((other) => {
-                const { texts, relations } = RevisionSession.parse(
-                    revision.table[TABLE].encodeRecord(other),
-                );
-
-                return [...texts, ...relations];
-            }),
-        );
+        const sessions = others
+            .map((other) => RevisionSession.parse(revision.table[TABLE].encodeRecord(other)))
+            .toSorted((left, right) => (LogPosition.isAfter(left.from, right.from) ? 1 : -1));
+        const relatives = store.relations.history(object);
+        const later = new Set<string>();
+        for (const name of [...session.texts, ...session.relations]) {
+            // compare it with the snapshot before the first of them, unless that began earlier
+            const first = sessions.find(
+                ({ texts, relations }) => texts.includes(name) || relations.includes(name),
+            );
+            if (first !== undefined) {
+                const isEqual =
+                    LogPosition.isAfter(first.from, session.from) &&
+                    (await Tracked.isEqual(
+                        context,
+                        relatives.find((relation) => relation.name === name) ?? name,
+                        context.transaction.database.log.at(first.from),
+                    ));
+                if (!isEqual) {
+                    later.add(name);
+                }
+            }
+        }
 
         // take the fields and texts the caller sees
         const { authorization, target } = context;
@@ -310,6 +324,55 @@ export const Tracked = {
                 ...session.relations.filter((name) => !relations.includes(name)),
             ],
         });
+    },
+
+    /** Decide whether an object's text, or its objects of a relation, equal those in a snapshot. */
+    async isEqual(
+        context: MethodCall<{ readonly table: Table }, unknown>,
+        compared: string | HistoryRelation,
+        snapshot: Snapshot,
+    ): Promise<boolean> {
+        // compare the object's one text, or every field and text of its related objects
+        const { scope, id, object } = context;
+        const { type, where, fields, texts } =
+            typeof compared === "string"
+                ? { type: object, where: { scope, id }, fields: [], texts: [compared] }
+                : {
+                      type: compared.type,
+                      where: { scope, [compared.reference]: { id } },
+                      fields: compared.type.written,
+                      texts: compared.type.text,
+                  };
+
+        // compare which objects there are
+        const view = context.transaction.view();
+        const earlier = Tracked.byId(await snapshot.read(type.table).findMany({ where }));
+        const current = Tracked.byId(await view.read(type.table).findMany({ where }));
+        if (earlier.size !== current.size) {
+            return false;
+        }
+
+        // compare each object's fields, then its texts
+        const encode = (row: Row | undefined) => row && type.table[TABLE].encodeRecord(row);
+        for (const [key, row] of earlier) {
+            const [before, after] = [encode(row), encode(current.get(key))];
+            if (
+                after === undefined ||
+                fields.some((name) => !Step.same(before?.[name], after[name]))
+            ) {
+                return false;
+            }
+            for (const field of Step.same(before, after) ? [] : texts) {
+                const reference = type.reference(scope, key);
+                const version = await Chunk.sequence(snapshot, scope, reference, field);
+                const text = await Chunk.sequence(view, scope, reference, field);
+                if (text.restore(version).length > 0) {
+                    return false;
+                }
+            }
+        }
+
+        return true;
     },
 
     /** List the fields a revert writes: those history has and any reader sees. */

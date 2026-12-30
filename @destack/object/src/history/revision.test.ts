@@ -2150,21 +2150,25 @@ test("revert a revision's text until another changes it", async () => {
     await at(60 * MINUTE);
     await insert("Then ", "cal");
 
-    // undo the last session whole
+    // undo the title of the first session, leaving the body the last one changed
+    const { body: third } = await call(document, "get", { id: created.id });
     await at(90 * MINUTE);
-    expect(await undo(60 * MINUTE)).toEqual([]);
-    expect((await call(document, "get", { id: created.id })).body).toEqual(second);
-
-    // undo the title of the one before, leaving its body
-    await at(120 * MINUTE);
     const left = await undo(30 * MINUTE);
     const { title, body } = await call(document, "get", { id: created.id });
-    expect({ left, title, body, isFirst: body === first }).toEqual({
-        left: ["body"],
-        title: "Plan",
-        body: second,
-        isFirst: false,
-    });
+    expect({ left, title, body }).toEqual({ left: ["body"], title: "Plan", body: third });
+
+    // undo the last session, then the first one's body
+    const states = [];
+    for (const startedAt of [60 * MINUTE, 30 * MINUTE]) {
+        states.push([
+            await undo(startedAt),
+            (await call(document, "get", { id: created.id })).body,
+        ]);
+    }
+    expect(states).toEqual([
+        [[], second],
+        [["title"], first],
+    ]);
 });
 
 test("revert a revision of a board's cards", async () => {
