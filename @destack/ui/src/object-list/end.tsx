@@ -8,7 +8,7 @@ import { Hue } from "@destack/style";
 import { type Accessor, createContext, type JSX, Show, useContext, useLocale } from "@destack/view";
 import { ValueType } from "@destack/object";
 import type { ObjectReference } from "@destack/sync";
-import { Avatar, AvatarFallback, ObjectAvatar, ObjectTitle } from "../avatar/index.ts";
+import { Avatar, AvatarFallback, BylineAvatar, BylineTitle } from "../avatar/index.ts";
 import { CounterBadge } from "../counter-badge/index.ts";
 import { type ElementProperties, renderElement } from "../render/index.ts";
 import {
@@ -337,7 +337,7 @@ export function ObjectListItemByline(
             {...style.attrs(styles.byline, properties.xstyle)}
         >
             <Show when={reference()} fallback={<ObjectListItemText {...properties} />}>
-                {(found) => <ObjectTitle reference={found()} />}
+                {(found) => <BylineTitle reference={found()} />}
             </Show>
         </span>
     );
@@ -351,7 +351,7 @@ export function ObjectListItemAvatar(properties: ObjectListItemValueProperties):
 
     return (
         <Show when={reference()} fallback={<NameAvatar name={value()} />}>
-            {(found) => <ObjectAvatar size="sm" reference={found()} xstyle={styles.avatar} />}
+            {(found) => <BylineAvatar size="sm" reference={found()} xstyle={styles.avatar} />}
         </Show>
     );
 }

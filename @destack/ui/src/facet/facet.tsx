@@ -29,7 +29,7 @@ import {
     useMount,
     useObjectTypes,
 } from "@destack/view";
-import { ObjectAvatar, ObjectTitle } from "../avatar/index.ts";
+import { BylineAvatar, BylineTitle, ObjectAvatar, ObjectTitle } from "../avatar/index.ts";
 import { Button, type ButtonProperties } from "../button/index.ts";
 import { ChoiceIcon } from "../choice-icon/index.ts";
 import { Icon } from "../icon/index.ts";
@@ -550,7 +550,14 @@ export function FacetIcon(): JSX.Element {
         <Show when={state.hasIcons}>
             <ItemMedia xstyle={styles.icon}>
                 <Show when={reference()} fallback={<ChoiceIcon choice={choice()} />}>
-                    {(object) => <ObjectAvatar reference={object()} size="xs" />}
+                    {(object) => (
+                        <Show
+                            when={state.facet.object.presentation.byline === state.facet.name}
+                            fallback={<ObjectAvatar reference={object()} size="xs" />}
+                        >
+                            <BylineAvatar reference={object()} size="xs" />
+                        </Show>
+                    )}
                 </Show>
             </ItemMedia>
         </Show>
@@ -561,6 +568,7 @@ export function FacetIcon(): JSX.Element {
 export function FacetLabel(): JSX.Element {
     // read the title of the type, the choice or the object
     const state = useFacetItem();
+    const around = useFacet();
     const choice = useChoice();
     const reference = useReference();
 
@@ -573,7 +581,14 @@ export function FacetLabel(): JSX.Element {
             ]}
         >
             <Show when={reference()} fallback={choice().title}>
-                {(object) => <ObjectTitle reference={object()} />}
+                {(object) => (
+                    <Show
+                        when={around.facet.object.presentation.byline === around.facet.name}
+                        fallback={<ObjectTitle reference={object()} />}
+                    >
+                        <BylineTitle reference={object()} />
+                    </Show>
+                )}
             </Show>
         </ItemContent>
     );

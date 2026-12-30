@@ -31,6 +31,9 @@ const styles = style.create({
     none: {
         color: color.mutedForeground,
     },
+    automatic: {
+        color: color.mutedForeground,
+    },
     // gray an object's title that reads untitled, as an empty value's placeholder is
     untitled: {
         color: color.mutedForeground,
@@ -117,6 +120,38 @@ export function ObjectAvatar(properties: ObjectAvatarProperties): JSX.Element {
             )}
         </Show>
     );
+}
+
+/** The title of what a space makes by itself, such as a scheduled backup. */
+const AUTOMATIC = t.context("label")`Automatic`;
+
+/** Render who an object is from as an avatar, a space by the icon of what it makes by itself. */
+export function BylineAvatar(properties: ObjectAvatarProperties): JSX.Element {
+    return (
+        <Show when={isSpace(properties.reference)} fallback={<ObjectAvatar {...properties} />}>
+            <Avatar aria-hidden="true" size={properties.size} xstyle={properties.xstyle}>
+                <AvatarFallback>
+                    <Icon icon="timer" />
+                </AvatarFallback>
+            </Avatar>
+        </Show>
+    );
+}
+
+/** Render who an object is from by the title, a space as automatic. */
+export function BylineTitle(properties: ObjectTitleProperties): JSX.Element {
+    const locale = useLocale();
+
+    return (
+        <Show when={isSpace(properties.reference)} fallback={<ObjectTitle {...properties} />}>
+            <span {...style.attrs(styles.automatic)}>{locale().render(AUTOMATIC)}</span>
+        </Show>
+    );
+}
+
+/** Report whether an object is a space. */
+function isSpace(reference: ObjectReference | null | undefined): boolean {
+    return reference !== null && reference !== undefined && principal.space.is(reference);
 }
 
 /** The properties of a subject's avatar. */
