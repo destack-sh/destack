@@ -458,9 +458,12 @@ export class SpaceRestore {
             return copy;
         }
 
-        // count its objects and its bytes
+        // count its objects from those of the backup, and its bytes
         const { blobs, database } = this.#space;
-        const counts = await SpaceSnapshot.contents(this.#space, snapshotOf(copy));
+        const { contents: known, snapshot } = this.#backup;
+        const former =
+            known === null || snapshot === null ? undefined : { snapshot, contents: known };
+        const counts = await SpaceSnapshot.contents(this.#space, snapshotOf(copy), former);
         const contents = presentable(counts, store.objects, this.#space);
         const size = await blobs.size(copy.blobs);
         const { table } = backup;
