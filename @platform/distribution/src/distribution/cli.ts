@@ -26,7 +26,6 @@ export async function buildCliExecutable(
         {
             root: CHECKOUT,
             entrypoint: join(CHECKOUT, "@destack/cli/src/main.ts"),
-            sharing: join(CHECKOUT, "@destack/build"),
             outfile: temporary,
             maps,
             target: platform.target,

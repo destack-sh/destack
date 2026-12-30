@@ -3,7 +3,7 @@ import { createRequire } from "node:module";
 import { basename, dirname, join, resolve } from "node:path";
 import type { Environment } from "@destack/environment";
 import type { Target } from "@destack/update/release";
-import { schema } from "@destack/schema";
+import { present, schema } from "@destack/schema";
 import { DependencyName } from "@destack/package";
 import { Resolver } from "@destack/package/resolver";
 import { Program } from "@destack/package/bun";
@@ -49,14 +49,15 @@ const PeerManifest = schema
 /** The commands of Bun that checkouts run: installs, checks, lints, tests and scripts. */
 const BUN_COMMANDS = ["cli", "install", "lint", "check", "run", "test", "bundler"] as const;
 
+/** The sources of an executable's program. */
+type ProgramOptions = Pick<ExecutableOptions, "root" | "entrypoint" | "external" | "version">;
+
 /** A distribution executable's sources and target. */
 export interface ExecutableOptions {
     /** The checkout. */
     root: string;
     /** Absolute executable source entrypoint. */
     entrypoint: string;
-    /** The directory of the package whose shared modules the table lists. */
-    sharing: string;
     /** Absolute destination executable. */
     outfile: string;
     /** The directory for the chunks' source maps. */
@@ -79,9 +80,8 @@ export async function buildExecutable(
     environment: Environment<"files" | "process">,
 ): Promise<void> {
     // leave out the optional peers, and generate the shared modules table
-    const peers = await optionalPeers(options.root, environment);
-    const external = [...peers, ...(options.external ?? [])];
-    const shared = await sharedPlugin(options, external, environment);
+    const external = await externalPackages(options, environment);
+    const shared = await sharedPlugin(options, environment);
 
     // compile the graph for the target
     const { system } = Platform.of(options.target);
@@ -128,71 +128,23 @@ export async function buildExecutable(
     }
 }
 
-/** Generate the modules a program shares with the code it loads. */
+/** Generate the table of the modules a program shares with the code it loads. */
 async function sharedPlugin(
-    options: ExecutableOptions,
-    external: readonly string[],
+    options: ProgramOptions,
     environment: Environment<"files" | "process">,
 ): Promise<Bun.BunPlugin | undefined> {
-    // read the module graph, skipping a program without the table
-    const bundle = await Bun.build({
-        entrypoints: [options.entrypoint],
-        target: "bun",
-        external: [...external],
-        plugins: [modulePlugin(environment.files, options.version)],
-        metafile: true,
-        throw: false,
-    });
-    if (!bundle.success) {
-        throw new AggregateError(bundle.logs, "executable graph failed");
-    }
-    const graph = ModuleGraph.parse(bundle.metafile);
-    if (!Object.keys(graph.inputs).some((input) => SHARED_MODULE.test(input))) {
+    // skip a program without the table
+    const shared = await sharedModules(options, environment);
+    if (shared === undefined) {
         return undefined;
     }
 
-    // record each shared specifier's resolved file
-    const resolver = new Resolver(environment.files, {
-        source: import.meta.destack.package.version,
-    });
-    const shared = await Program.shared(options.sharing, resolver);
-    const builtins = new Map([
-        ...shared,
-        ...(await Program.shared(dirname(options.entrypoint), resolver)),
-    ]);
-    const { workingDirectory } = environment.process;
-    const files = new Map<string, Set<string>>();
-    for (const imported of Object.values(graph.inputs).flatMap((input) => input.imports)) {
-        const specifier = imported.original;
-        if (
-            specifier !== undefined &&
-            imported.external !== true &&
-            shared.has(DependencyName.of(specifier))
-        ) {
-            const resolved = files.get(specifier) ?? new Set<string>();
-            files.set(specifier, resolved.add(resolve(workingDirectory, imported.path)));
-        }
-    }
-
-    // add every builtin kind's declared compare module to SHARED_MODULES
-    const compares = await Program.comparisons(builtins, resolver);
-    for (const [specifier, file] of compares) {
-        const resolved = files.get(specifier) ?? new Set<string>();
-        files.set(specifier, resolved.add(file));
-    }
-
-    // load each on demand, refusing two copies of one
-    const entries = [...files].toSorted(([left], [right]) => left.localeCompare(right));
-    const lines = entries.map(([specifier, resolved]) => {
-        const [file, ...others] = resolved;
-        if (file === undefined || others.length > 0) {
-            throw new Error(
-                `the program bundles '${specifier}' from '${[...resolved].join(", ")}'`,
-            );
-        }
-
-        return `    ${JSON.stringify(specifier)}: () => import(${JSON.stringify(file)}),`;
-    });
+    // load each on demand
+    const entries = [...shared].toSorted(([left], [right]) => left.localeCompare(right));
+    const lines = entries.map(
+        ([specifier, file]) =>
+            `    ${JSON.stringify(specifier)}: () => import(${JSON.stringify(file)}),`,
+    );
     const contents = `export const SHARED_MODULES = {\n${lines.join("\n")}\n};\n`;
 
     return {
@@ -203,17 +155,71 @@ async function sharedPlugin(
     };
 }
 
-/** List vite's optional peers and their subpaths. */
-async function optionalPeers(root: string, environment: Environment<"files">): Promise<string[]> {
+/** Resolve the modules a program shares by specifier, absent for one without the table. */
+export async function sharedModules(
+    options: ProgramOptions,
+    environment: Environment<"files" | "process">,
+): Promise<ReadonlyMap<string, string> | undefined> {
+    // read the module graph
+    const bundle = await Bun.build({
+        entrypoints: [options.entrypoint],
+        target: "bun",
+        external: await externalPackages(options, environment),
+        plugins: [modulePlugin(environment.files, options.version)],
+        metafile: true,
+        throw: false,
+    });
+    if (!bundle.success) {
+        throw new AggregateError(bundle.logs, "executable graph failed");
+    }
+    const graph = ModuleGraph.parse(bundle.metafile);
+    const { workingDirectory } = environment.process;
+    const inputs = Object.keys(graph.inputs).map((input) => resolve(workingDirectory, input));
+    if (!inputs.some((input) => SHARED_MODULE.test(input))) {
+        return undefined;
+    }
+
+    // list every module of the program's builtins, and read the compiler's singletons
+    const resolver = new Resolver(environment.files, {
+        source: import.meta.destack.package.version,
+    });
+    const builtins = await Program.shared(dirname(options.entrypoint), resolver);
+    const modules = await Program.modules(builtins, resolver);
+    const compiler = await resolver.definition(join(options.root, "@destack/build"));
+    const singletons = new Set(present(compiler, "the compiler's definition").singletons);
+
+    // add the singletons' modules the graph imports, refusing two copies of one module
+    for (const imported of Object.values(graph.inputs).flatMap((input) => input.imports)) {
+        const specifier = imported.original;
+        if (specifier === undefined || imported.external === true) {
+            continue;
+        }
+        const file = resolve(workingDirectory, imported.path);
+        const known = modules.get(specifier);
+        if (known !== undefined && known !== file) {
+            throw new Error(`the program bundles '${specifier}' from '${known}' and '${file}'`);
+        } else if (singletons.has(DependencyName.of(specifier))) {
+            modules.set(specifier, file);
+        }
+    }
+
+    return modules;
+}
+
+/** List the packages left out of a bundle: its own and vite's optional peers. */
+async function externalPackages(
+    options: ProgramOptions,
+    environment: Environment<"files">,
+): Promise<string[]> {
     // read the peers of build's vite
-    const require = createRequire(join(root, "@destack/build/package.json"));
+    const require = createRequire(join(options.root, "@destack/build/package.json"));
     const text = await environment.files.readTextFile(require.resolve("vite/package.json"));
     const manifest = PeerManifest.parse(JSON.parse(text));
-    const names = Object.entries(manifest.peerDependenciesMeta)
+    const peers = Object.entries(manifest.peerDependenciesMeta)
         .filter(([, peer]) => peer.optional === true)
         .map(([name]) => name);
 
-    return names.flatMap((name) => [name, `${name}/*`]);
+    return [...peers.flatMap((name) => [name, `${name}/*`]), ...(options.external ?? [])];
 }
 
 /** Write the banner setting the profile's variables. */

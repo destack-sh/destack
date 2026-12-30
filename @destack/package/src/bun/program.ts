@@ -1,11 +1,17 @@
 import type { ModuleLoader } from "@destack/environment";
-import { present } from "@destack/schema";
+import { present, schema } from "@destack/schema";
 import { join } from "node:path";
 import { PackageDefinition } from "../definition/definition.ts";
-import { PackageJson, RuntimeRequirements } from "../definition/description.ts";
+import { PackageExport, PackageJson, RuntimeRequirements } from "../definition/description.ts";
 import { DependencyName } from "../definition/package.ts";
 import type { Resolver } from "../resolver/index.ts";
+import { HOST_RUNTIME } from "../runtime/index.ts";
 import { SHARED_MODULES } from "./shared.ts";
+
+/** The exports a builtin's package.json lists by subpath. */
+const PackageExports = schema
+    .object({ exports: schema.record(schema.string(), PackageExport) })
+    .strip();
 
 /** Load a shared module as the program itself does. */
 export type ModuleLoad = () => Promise<object>;
@@ -100,14 +106,14 @@ export class Program {
         return shared;
     }
 
-    /** Resolve every declared `compare` module of builtin packages in `packages`. */
-    static async comparisons(
+    /** Resolve each module that the builtins among some packages export for Bun, by specifier. */
+    static async modules(
         packages: ReadonlyMap<string, string>,
         resolver: Resolver,
     ): Promise<Map<string, string>> {
-        // walk builtin packages and resolve each declared kind's compare module
-        const compares = new Map<string, string>();
+        const modules = new Map<string, string>();
         for (const [name, from] of packages) {
+            // find the package, skipping a singleton outside the builtins
             const root = await resolver.directory(name, from);
             if (root === undefined) {
                 throw new Error(`cannot resolve shared package '${name}' from '${from}'`);
@@ -116,29 +122,27 @@ export class Program {
             if (definition?.role !== "builtin") {
                 continue;
             }
-            for (const { compare } of PackageDefinition.comparisons(definition)) {
-                const separator = compare.indexOf("#");
-                const subpath = separator === -1 ? compare : compare.slice(0, separator);
-                const specifier = subpath === "." ? name : `${name}${subpath.slice(1)}`;
-                if (compares.has(specifier)) {
-                    continue;
-                }
+
+            // list its exports that compile for Bun
+            const text = await resolver.files.readTextFile(join(root, "package.json"));
+            const { exports } = PackageExports.parse(JSON.parse(text));
+            const subpaths = Object.keys(exports).filter((subpath) =>
+                PackageDefinition.runtimes(definition, subpath).includes(HOST_RUNTIME),
+            );
+
+            // resolve each to its file
+            for (const subpath of subpaths) {
+                const specifier = `${name}${subpath.slice(1)}`;
                 try {
-                    const resolved = await resolver.resolve(specifier, from);
-                    if (resolved === undefined) {
-                        throw new Error(`package '${name}' not found from '${from}'`);
-                    }
-                    compares.set(specifier, resolved);
+                    const file = await resolver.resolve(specifier, root);
+                    modules.set(specifier, present(file, `the file of '${specifier}'`));
                 } catch (cause) {
-                    throw new Error(
-                        `cannot resolve builtin compare module '${specifier}' declared by '${name}'`,
-                        { cause },
-                    );
+                    throw new Error(`cannot resolve shared module '${specifier}'`, { cause });
                 }
             }
         }
 
-        return compares;
+        return modules;
     }
 
     /** Whether the program shares a module. */

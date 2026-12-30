@@ -109,7 +109,6 @@ async function compileExecutable(
         {
             root: CHECKOUT,
             entrypoint: join(CHECKOUT, "@destack/cli/src/main.ts"),
-            sharing: join(CHECKOUT, "@destack/build"),
             outfile: join(bin, Release.executable(Release.system(platform.target))),
             maps: join(directory, MAPS_DIRECTORY),
             target: platform.target,
