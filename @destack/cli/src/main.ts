@@ -14,6 +14,12 @@ const PROCESSES: Readonly<
     >
 > = {
     machine: async () => {
+        // run headless Computer from DESTACK_CONFIG_FILE without importing desktop modules
+        if (BunEnvironment.system.process.variables["DESTACK_CONFIG_FILE"] !== undefined) {
+            const { MachineServer } = await import("./server/server.ts");
+
+            return { main: () => MachineServer.run(BunEnvironment.system) };
+        }
         const [{ main }, { DaemonServer }, { MachineHome }] = await Promise.all([
             import("@destack/desktop/machine"),
             import("./device/serve.ts"),
@@ -33,6 +39,11 @@ const PROCESSES: Readonly<
                     await configurePackage(directory, toolchain, files);
                 }, commands),
         };
+    },
+    universe: async () => {
+        const { UniverseServer } = await import("./server/universe.ts");
+
+        return { main: (arguments_) => UniverseServer.run(BunEnvironment.system, arguments_) };
     },
     build: () => import("@destack/build/main"),
     sandbox: () => import("@destack/sandbox/main"),
