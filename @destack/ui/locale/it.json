@@ -6808,21 +6808,6 @@
             "locations": ["src/event-calendar/state.ts"],
             "translation": ".input {$p0 :number} .match $p0 one {{{$p0} giorno}} * {{{$p0} giorni}}"
         },
-        "3cguokvzxr1sv": {
-            "source": [
-                ".input {$p0 :number}",
-                ".match $p0",
-                "one {{You cannot undo this.}}",
-                "* {{This affects {$p0} items. You cannot undo this.}}"
-            ],
-            "locations": ["src/action/action-dialog.tsx"],
-            "translation": [
-                ".input {$p0 :number}",
-                ".match $p0",
-                "one {{Non puoi annullare l’operazione.}}",
-                "* {{Riguarda {$p0} elementi. Non puoi annullare l’operazione.}}"
-            ]
-        },
         "3chpg1x910ze1": {
             "source": "Lock or unlock",
             "context": "action",
@@ -7786,6 +7771,11 @@
             "context": "title",
             "locations": ["src/object-properties/details.tsx"],
             "translation": "Dettagli"
+        },
+        "3o1mrcjrb7i0z": {
+            "source": "You cannot undo this.",
+            "locations": ["src/action/action-dialog.tsx"],
+            "translation": "Non puoi annullare l’operazione."
         },
         "3o4y15akzns2g": {
             "source": "Style",

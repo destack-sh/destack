@@ -2,7 +2,7 @@ import * as style from "@destack/style";
 import { media } from "@destack/style/media.stylex";
 import { color, icon, size, space, text, weight } from "@destack/theme/tokens.stylex";
 import * as typography from "@destack/theme/text";
-import { argument, type Localization, Message, plural, t } from "@destack/locale";
+import { argument, type Localization, Message, t } from "@destack/locale";
 import {
     type Action,
     type ActionContext,
@@ -950,7 +950,6 @@ function ActionConfirm(properties: {
         return data === undefined ? [] : [data];
     });
     const [only, ...others] = objects;
-    const count = Math.max(objects.length, 1);
 
     // word the question, in the page's space if it names one
     const message = action.message("question", values, question.title);
@@ -1000,10 +999,7 @@ function ActionConfirm(properties: {
                         </Show>
                     </AlertDialogTitle>
                     <AlertDialogDescription>
-                        {locale().render(
-                            description ??
-                                t`${plural(count, { one: "You cannot undo this.", other: "This affects # items. You cannot undo this." })}`,
-                        )}
+                        {locale().render(description ?? t`You cannot undo this.`)}
                     </AlertDialogDescription>
                 </AlertDialogHeader>
 
