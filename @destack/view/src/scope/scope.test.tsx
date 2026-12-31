@@ -675,7 +675,7 @@ test("read more of a long list, and start over for another", async () => {
 
     // list them, with a button that reads more
     const [kind, setKind] = createSignal("");
-    const Listed = () => {
+    const CardCount = () => {
         const cards = useInfiniteQuery((limit) => listOf(kind(), limit));
 
         return (
@@ -694,7 +694,7 @@ test("read more of a long list, and start over for another", async () => {
         () => (
             <MountRoot mount={mount}>
                 <Loading fallback={undefined}>
-                    <Listed />
+                    <CardCount />
                 </Loading>
             </MountRoot>
         ),
