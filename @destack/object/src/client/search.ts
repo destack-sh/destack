@@ -57,6 +57,9 @@ const PRESENTED: ReadonlySet<string> = new Set<keyof SearchOptions>([
     "sort",
 ]);
 
+/** The most objects a search finds and counts, past which a person types another word. */
+export const SEARCH_LIMIT = 500;
+
 /** The options that exclude objects when false, their default. */
 const EXCLUDING: ReadonlySet<string> = new Set<keyof SearchOptions>([
     "includeArchived",
@@ -130,7 +133,7 @@ const searchRequest = schema.object({
     /** The types to find, or every one the scope searches when omitted. */
     types: schema.array(ObjectTypeReference).exactOptional(),
     /** The most objects it finds. */
-    limit: schema.number().int().min(1).max(200),
+    limit: schema.number().int().min(1).max(SEARCH_LIMIT),
     /** What becomes of a text that finds nothing, kept as it is by default. */
     typos: schema.enum(["correct", "keep"]).exactOptional(),
     /** The condition the objects meet, any by default. */

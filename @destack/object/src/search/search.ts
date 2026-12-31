@@ -14,7 +14,13 @@ import type { Clock } from "@destack/environment";
 import type { PackageId } from "@destack/package";
 import { JsonValue, zip } from "@destack/schema";
 import { ObjectReference } from "@destack/sync";
-import { type Hit, type SearchFacets, SearchOptions, type SearchResult } from "../client/search.ts";
+import {
+    type Hit,
+    SEARCH_LIMIT,
+    type SearchFacets,
+    SearchOptions,
+    type SearchResult,
+} from "../client/search.ts";
 import type { ObjectType } from "../object/object.ts";
 import type { Authorization } from "../server/authorization.ts";
 import { SearchProjector, type SearchDocument } from "./projector.ts";
@@ -24,9 +30,6 @@ import { ObjectError } from "../error/error.ts";
 
 /** Maximum candidate windows scanned when ACL post-filtering underfills. */
 const MAX_WINDOWS = 4;
-
-/** Maximum authorized matches tallied when computing facet counts. */
-export const FACET_CAP = 500;
 
 /** Matches a word containing a digit, which typo correction preserves verbatim. */
 const DIGIT = /\d/u;
@@ -297,8 +300,8 @@ export class SearchIndex {
         // page candidate windows with cursor pagination and authorize each matched type in batch
         const snapshot = this.#database.snapshot();
         const authorization = await this.#authorize(caller, scope, snapshot);
-        const facetLimit = options.facets === true ? FACET_CAP : 0;
-        const windowSize = facetLimit > 0 ? FACET_CAP : Math.max(limit * 4, 40);
+        const facetLimit = options.facets === true ? SEARCH_LIMIT : 0;
+        const windowSize = facetLimit > 0 ? SEARCH_LIMIT : Math.max(limit * 4, 40);
         const found: {
             readonly document: SearchDocument;
             readonly match: PermittedCandidate;

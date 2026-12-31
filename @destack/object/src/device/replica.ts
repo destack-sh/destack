@@ -139,9 +139,15 @@ import { Package } from "../declare/package.ts";
 import type { ClientInspection } from "../client/inspection.ts";
 import type { MemberItem, QuerySource, UnionEntry, UnionOptions } from "../client/union.ts";
 import type { MutationContext, Writer } from "../client/submission.ts";
-import { type Hit, SearchOptions, SearchRequest, type SearchResult } from "../client/search.ts";
+import {
+    type Hit,
+    SEARCH_LIMIT,
+    SearchOptions,
+    SearchRequest,
+    type SearchResult,
+} from "../client/search.ts";
 import { SearchProjector } from "../search/projector.ts";
-import { FACET_CAP, SearchIndex } from "../search/search.ts";
+import { SearchIndex } from "../search/search.ts";
 import { Submission } from "../client/submission.ts";
 import { ObjectSource, ObjectCollection, type ObjectClient } from "../client/collection.ts";
 
@@ -2684,7 +2690,7 @@ export class DeviceReplica<
                 options.sort === "edited"
                     ? { changed: "desc", relevance: "desc", id: "desc" }
                     : { relevance: "desc", changed: "desc", id: "desc" },
-            limit: isCounted ? Math.max(options.limit, FACET_CAP) : options.limit,
+            limit: isCounted ? Math.max(options.limit, SEARCH_LIMIT) : options.limit,
             // follow only the types the server's index leaves out, as it finds the others
             source: (type) => (type.isSearchable ? "device" : "home"),
         });

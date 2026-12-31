@@ -75,9 +75,12 @@ export const Choice = {
     /** Reuse each earlier choice that looks the same, and the earlier list when all do. */
     reuse(earlier: readonly Choice[], choices: readonly Choice[]): readonly Choice[] {
         // take an earlier choice for each that looks the same
-        const next = choices.map(
-            (choice) => earlier.find((each) => Choice.isSame(each, choice)) ?? choice,
-        );
+        const byValue = new Map(earlier.map((each) => [canonicalize(each.value), each]));
+        const next = choices.map((choice) => {
+            const each = byValue.get(canonicalize(choice.value));
+
+            return each !== undefined && Choice.isSame(each, choice) ? each : choice;
+        });
         const isEarlier =
             next.length === earlier.length &&
             next.every((choice, index) => choice === earlier[index]);
