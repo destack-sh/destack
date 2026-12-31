@@ -1015,6 +1015,19 @@ export class ControlLoop {
         return due + this.#unsettled.size;
     }
 
+    /** Wake an active controller for one key so it runs a pass immediately. */
+    wake(name: string, key: KeyFields): void {
+        // enqueue the key on every active job with this name and wake the loop
+        const encoded = canonicalize(key);
+        const at = this.#clock.now();
+        for (const job of this.#jobs) {
+            if (job.status === "active" && job.name === name) {
+                this.#enqueue(job, encoded, at, "watch");
+                this.#wake();
+            }
+        }
+    }
+
     /** Settle once no key is due or reconciling, every follow synced and every change received. */
     idle(deadline?: number): Promise<void> {
         // settle at once when the loop stopped, failing with a controller's failure
