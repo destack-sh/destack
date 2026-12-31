@@ -3,6 +3,13 @@ import { expect, test } from "@destack/test";
 import { create, line, open } from "../test/catalog.ts";
 import { boardHome } from "../test/home.ts";
 
+/** A revision as the command lists it. */
+const REVISION = schema.looseObject({
+    id: schema.string(),
+    kind: schema.string(),
+    parent: schema.looseObject({ type: schema.string() }),
+});
+
 test("undo the last change", async () => {
     // create a card
     const terminal = await open(boardHome);
@@ -55,8 +62,9 @@ test("undo a revision", async () => {
     // list the changes of cards, newest first
     const listed = await line(terminal, ["object:revisions", "--json"]);
     const [trashed, edited, created] = schema
-        .array(schema.looseObject({ id: schema.string(), kind: schema.string() }))
+        .array(REVISION)
         .parse(JSON.parse(listed.output))
+        .filter(({ parent }) => parent.type === "card")
         .toSorted((left, right) => (left.id < right.id ? 1 : -1));
 
     // take back the deletion, then the title
@@ -88,8 +96,9 @@ test("read and revert a card at a version", async () => {
     await line(terminal, ["card", id, "edit", "--title", "Ideas"]);
     const listed = await line(terminal, ["object:revisions", "--json"]);
     const [created, edited] = schema
-        .array(schema.looseObject({ id: schema.string() }))
+        .array(REVISION)
         .parse(JSON.parse(listed.output))
+        .filter(({ parent }) => parent.type === "card")
         .toSorted((left, right) => (left.id < right.id ? -1 : 1));
     const first = present(created, "the creation").id;
     const second = present(edited, "the edit").id;

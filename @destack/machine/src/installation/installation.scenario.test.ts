@@ -9,7 +9,9 @@ import { expect, refusal, test } from "@destack/test";
 import { eq, TABLE } from "@destack/db";
 import { Identifier, present, Digest, schema } from "@destack/schema";
 import { InstallationId, principal } from "@destack/access";
-import type { InstallationSource, InstanceOf } from "@destack/object";
+import { type InstallationSource, type InstanceOf, revision } from "@destack/object";
+import { PackageId } from "@destack/package";
+
 import { BuildManifest } from "@destack/package/manifest";
 import * as object from "@destack/installation/object";
 import {
@@ -21,6 +23,7 @@ import {
     TestSpace,
     causeOf,
 } from "../test/index.ts";
+import { testHost } from "@destack/test/host";
 import installationPackage from "@destack/installation/package";
 import { channel } from "@destack/registry/object";
 
@@ -472,6 +475,68 @@ test("record a person's update as its submitter", async () => {
     expect([installed.submittedBy, updated.submittedBy]).toEqual([
         null,
         Subject.object(fixture.owner.subject),
+    ]);
+});
+
+test("record the history of an installation", async () => {
+    // install notes, suspend it and remove it as the owner
+    const { crypto } = testHost();
+    const packageId = PackageId.parse("package-01a2c970-0000-7000-8000-000000000001");
+    const built = await fixtureBuild(packageId, "2026.9.0", crypto);
+    const fixture = await TestSpace.open({ builtins: [built] });
+    await fixture.serve();
+    const version = "2026.9.0";
+    await fixture.publish(await fixtureBuild(ids.package, version, fixture.environment.crypto));
+    await fixture.releaseRow(ids.package, version);
+    const owner = fixture.as(fixture.owner.subject).client(installationPackage);
+    const { id } = await owner.installation.create({
+        scope: ids.space,
+        packageId: ids.package,
+        name: "notes",
+        source: { kind: "release", version },
+        trust: "untrusted",
+    });
+    await fixture.simulation.idle();
+    await owner.installation.update({ scope: ids.space, id, status: "suspended" });
+    await fixture.simulation.idle();
+    await owner.installation.delete({ scope: ids.space, id });
+    await fixture.simulation.idle();
+
+    // install and suspend one of the machine's own, which records nothing
+    const own = await fixture.install(built);
+    await owner.installation.update({ scope: ids.space, id: own, status: "suspended" });
+    await fixture.simulation.idle();
+
+    // read its history without the row, its controllers' statuses left out
+    const created = [
+        "compute",
+        "kind",
+        "name",
+        "packageId",
+        "reclaim",
+        "source",
+        "status",
+        "trust",
+    ];
+    const revisions = await fixture.database
+        .snapshot()
+        .read(revision.table)
+        .findMany({
+            where: { parent: { type: "installation", id: { in: [id, own] } } },
+            orderBy: { startedAt: "asc", id: "asc" },
+        });
+    expect(
+        revisions.map((each) => [
+            each.caller.type,
+            each.kind,
+            each.removedAt !== null,
+            Object.keys(each.fields).toSorted(),
+        ]),
+    ).toEqual([
+        ["user", "create", true, created],
+        ["space", "update", true, ["desired"]],
+        ["user", "update", true, ["status"]],
+        ["user", "update", true, ["deletedAt", "desired", ...created].toSorted()],
     ]);
 });
 

@@ -13,7 +13,7 @@ import { Scope } from "@destack/sync";
 import { expect, refusal, test, vi } from "@destack/test";
 import { openSpace } from "../../tests/fixture/content.ts";
 import { journal, JOURNAL_PACKAGE } from "../../tests/fixture/journal.ts";
-import type { TestSpace } from "../test/index.ts";
+import { fixtureBuild, ids, type TestSpace } from "../test/index.ts";
 
 /** The seeds of the regular run: six seeds of three rounds, 18 restores in total. */
 const SEEDS = [1, 2, 3, 4, 5, 6];
@@ -45,6 +45,12 @@ const DERIVED = new Set([
     "destack__object__branch_change",
     "destack__object__counter",
 ]);
+
+/** The recorded fields of a new installation. */
+const CREATED = ["compute", "kind", "name", "packageId", "reclaim", "source", "status", "trust"];
+
+/** The recorded fields of an installation's first deployment. */
+const DEPLOYED = ["desired"];
 
 /** The rows of a space by table and key. */
 type Rows = ReadonlyMap<string, ReadonlyMap<string, JsonObject>>;
@@ -373,9 +379,9 @@ async function restore(fixture: TestSpace, id: Identifier<"backup">, fault?: Fau
         .from(table)
         .where(eq(table.reason, "restore"))
         .orderBy(table.number);
-    const ids = new Set<string>(all.map((each) => each.id));
+    const known = new Set<string>(all.map((each) => each.id));
     const recorded = entries
-        .filter(({ parentId }) => ids.has(parentId))
+        .filter(({ parentId }) => known.has(parentId))
         .map(({ parentId, kind }) => `${parentId} ${kind}`);
     const people = new Set(all.map((each) => each.createdById));
     expect(people).toEqual(new Set([fixture.owner.subject.id]));
@@ -390,6 +396,66 @@ async function restore(fixture: TestSpace, id: Identifier<"backup">, fault?: Fau
 
     return { isRestored: status === "true", reason, copy: copy?.id, changes, other, isStarted };
 }
+
+test("retain the history of a removed installation", async () => {
+    // back up a space, install an app, remove it, and restore the backup
+    const { fixture } = await openSpace();
+    const { crypto } = fixture.environment;
+    const { id: spaceId } = fixture;
+    const owner = fixture.as(fixture.owner.subject).stepUp();
+    const { backup } = owner.client(installationPackage);
+    const { id } = await backup.create({ spaceId });
+    await fixture.simulation.idle();
+    await fixture.install(await fixtureBuild(ids.package, "2026.9.0", crypto));
+    await fixture.uninstall("notes");
+    const read = async () => {
+        const where = { removedAt: { isNotNull: true } } as const;
+        const rows = await fixture.database
+            .snapshot()
+            .read(revision.table)
+            .findMany({ where, orderBy: { id: "asc" } });
+
+        return rows.map(({ parent, fields }) => [parent.type, Object.keys(fields).toSorted()]);
+    };
+    const removed = await read();
+    await backup.restore({ spaceId, id });
+    await fixture.simulation.idle();
+
+    // read the same revisions before and after the restore
+    const recorded = [
+        ["installation", CREATED],
+        ["installation", DEPLOYED],
+        ["installation", ["deletedAt", ...CREATED, ...DEPLOYED].toSorted()],
+    ];
+    expect([removed, await read()]).toEqual([recorded, recorded]);
+});
+
+test("retain the history of an installation after an undo", async () => {
+    // restore a backup with the removed app, then undo that
+    const { fixture } = await openSpace();
+    const { crypto } = fixture.environment;
+    const { backup } = fixture.as(fixture.owner.subject).stepUp().client(installationPackage);
+    await fixture.install(await fixtureBuild(ids.package, "2026.9.0", crypto));
+    const { id } = await backup.create({ spaceId: fixture.id });
+    await fixture.simulation.idle();
+    await fixture.uninstall("notes");
+    const { copy } = await restore(fixture, id);
+    await restore(fixture, present(copy, "the copy"));
+
+    // expect the revisions of both removals marked
+    const where = { removedAt: { isNotNull: true } } as const;
+    const removed = await fixture.database.snapshot().read(revision.table).findMany({ where });
+    const lines = removed.map(({ kind, fields }) =>
+        (fields["deletedAt"]?.after ?? null) === null ? kind : `${kind}, deleted`,
+    );
+    expect(lines.toSorted()).toEqual([
+        "create",
+        "restore",
+        "restore, deleted",
+        "update",
+        "update, deleted",
+    ]);
+});
 
 test.each(SEEDS)("restore and undo random changes, seed %i", async (seed) => {
     // open a space with a journal

@@ -52,7 +52,9 @@ test("install, update and place an app", async () => {
     // refuse to watch the calls in the log
     const callWatch = await run(["calls", "--watch", "--json"]);
     const history = await run(["object:revisions", "--json"]);
-    const revisions = rows(revision.table, JSON.parse(history.output));
+    const revisions = rows(revision.table, JSON.parse(history.output)).filter(
+        ({ parent }) => parent.type === "notebook",
+    );
     const notebook = schema.looseObject({ id: schema.string() }).parse(JSON.parse(created.output));
 
     // install it again, then under another name
