@@ -42,7 +42,8 @@ export function Planet(properties: PlanetProperties): JSX.Element {
     // tell each planet's clips apart on a page with several
     const id = createUniqueId();
     const drawing = planet.draw({
-        size: "large",
+        size: "medium",
+        place: "alone",
         ring: "currentColor",
         globe: brand.signal,
         night: brand.space,

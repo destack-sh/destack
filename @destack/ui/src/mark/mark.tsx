@@ -1,7 +1,6 @@
 import * as style from "@destack/style";
 import { size, space } from "@destack/theme/tokens.stylex";
 import { brand } from "@destack/theme/brand.stylex";
-import { placement } from "@destack/theme/mark";
 import { planet } from "@destack/theme/planet";
 import { createUniqueId, type JSX, Show } from "@destack/view";
 
@@ -45,14 +44,16 @@ export interface MarkProperties {
 export function Mark(properties: MarkProperties): JSX.Element {
     // tell each mark's clips apart on a page with several
     const id = createUniqueId();
-    const drawing = planet.draw({
-        size: "small",
-        ring: "currentColor",
-        globe: brand.signal,
-        night: brand.shadow,
-        id,
-    });
     const isTile = () => properties.variant === "tile";
+    const drawing = () =>
+        planet.draw({
+            size: "small",
+            place: isTile() ? "tile" : "alone",
+            ring: "currentColor",
+            globe: brand.signal,
+            night: brand.shadow,
+            id,
+        });
 
     return (
         <svg
@@ -72,7 +73,7 @@ export function Mark(properties: MarkProperties): JSX.Element {
             </Show>
 
             {/* Planet: its ring in the text color */}
-            <g transform={isTile() ? placement.small : undefined} innerHTML={drawing} />
+            <g innerHTML={drawing()} />
         </svg>
     );
 }
