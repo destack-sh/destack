@@ -63,6 +63,7 @@ import {
     type ComponentProperties,
     type RenderProperties,
     defineComponent,
+    ViewState,
 } from "@destack/view/declare";
 import { type Action, relationship } from "@destack/object";
 
@@ -588,7 +589,19 @@ export const Toaster = defineComponent({
             () => !manager.isMuted(OUTDATED_TOAST) && shell?.lifecycle() !== "hidden",
         );
         createEffect(
-            () => (isOffering() ? describeReleases(releases(), locale()) : undefined),
+            () => {
+                // describe the releases, or the end of the page
+                const described = isOffering() ? describeReleases(releases(), locale()) : undefined;
+                const { title, description } = ViewState.describe("outdated");
+
+                return described === undefined && isOffering() && actions.isEnded()
+                    ? {
+                          title: locale().render(title),
+                          description: locale().render(description),
+                          icon: reload.icon,
+                      }
+                    : described;
+            },
             (described) => {
                 // wait for the change, and leave it to a shell in the same page
                 const isInShell = shell !== null && window.parent === window;
