@@ -1,6 +1,7 @@
 import { contentOr, renderElement, type Render } from "../render/index.ts";
 import { Icon } from "@destack/ui/icon";
 import { argument, type Direction, t } from "@destack/locale";
+import { isSameList } from "@destack/schema";
 import * as style from "@destack/style";
 import { surface } from "@destack/theme/surface";
 import { media } from "@destack/style/media.stylex";
@@ -584,29 +585,34 @@ export function ComboboxItems<Item>(properties: ComboboxItemsProperties<Item>): 
     });
 
     // filter the items in one memo, none while the list is closed
-    const shown = createMemo<readonly Item[]>(() => {
-        // match each item's value, label and keywords without per-item signals
-        const items = properties.items;
-        if (!combobox.isOpen()) {
-            return [];
-        }
-        const matched = combobox.autocomplete.isFiltering()
-            ? items.filter((item) => {
-                  const value = properties.itemValue(item);
-                  const words = [labelOf(item), ...(properties.itemKeywords?.(item) ?? [])];
+    const shown = createMemo<readonly Item[]>(
+        () => {
+            // match each item's value, label and keywords without per-item signals
+            const items = properties.items;
+            if (!combobox.isOpen()) {
+                return [];
+            }
+            const matched = combobox.autocomplete.isFiltering()
+                ? items.filter((item) => {
+                      const value = properties.itemValue(item);
+                      const words = [labelOf(item), ...(properties.itemKeywords?.(item) ?? [])];
 
-                  return combobox.autocomplete.matches(
-                      () => value,
-                      () => words,
-                  );
-              })
-            : items;
+                      return combobox.autocomplete.matches(
+                          () => value,
+                          () => words,
+                      );
+                  })
+                : items;
 
-        // cap mounted items when a limit is requested
-        const limit = properties.limit;
+            // cap mounted items when a limit is requested
+            const limit = properties.limit;
 
-        return limit !== undefined && matched.length > limit ? matched.slice(0, limit) : matched;
-    });
+            return limit !== undefined && matched.length > limit
+                ? matched.slice(0, limit)
+                : matched;
+        },
+        { equals: isSameList },
+    );
 
     return (
         <ListBoxFilteredContext value={true}>
