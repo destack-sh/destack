@@ -505,6 +505,52 @@ test("compact expiring changes in batches", async () => {
     });
 });
 
+test("compact a long table in ranges", async () => {
+    // append 2,500 readings in 25 commits
+    const { database, clock } = await open();
+    const positions = [0];
+    for (const commit of Array.from({ length: 25 }, (_, index) => index)) {
+        const rows = Array.from({ length: 100 }, (_, index) => ({
+            id: `${commit}/${index}`,
+            scope: "inbox",
+            value: index,
+        }));
+        await database.transaction((transaction) =>
+            transaction.insert(reading).values(rows).execute(),
+        );
+        positions.push((await database.log.position()).sequence);
+    }
+
+    // compact until nothing expired is left, reading from each commit after every range
+    const now = clock.now() + 10_001;
+    const ranges: { readonly isDue: boolean; readonly read: readonly (number | "refused")[] }[] =
+        [];
+    let isDue = true;
+    while (isDue) {
+        isDue = (await database.log.compactIfDue(60_000, 0, now)) === now;
+        const read = await Promise.all(
+            positions.map(async (after) => {
+                const page = database.log.read({ tables: [reading], after, limit: 5000 });
+                const [, reason] = await refusal(page.then(() => undefined)).then((answer) =>
+                    typeof answer === "string" ? [] : answer,
+                );
+
+                return reason === "CHANGES_NOT_FOUND" ? "refused" : (await page).changes.length;
+            }),
+        );
+        ranges.push({ isDue, read });
+    }
+
+    // expect a refusal before each range's end, and every later change after it
+    const left = (refused: number) =>
+        positions.map((_, index) => (index < refused ? "refused" : 2500 - 100 * index));
+    expect(ranges).toEqual([
+        { isDue: true, read: left(10) },
+        { isDue: true, read: left(20) },
+        { isDue: false, read: left(25) },
+    ]);
+});
+
 test("compact a table past its own shorter window", async () => {
     const { database, clock } = await open();
     const window = 60_000;
