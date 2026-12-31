@@ -6955,8 +6955,14 @@ export class ObjectStore {
                   ? undefined
                   : object.table[TABLE].record(written.after);
 
-        // skip an object the call removed
+        // record the removal of an object whose history outlives it
+        const reference = object.reference(context.scope, id);
         if (after === undefined) {
+            if (history?.isPermanent === true && context.target !== undefined) {
+                const removal = { object, parent: reference, before: context.target, from };
+                await TrackedHistory.remove(history, context, removal);
+            }
+
             return;
         }
 
@@ -6971,7 +6977,6 @@ export class ObjectStore {
                   : object.table[TABLE].record(written.before));
 
         // list the fields the call changed: its row's and its texts'
-        const reference = object.reference(context.scope, id);
         const fields =
             texts.length === 0
                 ? object.changed(before, after)

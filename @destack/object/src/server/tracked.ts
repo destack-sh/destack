@@ -12,7 +12,7 @@ import {
     type Uuid,
 } from "@destack/schema";
 import { type ObjectReference, Subject } from "@destack/sync";
-import { LogPosition, type Row, type Select, TABLE, Table } from "@destack/db";
+import { Condition, inArray, LogPosition, type Row, type Select, TABLE, Table } from "@destack/db";
 import {
     batchesOf,
     type DatabaseDifference,
@@ -124,7 +124,7 @@ export const TrackedHistory = {
         }: {
             readonly object: ObjectType;
             readonly before: Row | undefined;
-            readonly after: Row;
+            readonly after: Row | undefined;
             readonly changed: readonly string[];
         },
     ): { readonly values: (readonly [string, FieldRevision])[]; readonly texts: string[] } {
@@ -135,7 +135,7 @@ export const TrackedHistory = {
         const recorded = changed.filter((name) => !excepted.has(name));
         const texts = recorded.filter((name) => object.text.includes(name));
         const before = earlier === undefined ? {} : table.encodeRecord(earlier);
-        const after = table.encodeRecord(later);
+        const after = later === undefined ? {} : table.encodeRecord(later);
 
         // skip a field left as it was
         const values = recorded
@@ -150,8 +150,8 @@ export const TrackedHistory = {
                     [name, { before: before[name] ?? null, after: after[name] ?? null }] as const,
             )
             .filter(([, value]) =>
-                earlier === undefined
-                    ? value.after !== null
+                earlier === undefined || later === undefined
+                    ? value.before !== null || value.after !== null
                     : canonicalize(value.before) !== canonicalize(value.after),
             );
 
@@ -185,8 +185,13 @@ export const TrackedHistory = {
             readonly from: LogPosition;
         },
     ): Promise<void> {
-        // read each changed field's values, the text fields apart
+        // skip an object without a history
         const { object, parent } = change;
+        if (!TrackedHistory.matches(options, object, change.after)) {
+            return;
+        }
+
+        // read each changed field's values, the text fields apart
         const { values, texts } = TrackedHistory.values(options, change);
 
         // skip a call that changed only shares
@@ -303,6 +308,108 @@ export const TrackedHistory = {
                     relations: change.relations,
                     share: null,
                     changes: 1,
+                    createdAt: context.now,
+                    updatedAt: context.now,
+                }),
+            });
+        }
+    },
+
+    /** Report whether a tracked type records the history of a row. */
+    matches({ where }: TrackedDefinition, { table, name }: ObjectType, row: Row): boolean {
+        return (
+            where === undefined ||
+            Condition.matches(where, table, table[TABLE].encodeRecord(row), (placeholder) => {
+                throw new TypeError(
+                    `history of '${name}' is invalid: has placeholder '${placeholder}'`,
+                );
+            })
+        );
+    },
+
+    /** Record the removal of an object whose history outlives it. */
+    async remove(
+        options: TrackedDefinition,
+        context: MethodCall,
+        change: {
+            readonly object: ObjectType;
+            readonly parent: ObjectReference;
+            readonly before: Row;
+            readonly from: LogPosition;
+        },
+    ): Promise<void> {
+        // skip an object without a history, and one that an earlier call of the transaction removed
+        const table = revision.table;
+        const { object, parent, before, from } = change;
+        const isRemoved = context.transaction.changes.changes.some(
+            ({ table: written, after }) =>
+                written === table &&
+                after?.["parentId"] === parent.id &&
+                (after["removedAt"] ?? null) !== null,
+        );
+        if (isRemoved || !TrackedHistory.matches(options, object, before)) {
+            return;
+        }
+
+        // read the last values and the revisions
+        const removedAt = context.now;
+        const changed = object.changed(before, {});
+        const { values } = TrackedHistory.values(options, {
+            object,
+            before,
+            after: undefined,
+            changed,
+        });
+        const last = Object.fromEntries(values);
+        const revisions = await context.transaction.read(table).findMany({
+            where: { parent, removedAt: { isNull: true } },
+            orderBy: { endedAt: "desc" },
+        });
+        const deletion = revisions.find(
+            ({ fields }) => (fields["deletedAt"]?.after ?? null) !== null,
+        );
+
+        // mark each revision, and write the last values into the deletion's
+        for (const each of revisions) {
+            const fields = { ...last, ...object.upgradeRevision(each).fields };
+            const removal = each === deletion ? { fields, edition: object.edition } : {};
+            await context.write({
+                table,
+                before: each,
+                after: {
+                    ...each,
+                    ...removal,
+                    removedAt,
+                    revision: each.revision + 1,
+                    updatedAt: context.now,
+                },
+            });
+        }
+
+        // write the deletion of an object that no call marked before, beside the missing parent
+        if (deletion === undefined) {
+            const caller = present(context.caller.subject, "the author of a tracked change");
+            await context.transaction.write({
+                table,
+                before: null,
+                after: Table.complete(table, {
+                    id: Identifier.create("revision", context.execution.store.environment),
+                    scope: context.scope,
+                    parent,
+                    caller: Subject.object(caller),
+                    actors: [...context.caller.actors],
+                    kind: "update",
+                    requestId: context.requireRequestId(),
+                    startedAt: context.now,
+                    endedAt: context.now,
+                    from,
+                    edition: object.edition,
+                    fields: { ...last, deletedAt: { before: null, after: removedAt } },
+                    texts: [],
+                    relations: [],
+                    share: null,
+                    changes: 1,
+                    removedAt,
                     createdAt: context.now,
                     updatedAt: context.now,
                 }),
@@ -433,14 +540,30 @@ export const TrackedHistory = {
                 );
                 const written = (await Promise.all(revisions)).filter((row) => row !== undefined);
                 rows.forEach(({ row }) => edited.delete(schema.string().parse(row["id"])));
-                if (written.length > 0) {
-                    await store.database.transaction(async (transaction) => {
+                if (written.length === 0) {
+                    return;
+                }
+
+                // skip an object that the space deleted since, whose removal has its own revision
+                await store.database.transaction(async (transaction) => {
+                    // read the present ones
+                    const id = object.table[TABLE].column("id");
+                    const ids = written.map(({ parentId }) => parentId);
+                    const stored = await transaction
+                        .select({ id })
+                        .from(object.table)
+                        .where(inArray(id, ids));
+
+                    // write the others
+                    const existing = new Set(stored.map((each) => each.id));
+                    const values = written.filter(({ parentId }) => existing.has(parentId));
+                    if (values.length > 0) {
                         await transaction
                             .insert(revision.table)
-                            .values(written)
+                            .values(values)
                             .onConflictDoNothing();
-                    });
-                }
+                    }
+                });
             };
             for await (const rows of batchesOf(difference.rows(object.table), BATCH_REVISIONS)) {
                 await write(rows);
@@ -695,8 +818,13 @@ async function revisionOf(
         return undefined;
     }
 
-    // compare the row with the one before, equal for an object that comes back
+    // skip an object without a history
     const { [TABLE]: table } = object.table;
+    if (!TrackedHistory.matches(options, object, table.record(row))) {
+        return undefined;
+    }
+
+    // compare the row with the one before, equal for an object that comes back
     const base = kind === "added" ? row : difference.base;
     const before = table.record(base);
     const after = table.record({ ...base, ...row });

@@ -8,7 +8,7 @@ import type { ObjectTable } from "../object/table.ts";
 import { defineObject, type ObjectScope } from "../object/object.ts";
 import { FieldRevision, RevisionShare } from "./line.ts";
 import { Layout } from "../presentation/layout.ts";
-import { nested, presentable } from "../trait/index.ts";
+import { nested, PERMANENT, presentable } from "../trait/index.ts";
 
 /** The fields of a revision: one writer's session of changes to an object. */
 const revisionFields = {
@@ -54,10 +54,15 @@ const revisionFields = {
     share: field.json(RevisionShare).optional().hidden(),
     /** How many changes the session folds. */
     changes: field.integer().hidden(),
+    /** When its object was removed, absent while the object exists. */
+    removedAt: field.time().optional().hidden(),
 };
 
 /** The revisions of an object's relationships. */
 const SHARING = { kind: { in: ["grant", "revoke"] } } as const;
+
+/** The revisions of a removed object. */
+const REMOVAL = { "removed-at": { isNotNull: true } } as const;
 
 /** The table of revisions, nested under the objects whose changes they record. */
 export type RevisionTable = ObjectTable<
@@ -106,18 +111,19 @@ export const revision = defineObject({
         },
     },
     access: {
-        attributes: { kind: "string" },
+        attributes: { kind: "string", "removed-at": "number" },
         permissions: {
             read: union(
                 through("parent", "read"),
                 intersection(resource(SHARING), readersOf("parent")),
+                intersection(resource(REMOVAL), through("scope", "manage")),
             ),
         },
         private: SHARING,
     },
     on: [{ trait: "tracked" }],
     traits: [
-        nested({ in: "any", add: "revision" }),
+        nested({ in: "any", add: "revision", except: PERMANENT }),
         presentable({
             title: "parent",
             byline: "caller",

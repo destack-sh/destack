@@ -121,6 +121,8 @@ export interface TraitBehavior<Options> {
     ): TableConstraint[];
     /** Add the dependents and tree the object's table has. */
     table?(options: Options, object: TraitObject): TraitTable;
+    /** List the tags the object's table has beside the trait's key. */
+    tags?(options: Options): readonly string[];
     /** Add relations, permissions and contributions to the object's policy. */
     policy?(options: Options, object: TraitObject, permissions: readonly string[]): TraitPolicy;
     /** Locate the relations the trait adds in the object's table. */

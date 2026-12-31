@@ -1538,7 +1538,11 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
 
     /** The phase marks the type's history records, such as `deletedAt` in a trash. */
     get recordedMarks(): readonly string[] {
-        return this.lifecycle.marks.filter((mark) => Object.hasOwn(PHASE_CHANGES, mark));
+        // add the removal of an object whose history outlives it
+        const { marks } = this.lifecycle;
+        const removal = this.declared.tracked?.isPermanent === true ? ["deletedAt"] : [];
+
+        return Object.keys(PHASE_CHANGES).filter((mark) => [...marks, ...removal].includes(mark));
     }
 
     /** The fields callers write, at creation, after it, or both. */
@@ -2778,6 +2782,7 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
                 : { ...message, values: { ...message.values, field: label } };
         };
         const marks = new Set(this.recordedMarks);
+        const isDeleted = !JsonValue.isEmpty(upgraded.fields["deletedAt"]?.after ?? null);
         const revised = new Set(propertyNames(upgraded.fields));
         const ordered = Object.keys(properties).filter((name) => revised.has(name));
         const names = new Set([...Object.keys(this.fields), ...ordered, ...revised]);
@@ -2793,6 +2798,11 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
                 return [];
             }
             const { before, after } = value;
+
+            // skip a last value of a removed object
+            if (isDeleted && JsonValue.isEmpty(after)) {
+                return [];
+            }
 
             // write an override
             if (isOverride) {
@@ -2831,10 +2841,11 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
                 return [];
             }
 
-            // write the change of the phase, a recorded deletion as a move to the trash
+            // write the change of the phase, a deletion of a trashable object as a move
             const phase = present(PHASE_CHANGES[mark], `the changes of mark '${mark}'`);
             const kind = JsonValue.isEmpty(value.after) ? phase.clear : phase.set;
-            const read = kind === "delete" ? "trash" : kind;
+            const isTrashed = kind === "delete" && this.lifecycle.trashable !== undefined;
+            const read = isTrashed ? "trash" : kind;
             const messages = present(KIND_MESSAGES[read], `the ${read} messages`);
             const message = { ...messages.event, values: { objects: this.amount(1) } };
 
