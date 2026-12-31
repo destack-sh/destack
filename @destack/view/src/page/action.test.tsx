@@ -1660,7 +1660,11 @@ test("follow whether the person may run an action", async () => {
             watch: async function* () {
                 for await (const isPermitted of readable) {
                     const position = { log: "board", epoch: "first", sequence: 0 };
-                    const value = { permissions: isPermitted ? [permission] : [], manager: null };
+                    const value = {
+                        permissions: isPermitted ? [permission] : [],
+                        phase: "live" as const,
+                        manager: null,
+                    };
                     yield { value, position, isComplete: true };
                 }
             },
@@ -2151,11 +2155,11 @@ test("tell a person who may not create, asking nothing", async () => {
     vi.spyOn(clients[0].$source, "permissions").mockImplementation(() =>
         Subscription.from({
             ready: Promise.resolve(),
-            read: async () => ({ permissions: [], manager: null }),
+            read: async () => ({ permissions: [], phase: "live" as const, manager: null }),
             latest: () => undefined,
             watch: async function* () {
                 const position = { log: "board", epoch: "first", sequence: 0 };
-                const value = { permissions: [], manager: null };
+                const value = { permissions: [], phase: "live" as const, manager: null };
                 yield { value, position, isComplete: true };
             },
             close: async () => {},
@@ -2852,11 +2856,11 @@ test("list an attached creation to those who may create it", async () => {
     vi.spyOn(client.$source, "permissions").mockImplementation(() =>
         Subscription.from({
             ready: Promise.resolve(),
-            read: async () => ({ permissions: [], manager: null }),
+            read: async () => ({ permissions: [], phase: "live" as const, manager: null }),
             latest: () => undefined,
             watch: async function* () {
                 const position = { log: "board", epoch: "first", sequence: 0 };
-                const value = { permissions: [], manager: null };
+                const value = { permissions: [], phase: "live" as const, manager: null };
                 yield { value, position, isComplete: true };
             },
             close: async () => {},

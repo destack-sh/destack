@@ -48,8 +48,8 @@ test("digest the channel beside its format", async () => {
 
     // compare the digest beside the tag: a changed channel takes a raised number and a new digest
     expect(await CHANNEL_FORMAT.describe(described, crypto)).toEqual({
-        format: "destack.object.channel/30",
-        oldest: 30,
+        format: "destack.object.channel/31",
+        oldest: 31,
         digest: "47a93ee66c8f8c447306b6bdcd7a0a34222f472e007250b58de1bbf4a53ed40a",
     });
 });
@@ -345,7 +345,7 @@ test("fail the readiness of a refused follow beside its value", async () => {
     );
     await expect.poll(() => heard.length).toBe(2);
     const position = { log: "device", epoch: "first", sequence: 0 };
-    const decision = { permissions: ["write"], manager: null };
+    const decision = { permissions: ["write"], phase: "live", manager: null };
     const change = { id: 0, position, value: decision, isComplete: false };
     notify("tab", { kind: "advance", to: "tab", changes: [change] });
     await expect.poll(() => follows[0]?.latest()).toBeDefined();
@@ -397,7 +397,7 @@ test("resume a follow after a failure", async () => {
     await expect.poll(() => heard.length).toBe(2);
     const advance = (permissions: string[], sequence: number) => {
         const position = { log: "device", epoch: "first", sequence };
-        const value = { permissions, manager: null };
+        const value = { permissions, phase: "live", manager: null };
         const change = { id: 0, position, value, isComplete: true };
         notify("tab", { kind: "advance", to: "tab", changes: [change] });
     };
@@ -412,7 +412,7 @@ test("resume a follow after a failure", async () => {
     party.fail(broken);
     await expect.poll(() => failures).toEqual([broken]);
     expect([shown?.latest()?.value, party.connection.value.status]).toEqual([
-        { permissions: ["write"], manager: null },
+        { permissions: ["write"], phase: "live", manager: null },
         "offline",
     ]);
 
@@ -422,7 +422,7 @@ test("resume a follow after a failure", async () => {
     advance(["read"], 1);
     await expect
         .poll(() => shown?.latest()?.value)
-        .toEqual({ permissions: ["read"], manager: null });
+        .toEqual({ permissions: ["read"], phase: "live", manager: null });
 });
 
 test("end the undo history once a later build serves", async () => {

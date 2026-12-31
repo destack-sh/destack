@@ -113,7 +113,7 @@ import { Method } from "../method/method.ts";
 import { BatchItem } from "../method/record.ts";
 
 import {
-    type PermissionDecision,
+    PermissionDecision,
     type PermissionTarget,
     EPHEMERAL_PUBLICATION,
     EXTERNAL_PUBLICATION,
@@ -1728,21 +1728,36 @@ export class DeviceReplica<
         const granted = await authorization.granted(declared, reference);
         const permissions = granted.map(({ name }) => name);
 
-        // read what manages it, of a type stacks declare
+        // read the row of a type with phases, or one stacks declare
         const object = this.$objects.value.find((each) => each.isTypeOf(reference));
-        const row =
-            object?.isDeclarable() === true
-                ? await this.$database
-                      .snapshot()
-                      .read(object.table)
-                      .findFirst({ where: { id: object.identifier(reference.id) } })
-                : undefined;
-        if (row === undefined || row.managerInstallationId === null || row.detachedAt !== null) {
-            return { permissions, manager: null };
+        if (
+            object === undefined ||
+            (object.lifecycle.phases.length === 1 && !object.isDeclarable())
+        ) {
+            return { permissions, phase: "live", manager: null };
         }
-        const { managerInstallationId, managerObject, detachedFields } = row;
+        const row = await this.$database
+            .snapshot()
+            .read<Table>(object.table)
+            .findFirst({ where: { id: object.identifier(reference.id) } });
+        if (row === undefined) {
+            return { permissions, phase: "live", manager: null };
+        }
+        const phase = object.lifecycle.phase(row, this.$environment.clock.now());
 
-        return { permissions, manager: { managerInstallationId, managerObject, detachedFields } };
+        // read what manages it
+        const { managerInstallationId, managerObject, detachedFields, detachedAt } = row;
+        const isManaged =
+            object.isDeclarable() && managerInstallationId !== null && detachedAt === null;
+        const manager = isManaged
+            ? PermissionDecision.shape.manager.parse({
+                  managerInstallationId,
+                  managerObject,
+                  detachedFields,
+              })
+            : null;
+
+        return { permissions, phase, manager };
     }
 
     /** Decide what the caller may do on a new object of a type, on the row it would have. */
@@ -1763,7 +1778,7 @@ export class DeviceReplica<
             }),
         );
 
-        return { permissions: permissions.flat(), manager: null };
+        return { permissions: permissions.flat(), phase: "live", manager: null };
     }
 
     /** Authorize the caller for the permissions of a type, as if they confirmed them now. */
