@@ -14,7 +14,7 @@ import {
     Observable,
     type QuerySnapshot,
     type SearchFacets,
-    type SearchOptions,
+    SearchOptions,
     type SearchResult,
 } from "@destack/object/client";
 import { Condition, type JsonCondition, Search } from "@destack/db";
@@ -240,7 +240,7 @@ export function useSearch(
 
         return follow(searches, stopping.signal, isListed, (results, status) => {
             // reuse each choice that looks the same, so its row stays mounted
-            const found = merge(typed, results, most, locale());
+            const found = merge(typed, results, { ...rest, limit: most }, locale());
             const choices = Choice.reuse(last?.choices ?? [], found.choices);
             last = { ...found, question, choices, status };
 
@@ -498,11 +498,11 @@ async function* follow(
     }
 }
 
-/** List the best of every replica first, of those found by what is typed when there are any. */
+/** Order what every replica found, of what is typed when there are any. */
 function merge(
     typed: string,
     results: readonly (SearchResult & ReplicaSearch)[],
-    limit: number,
+    options: Pick<SearchOptions, "limit" | "sort">,
     locale: Localization,
 ): Omit<SearchResults, "status" | "question"> {
     // take the results by one text
@@ -511,8 +511,8 @@ function merge(
     const choices = found
         .filter((each) => each.text === best?.text)
         .flatMap(({ hits, replica }) => hits.map((hit) => ({ hit, replica })))
-        .toSorted((left, right) => right.hit.relevance - left.hit.relevance)
-        .slice(0, limit)
+        .toSorted((one, other) => SearchOptions.compare(options, one.hit, other.hit))
+        .slice(0, options.limit)
         .map(({ hit, replica }) =>
             Choice.hit(replica.$type(hit.reference), hit, replica.$context(), locale),
         );
