@@ -161,16 +161,12 @@ test("open pages after a release, leaving out an app that cannot change its tabl
         new Request(`${home.origin}/`, { headers: { cookie: home.cookie, ...DOCUMENT } }),
     );
     const text = await page.text();
-    const [, title, description] = /<h1>(.*?)<\/h1>\n<p>(.*?)<\/p>/u.exec(text) ?? [];
+    const [, title] = /<h1>(.*?)<\/h1>/u.exec(text) ?? [];
     restarted.takeRefusals();
-    expect({ view, requests, home: [page.status, title, description] }).toEqual({
+    expect({ view, requests, home: [page.status, title] }).toEqual({
         view: "board",
         requests: [],
-        home: [
-            412,
-            "This app cannot open its data",
-            "The new version does not fit the data in this space. The data stays as it was.",
-        ],
+        home: [412, "This app could not be updated"],
     });
 });
 

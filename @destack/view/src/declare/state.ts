@@ -77,8 +77,8 @@ const STATES = {
         description: t`The app was made for an older version of Destack.`,
     },
     incompatible: {
-        title: t.context("title")`This app cannot open its data`,
-        description: t`The new version does not fit the data in this space. The data stays as it was.`,
+        title: t.context("title")`This app could not be updated`,
+        description: null,
     },
     "old-computer": {
         title: t`This computer needs the latest version of Destack`,
@@ -92,9 +92,10 @@ const STATES = {
     Record<ViewState, { readonly title: Message; readonly description: Message | null }>
 >;
 
-/** The reasons that an outdated page fails for, by its worker's engine or its store's format. */
+/** The reasons an outdated page fails for: its worker's engine, its store's format or its plan. */
 const OUTDATED_REASONS: ReadonlySet<string> = new Set([
     "DATABASE_UNAVAILABLE",
+    "PLAN_BLOCKED",
     "STORE_FORMAT_UNSUPPORTED",
 ]);
 
@@ -150,7 +151,7 @@ export const ViewState = {
 
     /** Read a thrown value, a lost module, worker or format of an outdated page as its build. */
     error(thrown: unknown, isOutdated: boolean): unknown {
-        // read an older page's lost module, broken worker or refused store format as its build
+        // read these failures of an older page as its build
         const isOlder =
             isOutdated &&
             (ViewError.is(thrown, "MODULE_UNREACHABLE") ||

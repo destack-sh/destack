@@ -37,12 +37,6 @@
             "locations": ["src/setting/layout.ts"],
             "translation": "Le barre laterali si aprono alla dimensione che hai scelto."
         },
-        "16jmhjmipit31": {
-            "source": "This app cannot open its data",
-            "context": "title",
-            "locations": ["src/declare/state.ts"],
-            "translation": "Questa app non può aprire i suoi dati"
-        },
         "18sz0n3ogbc40": {
             "source": "Regular",
             "context": "option",
@@ -310,11 +304,6 @@
             "locations": ["src/page/action.ts"],
             "translation": "Qui non puoi creare {$objects}."
         },
-        "3a8ohpjcstu2c": {
-            "source": "The new version does not fit the data in this space. The data stays as it was.",
-            "locations": ["src/declare/state.ts"],
-            "translation": "La nuova versione non è compatibile con i dati di questo spazio. I dati restano com’erano."
-        },
         "3buvqbckmz6q1": {
             "source": "Reduced stops animations.",
             "locations": ["src/setting/display.ts"],
@@ -414,6 +403,12 @@
             "context": "title",
             "locations": ["src/declare/state.ts"],
             "translation": "Qualcosa è andato storto"
+        },
+        "3vyatij4xmpne": {
+            "source": "This app could not be updated",
+            "context": "title",
+            "locations": ["src/declare/state.ts"],
+            "translation": "Impossibile aggiornare questa app"
         },
         "57bq7zf5puz0": {
             "source": "Theme default",
