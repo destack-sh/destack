@@ -1259,12 +1259,12 @@ Geometry scenarios such as `shellRows` assert the shared lines, so a part that d
 An `Emblem` shows the object of an app or of an empty page in one of its looks.
 [`@destack/icon`](../icon#choosing-an-icon-or-an-emblem) lists where an emblem goes and where an icon goes.
 
-| Look    | What it draws                                  | Where               |
-| ------- | ---------------------------------------------- | ------------------- |
-| `quiet` | thin lines on a tile, upright                  | the rail, app tiles |
-| `bare`  | thin lines with dots and a shadow              | empty pages         |
-| `bold`  | strong lines with dots and a shadow, on a tile | large app icons     |
-| `night` | the lines of `bold`, on deep space             | large dark icons    |
+| Look    | What it draws                                    | Where               |
+| ------- | ------------------------------------------------ | ------------------- |
+| `quiet` | thin lines with pixels on a tile, upright        | the rail, app tiles |
+| `bare`  | thin lines with pixels and a shadow              | empty pages         |
+| `bold`  | strong lines with pixels and a shadow, on a tile | large app icons     |
+| `night` | the lines of `bold`, on deep space               | large dark icons    |
 
 An emblem moves in answer to a person or an app, and rests otherwise.
 It rests for a person who prefers less motion.
@@ -1275,7 +1275,7 @@ It rests for a person who prefers less motion.
 | a person presses it                | the object goes back down       |
 | its app opens or has something new | its gesture, once               |
 | it shows on an empty page          | its gesture, once               |
-| its app works                      | its dots                        |
+| its app works                      | its pixels                      |
 
 ### Insets
 

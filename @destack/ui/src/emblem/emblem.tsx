@@ -7,6 +7,7 @@ import { media } from "@destack/style/media.stylex";
 import { brand } from "@destack/theme/brand.stylex";
 import { swatches } from "@destack/theme/swatch";
 import { MOTION_SCALE } from "@destack/theme";
+import { dither } from "@destack/theme/dither";
 import { motion, size } from "@destack/theme/tokens.stylex";
 import {
     type Accessor,
@@ -36,13 +37,31 @@ const OFFSET = `calc(-3.5px * var(${MOTION_SCALE}, 1))`;
 /** The move of an emblem off its shadow. */
 const FLOAT = `translate(${OFFSET}, ${OFFSET})`;
 
-/** The time that dots take to flow by one cell, slow enough to follow. */
-const FLOW_TIME = "700ms";
+/** The side of a tile in an emblem's drawing. */
+const TILE = 100;
 
-/** The frames of the flow by one cell. */
+/** The side of a pixel, large enough to read in a rail. */
+const PIXEL = TILE / dither.grid.medium;
+
+/** The side of the shade's pattern, which repeats. */
+const PERIOD = PIXEL * dither.period;
+
+/** The dark pixels of the shade, every other one, and those that move in after them. */
+const SHADE = dither.draw(
+    { x: -PERIOD, y: 0, width: 2 * PERIOD, height: PERIOD, pixel: PIXEL },
+    () => 0.5,
+);
+
+/** The time that the pixels take to move by one period, slow enough to follow. */
+const FLOW_TIME = "1000ms";
+
+/** The steps of the move, half a pixel each over a period of four. */
+const FLOW_STEPS = "steps(8)";
+
+/** The frames of the move by one period of the shade, an eighth of the tile. */
 const flow = style.keyframes({
     from: { transform: "translateX(0)" },
-    to: { transform: "translateX(var(--emblem-cell))" },
+    to: { transform: "translateX(12.5px)" },
 });
 
 /** The styles of an emblem. */
@@ -79,11 +98,11 @@ const styles = style.create({
             [PRESSED]: motion.easingStandard,
         },
     }),
-    // flow by one cell again and again
+    // move by half a pixel at a time, again and again
     flowing: {
         animationName: { default: flow, [media.motionReduce]: "none" },
         animationDuration: FLOW_TIME,
-        animationTimingFunction: "linear",
+        animationTimingFunction: FLOW_STEPS,
         animationIterationCount: "infinite",
     },
 });
@@ -92,17 +111,12 @@ const styles = style.create({
 export interface EmblemStyle extends EmblemLook {
     /** The color of the tile. */
     readonly ground: string;
-    /** The dots. */
-    readonly dot: string;
-    /** The dotted side where dots would be too small to see. */
-    readonly flat: string;
+    /** The pixels of the shaded side. */
+    readonly pixel: string;
 }
 
 /** The tile in the emblem's hue, a little lighter than its parts. */
 const BRIGHT = brightFill(tile.hue);
-
-/** The pale hue of a dotted side at night. */
-const PALE = `color-mix(in oklab, ${tile.hue} 55%, white)`;
 
 /** The colors of an object in ink on paper. */
 const INK: EmblemColors = {
@@ -127,20 +141,18 @@ export const EMBLEM_LOOKS = {
         lean: 0,
         isDetailed: false,
         ground: BRIGHT,
-        dot: TILE_INK,
-        flat: "#d9d2ca",
+        pixel: TILE_INK,
     },
     /** The full drawing on its tile, from 64 pixels. */
-    bold: { ...BOLD, colors: INK, ground: BRIGHT, dot: brand.space, flat: "#c4c3cf" },
+    bold: { ...BOLD, colors: INK, ground: BRIGHT, pixel: brand.space },
     /** The full drawing lit by its hue on deep space, from 64 pixels. */
     night: {
         ...BOLD,
         colors: { ...INK, band: tile.hue, shadow: tile.hue },
         ground: brand.space,
-        dot: tile.hue,
-        flat: PALE,
+        pixel: tile.hue,
     },
-    /** Thin warm lines with dots and a shadow in the hue, without a tile, on an empty page. */
+    /** Thin warm lines with pixels and a shadow in the hue, without a tile, on an empty page. */
     bare: {
         colors: {
             ...INK,
@@ -155,8 +167,7 @@ export const EMBLEM_LOOKS = {
         lean: 1,
         isDetailed: true,
         ground: "transparent",
-        dot: TILE_INK,
-        flat: "#c4c3cf",
+        pixel: TILE_INK,
     },
 } as const satisfies Record<string, EmblemStyle>;
 
@@ -184,7 +195,7 @@ export interface EmblemProperties {
     readonly look?: EmblemLookName | EmblemStyle;
     /** The hue, its tile's by default. */
     readonly color?: SwatchName | undefined;
-    /** Whether its app is busy, which lets the dots flow. */
+    /** Whether its app is busy, which moves the pixels. */
     readonly isBusy?: boolean;
     /** The styles a caller adds. */
     readonly xstyle?: style.Styles;
@@ -278,33 +289,20 @@ export function Emblem(properties: EmblemProperties): JSX.Element {
             <Show when={layers()}>
                 {(shown) => (
                     <>
-                        {/* Dots: a flat shade until the app is busy where they are too small */}
+                        {/* Shade: pixels that move while the app is busy */}
                         <defs>
                             <pattern
-                                id={shown().dots.id}
-                                width={shown().dots.cell}
-                                height={shown().dots.cell}
+                                id={shown().shade.id}
+                                width={PERIOD}
+                                height={PERIOD}
                                 patternUnits="userSpaceOnUse"
-                                patternTransform={shown().dots.transform}
+                                patternTransform={shown().shade.transform}
                             >
-                                <rect
-                                    width={shown().dots.cell}
-                                    height={shown().dots.cell}
-                                    fill={look().isDetailed ? "none" : look().flat}
+                                <path
+                                    d={SHADE}
+                                    fill={look().pixel}
+                                    {...style.attrs(properties.isBusy === true && styles.flowing)}
                                 />
-                                <Show when={look().isDetailed || properties.isBusy === true}>
-                                    <g
-                                        style={{ "--emblem-cell": `${shown().dots.cell}px` }}
-                                        {...style.attrs(
-                                            properties.isBusy === true && styles.flowing,
-                                        )}
-                                    >
-                                        <path
-                                            d={dotsOf(shown().dots.cell, shown().dots.radius)}
-                                            fill={look().dot}
-                                        />
-                                    </g>
-                                </Show>
                             </pattern>
                         </defs>
                         <defs innerHTML={shown().clips} />
@@ -338,12 +336,4 @@ function play(root: SVGSVGElement, gesture: EmblemGesture): void {
             { duration: gesture.duration },
         );
     }
-}
-
-/** Outline a cell's dot, and the one that flows in after it. */
-function dotsOf(cell: number, radius: number): string {
-    const dot = (x: number) =>
-        `M${x - radius} ${cell / 2}a${radius} ${radius} 0 1 0 ${2 * radius} 0a${radius} ${radius} 0 1 0 ${-2 * radius} 0Z`;
-
-    return dot(cell / 2) + dot(cell / -2);
 }
