@@ -13,14 +13,16 @@ const PERIODS = [
 ] as const;
 
 /** For how many hours, days and weeks a space has a backup of each. */
-const scheduleSchema = schema.object({
-    /** The hours with a backup each. */
-    hours: schema.int().min(0).max(168),
-    /** The days with a backup each. */
-    days: schema.int().min(0).max(366),
-    /** The weeks with a backup each. */
-    weeks: schema.int().min(0).max(520),
-});
+const scheduleSchema = schema
+    .object({
+        /** The hours with a backup each. */
+        hours: schema.int().min(0).max(168),
+        /** The days with a backup each. */
+        days: schema.int().min(0).max(366),
+        /** The weeks with a backup each. */
+        weeks: schema.int().min(0).max(520),
+    })
+    .meta({ id: "installation.backupSchedule", title: "Backup schedule" });
 /** For how many hours, days and weeks a space has a backup of each. */
 export type BackupSchedule = schema.Infer<typeof scheduleSchema>;
 

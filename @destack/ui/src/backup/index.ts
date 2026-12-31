@@ -11,5 +11,6 @@ export {
     useBackupComparison,
     useRestoreToast,
 } from "./restore.tsx";
+export { backupScheduleInput } from "./schedule.tsx";
 export { BackupProperties, BackupScheduleTitle, BackupStatus } from "./status.tsx";
 export { BackupUpload } from "./upload.tsx";

@@ -5198,6 +5198,12 @@
             "locations": ["src/view-state/view-state.tsx"],
             "translation": "Iniciar sesión"
         },
+        "2sfu0xzeonhyz": {
+            "source": "Daily backups",
+            "context": "label",
+            "locations": ["src/backup/schedule.tsx"],
+            "translation": "Copias diarias"
+        },
         "2sfu2ta6j6z6t": {
             "source": "Notifications",
             "context": "title",
@@ -5556,6 +5562,12 @@
             "source": "No activity yet",
             "locations": ["src/object-activity/object-activity.tsx"],
             "translation": "Aún no hay actividad"
+        },
+        "2xhq1xgi82aav": {
+            "source": "Weekly backups",
+            "context": "label",
+            "locations": ["src/backup/schedule.tsx"],
+            "translation": "Copias semanales"
         },
         "2xoxx67hpc1m": {
             "source": "Add {$p0}",
@@ -8872,6 +8884,12 @@
             "context": "option",
             "locations": ["src/popover/popover.tsx", "src/tabs/tabs.tsx"],
             "translation": "Fijo"
+        },
+        "90utxbxyuoap": {
+            "source": "Hourly backups",
+            "context": "label",
+            "locations": ["src/backup/schedule.tsx"],
+            "translation": "Copias cada hora"
         },
         "92udouqbbyal": {
             "source": "Layout",
