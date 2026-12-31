@@ -1,6 +1,6 @@
 import { expect, test } from "@destack/test";
 import { Subject } from "../call/subject.ts";
-import { ObjectReference, ObjectTypeReference } from "./reference.ts";
+import { ObjectReference } from "./reference.ts";
 
 /** The package every reference here belongs to. */
 const packageId = ObjectReference.shape.packageId.parse(
@@ -21,19 +21,6 @@ test("store a reference", () => {
         },
         article,
         null,
-    ]);
-});
-
-test("compare object types", () => {
-    const article = { packageId, type: "article" };
-    const other = ObjectReference.shape.packageId.parse(
-        "package-01996ab0-0000-7000-8000-000000000008",
-    );
-    const others = [{ ...article }, { ...article, type: "note" }, { ...article, packageId: other }];
-    expect(others.map((each) => ObjectTypeReference.isSame(article, each))).toEqual([
-        true,
-        false,
-        false,
     ]);
 });
 

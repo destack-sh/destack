@@ -303,6 +303,14 @@ export const TABLES = [note, project, task, comment, tag, taskTag, page, ...repl
 /** The node a test database runs as in its test's world. */
 const DATABASE_NODE = "database";
 
+/** Commit one statement in a transaction of its own. */
+export async function commit(
+    database: DatabaseConnection,
+    statement: (transaction: DatabaseConnection) => PromiseLike<unknown>,
+): Promise<void> {
+    await database.transaction(async (transaction) => await statement(transaction));
+}
+
 /** Open a migrated test database in the test's world, closed after the test. */
 export async function open(
     options: Pick<TestDatabaseOptions, "dialect"> & {

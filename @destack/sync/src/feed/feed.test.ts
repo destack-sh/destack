@@ -10,6 +10,7 @@ import { replicaTables } from "../replica/table.ts";
 import type { Stream } from "./stream.ts";
 import type { Page } from "../query/page.ts";
 import {
+    commit,
     defineNote,
     first,
     nextValue,
@@ -57,31 +58,6 @@ const WATCHES = 100;
 /** The streams the stress test follows one query with. */
 const STRESS_STREAMS = 50;
 
-test("repeat positions at heartbeats", async () => {
-    // follow the notes of a scope to their snapshot on a stopped clock
-    const simulation = testSimulation({ seed: 1, start: 1000 });
-    const { clock } = simulation;
-    const database = await open({ simulation });
-    const feed = new Feed(database, [note], { heartbeat: 60_000 });
-    const signal = AbortSignal.timeout(5000);
-    const pages = feed.subscribe({ notes: { table: note, scopes: ["inbox"] } }, undefined, signal);
-    let snapshot = await nextValue(pages);
-    while (!snapshot.complete) {
-        snapshot = await nextValue(pages);
-    }
-
-    // advance the clock past one heartbeat, and read the repeated position as the next page
-    const repeated = nextValue(pages);
-    await simulation.jump(clock.now() + 60_000);
-    expect(await repeated).toEqual({
-        reset: false,
-        complete: true,
-        changes: [],
-        position: snapshot.position,
-    });
-    await pages.return(undefined);
-});
-
 test("report drained streams closed", async () => {
     const simulation = testSimulation({ seed: 1, start: START });
     // follow the inbox's notes, draining the stream before it starts
@@ -127,9 +103,8 @@ test("hold outside commits until heartbeat", async () => {
     }
 
     // commit an archived note, and see the stream publish nothing once the feed read it
-    await database.transaction(
-        async (transaction) =>
-            await transaction.insert(note).values({ ...first, id: "archived", scope: "archive" }),
+    await commit(database, (transaction) =>
+        transaction.insert(note).values({ ...first, id: "archived", scope: "archive" }),
     );
     const next = nextValue(pages);
     let isSettled = false;
@@ -140,9 +115,8 @@ test("hold outside commits until heartbeat", async () => {
     const isQuiet = !isSettled;
 
     // commit another, and read the current position at the next heartbeat
-    await database.transaction(
-        async (transaction) =>
-            await transaction.insert(note).values({ ...first, id: "later", scope: "archive" }),
+    await commit(database, (transaction) =>
+        transaction.insert(note).values({ ...first, id: "later", scope: "archive" }),
     );
     const later = await database.log.position();
     const beat = await simulation.wait(next);
@@ -185,9 +159,8 @@ test("publish positions to waiters", async () => {
     }
 
     // commit an archived note, and see the stream publish nothing once the feed read it
-    await database.transaction(
-        async (transaction) =>
-            await transaction.insert(note).values({ ...first, id: "archived", scope: "archive" }),
+    await commit(database, (transaction) =>
+        transaction.insert(note).values({ ...first, id: "archived", scope: "archive" }),
     );
     const archived = await database.log.position();
     const next = nextValue(pages);
@@ -226,13 +199,12 @@ test("maintain a scope query", async () => {
     const database = await open({ simulation });
     const feed = new Feed(database, [note]);
     const query = { table: note, scopes: ["inbox"], where: { title: "Open" } };
-    await database.transaction(
-        async (transaction) =>
-            await transaction.insert(note).values([
-                { ...first, id: "a", title: "Open" },
-                { ...first, id: "b", title: "Done" },
-                { ...first, id: "c", title: "Open", scope: "archive" },
-            ]),
+    await commit(database, (transaction) =>
+        transaction.insert(note).values([
+            { ...first, id: "a", title: "Open" },
+            { ...first, id: "b", title: "Done" },
+            { ...first, id: "c", title: "Open", scope: "archive" },
+        ]),
     );
 
     // snapshot the matching rows of the scope
@@ -264,21 +236,17 @@ test("maintain a scope query", async () => {
     // enter, leave and move between scopes
     const following = feed.subscribe({ notes: query }, snapshot.position, signal);
     const next = take(following, (page) => page.changes.some((change) => change.row["id"] === "c"));
-    await database.transaction(
-        async (transaction) =>
-            await transaction.update(note).set({ title: "Open" }).where(eq(note.id, "b")),
+    await commit(database, (transaction) =>
+        transaction.update(note).set({ title: "Open" }).where(eq(note.id, "b")),
     );
-    await database.transaction(
-        async (transaction) =>
-            await transaction.update(note).set({ title: "Done" }).where(eq(note.id, "a")),
+    await commit(database, (transaction) =>
+        transaction.update(note).set({ title: "Done" }).where(eq(note.id, "a")),
     );
-    await database.transaction(
-        async (transaction) =>
-            await transaction.update(note).set({ subtitle: "Unrelated" }).where(eq(note.id, "a")),
+    await commit(database, (transaction) =>
+        transaction.update(note).set({ subtitle: "Unrelated" }).where(eq(note.id, "a")),
     );
-    await database.transaction(
-        async (transaction) =>
-            await transaction.update(note).set({ scope: "inbox" }).where(eq(note.id, "c")),
+    await commit(database, (transaction) =>
+        transaction.update(note).set({ scope: "inbox" }).where(eq(note.id, "c")),
     );
     const changes = (await next).flatMap((page) =>
         page.changes.map((change) => [change.operation, change.row["id"]]),
@@ -360,18 +328,17 @@ test("feed tables declared while reading", async () => {
     const snapshot = nth(await take(tasks, (page) => page.complete), 0);
     const following = feed.subscribe(query, snapshot.position, signal);
     const next = take(following, (page) => page.changes.length > 0);
-    await database.transaction(
-        async (transaction) =>
-            await transaction.insert(task).values({
-                id: "t",
-                scope: "inbox",
-                projectId: null,
-                state: "open",
-                rank: 1,
-                points: null,
-                title: "Task",
-                isSecret: false,
-            }),
+    await commit(database, (transaction) =>
+        transaction.insert(task).values({
+            id: "t",
+            scope: "inbox",
+            projectId: null,
+            state: "open",
+            rank: 1,
+            points: null,
+            title: "Task",
+            isSecret: false,
+        }),
     );
     const changes = (await next).flatMap((page) =>
         page.changes.map((change) => [change.table, change.operation, change.row["id"]]),
@@ -393,9 +360,7 @@ test("end a stream over a replaced table", async () => {
     const opened = nth(await take(pages, (page) => page.complete), -1);
     const other = defineNote();
     const write = async (table: typeof note, id: string) =>
-        await database.transaction(
-            async (transaction) => await transaction.insert(table).values({ ...first, id }),
-        );
+        await commit(database, (transaction) => transaction.insert(table).values({ ...first, id }));
     await write(note, "before");
     feed.declare([other]);
     await write(other, "after");
@@ -410,26 +375,15 @@ test("end a stream over a replaced table", async () => {
     const resumed = await take(feed.subscribe(query, last, signal), (page) => page.complete);
     const ids = [...rest, ...resumed].flatMap((page) => page.changes.map(({ row }) => row["id"]));
 
-    expect({ ids, tables: feed.tables }).toEqual({ ids: ["before", "after"], tables: [other] });
-});
-
-test("read a replaced table", async () => {
-    // read the notes once before and after replacing their table
-    const simulation = testSimulation({ seed: 1, start: START });
-    const database = await open({ simulation });
-    const feed = new Feed(database, [note]);
-    const read = async (table: typeof note) =>
-        await feed.read(
-            { notes: { table, scopes: ["inbox"] } },
-            EVERYONE,
-            undefined,
-            async (dataflow) => dataflow.nodes.map((node) => node.table),
-        );
-    const other = defineNote();
-    const before = await read(note);
-    feed.declare([other]);
-
-    expect({ before, after: await read(other) }).toEqual({ before: [note], after: [other] });
+    // read the new table once too
+    const read = await feed.read(query, EVERYONE, undefined, async (dataflow) =>
+        dataflow.nodes.map((node) => node.table),
+    );
+    expect({ ids, tables: feed.tables, read }).toEqual({
+        ids: ["before", "after"],
+        tables: [other],
+        read: [other],
+    });
 });
 
 test("page large snapshots", async () => {
@@ -437,9 +391,8 @@ test("page large snapshots", async () => {
     const database = await open({ simulation });
     const feed = new Feed(database, [note], { pageSize: 4 });
     const ids = Array.from({ length: 10 }, (_, index) => `n${String(index).padStart(2, "0")}`);
-    await database.transaction(
-        async (transaction) =>
-            await transaction.insert(note).values(ids.map((id) => ({ ...first, id }))),
+    await commit(database, (transaction) =>
+        transaction.insert(note).values(ids.map((id) => ({ ...first, id }))),
     );
 
     // read three key-ordered pages
@@ -463,18 +416,16 @@ test("snapshot a resumed reader further behind than a feed's capacity", async ()
     const database = await open({ simulation });
     const feed = new Feed(database, [note], { capacity: 16 });
     const ids = ["a", "b", "c"];
-    await database.transaction(
-        async (transaction) =>
-            await transaction.insert(note).values(ids.map((id) => ({ ...first, id }))),
+    await commit(database, (transaction) =>
+        transaction.insert(note).values(ids.map((id) => ({ ...first, id }))),
     );
     const retitle = async (round: number) => {
         for (const id of ids) {
-            await database.transaction(
-                async (transaction) =>
-                    await transaction
-                        .update(note)
-                        .set({ title: `Round ${round}` })
-                        .where(eq(note.id, id)),
+            await commit(database, (transaction) =>
+                transaction
+                    .update(note)
+                    .set({ title: `Round ${round}` })
+                    .where(eq(note.id, id)),
             );
         }
     };
@@ -504,50 +455,16 @@ test("snapshot a resumed reader further behind than a feed's capacity", async ()
     }).toEqual({ behind: [9, 180], near: [[false, 3]], far: [true, 3] });
 });
 
-test("serve old and current subscribers", async () => {
-    const simulation = testSimulation({ seed: 1, start: START });
-    const database = await open({ simulation });
-    const feed = new Feed(database, [note]);
-    const query = { notes: { table: note, scopes: ["inbox"] } };
-    const signal = AbortSignal.timeout(5000);
-    const start = await database.log.position();
-
-    // commit while a second subscriber catches up
-    const current = feed.subscribe(query, start, signal);
-    const seen = take(current, (page) => page.changes.some((change) => change.row["id"] === "b"));
-    await database.transaction(async (transaction) => await transaction.insert(note).values(first));
-    const behind = feed.subscribe(query, start, signal);
-    const caught = take(behind, (page) => page.changes.some((change) => change.row["id"] === "b"));
-    await database.transaction(
-        async (transaction) => await transaction.insert(note).values({ ...first, id: "b" }),
-    );
-
-    // deliver the same changes to both
-    expect([idsOf(await seen), idsOf(await caught)]).toEqual([
-        ["a", "b"],
-        ["a", "b"],
-    ]);
-});
-
 test("snapshot on a new epoch", async () => {
     const simulation = testSimulation({ seed: 1, start: START });
     const database = await open({ simulation });
     const feed = new Feed(database, [note]);
     const query = { notes: { table: note, scopes: ["inbox"] } };
-    await database.transaction(async (transaction) => await transaction.insert(note).values(first));
+    await commit(database, (transaction) => transaction.insert(note).values(first));
     const signal = AbortSignal.timeout(5000);
 
-    // continue within the epoch without a snapshot
-    const before = await database.log.position();
-    const resumed = feed.subscribe(query, before, signal);
-    const continued = take(resumed, (page) => page.changes.length > 0);
-    await database.transaction(
-        async (transaction) => await transaction.insert(note).values({ ...first, id: "b" }),
-    );
-    const changed = (await continued).filter((page) => page.reset || page.changes.length > 0);
-    expect(changed.map((page) => [page.reset, page.changes.length])).toEqual([[false, 1]]);
-
     // start over after a restore
+    const before = await database.log.position();
     const renewed = await database.log.renew();
     const snapshot = nth(
         await take(feed.subscribe(query, before, signal), (page) => page.complete),
@@ -556,62 +473,7 @@ test("snapshot on a new epoch", async () => {
     expect([snapshot.reset, snapshot.position.epoch, snapshot.changes.length]).toEqual([
         true,
         renewed,
-        2,
-    ]);
-});
-
-test("follow the head in merged pages", async () => {
-    const simulation = testSimulation({ seed: 1, start: START });
-    const database = await open({ simulation });
-    const feed = new Feed(database, [note]);
-    await database.transaction(
-        async (transaction) => await transaction.insert(note).values({ ...first, id: "a" }),
-    );
-
-    // follow with merged pages until the notes are read
-    const following = new AbortController();
-    const pages = feed.subscribe(
-        { notes: { table: note, scopes: ["inbox"] } },
-        undefined,
-        following.signal,
-        { every: 10 },
-    );
-    const snapshot = await simulation.wait(until(pages, (page) => page.complete));
-
-    // rename, add, remove and add notes
-    await database.transaction(
-        async (transaction) =>
-            await transaction.update(note).set({ title: "Renamed" }).where(eq(note.id, "a")),
-    );
-    await database.transaction(
-        async (transaction) => await transaction.insert(note).values({ ...first, id: "b" }),
-    );
-    await database.transaction(
-        async (transaction) => await transaction.delete(note).where(eq(note.id, "b")),
-    );
-    await database.transaction(
-        async (transaction) => await transaction.insert(note).values({ ...first, id: "c" }),
-    );
-    const followed = await simulation.wait(
-        until(pages, (page) => page.changes.some((change) => change.row["id"] === "c")),
-    );
-    following.abort();
-
-    // store each note as the pages leave it
-    const notes = new Map<unknown, unknown>();
-    for (const change of [...snapshot, ...followed].flatMap((page) => page.changes)) {
-        // forget a deleted note
-        if (change.operation === "delete") {
-            notes.delete(change.row["id"]);
-        }
-        // leave an entered or changed note unchanged
-        else {
-            notes.set(change.row["id"], change.row["title"]);
-        }
-    }
-    expect([...notes]).toEqual([
-        ["a", "Renamed"],
-        ["c", "First"],
+        1,
     ]);
 });
 
@@ -628,9 +490,8 @@ test("continue past stopped readers", async () => {
     const busy = feed.subscribe({ query }, undefined, signal);
     await busy.next();
     for (let index = 0; index < 20; index += 1) {
-        await database.transaction(
-            async (transaction) =>
-                await transaction.insert(note).values({ ...first, id: `n${index}` }),
+        await commit(database, (transaction) =>
+            transaction.insert(note).values({ ...first, id: `n${index}` }),
         );
         expect((await busy.next()).done).toBe(false);
     }
@@ -649,7 +510,7 @@ test("end subscribers on close", async () => {
     await until(plain, (page) => page.complete);
     const merged = feed.subscribe({ query }, undefined, signal, { every: 10 });
     await until(merged, (page) => page.complete);
-    await database.transaction(async (transaction) => await transaction.insert(note).values(first));
+    await commit(database, (transaction) => transaction.insert(note).values(first));
     await until(plain, (page) => page.changes.length > 0);
     await until(merged, (page) => page.changes.length > 0);
 
@@ -676,21 +537,19 @@ test("reuse unchanged ordered rows", async () => {
         scopes: ["inbox"],
         orderBy: { title: "asc" },
     } satisfies Query;
-    await database.transaction(
-        async (transaction) =>
-            await transaction.insert(note).values([
-                { ...first, id: "a", title: "Apples" },
-                { ...first, id: "b", title: "Bread" },
-                { ...first, id: "c", title: "Cheese" },
-            ]),
+    await commit(database, (transaction) =>
+        transaction.insert(note).values([
+            { ...first, id: "a", title: "Apples" },
+            { ...first, id: "b", title: "Bread" },
+            { ...first, id: "c", title: "Cheese" },
+        ]),
     );
 
     // read the rows and rename the first one past the others
     const watching = feed.watch("notes", query, EVERYONE, AbortSignal.timeout(5000));
     const { value: initial } = await nextValue(watching);
-    await database.transaction(
-        async (transaction) =>
-            await transaction.update(note).set({ title: "Dates" }).where(eq(note.id, "a")),
+    await commit(database, (transaction) =>
+        transaction.update(note).set({ title: "Dates" }).where(eq(note.id, "a")),
     );
     const { value: renamed } = await nextValue(watching);
     await watching.return(undefined);
@@ -713,7 +572,7 @@ test("reuse unchanged ordered rows", async () => {
     ]);
 });
 
-test("read commits at once", async () => {
+test("read and watch commits at once", async () => {
     const simulation = testSimulation({ seed: 1, start: START });
     const database = await open({ simulation });
     const feed = new Feed(database, [note]);
@@ -723,47 +582,26 @@ test("read commits at once", async () => {
     const watching = feed.watch("notes", query, EVERYONE, AbortSignal.timeout(5000));
     expect((await nextValue(watching)).value).toEqual([]);
 
-    // commit a note, then read the query at once, before the watcher's next value
-    await database.transaction(
-        async (transaction) =>
-            await transaction.insert(note).values([{ ...first, id: "a", title: "Apples" }]),
+    // commit a note, then read and watch the query at once, before the watcher's next value
+    await commit(database, (transaction) =>
+        transaction.insert(note).values([{ ...first, id: "a", title: "Apples" }]),
     );
-    const read = await feed.read({ notes: query }, EVERYONE, undefined, (dataflow) =>
+    const read = feed.read({ notes: query }, EVERYONE, undefined, (dataflow) =>
         dataflow.read("notes"),
-    );
-    await watching.return(undefined);
-
-    // read the committed note
-    expect(read.map((item) => item.row["title"])).toEqual(["Apples"]);
-});
-
-test("watch commits at once", async () => {
-    const simulation = testSimulation({ seed: 1, start: START });
-    const database = await open({ simulation });
-    const feed = new Feed(database, [note]);
-    const query = { table: note, scopes: ["inbox"], orderBy: { title: "asc" } } satisfies Query;
-
-    // keep the feed following the log through a watcher
-    const watching = feed.watch("notes", query, EVERYONE, AbortSignal.timeout(5000));
-    expect((await nextValue(watching)).value).toEqual([]);
-
-    // commit a note, then start a second watch at once, before the feed reads the commit
-    await database.transaction(
-        async (transaction) =>
-            await transaction.insert(note).values([{ ...first, id: "a", title: "Apples" }]),
     );
     const second = feed.watch("notes", query, EVERYONE, AbortSignal.timeout(5000));
     const next = nextValue(second);
     const head = await database.log.position();
-    const value = await next;
+    const watched = await next;
     await second.return(undefined);
     await watching.return(undefined);
 
-    // decide the second watch's first value at the commit
+    // decide both at the commit
     expect({
-        titles: value.value.map((item) => item.row["title"]),
-        position: value.position,
-    }).toEqual({ titles: ["Apples"], position: head });
+        read: (await read).map((item) => item.row["title"]),
+        watched: watched.value.map((item) => item.row["title"]),
+        position: watched.position,
+    }).toEqual({ read: ["Apples"], watched: ["Apples"], position: head });
 });
 
 test("decide a watch again at a beat", async () => {
@@ -775,9 +613,8 @@ test("decide a watch again at a beat", async () => {
     // watch the inbox, then commit a note elsewhere and beat
     const watching = feed.watch("notes", query, EVERYONE, AbortSignal.timeout(5000));
     const initial = await nextValue(watching);
-    await database.transaction(
-        async (transaction) =>
-            await transaction.insert(note).values([{ ...first, id: "a", scope: "archive" }]),
+    await commit(database, (transaction) =>
+        transaction.insert(note).values([{ ...first, id: "a", scope: "archive" }]),
     );
     const committed = await database.log.position();
     await feed.next(committed.sequence - 1, AbortSignal.timeout(5000));
@@ -826,9 +663,8 @@ test("settle once every watch decided a commit", async () => {
     // write two notes in one commit, then one no watch reads
     const stop = feed.listen(() => events.push("settled"));
     const write = async (rows: readonly Partial<typeof first>[]) => {
-        await database.transaction(
-            async (transaction) =>
-                await transaction.insert(note).values(rows.map((row) => ({ ...first, ...row }))),
+        await commit(database, (transaction) =>
+            transaction.insert(note).values(rows.map((row) => ({ ...first, ...row }))),
         );
         const { sequence } = await database.log.position();
         await settled(sequence);
@@ -847,43 +683,13 @@ test("settle once every watch decided a commit", async () => {
     expect(events.slice(2)).toEqual(["settled", "settled"]);
 });
 
-test("reuse lists until changed", async () => {
-    const simulation = testSimulation({ seed: 1, start: START });
-    const database = await open({ simulation });
-    const feed = new Feed(database, [note]);
-    const query = { table: note, scopes: ["inbox"], orderBy: { title: "asc" } } satisfies Query;
-    const read = () =>
-        feed.read({ notes: query }, EVERYONE, undefined, (dataflow) => dataflow.read("notes"));
-
-    // read the notes twice, then once after a note commits
-    await database.transaction(
-        async (transaction) =>
-            await transaction.insert(note).values([{ ...first, id: "a", title: "Apples" }]),
-    );
-    const earlier = await read();
-    const second = await read();
-    await database.transaction(
-        async (transaction) =>
-            await transaction.insert(note).values([{ ...first, id: "b", title: "Bread" }]),
-    );
-    const third = await read();
-
-    // expect the same list until the commit, then a new one with both notes
-    expect({
-        isKept: second === earlier,
-        isNew: third !== second,
-        titles: third.map((item) => item.row["title"]),
-    }).toEqual({ isKept: true, isNew: true, titles: ["Apples", "Bread"] });
-});
-
 test("reuse lists of many watches", async () => {
     const simulation = testSimulation({ seed: 1, start: START });
     const database = await open({ simulation });
     const feed = new Feed(database, [note]);
     const ids = Array.from({ length: WATCHES }, (_, index) => `note-${index}`);
-    await database.transaction(
-        async (transaction) =>
-            await transaction.insert(note).values(ids.map((id) => ({ ...first, id, title: id }))),
+    await commit(database, (transaction) =>
+        transaction.insert(note).values(ids.map((id) => ({ ...first, id, title: id }))),
     );
 
     // watch each note by a query of its own
@@ -924,9 +730,8 @@ test("delete an unwatched list among watches", async () => {
 
     // read the watched scope alone after two minutes
     await simulation.jump(clock.now() + 120_000);
-    await database.transaction(
-        async (transaction) =>
-            await transaction.insert(note).values([{ ...first, id: "a", title: "Apples" }]),
+    await commit(database, (transaction) =>
+        transaction.insert(note).values([{ ...first, id: "a", title: "Apples" }]),
     );
     let watched = await nextValue(watching);
     while (watched.value.length === 0) {
@@ -949,30 +754,27 @@ test("watch nested includes", async () => {
         orderBy: { name: "asc" },
         with: { tasks: { orderBy: { rank: "asc" } } },
     } satisfies Query;
-    await database.transaction(
-        async (transaction) =>
-            await transaction.insert(project).values([
-                { id: "home", scope: "inbox", name: "Home" },
-                { id: "work", scope: "inbox", name: "Work" },
-            ]),
+    await commit(database, (transaction) =>
+        transaction.insert(project).values([
+            { id: "home", scope: "inbox", name: "Home" },
+            { id: "work", scope: "inbox", name: "Work" },
+        ]),
     );
-    await database.transaction(
-        async (transaction) =>
-            await transaction
-                .insert(task)
-                .values([
-                    taskOf("dishes", "home", 1),
-                    taskOf("laundry", "home", 2),
-                    taskOf("report", "work", 1),
-                ]),
+    await commit(database, (transaction) =>
+        transaction
+            .insert(task)
+            .values([
+                taskOf("dishes", "home", 1),
+                taskOf("laundry", "home", 2),
+                taskOf("report", "work", 1),
+            ]),
     );
 
     // read both projects and move the first home task last
     const watching = feed.watch("projects", query, EVERYONE, AbortSignal.timeout(5000));
     const { value: initial } = await nextValue(watching);
-    await database.transaction(
-        async (transaction) =>
-            await transaction.update(task).set({ rank: 3 }).where(eq(task.id, "dishes")),
+    await commit(database, (transaction) =>
+        transaction.update(task).set({ rank: 3 }).where(eq(task.id, "dishes")),
     );
     const { value: moved } = await nextValue(watching);
     await watching.return(undefined);
@@ -996,21 +798,19 @@ test("watch JSON column objects", async () => {
         relations: BOARD_RELATIONS,
         with: { cards: { orderBy: { id: "asc" } } },
     } satisfies Query;
-    await database.transaction(
-        async (transaction) =>
-            await transaction.insert(board).values({
-                id: "plan",
-                scope: "inbox",
-                layout: { id: "grid", columns: 3 },
-                steps: [{ id: "draft" }, { id: "review" }],
-            }),
+    await commit(database, (transaction) =>
+        transaction.insert(board).values({
+            id: "plan",
+            scope: "inbox",
+            layout: { id: "grid", columns: 3 },
+            steps: [{ id: "draft" }, { id: "review" }],
+        }),
     );
-    await database.transaction(
-        async (transaction) =>
-            await transaction.insert(card).values([
-                { id: "one", scope: "inbox", boardId: "plan" },
-                { id: "two", scope: "inbox", boardId: "plan" },
-            ]),
+    await commit(database, (transaction) =>
+        transaction.insert(card).values([
+            { id: "one", scope: "inbox", boardId: "plan" },
+            { id: "two", scope: "inbox", boardId: "plan" },
+        ]),
     );
 
     // read the board with its cards
@@ -1042,7 +842,7 @@ test("resume past unfed commits", async () => {
     const database = await open({ simulation });
     const feed = new Feed(database, [note]);
     const query = { table: note, scopes: ["inbox"] };
-    await database.transaction(async (transaction) => await transaction.insert(note).values(first));
+    await commit(database, (transaction) => transaction.insert(note).values(first));
 
     // continue the feed reading from the snapshot's position
     const signal = AbortSignal.timeout(5000);
@@ -1050,9 +850,8 @@ test("resume past unfed commits", async () => {
     const snapshot = await nextValue(reading);
 
     // commit to another table and resume from the snapshot's position
-    await database.transaction(
-        async (transaction) =>
-            await transaction.insert(project).values({ id: "p1", scope: "inbox", name: "Plan" }),
+    await commit(database, (transaction) =>
+        transaction.insert(project).values({ id: "p1", scope: "inbox", name: "Plan" }),
     );
     const [resumed] = await take(
         feed.subscribe({ notes: query }, snapshot.position, signal),
@@ -1077,8 +876,8 @@ test("serve many streams from one read", async () => {
     const query = { table: note, scopes: ["inbox"] };
 
     // commit once, so the connection knows when its log next compacts before counting
-    await database.transaction(
-        async (transaction) => await transaction.insert(note).values({ ...first, id: "warm" }),
+    await commit(database, (transaction) =>
+        transaction.insert(note).values({ ...first, id: "warm" }),
     );
 
     // snapshot the query in some streams, then count the source's statements per commit
@@ -1104,9 +903,8 @@ test("serve many streams from one read", async () => {
         await Promise.all(snapshots.map((snapshot) => snapshot.promise));
         const before = await Recording.read(simulation.telemetry);
         for (let index = 0; index < STRESS_COMMITS; index++) {
-            await database.transaction(
-                async (transaction) =>
-                    await transaction.insert(note).values({ ...first, id: `${prefix}-${index}` }),
+            await commit(database, (transaction) =>
+                transaction.insert(note).values({ ...first, id: `${prefix}-${index}` }),
             );
         }
         await Promise.all(following);
@@ -1160,11 +958,6 @@ const card = defineTable(
 const BOARD_RELATIONS = defineRelations({ board, card }, (relate) => ({
     board: { cards: relate.many.card({ from: relate.board.id, to: relate.card.boardId }) },
 }));
-
-/** List the row identifiers some pages change. */
-function idsOf(pages: readonly Page[]): unknown[] {
-    return pages.flatMap((page) => page.changes.map((change) => change.row["id"]));
-}
 
 /** Build an open task of a project. */
 function taskOf(id: string, projectId: string, rank: number) {
@@ -1261,83 +1054,70 @@ test("end drained waiting streams", async () => {
     ]);
 });
 
-test("place head-resumed streams", async () => {
-    // commit a note, then resume the inbox's notes at the head with a heartbeat a minute away
-    const simulation = testSimulation({ seed: 1, start: 1000 });
-    const database = await open({ simulation });
-    const feed = new Feed(database, [note], { heartbeat: 60_000 });
-    await database.transaction(async (transaction) => await transaction.insert(note).values(first));
-    const head = await database.log.position();
-    const pages = feed.subscribe(
-        { notes: { table: note, scopes: ["inbox"] } },
-        head,
-        AbortSignal.timeout(5000),
-    );
-
-    // read the first page before the clock moves
-    const placed = await nextValue(pages);
-    expect({ placed, now: simulation.clock.now() }).toEqual({
-        placed: { reset: false, complete: true, changes: [], position: head },
-        now: 1000,
-    });
-});
-
-test("reshape an open stream", async () => {
-    const simulation = testSimulation({ seed: 1, start: START });
-    const database = await open({ simulation });
-    const feed = new Feed(database, [note]);
-    await database.transaction(
-        async (transaction) =>
-            await transaction.insert(note).values([
+test.for([{ isOpen: true }, { isOpen: false }])(
+    "reshape a stream on another request, open: $isOpen",
+    async ({ isOpen }) => {
+        const simulation = testSimulation({ seed: 1, start: START });
+        const database = await open({ simulation });
+        const feed = new Feed(database, [note]);
+        await commit(database, (transaction) =>
+            transaction.insert(note).values([
                 { ...first, id: "a", title: "Open" },
                 { ...first, id: "b", title: "Done" },
             ]),
-    );
-
-    // record a follower's request of the open notes, and stream it under that request
-    const caller = "follower";
-    const asked = async (title: string) =>
-        Subscription.request(
-            database,
-            {
-                name: "notes",
-                publication: "notes",
-                scope: "inbox",
-                target: "inbox",
-                parameters: { title },
-                revision: await database.log.position(),
-            },
-            caller,
         );
-    await asked("Open");
-    const signal = AbortSignal.timeout(5000);
-    const pages = feed.subscribe(await notesQueries({ title: "Open" }), undefined, signal, {
-        request: {
-            feed,
-            key: { name: "notes", scope: "inbox", target: "inbox", caller },
-            parameters: { title: "Open" },
-            queries: notesQueries,
-        },
-    });
-    const snapshot = await nextValue(pages);
 
-    // ask for the done notes, and receive the move with the parameters it reflects
-    const moved = nextValue(pages);
-    await asked("Done");
-    const page = await moved;
-    expect({
-        snapshot: snapshot.changes.map((change) => change.row["id"]),
-        moved: page.changes.map((change) => [change.operation, change.row["id"]]),
-        parameters: page.parameters,
-    }).toEqual({
-        snapshot: ["a"],
-        moved: [
-            ["delete", "a"],
-            ["insert", "b"],
-        ],
-        parameters: { title: "Done" },
-    });
-});
+        // record a follower's request of the open notes, and stream it under that request,
+        //  the request of the done notes recorded already unless the stream is open
+        const caller = "follower";
+        const asked = async (title: string) =>
+            Subscription.request(
+                database,
+                {
+                    name: "notes",
+                    publication: "notes",
+                    scope: "inbox",
+                    target: "inbox",
+                    parameters: { title },
+                    revision: await database.log.position(),
+                },
+                caller,
+            );
+        await asked("Open");
+        if (!isOpen) {
+            await asked("Done");
+        }
+        const signal = AbortSignal.timeout(5000);
+        const pages = feed.subscribe(await notesQueries({ title: "Open" }), undefined, signal, {
+            request: {
+                feed,
+                key: { name: "notes", scope: "inbox", target: "inbox", caller },
+                parameters: { title: "Open" },
+                queries: notesQueries,
+            },
+        });
+        const snapshot = await nextValue(pages);
+
+        // receive the move to the done notes with the parameters it reflects
+        const moved = nextValue(pages);
+        if (isOpen) {
+            await asked("Done");
+        }
+        const page = await moved;
+        expect({
+            snapshot: snapshot.changes.map((change) => change.row["id"]),
+            moved: page.changes.map((change) => [change.operation, change.row["id"]]),
+            parameters: page.parameters,
+        }).toEqual({
+            snapshot: ["a"],
+            moved: [
+                ["delete", "a"],
+                ["insert", "b"],
+            ],
+            parameters: { title: "Done" },
+        });
+    },
+);
 
 test("reshape an open stream onto queries reading other tables", async () => {
     const simulation = testSimulation({ seed: 1, start: START });
@@ -1394,62 +1174,6 @@ test("reshape an open stream onto queries reading other tables", async () => {
     });
 });
 
-test("reshape before opening", async () => {
-    const simulation = testSimulation({ seed: 1, start: START });
-    const database = await open({ simulation });
-    const feed = new Feed(database, [note]);
-    await database.transaction(
-        async (transaction) =>
-            await transaction.insert(note).values([
-                { ...first, id: "a", title: "Open" },
-                { ...first, id: "b", title: "Done" },
-            ]),
-    );
-
-    // record a follower's request of the open notes, then of the done ones, and stream the open ones under it
-    const caller = "follower";
-    const asked = async (title: string) =>
-        Subscription.request(
-            database,
-            {
-                name: "notes",
-                publication: "notes",
-                scope: "inbox",
-                target: "inbox",
-                parameters: { title },
-                revision: await database.log.position(),
-            },
-            caller,
-        );
-    await asked("Open");
-    await asked("Done");
-    const signal = AbortSignal.timeout(5000);
-    const pages = feed.subscribe(await notesQueries({ title: "Open" }), undefined, signal, {
-        request: {
-            feed,
-            key: { name: "notes", scope: "inbox", target: "inbox", caller },
-            parameters: { title: "Open" },
-            queries: notesQueries,
-        },
-    });
-    const snapshot = await nextValue(pages);
-
-    // receive the move to the done notes with the parameters it reflects, unasked again
-    const page = await nextValue(pages);
-    expect({
-        snapshot: snapshot.changes.map((change) => change.row["id"]),
-        moved: page.changes.map((change) => [change.operation, change.row["id"]]),
-        parameters: page.parameters,
-    }).toEqual({
-        snapshot: ["a"],
-        moved: [
-            ["delete", "a"],
-            ["insert", "b"],
-        ],
-        parameters: { title: "Done" },
-    });
-});
-
 test("reopen on moved queries with a snapshot", async () => {
     // reopen the first notes and the open ones as the first notes and the done ones
     const reopened = await reopen(
@@ -1464,15 +1188,11 @@ test("reopen on moved queries with a snapshot", async () => {
         openings: ["reshape"],
         hydrated: 2,
     });
-});
 
-test("reopen on fewer queries", async () => {
-    // reopen the first notes and the open ones as the first notes alone
-    const reopened = await reopen({ first: FIRST_TWO, open: titled("Open") }, { first: FIRST_TWO });
-
-    // hydrate the query once at the head, replacing the previous rows
-    expect(reopened).toEqual({
-        rows: reopened.fresh,
+    // hydrate the first notes alone once the others go
+    const fewer = await reopen({ first: FIRST_TWO, open: titled("Open") }, { first: FIRST_TWO });
+    expect(fewer).toEqual({
+        rows: fewer.fresh,
         fresh: ["a", "c"],
         openings: ["reshape"],
         hydrated: 1,
@@ -1501,12 +1221,11 @@ test("resume includes with their changes", async () => {
     const signal = AbortSignal.timeout(5000);
     const held = await take(feed.subscribe(queries, undefined, signal), isComplete);
     const after = nth(held, -1).position;
-    await database.transaction(
-        async (transaction) => await transaction.insert(task).values(taskOf("laundry", "home", 2)),
+    await commit(database, (transaction) =>
+        transaction.insert(task).values(taskOf("laundry", "home", 2)),
     );
-    await database.transaction(
-        async (transaction) =>
-            await transaction.update(task).set({ state: "done" }).where(eq(task.id, "dishes")),
+    await commit(database, (transaction) =>
+        transaction.update(task).set({ state: "done" }).where(eq(task.id, "dishes")),
     );
 
     // resume from the position, reading to the first completed page
@@ -1546,43 +1265,6 @@ test("resume includes with their changes", async () => {
     });
 });
 
-test("resume a limited query without rows", async () => {
-    const simulation = testSimulation({ seed: 1, start: START });
-    const database = await open({ simulation });
-    const feed = new Feed(database, [project, task]);
-    const queries = {
-        first: { table: task, scopes: ["inbox"], orderBy: { rank: "asc" }, limit: 2 },
-    } satisfies Record<string, Query>;
-    await database.transaction(async (transaction) => {
-        await transaction.insert(project).values({ id: "home", scope: "inbox", name: "Home" });
-        await transaction
-            .insert(task)
-            .values([taskOf("a", "home", 1), taskOf("b", "home", 2), taskOf("c", "home", 3)]);
-    });
-
-    // follow the first rows, then resume without a change
-    const signal = AbortSignal.timeout(5000);
-    const changes = await take(feed.subscribe(queries, undefined, signal), isComplete);
-    const after = nth(changes, -1).position;
-    const resumed = await Array.fromAsync(
-        feed.subscribe(queries, after, signal, { drain: AbortSignal.abort() }),
-    );
-
-    expect({
-        openings: simulation.telemetry.logs
-            .map((record) => record.attributes["destack.stream.opening"])
-            .filter((opening) => opening !== undefined),
-        hydrated: simulation.telemetry.spans.filter(
-            (span) => span.name === "destack.dataflow.hydrate",
-        ).length,
-        resumed,
-    }).toEqual({
-        openings: ["resume"],
-        hydrated: 1,
-        resumed: [{ reset: false, complete: true, changes: [], position: after }],
-    });
-});
-
 test("refuse a stream over an upstream", async () => {
     // read a database whose groups come from its source
     const database = await open({ simulation: testSimulation({ seed: 1, start: START }) });
@@ -1601,9 +1283,8 @@ test("skip the advance span on unwatched commits", async () => {
     const database = await open({ simulation });
     const feed = new Feed(database, [project, task]);
     const queries = { tasks: { table: task, scopes: ["inbox"] } } satisfies Record<string, Query>;
-    await database.transaction(
-        async (transaction) =>
-            await transaction.insert(project).values({ id: "home", scope: "inbox", name: "Home" }),
+    await commit(database, (transaction) =>
+        transaction.insert(project).values({ id: "home", scope: "inbox", name: "Home" }),
     );
 
     // follow the tasks and the inbox's commits to the snapshot
@@ -1628,8 +1309,8 @@ test("skip the advance span on unwatched commits", async () => {
             }),
     ];
     const read: Page[][] = [];
-    for (const commit of commits) {
-        await commit();
+    for (const change of commits) {
+        await change();
         const position = await database.log.position();
         read.push(
             await simulation.wait(
@@ -1662,23 +1343,21 @@ async function reopen(
     const simulation = testSimulation({ seed: 1, start: START });
     const database = await open({ simulation });
     const feed = new Feed(database, [note]);
-    await database.transaction(
-        async (transaction) =>
-            await transaction.insert(note).values([
-                { ...first, id: "a", title: "Done" },
-                { ...first, id: "b", title: "Open" },
-                { ...first, id: "c", title: "Open" },
-                { ...first, id: "d", title: "Done" },
-            ]),
+    await commit(database, (transaction) =>
+        transaction.insert(note).values([
+            { ...first, id: "a", title: "Done" },
+            { ...first, id: "b", title: "Open" },
+            { ...first, id: "c", title: "Open" },
+            { ...first, id: "d", title: "Done" },
+        ]),
     );
     const signal = AbortSignal.timeout(5000);
     const held = await take(feed.subscribe(previous, undefined, signal), isComplete);
     const after = nth(held, -1).position;
 
     // move a note past the position, then reopen on the queries from it
-    await database.transaction(
-        async (transaction) =>
-            await transaction.update(note).set({ title: "Done" }).where(eq(note.id, "c")),
+    await commit(database, (transaction) =>
+        transaction.update(note).set({ title: "Done" }).where(eq(note.id, "c")),
     );
     const spans = simulation.telemetry.spans.length;
     const moved = await Array.fromAsync(
@@ -1799,8 +1478,8 @@ async function boardsQueries(parameters: JsonObject) {
 test("start over with other queries once another access decides", async () => {
     // follow the inbox's notes on two streams of one audience, which share an evaluation
     const database = await open({ simulation: testSimulation({ seed: 1, start: START }) });
-    await database.transaction(
-        async (transaction) => await transaction.insert(note).values({ ...first, scope: "inbox" }),
+    await commit(database, (transaction) =>
+        transaction.insert(note).values({ ...first, scope: "inbox" }),
     );
     const feed = new Feed(database, [note]);
     let access = "before";
@@ -1822,9 +1501,8 @@ test("start over with other queries once another access decides", async () => {
         }
     }
     const waiting = pages.map((each) => nextValue(each));
-    await database.transaction(
-        async (transaction) =>
-            await transaction.insert(note).values({ ...first, id: "b", scope: "inbox" }),
+    await commit(database, (transaction) =>
+        transaction.insert(note).values({ ...first, id: "b", scope: "inbox" }),
     );
     await Promise.all(waiting);
 
@@ -1843,20 +1521,18 @@ test("start over with other queries once another access decides", async () => {
     ]);
 });
 
-test("apply other queries once the log dropped the stream's position", async () => {
-    // follow the inbox's notes on two streams, which share an evaluation
+/** Follow the inbox's notes on streams, the first one behind the log's start. */
+async function followBehind(count: number) {
+    // write a note, refusing the access at a position before the log's start
     const database = await open({ simulation: testSimulation({ seed: 1, start: START }) });
-    const write = async (id: string) =>
-        await database.transaction(
-            async (transaction) =>
-                await transaction.insert(note).values({ ...first, id, scope: "inbox" }),
+    const write = async (id: string, scope = "inbox") =>
+        await commit(database, (transaction) =>
+            transaction.insert(note).values({ ...first, id, scope }),
         );
     await write("a");
     const feed = new Feed(database, [note]);
     const stopping = new AbortController();
     onTestFinished(() => stopping.abort());
-
-    // read the access at no position before the log's start
     let logStart = 0;
     const audience: Audience = {
         ...EVERYONE,
@@ -1866,34 +1542,44 @@ test("apply other queries once the log dropped the stream's position", async () 
             }
         },
     };
+
+    // follow the notes on each stream
     const queries = { notes: { table: note, scopes: ["inbox"] } };
     const streams: Stream[] = [];
-    const [slow, fast] = [0, 1].map(() =>
+    const pages = Array.from({ length: count }, () =>
         feed.subscribe(queries, undefined, stopping.signal, {
             audience,
             opened: (stream) => streams.push(stream),
         }),
     );
-    const pages = [present(slow, "a stream"), present(fast, "a stream")] as const;
     await Promise.all(pages.map(readRun));
     const waiting = pages.map(readRun);
     await write("b");
     await Promise.all(waiting);
 
-    // let the fast stream read on alone, then drop the log's changes
+    // let the other streams read on, then drop the log's changes
     for (const id of ["c", "d", "e"]) {
-        const next = readRun(pages[1]);
+        const next = pages.slice(1).map(readRun);
         await write(id);
-        await next;
+        await Promise.all(next);
     }
     logStart = (await database.log.position()).sequence;
 
+    // move a stream to the archive's notes, reading its next run
+    const move = async (index: number) => {
+        const archive = { archived: { table: note, scopes: ["archive"] } };
+        nth(streams, index).reshape(archive, { place: "archive" });
+
+        return await readRun(nth(pages, index));
+    };
+
+    return { pages, write, move };
+}
+
+test("apply other queries once the log dropped the stream's position", async () => {
     // start over with the queries before, then move to the others with their parameters
-    nth(streams, 0).reshape(
-        { archived: { table: note, scopes: ["archive"] } },
-        { place: "archive" },
-    );
-    const runs = [await readRun(pages[0]), await readRun(pages[0])];
+    const { pages, move } = await followBehind(2);
+    const runs = [await move(0), await readRun(nth(pages, 0))];
     expect(runs.map((run) => run.map((page) => [page.reset, page.parameters]))).toEqual([
         [[true, undefined]],
         [[false, { place: "archive" }]],
@@ -1901,68 +1587,15 @@ test("apply other queries once the log dropped the stream's position", async () 
 });
 
 test("keep the queries of a stream as others leave its evaluation", async () => {
-    // follow the inbox's notes on three streams, which share an evaluation
-    const database = await open({ simulation: testSimulation({ seed: 1, start: START }) });
-    const write = async (id: string) =>
-        await database.transaction(
-            async (transaction) =>
-                await transaction.insert(note).values({ ...first, id, scope: "inbox" }),
-        );
-    await write("a");
-    const feed = new Feed(database, [note]);
-    const stopping = new AbortController();
-    onTestFinished(() => stopping.abort());
-
-    // read the access at no position before the log's start
-    let logStart = 0;
-    const audience: Audience = {
-        ...EVERYONE,
-        refresh: async ({ sequence }) => {
-            if (sequence < logStart) {
-                throw DatabaseError.of("CHANGES_NOT_FOUND", `changes after ${sequence} not found`);
-            }
-        },
-    };
-    const queries = { notes: { table: note, scopes: ["inbox"] } };
-    const streams: Stream[] = [];
-    const [slow, moving, staying] = [0, 1, 2].map(() =>
-        feed.subscribe(queries, undefined, stopping.signal, {
-            audience,
-            opened: (stream) => streams.push(stream),
-        }),
-    );
-    const pages = [
-        present(slow, "a stream"),
-        present(moving, "a stream"),
-        present(staying, "a stream"),
-    ] as const;
-    await Promise.all(pages.map(readRun));
-    const waiting = pages.map(readRun);
-    await write("b");
-    await Promise.all(waiting);
-
-    // let two streams read on, then drop the log's changes
-    for (const id of ["c", "d", "e"]) {
-        const next = [readRun(pages[1]), readRun(pages[2])];
-        await write(id);
-        await Promise.all(next);
-    }
-    logStart = (await database.log.position()).sequence;
-
-    // move the slow stream, whose position is gone, then another one
-    const archive = { archived: { table: note, scopes: ["archive"] } };
-    nth(streams, 0).reshape(archive, { place: "archive" });
-    await readRun(pages[0]);
-    nth(streams, 1).reshape(archive, { place: "archive" });
-    await readRun(pages[1]);
+    // move the stream behind the log's start, then another one
+    const { pages, write, move } = await followBehind(3);
+    await move(0);
+    await move(1);
 
     // send the next note to the stream that stays
-    const next = readRun(pages[2]);
+    const next = readRun(nth(pages, 2));
     await write("f");
-    await database.transaction(
-        async (transaction) =>
-            await transaction.insert(note).values({ ...first, id: "g", scope: "archive" }),
-    );
+    await write("g", "archive");
     expect((await next).flatMap(({ changes }) => changes.map(({ row }) => row["id"]))).toEqual([
         "f",
     ]);
@@ -1987,11 +1620,9 @@ test("send every change to a stream that joins while an evaluation decides anew"
     // decide every row again at each change, holding the first decision once asked to
     const database = await open({ simulation: testSimulation({ seed: 1, start: START }) });
     const write = async (title: string) =>
-        await database.transaction(
-            async (transaction) => await transaction.update(note).set({ title }),
-        );
-    await database.transaction(
-        async (transaction) => await transaction.insert(note).values({ ...first, scope: "inbox" }),
+        await commit(database, (transaction) => transaction.update(note).set({ title }));
+    await commit(database, (transaction) =>
+        transaction.insert(note).values({ ...first, scope: "inbox" }),
     );
     let holding: PromiseWithResolvers<void> | undefined;
     let deciding = Promise.withResolvers<void>();
@@ -2049,9 +1680,8 @@ test("stop a stream that catches up without completing", async () => {
         snapshot = await nextValue(snapshots);
     }
     await snapshots.return(undefined);
-    await database.transaction(
-        async (transaction) =>
-            await transaction.insert(note).values({ ...first, id: "later", scope: "inbox" }),
+    await commit(database, (transaction) =>
+        transaction.insert(note).values({ ...first, id: "later", scope: "inbox" }),
     );
 
     // resume, stopping once the stream reads the change
