@@ -366,20 +366,10 @@
             "locations": ["src/view/demo/comment.ts"],
             "translation": "verplaats hier een taak en de deadline verandert **overal** mee"
         },
-        "1bm7lvf9qm3gb": {
-            "source": "from 80 px",
-            "locations": ["src/view/demo/content.ts"],
-            "translation": "vanaf 80 px"
-        },
         "1byhjf0w5pjve": {
             "source": "one complete backup with **all** your data across **all** apps",
             "locations": ["src/view/demo/comment.ts"],
             "translation": "één complete back-up met **al** je gegevens uit **alle** apps"
-        },
-        "1cuuhkem64htp": {
-            "source": "The planet has three drawings now: with dots from 80 px, with a plain shadow below, and a simple one at 16 px.",
-            "locations": ["src/view/demo/content.ts"],
-            "translation": "De planeet heeft nu drie tekeningen: met stippen vanaf 80 px, met een egale schaduw daaronder en een eenvoudige op 16 px."
         },
         "1d4046ddwn8t7": {
             "source": "Display",
@@ -434,6 +424,11 @@
             ],
             "translation": "Taken"
         },
+        "1ejuef6o1d03f": {
+            "source": "Can the pixels be calmer?",
+            "locations": ["src/view/demo/content.ts"],
+            "translation": "Kunnen de pixels rustiger?"
+        },
         "1ekorhmafnowe": {
             "source": "Low",
             "context": "option",
@@ -480,16 +475,16 @@
             "locations": ["src/view/demo/share.tsx"],
             "translation": "Delen"
         },
+        "1flmwdl8ksrc1": {
+            "source": "from 64 px",
+            "locations": ["src/view/demo/content.ts"],
+            "translation": "vanaf 64 px"
+        },
         "1flzq527eg4t5": {
             "source": "Want to read",
             "context": "option",
             "locations": ["src/view/demo/object.ts"],
             "translation": "Wil ik lezen"
-        },
-        "1g7c4qsqz6ecm": {
-            "source": "The dots are smaller now. All three drawings are on the canvas.",
-            "locations": ["src/view/demo/content.ts"],
-            "translation": "De stippen zijn nu kleiner. Alle drie de tekeningen staan op het canvas."
         },
         "1gbshjkoxyrab": {
             "source": "Someone waits for your answer.",
@@ -1083,6 +1078,16 @@
             "locations": ["src/view/demo/comment.ts"],
             "translation": "met onbeperkt MCP, API en CLI"
         },
+        "24fgxg9tq94cu": {
+            "source": "from 128 px",
+            "locations": ["src/view/demo/content.ts"],
+            "translation": "vanaf 128 px"
+        },
+        "24mnll8c47faf": {
+            "source": "The small one works well. Can the pixels be calmer?",
+            "locations": ["src/view/demo/content.ts"],
+            "translation": "De kleine werkt goed. Kunnen de pixels rustiger?"
+        },
         "24qc689s4rpmc": {
             "source": "Response",
             "context": "label",
@@ -1109,6 +1114,11 @@
             "context": "label",
             "locations": ["src/view/demo/history.tsx"],
             "translation": "Bewerkt"
+        },
+        "25pzjn0ygxbze": {
+            "source": "The planet has three drawings now: fine pixels from 128 px, larger ones from 64 px, and a plain shadow below.",
+            "locations": ["src/view/demo/content.ts"],
+            "translation": "De planeet heeft nu drie tekeningen: fijne pixels vanaf 128 px, grotere vanaf 64 px en daaronder een egale schaduw."
         },
         "25v4wg5rh4qe5": {
             "source": "own",
@@ -1715,11 +1725,6 @@
             "locations": ["src/view/demo/peek.tsx"],
             "translation": "heeft {$p0} gekoppeld"
         },
-        "2xvmyakq8t8ar": {
-            "source": "at 16 px",
-            "locations": ["src/view/demo/content.ts"],
-            "translation": "op 16 px"
-        },
         "2y1ha8mkjdo1p": {
             "source": "My server",
             "context": "option",
@@ -1801,11 +1806,6 @@
             "context": "action",
             "locations": ["src/view/demo/create.tsx"],
             "translation": "Afspraak maken"
-        },
-        "2zspg49mn3kk4": {
-            "source": "Can the dots be calmer?",
-            "locations": ["src/view/demo/content.ts"],
-            "translation": "Kunnen de stippen rustiger?"
         },
         "2zupmq87v1tgt": {
             "source": "Animate the app emblems",
@@ -1901,6 +1901,11 @@
             "context": "title",
             "locations": ["src/view/demo/scene.ts"],
             "translation": "samenwerking"
+        },
+        "324icq6k9yicq": {
+            "source": "below 64 px",
+            "locations": ["src/view/demo/content.ts"],
+            "translation": "onder 64 px"
         },
         "328x0lzrbu24b": {
             "source": "created this",
@@ -2490,6 +2495,11 @@
             "locations": ["src/view/demo/comment.ts"],
             "translation": "één account en één zoekfunctie voor allemaal"
         },
+        "3mzn8e3fxaez4": {
+            "source": "There are fewer pixels now, please look again.",
+            "locations": ["src/view/demo/content.ts"],
+            "translation": "Er zijn nu minder pixels, kijk nog eens."
+        },
         "3nh8z5j6c6f3q": {
             "source": "follow and share **anything** across any app",
             "locations": ["src/view/demo/comment.ts"],
@@ -2510,11 +2520,6 @@
             "context": "label",
             "locations": ["src/view/demo/workouts.tsx"],
             "translation": "Vorige keer"
-        },
-        "3oehkmiukbeu4": {
-            "source": "below 80 px",
-            "locations": ["src/view/demo/content.ts"],
-            "translation": "onder 80 px"
         },
         "3onl83xrwzdkn": {
             "source": "Everyone in {$name}",
@@ -2868,6 +2873,11 @@
             "locations": ["src/view/demo/create.tsx"],
             "translation": "Taak maken"
         },
+        "bgnih5o1lij5": {
+            "source": "There are fewer pixels now. All three drawings are on the canvas.",
+            "locations": ["src/view/demo/content.ts"],
+            "translation": "Er zijn nu minder pixels. Alle drie de tekeningen staan op het canvas."
+        },
         "bior190wi1xh": {
             "source": "App emblems",
             "context": "title",
@@ -2950,11 +2960,6 @@
             "source": "you decide what they can do on their own",
             "locations": ["src/view/demo/comment.ts"],
             "translation": "jij bepaalt wat ze zelf mogen doen"
-        },
-        "emnjz7om6qgd": {
-            "source": "The dots are smaller now, please look again.",
-            "locations": ["src/view/demo/content.ts"],
-            "translation": "De stippen zijn nu kleiner, kijk nog eens."
         },
         "ewyityq5ere2": {
             "source": "pick one theme and **every** app follows, live",
@@ -3069,11 +3074,6 @@
             "context": "title",
             "locations": ["src/view/demo/scene.ts"],
             "translation": "agents"
-        },
-        "kgrghxn24d5k": {
-            "source": "The small one works well. Can the dots be calmer?",
-            "locations": ["src/view/demo/content.ts"],
-            "translation": "De kleine werkt goed. Kunnen de stippen rustiger?"
         },
         "kvlelz1by0j": {
             "source": "We keep all three.",

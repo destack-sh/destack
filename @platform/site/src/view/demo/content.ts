@@ -238,14 +238,14 @@ const THREADS: readonly {
                 "Claude",
                 -2,
                 16,
-                t`The planet has three drawings now: with dots from 80 px, with a plain shadow below, and a simple one at 16 px.`,
+                t`The planet has three drawings now: fine pixels from 128 px, larger ones from 64 px, and a plain shadow below.`,
             ],
-            ["Florian", -1, 9.5, t`The small one works well. Can the dots be calmer?`],
+            ["Florian", -1, 9.5, t`The small one works well. Can the pixels be calmer?`],
             [
                 "Claude",
                 -1,
                 11.25,
-                t`The dots are smaller now. All three drawings are on the canvas.`,
+                t`There are fewer pixels now. All three drawings are on the canvas.`,
             ],
         ],
     },
@@ -550,8 +550,8 @@ const CHANGES: readonly (readonly [
     ["TASK-3", "claude", -3, 14.5, t`Every emblem is on the canvas now.`, {}],
     ["TASK-3", "florian", -3, 14.75, t`The stopwatch is my favorite.`, { "⏱️": 2 }],
     ["TASK-3", "claude", -3, 15, t.context("label")`finished this`, null, "started"],
-    ["TASK-2", "florian", -1, 10.5, t`Can the dots be calmer?`, {}],
-    ["TASK-2", "claude", -1, 11.25, t`The dots are smaller now, please look again.`, { "👍": 1 }],
+    ["TASK-2", "florian", -1, 10.5, t`Can the pixels be calmer?`, {}],
+    ["TASK-2", "claude", -1, 11.25, t`There are fewer pixels now, please look again.`, { "👍": 1 }],
     ["TASK-2", "claude", -1, 12.5, t.context("label")`finished this`, null, "started"],
     ["mail-planet", "florian", -1, 13.25, t`We keep all three.`, { "🪐": 1 }],
     ["workout-lower-0", "florian", -1, 17, t`moved this in the calendar`, null],
@@ -1030,9 +1030,9 @@ export const PLANETS: readonly {
     /** The sizes in pixels it shows at. */
     readonly label: Message;
 }[] = [
-    { size: "large", label: t`from 80 px` },
-    { size: "small", label: t`below 80 px` },
-    { size: "tiny", label: t`at 16 px` },
+    { size: "large", label: t`from 128 px` },
+    { size: "medium", label: t`from 64 px` },
+    { size: "small", label: t`below 64 px` },
 ];
 
 /** The size of a planet on the canvas. */

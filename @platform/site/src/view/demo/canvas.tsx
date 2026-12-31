@@ -208,6 +208,7 @@ export function Drawn(properties: { readonly size: PlanetSize }) {
     const drawing = () =>
         planet.draw({
             size: properties.size,
+            place: "alone",
             ring: "currentColor",
             globe: brand.signal,
             night: brand.space,
