@@ -121,7 +121,7 @@ const fills = style.create({
 });
 
 /** The value and maximum of the nearest progress bar, which its range reads. */
-interface ProgressState {
+export interface ProgressState {
     /** The value, undefined while indeterminate. */
     readonly value: Accessor<number | undefined>;
     /** The maximum. */
@@ -248,7 +248,7 @@ export function Progress(properties: ProgressProperties): JSX.Element {
 }
 
 /** Read the nearest progress bar, refusing a part outside one. */
-function useProgress(): ProgressState {
+export function useProgress(): ProgressState {
     const progress = useContext(ProgressContext);
     if (progress === null) {
         throw new TypeError("a progress part needs a progress bar around it");
