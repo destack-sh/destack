@@ -153,6 +153,22 @@ export const snapToGrid = defineAction({
     keybinding: "mod+'",
 });
 
+/** Open the canvas at the area in view from now on. */
+export const setStart = defineAction({
+    name: "canvas.setStart",
+    title: t.context("action")`Start at this view`,
+    icon: "scan",
+    category: t.context("title")`Canvas`,
+});
+
+/** Open the canvas with every shape in view again. */
+export const clearStart = defineAction({
+    name: "canvas.clearStart",
+    title: t.context("action")`Start with everything`,
+    icon: "undo",
+    category: t.context("title")`Canvas`,
+});
+
 /** Color the lines, the texts and the fills of the selected shapes. */
 export const styleColor = defineAction({
     name: "canvas.styleColor",

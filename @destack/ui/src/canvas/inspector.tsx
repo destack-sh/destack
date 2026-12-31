@@ -22,12 +22,14 @@ import {
 import { PanelSection } from "../panel/index.ts";
 import {
     alignShapes,
+    clearStart,
     cropPicture,
     distributeShapes,
     openPicture,
     OUTLINES,
     replacePicture,
     resetPictureSize,
+    setStart,
     snapToGrid,
     styleAlign,
     styleColor,
@@ -75,6 +77,22 @@ export function CanvasSwapAction(): JSX.Element {
 /** Render the button that snaps shapes to the grid while they move. */
 export function CanvasSnapAction(): JSX.Element {
     return <ActionButton action={snapToGrid} variant="ghost" size="sm" isIconOnly />;
+}
+
+/** Render how a person sets where the canvas opens, while they may. */
+export function CanvasStartSection(): JSX.Element {
+    const own = useAction(() => ({ action: setStart, isFollowed: false }));
+
+    return (
+        <Show when={own.isEnabled()}>
+            <PanelSection label={t.context("label")`start view`} icon="scan" add={null}>
+                <InspectorActions>
+                    <ActionButton action={setStart} icon="scan" variant="ghost" size="sm" />
+                    <ActionButton action={clearStart} variant="ghost" size="sm" isIconOnly />
+                </InspectorActions>
+            </PanelSection>
+        </Show>
+    );
 }
 
 }

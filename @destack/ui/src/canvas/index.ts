@@ -6,6 +6,7 @@ export * from "./state.ts";
 export {
     arrangeShapes,
     clearFill,
+    clearStart,
     commentShapes,
     copyLook,
     fillShapes,
@@ -15,6 +16,7 @@ export {
     pointer,
     replacePicture,
     resizeShapes,
+    setStart,
     snapToGrid,
     ungroupShapes,
     viewport,

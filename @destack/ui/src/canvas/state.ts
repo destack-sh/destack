@@ -38,6 +38,8 @@ import {
     fillShapes,
     pasteLook,
     snapToGrid,
+    setStart,
+    clearStart,
     tidyShapes,
     alignShapes,
     arrangeShapes,
@@ -681,6 +683,10 @@ export interface CanvasOptions {
     readonly frameSizes?: Preset | undefined;
     /** What lies behind the shapes, dots on the page where a person edits by default. */
     readonly backdrop?: CanvasBackdrop | undefined;
+    /** The area it opens at, every shape by default. */
+    readonly start?: CanvasBox | undefined;
+    /** Submit the area it opens at, null for every shape, the area fixed without it. */
+    readonly onStartChange?: ((start: CanvasBox | null) => void) | undefined;
 }
 
 /** Report whether a form has the look of a picture, which a canvas of an earlier kit lacks. */
@@ -1539,7 +1545,7 @@ export class CanvasState {
 
         // fit again only once the shapes arrived
         if (this.#fitting === "sizes") {
-            this.fit(view);
+            this.#open(view);
         }
     }
 
@@ -1579,9 +1585,8 @@ export class CanvasState {
     }
 
     /** Read the camera that shows a whole box edge to edge in the middle of the view. */
-    cameraOf(box: CanvasBox): CanvasCamera {
+    cameraOf(box: CanvasBox, { width, height }: CanvasBox = this.view()): CanvasCamera {
         // fit the box in the view
-        const { width, height } = this.view();
         const fitting = Math.min(width / box.width, height / box.height);
         const zoom = Math.min(MOST_ZOOM, Math.max(LEAST_ZOOM, fitting));
 
@@ -1717,7 +1722,28 @@ export class CanvasState {
     /** Show where the canvas opens until all of its shapes are here. */
     place(): void {
         if (this.#fitting === "shapes") {
-            this.fit();
+            this.#open(untrack(this.view));
+        }
+    }
+
+    /** Show the area the canvas opens at in a view, every shape without one. */
+    #open(view: CanvasBox): void {
+        // fit every shape
+        const start = untrack(() => this.options.start);
+        if (start === undefined || view.width === 0) {
+            this.fit(view);
+        }
+        // show the area, again in each size of the view
+        else {
+            this.#settleFitting();
+            this.#setCamera(this.cameraOf(start, view));
+        }
+    }
+
+    /** Fit sizes alone from now on, unless a person moved the camera. */
+    #settleFitting(): void {
+        if (this.#fitting === "shapes" && !untrack(() => this.isPartial())) {
+            this.#fitting = "sizes";
         }
     }
 
@@ -1744,13 +1770,9 @@ export class CanvasState {
 
     /** Move the camera to show a box in the middle of the view, no closer than its own size. */
     show(box: CanvasBox, view: CanvasBox = untrack(this.view)): void {
-        // leave the view of another person
+        // leave the view of another person, and fit sizes alone from now on
         this.#setFollowing(null);
-
-        // fit sizes from now on, unless a person moved the camera
-        if (this.#fitting === "shapes" && !untrack(() => this.isPartial())) {
-            this.#fitting = "sizes";
-        }
+        this.#settleFitting();
 
         // leave a margin a small view can spare
         const margin = Math.min(FIT_MARGIN, view.width * FIT_SHARE, view.height * FIT_SHARE);
@@ -2037,6 +2059,22 @@ export class CanvasState {
             handle(snapToGrid, {
                 isOn: this.isGridOn,
                 run: () => this.#setGridOn(!untrack(this.isGridOn)),
+            }),
+
+            // open at the area in view, or with every shape
+            handle(setStart, {
+                isEnabled: () => this.options.onStartChange !== undefined && !this.isLoading(),
+                run: () => {
+                    const seen = untrack(() => this.seen());
+                    if (seen !== undefined) {
+                        this.options.onStartChange?.(seen);
+                    }
+                },
+            }),
+            handle(clearStart, {
+                isEnabled: () =>
+                    this.options.onStartChange !== undefined && this.options.start !== undefined,
+                run: () => this.options.onStartChange?.(null),
             }),
 
             // copy the look of the first selected shape, and give it to others

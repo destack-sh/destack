@@ -185,6 +185,42 @@ test("fit the shapes at each change", () => {
     });
 });
 
+test("open at the start view", () => {
+    // open a canvas that starts at a far area
+    let canvas: CanvasState | undefined;
+    render(() => {
+        canvas = new CanvasState({
+            shapes: [boxAt(0)],
+            start: { x: 1000, y: 0, width: 200, height: 100 },
+            name: "Plan",
+            newId: () => "box",
+        });
+
+        return null;
+    });
+    const state = present(canvas, "the canvas");
+    const cameras = [400, 800].map((width) => {
+        state.measure({ x: 0, y: 0, width, height: 400 });
+        flush();
+        state.place();
+        flush();
+
+        return state.camera();
+    });
+
+    // move, then resize again
+    state.pan({ x: 10, y: 0 });
+    state.measure({ x: 0, y: 0, width: 400, height: 400 });
+    flush();
+    expect({ cameras, moved: state.camera() }).toEqual({
+        cameras: [
+            { x: -2000, y: 100, zoom: 2 },
+            { x: -4000, y: 0, zoom: 4 },
+        ],
+        moved: { x: -3990, y: 0, zoom: 4 },
+    });
+});
+
 test("show a shape written again over its removal while the owner settles both", async () => {
     // hold each write's answer until the test gives it, the owner keeping its box at 0
     const answers: (() => void)[] = [];
