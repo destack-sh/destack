@@ -30,8 +30,8 @@ import { CatalogIconName } from "@destack/icon";
 import { Icon } from "../icon/index.ts";
 import { TextMathNode } from "./math.tsx";
 
-/** The link addresses that render as links. */
-const ADDRESSES = /^(?:https?:|mailto:|tel:|#|\/(?!\/))/iu;
+/** The addresses inside the space. */
+const INSIDE = /^(?:#|\/(?!\/))/u;
 
 /** The addresses of other sites, which open in a new tab. */
 const OUTSIDE = /^https?:/iu;
@@ -377,7 +377,13 @@ export function TextLinkMark(properties: {
     readonly children: JSX.Element;
 }): JSX.Element {
     return (
-        <Show when={ADDRESSES.test(properties.href)} fallback={properties.children}>
+        <Show
+            when={
+                INSIDE.test(properties.href) ||
+                TextValue.link.safeParse({ href: properties.href }).success
+            }
+            fallback={properties.children}
+        >
             <a
                 href={properties.href}
                 {...(OUTSIDE.test(properties.href)
