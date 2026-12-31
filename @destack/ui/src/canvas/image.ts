@@ -107,7 +107,11 @@ function useImages(canvas: CanvasState): Accessor<ReadonlyMap<string, CanvasImag
                 ),
         },
     );
-    const { loaded } = useObjects(() => embeds().map(({ object }) => object));
+
+    // read none outside a mounted view, where whoever draws the canvas draws its embeds
+    const { loaded } = useObjects(() =>
+        lookup === null ? [] : embeds().map(({ object }) => object),
+    );
 
     return createMemo(() => {
         // read each object that is an image

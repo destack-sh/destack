@@ -670,6 +670,42 @@ test("resize a box beside a photo that never loads", () => {
     ]);
 });
 
+test("select an embed without a mounted view", () => {
+    // draw the canvas alone, as a website does
+    const object = ObjectReference.parse({
+        packageId: "package-01996ab0-0000-7000-8000-000000000001",
+        type: "file",
+        scope: "space-01996ab0-0000-7000-8000-000000000320",
+        id: "file-01996ab0-0000-7000-8000-000000000002",
+    });
+    const form = CanvasForm.parse({ kind: "embed", width: 200, height: 100, object });
+    let canvas: CanvasState | undefined;
+    const Reader = () => {
+        canvas = useCanvas();
+
+        return null;
+    };
+    render(() => (
+        <Canvas
+            shapes={[{ ...boxAt(0), id: "photo", label: "", form }]}
+            name="Plan"
+            newId={() => "drawn"}
+        >
+            <CanvasViewport>
+                <CanvasShapes />
+                <CanvasSelection />
+            </CanvasViewport>
+            <Reader />
+        </Canvas>
+    ));
+
+    // select the embed
+    const state = present(canvas, "the canvas");
+    state.select(["photo"]);
+    flush();
+    expect(state.selection()).toEqual(["photo"]);
+});
+
 test("pan and zoom by two fingers, dropping what the first one drew", () => {
     // draw with one finger
     const { state, writes, send: sendTouch } = openCanvas();
