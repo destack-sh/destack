@@ -181,10 +181,12 @@ async function connect(actions: ActionRegistry, panel: string | null = null) {
             "failure.show": (failure) => void failed.push(failure),
             "actions.read": () => ({ actions: [], objects: [] }),
             "principals.read": () => ({ principals: [] }),
-            "appearance.follow": ({ object }) => {
+            "appearance.follow": ({ objects }) => {
                 // answer each follow at once, as an app that cannot read the object does
-                followed.push(object);
-                channel.notify("appearance.set", { object, appearance: null });
+                followed.push(...objects);
+                for (const object of objects) {
+                    channel.notify("appearance.set", { object, appearance: null });
+                }
             },
             "appearance.unfollow": () => undefined,
             "action.start": ignore,

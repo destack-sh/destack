@@ -1,9 +1,11 @@
+import { Contact } from "@destack/access";
+import type { ObjectAppearance } from "@destack/object";
 import { BrowserSimulation } from "@destack/environment/browser/simulation";
 import { testSimulation } from "@destack/test/world";
 import { t } from "@destack/locale";
 import { PackageId } from "@destack/package";
 import { DeclarationReference } from "@destack/package/declare";
-import { ObjectReference } from "@destack/sync";
+import { ObjectReference, Scope } from "@destack/sync";
 import { Failure } from "@destack/error";
 import { TelemetryScope } from "@destack/telemetry";
 import { testHost } from "@destack/test/host";
@@ -196,6 +198,12 @@ function connect(
     const { port1, port2 } = new MessageChannel();
     const data = { destack: "frame.connect", format };
     window.dispatchEvent(new MessageEvent("message", { data, source, origin, ports: [port2] }));
+
+    return speak(port1, signal);
+}
+
+/** Speak to a shell as an app on a port, recording what it calls. */
+function speak(port: MessagePort, signal: AbortSignal) {
     const keys: string[][] = [];
     const lifecycles: FrameLifecycle[] = [];
     const sizes: WindowSize[] = [];
@@ -209,6 +217,7 @@ function connect(
     const badges: Readonly<Record<string, FrameBadge>>[] = [];
     const running: Record<string, ActionStatus>[] = [];
     const asked: string[] = [];
+    const appearances: { object: ObjectReference; appearance: ObjectAppearance | null }[] = [];
     const failed: { object: ObjectReference; message: string }[] = [];
     const previewed: { action: DeclarationReference; input: JsonObject | null }[] = [];
     const confirmations: (string | null)[] = [];
@@ -226,12 +235,13 @@ function connect(
         badges,
         running,
         asked,
+        appearances,
         failed,
         previewed,
         confirmations,
     };
     const channel = new FrameChannel<"frame">(
-        port1,
+        port,
         {
             "keybindings.forward": (set) =>
                 void keys.push(set.keybindings.flatMap(({ key }) => key)),
@@ -257,7 +267,7 @@ function connect(
             "header.set": (inset) => void called.insets.push(inset),
             "installation.set": (shown) => void called.installations.push(shown),
             "badges.set": ({ objects }) => void called.badges.push(objects),
-            "appearance.set": () => undefined,
+            "appearance.set": (shown) => void called.appearances.push(shown),
             "appearance.fail": ({ object, failure }) =>
                 void called.failed.push({ object, message: failure.message }),
             "sync.retry": () => null,
@@ -407,6 +417,7 @@ test("follow what a frame's own app says, and do what it asks of the shell", asy
                 badges: [{}],
                 running: [],
                 asked: [],
+                appearances: [],
                 failed: [],
                 previewed: [],
                 confirmations: [],
@@ -933,6 +944,7 @@ test("set the app's lifecycle, header inset and presentation once it opens a cha
             badges: [{}],
             running: [],
             asked: [],
+            appearances: [],
             failed: [],
             previewed: [],
             confirmations: [],
@@ -1270,7 +1282,7 @@ test("follow an object past the owner that created the frame", async () => {
         </MountRoot>
     ));
     const { channel, called } = connect(element.contentWindow, APP_ORIGIN, closing.signal);
-    channel.notify("appearance.follow", { object: TASK });
+    channel.notify("appearance.follow", { objects: [TASK] });
     await expect.poll(() => called.lifecycles).toEqual(["active"]);
 
     // end the creating owner, then fail the space
@@ -1279,6 +1291,46 @@ test("follow an object past the owner that created the frame", async () => {
     await expect
         .poll(() => called.failed)
         .toEqual([{ object: TASK, message: "space is unavailable: closed" }]);
+});
+
+test("look a contact up for a mounted app", async () => {
+    // show a framed and a mounted app in a view that counts the scopes it opens
+    const opened: string[] = [];
+    const open = async (scope: string) => {
+        opened.push(scope);
+
+        return await new Promise<never>(() => {});
+    };
+    const framed = frameApp();
+    const mounted = frameApp();
+    const { signal } = mounted.closing;
+    const Framing = () => {
+        useFrames()().adopt(framed.frame, ROUTES, framed.closing.signal);
+        useFrames()().adopt(mounted.frame, { ...ROUTES, panel: "lists" }, signal);
+
+        return null;
+    };
+    render(() => (
+        <MountRoot mount={{ ...framedMount(null), host: null, open }}>
+            <Framing />
+        </MountRoot>
+    ));
+
+    // follow a contact in the framed app
+    const object = Contact.subject(Contact.email("mira@example.org"));
+    const app = connect(framed.element.contentWindow, APP_ORIGIN, framed.closing.signal);
+    app.channel.notify("appearance.follow", { objects: [object] });
+    await expect.poll(() => app.called.appearances).toEqual([{ object, appearance: null }]);
+    expect(opened).toEqual([]);
+
+    // follow it in the mounted app
+    const { log } = TelemetryScope.of(import.meta.destack.package, testHost().telemetry);
+    const { port1, port2 } = new MessageChannel();
+    mounted.frame.connect(port1, document.createElement("div"), signal, log);
+    const other = speak(port2, signal);
+    other.channel.notify("appearance.follow", { objects: [object] });
+    await expect.poll(() => other.called.appearances).toEqual([{ object, appearance: null }]);
+    await expect.poll(() => opened).toEqual([Scope.universe.id]);
 });
 
 test("join a framed app's sync with its view's once, and dismiss its refusal in the app", async () => {

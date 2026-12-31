@@ -19,7 +19,7 @@ import { FramePlacement } from "./placement.ts";
 export { FramePlacement };
 
 /** The format of the protocol both sides of a frame speak. */
-export const FRAME_FORMAT = new Format("@destack/view", "frame", { current: 73, oldest: 73 });
+export const FRAME_FORMAT = new Format("@destack/view", "frame", { current: 74, oldest: 74 });
 
 /** A side of a frame: the framed app, or the shell around it. */
 export type FrameSide = "frame" | "shell";
@@ -540,10 +540,10 @@ export const FRAME_METHODS = {
         parameters: schema.object({ package: PackageId }),
         result: schema.object({ isAdded: schema.boolean() }),
     }),
-    /** Follow how an object appears to the person, the shell setting each change. */
+    /** Follow how objects appear to the person, the shell setting each change. */
     "appearance.follow": FrameMethod.define({
         from: "frame",
-        parameters: schema.object({ object: ObjectReference }),
+        parameters: schema.object({ objects: schema.array(ObjectReference) }),
     }),
     /** Stop following how an object appears. */
     "appearance.unfollow": FrameMethod.define({

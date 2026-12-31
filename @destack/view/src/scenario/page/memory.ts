@@ -957,7 +957,7 @@ export class MemorySpace {
             component,
             localization,
             mount: {
-                describe: async () => await this.describe(context.space),
+                describe: async (scope = context.space) => await this.describe(scope),
                 // confirm nothing, as no person leaves a scenario's page
                 consent: () => false,
                 authorization: null,
@@ -1475,8 +1475,9 @@ export class MemorySpace {
 
     /** Describe the types a scope's replica declared so far, as a browser does. */
     async describe(scope: string): Promise<ObjectStoreDescription> {
+        // open a scope that the page has not
+        const client = await this.open(scope);
         const remote = present(this.#remotes.get(scope), `the connection of scope '${scope}'`);
-        const client = present(this.clients.get(scope), `the replica of scope '${scope}'`);
 
         return await ObjectStoreDescription.read(remote, scope, client.$objects.value);
     }

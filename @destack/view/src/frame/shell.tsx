@@ -126,6 +126,8 @@ export class Shell {
     readonly #channel: FrameChannel<"frame">;
     /** How many readers follow each object's appearance through the shell, by key. */
     readonly #readers = new Map<string, number>();
+    /** The objects to follow once the current task ends. */
+    #unsent: ObjectReference[] = [];
     /** How the followed objects appear as the shell last set them, or why it failed, by key. */
     readonly #appearances: Accessor<ReadonlyMap<string, ObjectAppearance | Error | null>>;
     /** Whether the app's first content is there. */
@@ -477,12 +479,12 @@ export class Shell {
 
     /** Follow how an object appears through the shell while the caller lives, null when missing. */
     appearance(object: ObjectReference): Accessor<ObjectAppearance | null> {
-        // count the reader, asking the shell to follow the object for the first
+        // count the reader, following the object for the first
         const key = ObjectReference.key(object);
         const readers = this.#readers.get(key);
         this.#readers.set(key, (readers ?? 0) + 1);
         if (readers === undefined) {
-            this.#channel.notify("appearance.follow", { object });
+            this.#follow(object);
         }
 
         // stop following it after its last reader, once a reader made anew has joined
@@ -509,6 +511,19 @@ export class Shell {
 
             return appearance;
         });
+    }
+
+    /** Follow an object through the shell, in one message with the others of this task. */
+    #follow(object: ObjectReference): void {
+        // send them once the task ends
+        if (this.#unsent.length === 0) {
+            queueMicrotask(() => {
+                const objects = this.#unsent;
+                this.#unsent = [];
+                this.#channel.notify("appearance.follow", { objects });
+            });
+        }
+        this.#unsent.push(object);
     }
 
     /** Stop following an object without readers, forgetting the shell's answer. */

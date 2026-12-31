@@ -155,7 +155,7 @@ export class BrowserMount {
 
                 return opened.scopes.get(scope) ?? (await opened.open(scope, closing));
             },
-            describe: async () => await (await scopes).describe(),
+            describe: async (scope) => await (await scopes).describe(scope),
             packages: mountPackages(view.packages, context.space, call),
             origin: call,
             consent: (refusal, sending) =>
@@ -314,11 +314,11 @@ export class BrowserMount {
         return {
             scopes,
             open,
-            describe: async () => {
+            describe: async (scope = context.space) => {
                 const replica =
                     opened[0]?.replica ?? (await open(context.space, new AbortController().signal));
 
-                return await device.describe(context.space, replica);
+                return await device.describe(scope, replica);
             },
             reconnect: async () => {
                 const [tab] = [...opened, ...dynamic.values()];

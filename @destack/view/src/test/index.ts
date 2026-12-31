@@ -8,3 +8,5 @@ export * from "./hydration.ts";
 export { ScopeProfiler } from "../scenario/page/profiler.ts";
 export { framedMount, testMount } from "./frame.ts";
 export { MountRoot } from "../page/mount.ts";
+export { frameShell } from "./shell.ts";
+export { ShellContext } from "../frame/shell.tsx";

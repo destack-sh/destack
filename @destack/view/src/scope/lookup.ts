@@ -11,11 +11,14 @@ import { principal } from "@destack/access";
 import { Observable, Subscription } from "@destack/object/client";
 import { canonicalize, isSameList, present, schema } from "@destack/schema";
 import { ObjectReference, ObjectTypeReference, Scope } from "@destack/sync";
+import { TelemetryScope } from "@destack/telemetry";
+import { Account } from "@destack/account/object";
 import { useContext } from "solid-js";
 import type { Localization } from "@destack/locale";
+import { ViewState } from "../declare/state.ts";
 import { ViewError } from "../error/error.ts";
 import { ActionHost } from "../page/action.ts";
-import { ObjectLookupContext, useEnvironment, type ViewMount } from "../page/context.ts";
+import { ObjectLookupContext, useEnvironment, useMount, type ViewMount } from "../page/context.ts";
 import { abortable } from "@destack/environment";
 import { scopeOf } from "./query.ts";
 import { openTypes } from "./replica.ts";
@@ -53,17 +56,25 @@ export const LookupObject = {
     },
 };
 
+/** An object type in a scope. */
+type LookupType = ObjectTypeReference & { readonly scope: string };
+
+/** What a query finds objects by: their id, or the address their type declares. */
+type LookupKey = "id" | "address";
+
 /** The objects a mounted view shows, read live in one query per type and scope. */
 export class ObjectLookup {
     /** The mount whose replicas read the objects. */
     readonly mount: ViewMount;
 
-    /** The followed objects of each type and scope, by their key. */
+    /** The followed objects of each type, scope and lookup key. */
     readonly #groups = new Map<string, LookupGroup>();
     /** The owner the queries live under, as long as the view. */
     readonly #owner: Owner | null;
     /** The principals of the person's spaces, once asked. */
     #principals: Promise<readonly ObjectReference[]> | undefined;
+    /** The addressable types of the spaces that answered, absent before the first call. */
+    #addressable: Accessor<readonly LookupType[]> | undefined;
 
     /** Read objects through a mount's replicas, in a root under the current owner. */
     constructor(mount: ViewMount) {
@@ -121,26 +132,66 @@ export class ObjectLookup {
 
     /** Follow an object by reference until the scope ends. */
     follow(reference: ObjectReference): LookupSubscription {
-        // follow the object with the others of its type and scope
-        const group = this.#group(reference);
-        group.follow(reference.id);
-        onCleanup(() => group.unfollow(reference.id));
+        return this.#group(reference, "id").subscribe(reference.id);
+    }
 
-        return {
-            answer: () => group.answer(reference.id),
-            loaded: () => group.loaded(reference.id),
-            settled: async (signal) => await group.settled(reference.id, signal),
+    /** Follow the object of a type at an address until the scope ends. */
+    followAddress(type: LookupType, address: string): LookupSubscription {
+        return this.#group(type, "address").subscribe(address);
+    }
+
+    /** Follow the addressable types of the person's spaces, asking each space once per page. */
+    addressable(telemetry: TelemetryScope): Accessor<readonly LookupType[]> {
+        // reuse the types of the first call
+        if (this.#addressable !== undefined) {
+            return this.#addressable;
+        }
+
+        // add the types of each space once it answers
+        //  NOTE #Incomplete: a space that joins or answers again later shows after a reload
+        const [types, setTypes] = createSignal<readonly LookupType[]>([], { ownedWrite: true });
+        this.#addressable = types;
+        const record = (error: unknown) => {
+            if (!this.mount.signal.aborted) {
+                ViewState.record(error, telemetry);
+            }
         };
+        const add = async (scope: string) => {
+            const found = await this.#addressableIn(scope);
+            setTypes((known) => [...known, ...found]);
+        };
+        this.host()
+            .spaces()
+            .then((spaces) => {
+                for (const { id } of spaces) {
+                    add(id).catch(record);
+                }
+            })
+            .catch(record);
+
+        return types;
+    }
+
+    /** List the addressable types of a space, each once. */
+    async #addressableIn(scope: string): Promise<LookupType[]> {
+        // read the types the space serves
+        const { packages } = await this.mount.describe(scope);
+        const types = packages
+            .flatMap((each) => each.types)
+            .filter((each) => each.isAddressable === true)
+            .map(({ packageId, type }) => ({ packageId, type, scope }));
+
+        return [...new Map(types.map((type) => [ObjectTypeReference.key(type), type])).values()];
     }
 
     /** Report whether a followed object is as its home has it, or its home is offline. */
     isComplete(reference: ObjectReference): boolean {
-        return this.#group(reference).answer(reference.id).isComplete;
+        return this.#group(reference, "id").answer(reference.id).isComplete;
     }
 
     /** Report whether a followed object is settled only because its home is offline. */
     isOffline(reference: ObjectReference): boolean {
-        return this.#group(reference).answer(reference.id).isOffline;
+        return this.#group(reference, "id").answer(reference.id).isOffline;
     }
 
     /** Read an object by reference once, failing when it is missing. */
@@ -222,13 +273,13 @@ export class ObjectLookup {
         return type.reference(scope, schema.string().parse(row["id"]));
     }
 
-    /** Take the group of a type and scope, creating it under the view's owner. */
-    #group(type: ObjectTypeReference & { readonly scope: string }): LookupGroup {
-        // reuse the group of the same type and scope
-        const key = JSON.stringify([type.packageId, type.type, type.scope]);
+    /** Read the group of a type, scope and lookup key, creating it under the view's owner. */
+    #group(type: LookupType, by: LookupKey): LookupGroup {
+        // reuse the group of the same type, scope and key
+        const key = JSON.stringify([type.packageId, type.type, type.scope, by]);
         const group =
             this.#groups.get(key) ??
-            runWithOwner(this.#owner, () => new LookupGroup(this.mount, type));
+            runWithOwner(this.#owner, () => new LookupGroup(this.mount, type, by));
         this.#groups.set(key, group);
 
         return group;
@@ -312,6 +363,56 @@ export function useObjects(references: Accessor<readonly ObjectReference[]>): Ob
     return Object.assign(() => objects(), { isComplete, loaded });
 }
 
+/** Follow the object at an address in the person's spaces, or its parent when nested. */
+export function useObjectAt(address: Accessor<string>): Accessor<LookupObject | undefined> {
+    // follow the address in each type of each space
+    const mount = useMount();
+    const lookup = useLookup();
+    const telemetry = TelemetryScope.of(import.meta.destack.package, useEnvironment().telemetry);
+    const places = createMemo(() => {
+        const value = address();
+
+        return lookup
+            .addressable(telemetry)()
+            .map((type) => ({ type, value }));
+    });
+    const reads = mapArray(
+        places,
+        (place) => {
+            const { type, value } = place();
+
+            return lookup.followAddress(type, value);
+        },
+        {
+            keyed: ({ type, value }) =>
+                JSON.stringify([ObjectTypeReference.key(type), type.scope, value]),
+        },
+    );
+
+    // follow the parent of each nested object
+    const found = useObjects(() =>
+        reads()
+            .flatMap(({ loaded }) => loaded() ?? [])
+            .map((each) => each.type.parentReference(each.row) ?? LookupObject.reference(each)),
+    );
+
+    // choose one of the person's home first, then the oldest
+    return createMemo(() => {
+        // find the person's home, which a visitor does not have
+        const { user } = mount().context;
+        const home = principal.user.is(user) ? Account.home(Account.personal(user.id)) : undefined;
+
+        // order the objects
+        const [first] = found.loaded().toSorted((one, other) => {
+            const isHome = Number(other.row.scope === home) - Number(one.row.scope === home);
+
+            return isHome === 0 ? compareText(one.row.id, other.row.id) : isHome;
+        });
+
+        return first;
+    });
+}
+
 /** Follow which objects allow new ones in them, unlike one in the trash. */
 export function useUnlocked(
     references: Accessor<readonly ObjectReference[]>,
@@ -337,8 +438,10 @@ class LookupGroup {
     /** The mount whose replicas read the objects. */
     readonly #mount: ViewMount;
     /** The type and scope of the objects. */
-    readonly #type: ObjectTypeReference & { readonly scope: string };
-    /** How many readers follow each object, by id. */
+    readonly #type: LookupType;
+    /** What the queries find the objects by. */
+    readonly #by: LookupKey;
+    /** How many readers follow each object, by id or address. */
     readonly #readers = new Map<string, number>();
     /** The query following each object, by id. */
     readonly #queries = new Map<string, LookupQuery>();
@@ -355,9 +458,22 @@ class LookupGroup {
     >();
 
     /** Follow the objects of a type and scope through a mount's replicas. */
-    constructor(mount: ViewMount, type: ObjectTypeReference & { readonly scope: string }) {
+    constructor(mount: ViewMount, type: LookupType, by: LookupKey) {
         this.#mount = mount;
         this.#type = type;
+        this.#by = by;
+    }
+
+    /** Follow an object until the scope ends. */
+    subscribe(id: string): LookupSubscription {
+        this.follow(id);
+        onCleanup(() => this.unfollow(id));
+
+        return {
+            answer: () => this.answer(id),
+            loaded: () => this.loaded(id),
+            settled: async (signal) => await this.settled(id, signal),
+        };
     }
 
     /** Follow an object for a reader, adding it to this task's query for the first. */
@@ -462,8 +578,14 @@ class LookupGroup {
         const states = new Observable<LookupState>({ kind: "pending" });
         const [latest, setLatest] = createSignal<LookupState>(states.value);
         states.listen((state) => setLatest(state));
-        const reads = followJoined(this.#mount, this.#type, ids, started, signal, (object) =>
-            this.#reuse(object),
+        const reads = followJoined(
+            this.#mount,
+            this.#type,
+            this.#by,
+            ids,
+            started,
+            signal,
+            (id, object) => this.#reuse(id, object),
         );
         publish(reads, states).catch(reportError);
 
@@ -481,15 +603,15 @@ class LookupGroup {
     }
 
     /** Reuse the last read's object for an unchanged row, so readers follow only changes. */
-    #reuse(object: LookupObject): LookupObject {
+    #reuse(id: string, object: LookupObject): LookupObject {
         // compare the row with the last read's, by its canonical JSON
-        const last = this.#objects.get(object.row.id);
+        const last = this.#objects.get(id);
         const isSame =
             last !== undefined &&
             last.type === object.type &&
             canonicalize(last.row) === canonicalize(object.row);
         const next = isSame ? last : object;
-        this.#objects.set(object.row.id, next);
+        this.#objects.set(id, next);
 
         return next;
     }
@@ -497,7 +619,7 @@ class LookupGroup {
 
 /** One query of a group, following the objects that joined it in one task. */
 interface LookupQuery {
-    /** The ids it follows that readers still follow. */
+    /** The ids or addresses it follows that readers still follow. */
     readonly ids: Set<string>;
     /** How far it is, with its latest read. */
     readonly states: Observable<LookupState>;
@@ -509,7 +631,7 @@ interface LookupQuery {
 
 /** One read of a group's objects. */
 interface LookupRead {
-    /** The read's objects, by id. */
+    /** The read's objects, by id or address. */
     readonly objects: ReadonlyMap<string, LookupObject>;
     /** Whether the replica has the whole query or is offline, so absent ids are settled. */
     readonly isComplete: boolean;
@@ -592,24 +714,26 @@ async function* answers(
 /** Follow the objects that joined a query once it starts, until the signal aborts. */
 async function* followJoined(
     mount: ViewMount,
-    reference: ObjectTypeReference & { readonly scope: string },
+    reference: LookupType,
+    by: LookupKey,
     ids: ReadonlySet<string>,
     started: Promise<void>,
     signal: AbortSignal,
-    reuse: (object: LookupObject) => LookupObject,
+    reuse: (id: string, object: LookupObject) => LookupObject,
 ): AsyncGenerator<LookupRead> {
     // wait for the task's joiners, then follow them
     await started;
-    yield* follow(mount, reference, [...ids], signal, reuse);
+    yield* follow(mount, reference, by, [...ids], signal, reuse);
 }
 
-/** Follow the objects of a type and scope by id until the signal aborts. */
+/** Follow the objects of a type and scope by id or address until the signal aborts. */
 async function* follow(
     mount: ViewMount,
-    reference: ObjectTypeReference & { readonly scope: string },
+    reference: LookupType,
+    by: LookupKey,
     ids: readonly string[],
     signal: AbortSignal,
-    reuse: (object: LookupObject) => LookupObject,
+    reuse: (id: string, object: LookupObject) => LookupObject,
 ): AsyncGenerator<LookupRead> {
     // take the scope's replica and the type
     const replica = await openTypes(mount, reference.scope, [reference], signal);
@@ -619,9 +743,11 @@ async function* follow(
     if (ids.length === 0) {
         yield { objects: new Map(), isComplete: true, isOffline: false };
     }
-    // follow the objects live by id, in any phase
+    // follow the objects live
     else {
-        const read = { ...readOf(type, reference.scope), where: { id: { in: [...ids] } } };
+        const { field, options } = lookupOf(type, reference.scope, by);
+        const where = { ...options.where, [field]: { in: [...ids] } };
+        const read = { ...options, where };
         const query = replica.$collection(type).findMany(read);
         const live = Subscription.counted(query.subscribe(), replica.$environment.scheduler);
         try {
@@ -664,9 +790,14 @@ async function* follow(
                 else {
                     next = advance();
                     const { value: rows, isComplete } = step.value;
-                    const objects = rows.map((row) => reuse({ type, row: ObjectRow.of(row) }));
+                    const found = rows.map((each) => {
+                        const row = ObjectRow.of(each);
+                        const id = schema.string().parse(row[field]);
+
+                        return [id, reuse(id, { type, row })] as const;
+                    });
                     last = {
-                        objects: new Map(objects.map((object) => [object.row.id, object])),
+                        objects: new Map(found),
                         isComplete: isComplete || isOffline,
                         isOffline: isOffline && !isComplete,
                     };
@@ -677,6 +808,30 @@ async function* follow(
             await live.close();
         }
     }
+}
+
+/** Read the field a lookup key finds a type's objects by, and how it reads them. */
+function lookupOf(type: ObjectType, scope: string, by: LookupKey) {
+    // find an object by its id in any phase
+    const { addressKey } = type;
+    if (by === "id") {
+        return { field: "id", options: { ...readOf(type, scope), where: {} } };
+    }
+    // find one with an address in its usual phases
+    else if (addressKey !== undefined) {
+        const options = { with: type.extended, ...type.scopeRead(scope) };
+
+        return { field: addressKey.field, options: { ...options, where: addressKey.where } };
+    }
+    // refuse a type without addresses
+    else {
+        throw new TypeError(`object ${type.name} is not addressable`);
+    }
+}
+
+/** Compare two texts by their code units. */
+function compareText(one: string, other: string): number {
+    return one === other ? 0 : one < other ? -1 : 1;
 }
 
 /** Read a type's objects in any phase, with their extensions, where a reference's scope leads. */

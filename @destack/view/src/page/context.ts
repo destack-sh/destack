@@ -43,8 +43,8 @@ export interface ViewMount {
     readonly covers: readonly ViewCover[];
     /** Open another space with the objects the view opens in spaces, until the signal aborts. */
     readonly open: (scope: string, signal: AbortSignal) => Promise<ObjectReplica>;
-    /** Describe what the machine serves. */
-    readonly describe: () => Promise<ObjectStoreDescription>;
+    /** Describe what the machine serves in a scope, the view's space by default. */
+    readonly describe: (scope?: string) => Promise<ObjectStoreDescription>;
     /** How the view calls the packages it declares, by package identifier. */
     readonly packages: ReadonlyMap<string, ClientOptions>;
     /** Address a path below the page's origin with the page's credential. */

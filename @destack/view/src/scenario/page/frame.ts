@@ -325,7 +325,8 @@ export function renderScenario<Of, Step, Observation, Scope, Instance>(
 
     // read the icons of other packages from the memory space
     const mount = {
-        describe: async () => await (await opening.promise).describe(MemorySpace.space),
+        describe: async (scope: string = MemorySpace.space) =>
+            await (await opening.promise).describe(scope),
         signal: closing.signal,
     };
 

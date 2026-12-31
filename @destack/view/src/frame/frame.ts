@@ -18,7 +18,8 @@ import {
     untrack,
     until,
 } from "../solid/reactive.ts";
-import { useObjectAppearance } from "../scope/appearance.ts";
+import { Contact, principal } from "@destack/access";
+import { useContactAppearance, useObjectAppearance } from "../scope/appearance.ts";
 import {
     type ActionAnswer,
     type ActionPage,
@@ -29,7 +30,7 @@ import { StatusRegistry, type StatusEntry } from "../status/status.ts";
 import type { SettingPreview } from "../setting/preview.ts";
 import type { PageAuthorization } from "../browser/authorization.ts";
 import type { PageWindow, WindowSize } from "../page/window.ts";
-import { type Choice, Keybinding, ObjectSync } from "@destack/object";
+import { type Choice, Keybinding, type ObjectAppearance, ObjectSync } from "@destack/object";
 import { MenuChoice } from "../page/menu.ts";
 import type { LocationChange, LocationState } from "../location/location.ts";
 import type { Log } from "@destack/telemetry";
@@ -105,6 +106,14 @@ export interface FrameShell {
     readonly close: () => void;
     /** Take the keys typed in the app after it opened the palette. */
     readonly type: (text: string) => void;
+}
+
+/** How an object appears to an app. */
+interface FrameAnswer {
+    /** How it appears, null for one missing and absent while its home may still bring it. */
+    readonly shown: ObjectAppearance | null | undefined;
+    /** Whether its home answered. */
+    readonly isComplete: boolean;
 }
 
 /** How a page shows an app: in an iframe or mounted. */
@@ -433,7 +442,12 @@ export class Frame {
             "action.follow": ({ action }) => this.#running.follow(action),
             "action.unfollow": ({ action }) => this.#running.unfollow(action),
             "action.set": ({ action, status }) => this.#running.set(action, status),
-            "appearance.follow": ({ object }) => this.#follow(object),
+            "appearance.follow": ({ objects }) => {
+                // follow them in one task, which reads them together
+                for (const object of objects) {
+                    this.#follow(object);
+                }
+            },
             "appearance.unfollow": ({ object }) => this.#unfollow(object),
             "action.start": ({ action }: { readonly action: DeclarationReference }) => {
                 this.#requireOwn(DeclarationReference.key(action));
@@ -657,11 +671,7 @@ export class Frame {
         const dispose = runWithOwner(owner, () =>
             createRoot((stop) => {
                 // read how it appears, and whether its home answered
-                const appearance = useObjectAppearance(() => object);
-                const answer = () => ({
-                    shown: appearance(),
-                    isComplete: appearance.isComplete(),
-                });
+                const answer = this.#answer(object);
 
                 // set each change on the channel
                 createEffect(answer, {
@@ -698,6 +708,26 @@ export class Frame {
             }),
         );
         this.#followed.set(key, dispose);
+    }
+
+    /** Read how an object appears to the app, and whether its home answered. */
+    #answer(object: ObjectReference): () => FrameAnswer {
+        // read an object by its reference
+        if (!principal.contact.is(object)) {
+            const appearance = useObjectAppearance(() => object);
+
+            return () => ({ shown: appearance(), isComplete: appearance.isComplete() });
+        }
+        // read a contact by its address for a mounted app
+        else if (this.#isMounted) {
+            const appearance = useContactAppearance(Contact.read(object.id));
+
+            return () => ({ shown: appearance(), isComplete: true });
+        }
+        // answer none otherwise
+        else {
+            return () => ({ shown: null, isComplete: true });
+        }
     }
 
     /** Stop following how an object appears. */

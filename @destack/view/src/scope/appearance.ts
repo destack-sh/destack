@@ -3,12 +3,27 @@ import { ObjectAppearance } from "@destack/object";
 import { ObjectReference } from "@destack/sync";
 import { TelemetryScope } from "@destack/telemetry";
 import { type Accessor, createMemo, useContext } from "solid-js";
+import { createDeferred } from "../solid/reactive.ts";
 import { createEffect } from "../solid/effect.ts";
 import { ShellContext } from "../frame/shell.tsx";
 import { useEnvironment, useMount } from "../page/context.ts";
 import { useLocale } from "../page/locale.ts";
-import { type ObjectAccessor, useObjects } from "./lookup.ts";
+import { type ObjectAccessor, useObjectAt, useObjects } from "./lookup.ts";
 import { useActionContext } from "./query.ts";
+
+/** Follow how the object at an email contact's address appears, null when none is there. */
+export function useContactAppearance(contact: Contact): Accessor<ObjectAppearance | null> {
+    // follow the object at the address
+    const locale = useLocale();
+    const context = useActionContext();
+    const found = useObjectAt(() => contact.address);
+
+    return createMemo(() => {
+        const object = found();
+
+        return object?.type.appearance(object.row, context(), locale()) ?? null;
+    });
+}
 
 /** Follow how an object appears: through its type or the object titling it, else the shell's. */
 export function useObjectAppearance(
@@ -40,10 +55,16 @@ export function useObjectAppearance(
         found().flatMap(({ type, row }) => type.titleReference(row) ?? []),
     );
 
-    // follow it through the shell otherwise
-    const followed = createMemo(() =>
-        shell === null || isOwn() || isContact() ? undefined : shell.appearance(reference()),
-    );
+    // follow it through the shell otherwise, a contact without waiting
+    const followed = createMemo(() => {
+        if (shell === null || isOwn()) {
+            return undefined;
+        } else {
+            const appearance = shell.appearance(reference());
+
+            return isContact() ? createDeferred(appearance, { loadingValue: null }) : appearance;
+        }
+    });
 
     // read how it appears as its type presents it, as the object titling it does, or as the shell does
     const appearance = createMemo((): ObjectAppearance | null | undefined => {
@@ -52,9 +73,12 @@ export function useObjectAppearance(
         const [titled] = titling();
         const shown = followed();
 
-        // an email contact
+        // an email contact, by the title the shell has for its address, else by the given name
         if (isContact()) {
-            return ObjectAppearance.contact(Contact.read(reference().id), name());
+            const known = shown?.();
+            const title = known?.isUntitled === false ? known.title : name();
+
+            return ObjectAppearance.contact(Contact.read(reference().id), title);
         }
         // the shell's
         else if (shown !== undefined) {

@@ -355,38 +355,39 @@ export class ActionHost {
         }
     }
 
-    /** List the principals of every space the person reads, each once. */
-    async principals(): Promise<ObjectReference[]> {
+    /** List the regular spaces the person reads. */
+    async spaces(): Promise<ObjectReference[]> {
         const opening = new AbortController();
         try {
-            // list the spaces the person reads
             const universe = await this.#universe(opening.signal);
             await universe.$declare([space.typeReference]);
-            const spaces = await universe.$collection(space).findMany({
+            const rows = await universe.$collection(space).findMany({
                 scope: EVERY_SCOPE,
                 permission: "read",
                 where: { role: "regular" },
             });
 
-            // ask each space in its own scope who reads it
-            //  NOTE #Performance: opens one scope per space; a universe query would answer at once
-            const found = await Promise.all(
-                spaces.map(async (row) => {
-                    const reference = space.reference(row.scope, row.id);
-
-                    return (await this.subjects(reference, "read", PRINCIPALS)) ?? [];
-                }),
-            );
-
-            // list each principal once
-            const principals = found
-                .flat()
-                .map((each) => [ObjectReference.key(each), each] as const);
-
-            return [...new Map(principals).values()];
+            return rows.map((row) => space.reference(row.scope, row.id));
         } finally {
             opening.abort();
         }
+    }
+
+    /** List the principals of every space the person reads, each once. */
+    async principals(): Promise<ObjectReference[]> {
+        // ask each space in its own scope who reads it
+        //  NOTE #Performance: opens one scope per space; a universe query would answer at once
+        const spaces = await this.spaces();
+        const found = await Promise.all(
+            spaces.map(
+                async (reference) => (await this.subjects(reference, "read", PRINCIPALS)) ?? [],
+            ),
+        );
+
+        // list each principal once
+        const principals = found.flat().map((each) => [ObjectReference.key(each), each] as const);
+
+        return [...new Map(principals).values()];
     }
 
     /** List the groups the person reads, each as the set of its members, titled. */
