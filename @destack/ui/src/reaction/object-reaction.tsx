@@ -2,7 +2,7 @@ import { t } from "@destack/locale";
 import { type FindResult, type ObjectType, reaction } from "@destack/object";
 import * as style from "@destack/style";
 import type { ObjectReference } from "@destack/sync";
-import { space } from "@destack/theme/tokens.stylex";
+import { color, space } from "@destack/theme/tokens.stylex";
 import {
     type Accessor,
     createDeferred,
@@ -32,6 +32,10 @@ const NAMES = 5;
 
 /** The styles of the reactions' parts. */
 const styles = style.create({
+    // mute the button that adds one
+    add: {
+        color: color.mutedForeground,
+    },
     picker: {
         [inset.size]: space[3],
     },
@@ -216,6 +220,8 @@ export function ObjectReactionButton(
     properties: ObjectReactionsProperties & {
         /** Whether it only starts the reactions, hidden once there are some. */
         readonly isFirst?: boolean;
+        /** The text beside its icon, the icon alone by default. */
+        readonly children?: JSX.Element;
     },
 ): JSX.Element {
     // close the picker with the emoji picked
@@ -233,12 +239,14 @@ export function ObjectReactionButton(
                     render={(attributes) => (
                         <Button
                             {...attributes}
-                            variant="quiet"
+                            variant="ghost"
                             size="sm"
-                            isIconOnly
+                            xstyle={styles.add}
+                            isIconOnly={properties.children === undefined}
                             aria-label={locale().render(t.context("action")`Add reaction`)}
                         >
                             <Icon icon="smile-plus" />
+                            {properties.children}
                         </Button>
                     )}
                 />

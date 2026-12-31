@@ -119,11 +119,6 @@ const styles = style.create({
     // show the reaction button on hover too, and always on a touch screen
     react: {
         display: "flex",
-        // set its glyph at the title's edge when alone
-        marginInlineStart: {
-            default: space[1],
-            [media.hover]: { default: null, ":first-child": space[1] },
-        },
         opacity: {
             default: 1,
             [media.hover]: {
@@ -377,7 +372,9 @@ export function ObjectHeader(properties: ObjectHeaderProperties): JSX.Element {
                                         reference={reference()}
                                         reactions={rows()}
                                         isFirst
-                                    />
+                                    >
+                                        {locale().render(t.context("action")`Add reaction`)}
+                                    </ObjectReactionButton>
                                 )}
                             </Show>
                         </span>

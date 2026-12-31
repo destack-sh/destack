@@ -1081,7 +1081,10 @@
         "1e44oqakfny2n": {
             "source": "Add reaction",
             "context": "action",
-            "locations": ["src/reaction/object-reaction.tsx"],
+            "locations": [
+                "src/object-header/object-header.tsx",
+                "src/reaction/object-reaction.tsx"
+            ],
             "translation": "Añadir reacción"
         },
         "1ea6c3jrss8mf": {
