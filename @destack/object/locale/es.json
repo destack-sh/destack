@@ -3010,6 +3010,12 @@
             "locations": ["src/trait/verifiable.ts"],
             "translation": "verificado hasta"
         },
+        "qtvfs7pcwkn2": {
+            "source": "Tags",
+            "context": "title",
+            "locations": ["src/tag/tag.ts"],
+            "translation": "Etiquetas"
+        },
         "rd91b4ebrf87": {
             "source": "commenter",
             "context": "label",

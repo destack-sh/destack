@@ -3,6 +3,7 @@ import { argument, plural, t } from "@destack/locale";
 import { schema } from "@destack/schema";
 import { field } from "../field/field.ts";
 import { defineObject } from "../object/object.ts";
+import { Layout } from "../presentation/layout.ts";
 import { archivable, authored, nested, presentable, searchable } from "../trait/index.ts";
 
 /** The longest tag name, as long as a short phrase such as Waiting on Ines. */
@@ -47,7 +48,20 @@ export const tag = defineObject(
         },
         traits: [
             authored({ by: "write" }),
-            presentable({ icon: true, color: true }),
+            presentable({
+                icon: true,
+                color: true,
+                layouts: [
+                    Layout.of({
+                        name: "all",
+                        title: t.context("title")`Tags`,
+                        icon: "tag",
+                        orderBy: { name: "asc" },
+                        display: { kind: "table" },
+                        fields: [],
+                    }),
+                ],
+            }),
             nested({ in: "any", optional: true, add: "write" }),
             searchable({ text: ["name"], sort: ["name"] }),
             archivable({ by: "write" }),
