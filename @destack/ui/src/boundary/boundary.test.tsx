@@ -1,6 +1,15 @@
 import { Failure } from "@destack/error";
 import { expect, test } from "@destack/test";
-import { Boundary, createMemo, createSignal, Errored, flush, type JSX } from "@destack/view";
+import {
+    ActionRegistry,
+    Boundary,
+    createMemo,
+    createSignal,
+    Errored,
+    flush,
+    type JSX,
+    reload,
+} from "@destack/view";
 import { render } from "@destack/view/test";
 import { AsyncBoundary, BoundaryFailure } from "./index.ts";
 import { OverlayFailure } from "../overlay-failure/index.ts";
@@ -79,6 +88,35 @@ test("keep an overlay's missing grant in it, and pass on a sign-out", () => {
         container.querySelector("[data-slot=view-failure]"),
         signedOut.querySelector("[data-slot=view-failure]")?.textContent,
     ]).toEqual(["No accessTry again", null, "UNAUTHORIZED"]);
+});
+
+/** Fail as a call of a page that a later one replaced. */
+function Outdated(): never {
+    throw Failure.error({
+        ...Failure.http("CONFLICT", "cannot lead device: a later page runs"),
+        reason: "BUILD_CONFLICT",
+    });
+}
+
+test("reload an outdated overlay", async () => {
+    // fail an overlay on a page whose reload is handled
+    let reloads = 0;
+    const actions = new ActionRegistry();
+    actions.handle(reload, { run: () => void (reloads += 1) });
+    const { container } = render(
+        () => (
+            <Boundary ungranted="show" fallback={OverlayFailure}>
+                <Outdated />
+            </Boundary>
+        ),
+        { actions },
+    );
+    const text = container.textContent;
+    container.querySelector("button")?.click();
+
+    // expect the reload in place of the retry
+    await expect.poll(() => reloads).toBe(1);
+    expect(text).toBe("New versionReload");
 });
 
 /** Show a text once it arrives. */
