@@ -5,6 +5,8 @@ import { present, schema } from "@destack/schema";
 import { RequestId, type Subject } from "@destack/sync";
 import { expect, refusal, test } from "@destack/test";
 import { approval, Approval, ApprovalQuorum } from "../index.ts";
+import { ObjectError } from "../error/index.ts";
+import { CallSite } from "../method/index.ts";
 import objectPackage from "../package.ts";
 import {
     agentOf,
@@ -138,6 +140,78 @@ test("refuse agents deciding for delegators", async () => {
         ],
         "approved",
     ]);
+});
+
+test("decide through the installation its store lets", async () => {
+    // let the agent decide while the store lists it, and grant it bob's approvals
+    const deciders = new Set<string>();
+    const fixture = await openApprovals({
+        isDecider: async ({ actors }) => actors.some(({ id }) => deciders.has(id)),
+    });
+    const scope = fixture.served.scope;
+    const agent = agentOf(scope);
+    const { clock } = fixture.served.store;
+    const granted = await fixture.grant(bob, agent, [
+        { permission: note.permission("read"), scope },
+        { permission: note.permission("approve"), scope },
+        { permission: approval.permission("read"), scope },
+        { permission: approval.permission("decide"), scope },
+    ]);
+
+    // review and approve a new approval, answering the state after it
+    const decide = async (caller: AccessContext) => {
+        const asking = await ask(fixture, await fixture.write(), bob);
+        const review = await fixture.served.store.query(
+            caller,
+            approval.call("review", approval.target(asking)),
+            CallSite.client,
+        );
+        await fixture.served.store
+            .mutate(caller, {
+                id: RequestId.create(fixture.environment),
+                calls: [approval.call("approve", approval.target(asking))],
+            })
+            .catch((error: unknown) => {
+                if (!ObjectError.is(error, "DECIDER_DENIED")) {
+                    throw error;
+                }
+            });
+
+        return [review.isDecider, await stateOf(fixture, asking)];
+    };
+
+    // call from a request of the agent, and as callers without a request or a grant
+    const now = clock.now();
+    const credential = {
+        kind: "installation",
+        id: "session",
+        audience: objectPackage.id,
+        scope,
+        verifiedAt: now,
+        expiresAt: now + 60 * 60_000,
+    };
+    const step = AccessContext.of(
+        Grant.caller({ subject: bob, actors: [agent] }, [granted], now),
+        now,
+    );
+    const request = { ...step, credential };
+    const ungranted = {
+        ...AccessContext.of({ ...Caller.of(bob), actors: [agent] }, now),
+        credential,
+    };
+    const unlisted = await decide(request);
+    deciders.add(agent.id);
+    expect({
+        unlisted,
+        request: await decide(request),
+        step: await decide(step),
+        ungranted: await decide(ungranted),
+    }).toEqual({
+        unlisted: [false, "requested"],
+        request: [true, "approved"],
+        step: [false, "requested"],
+        ungranted: [false, "requested"],
+    });
 });
 
 test("decide one approval through a limited token", async () => {

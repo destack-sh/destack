@@ -222,6 +222,8 @@ export interface StateMachine {
                 readonly fields?: readonly string[];
                 /** Who may call the transition, clients too when it declares none. */
                 readonly visibility?: MethodVisibility;
+                /** Whether clients predict the transition, true by default. */
+                readonly isPredicted?: boolean;
                 /** What the transition's action reads as, such as Start, absent for no action. */
                 readonly title?: Message;
                 /** The icon of the transition's action. */

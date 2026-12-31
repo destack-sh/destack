@@ -28,7 +28,11 @@ import {
 } from "../../src/index.ts";
 import objectPackage from "../../src/package.ts";
 import { defineServer, serveObject } from "../../src/server/index.ts";
-import { TestObjectStore, testSimulation } from "../../src/test/index.ts";
+import {
+    TestObjectStore,
+    type TestObjectStoreOptions,
+    testSimulation,
+} from "../../src/test/index.ts";
 import { presentable, role, shareable } from "../../src/index.ts";
 import { argument, plural, t } from "@destack/locale";
 
@@ -181,7 +185,9 @@ export interface TestApproval {
 }
 
 /** Serve notes in alice's space, where bob and carol approve alice's notes. */
-export async function openApprovals(): Promise<TestApproval> {
+export async function openApprovals(
+    options: Pick<TestObjectStoreOptions, "isDecider"> = {},
+): Promise<TestApproval> {
     // serve the universe where people grant, in the simulated world
     const simulation = testSimulation();
     const { clock } = simulation;
@@ -226,6 +232,7 @@ export async function openApprovals(): Promise<TestApproval> {
         simulation,
         node: "space",
         owners: [alice],
+        ...options,
     });
     onTestFinished(() => served[Symbol.asyncDispose]());
 

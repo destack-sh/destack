@@ -1026,6 +1026,19 @@ export class MethodCall<
         return location.authorization.authorizer;
     }
 
+    /** Report whether the caller's installation decides approvals for the person it acts for. */
+    async isDecider(): Promise<boolean> {
+        // ask the home store
+        const location = this.#location;
+        if (location.kind !== "store" || location.isPredicted) {
+            throw new TypeError(
+                `'${this.object.name}.${this.name}' can only read who decides in its store`,
+            );
+        }
+
+        return await location.store.isDecider(this.caller);
+    }
+
     /** The declaration managing the call's writes, null for a call no stack declaration makes. */
     get manager(): Manager | null {
         // read the manager of the store's authorization, none in a prediction

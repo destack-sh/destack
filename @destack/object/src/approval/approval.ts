@@ -2,7 +2,6 @@ import type { SelectRecord } from "@destack/db";
 import {
     AccessError,
     AuthenticationAssurance,
-    Caller,
     intersection,
     Elevation,
     principal,
@@ -86,11 +85,13 @@ export const approval = defineObject(
                         from: ["requested", "rejected"],
                         to: "approved",
                         permission: "decide",
+                        isPredicted: false,
                     },
                     reject: {
                         from: ["requested", "approved"],
                         to: "rejected",
                         permission: "decide",
+                        isPredicted: false,
                     },
                     request: {
                         from: ["approved", "rejected"],
@@ -131,7 +132,7 @@ export const approval = defineObject(
     (method) => ({
         create: method.create({ permission: "request", fields: ["approver", "stepUp"] }),
         list: method.list(),
-        comment: method.update({ permission: "decide", fields: ["comment"] }),
+        comment: method.update({ permission: "decide", fields: ["comment"], isPredicted: false }),
         review: method.query({
             title: t.context("action")`Review`,
             isHidden: true,
@@ -146,9 +147,24 @@ export type Approval = SelectRecord<typeof approval.table>;
 
 /** Decide who decides approvals. */
 export const Approval = {
-    /** Refuse a decision made through a delegate, as only the asked may decide. */
-    requireDecider(context: Pick<MethodCall, "caller">): void {
-        if (Caller.isDelegated(context.caller)) {
+    /** Report whether a caller decides itself, or through the one installation its store lets. */
+    async isDecider(context: Pick<MethodCall, "caller" | "isDecider">): Promise<boolean> {
+        // allow a caller acting directly
+        const { actors, grants, credential } = context.caller;
+        const [actor, ...others] = actors;
+        if (actor === undefined) {
+            return true;
+        }
+
+        // allow the installation of a request, under the one grant of its person
+        const isRequested = credential !== undefined && grants.length === 1 && others.length === 0;
+
+        return isRequested && (await context.isDecider());
+    },
+
+    /** Refuse a decision that its approver does not make. */
+    async requireDecider(context: Pick<MethodCall, "caller" | "isDecider">): Promise<void> {
+        if (!(await Approval.isDecider(context))) {
             throw ObjectError.of(
                 "DECIDER_DENIED",
                 "approval decision is forbidden: an approval is decided by its approver, acting directly",

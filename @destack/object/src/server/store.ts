@@ -564,6 +564,8 @@ interface StoreComposition {
     readonly awaitOpen?: () => Promise<void>;
     /** Verify a principal acting as a user or an agent it may impersonate, at the universe. */
     readonly impersonate?: (acting: Subject, subject: Subject) => Promise<Caller>;
+    /** Report whether a caller's installation decides approvals for its person, absent for none. */
+    readonly isDecider?: (caller: AccessContext) => Promise<boolean>;
     /** The files with the served external objects, each storing some of their types. */
     readonly external?: readonly ExternalStorage[];
     /** Read how the store has its scope's chain: home, follower, pending, or absent with none. */
@@ -677,6 +679,8 @@ export class ObjectStore {
     readonly connect: ((subject: Subject) => Promise<() => Promise<void>>) | undefined;
     /** Verify a principal acting as another it may impersonate, absent without a universe. */
     readonly #impersonate: ((acting: Subject, subject: Subject) => Promise<Caller>) | undefined;
+    /** Report whether a caller's installation decides approvals for the person it acts for. */
+    readonly isDecider: (caller: AccessContext) => Promise<boolean>;
     /** Refuse a caller the store does not answer now, or whose writes it refuses. */
     readonly #refuse: ObjectStoreOptions["refuse"];
     /** Wait until the store refuses nobody. */
@@ -878,6 +882,7 @@ export class ObjectStore {
         this.ephemeral = given.ephemeral;
         this.connect = given.connect;
         this.#impersonate = given.impersonate;
+        this.isDecider = given.isDecider ?? (async () => false);
         this.#refuse = given.refuse;
         this.#awaitOpen = given.awaitOpen;
         this.isAccessAudited = given.isAccessAudited ?? false;
