@@ -157,20 +157,8 @@ async function prepare(
         checked.push(await check(context, store, distribution, resolved, publishing, released));
     }
 
-    // copy up all checked images and their builds once
-    const copies = new Map<
-        string,
-        { readonly kind: "image" | "manifest"; readonly digest: Digest }
-    >();
-    for (const item of checked) {
-        copies.set(`image:${item.image}`, { kind: "image", digest: item.image });
-        for (const build of item.builds) {
-            copies.set(`manifest:${build}`, { kind: "manifest", digest: build });
-        }
-    }
-    if (copies.size > 0) {
-        await store.copyUp([...copies.values()]);
-    }
+    // copy up the checked images with their builds
+    await store.copyUp(checked.map((item) => ({ kind: "image", digest: item.image })));
 
     // archive each package the engine does not ship for npm clients, one after another to bound memory
     const publications: Publication[] = [];
@@ -195,7 +183,6 @@ async function check(
     released: ReadonlyMap<string, { readonly image: Digest }>,
 ): Promise<{
     readonly image: Digest;
-    readonly builds: readonly Digest[];
     readonly publication: Publication;
 }> {
     // read the image's root build
@@ -261,7 +248,6 @@ async function check(
 
     return {
         image,
-        builds: BuildImage.builds(read),
         publication: {
             package: { id, name, version },
             ...(access === undefined ? {} : { visibility: NPM_ACCESS[access] }),
