@@ -948,6 +948,11 @@
             "locations": ["src/error/error.ts"],
             "translation": "El espacio no tiene almacenamiento libre."
         },
+        "242ewfk0s3wlw": {
+            "source": "Something stopped in your browser.",
+            "locations": ["src/error/error.ts"],
+            "translation": "Algo se detuvo en tu navegador."
+        },
         "24oad87v39soc": {
             "source": "Verify",
             "context": "action",
@@ -2221,11 +2226,6 @@
             ],
             "locations": ["src/presence/presence.ts"],
             "translation": ".input {$count :number} .match $count one {{presencia}} * {{presencias}}"
-        },
-        "3r0g2cpjyjkw5": {
-            "source": "Something stopped in your browser. Reload the page.",
-            "locations": ["src/error/error.ts"],
-            "translation": "Algo se detuvo en tu navegador. Recarga la página."
         },
         "3r6x8dabawnn3": {
             "source": "does not contain",

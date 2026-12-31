@@ -2,13 +2,13 @@ import { principal } from "@destack/access";
 import { t } from "@destack/locale";
 import { TestDatabase } from "@destack/db/test";
 import { Failure } from "@destack/error";
-import { CallError, ObjectConnectionState, type ObjectSync } from "@destack/object";
+import { CallError, ObjectConnectionState, ObjectError, type ObjectSync } from "@destack/object";
 import { ObjectRemote } from "@destack/object/client";
 import { DeviceReplica } from "@destack/object/device";
 import { present } from "@destack/schema";
 import { Scope } from "@destack/sync";
 import { expect, onTestFinished, test, vi } from "@destack/test";
-import { ActionRegistry, type JSX, Loading, useActions, useStatuses } from "@destack/view";
+import { ActionRegistry, type JSX, Loading, reload, useActions, useStatuses } from "@destack/view";
 import { MountRoot, render, testMount, testWorld } from "@destack/view/test";
 import { note } from "../test/wiki.ts";
 import { discardChange, retryChange, SyncStatus } from "./sync.tsx";
@@ -92,6 +92,30 @@ test("show a starting space", async () => {
     await expect.poll(shown).toEqual([{ text: "Starting", progress: "indeterminate" }]);
 });
 
+test("offer a reload after the device failed", async () => {
+    // stop the page's device while a change waits
+    const { shown } = await renderStatuses({
+        connection: ObjectConnectionState.offline(
+            ObjectError.of("DATABASE_UNAVAILABLE", "database 'notes' is unavailable: it failed"),
+        ),
+        push: { waiting: { [REFUSED]: 1 }, refusals: [], failing: null },
+    });
+
+    await expect.poll(shown).toEqual([
+        {
+            text: "Not available right now",
+            icon: "triangle-exclamation-point",
+            tone: "warning",
+            rows: [
+                {
+                    text: "Something stopped in your browser.",
+                    actions: [{ title: "Reload", action: referenceOf(reload) }],
+                },
+            ],
+        },
+    ]);
+});
+
 test("discard and retry equal refusals", async () => {
     // refuse three changes alike, and one of another title
     const error = Failure.of(
@@ -156,7 +180,10 @@ function row(text: string, id: string, meta?: string) {
 }
 
 /** Refer to an action as a status writes it. */
-function referenceOf({ package: { id: packageId }, name }: typeof discardChange) {
+function referenceOf({
+    package: { id: packageId },
+    name,
+}: Pick<typeof discardChange, "package" | "name">) {
     return { packageId, name };
 }
 

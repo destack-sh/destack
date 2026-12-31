@@ -89,7 +89,7 @@ test("describe a recovering failure", () => {
     expect(drawn).toEqual([
         "Not available right nowTrying again…",
         "Something went wrongTrying again…",
-        "Not available right nowSomething stopped in your browser. Reload the page.Try again",
+        "Not available right nowSomething stopped in your browser.Reload",
     ]);
 });
 
@@ -150,7 +150,7 @@ test("load a page a new version broke again, and leave a view in a shell", () =>
 });
 
 test("load the page again for a failed device", () => {
-    // press try again on the failure of the page's device
+    // press the button on the failure of the page's device
     const browser = testBrowser();
     const reloaded = vi.spyOn(browser.navigation, "reload").mockImplementation(() => undefined);
     const retries: number[] = [];
@@ -171,7 +171,7 @@ test("load the page again for a failed device", () => {
         reloads: reloaded.mock.calls.length,
         retries,
     }).toEqual({
-        text: "Not available right nowSomething stopped in your browser. Reload the page.Try again",
+        text: "Not available right nowSomething stopped in your browser.Reload",
         reloads: 1,
         retries: [],
     });
@@ -349,10 +349,10 @@ test("follow the network while a server does not answer", () => {
         texts.push(container.textContent);
     }
 
-    const answerless = "Cannot reach DestackTrying again…Try again";
+    const answerless = "Cannot reach DestackTrying again…Reload";
     expect(texts).toEqual([
         answerless,
-        "Cannot reach DestackCheck your internet connection.Try again",
+        "Cannot reach DestackCheck your internet connection.Reload",
         answerless,
     ]);
 });

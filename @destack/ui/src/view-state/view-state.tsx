@@ -48,12 +48,6 @@ const appear = style.keyframes({
     to: { opacity: 1 },
 });
 
-/** The failures a page keeps: of its device, and of a module, which Safari imports only once. */
-const RELOADED_REASONS: ReadonlySet<string> = new Set([
-    "DATABASE_UNAVAILABLE",
-    "MODULE_UNREACHABLE",
-]);
-
 /** The styles of a view's states. */
 const styles = style.create({
     // show a start only once it takes a while
@@ -140,9 +134,8 @@ function Errored(
     const shown = () => ViewState.of(properties.failure);
     const isPassing = () =>
         shown() === "failed" || (shown() !== "starting" && Failure.isTransient(properties.failure));
-    const isRetried = () =>
-        isPassing() &&
-        (properties.retry !== null || RELOADED_REASONS.has(properties.failure.reason));
+    const requiresReload = () => ViewState.requiresReload(properties.failure);
+    const isRetried = () => isPassing() && (properties.retry !== null || requiresReload());
     const isPage = () => properties.room !== "part";
     const isSignedOut = () =>
         shown() === "unauthorized" && properties.failure.reason !== "SESSION_UNAUTHENTICATED";
@@ -217,7 +210,7 @@ function Errored(
 
     // draw again, or load the page again where only a new page recovers
     const retry = () => {
-        if (RELOADED_REASONS.has(properties.failure.reason)) {
+        if (requiresReload()) {
             navigation.reload();
         } else {
             properties.retry?.();
@@ -300,7 +293,11 @@ function Errored(
                     </Button>
                 ) : isRetried() ? (
                     <Button variant="outline" onClick={retry}>
-                        {locale().render(t.context("action")`Try again`)}
+                        {locale().render(
+                            requiresReload()
+                                ? t.context("action")`Reload`
+                                : t.context("action")`Try again`,
+                        )}
                     </Button>
                 ) : undefined}
             </EmptyContent>

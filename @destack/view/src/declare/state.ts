@@ -92,6 +92,15 @@ const STATES = {
     Record<ViewState, { readonly title: Message; readonly description: Message | null }>
 >;
 
+/** The reasons that an outdated page fails for, by its worker's engine or its store's format. */
+const OUTDATED_REASONS: ReadonlySet<string> = new Set([
+    "DATABASE_UNAVAILABLE",
+    "STORE_FORMAT_UNSUPPORTED",
+]);
+
+/** The failures a page keeps: of its device, and of a module, which Safari imports only once. */
+const RELOAD_REASONS: ReadonlySet<string> = new Set(["DATABASE_UNAVAILABLE", "MODULE_UNREACHABLE"]);
+
 /** The description of a failure that the page tries again. */
 const RETRYING = t.context("label")`Trying again…`;
 
@@ -134,14 +143,19 @@ export const ViewState = {
         return ViewError.is(thrown, "HOME_UNAVAILABLE");
     },
 
-    /** Read a thrown value, a lost module or refused format of an outdated page as its build. */
+    /** Report whether only a new page recovers from a failure. */
+    requiresReload(failure: Pick<Failure, "reason">): boolean {
+        return RELOAD_REASONS.has(failure.reason);
+    },
+
+    /** Read a thrown value, a lost module, worker or format of an outdated page as its build. */
     error(thrown: unknown, isOutdated: boolean): unknown {
-        // read an older page's lost module or refused store format as its build
+        // read an older page's lost module, broken worker or refused store format as its build
         const isOlder =
             isOutdated &&
             (ViewError.is(thrown, "MODULE_UNREACHABLE") ||
                 ViewError.is(thrown, "MODULE_BROKEN") ||
-                Failure.of(thrown).reason === "STORE_FORMAT_UNSUPPORTED");
+                OUTDATED_REASONS.has(Failure.of(thrown).reason));
 
         return isOlder
             ? ViewError.of(

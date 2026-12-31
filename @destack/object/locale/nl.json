@@ -948,6 +948,11 @@
             "locations": ["src/error/error.ts"],
             "translation": "De ruimte heeft geen opslag meer."
         },
+        "242ewfk0s3wlw": {
+            "source": "Something stopped in your browser.",
+            "locations": ["src/error/error.ts"],
+            "translation": "Er is iets gestopt in je browser."
+        },
         "24oad87v39soc": {
             "source": "Verify",
             "context": "action",
@@ -2221,11 +2226,6 @@
             ],
             "locations": ["src/presence/presence.ts"],
             "translation": ".input {$count :number} .match $count one {{aanwezigheid}} * {{aanwezigheden}}"
-        },
-        "3r0g2cpjyjkw5": {
-            "source": "Something stopped in your browser. Reload the page.",
-            "locations": ["src/error/error.ts"],
-            "translation": "Er is iets gestopt in je browser. Laad de pagina opnieuw."
         },
         "3r6x8dabawnn3": {
             "source": "does not contain",

@@ -79,6 +79,15 @@ test("read the state of a version mismatch", () => {
     ]);
 });
 
+test("read a broken worker of an outdated page", () => {
+    // lose the engine of the page's worker, on a page of the served build and an older one
+    const error = Failure.error(refused("SERVICE_UNAVAILABLE", "DATABASE_UNAVAILABLE"));
+    const states = [false, true].map((isOutdated) =>
+        ViewState.of(Failure.of(ViewState.error(error, isOutdated))),
+    );
+    expect(states).toEqual(["unavailable", "outdated"]);
+});
+
 test("read the state of an outage", () => {
     // lose the page's server, the machine of a space, and a service
     const failures = [
