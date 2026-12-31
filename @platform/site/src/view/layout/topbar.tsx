@@ -11,10 +11,11 @@ import { Start } from "../install/start";
 import { lattice } from "./lattice.stylex";
 import { measure } from "./measure.stylex";
 import { LanguagePicker } from "./language";
+import { LookMenu } from "./look";
 import { type Destination, discord, github, home } from "./navigation";
 import { typography } from "./type";
 
-/** Render the bar over every page: the mark home, the community, then the ways to start. */
+/** Render the bar over every page: the mark home and the community, then the settings and start. */
 export function TopBar() {
     const locale = useLocale();
 
@@ -22,21 +23,26 @@ export function TopBar() {
         <header {...style.attrs(styles.root)}>
             <div {...style.attrs(lattice.span, styles.bar)}>
                 <div {...style.attrs(styles.content)}>
-                    {/* the mark and the wordmark home */}
-                    <a
-                        href={home.href}
-                        aria-label={locale().render(t.context("label")`Destack home`)}
-                        {...style.attrs(styles.home)}
-                    >
-                        <Mark xstyle={styles.mark} />
-                        <span {...style.attrs(typography.control, styles.wordmark)}>destack</span>
-                    </a>
-
-                    {/* the community and the ways to start */}
+                    {/* the mark and the wordmark home, then the community */}
                     <div {...style.attrs(styles.tools)}>
+                        <a
+                            href={home.href}
+                            aria-label={locale().render(t.context("label")`Destack home`)}
+                            {...style.attrs(styles.home)}
+                        >
+                            <Mark xstyle={styles.mark} />
+                            <span {...style.attrs(typography.control, styles.wordmark)}>
+                                destack
+                            </span>
+                        </a>
                         <SocialLink destination={github} />
                         <SocialLink destination={discord} />
+                    </div>
+
+                    {/* the language, the theme and the ways to start */}
+                    <div {...style.attrs(styles.tools)}>
                         <LanguagePicker />
+                        <LookMenu />
                         <span {...style.attrs(styles.start)}>
                             <Start />
                         </span>
@@ -88,6 +94,7 @@ const styles = style.create({
         alignItems: "center",
         columnGap: "0.5rem",
         display: "flex",
+        marginInlineEnd: { default: "0.75rem", [media.maxMd]: "0.25rem" },
         textDecorationLine: "none",
     },
     wordmark: {

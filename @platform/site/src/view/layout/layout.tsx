@@ -32,10 +32,9 @@ const metadata = defineMetadata({
     manifest: "/manifest.webmanifest",
 });
 
-/** The pages the footer links: the product, the essay, then the legal pages. */
+/** The pages the footer links: the product, then the legal pages. */
 const FOOTER: readonly { readonly href: string; readonly label: Message }[] = [
     { href: product, label: t.context("title")`sign in` },
-    { href: "/blog/introducing-destack/", label: t.context("title")`why destack` },
     { href: "/legal/privacy/", label: t.context("title")`privacy` },
     { href: "/legal/terms/", label: t.context("title")`terms` },
 ];
@@ -63,7 +62,7 @@ export function Layout(properties: { readonly children: JSX.Element }) {
     );
 }
 
-/** Link the product, the essay and the legal pages under every page. */
+/** Link the product and the legal pages under every page. */
 function Footer() {
     const locale = useLocale();
 

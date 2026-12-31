@@ -1,7 +1,12 @@
 import { t } from "@destack/locale";
 import { present, schema } from "@destack/schema";
+import * as style from "@destack/style";
 import { DEFAULT_DISPLAY, type Theme, ThemeDefinition } from "@destack/theme";
 import { THEMES } from "@destack/theme/declare";
+import { color } from "@destack/theme/tokens.stylex";
+import { Button } from "@destack/ui/button";
+import { Icon } from "@destack/ui/icon";
+import { Popover, PopoverContent, PopoverTrigger } from "@destack/ui/popover";
 import { ThemeInput } from "@destack/ui/value-field/theme";
 import { createSignal, onSettled, useEnvironment, useLocale } from "@destack/view";
 
@@ -24,6 +29,32 @@ const DEFAULT_LOOK: Look = { theme: "destack" };
 
 /** Restore the visitor's look on the root before the page paints. */
 export const LOOK_SCRIPT = `try{const r=document.documentElement,s=localStorage,v=s.getItem(${JSON.stringify(VARIABLES_KEY)});if(v)for(const[k,x]of Object.entries(JSON.parse(v)))r.style.setProperty(k,x)}catch{}`;
+
+/** Open the themes from a button of the top bar. */
+export function LookMenu() {
+    const locale = useLocale();
+
+    return (
+        <Popover>
+            <PopoverTrigger
+                render={(attributes) => (
+                    <Button
+                        {...attributes}
+                        isIconOnly
+                        variant="ghost"
+                        aria-label={locale().render(t.context("title")`Theme`)}
+                        xstyle={styles.trigger}
+                    />
+                )}
+            >
+                <Icon icon="palette" size={20} />
+            </PopoverTrigger>
+            <PopoverContent align="end" width="wide">
+                <LookPicker />
+            </PopoverContent>
+        </Popover>
+    );
+}
 
 /** Pick the site's theme, each previewed while pointed at, in the scheme the sky shows. */
 export function LookPicker() {
@@ -97,3 +128,8 @@ function themeOf(name: string): Theme {
         `theme ${name}`,
     );
 }
+
+/** The styles of the button. */
+const styles = style.create({
+    trigger: { color: color.foreground },
+});
