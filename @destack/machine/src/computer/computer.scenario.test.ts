@@ -7,6 +7,7 @@ import accountPackage from "@destack/account/package";
 import { PrintTransport } from "@destack/email/print";
 import { mailConnector } from "@destack/email/transport";
 import type { Clock } from "@destack/environment";
+import type { Simulation } from "@destack/environment/simulation";
 import { MemoryKeychain } from "@destack/identity";
 import { Identifier, present, schema } from "@destack/schema";
 import { expect, inject, onTestFinished, refusal, test, vi } from "@destack/test";
@@ -496,9 +497,10 @@ function isLoopbackUrl(input: string | Request): boolean {
     return new URL(typeof input === "string" ? input : input.url).hostname === "127.0.0.1";
 }
 
-/** Wait until a condition holds on the host clock, failing after a timeout. */
+/** Wait until a condition holds on a host's clock, moving the world's time along with it. */
 async function waitFor(
     clock: Clock,
+    simulation: Simulation,
     condition: () => Promise<boolean> | boolean,
     timeout = 30_000,
 ): Promise<void> {
@@ -508,6 +510,7 @@ async function waitFor(
             return;
         }
         await clock.sleep(50);
+        await simulation.run(clock.now());
     }
     throw new Error("timed out waiting for condition");
 }
@@ -698,7 +701,7 @@ test("call a handler beside TLS", async () => {
     // wait until the machine replicates its status and the new space's placement from the universe
     await computer.machine.health.waitUp(host.clock.timeout(10_000));
     let space: Awaited<ReturnType<Computer["machine"]["space"]>> | undefined;
-    await waitFor(host.clock, async () => {
+    await waitFor(clock, world.simulation, async () => {
         try {
             space = await computer.machine.space(createdSpace.id);
 
@@ -742,7 +745,7 @@ test("call a handler beside TLS", async () => {
         source: { kind: "channel", channel: "latest" },
         trust: "untrusted",
     });
-    await waitFor(host.clock, async () => {
+    await waitFor(clock, world.simulation, async () => {
         const row = await installer.installation.get({
             scope: createdSpace.id,
             id: installed.id,
@@ -765,7 +768,9 @@ test("call a handler beside TLS", async () => {
     });
 
     // wait for the sandboxed workload's telemetry export to arrive over the plain HTTP loopback listener
-    await waitFor(host.clock, () => observedEvents.includes("destack.workload.started"));
+    await waitFor(clock, world.simulation, () =>
+        observedEvents.includes("destack.workload.started"),
+    );
 
     expect({
         publishedPort: published.port,
