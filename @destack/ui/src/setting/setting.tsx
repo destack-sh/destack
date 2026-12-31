@@ -1,4 +1,3 @@
-import { Search } from "@destack/db";
 import { schema } from "@destack/schema";
 import { Highlight } from "../highlight/index.ts";
 import {
@@ -26,9 +25,6 @@ import { useSettingPreview } from "@destack/view/setting";
 import { SettingTargetMenu } from "../setting-target/index.ts";
 import type { Setting, SettingPlacement } from "@destack/setting";
 
-/** The search outside search results, which marks nothing. */
-export const NO_SEARCH = new Search([]);
-
 /** The place of a value that applies to every package. */
 export const ALL_PACKAGES: Pick<SettingPlacement, "package"> = {};
 
@@ -41,8 +37,6 @@ type Run =
 export function SettingList(properties: {
     /** The settings, in order. */
     readonly settings: readonly Setting[];
-    /** The search whose matches their texts mark, an empty one outside search. */
-    readonly search: Search;
     /** The package the values apply to, or every package. */
     readonly placed: Pick<SettingPlacement, "package">;
 }): JSX.Element {
@@ -71,20 +65,12 @@ export function SettingList(properties: {
             <For each={runs()}>
                 {(run) =>
                     run.kind === "block" ? (
-                        <SettingBlock
-                            setting={run.setting}
-                            search={properties.search}
-                            placed={properties.placed}
-                        />
+                        <SettingBlock setting={run.setting} placed={properties.placed} />
                     ) : (
                         <ItemGroup variant="inset">
                             <For each={run.settings}>
                                 {(setting) => (
-                                    <SettingItem
-                                        setting={setting}
-                                        search={properties.search}
-                                        placed={properties.placed}
-                                    />
+                                    <SettingItem setting={setting} placed={properties.placed} />
                                 )}
                             </For>
                         </ItemGroup>
@@ -99,8 +85,6 @@ export function SettingList(properties: {
 export function SettingItem(properties: {
     /** The setting. */
     readonly setting: Setting;
-    /** The search whose matches its texts mark, an empty one outside search. */
-    readonly search: Search;
     /** The package the value applies to, or every package. */
     readonly placed: Pick<SettingPlacement, "package">;
 }): JSX.Element {
@@ -115,17 +99,13 @@ export function SettingItem(properties: {
         <Item size="sm">
             {/* Title, description and where the value applies */}
             <ItemContent>
-                <SettingTexts setting={properties.setting} search={properties.search} />
+                <SettingTexts setting={properties.setting} />
                 <SettingTargetMenu target={target} />
             </ItemContent>
 
             {/* Control */}
             <ItemActions>
-                <SettingControl
-                    setting={properties.setting}
-                    search={properties.search}
-                    state={state}
-                />
+                <SettingControl setting={properties.setting} state={state} />
             </ItemActions>
         </Item>
     );
@@ -135,8 +115,6 @@ export function SettingItem(properties: {
 export function SettingBlock(properties: {
     /** The setting. */
     readonly setting: Setting;
-    /** The search whose matches its texts mark, an empty one outside search. */
-    readonly search: Search;
     /** The package the value applies to, or every package. */
     readonly placed: Pick<SettingPlacement, "package">;
 }): JSX.Element {
@@ -153,27 +131,19 @@ export function SettingBlock(properties: {
         untrack(() => properties.placed),
     );
     const [, , target] = state;
-    const control = () => (
-        <SettingControl setting={properties.setting} search={properties.search} state={state} />
-    );
+    const control = () => <SettingControl setting={properties.setting} state={state} />;
 
     return (
         <Section>
             {/* Title and description */}
             <SectionHeader>
                 <SectionTitle>
-                    <Highlight
-                        text={locale().render(definition.title)}
-                        search={properties.search}
-                    />
+                    <Highlight text={locale().render(definition.title)} />
                 </SectionTitle>
                 <Show when={definition.description}>
                     {(description) => (
                         <SectionDescription>
-                            <Highlight
-                                text={locale().render(description())}
-                                search={properties.search}
-                            />
+                            <Highlight text={locale().render(description())} />
                         </SectionDescription>
                     )}
                 </Show>
@@ -201,20 +171,15 @@ export function SettingBlock(properties: {
 export function SettingTexts(properties: {
     /** The setting. */
     readonly setting: Setting;
-    /** The search whose matches its texts mark, an empty one outside search. */
-    readonly search: Search;
 }): JSX.Element {
     const locale = useLocale();
 
     return (
         <>
             <ItemTitle>
-                <Highlight
-                    text={locale().render(properties.setting.definition.title)}
-                    search={properties.search}
-                />
+                <Highlight text={locale().render(properties.setting.definition.title)} />
             </ItemTitle>
-            <SettingDescription setting={properties.setting} search={properties.search} />
+            <SettingDescription setting={properties.setting} />
         </>
     );
 }
@@ -223,8 +188,6 @@ export function SettingTexts(properties: {
 export function SettingDescription(properties: {
     /** The setting. */
     readonly setting: Setting;
-    /** The search whose matches its texts mark, an empty one outside search. */
-    readonly search: Search;
 }): JSX.Element {
     const locale = useLocale();
 
@@ -232,7 +195,7 @@ export function SettingDescription(properties: {
         <Show when={properties.setting.definition.description}>
             {(description) => (
                 <ItemDescription>
-                    <Highlight text={locale().render(description())} search={properties.search} />
+                    <Highlight text={locale().render(description())} />
                 </ItemDescription>
             )}
         </Show>
@@ -243,8 +206,6 @@ export function SettingDescription(properties: {
 export function SettingControl(properties: {
     /** The setting. */
     readonly setting: Setting;
-    /** The search whose matches its texts mark, an empty one outside search. */
-    readonly search: Search;
     /** The setting's value where the page stands. */
     readonly state: SettingState<schema.Schema>;
 }): JSX.Element {
@@ -268,7 +229,6 @@ export function SettingControl(properties: {
             aria-label={locale().render(setting.definition.title)}
             disabled={false}
             required
-            search={properties.search}
         />
     );
 }

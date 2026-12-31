@@ -13,7 +13,7 @@ import {
 import { viewInteraction } from "@destack/view/scenario";
 import { Item, ItemActions, ItemContent } from "../item/index.ts";
 import { SettingTargetMenu } from "../setting-target/index.ts";
-import { NO_SEARCH, SettingControl, SettingTexts } from "./setting.tsx";
+import { SettingControl, SettingTexts } from "./setting.tsx";
 
 /** The settings of a page's motion. */
 const motionGroup = defineSettingGroup({
@@ -80,13 +80,13 @@ function AnimateRow(): JSX.Element {
         <Item size="sm">
             {/* Title, description and where the value applies */}
             <ItemContent>
-                <SettingTexts setting={animate} search={NO_SEARCH} />
+                <SettingTexts setting={animate} />
                 <SettingTargetMenu target={target} />
             </ItemContent>
 
             {/* Control */}
             <ItemActions>
-                <SettingControl setting={animate} search={NO_SEARCH} state={state} />
+                <SettingControl setting={animate} state={state} />
             </ItemActions>
         </Item>
     );

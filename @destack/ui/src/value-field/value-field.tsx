@@ -1,4 +1,3 @@
-import type { Search } from "@destack/db";
 import { type NumberFormat } from "@destack/locale";
 import type { IconName } from "@destack/icon";
 import { ActionInput, type ActionType, Choice, TimeUnit, ValueType } from "@destack/object";
@@ -77,8 +76,6 @@ export interface ValueInputProperties<Type extends ActionType = ActionType> exte
     readonly choices?: readonly Choice[] | undefined;
     /** Find the choices of what a person types, which are then not narrowed here. */
     readonly onSearch?: ((text: string) => void) | undefined;
-    /** The search that narrows a block input's content. */
-    readonly search?: Search | undefined;
 }
 
 /** The value several objects share, and where their values differ. */

@@ -4,7 +4,7 @@ import { expect, test } from "@destack/test";
 import { createSignal, flush, type SettingState, Show } from "@destack/view";
 import { appearance, type SettingPreview, useSettingPreview } from "@destack/view/setting";
 import { render } from "@destack/view/test";
-import { NO_SEARCH, SettingControl } from "./setting.tsx";
+import { SettingControl } from "./setting.tsx";
 
 test("end a control's preview as the control goes", () => {
     // show the appearance control until hidden, reading the page's preview
@@ -20,7 +20,7 @@ test("end a control's preview as the control goes", () => {
 
         return (
             <Show when={isShown()}>
-                <SettingControl setting={appearance} search={NO_SEARCH} state={state} />
+                <SettingControl setting={appearance} state={state} />
             </Show>
         );
     });

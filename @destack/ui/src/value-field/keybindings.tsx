@@ -25,7 +25,7 @@ import {
     usePackages,
 } from "@destack/view";
 import { Button } from "../button/index.ts";
-import { Highlight } from "../highlight/index.ts";
+import { Highlight, SearchContext } from "../highlight/index.ts";
 import { Icon } from "../icon/index.ts";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "../table/index.ts";
 import { Tooltip, TooltipContent, TooltipTrigger } from "../tooltip/index.ts";
@@ -290,23 +290,17 @@ export function KeybindingsInput(properties: ValueInputProperties): JSX.Element 
                 other !== view && (view.isChanged || other.isChanged) && view.row.meets(other.row),
         );
 
-    // narrow the rows by the page search, the words and the keys
+    // narrow the rows by the words and the keys
     const [words, setWords] = createSignal("");
     const [sought, setSought] = createSignal<string | null>(null);
-    const searches = createMemo((): Search[] => {
-        const page = properties.search ?? Search.of("");
-        const isNarrowing = views().some((view) => !page.isEmpty && view.isFound(page));
-
-        return isNarrowing ? [page, Search.of(words())] : [Search.of(words())];
-    });
+    const search = createMemo(() => Search.of(words()));
     const groups = createMemo(() => {
         // filter the rows by search and keys
         //  those without keys only for a search
-        const isSearching = searches().some((search) => !search.isEmpty);
         const found = views().filter(
             (view) =>
-                (isSearching || view.keys !== null || view.isChanged) &&
-                searches().every((search) => view.isFound(search)) &&
+                (!search().isEmpty || view.keys !== null || view.isChanged) &&
+                view.isFound(search()) &&
                 (sought() === null || view.keys === sought()),
         );
 
@@ -376,39 +370,37 @@ export function KeybindingsInput(properties: ValueInputProperties): JSX.Element 
                             </TableHead>
                         </TableRow>
                     </TableHeader>
-                    <For each={groups()}>
-                        {([place, found]) => (
-                            <TableBody>
-                                {/* Place */}
-                                <TableRow>
-                                    <TableHead
-                                        scope="rowgroup"
-                                        colspan={COLUMNS}
-                                        xstyle={styles.place}
-                                    >
-                                        <Highlight
-                                            text={place}
-                                            search={searches()[0] ?? Search.of("")}
-                                        />
-                                    </TableHead>
-                                </TableRow>
+                    <SearchContext value={search}>
+                        <For each={groups()}>
+                            {([place, found]) => (
+                                <TableBody>
+                                    {/* Place */}
+                                    <TableRow>
+                                        <TableHead
+                                            scope="rowgroup"
+                                            colspan={COLUMNS}
+                                            xstyle={styles.place}
+                                        >
+                                            <Highlight text={place} />
+                                        </TableHead>
+                                    </TableRow>
 
-                                {/* Keybindings */}
-                                <For each={found}>
-                                    {(view) => (
-                                        <KeybindingRowView
-                                            view={view}
-                                            search={searches()[0] ?? Search.of("")}
-                                            others={othersOf(view)}
-                                            disabled={properties.disabled === true}
-                                            onChange={(keys) => change(view.row, keys)}
-                                            onSeek={(keys) => void setSought(keys)}
-                                        />
-                                    )}
-                                </For>
-                            </TableBody>
-                        )}
-                    </For>
+                                    {/* Keybindings */}
+                                    <For each={found}>
+                                        {(view) => (
+                                            <KeybindingRowView
+                                                view={view}
+                                                others={othersOf(view)}
+                                                disabled={properties.disabled === true}
+                                                onChange={(keys) => change(view.row, keys)}
+                                                onSeek={(keys) => void setSought(keys)}
+                                            />
+                                        )}
+                                    </For>
+                                </TableBody>
+                            )}
+                        </For>
+                    </SearchContext>
                 </Table>
             </Show>
         </div>
@@ -419,8 +411,6 @@ export function KeybindingsInput(properties: ValueInputProperties): JSX.Element 
 function KeybindingRowView(properties: {
     /** The row as the person sees it. */
     readonly view: KeybindingView;
-    /** The search to highlight in its title. */
-    readonly search: Search;
     /** The other rows with the same keys. */
     readonly others: readonly KeybindingView[];
     /** Whether it takes no input. */
@@ -436,7 +426,7 @@ function KeybindingRowView(properties: {
         <TableRow>
             {/* Action */}
             <TableCell xstyle={styles.action}>
-                <Highlight text={properties.view.title} search={properties.search} />
+                <Highlight text={properties.view.title} />
             </TableCell>
 
             {/* Keys, marked where other actions have them too */}
