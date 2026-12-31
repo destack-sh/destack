@@ -7,7 +7,11 @@ import { ObjectDescription, ObjectTypePool } from "../object/description.ts";
 import { ObjectType } from "../object/object.ts";
 import type { Layout } from "../presentation/layout.ts";
 import type { ObjectRemote } from "../replica/remote.ts";
-import type { PackageImplementationDescription, StoreDescription } from "../replica/replica.ts";
+import type {
+    ObjectTypeRequest,
+    PackageImplementationDescription,
+    StoreDescription,
+} from "../replica/replica.ts";
 
 /** The store a description reads its unknown types and builds from. */
 export interface ObjectStoreReader {
@@ -17,11 +21,8 @@ export interface ObjectStoreReader {
         kind: Kind["identity"],
         signal?: AbortSignal,
     ) => Promise<graph.Declaration[]>;
-    /** Describe some object types the store serves, every one when given none. */
-    readonly types: (
-        types?: readonly ObjectTypeReference[],
-        signal?: AbortSignal,
-    ) => Promise<ObjectDescription[]>;
+    /** Describe the object types of a request, without those it knows. */
+    readonly types: (request: ObjectTypeRequest) => Promise<ObjectDescription[]>;
 }
 
 /** A layout with the type it lists. */
@@ -49,6 +50,10 @@ export class ObjectStoreDescription {
     readonly #types = new Map<string, ObjectType>();
     /** The fetched descriptions not yet declared, by reference key. */
     readonly #pending = new Map<string, ObjectDescription>();
+    /** The types the next request describes, by reference key. */
+    readonly #references = new Map<string, ObjectTypeReference>();
+    /** The last request for descriptions, which the next one follows. */
+    #request: Promise<void> = Promise.resolve();
     /** The declarations of each build read so far, by its digest and their kind. */
     readonly #builds = new Map<string, Promise<readonly graph.Declaration[]>>();
 
@@ -71,8 +76,7 @@ export class ObjectStoreDescription {
         const described = await remote.describe(scope);
         const reader: ObjectStoreReader = {
             declarations: (build, kind, signal) => remote.declarations(scope, build, kind, signal),
-            types: (types, signal) =>
-                remote.types(scope, types === undefined ? {} : { types: [...types] }, signal),
+            types: (request) => remote.types(scope, request),
         };
 
         return new ObjectStoreDescription(described, ObjectTypePool.of(known), reader);
@@ -119,16 +123,14 @@ export class ObjectStoreDescription {
             return known;
         }
 
-        // fetch missing descriptions once and keep siblings raw until requested
+        // read a missing description with the next request
         if (!this.#pending.has(key)) {
-            const reader = present(this.#reader, `the reader of type ${type}`);
-            const described = await reader.types([{ packageId, type }]);
-            for (const each of described) {
-                const eachKey = ObjectDescription.key(each);
-                if (!this.pool.objects.has(eachKey)) {
-                    this.#pending.set(eachKey, each);
-                }
+            if (this.#references.size === 0) {
+                const describe = () => this.#describe();
+                this.#request = this.#request.then(describe, describe);
             }
+            this.#references.set(key, { packageId, type });
+            await this.#request;
         }
 
         // declare only the requested type, its transitive references and attaching types
@@ -140,6 +142,27 @@ export class ObjectStoreDescription {
         ]);
 
         return present(this.pool.objects.get(key), `the type ${type} of ${packageId}`);
+    }
+
+    /** Describe the referenced types in one request, their siblings raw until used. */
+    async #describe(): Promise<void> {
+        // list the types without a description
+        const known = new Set([...this.pool.objects.keys(), ...this.#pending.keys()]);
+        const types = [...this.#references].filter(([key]) => !known.has(key));
+        this.#references.clear();
+        if (types.length === 0) {
+            return;
+        }
+
+        // describe them without the known types
+        const reader = present(this.#reader, "the reader of the store's types");
+        const described = await reader.types({
+            types: types.map(([, reference]) => reference),
+            known: [...known],
+        });
+        for (const each of described) {
+            this.#pending.set(ObjectDescription.key(each), each);
+        }
     }
 
     /** List the declared types near a type, declaring any pending referrers first. */

@@ -885,17 +885,15 @@ class DiscoveryCache {
 
         // file types under the store's digest, and builds under the build's digest
         return {
-            types: async (types, signal) => {
-                // file the answer under the store's and the asked types' digests
-                const digest = await Digest.json(types ?? null, this.#environment.crypto);
+            types: async (request) => {
+                // file the answer under the digests of the store and the request
+                const digest = await Digest.json(request, this.#environment.crypto);
                 const file = `${described.digest}.${digest}.json`;
 
                 return await this.#read(file, schema.array(ObjectDescription), async () => {
                     // read them at the described store, like its description
                     const store = (await remote()).store;
-                    const options = signal === undefined ? {} : { signal };
-                    const input = types === undefined ? {} : { types: [...types] };
-                    const { objects } = await store.types(input, options);
+                    const { objects } = await store.types(request);
 
                     return objects.map((object) => ObjectDescription.parse(object));
                 });
