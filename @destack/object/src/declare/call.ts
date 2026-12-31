@@ -1,3 +1,4 @@
+import { TABLE } from "@destack/db";
 import { PackageError, PackageId } from "@destack/package";
 import { canonicalize, type JsonObject, JsonValue, present, schema } from "@destack/schema";
 import { ObjectReference, ObjectTypeReference } from "@destack/sync";
@@ -408,6 +409,22 @@ export class ActionCall {
         return this.target === undefined && this.object.method(this.method).kind === "create";
     }
 
+    /** Whether the call creates one object for a parent and an input's value, such as a tagging. */
+    isPairing(input: ActionInput): boolean {
+        // find the key a repeated creation answers its object by
+        const { onConflict } = this.object.method(this.method);
+        const path = this.template.fieldOf(input.name);
+        if (this.parent === undefined || path === undefined || onConflict === undefined) {
+            return false;
+        }
+
+        // compare its columns with those of the parent and the input
+        const key = new Set(this.object.uniqueKey(onConflict.key).on);
+        const paired = this.object.table[TABLE].stored(["parent", path]);
+
+        return paired.length === key.size && paired.every((column) => key.has(column));
+    }
+
     /** Whether the call writes a value of its own, such as the caller as a task's assignee. */
     get isPresetting(): boolean {
         return this.template.fields.some((path) => this.template.inputAt(path) === undefined);
@@ -457,8 +474,8 @@ export class ActionCall {
         if (path === undefined) {
             return undefined;
         }
-        // read a target's own field
-        else if (this.target !== undefined) {
+        // read a target's own field, or that of an object the call created for a parent
+        else if (this.target !== undefined || type.same(this.object)) {
             return this.object.value(row, path) ?? null;
         }
         // read a parent's value rollup

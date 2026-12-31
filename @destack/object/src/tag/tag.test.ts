@@ -382,11 +382,18 @@ test("build the action adding tags", () => {
     );
 
     // expect the creation of a tagging under the selected issues, and none of a task
+    const create = tagging.action("create", tagged);
+    const input = present(
+        create.inputs.find(({ name }) => name === "tag"),
+        "the tag's input",
+    );
     expect({
-        action: tagging.action("create", tagged).name,
+        action: create.name,
+        isPairing: create.call?.isPairing(input),
         attachers: tagged.attachers().map((action) => action.name),
     }).toEqual({
         action: "issue.tagging.create",
+        isPairing: true,
         attachers: ["issue.tagging.create", "issue.tagging.untag"],
     });
     expect(() => task.action("create", tagged)).toThrow(
