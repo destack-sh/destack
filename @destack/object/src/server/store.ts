@@ -4002,9 +4002,7 @@ export class ObjectStore {
                 ...(call.as === undefined ? {} : { as: call.as }),
                 ...(call.expansion === undefined ? {} : { expansion: call.expansion }),
                 ...(run.component === undefined ? {} : { component: run.component }),
-                ...(run.reconciliation === undefined
-                    ? {}
-                    : { reconciliation: run.reconciliation }),
+                ...(run.reconciliation === undefined ? {} : { reconciliation: run.reconciliation }),
                 isQueued: run.isQueued,
                 requestId: run.request.requestId,
                 request: ObjectStore.#callRequest(run, index),
