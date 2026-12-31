@@ -14,68 +14,68 @@ type Ability = Pick<AccessPresentation, "title" | "icon" | "actions">;
 /** What each ability of the sandbox lets an app use, but those listing what they allow. */
 const ABILITIES: { readonly [Name in SandboxName]?: Ability } = {
     process: {
-        title: t.context("label")`Programs on the computer`,
+        title: t.context("label")`programs on the computer`,
         icon: "terminal",
         actions: ["run"],
     },
     server: {
-        title: t.context("label")`Connections to the computer`,
+        title: t.context("label")`connections to the computer`,
         icon: "plug",
         actions: ["receive"],
     },
-    camera: { title: t.context("label")`Your camera`, icon: "camera", actions: ["use"] },
-    microphone: { title: t.context("label")`Your microphone`, icon: "mic", actions: ["use"] },
-    geolocation: { title: t.context("label")`Your location`, icon: "map-pin", actions: ["read"] },
+    camera: { title: t.context("label")`your camera`, icon: "camera", actions: ["use"] },
+    microphone: { title: t.context("label")`your microphone`, icon: "mic", actions: ["use"] },
+    geolocation: { title: t.context("label")`your location`, icon: "map-pin", actions: ["read"] },
     "display-capture": {
-        title: t.context("label")`Your screen`,
+        title: t.context("label")`your screen`,
         icon: "monitor",
         actions: ["record"],
     },
     "clipboard-read": {
-        title: t.context("label")`Your clipboard`,
+        title: t.context("label")`your clipboard`,
         icon: "clipboard",
         actions: ["read"],
     },
     fullscreen: {
-        title: t.context("label")`Your whole screen`,
+        title: t.context("label")`your whole screen`,
         icon: "maximize",
         actions: ["use"],
     },
-    midi: { title: t.context("label")`Your MIDI devices`, icon: "piano", actions: ["use"] },
-    usb: { title: t.context("label")`Your USB devices`, icon: "usb", actions: ["use"] },
+    midi: { title: t.context("label")`your MIDI devices`, icon: "piano", actions: ["use"] },
+    usb: { title: t.context("label")`your USB devices`, icon: "usb", actions: ["use"] },
     hid: {
-        title: t.context("label")`Your input devices, such as game controllers`,
+        title: t.context("label")`your input devices, such as game controllers`,
         icon: "gamepad-2",
         actions: ["use"],
     },
-    serial: { title: t.context("label")`Your serial ports`, icon: "cable", actions: ["use"] },
+    serial: { title: t.context("label")`your serial ports`, icon: "cable", actions: ["use"] },
     bluetooth: {
-        title: t.context("label")`Your Bluetooth devices`,
+        title: t.context("label")`your Bluetooth devices`,
         icon: "bluetooth",
         actions: ["use"],
     },
     "screen-wake-lock": {
-        title: t.context("label")`Keeps your screen on`,
+        title: t.context("label")`your screen`,
         icon: "sun",
-        actions: [],
+        actions: ["wake"],
     },
     "idle-detection": {
-        title: t.context("label")`Sees when you are away`,
+        title: t.context("label")`when you are away`,
         icon: "clock",
-        actions: [],
+        actions: ["read"],
     },
     "local-fonts": {
-        title: t.context("label")`Fonts on your device`,
+        title: t.context("label")`fonts on your device`,
         icon: "type",
         actions: ["read"],
     },
     "window-management": {
-        title: t.context("label")`Places windows on all your screens`,
+        title: t.context("label")`windows on all your screens`,
         icon: "app-window",
-        actions: [],
+        actions: ["place"],
     },
     "xr-spatial-tracking": {
-        title: t.context("label")`Your virtual and augmented reality devices`,
+        title: t.context("label")`your virtual and augmented reality devices`,
         icon: "glasses",
         actions: ["use"],
     },
@@ -187,7 +187,7 @@ function describeAbility([ability, allowed = ""]: readonly string[]): Omit<
     // describe a host, a variable, a command or the directories
     const name = SandboxName.parse(ability);
     if (name === "network") {
-        const title = allowed === WILDCARD ? t.context("label")`Any address` : allowed;
+        const title = allowed === WILDCARD ? t.context("label")`any address` : allowed;
 
         return { title, icon: "globe", actions: ["connect"], limits: [] };
     } else if (name === "env") {
@@ -199,7 +199,7 @@ function describeAbility([ability, allowed = ""]: readonly string[]): Omit<
 
         return { title: allowed, icon: "terminal", actions: ["run"], limits };
     } else if (name === "files") {
-        const title = t.context("label")`The folders you choose`;
+        const title = t.context("label")`the folders you choose`;
         const actions = allowed === "write" ? ["read", "write"] : ["read"];
 
         return { title, icon: "folder", actions, limits: [] };

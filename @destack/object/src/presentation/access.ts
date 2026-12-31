@@ -22,8 +22,33 @@ const ACTIONS: Readonly<Record<string, Message>> = {
     apply: t.context("option")`update`,
     publish: t.context("option")`publish`,
     record: t.context("option")`record`,
+    place: t.context("option")`place`,
+    wake: t.context("option")`keep on`,
     receive: t.context("option")`receive`,
     members: t.context("option")`see members`,
+};
+
+/** What each action does with some things, as the end of "Update wants to view events". */
+const PHRASES: Readonly<Record<string, Message>> = {
+    [WILDCARD]: t.context("option")`manage ${argument("things")}`,
+    read: t.context("option")`view ${argument("things")}`,
+    comment: t.context("option")`comment on ${argument("things")}`,
+    create: t.context("option")`create ${argument("things")}`,
+    write: t.context("option")`edit ${argument("things")}`,
+    delete: t.context("option")`delete ${argument("things")}`,
+    share: t.context("option")`share ${argument("things")}`,
+    manage: t.context("option")`manage ${argument("things")}`,
+    use: t.context("option")`use ${argument("things")}`,
+    connect: t.context("option")`connect to ${argument("things")}`,
+    run: t.context("option")`run ${argument("things")}`,
+    open: t.context("option")`open ${argument("things")}`,
+    apply: t.context("option")`update ${argument("things")}`,
+    publish: t.context("option")`publish ${argument("things")}`,
+    record: t.context("option")`record ${argument("things")}`,
+    place: t.context("option")`place ${argument("things")}`,
+    wake: t.context("option")`keep ${argument("things")} on`,
+    receive: t.context("option")`receive ${argument("things")}`,
+    members: t.context("option")`see the members of ${argument("things")}`,
 };
 
 /** A title in the reader's words, or a plain name without any. */
@@ -120,6 +145,30 @@ export const AccessPresentation = Object.assign(accessPresentation, {
         return locale.render(t`Can ${argument("actions")}`, { actions: locale.list(names) });
     },
 
+    /** List what the actions do with the things, such as "view contacts". */
+    phrases({ title, actions }: AccessPresentation): Message[] {
+        // use the things of access without actions
+        const values = { things: title };
+        if (actions.length === 0) {
+            return [{ ...t.context("option")`use ${argument("things")}`, values }];
+        }
+
+        // write a level by the action it adds, else each action
+        const level = AccessLevel.of(actions);
+        const names = level === undefined ? actions : AccessLevel.permissions[level].slice(-1);
+
+        return names.map((name) => {
+            const known = PHRASES[name];
+
+            return known === undefined
+                ? {
+                      ...t.context("option")`use ${argument("things")} (${argument("action")})`,
+                      values: { ...values, action: name.replaceAll("-", " ") },
+                  }
+                : { ...known, values };
+        });
+    },
+
     /** Write what asks first, the limits and the end. */
     notes({ actions, asks, limits, until }: AccessPresentation, locale: Localization): string[] {
         // write what asks first
@@ -190,7 +239,7 @@ function describe(
     // describe a wildcard
     if (permission === WILDCARD) {
         return {
-            title: t.context("label")`Everything you have access to`,
+            title: t.context("label")`everything you have access to`,
             icon: "layers",
             actions: [WILDCARD],
             limits: [],
@@ -199,7 +248,7 @@ function describe(
     // describe PRESENT
     else if (permission === PRESENT) {
         return {
-            title: t.context("label")`Titles of everything you have access to`,
+            title: t.context("label")`titles of everything you have access to`,
             icon: "layers",
             actions: ["read"],
             limits: [],
