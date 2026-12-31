@@ -256,17 +256,28 @@ A provider that chooses its own keys returns the received key as the `creation` 
 The server then finds the object of the record, also when a listing arrives before the answer.
 
 ```ts
-// return the record of a message with the key that create received
-const { key: creation } = input;
-const record = MessageRecord.record(id, values, { creation });
+/** Return the record of an event with the key that `create` received. */
+export const eventOf = (
+    id: string,
+    values: schema.Infer<typeof EventRecord.values>,
+    creation: string,
+) => EventRecord.record(id, values, { creation });
 ```
 
-A provider can create a record together with its parent, such as a conversation with its first message.
-List the types that `create` receives, and return the new conversation in the `parents` of the answer.
+A provider can create a record together with its parent, such as a calendar with its first event.
+List the types that `create` receives, and return the new calendar in the `parents` of the answer.
 
 ```ts
-// create messages, and conversations only with their first message
-const methods = { create: method.create({ records: [MessageRecord] }) };
+import { CalendarRecord } from "@destack/bridge/record";
+
+/** Create events, and calendars only with their first event. */
+export const plan = defineCollection(
+    { name: "plan", records: [CalendarRecord, EventRecord] },
+    (method) => ({
+        list: method.list(),
+        create: method.create({ records: [EventRecord] }),
+    }),
+);
 ```
 
 #### Reports
