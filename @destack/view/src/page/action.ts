@@ -2532,7 +2532,7 @@ export class ActionRegistry {
 
     /** List what the elements around an element give, the innermost first, the page last. */
     #targets(element: Element | null): ActionTarget[] {
-        // follow the places of each element, and take those that give any
+        // follow the places of each element, and leave out those that give none
         const giving = this.#path(element).filter((given) => {
             given.follow();
 
@@ -3089,12 +3089,30 @@ export class ActionRegistry {
         window.addEventListener("blur", () => this.#setAlternate(false), { signal });
 
         // remember where the person last was, apart from the buttons and menus running actions there
+        const origins = new WeakMap<Element, Element | null>();
         window.addEventListener(
             "focusin",
-            ({ target }) => {
-                if (target instanceof Element && target.closest(RUNNERS) === null) {
-                    this.nearest(target).#setLast(target);
+            ({ target, relatedTarget }) => {
+                // leave a focus on the page itself
+                if (!(target instanceof Element)) {
+                    return;
                 }
+                const actions = this.nearest(target);
+
+                // read where they were, before a dialog where it gives the focus back
+                const from =
+                    relatedTarget instanceof Element ? relatedTarget.closest("dialog") : null;
+                const isReturn = from !== null && !from.contains(target);
+                const last = isReturn ? (origins.get(from) ?? null) : untrack(actions.last);
+
+                // note where they were outside a dialog that takes the focus
+                const into = target.closest("dialog");
+                if (into !== null && !into.contains(last)) {
+                    origins.set(into, last);
+                }
+
+                // stay there on an element that runs actions itself
+                actions.#setLast(target.closest(RUNNERS) === null ? target : last);
             },
             { signal },
         );

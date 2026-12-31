@@ -375,6 +375,32 @@ test("leave a disabled field action's key to the page's", () => {
     expect(ran).toEqual(["palette", "link"]);
 });
 
+test("return to the place before a dialog", () => {
+    // open a dialog from a button beside a field
+    const closing = new AbortController();
+    onTestFinished(() => closing.abort());
+    const actions = new ActionRegistry();
+    actions.listen(closing.signal);
+    const [origin, input] = [document.createElement("input"), document.createElement("input")];
+    const [button, dialog] = [document.createElement("button"), document.createElement("dialog")];
+    button.dataset["action"] = "open";
+    dialog.append(input);
+    document.body.append(origin, button, dialog);
+    onTestFinished(() => [origin, button, dialog].forEach((element) => element.remove()));
+
+    // move the focus through the dialog and back to the button
+    const path = [origin, button, dialog, input, button];
+    const last = path.map((target, index) => {
+        const relatedTarget = path[index - 1] ?? null;
+        target.dispatchEvent(new FocusEvent("focusin", { bubbles: true, relatedTarget }));
+        flush();
+
+        return actions.last();
+    });
+
+    expect(last).toEqual([origin, origin, dialog, input, origin]);
+});
+
 test("run a mounted view's keys in its own registry", () => {
     // handle the same key on the page and in a view mounted beside it
     const mounted = document.createElement("div");
@@ -969,7 +995,7 @@ test("leave Escape to an open popover", async () => {
     });
 
     // press it in the popover, then on the page
-    const taken = [button, document.body].map((target) => {
+    const isPrevented = [button, document.body].map((target) => {
         const event = new KeyboardEvent("keydown", {
             key: "Escape",
             bubbles: true,
@@ -981,7 +1007,7 @@ test("leave Escape to an open popover", async () => {
     });
     await Promise.resolve();
 
-    expect({ ran, taken }).toEqual({ ran: ["clear"], taken: [false, true] });
+    expect({ ran, isPrevented }).toEqual({ ran: ["clear"], isPrevented: [false, true] });
 });
 
 test("list actions once their handlers load", async () => {
