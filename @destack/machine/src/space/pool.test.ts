@@ -1182,3 +1182,19 @@ test("reconcile an unplaced space on deletion", async () => {
         isWatchAborted: true,
     });
 });
+
+test("compute defaultMaxActive from host memory", () => {
+    const gib = 1024 * 1024 * 1024;
+
+    expect({
+        tiny: SpacePool.defaultMaxActive(512 * 1024 * 1024),
+        twoGib: SpacePool.defaultMaxActive(2 * gib),
+        fourGib: SpacePool.defaultMaxActive(4 * gib),
+        eightGib: SpacePool.defaultMaxActive(8 * gib),
+    }).toEqual({
+        tiny: 4,
+        twoGib: 28,
+        fourGib: 60,
+        eightGib: 124,
+    });
+});

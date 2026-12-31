@@ -31,6 +31,15 @@ export type ActivationPolicy =
 /** Default idle window before an on-demand space is evicted. */
 export const DEFAULT_IDLE_MILLISECONDS = 300_000;
 
+/** Host base memory reserve: 151 MiB measured idle base plus 105 MiB runtime headroom. */
+const BASE_MEMORY_BYTES = 256 * 1024 * 1024;
+
+/** Active space private memory: 64 MiB from 468-586 MiB across 4 spaces minus 151 MiB base. */
+const SPACE_MEMORY_BYTES = 64 * 1024 * 1024;
+
+/** Active space floor: holds the 4 default spaces on a 512 MiB host. */
+const MINIMUM_MAX_ACTIVE = 4;
+
 /** Active space hooks managed by SpacePool. */
 export interface SpaceEntry {
     /** The space identifier. */
@@ -113,6 +122,13 @@ export class SpacePool<Entry extends SpaceEntry> {
     constructor(options: SpacePoolOptions<Entry>) {
         this.#options = options;
         this.policy = options.policy;
+    }
+
+    /** Compute the active-space cap from host memory, reserving base overhead once. */
+    static defaultMaxActive(totalMemoryBytes: number): number {
+        const usable = Math.max(0, totalMemoryBytes - BASE_MEMORY_BYTES);
+
+        return Math.max(MINIMUM_MAX_ACTIVE, Math.floor(usable / SPACE_MEMORY_BYTES));
     }
 
     /** List active spaces, awaiting any still starting. */

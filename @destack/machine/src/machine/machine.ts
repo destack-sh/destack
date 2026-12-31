@@ -635,8 +635,7 @@ export class Machine implements AsyncDisposable {
                     : {
                           kind: "on-demand",
                           idleMilliseconds: DEFAULT_IDLE_MILLISECONDS,
-                          // 100 active spaces: 50% of a 4 GiB host at ~20 MiB per open space
-                          maxActive: 100,
+                          maxActive: SpacePool.defaultMaxActive(options.environment.host.memory),
                       }),
             open: (space) => Space.open(this, space),
             recover: () => this.openSpaces(),
