@@ -407,7 +407,7 @@ An object is in the first phase whose mark it has, in this order.
 | `template`  | `templated`   | `templateId`  | `update`, `move`, `edit`, `delete`, `grant`, `revoke` |
 | `live`      |               |               | every method                                          |
 
-The other phases allow every read.
+The other phases allow every read, and the trash and the archive no new children.
 Lists show live and suspended objects, and the trash, the archive and the templates on request.
 
 ```ts

@@ -1845,7 +1845,7 @@ export class MethodCall<
         }
 
         // require the permitted parent ready for children
-        await this.requireParentReady(parent.id);
+        await this.requireParentReady(parent);
     }
 
     /** Require each item's receiving parent and create permission. */
@@ -2181,6 +2181,11 @@ export class MethodCall<
         this: MethodCall<MethodConfiguration, unknown, string>,
         conflict?: MethodConflict,
     ): Promise<Select<Table>> {
+        // check the parent in a prediction, as the home does
+        if (this.isPredicted) {
+            await this.requireParentReady(this.parent());
+        }
+
         // write the object, then what its attachments point to
         const row = await this.#createRow(conflict);
         await this.#attachTargets(schema.string().parse(row["id"]));
@@ -3275,33 +3280,44 @@ export class MethodCall<
         }
     }
 
-    /** Refuse a child under a missing parent, or one in the trash or archive. */
-    async requireParentReady(this: MethodCall, parentId: string | null): Promise<void> {
-        // check a child of a parent type with phases beyond live
+    /** Refuse a child under a missing parent, or under one in a phase that allows none. */
+    async requireParentReady(this: MethodCall, parent: ObjectReference | undefined): Promise<void> {
+        // let code add to any object in every phase, such as a subscription of a trashed one
         const declared = this.object.parent;
-        if (
-            declared === undefined ||
-            declared.object === "any" ||
-            declared.object.lifecycle.phases.length === 1 ||
-            parentId === null
-        ) {
+        const isAttaching = declared?.object === "any";
+        const isFromCode = !Method.isRouted(this.method) || this.manager !== null;
+        if (parent === undefined || declared === undefined || (isAttaching && isFromCode)) {
             return;
         }
-        const [parent] = await this.read<Table>(declared.object.table).findMany({
-            where: { id: parentId },
-        });
 
-        // refuse a missing or expired parent, and one whose phase allows no children
-        const name = declared.object.name;
-        const lifecycle = declared.object.lifecycle;
-        const phase = parent === undefined ? undefined : lifecycle.phase(parent, this.now);
-        if (phase === undefined || phase === "expired") {
-            throw CallError.missing(name, parentId);
-        } else if (!lifecycle.allowsChild(phase)) {
+        // let people join in every phase, such as a presence on an archived page
+        if (this.object.storage === "ephemeral") {
+            return;
+        }
+
+        // read the phase of a parent whose type has one without children
+        const type = declared.object === "any" ? this.requireType(parent) : declared.object;
+        const { lifecycle } = type;
+        if (lifecycle.phases.every((phase) => lifecycle.allowsChild(phase))) {
+            return;
+        }
+        const [row] = await this.read<Table>(type.table).findMany({ where: { id: parent.id } });
+        const phase = row === undefined ? undefined : lifecycle.phase(row, this.now);
+
+        // leave a parent the device lacks to the home
+        if (phase === undefined && this.isPredicted) {
+            return;
+        }
+        // refuse a missing or expired one
+        else if (phase === undefined || phase === "expired") {
+            throw CallError.missing(type.name, parent.id);
+        }
+        // refuse one in a phase without children
+        else if (!lifecycle.allowsChild(phase)) {
             const detail = PHASE_REASONS[phase];
             throw ObjectError.of(
                 "OBJECT_BLOCKED",
-                `cannot add to ${name} '${parentId}': ${detail}`,
+                `cannot add to ${type.name} '${parent.id}': ${detail}`,
             );
         }
     }

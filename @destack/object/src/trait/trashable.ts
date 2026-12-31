@@ -1,5 +1,5 @@
 import { Duration, present, schema } from "@destack/schema";
-import { type ColumnBuilder, integer, Now, type Row, type SelectRecord, TABLE } from "@destack/db";
+import { type ColumnBuilder, integer, Now, type Row, type SelectRecord } from "@destack/db";
 import { ObjectError } from "../error/error.ts";
 import type { MethodCall } from "../method/call.ts";
 import { defineMethod, Method } from "../method/method.ts";
@@ -16,7 +16,7 @@ import {
     type RowSchema,
     type TargetFields,
 } from "../method/procedure.ts";
-import type { ObjectType } from "../object/object.ts";
+import { ObjectKey, type ObjectType } from "../object/object.ts";
 import { type TraitBehavior, callableTrait } from "./trait.ts";
 
 /** The options of a trash. */
@@ -337,16 +337,12 @@ export const Trashable = {
         }
 
         // restore it under a live parent, with the children trashed with it
-        const row: Row = context.object.table[TABLE].row(target);
-        const parentId = row["parentId"];
-        await context.requireParentReady(
-            parentId === undefined || parentId === null ? null : schema.string().parse(parentId),
-        );
+        await context.requireParentReady(object.parentReference(target));
         const restored = await context.update({
             deletedAt: null,
             deletedBy: null,
         });
-        await context.cascade(schema.string().parse(row["id"]), "restore");
+        await context.cascade(ObjectKey.parse(target).id, "restore");
 
         return restored;
     },

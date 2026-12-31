@@ -259,6 +259,10 @@ export const Move = {
         if (!context.isPredicted && (parent !== undefined || isNested)) {
             await context.requireReceiving(parent);
         }
+        // check the phase of the parent in a prediction too
+        else if (context.isPredicted) {
+            await context.requireParentReady(parent);
+        }
 
         // require a parent outside the subtree
         if (parent !== undefined) {
