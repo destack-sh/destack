@@ -437,6 +437,35 @@ test("group words by their initial", () => {
     });
 });
 
+test("group and start objects by a nested key", () => {
+    // group tasks by a value two keys deep
+    const name = "properties.place.city";
+    const layout = Layout.of({
+        name: "city",
+        title: t`By city`,
+        display: { kind: "list" as const },
+        groupBy: [name],
+    });
+    const tasks = [
+        { id: "task-1", scope: "space-1", properties: { place: { city: "bern" } } },
+        { id: "task-2", scope: "space-1", properties: { place: { city: "zug" } } },
+        { id: "task-3", scope: "space-1", properties: { place: { city: "bern" } } },
+    ];
+    const properties = { [name]: field.enum(["bern", "zug"]) };
+    const groups = task.groups(layout, tasks, [], properties);
+
+    // start a task of each group with the value at the same keys
+    expect(
+        groups.map((group) => [
+            group.rows.map(({ id }) => id),
+            task.defaults(layout, CONTEXT, group, properties),
+        ]),
+    ).toEqual([
+        [["task-1", "task-3"], { properties: { place: { city: "bern" } } }],
+        [["task-2"], { properties: { place: { city: "zug" } } }],
+    ]);
+});
+
 test("start an object with the values its layout keeps", () => {
     // take a choice's first value, a set value, and nothing for a range
     expect([

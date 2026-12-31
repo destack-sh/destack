@@ -110,8 +110,15 @@ const NUMBERS = ["count", "ratio", "editedAt"] as const;
 /** The pattern operators drawn against names. */
 const PATTERN_OPERATORS = ["like", "ilike", "notLike", "notIlike"] as const;
 
-/** Draw a JSON object of values by key, a null at random under its key or without one. */
+/** Draw a JSON object of values by key, with another one in it or nothing. */
 function extraOf(seed: { value: number }): Record<string, JsonValue> {
+    const within: JsonValue = pick([keyedOf(seed), keyedOf(seed), null, "a"], seed);
+
+    return { ...keyedOf(seed), ...(random(seed) < 0.2 ? {} : { within }) };
+}
+
+/** Draw a JSON object of values by key, a null at random under its key or without one. */
+function keyedOf(seed: { value: number }): Record<string, JsonValue> {
     const entries = KEYED.map((name): [string, JsonValue] => [
         name,
         pick(VALUES[name] ?? [], seed),
@@ -120,9 +127,11 @@ function extraOf(seed: { value: number }): Record<string, JsonValue> {
     return Object.fromEntries(entries.filter(([, value]) => value !== null || random(seed) < 0.5));
 }
 
-/** Name a column, or at random the JSON column's key holding the same kind of value. */
+/** Name a column, or at random a key of the JSON column with the same kind of value. */
 function fieldOf(column: string, seed: { value: number }): string {
-    return KEYED.includes(column) && random(seed) < 0.5 ? `extra.${column}` : column;
+    const path = pick(["extra", "extra.within"], seed);
+
+    return KEYED.includes(column) && random(seed) < 0.5 ? `${path}.${column}` : column;
 }
 
 /** Build a random nested condition. */
