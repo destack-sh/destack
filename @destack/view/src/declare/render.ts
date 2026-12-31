@@ -159,7 +159,7 @@ export const THEME_SCRIPT = `try {
 const ICON = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
 <style>@media (prefers-color-scheme: dark) { rect { fill: #24224a; } }</style>
 <rect width="32" height="32" rx="7" fill="#18172b"/>
-${planet.draw({ size: "tiny", place: "tile", ring: "#f6eedf", globe: "#f4713f", night: "#8f3319", id: "mark" })}
+${planet.draw({ size: "tiny", place: "tile", state: "whole", ring: "#f6eedf", globe: "#f4713f", night: "#8f3319", id: "mark" })}
 </svg>`;
 
 /** The link to Destack's icon, which a page shows until its view sets one. */

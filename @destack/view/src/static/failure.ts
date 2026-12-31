@@ -10,7 +10,7 @@ import {
 import { Failure } from "@destack/error";
 import { OriginPath } from "@destack/package";
 import { TimeZone } from "@destack/schema";
-import { planet } from "@destack/theme/planet";
+import { planet, type PlanetState } from "@destack/theme/planet";
 import de from "../../locale/de.json" with { type: "json" };
 import es from "../../locale/es.json" with { type: "json" };
 import fr from "../../locale/fr.json" with { type: "json" };
@@ -70,13 +70,6 @@ const TEMPLATE_STYLE =
 
 /** The moon on the ring of a failure's planet. */
 const FAILURE_MOON = `<circle class="moon" r="${planet.moon}"/>`;
-
-/** The mark's planet over a failure's words, whose moon turns while the page starts. */
-const FAILURE_PLANET = `<svg viewBox="0 0 32 32" aria-hidden="true">
-${planet.draw({ size: "medium", place: "alone", ring: "var(--ink)", globe: "var(--planet)", night: "var(--night)", id: "planet" })}
-<g mask="url(#behind-planet)">${FAILURE_MOON}</g>
-<g clip-path="url(#front-planet)">${FAILURE_MOON}</g>
-</svg>`;
 
 /**
  * How soon a page asks again a server that named no time, in milliseconds.
@@ -144,12 +137,31 @@ ${ICON_LINK}
 </head>
 <body>
 <main role="${state === "starting" ? "status" : "alert"}">
-${FAILURE_PLANET}
+${FailurePage.planet(ViewState.describe(state).planet)}
 <h1>${title}</h1>${description}${link}
 </main>
 </body>
 </html>
 `;
+    },
+
+    /** Draw the planet over a failure's words, whose moon turns while the page starts. */
+    planet(state: PlanetState): string {
+        const drawing = planet.draw({
+            size: "medium",
+            place: "alone",
+            state,
+            ring: "var(--ink)",
+            globe: "var(--planet)",
+            night: "var(--night)",
+            id: "planet",
+        });
+
+        return `<svg viewBox="0 0 32 32" aria-hidden="true">
+${drawing}
+<g mask="url(#behind-planet)">${FAILURE_MOON}</g>
+<g clip-path="url(#front-planet)">${FAILURE_MOON}</g>
+</svg>`;
     },
 
     /** Write the templates of what a page shows when its files stay away. */

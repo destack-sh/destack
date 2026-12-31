@@ -9,6 +9,7 @@ test("show a failure's state, loading the page again while it passes", () => {
     const page = {
         language: "en",
         role: "status",
+        planet: FailurePage.planet("whole"),
         title: ["Starting", "Starting"],
         description: undefined,
         link: [undefined, undefined],
@@ -20,11 +21,23 @@ test("show a failure's state, loading the page again while it passes", () => {
             language: "en",
             refresh: undefined,
             role: "alert",
+            planet: FailurePage.planet("absent"),
             title: ["Page not found", "Page not found"],
             description: "The link may be wrong, or the page was deleted.",
             link: [undefined, undefined],
         },
     ]);
+});
+
+test("draw the planet of a failure", () => {
+    // refuse a page for each planet
+    const codes = ["UNAUTHORIZED", "NOT_FOUND", "FORBIDDEN", "INTERNAL_SERVER_ERROR"] as const;
+    const drawn = codes.map((code) => pageOf(Failure.http(code, "the page is refused")).planet);
+
+    // draw it whole, absent, forbidden and broken
+    const states = ["whole", "absent", "forbidden", "broken"] as const;
+    expect(drawn).toEqual(states.map((state) => FailurePage.planet(state)));
+    expect(new Set(drawn).size).toBe(states.length);
 });
 
 test("link a signed-out person to sign in", () => {
@@ -113,6 +126,7 @@ function pageOf(failure: Failure, path = "/", language = "en", method = "GET") {
     const first = (pattern: RegExp) => pattern.exec(html)?.[1];
 
     return {
+        planet: first(/(<svg viewBox[^]*?<\/svg>)/u),
         language: first(/<html lang="(.*?)">/u),
         refresh: first(/<meta http-equiv="refresh" content="(.*?)">/u),
         role: first(/<main role="(.*?)">/u),

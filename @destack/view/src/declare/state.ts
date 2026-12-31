@@ -4,6 +4,7 @@ import { type Message, t } from "@destack/locale";
 import { GrantDenial, InstallationName } from "@destack/object";
 import { schema } from "@destack/schema";
 import type { TelemetryScope } from "@destack/telemetry";
+import type { PlanetState } from "@destack/theme/planet";
 import { ViewError } from "../error/error.ts";
 import type { ConfirmationRequest } from "./confirmation.ts";
 
@@ -30,66 +31,87 @@ export type ViewState =
 /** A refusal for a missing view grant, read for the installation it names. */
 const ViewGrantDenial = schema.looseObject({ installation: InstallationName });
 
-/** How each state reads to the person: its title, and what happened or what to do, if anything. */
+/** How each state shows: its planet, its title, and what happened or what to do, if anything. */
 const STATES = {
     starting: {
+        planet: "whole",
         title: t.context("title")`Starting`,
         description: null,
     },
     unavailable: {
+        planet: "whole",
         title: t.context("title")`Not available right now`,
         description: t`Try again in a moment.`,
     },
     offline: {
+        planet: "whole",
         title: t.context("title")`This space is offline`,
         description: t`If it runs on your computer, turn that computer on.`,
     },
     unreachable: {
+        planet: "whole",
         title: t.context("title")`Cannot reach Destack`,
         description: t`Check your internet connection.`,
     },
     "not-found": {
+        planet: "absent",
         title: t.context("title")`Page not found`,
         description: t`The link may be wrong, or the page was deleted.`,
     },
     forbidden: {
+        planet: "forbidden",
         title: t.context("title")`No access`,
         description: t`Ask the owner of this space for access.`,
     },
     unauthorized: {
+        planet: "whole",
         title: t.context("title")`You are signed out`,
         description: t`Sign in to continue.`,
     },
     unconfirmed: {
+        planet: "whole",
         title: t.context("title")`Confirm it’s you`,
         description: t`Sign in again to continue.`,
     },
     ungranted: {
+        planet: "whole",
         title: t.context("title")`This app needs your permission`,
         description: t`Allow it to open the page.`,
     },
     outdated: {
+        planet: "whole",
         title: t.context("title")`New version`,
         description: t`Reload the page to get it.`,
     },
     unsupported: {
+        planet: "whole",
         title: t.context("title")`This app needs an update`,
         description: t`The app was made for an older version of Destack.`,
     },
     incompatible: {
+        planet: "broken",
         title: t.context("title")`This app could not be updated`,
         description: null,
     },
     "old-computer": {
+        planet: "whole",
         title: t`This computer needs the latest version of Destack`,
         description: t`Choose “Check for Updates” in the Destack menu, or run “destack self update”.`,
     },
     failed: {
+        planet: "broken",
         title: t.context("title")`Something went wrong`,
         description: null,
     },
 } as const satisfies Readonly<
-    Record<ViewState, { readonly title: Message; readonly description: Message | null }>
+    Record<
+        ViewState,
+        {
+            readonly planet: PlanetState;
+            readonly title: Message;
+            readonly description: Message | null;
+        }
+    >
 >;
 
 /** The reasons an outdated page fails for: its worker's engine, its store's format or its plan. */
@@ -297,7 +319,7 @@ export const ViewState = {
         }
     },
 
-    /** Read how a state reads to the person: its title and its description. */
+    /** Read how a state shows to the person: its planet, its title and its description. */
     describe<State extends ViewState>(state: State): (typeof STATES)[State] {
         return STATES[state];
     },
