@@ -2,13 +2,14 @@ import { t } from "@destack/locale";
 import { present, schema } from "@destack/schema";
 import { ObjectReference } from "@destack/sync";
 import { expect, test } from "@destack/test";
-import { createMemo, createSignal } from "../solid/reactive.ts";
+import { createMemo, createSignal, flush } from "../solid/reactive.ts";
 import { For, Show } from "../solid/flow.ts";
 import { Loading } from "../solid/loading.ts";
 import { defineRoute, defineView } from "../declare/view.ts";
 import { render } from "../test/dom.ts";
 import { testBrowser } from "../test/browser.ts";
 import { NotFound, Outlet } from "./outlet.tsx";
+import { type LocationList, LocationState } from "./location.ts";
 import { useLink } from "./link.tsx";
 import { Failure } from "@destack/error";
 import { TestStates } from "../test/declared.tsx";
@@ -430,4 +431,78 @@ test("build a failed route again on retry", async () => {
     // retry from the failure
     container.querySelector("button")?.click();
     await expect.poll(shown).toBe("Groceries");
+});
+
+test("write a null list for a failed page", async () => {
+    // fail the start route, and have no route for any other path
+    const notes = defineView({
+        name: "notes",
+        title: t`Notes`,
+        routes: [
+            defineRoute("/", {
+                title: t`Start`,
+                component: async () => ({
+                    default: () => {
+                        throw Failure.error(Failure.http("SERVICE_UNAVAILABLE", "app is starting"));
+                    },
+                }),
+            }),
+        ],
+        component: async () => ({ default: () => <Outlet view={notes} /> }),
+        render: {
+            mode: "static",
+            origin: "https://example.test",
+            pages: async () => ({ paths: ["/"] }),
+        },
+    });
+    await notes.preload();
+
+    // open a path in an entry with or without a list, then read the list once it failed
+    const environment = testBrowser();
+    const { navigation } = environment;
+    const listAt = async (path: string, state?: { readonly list: LocationList }) => {
+        navigation.navigate(new URL(path, navigation.currentEntry.url).href, {
+            state: {
+                objects: {},
+                selection: [],
+                focus: null,
+                scroll: null,
+                details: null,
+                ...state,
+            },
+        });
+        const { container, unmount } = render(
+            () => (
+                <TestStates>
+                    <ViewContent view={notes} />
+                </TestStates>
+            ),
+            { environment },
+        );
+        await expect.poll(() => container.textContent).not.toBe("");
+        flush();
+        const { textContent } = container;
+        const { list } = LocationState.read(navigation.currentEntry);
+        unmount();
+
+        return [textContent, list];
+    };
+    const list = {
+        object: { packageId: import.meta.destack.package.id, type: "note" },
+        within: {},
+        filter: {},
+    };
+
+    // expect null without a list, and the list where the entry has one
+    expect([
+        await listAt("/nowhere"),
+        await listAt("/nowhere", { list }),
+        await listAt("/"),
+        await listAt("/", { list }),
+    ]).toEqual([
+        ["NOT_FOUND", null],
+        ["NOT_FOUND", list],
+        ["SERVICE_UNAVAILABLE", null],
+        ["SERVICE_UNAVAILABLE", list],
+    ]);
 });

@@ -91,8 +91,37 @@ export interface OutletProperties<State extends schema.Object> {
     readonly xstyle?: style.Styles;
 }
 
-/** Show the view's route for the page's location, acting on the objects it opens. */
+/** Show the view's route for the page's location, or the failure of a location without one. */
 export function Outlet<State extends schema.Object>(
+    properties: OutletProperties<State>,
+): JSX.Element {
+    const writeNullList = useNullList();
+
+    return createComponent(ViewBoundary, {
+        explain: () => {
+            onSettled(writeNullList);
+
+            return undefined;
+        },
+        get children() {
+            return createComponent(RouteOutlet<State>, properties);
+        },
+    });
+}
+
+/** Write null as the list of the page's entry, unless the entry has one. */
+function useNullList(): () => void {
+    const entry = useLocationState();
+
+    return () => {
+        if (untrack(entry.state).list === undefined) {
+            entry.changeOnFlush({ list: null });
+        }
+    };
+}
+
+/** Show the route of a location, acting on the objects it opens. */
+function RouteOutlet<State extends schema.Object>(
     properties: OutletProperties<State>,
 ): JSX.Element {
     // place each object the route opens as current
@@ -151,11 +180,15 @@ export function Outlet<State extends schema.Object>(
 
     // ask the homes of the route's objects why the page misses one, for its tab too
     const lookup = useContext(ObjectLookupContext);
+    const writeNullList = useNullList();
     const [absence, setAbsence] = createSignal<ViewState>("not-found", { ownedWrite: true });
     const [missing, setMissing] = createSignal<Missing | undefined>(undefined, {
         ownedWrite: true,
     });
     const explain = (thrown: unknown, retry: () => void) => {
+        // tell the panels of the failed route
+        onSettled(writeNullList);
+
         // leave another failure as it is, and one without an object to ask for
         const [first, ...others] = untrack(objects);
         const isMissing = Failure.of(thrown).reason === "OBJECT_NOT_FOUND";
@@ -237,14 +270,13 @@ export function Outlet<State extends schema.Object>(
             onBrowser(() => {
                 createEffect(
                     () => {
-                        const isBare =
-                            settled() === shownKey() && !lists().some((isShown) => isShown());
+                        const isListed = lists().some((isShown) => isShown());
 
-                        return isBare ? entry.key() : undefined;
+                        return settled() === shownKey() && !isListed ? entry.key() : undefined;
                     },
-                    (bare) => {
-                        if (bare !== undefined && untrack(entry.state).list === undefined) {
-                            entry.changeOnFlush({ list: null });
+                    (key) => {
+                        if (key !== undefined) {
+                            writeNullList();
                         }
                     },
                 );
