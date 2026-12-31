@@ -1,5 +1,6 @@
 import { t } from "@destack/locale";
 import { MemoryNavigation } from "@destack/environment/browser";
+import { ViewPath } from "@destack/package/manifest";
 import { present } from "@destack/schema";
 import {
     createEffect,
@@ -15,6 +16,7 @@ import {
     useContext,
     useEnvironment,
     useLocale,
+    useMount,
     useView,
     usePrincipals,
 } from "@destack/view";
@@ -93,7 +95,7 @@ export function PaletteDialog(): JSX.Element {
             <CommandDialogContent keepMounted title={title()} isLoading={isLoading()}>
                 <Show when={isReady()}>
                     <Show when={Palette.view(view().address)} keyed>
-                        <PaletteOpenings title={title()} onLoadingChange={setLoading} />
+                        <PaletteDialogContent title={title()} onLoadingChange={setLoading} />
                     </Show>
                 </Show>
             </CommandDialogContent>
@@ -113,23 +115,34 @@ function useIsHome(): () => boolean {
     };
 }
 
-/** Render the palette of each opening in one window, which waits for the next in between. */
-function PaletteOpenings(properties: {
+/** Render the palette in the dialog, over the page it was opened on. */
+function PaletteDialogContent(properties: {
     /** The palette's title. */
     readonly title: string;
     /** Handle the palette starting to load, and showing, failing or taking long. */
     readonly onLoadingChange: (isLoading: boolean) => void;
 }): JSX.Element {
-    // keep the last opening until the closed dialog left the page
+    // show the last opening until the dialog leaves the page
     const palette = usePalette();
     const dialog = useDialog();
     const opening = createMemo<PaletteOpening | null>(
         (last) => palette.opening() ?? (dialog.state.isPresent() ? (last ?? null) : null),
     );
 
-    // address the palette over the page's location, and over none in between
+    // read the page's address below its view
     const view = useView();
+    const mount = useMount();
     const { navigation } = useEnvironment();
+    const location = () => {
+        // read the path below the view
+        const url = new URL(navigation.currentEntry.url);
+        const path = ViewPath.relative(mount().context.root, url.pathname);
+        url.pathname = present(path, `the path of '${url.pathname}' below the view`);
+
+        return url.href;
+    };
+
+    // address the palette over the page
     const address = createMemo(() => {
         const current = opening();
 
@@ -137,7 +150,7 @@ function PaletteOpenings(properties: {
             ? Palette.view(view().address)
             : Palette.address(
                   untrack(() => view().address),
-                  untrack(() => navigation.currentEntry.url),
+                  untrack(location),
                   current.action,
               );
     });
