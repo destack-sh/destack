@@ -214,6 +214,11 @@ export class WorkloadInstance implements AsyncDisposable {
         return this.#current.fetch(handle, request, voucher);
     }
 
+    /** Read the earliest finite credential expiry across servers, absent for none. */
+    earliestExpiry(): number | undefined {
+        return this.#current.earliestExpiry();
+    }
+
     /** Close the workload. */
     close(): Promise<void> {
         this.shutdown();
@@ -544,6 +549,19 @@ class WorkloadStart {
         }
 
         return server.fetch(request, voucher);
+    }
+
+    /** Read the earliest finite credential expiry across served packages, absent for none. */
+    earliestExpiry(): number | undefined {
+        let earliest: number | undefined;
+        for (const { server } of this.#packages.values()) {
+            const expiry = server.earliestExpiry();
+            if (expiry !== undefined && (earliest === undefined || expiry < earliest)) {
+                earliest = expiry;
+            }
+        }
+
+        return earliest;
     }
 
     /** Drain the servers and release the resources once. */

@@ -91,6 +91,9 @@ export const CONNECTION_PING = "ping";
 /** The text frame the server's host answers a liveness probe with. */
 export const CONNECTION_PONG = "pong";
 
+/** Close reason sent when a parked socket drops a frame or wakes, safe for one retry. */
+export const SLEEP_RESTART_REASON = "the instance slept: open anew";
+
 /** How often a client probes its socket in milliseconds, a dead one showing within two probes. */
 const HEARTBEAT_MILLISECONDS = 10_000;
 
@@ -708,6 +711,8 @@ class ObjectConnectionSocket {
     #opened: Promise<Opened> | undefined;
     /** Why each closed socket closed, which its follows fail with whenever they read next. */
     readonly #closes = new WeakMap<ClientSocket, Error>();
+    /** Parked sockets closed before delivering a frame, safe for one client retry. */
+    readonly #slept = new WeakSet<ClientSocket>();
     /** The socket the opening above opened, which alone clears it as it closes. */
     #live: ClientSocket | undefined;
     /** Ends the opening under way once the socket is dropped. */
@@ -1094,7 +1099,7 @@ class ObjectConnectionSocket {
         let isOpened = false;
         let refused: CallError<string, unknown> | undefined;
         const closing = new AbortController();
-        const lose = (lost: Error): void => {
+        const lose = (lost: Error, isSlept = false): void => {
             // fail the socket's calls and follows
             closing.abort();
             this.#closes.set(socket, lost);
@@ -1104,10 +1109,12 @@ class ObjectConnectionSocket {
             }
             this.#live = undefined;
 
-            // count the loss of an open socket, as a failed opening counts itself
+            // count the loss of an open socket, skipping backoff on a parked sleep wake
             if (isOpened) {
                 this.#opened = undefined;
-                this.#lose(lost, located);
+                if (!isSlept) {
+                    this.#lose(lost, located);
+                }
             }
         };
 
@@ -1176,12 +1183,20 @@ class ObjectConnectionSocket {
                 },
             );
 
+            // mark sockets the host closed while parked so one retry runs safely
+            const isSlept =
+                event.code === WebSocketClosure.restart && event.reason === SLEEP_RESTART_REASON;
+            if (isSlept) {
+                this.#slept.add(socket);
+            }
+
             // lose the socket unless a probe lost it before
             if (!closing.signal.aborted) {
                 lose(
                     refused ??
                         this.#closes.get(socket) ??
                         ObjectConnectionSocket.#lost(located, event),
+                    isSlept,
                 );
             }
         });
@@ -1264,32 +1279,54 @@ class ObjectConnectionSocket {
         const serializer = new StandardRPCSerializer(new StandardRPCJsonSerializer());
         const sender: StandardLinkClient<CallContext> = {
             call: async (request) => {
-                // send through the socket open now, refusing one that closes or a call aborted first
-                const { url, socket, peer } = await this.#waitOpened(request.signal);
-                if (socket.readyState !== OPEN) {
-                    const closing = SyncError.of(
-                        "CONNECTION_UNAVAILABLE",
-                        `connection is unavailable: the socket to '${url}' is closing`,
-                    );
-                    throw this.#closes.get(socket) ?? closing;
-                }
+                // send once, retrying once when a parked socket closed before delivery
+                const send = async (canRetry: boolean): Promise<StandardLazyResponse> => {
+                    // open or reuse the socket
+                    const { url, socket, peer } = await this.#waitOpened(request.signal);
+                    if (socket.readyState !== OPEN) {
+                        // retry once when the socket closed while parked
+                        if (
+                            canRetry &&
+                            this.#slept.has(socket) &&
+                            request.signal?.aborted !== true
+                        ) {
+                            return await send(false);
+                        }
+                        const closing = SyncError.of(
+                            "CONNECTION_UNAVAILABLE",
+                            `connection is unavailable: the socket to '${url}' is closing`,
+                        );
+                        throw this.#closes.get(socket) ?? closing;
+                    }
 
-                // send a push too long for a message in a request of its own
-                const isLong =
-                    request.url.pathname === ObjectStorePath.push &&
-                    JsonValue.bytes(request.body) > PAGE_BYTES;
-                if (isLong) {
-                    return await this.#post(url, request);
-                }
+                    // send a push too long for a message in a request of its own
+                    const isLong =
+                        request.url.pathname === ObjectStorePath.push &&
+                        JsonValue.bytes(request.body) > PAGE_BYTES;
+                    if (isLong) {
+                        return await this.#post(url, request);
+                    }
 
-                // fail with the socket's loss when it closes during the call
-                const response = await peer.request(request).catch((error: unknown) => {
-                    const lost = this.#closes.get(socket);
-                    const isLost = lost !== undefined && request.signal?.aborted !== true;
-                    throw isLost ? lost : error;
-                });
+                    // fail with the socket's loss when it closes during the call
+                    try {
+                        const response = await peer.request(request);
 
-                return { ...response, body: () => Promise.resolve(response.body) };
+                        return { ...response, body: () => Promise.resolve(response.body) };
+                    } catch (error: unknown) {
+                        if (
+                            canRetry &&
+                            this.#slept.has(socket) &&
+                            request.signal?.aborted !== true
+                        ) {
+                            return await send(false);
+                        }
+                        const lost = this.#closes.get(socket);
+                        const isLost = lost !== undefined && request.signal?.aborted !== true;
+                        throw isLost ? lost : error;
+                    }
+                };
+
+                return await send(true);
             },
         };
         const headersOf = procedureHeaders(STORE_ROUTER);

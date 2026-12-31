@@ -17,6 +17,7 @@ import {
 import { TelemetryScope } from "@destack/telemetry";
 
 import type { Fetch } from "../declare/fetch.ts";
+import { SLEEP_RESTART_REASON } from "../replica/connection.ts";
 import { CallFrame } from "../replica/frame.ts";
 import type { Voucher } from "../server/http.ts";
 
@@ -406,6 +407,8 @@ export type SocketDelivery = (
 export class SocketHost {
     /** The open sockets, by instance and identifier. */
     readonly #held = new Map<string, Map<string, HostSocket>>();
+    /** Instances whose sockets stay open at the host while the instance sleeps. */
+    readonly #parked = new Set<string>();
     /** The last delivered event of each socket, which the next one follows in order. */
     readonly #delivering = new Map<HostSocket, Promise<void>>();
     /** Hand an instance its host sockets' events, over HTTP or directly in this process. */
@@ -457,6 +460,10 @@ export class SocketHost {
                 }
             },
             close: (id, code, reason) => {
+                // skip closes for parked instances
+                if (this.#parked.has(instanceId)) {
+                    return;
+                }
                 this.#sockets(instanceId).get(id)?.close(code, reason);
             },
             attach: (id, attachment) => {
@@ -480,11 +487,16 @@ export class SocketHost {
             },
             message: (socket, message) => {
                 // answer the declared text ahead of the queue, which waits for the instance
-                const { respond } = socket.attachment.acceptance;
+                const { instance, acceptance } = socket.attachment;
+                const { respond } = acceptance;
                 if (respond !== undefined && message === respond.request && this.#isKept(socket)) {
                     socket.send(respond.response).catch((error: unknown) => {
                         this.#instruments.captureException(error, { isEscaped: true });
                     });
+                }
+                // release parked sockets on a real frame
+                else if (this.#parked.has(instance)) {
+                    this.release(instance, SLEEP_RESTART_REASON);
                 }
                 // hand over any other message after the earlier ones
                 else {
@@ -493,11 +505,26 @@ export class SocketHost {
             },
             close: (socket, code, reason) => {
                 // record the close the runtime saw, such as a drop for a message over the limit
+                const { instance, acceptance } = socket.attachment;
                 this.#instruments.log.info("destack.socket.closed", {
-                    "destack.socket.instance": socket.attachment.instance,
+                    "destack.socket.instance": instance,
                     "destack.websocket.close.code": code,
                     "destack.websocket.close.reason": reason,
                 });
+
+                // drop a parked socket from the host map
+                if (this.#parked.has(instance)) {
+                    const sockets = this.#held.get(instance);
+                    sockets?.delete(acceptance.id);
+                    if (sockets !== undefined && sockets.size === 0) {
+                        this.#held.delete(instance);
+                        this.#parked.delete(instance);
+                    }
+                    this.#waits.get(socket.attachment)?.abort();
+                    this.#waits.delete(socket.attachment);
+
+                    return;
+                }
                 this.#enqueue(socket, () => this.#close(socket, code, reason));
             },
         };
@@ -721,12 +748,31 @@ export class SocketHost {
         return new Response(null, { status: 204 });
     }
 
-    /** Close every socket of a stopping instance as a restart. */
-    release(instanceId: string): void {
+    /** Park an idle instance's open sockets at the host. */
+    park(instanceId: string): boolean {
+        if (this.#sockets(instanceId).size === 0) {
+            return false;
+        }
+        this.#parked.add(instanceId);
+
+        return true;
+    }
+
+    /** Close every socket of a stopping or waking instance as a restart. */
+    release(instanceId: string, reason = "the instance stopped: open anew"): void {
+        this.#parked.delete(instanceId);
         for (const socket of this.#sockets(instanceId).values()) {
-            socket.close(WebSocketClosure.restart, "the instance stopped: open anew");
+            socket.close(WebSocketClosure.restart, reason);
         }
         this.#held.delete(instanceId);
+    }
+
+    /** Close sockets only when the instance is still parked. */
+    releaseParked(instanceId: string, isWake = false): void {
+        if (!this.#parked.has(instanceId)) {
+            return;
+        }
+        this.release(instanceId, isWake ? SLEEP_RESTART_REASON : undefined);
     }
 
     /** Deliver a socket's event after its earlier ones, capturing a failed delivery. */

@@ -595,6 +595,116 @@ test("close without a code for no status, an internal error for a lost connectio
     ]);
 });
 
+test("park sockets while sleeping", async () => {
+    // accept a socket with a ping responder and track delivered events
+    const simulation = testSimulation({ seed: 1, start: Date.UTC(2026, 9, 16) });
+    const delivered: string[] = [];
+    const host = new SocketHost(async (_instance, path, request) => {
+        delivered.push(`${request.method} ${path}`);
+
+        return new Response(null, { status: 204 });
+    }, simulation.environment("host").telemetry);
+    const accepted = new Response(null, {
+        headers: {
+            [SOCKET_HEADER]: JSON.stringify({
+                id: "socket-1",
+                attachment: null,
+                respond: { request: "ping", response: "pong" },
+            }),
+            [SOCKET_INSTANCE_HEADER]: INSTANCE,
+        },
+    });
+    simulation.network.server("host").http({
+        hostname: "host.test",
+        port: 80,
+        fetch: () => host.accept(accepted),
+        websocket: host.websocket,
+    });
+
+    // open a socket, wait for its open delivery, then park the instance
+    const socket = simulation.network.of("client").websocket("ws://host.test/");
+    const received: string[] = [];
+    socket.addEventListener("message", ({ data }) => received.push(String(data)));
+    const closed = new Promise<number>((resolve) => {
+        socket.addEventListener("close", ({ code }) => resolve(code));
+    });
+    await simulation.until(() => delivered.length === 1);
+    const isParked = host.park(INSTANCE);
+
+    // answer ping at the host
+    socket.send("ping");
+    await simulation.until(() => received.length === 1);
+    const deliveredAfterPing = delivered.length;
+
+    // release parked socket on a real frame
+    socket.send("hello");
+    const closeCode = await closed;
+
+    expect({
+        isParked,
+        received,
+        deliveredAfterPing,
+        deliveredAfterMessage: delivered.length,
+        closeCode,
+    }).toEqual({
+        isParked: true,
+        received: ["pong"],
+        deliveredAfterPing: 1,
+        deliveredAfterMessage: 1,
+        closeCode: WebSocketClosure.restart,
+    });
+});
+
+test("close a parked vouched socket when its revocation aborts", async () => {
+    // accept a vouched socket whose caller carries a revocation signal
+    const simulation = testSimulation({ seed: 1, start: Date.UTC(2026, 9, 16) });
+    const revocation = new AbortController();
+    const delivered: string[] = [];
+    const host = new SocketHost(async (_instance, path, request) => {
+        delivered.push(`${request.method} ${path}`);
+
+        return new Response(null, { status: 204 });
+    }, simulation.environment("host").telemetry);
+    const accepted = new Response(null, {
+        headers: {
+            [SOCKET_HEADER]: JSON.stringify({ id: "socket-1", attachment: null }),
+            [SOCKET_INSTANCE_HEADER]: INSTANCE,
+        },
+    });
+    host.vouch(accepted, "https://host.test/", async () => ({
+        ...authenticateUser("alice", simulation.clock.now()),
+        revocation: revocation.signal,
+    }));
+    simulation.network.server("host").http({
+        hostname: "host.test",
+        port: 80,
+        fetch: () => host.accept(accepted),
+        websocket: host.websocket,
+    });
+
+    // open the socket, send one vouched call, park the instance, then revoke
+    const socket = simulation.network.of("client").websocket("ws://host.test/");
+    const closed = new Promise<[number, string]>((resolve) => {
+        socket.addEventListener("close", ({ code, reason }) => resolve([code, reason]));
+    });
+    await simulation.until(() => socket.readyState === WebSocket.OPEN);
+    socket.send(JSON.stringify({ ["i"]: "1", ["p"]: { ["h"]: {} } }));
+    await simulation.until(() => delivered.length === 2);
+    const isParked = host.park(INSTANCE);
+    revocation.abort();
+    const [closeCode, closeReason] = await closed;
+
+    expect({
+        isParked,
+        closeCode,
+        closeReason,
+    }).toEqual({
+        isParked: true,
+        closeCode: WebSocketClosure.policy,
+        closeReason: "the session no longer vouches: open anew",
+    });
+});
+
 /** Read the socket refusals a host logged. */
 function refusals(telemetry: TestTelemetry): CapturedRecord[] {
     return telemetry.records().filter((record) => record.event === "destack.socket.refused");

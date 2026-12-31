@@ -66,7 +66,10 @@ export class Server implements AsyncDisposable {
     /** The readiness wait. */
     #readiness?: Promise<void>;
     /** The lapse of each credential in use by its key and expiry, one timer per credential. */
-    readonly #lapses = new Map<string, AbortSignal>();
+    readonly #lapses = new Map<
+        string,
+        { readonly signal: AbortSignal; readonly expiresAt: number }
+    >();
     /** The open connections by their sockets' identifiers, each with its upgrade's request. */
     readonly #connections = new Map<
         string,
@@ -605,13 +608,25 @@ export class Server implements AsyncDisposable {
         };
     }
 
+    /** Read the earliest credential expiry among active lapses, absent for none. */
+    earliestExpiry(): number | undefined {
+        let earliest: number | undefined;
+        for (const { expiresAt } of this.#lapses.values()) {
+            if (earliest === undefined || expiresAt < earliest) {
+                earliest = expiresAt;
+            }
+        }
+
+        return earliest;
+    }
+
     /** Read the signal a credential's lapse aborts, shared by its requests until it lapses. */
     #lapseOf(credential: Credential): AbortSignal {
         // share the lapse of a credential seen before
         const key = `${Credential.key(credential)} ${credential.expiresAt}`;
         const known = this.#lapses.get(key);
         if (known !== undefined) {
-            return known;
+            return known.signal;
         }
 
         // arm one timer for its lapse, forgotten once it lapses
@@ -620,7 +635,7 @@ export class Server implements AsyncDisposable {
             this.#options.environment.clock,
             this.#drain.signal,
         );
-        this.#lapses.set(key, lapse);
+        this.#lapses.set(key, { signal: lapse, expiresAt: credential.expiresAt });
         lapse.addEventListener("abort", () => this.#lapses.delete(key), { once: true });
 
         return lapse;
