@@ -146,6 +146,8 @@ export interface ObjectItemFieldsProperties {
     readonly without?: ObjectReference | undefined;
     /** The object it is in, whose references they leave out, none by default. */
     readonly parent?: ObjectRow | undefined;
+    /** The most fields it shows, three by default. */
+    readonly limit?: number;
 }
 
 /** Render the first fields of an object's card that tell something. */
@@ -156,7 +158,7 @@ export function ObjectItemFields(properties: ObjectItemFieldsProperties): JSX.El
         return object.card
             .filter((name) => isTelling(object, row, name))
             .filter((name) => !isOf(row[name], without) && !isShared(object, row, parent, name))
-            .slice(0, FIELDS);
+            .slice(0, properties.limit ?? FIELDS);
     };
 
     return (

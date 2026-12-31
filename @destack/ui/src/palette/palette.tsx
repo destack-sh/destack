@@ -29,7 +29,9 @@ import {
     useContext,
     useActions,
     useLocale,
+    useObjects,
 } from "@destack/view";
+import type { ObjectReference } from "@destack/sync";
 import { SkeletonText } from "../skeleton/index.ts";
 import {
     Command,
@@ -59,6 +61,7 @@ import { ObjectTitle } from "../avatar/index.ts";
 import { Highlight, SearchContext } from "../highlight/index.ts";
 import { DisclosureCaret } from "../disclosure/index.ts";
 import { Accessory } from "../accessory/index.ts";
+import { ObjectItemFields } from "../object-item/index.ts";
 import { Excerpt } from "../excerpt/index.ts";
 import { OpenContext } from "../layer/index.ts";
 import { KbdShortcut } from "../kbd/index.ts";
@@ -98,6 +101,20 @@ const styles = style.create({
     // leave the panel in the palette's layout
     place: {
         display: "contents",
+    },
+    // show one field, clear of the title and the time
+    fields: {
+        display: "flex",
+        flexGrow: 1,
+        // give way before the title does
+        flexShrink: 1000,
+        flexWrap: "wrap",
+        justifyContent: "flex-end",
+        marginInline: space[2],
+        height: "1lh",
+        minWidth: 0,
+        overflow: "hidden",
+        color: color.mutedForeground,
     },
     drill: {
         color: color.mutedForeground,
@@ -693,6 +710,9 @@ function PaletteEntry(properties: {
                     )}
                 </Show>
             </CommandItemLabel>
+            <Show when={properties.item.object !== undefined}>
+                <PaletteFields item={properties.item} />
+            </Show>
             <CommandItemMeta>
                 <For each={properties.item.accessories ?? []} keyed={false}>
                     {(accessory) => <Accessory accessory={accessory()} />}
@@ -705,6 +725,25 @@ function PaletteEntry(properties: {
                 </Show>
             </CommandItemMeta>
         </CommandItem>
+    );
+}
+
+/** Render the first fields of an entry's object. */
+function PaletteFields(properties: { readonly item: PaletteItem }): JSX.Element {
+    const references = (): readonly ObjectReference[] =>
+        properties.item.object === undefined ? [] : [properties.item.object];
+    const found = useObjects(references);
+
+    return (
+        <span {...style.attrs(styles.fields)}>
+            <Loading fallback={null}>
+                <Show when={found()[0]}>
+                    {(object) => (
+                        <ObjectItemFields object={object().type} row={object().row} limit={1} />
+                    )}
+                </Show>
+            </Loading>
+        </span>
     );
 }
 
