@@ -30,6 +30,7 @@ import {
     type TaskState,
 } from "./object";
 import { ContactFace, iconOf, StateIcon } from "./part";
+import { windows } from "./window.stylex";
 
 /** The time a new event starts at. */
 const START = PlainTime.parse("11:00");
@@ -529,8 +530,9 @@ const styles = style.create({
         inset: 0,
         justifyItems: "center",
         overflowY: "auto",
-        paddingBlockStart: space[8],
-        paddingInline: space[4],
+        // fill a phone, where the text needs the room
+        paddingBlockStart: { default: space[8], [windows.narrow]: 0 },
+        paddingInline: { default: space[4], [windows.narrow]: 0 },
         position: "absolute",
         zIndex: 5,
     },
@@ -539,14 +541,15 @@ const styles = style.create({
         animationName: raised,
         animationTimingFunction: motion.easingStandard,
         backgroundColor: color.popover,
-        borderRadius: radius[5],
-        boxShadow: shadow.overlay,
+        borderRadius: { default: radius[5], [windows.narrow]: 0 },
+        boxShadow: { default: shadow.overlay, [windows.narrow]: "none" },
         boxSizing: "border-box",
         color: color.foreground,
         display: "flex",
         flexDirection: "column",
         gap: space[4],
-        inlineSize: "min(30rem, 100%)",
+        inlineSize: { default: "min(30rem, 100%)", [windows.narrow]: "100%" },
+        minBlockSize: { default: "auto", [windows.narrow]: "100%" },
         padding: space.surfaceInset,
     },
     header: {
@@ -572,7 +575,12 @@ const styles = style.create({
     title: { fieldSizing: "content", overflow: "hidden", resize: "none" },
     note: { fontFamily: "inherit", resize: "none" },
     chips: { display: "flex", flexWrap: "wrap", gap: space[2] },
-    answers: { alignItems: "center", display: "flex", justifyContent: "space-between" },
+    answers: {
+        alignItems: "center",
+        display: "flex",
+        justifyContent: "space-between",
+        marginBlockStart: "auto",
+    },
     more: {
         alignItems: "center",
         color: color.mutedForeground,

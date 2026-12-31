@@ -37,6 +37,7 @@ import { wordsIn } from "./content";
 import { type Demo, useDemo } from "./demo";
 import { CREATED_TYPES, type ObjectType, type SpaceObject, TASK_STATES, TYPES } from "./object";
 import { ContactFace, iconOf, ObjectChip, StateIcon } from "./part";
+import { windows } from "./window.stylex";
 
 /** The apps with a tab of their own in the search, those with the most objects. */
 const TABS: ReadonlySet<string> = new Set(["Pages", "Tasks", "Mail", "Calendar", "Canvas"]);
@@ -531,9 +532,6 @@ function ObjectDetail(properties: { readonly object: SpaceObject }) {
     );
 }
 
-/** A space as narrow as a phone, which the search fills. */
-const NARROW = "@container (width < 36rem)";
-
 /** Raise the palette into place. */
 const raised = style.keyframes({
     from: { opacity: 0, transform: "translateY(6px)" },
@@ -548,8 +546,8 @@ const styles = style.create({
         display: "grid",
         inset: 0,
         justifyItems: "center",
-        paddingBlock: { default: space[6], [NARROW]: 0 },
-        paddingInline: { default: space[4], [NARROW]: 0 },
+        paddingBlock: { default: space[6], [windows.narrow]: 0 },
+        paddingInline: { default: space[4], [windows.narrow]: 0 },
         position: "absolute",
         zIndex: 5,
     },
@@ -559,15 +557,15 @@ const styles = style.create({
         animationName: raised,
         animationTimingFunction: motion.easingStandard,
         backgroundColor: color.popover,
-        borderRadius: { default: radius[5], [NARROW]: 0 },
-        boxShadow: { default: shadow.overlay, [NARROW]: "none" },
+        borderRadius: { default: radius[5], [windows.narrow]: 0 },
+        boxShadow: { default: shadow.overlay, [windows.narrow]: "none" },
         display: "flex",
         inlineSize: "min(46rem, 100%)",
-        blockSize: { default: "min(27rem, 100%)", [NARROW]: "100%" },
+        blockSize: { default: "min(27rem, 100%)", [windows.narrow]: "100%" },
         overflow: "hidden",
     },
     // close from a narrow space, where nothing around can be tapped
-    close: { display: { default: "none", [NARROW]: "inline-flex" } },
+    close: { display: { default: "none", [windows.narrow]: "inline-flex" } },
     // fill the panel, which a short browser cuts
     window: { height: "100%" },
     detail: { display: "flex", flexDirection: "column", gap: space[3] },
