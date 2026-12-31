@@ -31,13 +31,12 @@ export function AlertDialogTrigger<Payload = unknown>(
     return <DialogTrigger data-slot="alert-dialog-trigger" {...properties} />;
 }
 
-/** Render the alert dialog, which only a close request or one of its buttons closes. */
+/** Render the alert dialog, closed by a close request, a swipe or one of its buttons. */
 export function AlertDialogContent(
     properties: Omit<DialogContentProperties, "showCloseButton" | "placement">,
 ): JSX.Element {
     return (
         <DialogContent
-            placement="custom"
             role="alertdialog"
             data-slot="alert-dialog-content"
             closedby="closerequest"
