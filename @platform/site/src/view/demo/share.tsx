@@ -41,7 +41,7 @@ import {
     PopoverTitle,
     PopoverTrigger,
 } from "@destack/ui/popover";
-import { createSignal, For, type JSX, Show, useLocale } from "@destack/view";
+import { createSignal, For, type JSX, Show, useLocale, usePageWindow } from "@destack/view";
 import { writeClipboard } from "@destack/view/primitives/clipboard";
 import { Timeout } from "@destack/view/primitives/timer";
 import { useDemo } from "./demo";
@@ -288,7 +288,7 @@ function Grant(properties: {
             </ItemMedia>
             <ItemContent>
                 <ItemTitle>
-                    <span>{title()}</span>
+                    <span {...style.attrs(styles.title)}>{title()}</span>
                     <Show when={kind()}>
                         {(shown) => <span {...style.attrs(styles.kind)}>{shown()}</span>}
                     </Show>
@@ -311,7 +311,9 @@ function RoleMenu(properties: {
     readonly onChange?: ((role: Role) => void) | undefined;
     readonly onRemove?: (() => void) | undefined;
 }) {
+    // leave the icon out on a phone, where the person needs the width
     const locale = useLocale();
+    const pageWindow = usePageWindow();
 
     return (
         <Show
@@ -335,7 +337,9 @@ function RoleMenu(properties: {
                             />
                         )}
                     >
-                        <Icon icon={ROLES[properties.role].icon} />
+                        <Show when={pageWindow.size() !== "compact"}>
+                            <Icon icon={ROLES[properties.role].icon} />
+                        </Show>
                         {locale().render(ROLES[properties.role].title)}
                         <Icon icon="chevron-down" />
                     </DropdownMenuTrigger>
@@ -481,10 +485,12 @@ const styles = style.create({
         gap: space[1],
         padding: 0,
     },
+    title: { overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" },
     kind: {
         color: color.mutedForeground,
         fontWeight: weight.regular,
         marginInlineStart: space[2],
+        whiteSpace: "nowrap",
     },
     quiet: { color: color.mutedForeground, fontWeight: weight.regular },
     choice: { marginInlineEnd: `calc(-1 * ${space.controlSm})` },
