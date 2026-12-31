@@ -17,6 +17,7 @@ import {
     useEnvironment,
     useLocale,
     usePageWindow,
+    type WindowFrame,
 } from "@destack/view";
 import { scrim } from "../dialog/scrim.stylex.ts";
 import { Icon } from "../icon/index.ts";
@@ -73,6 +74,29 @@ const styles = style.create({
             transitionBehavior: "allow-discrete",
         },
     },
+    // rise in the frame of a window inside the page, and dim that window alone
+    framed: (anchor: string, corner: string) => ({
+        borderEndEndRadius: corner,
+        borderEndStartRadius: corner,
+        insetBlockEnd: `anchor(${anchor} bottom)`,
+        insetInlineEnd: `anchor(${anchor} right)`,
+        insetInlineStart: `anchor(${anchor} left)`,
+        maxHeight: `calc(anchor-size(${anchor} height) * 0.8)`,
+        maxWidth: "none",
+        minWidth: 0,
+        width: "auto",
+        "::backdrop": {
+            borderRadius: corner,
+            insetBlockEnd: `anchor(${anchor} bottom)`,
+            insetBlockStart: `anchor(${anchor} top)`,
+            insetInlineEnd: `anchor(${anchor} right)`,
+            insetInlineStart: `anchor(${anchor} left)`,
+        },
+    }),
+    // stand on the keyboard where that covers the end of the frame
+    framedRaised: (anchor: string, keyboard: string) => ({
+        insetBlockEnd: `max(anchor(${anchor} bottom), ${keyboard})`,
+    }),
     // cover the sheet it opened from, whose scrim already dims the page
     covering: (height: string) => ({
         minHeight: height,
@@ -170,6 +194,8 @@ export class OverlaySheet {
     readonly isShown: Accessor<boolean>;
     /** The room a home indicator takes under the sheet, in CSS pixels. */
     readonly #bottom: Accessor<number>;
+    /** The frame of a window inside the page, null for the viewport. */
+    readonly #frame: WindowFrame | null;
     /** The height of the on-screen keyboard in pixels, zero while closed. */
     readonly keyboard: Accessor<number>;
     /** Render the control beside the title, undefined without one. */
@@ -184,6 +210,7 @@ export class OverlaySheet {
         // rise in a compact window, over its keyboard
         const pageWindow = usePageWindow();
         this.#bottom = pageWindow.bottom;
+        this.#frame = pageWindow.frame;
         this.isShown = createMemo(() => pageWindow.size() === "compact" && isFocusing());
 
         // follow the keyboard
@@ -227,9 +254,13 @@ export class OverlaySheet {
             touch,
             styles.sheet,
             styles.room(`${String(this.#bottom())}px`),
+            this.#frame !== null && styles.framed(this.#frame.anchor, this.#frame.radius),
             covered > 0 && styles.covering(`${String(covered)}px`),
             this.swipe.style(),
-            keyboard > 0 && styles.raised(`${String(keyboard)}px`),
+            keyboard > 0 &&
+                (this.#frame === null
+                    ? styles.raised(`${String(keyboard)}px`)
+                    : styles.framedRaised(this.#frame.anchor, `${String(keyboard)}px`)),
         ];
     }
 }

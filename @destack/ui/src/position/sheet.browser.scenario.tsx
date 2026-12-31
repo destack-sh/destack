@@ -1,4 +1,5 @@
 import { defineScenario } from "@destack/scenario";
+import { type JSX, PageWindow, PageWindowContext } from "@destack/view";
 import { viewInteraction } from "@destack/view/scenario";
 import {
     DropdownMenu,
@@ -97,6 +98,50 @@ export const menuSheet = defineScenario({
         {
             click: { role: "menuitem", name: "Back" },
             then: [{ count: { css: "[role=menu][data-sheet]:popover-open" }, is: 1 }],
+        },
+    ],
+});
+
+/** Render a window of 300 by 500 pixels inside the page, with an open popover. */
+function FramedPopover(): JSX.Element {
+    const pageWindow = new PageWindow(
+        () => "compact",
+        () => 0,
+        { anchor: "--frame", radius: "20px" },
+    );
+
+    return (
+        <div style={{ width: "300px", height: "500px", "anchor-name": "--frame" }}>
+            <PageWindowContext value={pageWindow}>
+                <Popover defaultOpen>
+                    <PopoverContent>
+                        <PopoverTitle>Share the page</PopoverTitle>
+                    </PopoverContent>
+                </Popover>
+            </PageWindowContext>
+        </div>
+    );
+}
+
+/** A popover of a window inside the page, a sheet at the bottom of that window. */
+export const popoverSheetInFrame = defineScenario({
+    of: Popover,
+    interaction: viewInteraction,
+    name: "sheetInFrame",
+    layout: "fullscreen",
+    render: () => <FramedPopover />,
+    when: [
+        {
+            wait: 0,
+            then: [
+                { style: "width", of: { css: "[data-slot=popover-content]" }, is: "300px" },
+                { style: "max-height", of: { css: "[data-slot=popover-content]" }, is: "400px" },
+                {
+                    style: "border-bottom-left-radius",
+                    of: { css: "[data-slot=popover-content]" },
+                    is: "20px",
+                },
+            ],
         },
     ],
 });
