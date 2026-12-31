@@ -55,6 +55,31 @@ test("write an email from Markdown", () => {
     ]);
 });
 
+test("link only addresses that lead outside the space", () => {
+    // write a link of each protocol, of another one, and of a place in the space
+    const addresses = [
+        "https://example.org/",
+        "http://example.org/",
+        "mailto:ada@example.org",
+        "tel:+41446681800",
+        "javascript:alert(1)",
+        "data:text/html,Hi",
+        "/notes/1",
+        "#plan",
+    ];
+    const written = addresses.map(
+        (address) => Html.of(Markdown.parse(`[**Plan**](<${address}>)`)).source,
+    );
+
+    expect(written).toEqual([
+        '<p><a href="https://example.org/"><strong>Plan</strong></a></p>',
+        '<p><a href="http://example.org/"><strong>Plan</strong></a></p>',
+        '<p><a href="mailto:ada@example.org"><strong>Plan</strong></a></p>',
+        '<p><a href="tel:+41446681800"><strong>Plan</strong></a></p>',
+        ...Array.from({ length: 4 }, () => "<p><strong>Plan</strong></p>"),
+    ]);
+});
+
 test("refuse a block that no email shows", () => {
     const blocks = Markdown.parse("| a |\n| - |\n| b |");
     const message = "block tableCell is invalid: must be one that an email shows";

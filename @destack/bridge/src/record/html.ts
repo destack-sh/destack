@@ -1,4 +1,4 @@
-import type { TextBlock, TextSpan } from "@destack/object";
+import { type TextBlock, type TextSpan, TextValue } from "@destack/object";
 import { schema } from "@destack/schema";
 
 /** The marks that a written text can have, the outermost first, with their tags. */
@@ -12,9 +12,6 @@ const ListItem = schema.looseObject({
     style: schema.string(),
     start: schema.number().int().default(1),
 });
-
-/** The value of a link. */
-const Link = schema.looseObject({ href: schema.string() });
 
 /** The characters of HTML entities. */
 const ENTITIES: Readonly<Record<string, string>> = {
@@ -334,9 +331,11 @@ function spansOf(spans: readonly TextSpan[]): string {
             .toReversed()
             .filter(([name]) => marks[name] !== undefined)
             .reduce((inner, [, tag]) => `<${tag}>${inner}</${tag}>`, text);
-        const link = marks["link"] === undefined ? undefined : Link.parse(marks["link"]);
 
-        return link === undefined ? styled : `<a href="${Html.encode(link.href)}">${styled}</a>`;
+        // link it where the address leads outside the space
+        const link = TextValue.link.safeParse(marks["link"]);
+
+        return link.success ? `<a href="${Html.encode(link.data.href)}">${styled}</a>` : styled;
     });
 
     return written.join("");
