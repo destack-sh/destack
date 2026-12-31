@@ -754,18 +754,17 @@ export class SpaceProjector {
         const added = [...wanted]
             .filter(([share, { until }]) => SpaceProjector.#untilOf(current.get(share)) !== until)
             .map(([, share]) => share);
-        const [people = [], addresses = []] = SHARED.map((related) =>
-            added
-                .filter(({ relation }) => relation === related)
-                .map(({ relation, subject, until }) =>
-                    relationship.call("touch", {
-                        object,
-                        relation,
-                        subject,
-                        ...(Number.isFinite(until) ? { expiresAt: until } : {}),
-                    }),
-                ),
-        );
+        const touch = ({ relation, subject, until }: (typeof added)[number]) =>
+            relationship.call("touch", {
+                object,
+                relation,
+                subject,
+                ...(Number.isFinite(until) ? { expiresAt: until } : {}),
+            });
+
+        // find the addresses new to the space
+        const isNew = ({ subject }: (typeof added)[number]) =>
+            principal.contact.is(subject) && !current.has(Subject.key(subject));
 
         // remove each person or address without a share
         const removed = known
@@ -774,8 +773,12 @@ export class SpaceProjector {
                 relationship.call("delete", { ...relationship.in(each.scope), id: each.id }),
             );
 
-        // write each address apart, as a day limits the new ones
-        const writes = [[...people, ...removed], ...addresses.map((call) => [call])];
+        // write each new address apart after the rest, as a day limits them
+        const rest = added.filter((share) => !isNew(share)).map(touch);
+        const writes = [
+            [...rest, ...removed],
+            ...added.filter(isNew).map((share) => [touch(share)]),
+        ];
         for (const calls of writes.filter((each) => each.length > 0)) {
             const { watermark } = await ObjectRemote.mutate(
                 remote,
