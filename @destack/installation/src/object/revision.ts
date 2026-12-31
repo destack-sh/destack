@@ -25,7 +25,7 @@ import { ObjectReference } from "@destack/sync";
 /** The revision namespace: the DNS namespace's UUIDv8 of installation-revision.destack.app. */
 const REVISION_NAMESPACE: Uuid = "472ed1a0-20d1-8e8e-b9d9-c6879123e146";
 
-/** An immutable evaluation of an installation's selected build. */
+/** An evaluation of an installation's selected build. */
 export const installationRevision = defineObject(
     {
         name: "installation-revision",
@@ -41,7 +41,7 @@ export const installationRevision = defineObject(
                 })
                 .local()
                 .labeled(t.context("label")`installation`),
-            /** The space's build evaluated: compiled here or pulled as a release. */
+            /** The latest build of its image: compiled here or pulled as a release. */
             build: field
                 .reference((): ObjectOf<{ identity: "build" }> => build, {
                     delete: "restrict",
@@ -64,7 +64,7 @@ export const installationRevision = defineObject(
             requirements: field.json(schema.array(ResourceRequirement)),
             /** The installation's generation the revision was made at. */
             generation: field.integer().hidden(),
-            /** The SHA-256 digest of the build and the bindings. */
+            /** The SHA-256 digest of the build's image and the bindings. */
             digest: field.string(Digest).hidden(),
         },
         constraints: {
@@ -80,6 +80,7 @@ export const installationRevision = defineObject(
                 read: through("installation", "read"),
                 list: through("installation", "read"),
                 create: none(),
+                write: none(),
                 control: through("installation", "control"),
             },
         },
@@ -106,10 +107,11 @@ export const installationRevision = defineObject(
                 packageId: PackageId,
             }),
         }),
+        update: method.update({ visibility: "package", fields: ["build"] }),
     }),
 );
 
-/** An immutable evaluation applied to an installation. */
+/** An evaluation applied to an installation. */
 export type InstallationRevision = SelectRecord<typeof installationRevision.table>;
 
 /** What a revision records of its build: dependencies, states, release and declarations. */
