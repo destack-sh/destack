@@ -1,5 +1,5 @@
 import { DeviceRequest } from "@destack/view/browser/request";
-import { BUILD_PARAMETER, PageHead } from "@destack/view/declare";
+import { BUILD_PARAMETER, PageHead, ViewAddress } from "@destack/view/declare";
 import { Failure } from "@destack/error";
 import { describedBuild, testIdentity } from "@destack/object/test";
 import { type Crypto, type Environment } from "@destack/environment";
@@ -794,6 +794,37 @@ interface PageConnection {
     readonly bookmark?: Bookmark;
     /** The path of the store, the scope's own by default. */
     readonly mount?: string;
+}
+
+/** Call over a connection's socket with a session. */
+export function callAs(connection: ObjectConnection, session: string): ObjectConnection {
+    return connection.as(async (request) => {
+        const headers = new Headers(request.headers);
+        headers.set("authorization", `Bearer ${session}`);
+
+        return new Request(request, { headers });
+    });
+}
+
+/** Connect to a home through its tasks installation, built from a package. */
+export async function connectTasks(described: typeof tasksPackage) {
+    // install notes and tasks
+    const opened = await openHome();
+    const { crypto } = opened.computer.environment;
+    await install(opened, await notesBuild(crypto), "notes");
+    await install(opened, await tasksBuild(crypto, described), "tasks");
+    const connect = async (installation: string, path: string) => {
+        const address = ViewAddress.of({ space: opened.address, installation, path });
+        const page = await openPage(opened, address);
+
+        return { page, store: page.connect(opened.spaceId) };
+    };
+
+    // write a note as the owner through notes
+    const written = await connect("notes", "/");
+    await written.store.run(note, "create", { slug: "groceries", title: "Groceries" });
+
+    return { opened, tasks: await connect("tasks", "/board") };
 }
 
 /** Connect from a page to a scope's store, the upgrade sent like the page's other requests. */
