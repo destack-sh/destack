@@ -523,10 +523,13 @@ export class ActionInput {
 
     /** Whether a person gives the input: shown, and required or optional with a plain value. */
     get isAsked(): boolean {
+        // leave out an optional value people cannot enter or pick, such as an object of any type
+        const { type } = this;
+        const isPlain = type.kind !== "json" && !(type.kind === "object" && type.types === "any");
+
         return (
             !this.isHidden &&
-            (this.presence === "required" ||
-                (this.presence === "optional" && this.type.kind !== "json"))
+            (this.presence === "required" || (this.presence === "optional" && isPlain))
         );
     }
 
