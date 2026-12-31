@@ -1,16 +1,19 @@
+import type { RunImport } from "@destack/object/workload";
 import type { Crypto } from "@destack/environment";
 import { defineServer } from "@destack/object/server";
 import { testBuild } from "@destack/object/test";
 import { PackageVersion } from "@destack/package";
 import { type BuildReader, MemoryBuild } from "@destack/package/manifest";
-import { nth } from "@destack/schema";
+import { type JsonObject, type JsonValue, nth, present } from "@destack/schema";
 import {
     COLLECTION_KIND,
     type CollectionRecord,
     type CollectionType,
+    type CreateInput,
     defineCollection,
     SOURCE_KIND,
     SourceDescription,
+    type Write,
 } from "../declare/index.ts";
 import bridgePackage from "../package.ts";
 import type { RecordType } from "../record/index.ts";
@@ -30,20 +33,59 @@ const PROVIDER = {
     }),
 };
 
-/** A bridge to a provider that lists the records of a test. */
+/** A bridge to a provider that lists and creates the records of a test. */
 export class TestBridge {
-    /** The collection of public addresses. */
-    readonly collection: CollectionType;
+    /** The types of records, parents first. */
+    readonly #types: readonly RecordType[];
+    /** The types of records that the provider creates. */
+    creates: readonly RecordType[] = [];
     /** The records at the provider. */
     records: CollectionRecord[] = [];
+    /** Answer a creation, by default with the record as it is. */
+    create: (record: CollectionRecord) => Write = (record) => ({ kind: "written", record });
 
     /** Create a bridge for its types of records, parents first. */
     constructor(...records: readonly RecordType[]) {
-        this.collection = defineCollection(
-            { name: "public", records },
-            (method) => ({ list: method.list() }),
+        this.#types = records;
+    }
+
+    /** The collection of public addresses. */
+    get collection(): CollectionType {
+        const { creates } = this;
+
+        return defineCollection(
+            { name: "public", records: this.#types },
+            (method) => ({
+                list: method.list(),
+                ...(creates.length === 0 ? {} : { create: method.create({ records: creates }) }),
+            }),
             PROVIDER,
         );
+    }
+
+    /** Create a record of the only type that the provider creates. */
+    async #create({ key, parent, values }: CreateInput): Promise<Write> {
+        // answer the creation
+        const { reference } = nth(this.creates, 0);
+        const answer = this.create({
+            type: reference,
+            key,
+            parent,
+            values,
+            version: null,
+            updatedAt: null,
+            fields: null,
+            isDeletable: true,
+            creation: key,
+        });
+
+        // list the record from now on
+        if (answer.kind === "written") {
+            this.records.push(...(answer.parents ?? []));
+            this.records.push(...(answer.record === null ? [] : [answer.record]));
+        }
+
+        return await Promise.resolve(answer);
     }
 
     /** Build the package of the provider. */
@@ -62,7 +104,11 @@ export class TestBridge {
                     records: this.records,
                     deleted: "unlisted",
                     next: { kind: "later", cursor: null },
+                    isCreatable: this.creates.length > 0,
                 }),
+            ...(this.creates.length === 0
+                ? {}
+                : { create: async (input) => await this.#create(input) }),
         });
 
         return {
@@ -83,11 +129,8 @@ export class TestBridge {
                             telemetry: environment.telemetry,
                             webhook,
                             lease: async (...given) => await Provider.lease(...given),
-                            run: async (_packageId, _reference, input) =>
-                                await handle(
-                                    nth(input, 0),
-                                    async () => await Promise.resolve(null),
-                                ),
+                            run: async (_packageId, _reference, input, imports) =>
+                                await handle(nth(input, 0), answerOf(imports)),
                         }),
                     },
                     kinds: [
@@ -103,4 +146,14 @@ export class TestBridge {
             providers: [],
         };
     }
+}
+
+/** Answer a bridge through the functions of the server, without a request to a provider. */
+function answerOf(imports: Readonly<Record<string, RunImport>>) {
+    return async (name: string, input: JsonObject): Promise<JsonValue> => {
+        const { signal } = new AbortController();
+        const answer = await present(imports[name], `the import ${name}`)(input, signal);
+
+        return answer instanceof Response ? null : answer;
+    };
 }
