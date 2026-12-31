@@ -401,7 +401,8 @@ export class SpaceDifference {
             : [];
 
         // compare over the empty tables of an app that a restore to undo added
-        const isHistoryAbsent = isMoved || (await isHistoryAbsentIn(space, base, wanted));
+        const isHistoryAbsent =
+            isMoved || (await isHistoryAbsentIn(comparison, database.state.environment));
         const { sequence } = await database.log.position();
         const empty = Object.fromEntries(additions.tables.map((name) => [name, []]));
 
@@ -420,6 +421,11 @@ export class SpaceDifference {
             isHistoryAbsent,
             listed,
         );
+    }
+
+    /** The store serving the pages of both snapshots in this comparison. */
+    get store(): DatabaseDifferenceOptions["store"] {
+        return this.#comparison.store;
     }
 
     /** Report whether a table has the installations or resources of a space. */
@@ -618,11 +624,11 @@ export class SpaceDifference {
         readonly changes: ObjectChangeList;
     }> {
         // compare the tables of the apps that the space has
-        const { blobs, database } = this.#space;
+        const { database } = this.#space;
         const { environment } = database.state;
         const applied = await DatabaseHandle.applied(database);
         const difference = await this.database(applied);
-        const { base, snapshot } = this.#comparison;
+        const { base, snapshot, store } = this.#comparison;
         const { restore, selection } = this.options;
 
         // skip the types that no restore writes, which an earlier backup can have
@@ -675,7 +681,7 @@ export class SpaceDifference {
                 // count each row outside the trash
                 let total = 0;
                 for (const page of rows.tables[name] ?? []) {
-                    for (const row of await SnapshotPage.encoded(blobs, page, environment)) {
+                    for (const row of await SnapshotPage.encoded(store, page, environment)) {
                         if ((row["deletedAt"] ?? null) === null) {
                             changes.addEncoded(name, { kind, row });
                             total += 1;
@@ -862,9 +868,14 @@ export class SpaceDifference {
     /** Read the builds of the file by their identifiers. */
     async #builds(): Promise<ReadonlyMap<string, BuildRow>> {
         // read every page
-        const { blobs, database } = this.#space;
+        const { database } = this.#space;
         const { environment } = database.state;
-        const pages = DatabaseSnapshot.rows(blobs, this.wanted, build.table, environment);
+        const pages = DatabaseSnapshot.rows(
+            this.#comparison.store,
+            this.wanted,
+            build.table,
+            environment,
+        );
         const rows = (await Array.fromAsync(pages)).flat().map((row) => BuildRow.parse(row));
 
         return new Map(rows.map((row) => [this.replace(row.id), row]));
@@ -897,7 +908,7 @@ export class SpaceDifference {
         if (added.length === 0) {
             return new Map();
         }
-        const { blobs, database } = this.#space;
+        const { database } = this.#space;
         const { environment } = database.state;
         const omissions = new Map<string, BackupOmission>();
         const states = await this.#states();
@@ -923,7 +934,12 @@ export class SpaceDifference {
             const counts = await Promise.all(
                 types.map(
                     async ([table]) =>
-                        await DatabaseSnapshot.count(blobs, this.wanted, environment, table),
+                        await DatabaseSnapshot.count(
+                            this.#comparison.store,
+                            this.wanted,
+                            environment,
+                            table,
+                        ),
                 ),
             );
             const count = counts.reduce((total, each) => total + each, 0);
@@ -943,7 +959,12 @@ export class SpaceDifference {
         // read the states that the database has
         const { blobs, database } = this.#space;
         const { environment } = database.state;
-        const pages = DatabaseSnapshot.rows(blobs, this.wanted, databaseState.table, environment);
+        const pages = DatabaseSnapshot.rows(
+            this.#comparison.store,
+            this.wanted,
+            databaseState.table,
+            environment,
+        );
         const rows = (await Array.fromAsync(pages)).flat();
         const applied = rows.filter(({ status }) => status === "applied");
         const states = await Promise.all(
@@ -1025,13 +1046,17 @@ export class SpaceDifference {
         };
 
         // read every field with a principal of the types that no app serves yet
-        const { blobs, database } = this.#space;
+        const { database } = this.#space;
         const { environment } = database.state;
         const served = new Set(objects.map(({ table }) => table[TABLE].sqlName));
         const unserved = Object.keys(this.#wanted.types).filter((each) => !served.has(each));
         for (const name of this.options.selection === null ? unserved : []) {
             for (const page of this.wanted.tables[name] ?? []) {
-                for (const row of await SnapshotPage.encoded(blobs, page, environment)) {
+                for (const row of await SnapshotPage.encoded(
+                    this.#comparison.store,
+                    page,
+                    environment,
+                )) {
                     count(principalsOf(row).map((id) => this.replace(id)));
                 }
             }
@@ -1319,11 +1344,10 @@ async function additionsOf(
     }
 
     // list the links of the restored snapshot, of which it deleted none
-    const { blobs, database } = space;
-    const { environment } = database.state;
+    const { environment } = space.database.state;
     const links = new Set<unknown>();
     for await (const rows of DatabaseSnapshot.rows(
-        blobs,
+        restored.store,
         restored.wanted,
         accessRelationship,
         environment,
@@ -1404,14 +1428,12 @@ function stampOf(
 
 /** Report whether a space has no history as old as that of a backup, so it never had that one. */
 async function isHistoryAbsentIn(
-    { blobs, database }: Space,
-    base: DatabaseSnapshot,
-    snapshot: DatabaseSnapshot,
+    { store, base, snapshot }: Pick<DatabaseDifferenceOptions, "store" | "base" | "snapshot">,
+    environment: Space["database"]["state"]["environment"],
 ): Promise<boolean> {
     // read the segments of both, whose times stay when small ones become a large one
-    const { environment } = database.state;
     const segmentsOf = async (each: DatabaseSnapshot) => {
-        const pages = DatabaseSnapshot.rows(blobs, each, eventSegment, environment);
+        const pages = DatabaseSnapshot.rows(store, each, eventSegment, environment);
 
         return (await Array.fromAsync(pages))
             .flat()

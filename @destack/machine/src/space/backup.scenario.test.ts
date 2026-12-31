@@ -27,9 +27,10 @@ import type { InstanceSpec } from "../runtime/index.ts";
 import { FILES, JOTTER, TestRelease } from "../test/release.ts";
 import { TestRuntime } from "../test/runtime.ts";
 import { TestSpace } from "../test/space.ts";
+import { SpaceDifference } from "./difference.ts";
 import { SpaceExport } from "./export.ts";
 import { SpaceRestore } from "./restore.ts";
-import { SpaceSnapshot } from "./snapshot.ts";
+import { LocalSnapshotStore, SpaceSnapshot } from "./snapshot.ts";
 import { Space } from "./space.ts";
 
 /** A runtime that runs a function for each instance it starts. */
@@ -1308,4 +1309,77 @@ test("compare a backup without writing blobs", async () => {
     const compared = await backup.compare({ spaceId: fixture.id, id });
     expect(compared.changes).toHaveLength(1);
     expect(await blobsOf()).toEqual(before);
+});
+
+test("compare a backup with archived events", async () => {
+    // back up a space, rename its note, and flush call events into an archived segment
+    const { fixture, backup, id } = await openRenamed();
+    const space = await fixture.space;
+    await space.events.flush();
+    await fixture.simulation.idle();
+
+    // compare against the backup while the current state has flushed event segments
+    const compared = await backup.compare({ spaceId: fixture.id, id });
+    expect(
+        compared.changes.map(({ type, added, changed, trashed, deleted }) => ({
+            type,
+            added,
+            changed,
+            trashed,
+            deleted,
+        })),
+    ).toEqual([{ type: "note", added: 0, changed: 1, trashed: 0, deleted: 0 }]);
+});
+
+test("compare a backup without an uninstalled app", async () => {
+    // purge journal so the backup lacks its tables, then create the backup
+    const { fixture } = await openSpace();
+    const { id: spaceId } = fixture;
+    const owner = fixture.as(fixture.owner.subject).stepUp().client(installationPackage);
+    await fixture.install(JOURNAL_PACKAGE.build);
+    await fixture.simulation.idle();
+    const [initial] = await owner.installation.findMany({
+        scope: spaceId,
+        where: { packageId: journal.id },
+    });
+    await owner.installation.purge({ scope: spaceId, id: present(initial, "the journal").id });
+    await fixture.simulation.idle();
+    const { id } = await owner.backup.create({ spaceId, title: "Without journal" });
+    await fixture.simulation.idle();
+
+    // install journal and create two notes in tables that the earlier backup lacks
+    await fixture.install(JOURNAL_PACKAGE.build);
+    const notes = fixture.as(fixture.owner.subject).client(journal).note;
+    await notes.create({ scope: spaceId, title: "First", body: [] });
+    await notes.create({ scope: spaceId, title: "Second", body: [] });
+    await fixture.simulation.idle();
+
+    // compare the local current-state snapshot against the earlier backup, counting current-only rows as deleted
+    const space = await fixture.space;
+    const [row] = await fixture.database
+        .select({ snapshot: object.backup.table.snapshot })
+        .from(object.backup.table)
+        .where(eq(object.backup.table.id, id));
+    const wanted = present(row?.snapshot, "the backup snapshot");
+    await using local = await LocalSnapshotStore.open(space.machine.environment);
+    const base = await SpaceSnapshot.database(space, local);
+    const difference = await SpaceDifference.of(space, {
+        base: { digest: base, store: local },
+        wanted: { digest: wanted, store: space.blobs },
+        selection: null,
+        restore: null,
+    });
+    const { objects } = await space.store();
+    const { types } = await difference.count(objects, null);
+    expect(
+        types
+            .filter((each) => each.packageId === journal.id)
+            .map(({ type, added, changed, trashed, deleted }) => ({
+                type,
+                added,
+                changed,
+                trashed,
+                deleted,
+            })),
+    ).toEqual([{ type: "note", added: 0, changed: 0, trashed: 0, deleted: 2 }]);
 });
