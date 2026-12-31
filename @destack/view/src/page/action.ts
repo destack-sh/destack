@@ -85,6 +85,7 @@ import { FamilyError, Failure } from "@destack/error";
 import { ViewError } from "../error/index.ts";
 import { ObjectPath } from "../declare/address.ts";
 import { ViewState } from "../declare/state.ts";
+import { escapeLayerOf } from "../primitives/escape.ts";
 import {
     canonicalize,
     type JsonObject,
@@ -2773,11 +2774,16 @@ export class ActionRegistry {
         const focus = this.target(event);
         const path = this.#focusPath(focus);
         const isField = isTextField(event.target);
+
+        // leave Escape in an open layer to it
+        const isEscape = event.key === "Escape" && focus !== null;
+        const layer = isEscape ? escapeLayerOf(focus) : undefined;
+        const around = [part, layer].filter((each) => each !== undefined);
         const bindings = this.actions(focus).flatMap((action) => {
             // take one handled in the part, where its focus may be
             const key = DeclarationReference.key(action.reference);
             const handler = this.#find(key, focus, path)?.element;
-            const isOwn = part === undefined || (handler !== undefined && part.contains(handler));
+            const isOwn = around.every((each) => handler !== undefined && each.contains(handler));
             const isBound =
                 isOwn && (action.focus === "any" || !isField) && this.allows(action, event);
 
@@ -2791,7 +2797,7 @@ export class ActionRegistry {
         // bind the forwarded keybindings after them, where focus allows
         const forwarded = this.#forwarded;
         const forwarding = (forwarded?.keybindings() ?? []).filter(
-            ({ focus: allowed }) => part === undefined && (allowed === "any" || !isField),
+            ({ focus: allowed }) => around.length === 0 && (allowed === "any" || !isField),
         );
 
         // run what the press completes: an own action, else a forwarded one on its page

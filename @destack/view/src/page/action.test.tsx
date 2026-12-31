@@ -60,7 +60,7 @@ import { type SearchResult, Submission, Subscription } from "@destack/object/cli
 import { DeviceReplica } from "@destack/object/device";
 import { type ObjectReference, Scope } from "@destack/sync";
 import { testWorld } from "../test/browser.ts";
-import { frame } from "../test/dom.ts";
+import { frame, stubPopovers } from "../test/dom.ts";
 import { LOADING_DELAY } from "../solid/loading.ts";
 import { render, wait } from "../test/index.ts";
 import { type SearchState, useSearch } from "../scope/index.ts";
@@ -942,6 +942,46 @@ test("run stroke sequences", async () => {
         ran: ["go", "mark", "go"],
         taken: [true, true, true, true, true, true, false, true, false, true],
     });
+});
+
+test("leave Escape to an open popover", async () => {
+    // bind Escape on the page, around an open popover with a button
+    stubPopovers();
+    const ran: string[] = [];
+    const clear = defineAction({
+        name: "clear",
+        title: t`Clear`,
+        icon: "circle",
+        keybinding: "escape",
+    });
+    const closing = new AbortController();
+    const actions = new ActionRegistry();
+    actions.handle(clear, { run: () => void ran.push("clear") });
+    actions.listen(closing.signal);
+    const popover = document.createElement("div");
+    const button = document.createElement("button");
+    popover.append(button);
+    document.body.append(popover);
+    popover.showPopover();
+    onTestFinished(() => {
+        closing.abort();
+        popover.remove();
+    });
+
+    // press it in the popover, then on the page
+    const taken = [button, document.body].map((target) => {
+        const event = new KeyboardEvent("keydown", {
+            key: "Escape",
+            bubbles: true,
+            cancelable: true,
+        });
+        target.dispatchEvent(event);
+
+        return event.defaultPrevented;
+    });
+    await Promise.resolve();
+
+    expect({ ran, taken }).toEqual({ ran: ["clear"], taken: [false, true] });
 });
 
 test("list actions once their handlers load", async () => {
