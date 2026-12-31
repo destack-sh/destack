@@ -658,9 +658,21 @@ test("refuse invalid calls and keys", async () => {
                 owner,
             ),
         ),
+        await refusal(() =>
+            defineAction(
+                {
+                    name: "note.addNote",
+                    title: t`Add`,
+                    icon: "circle",
+                    call: () => note.prepare("create", { title: "New" }),
+                    requires: note.action("create"),
+                },
+                owner,
+            ),
+        ),
     ];
 
-    // expect each refused: the call by its variable, the keys by their syntax and their input
+    // expect each refused: the calls by a variable and a second permission, the keys by syntax and input
     expect(refused).toEqual([
         [
             "BAD_REQUEST",
@@ -676,6 +688,11 @@ test("refuse invalid calls and keys", async () => {
             "BAD_REQUEST",
             "DEFINITION_INVALID",
             "key combinations 'mod+p' of action 'pin' are invalid: no input 'place'",
+        ],
+        [
+            "BAD_REQUEST",
+            "DEFINITION_INVALID",
+            "action 'note.addNote' is invalid: requires 'note.create' beside its call",
         ],
     ]);
 });
