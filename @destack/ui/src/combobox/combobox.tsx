@@ -326,6 +326,10 @@ export class ComboboxState {
         if (this.properties.multiple === true) {
             this.selection.toggle(value);
             this.autocomplete.type("");
+            if (this.properties.closeOnSelect === true) {
+                this.open(false, new OpenChange("item-press"));
+            }
+
             return;
         }
 
@@ -370,6 +374,8 @@ export type ComboboxProperties = {
         | null;
     /** Handle the person typing, such as to load the options that match. */
     readonly onInputValueChange?: (text: string) => void;
+    /** Whether a choice closes the list of a multiple combobox, as it does in a single one. */
+    readonly closeOnSelect?: boolean;
     /** Handle the person creating an option from the typed text through `ComboboxCreate`. */
     readonly onCreate?: (text: string) => void;
     /** Whether typed text can become an option, any text by default. */
@@ -423,6 +429,14 @@ export function ComboboxInput(
     properties: ComboboxElementProperties<
         Omit<InputProperties, "value" | "onInput" | "onKeyDown" | "onClick" | "onBlur" | "ref">
     > & {
+        /** Handle the person typing, once the combobox has the text. */
+        readonly onInput?: (
+            event: InputEvent & { readonly currentTarget: HTMLInputElement },
+        ) => void;
+        /** Handle the person leaving the input, with the typed text still in it. */
+        readonly onBlur?: (
+            event: FocusEvent & { readonly currentTarget: HTMLInputElement },
+        ) => void;
         /** The parts at the input's end, such as its trigger. */
         readonly children?: JSX.Element;
     },
@@ -430,7 +444,7 @@ export function ComboboxInput(
     // read the combobox and the reader's direction
     const combobox = useCombobox();
     const locale = useLocale();
-    const rest = omit(properties, "xstyle", "style", "children");
+    const rest = omit(properties, "xstyle", "style", "onInput", "onBlur", "children");
 
     return (
         <InputGroup
@@ -456,6 +470,7 @@ export function ComboboxInput(
                     // filter by the typed text and show the matches
                     combobox.autocomplete.type(event.currentTarget.value);
                     combobox.open(true, new OpenChange("input", event));
+                    properties.onInput?.(event);
                 }}
                 onKeyDown={(event) => steer(event, combobox, locale().direction)}
                 onClick={(event) => {
@@ -467,6 +482,7 @@ export function ComboboxInput(
                     }
                 }}
                 onBlur={(event) => {
+                    properties.onBlur?.(event);
                     combobox.open(false, new OpenChange("focus-out", event));
                     combobox.leave();
                 }}

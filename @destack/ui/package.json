@@ -145,6 +145,7 @@
         "./sort": "./src/sort/index.ts",
         "./sortable": "./src/sortable/index.ts",
         "./spinner": "./src/spinner/index.ts",
+        "./subject-field": "./src/subject-field/index.ts",
         "./switch": "./src/switch/index.ts",
         "./status": "./src/status/index.ts",
         "./table": "./src/table/index.ts",

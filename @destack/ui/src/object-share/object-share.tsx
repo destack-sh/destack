@@ -1,4 +1,4 @@
-import { principal, anyone, Contact, type RoleName, Role } from "@destack/access";
+import { principal, anyone, type RoleName, Role } from "@destack/access";
 import { AsyncBoundary } from "../boundary/index.ts";
 import { argument, type Message, t } from "@destack/locale";
 import * as style from "@destack/style";
@@ -35,7 +35,6 @@ import {
     useLookup,
     useMount,
     useObjectAppearance,
-    usePrincipals,
     useQuery,
     useSubjects,
 } from "@destack/view";
@@ -45,16 +44,9 @@ import { Avatar, AvatarFallback, SubjectAvatar, useSubjectTitle } from "../avata
 import { Button } from "../button/index.ts";
 import { OverlayContext } from "../layer/index.ts";
 import { Skeleton } from "../skeleton/index.ts";
+import { SubjectField, SubjectFieldContent, SubjectFieldInput } from "../subject-field/index.ts";
 import { Cluster } from "../cluster/index.ts";
 import { ChoiceIcon } from "../choice-icon/index.ts";
-import {
-    Combobox,
-    ComboboxContent,
-    ComboboxCreate,
-    ComboboxEmpty,
-    ComboboxInput,
-    ComboboxItem,
-} from "../combobox/index.ts";
 import { ObjectRequests, ObjectViewOnly } from "../object-request/index.ts";
 import {
     Item,
@@ -203,11 +195,6 @@ const ROLE_TITLES: { readonly [Name in RoleName]: Message } = {
     Commenter: t.context("label")`Can comment`,
     Viewer: t.context("label")`Can view`,
 };
-
-/** Report whether typed text is an email address. */
-function isEmail(typed: string): boolean {
-    return schema.email().safeParse(typed).success;
-}
 
 /** Read the icon of a role, a shield for one people define. */
 function iconOf(roleId: RoleId): IconName {
@@ -500,16 +487,8 @@ export function ObjectAccess(properties: {
     };
 
     // offer the principals without access
-    const principals = createMemo(usePrincipals());
-    const choices = () => {
-        const keys = new Set(
-            people()
-                .filter((each) => !isEnded(each))
-                .map((each) => Subject.key(each.subject)),
-        );
-
-        return principals().filter((choice) => !keys.has(Subject.key(Subject.parse(choice.value))));
-    };
+    const isOffered = (subject: Subject) =>
+        !people().some((each) => !isEnded(each) && Subject.same(each.subject, subject));
 
     // start a relationship action
     const [anchor, setAnchor] = createSignal<HTMLElement | null>(null, { ownedWrite: true });
@@ -531,26 +510,18 @@ export function ObjectAccess(properties: {
     };
 
     // let a chosen principal view at once
-    const [chosenKey, setChosenKey] = createSignal<string | undefined>(undefined, {
-        ownedWrite: true,
-    });
-    const add = (key: string | null | undefined) => {
-        // find who was chosen, and what is left of an earlier share with them
-        const chosen = choices().find((choice) => choiceKey(choice) === key);
-        const subject = chosen === undefined ? undefined : Subject.parse(chosen.value);
-        const ended = people().find(
-            (each) => subject !== undefined && isEnded(each) && Subject.same(each.subject, subject),
-        );
+    const add = (subject: Subject) => {
+        // find what is left of an earlier share with them
+        const ended = people().find((each) => isEnded(each) && Subject.same(each.subject, subject));
 
         // give an ended share again as a viewer
         if (ended !== undefined) {
             startOn("update", ended, { role: roleOf(Role.VIEWER.id) });
         }
         // share with anyone else
-        else if (subject !== undefined) {
+        else {
             grant(Role.VIEWER.id, { subject });
         }
-        setChosenKey(undefined);
     };
 
     // copy an address, telling the person
@@ -594,12 +565,6 @@ export function ObjectAccess(properties: {
         else {
             startOn("update", current, { role: roleOf(chosen), isLink: true });
         }
-    };
-
-    // let the person of a typed email view
-    const addEmail = (typed: string) => {
-        const subject = Contact.subject(Contact.email(schema.email().parse(typed)));
-        grant(Role.VIEWER.id, { subject });
     };
 
     // read who the person is, to mark their own row
@@ -660,48 +625,31 @@ export function ObjectAccess(properties: {
                             <Stack space="4">
                                 {/* Invite, for a manager */}
                                 <Show when={isEditable()}>
-                                    <Combobox
-                                        value={chosenKey()}
-                                        onValueChange={add}
-                                        onCreate={addEmail}
-                                        isCreatable={isEmail}
+                                    <SubjectField
+                                        value={[]}
+                                        onValueChange={(added) =>
+                                            added.forEach(({ subject }) => add(subject))
+                                        }
+                                        isOffered={isOffered}
                                     >
-                                        <ComboboxInput
+                                        <SubjectFieldInput
                                             autofocus
                                             aria-label={locale().render(t.context("label")`Person`)}
                                             placeholder={locale().render(
                                                 t.context("label")`Add people, agents or an email`,
                                             )}
                                         />
-                                        <ComboboxContent>
-                                            <ComboboxEmpty status="complete">
-                                                {locale().render(
-                                                    t.context("title")`Enter a person or an email`,
-                                                )}
-                                            </ComboboxEmpty>
-                                            <ComboboxCreate>
-                                                {(typed) =>
-                                                    locale().render(
-                                                        t.context(
-                                                            "action",
-                                                        )`Share with ${argument("email")}`,
-                                                        { email: typed },
-                                                    )
-                                                }
-                                            </ComboboxCreate>
-                                            <For each={choices()}>
-                                                {(choice) => (
-                                                    <ComboboxItem
-                                                        value={choiceKey(choice)}
-                                                        textValue={choice.title}
-                                                    >
-                                                        <ChoiceIcon choice={choice} />
-                                                        {choice.title}
-                                                    </ComboboxItem>
-                                                )}
-                                            </For>
-                                        </ComboboxContent>
-                                    </Combobox>
+                                        <SubjectFieldContent
+                                            create={(typed) =>
+                                                locale().render(
+                                                    t.context(
+                                                        "action",
+                                                    )`Share with ${argument("email")}`,
+                                                    { email: typed },
+                                                )
+                                            }
+                                        />
+                                    </SubjectField>
                                 </Show>
 
                                 {/* Requests for access */}
@@ -1285,11 +1233,6 @@ function RoleMenu(properties: {
             </DropdownMenu>
         </Show>
     );
-}
-
-/** Read the key of a principal a choice offers. */
-function choiceKey(choice: Choice): string {
-    return Subject.key(Subject.parse(choice.value));
 }
 
 /** Rank a role in the list of people: owner, then the scopes' own roles, then the share roles. */

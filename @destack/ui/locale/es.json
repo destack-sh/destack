@@ -2618,7 +2618,7 @@
         "1xgijccdpfwvt": {
             "source": "Enter a person or an email",
             "context": "title",
-            "locations": ["src/object-share/object-share.tsx"],
+            "locations": ["src/subject-field/subject-field.tsx"],
             "translation": "Escribe una persona o un correo"
         },
         "1xlxwigbx7op8": {
@@ -9995,6 +9995,12 @@
             "context": "action",
             "locations": ["src/text-editor/actions.ts", "src/text-editor/range.tsx"],
             "translation": "Aceptar sugerencia"
+        },
+        "msjr169ho3rw": {
+            "source": "Add {$email}",
+            "context": "action",
+            "locations": ["src/subject-field/subject-field.tsx"],
+            "translation": "Añadir {$email}"
         },
         "mtomqcfekac1": {
             "source": "Chores",
