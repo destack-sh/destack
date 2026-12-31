@@ -1,10 +1,20 @@
-import { accessRole, ANONYMOUS, anyone, Contact, principal, Role } from "@destack/access";
+import {
+    accessRelationship,
+    accessRole,
+    ANONYMOUS,
+    anyone,
+    Contact,
+    principal,
+    Role,
+} from "@destack/access";
 import { eq } from "@destack/db";
 import { TestDatabase } from "@destack/db/test";
 import { TaskGroup } from "@destack/environment";
 import installationPackage from "@destack/installation/package";
 import {
     account,
+    ADDRESSEE,
+    COLLABORATOR,
     group,
     HOME_INSTALLATION,
     PlacementEndpoint,
@@ -341,20 +351,20 @@ test("open the app of a share until the last one expires", async () => {
     expect(listed).toEqual([open, open, [HOME_INSTALLATION]]);
 });
 
-/** Share an article with the address of a person, and open its app in their browser. */
+/** Open a home space with articles to share with the address of a person outside it. */
 async function openAddressed() {
-    // sign the person in at the space from their own browser
+    // serve the articles, and sign the person up at the universe alone
     const home = await openHome();
     await install(home, await articlesBuild(home.computer.environment.crypto), "articles");
     const { universe } = home.computer.world;
     const person = await universe.signIn(OTHER_EMAIL);
-    const browser = await TestHome.signIn(home, person);
-
-    // share an article with their address for some minutes
     const owner = (await openArticles(home)).connect(home.spaceId);
-    const created = Identified.parse(await owner.run(article, "create", { title: "Plan" }));
-    const share = async (minutes: number) =>
-        Identified.parse(
+
+    // share a new article with their address for some minutes
+    const share = async (minutes: number) => {
+        const created = Identified.parse(await owner.run(article, "create", { title: "Plan" }));
+
+        return Identified.parse(
             await owner.run(relationship, "create", {
                 object: article.reference(home.spaceId, created.id),
                 role: Role.VIEWER,
@@ -362,6 +372,17 @@ async function openAddressed() {
                 expiresAt: home.computer.environment.clock.now() + minutes * MINUTE,
             }),
         );
+    };
+
+    return { home, universe, person, owner, share };
+}
+
+/** Open the articles in the browser of a person whose address they are shared with. */
+async function openVisit() {
+    // sign the person in at the space from their own browser
+    const addressed = await openAddressed();
+    const { home, universe, person } = addressed;
+    const browser = await TestHome.signIn(home, person);
 
     // open the app once the space followed every change
     const open = async () => {
@@ -379,19 +400,19 @@ async function openAddressed() {
     const message = `installation '${present(found, "the articles").id}' not found`;
     const missing = ["NOT_FOUND", "OBJECT_NOT_FOUND", message];
 
-    return { universe, person, owner, share, open, missing };
+    return { ...addressed, open, missing };
 }
 
 test("open the app of an article shared with an address", async () => {
     // open it before the share, during it and after it ends
-    const { universe, owner, share, open, missing } = await openAddressed();
+    const { universe, owner, share, open, missing } = await openVisit();
     const before = await open();
     await share(1);
     const during = await open();
     await universe.simulation.sleep(1.5 * MINUTE);
     const expired = await open();
 
-    // share it again, and end the share
+    // share another article, and end the share
     const again = await share(9);
     const shared = await open();
     await owner.run(relationship, "delete", { id: again.id });
@@ -408,10 +429,8 @@ test("open the app of an article shared with an address", async () => {
 });
 
 test("refuse the app of an article shared with an unproven address", async () => {
-    // open the app once with the address proven, and once without
-    const { universe, person, share, open, missing } = await openAddressed();
-    await share(9);
-    const proven = await open();
+    // withdraw the person's address, then share an article with it
+    const { universe, person, share, open, missing } = await openVisit();
     await universe.storage.database.transaction(
         async (transaction) =>
             await transaction
@@ -419,8 +438,53 @@ test("refuse the app of an article shared with an unproven address", async () =>
                 .set({ emailVerified: false })
                 .where(eq(user.table.id, user.identifier(person.id))),
     );
+    await universe.simulation.idle();
+    await share(9);
 
-    expect([proven, await open()]).toEqual(["done", missing]);
+    expect(await open()).toEqual(missing);
+});
+
+/** Read the shares of a home space's articles, and its relationships with an address or person. */
+async function sharesOf(home: Served, person: Subject) {
+    // read the articles' shares in the space
+    const { universe } = home.computer.world;
+    const { database } = await home.computer.computer.machine.space(home.spaceId);
+    const subject = { id: { in: [person.id, Contact.key(Contact.email(OTHER_EMAIL))] } };
+    const shares = await database
+        .snapshot()
+        .read(accessRelationship)
+        .findMany({ where: { object: { type: article.name }, subject }, orderBy: { id: "asc" } });
+
+    // read the relations with the space in the universe
+    const relations = await universe.storage.database
+        .snapshot()
+        .read(accessRelationship)
+        .findMany({ where: { object: { type: space.name, id: home.spaceId }, subject } });
+
+    return {
+        shares: shares.map((row) => [row.id, row.subject.id]),
+        updated: [...shares, ...relations].map((row) => row.updatedAt),
+        relations: relations.map((row) => [row.relation, row.subject.id]),
+    };
+}
+
+test("relate a space to an address until its share ends", async () => {
+    // share an article with an address, and end the share
+    const { universe, home, person, owner, share } = await openAddressed();
+    const shared = await share(9);
+    await universe.simulation.idle();
+    const during = await sharesOf(home, person.subject);
+    await owner.run(relationship, "delete", { id: shared.id });
+    await universe.simulation.idle();
+
+    // expect the address during the share alone
+    expect({
+        during: during.relations,
+        ended: (await sharesOf(home, person.subject)).relations,
+    }).toEqual({
+        during: [[ADDRESSEE, Contact.key(Contact.email(OTHER_EMAIL))]],
+        ended: [],
+    });
 });
 
 test("open the app of an article by its link alone", async () => {

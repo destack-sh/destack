@@ -44,7 +44,13 @@ import { Digest, type Identifier, present, schema } from "@destack/schema";
 import { RequestId, Scope, Subject } from "@destack/sync";
 import { ObjectRemote } from "@destack/object/client";
 import type { ObjectStore } from "@destack/object/server";
-import { AccessContext, Caller, principal, Authorization, Relationship } from "@destack/access";
+import {
+    AccessContext,
+    Caller,
+    principal,
+    Authorization,
+    Relationship,
+} from "@destack/access";
 import { Failure } from "@destack/error";
 import { Scheduler } from "../machine/scheduler.ts";
 import type { TelemetryScope } from "@destack/telemetry";
@@ -55,6 +61,9 @@ const ASSIGNMENT_PLACEMENT: Relation = {
     cardinality: "one",
     on: { kind: "key", column: "id", parent: "placementId" },
 };
+
+/** The relations to a space of whom something in it is shared with. */
+const SHARED = [accountObject.COLLABORATOR, accountObject.ADDRESSEE];
 
 /** A space's role on a machine: placed here, moving here, or leaving. */
 export type SpaceRole = "primary" | "standby" | "leaving";
@@ -583,7 +592,7 @@ export class SpaceProjector {
         ];
     }
 
-    /** Declare the projection of the space's collaborators. */
+    /** Declare the projection of the space's collaborators and addressees. */
     collaborators(store: ObjectStore, remote: ObjectRemote): Projection {
         return {
             name: "destack.space.collaborator",
@@ -608,7 +617,7 @@ export class SpaceProjector {
         };
     }
 
-    /** Match the space's collaborators to the people its objects are shared with. */
+    /** Match the space's collaborators and addressees to whom its objects are shared with. */
     async #collaborator(key: string, store: ObjectStore, remote: ObjectRemote): Promise<void> {
         // act only for the hosted space
         if (key !== this.#spaceId) {
@@ -626,46 +635,52 @@ export class SpaceProjector {
             return;
         }
 
-        // read the people with a role on something in the space, whom the relation accepts
+        // read the people and addresses with a role on something in the space
         const object = accountObject.space.reference(row.scope, row.id);
         const { schema: declared } = store.authorizer;
-        const user = principal.user.name;
+        const types = { in: [principal.user.name, principal.contact.name] };
         const related = await reader
             .read(relationship.table)
-            .findMany({ where: { object: { scope: row.id }, subject: { type: user } } });
-        const shared = related.filter(
-            ({ roleId, subject }) =>
-                roleId !== null &&
-                declared.accepts({ object, relation: accountObject.COLLABORATOR, subject }),
-        );
-        const now = store.clock.now();
-        const wanted = SpaceProjector.#latest(shared, ({ subject }) => subject.id, now);
+            .findMany({ where: { object: { scope: row.id }, subject: { type: types } } });
 
-        // read the space's collaborators
-        const collaborators = await reader.read(relationship.table).findMany({
+        // relate each to the space by the relation that accepts it
+        const shared = related.flatMap(({ roleId, subject, expiresAt }) => {
+            const relation = SHARED.find((each) =>
+                declared.accepts({ object, relation: each, subject }),
+            );
+
+            return roleId === null || relation === undefined
+                ? []
+                : [{ relation, subject, expiresAt }];
+        });
+        const now = store.clock.now();
+        const wanted = SpaceProjector.#latest(shared, ({ subject }) => Subject.key(subject), now);
+
+        // read the space's collaborators and addressees
+        const known = await reader.read(relationship.table).findMany({
             where: {
                 object: { type: accountObject.space.name, id: row.id },
-                relation: accountObject.COLLABORATOR,
-                subject: { type: user },
+                relation: { in: SHARED },
+                subject: { type: types },
             },
         });
-        const known = new Map(collaborators.map((each) => [each.subject.id, each]));
+        const current = new Map(known.map((each) => [Subject.key(each.subject), each]));
 
-        // add each new person or changed end
+        // add each new person or address, or changed end
         const added = [...wanted]
-            .filter(([id, { until }]) => SpaceProjector.#untilOf(known.get(id)) !== until)
-            .map(([id, { until }]) =>
+            .filter(([share, { until }]) => SpaceProjector.#untilOf(current.get(share)) !== until)
+            .map(([, { relation, subject, until }]) =>
                 relationship.call("touch", {
                     object,
-                    relation: accountObject.COLLABORATOR,
-                    subject: principal.user.reference(Scope.universe.id, id),
+                    relation,
+                    subject,
                     ...(Number.isFinite(until) ? { expiresAt: until } : {}),
                 }),
             );
 
-        // remove each person without a share
-        const removed = collaborators
-            .filter((each) => !wanted.has(each.subject.id))
+        // remove each person or address without a share
+        const removed = known
+            .filter((each) => !wanted.has(Subject.key(each.subject)))
             .map((each) =>
                 relationship.call("delete", { ...relationship.in(each.scope), id: each.id }),
             );
