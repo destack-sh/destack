@@ -1,3 +1,15 @@
+import type { Clock } from "../clock/index.ts";
+
+/** When a task repeats, and what happens to its failures. */
+export interface Repetition {
+    /** The time between the end of a run and the next one. */
+    readonly milliseconds: number;
+    /** The clock that times it. */
+    readonly clock: Pick<Clock, "sleep">;
+    /** Report a failed run, after which the next one still comes. */
+    readonly report: (error: unknown) => void;
+}
+
 /** Tasks that run on one signal until the group closes, all aborted on the first failure. */
 export class TaskGroup implements AsyncDisposable {
     /** Aborts once the group closes, its parent aborts or a task fails. */
@@ -50,6 +62,26 @@ export class TaskGroup implements AsyncDisposable {
         this.#tasks.add(running);
 
         return controller;
+    }
+
+    /** Run a task now and after each interval, returning the controller that stops it alone. */
+    repeat(
+        task: (signal: AbortSignal) => Promise<unknown>,
+        { milliseconds, clock, report }: Repetition,
+    ): AbortController {
+        return this.run(async (signal) => {
+            while (!signal.aborted) {
+                // report a failure that is not the stop
+                await task(signal).catch((error: unknown) => {
+                    if (!signal.aborted) {
+                        report(error);
+                    }
+                });
+
+                // wait for the next run
+                await clock.sleep(milliseconds, signal);
+            }
+        });
     }
 
     /** Wait until every task ends, rethrowing the first failure once. */

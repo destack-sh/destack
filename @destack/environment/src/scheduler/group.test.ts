@@ -87,3 +87,32 @@ test("report a detached group's failure", async () => {
     // expect the failure alone
     expect(reported).toEqual([failure]);
 });
+
+test("repeat a task after failures", async () => {
+    // run a task whose first run fails, on a clock that passes at once
+    const failure = new Error("broken");
+    const log: unknown[] = [];
+    await using tasks = new TaskGroup();
+    const ended = Promise.withResolvers<void>();
+    let runs = 0;
+    const task = async () => {
+        runs += 1;
+        log.push(runs);
+        if (runs === 1) {
+            throw failure;
+        }
+        ended.resolve();
+    };
+    const sleep = async (milliseconds: number, signal?: AbortSignal) => {
+        log.push(`sleep ${milliseconds}`);
+        if (runs === 2) {
+            await waitAborted(signal ?? AbortSignal.abort());
+        }
+    };
+    tasks.repeat(task, { milliseconds: 50, clock: { sleep }, report: (error) => log.push(error) });
+    await ended.promise;
+    await tasks.close();
+
+    // expect the report, and the next run after the interval
+    expect(log).toEqual([1, failure, "sleep 50", 2, "sleep 50"]);
+});
