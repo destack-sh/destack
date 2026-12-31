@@ -40,14 +40,21 @@ interface CacheEntry<Value extends { readonly until?: number | undefined }> {
     readonly isLive: boolean;
 }
 
+/** Why cached reads are not current at a later position, with the table that decided it. */
+export type CacheConflict =
+    | { readonly kind: "epoch" | "compacted" }
+    | { readonly kind: "unlogged" | "changed"; readonly table: string };
+
 /** Why a resolution read its access again instead of taking a cached one, with a changed table. */
 export type CacheMiss =
+    | CacheConflict
     | { readonly kind: "position" | "incomplete" | "absent" | "expired" | "touched" }
     | { readonly kind: "version"; readonly table: string };
 
-/** Why a resolution kept no access: a position, a commit, a written row or an unversioned table. */
+/** Why a resolution cached no access: no known head, a commit, a written row or a table. */
 export type CacheSkip =
-    | { readonly kind: "position" | "generation" | "touched" }
+    | CacheConflict
+    | { readonly kind: "head" | "generation" | "touched" }
     | { readonly kind: "unversioned"; readonly table: string };
 
 /** A cache's answer: a current access, else why it has none. */
@@ -92,14 +99,14 @@ export class AuthorizerCache {
         return "value" in answer ? { access: answer.value } : answer;
     }
 
-    /** Cache a resolved access current up to the head, dropping the oldest read, else refuse it. */
+    /** Cache a resolved access up to the head, dropping the oldest read, or return why not. */
     put(
         key: string,
         access: Access,
         tables: readonly string[],
         reads: ReadSet,
         snapshot: Snapshot,
-    ): Promise<boolean> {
+    ): Promise<CacheSkip | undefined> {
         return this.#put(this.#accesses, CACHED_ACCESSES, key, access, tables, reads, snapshot);
     }
 
@@ -110,14 +117,14 @@ export class AuthorizerCache {
         return "value" in answer ? { decision: answer.value } : answer;
     }
 
-    /** Cache a checked decision current to the head, dropping the oldest read, else refuse it. */
+    /** Cache a checked decision up to the head, dropping the oldest read, or return why not. */
     putDecision(
         key: string,
         decision: Decision,
         tables: readonly string[],
         reads: ReadSet,
         snapshot: Snapshot,
-    ): Promise<boolean> {
+    ): Promise<CacheSkip | undefined> {
         return this.#put(this.#decisions, CACHED_DECISIONS, key, decision, tables, reads, snapshot);
     }
 
@@ -138,7 +145,7 @@ export class AuthorizerCache {
         return "value" in answer ? answer.value : undefined;
     }
 
-    /** Cache a scope's roles current up to the head, dropping the oldest read, else refuse it. */
+    /** Cache a scope's roles up to the head, dropping the oldest read, or return why not. */
     putRoles(
         scope: string,
         roles: {
@@ -150,7 +157,7 @@ export class AuthorizerCache {
         tables: readonly string[],
         reads: ReadSet,
         snapshot: Snapshot,
-    ): Promise<boolean> {
+    ): Promise<CacheSkip | undefined> {
         return this.#put(this.#roles, CACHED_ROLES, scope, roles, tables, reads, snapshot);
     }
 
@@ -191,7 +198,7 @@ export class AuthorizerCache {
         return { value: known.value };
     }
 
-    /** Cache an entry up to the head, dropping the oldest read past the limit, else refuse it. */
+    /** Cache an entry up to the head within a limit, or return why not. */
     async #put<Value extends { readonly until?: number | undefined }>(
         entries: Map<string, CacheEntry<Value>>,
         limit: number,
@@ -200,7 +207,7 @@ export class AuthorizerCache {
         touched: readonly string[],
         reads: ReadSet,
         snapshot: Snapshot,
-    ): Promise<boolean> {
+    ): Promise<CacheSkip | undefined> {
         // leave out the log's tables, which a read at a position goes through
         const tables =
             snapshot.position === undefined
@@ -214,14 +221,18 @@ export class AuthorizerCache {
         const versions = commits.versions(tables);
         const from = snapshot.position ?? snapshot.base;
 
-        // keep one read at the head there, and one read earlier once no change since touches its reads
-        const isCurrent =
-            from === undefined ||
-            (head !== undefined &&
-                (await this.#isUntouched(reads, reads.tables, from, head, database)));
-        if (!isCurrent) {
-            return false;
+        // refuse one read earlier without a known head, or once a change since touches its reads
+        if (from !== undefined) {
+            const skip: CacheSkip | undefined =
+                head === undefined
+                    ? { kind: "head" }
+                    : await this.#conflict(reads, reads.tables, from, head, database);
+            if (skip !== undefined) {
+                return skip;
+            }
         }
+
+        // cache it as the latest read
         entries.delete(key);
         entries.set(key, {
             value,
@@ -240,7 +251,7 @@ export class AuthorizerCache {
             entries.delete(oldest);
         }
 
-        return true;
+        return undefined;
     }
 
     /** Widen an entry's positions to a snapshot's, missing it once a change touches its reads. */
@@ -294,21 +305,15 @@ export class AuthorizerCache {
         // widen one forward to the head no change since touched in a changed table, at the head's versions
         else if (snapshot.position === undefined) {
             const tables = reads.tables.filter((table) => changed.includes(table[TABLE].sqlName));
-            const isUntouched = await this.#isUntouched(
-                reads,
-                tables,
-                positions[1],
-                target,
-                database,
-            );
+            const conflict = await this.#conflict(reads, tables, positions[1], target, database);
 
-            return isUntouched
+            return conflict === undefined
                 ? { ...known, versions, positions: [positions[0], target] }
                 : { miss: { kind: "version", table: nth(changed, 0) } };
         }
         // take one the log left alone since
         else {
-            const isUntouched = await this.#isUntouched(
+            const conflict = await this.#conflict(
                 reads,
                 reads.tables,
                 positions[1],
@@ -316,37 +321,48 @@ export class AuthorizerCache {
                 database,
             );
 
-            return isUntouched
+            return conflict === undefined
                 ? { ...known, positions: [positions[0], target] }
-                : { miss: { kind: "position" } };
+                : { miss: conflict };
         }
     }
 
-    /** Report whether no logged change to some tables between two positions touches reads. */
-    async #isUntouched(
+    /** Find why reads at a position are not current at a later one, undefined while they are. */
+    async #conflict(
         reads: ReadSet,
         tables: readonly Table[],
         after: LogPosition,
         through: LogPosition,
         database: DatabaseConnection,
-    ): Promise<boolean> {
-        // refuse positions in other log epochs, and tables the log lacks
+    ): Promise<CacheConflict | undefined> {
+        // refuse positions in other log epochs
+        if (after.log !== through.log || after.epoch !== through.epoch) {
+            return { kind: "epoch" };
+        }
+
+        // refuse tables the log lacks
         const { unlogged } = database.state;
-        if (
-            after.log !== through.log ||
-            after.epoch !== through.epoch ||
-            tables.some((table) => unlogged.has(table[TABLE].sqlName))
-        ) {
-            return false;
+        const names = tables.map((table) => table[TABLE].sqlName);
+        const missing = names.find((name) => unlogged.has(name));
+        if (missing !== undefined) {
+            return { kind: "unlogged", table: missing };
         }
 
         // read the changes between, unless there is nothing to read
         if (tables.length === 0 || after.sequence >= through.sequence) {
-            return true;
+            return undefined;
         }
         const changes = await this.#changesBetween(tables, after.sequence, through, database);
+        if (changes === undefined) {
+            return { kind: "compacted" };
+        }
 
-        return changes !== undefined && !changes.some((change) => reads.touches(change));
+        // find the first change that touches the reads
+        const change = changes.find((each) => reads.touches(each));
+
+        return change === undefined
+            ? undefined
+            : { kind: "changed", table: change.table[TABLE].sqlName };
     }
 
     /** Read the changes to some tables after a sequence once, absent once compacted. */

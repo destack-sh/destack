@@ -216,14 +216,39 @@ test("reuse cached roles at later positions until one changes", async () => {
     const recorded = snapshot.tracking(tables).recording(reads);
     const rows = await recorded.read(accessRole).findMany({ where: { scope: "personal" } });
     const roles = { rows, permissions: [], relationships: [] };
-    const isCached = await cache.putRoles("personal", roles, [...tables], reads, snapshot);
+    const skip = await cache.putRoles("personal", roles, [...tables], reads, snapshot);
 
     // read them after a commit that leaves the roles alone, and after another role
     await join("erin");
     const later = await cache.getRoles("personal", await at());
     await defineRole(2, []);
     const changed = await cache.getRoles("personal", await at());
-    expect([isCached, later, changed]).toEqual([true, roles, undefined]);
+    expect([skip, later, changed]).toEqual([undefined, roles, undefined]);
+});
+
+test("cache no roles without a head or past a change", async () => {
+    // read the space's roles at a position, before another role
+    const { database, defineRole } = await openRoleFixture();
+    await defineRole(1, []);
+    const snapshot = database.log.at(await database.log.position());
+    const reads = new ReadSet();
+    const recorded = snapshot.recording(reads);
+    const rows = await recorded.read(accessRole).findMany({ where: { scope: "personal" } });
+    await defineRole(2, []);
+
+    // cache them while the watch has no head, then at the head
+    const cache = new AuthorizerCache();
+    const put = async () => {
+        const roles = { rows, permissions: [], relationships: [] };
+
+        return await cache.putRoles("personal", roles, [], reads, snapshot);
+    };
+    const { commits } = database.state;
+    Object.defineProperty(commits, "position", { configurable: true, get: () => undefined });
+    const headless = await put();
+    Reflect.deleteProperty(commits, "position");
+    const table = accessRole[TABLE].sqlName;
+    expect([headless, await put()]).toEqual([{ kind: "head" }, { kind: "changed", table }]);
 });
 
 test("decide at a position before its commit wakes the watch", async () => {
