@@ -874,6 +874,7 @@ test("flush the log through its end at once", async () => {
     await database.database.transaction(async (transaction) => {
         await store.append(loggedCall, calls, transaction);
     });
+    const before = await store.backlog();
     await store.flush();
 
     // read every call from the segments alone
@@ -885,7 +886,13 @@ test("flush the log through its end at once", async () => {
             `${loggedCall.table[TABLE].sqlName}/flush`,
         ),
         read: (await store.query(loggedCall, { scopes })).events.map((event) => event.id),
-    }).toEqual({ segments: [2, 1], checkpoint: sequence, read: ["c1", "c2", "c3"] });
+        backlog: [before, await store.backlog()],
+    }).toEqual({
+        segments: [2, 1],
+        checkpoint: sequence,
+        read: ["c1", "c2", "c3"],
+        backlog: [new Map([["logged-call", 3]]), new Map([["logged-call", 0]])],
+    });
 });
 
 test("read an event's latest flush", async () => {

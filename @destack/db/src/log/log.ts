@@ -246,6 +246,18 @@ export class Log {
         return await this.#range(selection, through, undefined);
     }
 
+    /** Count the rows of a table that changes after a sequence write. */
+    async count(table: Table, after: number): Promise<number> {
+        const [row] = await this.database.all(
+            sql`
+                SELECT count(DISTINCT key) AS count FROM ${sql.relation(LOG)}
+                WHERE sequence > ${after} AND kind = 'change' AND "table" = ${table[TABLE].sqlName}
+            `,
+        );
+
+        return LogColumn.integer(present(row, "the count of a table's changes")["count"]);
+    }
+
     /** Read some rows of a scope as created between two sequences, the newest creation first. */
     async created(
         table: Table,
