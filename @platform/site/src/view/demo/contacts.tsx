@@ -2,6 +2,7 @@ import { type Message, plural, t } from "@destack/locale";
 import * as style from "@destack/style";
 import { text } from "@destack/theme/text";
 import { For, useLocale } from "@destack/view";
+import { bufferOf } from "./content";
 import { useDemo } from "./demo";
 import { AppFrame, type AppView } from "./frame";
 import type { Contact, ContactKind } from "./object";
@@ -60,6 +61,7 @@ export function Contacts() {
         const { space: store } = demo();
         const contact: Contact = {
             type: "contact",
+            body: bufferOf(""),
             kind: "person",
             id: store.newId(),
             title: locale().render(t.context("title")`New contact`),

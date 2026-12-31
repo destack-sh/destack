@@ -25,6 +25,7 @@ import {
     useLocale,
     useNow,
 } from "@destack/view";
+import { bufferOf } from "./content";
 import { useDemo } from "./demo";
 import { AppFrame, type AppSection, type AppView } from "./frame";
 import { type Author, type Entry, PROJECTS, type Task, type Topic, TOPICS } from "./object";
@@ -301,6 +302,7 @@ function Week(properties: { readonly tracking: Tracking; readonly worker: Author
         const { space: store } = demo();
         const entry: Entry = {
             type: "entry",
+            body: bufferOf(""),
             id: store.newId(),
             title: event.title,
             by: "florian",

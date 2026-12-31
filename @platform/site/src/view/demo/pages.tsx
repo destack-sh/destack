@@ -5,22 +5,10 @@ import { color, icon, space } from "@destack/theme/tokens.stylex";
 import { Glyph } from "@destack/ui/glyph";
 import { Icon } from "@destack/ui/icon";
 import { PanelMenuButton, PanelMenuItem } from "@destack/ui/panel";
-import type { TextNodeProperties } from "@destack/ui/text";
-import {
-    TEXT_EDITOR_BLOCKS,
-    TEXT_EDITOR_MARKS,
-    TextEditor,
-    TextEditorBubble,
-    TextEditorBubbleActions,
-    TextEditorContent,
-    TextEditorMenu,
-    TextEditorMenuBlocks,
-    TextEditorMenuItem,
-} from "@destack/ui/text-editor";
 import { For, Show, useLocale } from "@destack/view";
 import { useDemo } from "./demo";
+import { ObjectEditor } from "./editor";
 import { AppFrame } from "./frame";
-import { ObjectMention } from "./mention";
 import type { Page } from "./object";
 import { ObjectFollowing } from "./peek";
 import { ObjectChip, People, part } from "./part";
@@ -144,43 +132,7 @@ function PageEditor(properties: { readonly page: Page }) {
             <Backlinks page={properties.page} />
 
             {/* Text */}
-            <TextEditor
-                text={properties.page.body}
-                kinds={TEXT_EDITOR_BLOCKS}
-                marks={TEXT_EDITOR_MARKS}
-            >
-                <TextEditorContent
-                    aria-label={locale().render(t.context("label")`Text`)}
-                    components={{ nodes: { mention: PageMention } }}
-                />
-                <TextEditorMenu
-                    trigger="/"
-                    aria-label={locale().render(t.context("title")`Blocks`)}
-                >
-                    <TextEditorMenuBlocks />
-                </TextEditorMenu>
-                <TextEditorMenu
-                    trigger="@"
-                    aria-label={locale().render(t.context("title")`Objects`)}
-                >
-                    <For each={demo().space.objects()}>
-                        {(object) => (
-                            <TextEditorMenuItem
-                                textValue={object.title}
-                                onSelect={(menu) => {
-                                    menu.choose(ObjectMention.node(object));
-                                    demo().space.link(properties.page.id, object.id);
-                                }}
-                            >
-                                {object.title}
-                            </TextEditorMenuItem>
-                        )}
-                    </For>
-                </TextEditorMenu>
-                <TextEditorBubble>
-                    <TextEditorBubbleActions />
-                </TextEditorBubble>
-            </TextEditor>
+            <ObjectEditor object={properties.page} />
         </article>
     );
 }
@@ -203,17 +155,6 @@ function Backlinks(properties: { readonly page: Page }) {
                 <Icon icon="corner-left-up" size={14} xstyle={styles.arrow} />
                 <For each={linked()}>{(object) => <ObjectChip object={object} />}</For>
             </div>
-        </Show>
-    );
-}
-
-/** Draw a mention of an object as its chip. */
-function PageMention(properties: TextNodeProperties) {
-    const demo = useDemo();
-
-    return (
-        <Show when={demo().space.find(ObjectMention.id(properties.value))}>
-            {(object) => <ObjectChip object={object()} />}
         </Show>
     );
 }

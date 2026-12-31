@@ -1,6 +1,7 @@
 import type { TextRope } from "@destack/object";
 import type { CanvasShape } from "@destack/ui/canvas";
 import { type Accessor, createSignal } from "@destack/view";
+import { bufferOf } from "./content";
 import type {
     Author,
     Change,
@@ -21,7 +22,7 @@ import type {
 export type SpaceContents = {
     /** The pages. */
     readonly pages: readonly Page[];
-    /** The text of each page, by its identifier. */
+    /** The text of each object, by its identifier. */
     readonly texts: ReadonlyMap<string, TextRope>;
     /** The tasks. */
     readonly tasks: readonly Task[];
@@ -184,12 +185,12 @@ export class Space {
         const numbers = this.tasks.all().map(({ id }) => Number(id.replace("TASK-", "")));
         const task: Task = {
             type: "task",
+            body: bufferOf(""),
             id: `TASK-${String(Math.max(0, ...numbers) + 1)}`,
             state: "todo",
             priority: "medium",
             project: "website",
             assignee: "florian",
-            description: "",
             ...fields,
         };
         this.tasks.add(task, "first");
@@ -215,6 +216,7 @@ export class Space {
         // start this one
         const entry: Entry = {
             type: "entry",
+            body: bufferOf(""),
             id: this.newId(),
             title: task.title,
             by: "florian",
@@ -265,7 +267,7 @@ export class Space {
     contents(): SpaceContents {
         return {
             pages: this.pages.all(),
-            texts: new Map(this.pages.all().map(({ id, body }) => [id, body.read()])),
+            texts: new Map(this.objects().map(({ id, body }) => [id, body.read()])),
             tasks: this.tasks.all(),
             emails: this.emails.all(),
             events: this.events.all(),
@@ -303,16 +305,18 @@ export class Space {
             return [...before.symmetricDifference(after)].map(({ id }) => id);
         });
 
-        // compare the text of each page
-        const written = now.pages.filter(({ id }) => now.texts.get(id) !== earlier.texts.get(id));
+        // compare the text of each object
+        const written = [...now.texts].flatMap(([id, text]) =>
+            text === earlier.texts.get(id) ? [] : [id],
+        );
 
-        return new Set([...changed, ...written.map(({ id }) => id)]).size;
+        return new Set([...changed, ...written]).size;
     }
 
     /** Restore earlier contents in place. */
     restore(earlier: SpaceContents): void {
-        // restore the text of each page
-        for (const { id, body } of earlier.pages) {
+        // restore the text of each object
+        for (const { id, body } of this.objects()) {
             const text = earlier.texts.get(id);
             if (text !== undefined) {
                 body.edit((transaction) => transaction.restore(text));

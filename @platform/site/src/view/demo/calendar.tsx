@@ -23,6 +23,7 @@ import {
     PanelMenuItem,
 } from "@destack/ui/panel";
 import { createSignal, For, untrack, useLocale } from "@destack/view";
+import { bufferOf } from "./content";
 import { useDemo } from "./demo";
 import { AppFrame, type AppView } from "./frame";
 import type { Event } from "./object";
@@ -137,6 +138,7 @@ export function Schedule() {
         const { space: store } = demo();
         const event: Event = {
             type: "event",
+            body: bufferOf(""),
             id: store.newId(),
             title: locale().render(t.context("title")`New event`),
             color: "orange",
@@ -144,7 +146,12 @@ export function Schedule() {
             span,
         };
         store.events.add(event);
-        store.log(event.id, "florian", locale().render(t.context("label")`created this`));
+        store.log(
+            event.id,
+            "florian",
+            locale().render(t.context("label")`created this`),
+            "created",
+        );
         demo().open(event);
     };
 

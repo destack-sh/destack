@@ -30,16 +30,16 @@ type ObjectFields<Type extends string> = {
     readonly id: string;
     /** The title. */
     readonly title: string;
+    /** The rich text, which you edit in place. */
+    readonly body: LocalTextBuffer;
 };
 
-/** A page: its emoji and its text, which you edit in place. */
+/** A page, which is all text under an emoji. */
 export type Page = ObjectFields<"page"> & {
     /** The emoji. */
     readonly emoji: string;
     /** The identifier of the page it is in, null for none. */
     readonly parent: string | null;
-    /** The rich text. */
-    readonly body: LocalTextBuffer;
 };
 
 /** A task's state, from an idea to done. */
@@ -63,8 +63,6 @@ export type Task = ObjectFields<"task"> & {
     readonly assignee: string;
     /** The day it is due. */
     readonly due: PlainDate;
-    /** What is to do, empty for one its title says all about. */
-    readonly description: string;
 };
 
 /** A message of an email thread. */

@@ -33,6 +33,7 @@ import {
 } from "@destack/ui/palette";
 import { createMemo, createSignal, For, Show, useLocale } from "@destack/view";
 import { type App, apps, ownApps, settings } from "./app";
+import { wordsIn } from "./content";
 import { type Demo, useDemo } from "./demo";
 import { CREATED_TYPES, type ObjectType, type SpaceObject, TASK_STATES, TYPES } from "./object";
 import { ContactFace, iconOf, ObjectChip, StateIcon } from "./part";
@@ -390,18 +391,7 @@ function SearchPalette() {
 
 /** Read the words of an object, which a search finds it by. */
 function wordsOf(object: SpaceObject): string {
-    return object.type === "email"
-        ? (object.letters.at(-1)?.text ?? "")
-        : object.type === "task"
-          ? object.description
-          : object.type === "page"
-            ? object.body
-                  .read()
-                  .read()
-                  .text()
-                  .replaceAll(/[\s\u{FFFC}]+/gu, " ")
-                  .trim()
-            : "";
+    return object.type === "email" ? (object.letters.at(-1)?.text ?? "") : wordsIn(object.body);
 }
 
 /** Cut a text to the words around what a search finds in it, else to its start. */

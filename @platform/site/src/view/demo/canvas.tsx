@@ -21,7 +21,7 @@ import { Emblem } from "@destack/ui/emblem";
 import { createUniqueId, For, Show, useLocale } from "@destack/view";
 import bull from "../../../content/blog/00-introducing-destack/picasso-bull.jpg?url";
 import type { App } from "./app";
-import { emblemOf, PLANETS } from "./content";
+import { bufferOf, emblemOf, PLANETS } from "./content";
 import { useDemo } from "./demo";
 import { AppFrame, type AppView } from "./frame";
 import type { Drawing, Task } from "./object";
@@ -51,13 +51,19 @@ export function Canvases() {
         const { space: store } = demo();
         const created: Drawing = {
             type: "canvas",
+            body: bufferOf(""),
             id: store.newId(),
             title: locale().render(t.context("title")`New canvas`),
         };
 
         // add and open it
         store.canvases.add(created);
-        store.log(created.id, "florian", locale().render(t.context("label")`created this`));
+        store.log(
+            created.id,
+            "florian",
+            locale().render(t.context("label")`created this`),
+            "created",
+        );
         demo().open(created);
     };
 

@@ -624,6 +624,7 @@ function workoutsOf(story: Story, render: Render): readonly Workout[] {
 
         return {
             type: "workout",
+            body: bufferOf(""),
             id: `workout-${half}-${String(week)}`,
             title: render(TRAINING[half].title),
             day: story.date(day),
@@ -698,12 +699,13 @@ export function contentsOf(story: Story, render: Render): SpaceContents {
             priority,
             assignee,
             due: story.date(due),
-            description: DESCRIPTIONS[number] === undefined ? "" : render(DESCRIPTIONS[number]),
+            body: bufferOf(DESCRIPTIONS[number] === undefined ? "" : render(DESCRIPTIONS[number])),
         })),
         emails: emailsOf(story, render),
         events: eventsOf(story, render),
         contacts: CONTACTS.map(([id, name, kind, role, hue, mark]): Contact => ({
             type: "contact",
+            body: bufferOf(""),
             kind,
             id,
             title: name,
@@ -727,6 +729,7 @@ export function contentsOf(story: Story, render: Render): SpaceContents {
                 index,
             ): Book => ({
                 type: "book",
+                body: bufferOf(""),
                 id: `book-${String(index)}`,
                 title,
                 author,
@@ -741,8 +744,18 @@ export function contentsOf(story: Story, render: Render): SpaceContents {
             }),
         ),
         canvases: [
-            { type: "canvas", id: "planet", title: render(t.context("title")`The planet`) },
-            { type: "canvas", id: "emblems", title: render(t.context("title")`App emblems`) },
+            {
+                type: "canvas",
+                id: "planet",
+                title: render(t.context("title")`The planet`),
+                body: bufferOf(""),
+            },
+            {
+                type: "canvas",
+                id: "emblems",
+                title: render(t.context("title")`App emblems`),
+                body: bufferOf(""),
+            },
         ],
         shapes: [...planetShapesOf(render), ...emblemShapesOf(render)],
         sharings: [
@@ -791,6 +804,16 @@ export function backupsOf(story: Story, contents: SpaceContents): readonly Backu
             },
         },
     ];
+}
+
+/** Read the words of a text on one line. */
+export function wordsIn(body: LocalTextBuffer): string {
+    return body
+        .read()
+        .read()
+        .text()
+        .replaceAll(/[\s\u{FFFC}]+/gu, " ")
+        .trim();
 }
 
 /** Read a text in Markdown into a buffer to edit, its mentions as nodes. */
@@ -847,6 +870,7 @@ function emailsOf(story: Story, render: Render): readonly Email[] {
     return [...releases, ...threads]
         .map(({ letters, ...thread }): Email => ({
             type: "email",
+            body: bufferOf(""),
             ...thread,
             letters: letters.map(([sender, day, hour, body]) => ({
                 sender,
@@ -864,6 +888,7 @@ function eventsOf(story: Story, render: Render): readonly Event[] {
     return [
         ...PLANS.map(([id, title, calendar, color, day, hours]): Event => ({
             type: "event",
+            body: bufferOf(""),
             id,
             title: render(title),
             calendar,
@@ -878,6 +903,7 @@ function eventsOf(story: Story, render: Render): readonly Event[] {
         })),
         ...RELEASES.map(([version, day, hour]): Event => ({
             type: "event",
+            body: bufferOf(""),
             id: `release-${version}`,
             title: `Destack ${version}`,
             calendar: "destack",

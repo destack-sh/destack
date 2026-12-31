@@ -15,6 +15,7 @@ import { Header, HeaderIcon, HeaderTitle } from "@destack/ui/header";
 import { Icon } from "@destack/ui/icon";
 import { createSignal, For, type JSX, Show, useLocale } from "@destack/view";
 import { useDemo } from "./demo";
+import { ObjectEditor } from "./editor";
 import { ObjectShare } from "./share";
 import { Stars } from "./stars";
 import {
@@ -76,10 +77,8 @@ export function ObjectPeek(properties: { readonly object: SpaceObject }) {
 
             {/* Text, fields, links and activity */}
             <div {...style.attrs(styles.body)}>
-                <Show when={properties.object.type === "task" && properties.object.description}>
-                    {(description) => (
-                        <p {...style.attrs(text.sm, styles.paragraph)}>{description()}</p>
-                    )}
+                <Show when={properties.object.id} keyed>
+                    <ObjectEditor object={properties.object} size="sm" />
                 </Show>
                 <ObjectFields object={properties.object} />
                 <ObjectLinks object={properties.object} />
@@ -292,10 +291,10 @@ function TaskStateMenu(properties: { readonly id: string }) {
                                 <DropdownMenuItem
                                     onSelect={() => {
                                         const name = locale().render(TASK_STATES[each].label);
-                                        demo().space.tasks.update(properties.id, { state: each });
-                                        demo().space.log(
+                                        demo().space.move(
                                             properties.id,
                                             "florian",
+                                            each,
                                             locale().render(t`moved this to ${name}`),
                                         );
                                     }}
@@ -503,7 +502,7 @@ function ObjectActivity(properties: { readonly object: SpaceObject }) {
     const send = () => {
         const written = draft().trim();
         if (written !== "") {
-            demo().space.log(properties.object.id, "florian", written, true);
+            demo().space.log(properties.object.id, "florian", written, "commented");
             setDraft("");
         }
     };
@@ -516,7 +515,7 @@ function ObjectActivity(properties: { readonly object: SpaceObject }) {
             <For each={lines()}>
                 {(line) => (
                     <div
-                        data-comment={line.isComment ? "" : undefined}
+                        data-comment={line.act === "commented" ? "" : undefined}
                         {...style.attrs(styles.change)}
                     >
                         <ContactFace id={line.by} />
@@ -524,7 +523,9 @@ function ObjectActivity(properties: { readonly object: SpaceObject }) {
                             <b {...style.attrs(styles.author)}>
                                 {demo().space.contacts.find(line.by)?.title}
                             </b>{" "}
-                            <span {...style.attrs(!line.isComment && part.quiet)}>{line.text}</span>
+                            <span {...style.attrs(line.act !== "commented" && part.quiet)}>
+                                {line.text}
+                            </span>
                             <Reactions reactions={line.reactions} />
                         </span>
                     </div>
@@ -611,7 +612,6 @@ const styles = style.create({
     // align a menu's button with the plain values
     pick: { marginInlineStart: `calc(-1 * ${space[2]})`, paddingInline: space[2] },
     topic: { alignItems: "center", display: "flex", gap: space[2] },
-    paragraph: { margin: 0 },
     section: { display: "grid", gap: space[2], gridTemplateColumns: "minmax(0, 1fr)" },
     heading: {
         alignItems: "center",

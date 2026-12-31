@@ -137,7 +137,12 @@ function CreateDialog(properties: { readonly type: CreatedType }) {
         for (const link of links) {
             store.link(created.id, link);
         }
-        store.log(created.id, "florian", locale().render(t.context("label")`created this`));
+        store.log(
+            created.id,
+            "florian",
+            locale().render(t.context("label")`created this`),
+            "created",
+        );
 
         // go on
         if (isMore()) {
@@ -159,7 +164,7 @@ function CreateDialog(properties: { readonly type: CreatedType }) {
                     state: given.state,
                     assignee: given.assignee,
                     due: given.day,
-                    description: given.note,
+                    body: bufferOf(given.note),
                 });
             }
             case "page": {
@@ -178,6 +183,7 @@ function CreateDialog(properties: { readonly type: CreatedType }) {
             case "email": {
                 const email: Email = {
                     type: "email",
+                    body: bufferOf(""),
                     id: store.newId(),
                     title: given.title,
                     sender: store.contacts.find(given.receiver)?.title ?? given.receiver,
@@ -195,6 +201,7 @@ function CreateDialog(properties: { readonly type: CreatedType }) {
             case "event": {
                 const event: Event = {
                     type: "event",
+                    body: bufferOf(given.note),
                     id: store.newId(),
                     title: given.title,
                     color: "orange",

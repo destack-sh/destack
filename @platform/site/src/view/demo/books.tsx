@@ -9,6 +9,7 @@ import { Button } from "@destack/ui/button";
 import { For, Show, useLocale } from "@destack/view";
 import { Cover } from "./cover";
 import { palette } from "../palette.stylex";
+import { bufferOf } from "./content";
 import { useDemo } from "./demo";
 import { AppFrame, type AppView } from "./frame";
 import { type Book, SHELVES } from "./object";
@@ -62,6 +63,7 @@ export function Books() {
         const { space: store } = demo();
         const book: Book = {
             type: "book",
+            body: bufferOf(""),
             id: store.newId(),
             title: locale().render(t.context("title")`New book`),
             author: "",
@@ -75,7 +77,7 @@ export function Books() {
             advisor: null,
         };
         store.books.add(book);
-        store.log(book.id, "florian", locale().render(t.context("label")`created this`));
+        store.log(book.id, "florian", locale().render(t.context("label")`created this`), "created");
         demo().open(book);
     };
 

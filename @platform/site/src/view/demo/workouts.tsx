@@ -7,7 +7,7 @@ import { color, radius, space, weight } from "@destack/theme/tokens.stylex";
 import { Button } from "@destack/ui/button";
 import { Icon } from "@destack/ui/icon";
 import { createSignal, For, Show, useLocale, useNow } from "@destack/view";
-import { BODY_WEIGHTS } from "./content";
+import { BODY_WEIGHTS, bufferOf } from "./content";
 import { useDemo } from "./demo";
 import { AppFrame, type AppView } from "./frame";
 import type { Exercise, Workout } from "./object";
@@ -63,6 +63,7 @@ export function Workouts() {
         const { space: store, story } = demo();
         const workout: Workout = {
             type: "workout",
+            body: bufferOf(""),
             id: store.newId(),
             title: locale().render(t.context("title")`New workout`),
             day: story.date(3),
@@ -70,7 +71,12 @@ export function Workouts() {
             isDone: false,
         };
         store.workouts.add(workout, "first");
-        store.log(workout.id, "florian", locale().render(t.context("label")`created this`));
+        store.log(
+            workout.id,
+            "florian",
+            locale().render(t.context("label")`created this`),
+            "created",
+        );
         demo().open(workout);
     };
 
