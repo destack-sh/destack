@@ -144,7 +144,7 @@ export class ObjectStoreDescription {
         return present(this.pool.objects.get(key), `the type ${type} of ${packageId}`);
     }
 
-    /** Describe the referenced types in one request, their siblings raw until used. */
+    /** Describe the referenced types in one request, the others raw until used. */
     async #describe(): Promise<void> {
         // list the types without a description
         const known = new Set([...this.pool.objects.keys(), ...this.#pending.keys()]);

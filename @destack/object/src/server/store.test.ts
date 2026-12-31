@@ -1600,11 +1600,7 @@ test("describe a later release to a reader of the first", async () => {
     }).toEqual({
         known: [],
         added: [`buoy ${LANES_NEXT.version}`],
-        upgrade: [
-            `buoy ${LANES_NEXT.version}`,
-            `lane ${LANES_NEXT.version}`,
-            `space ${space.package.version}`,
-        ],
+        upgrade: [`lane ${LANES_NEXT.version}`, `space ${space.package.version}`],
     });
 });
 

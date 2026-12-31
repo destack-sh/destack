@@ -83,7 +83,7 @@ test("compile the stored types once on opening", async () => {
     // compile the first opening and its declaration, then the second opening alone
     expect({ first, second }).toEqual({
         first: { types: ["draft"], compiles: 2 },
-        second: { types: ["draft", "edit", "note", "notebook", "space"], compiles: 1 },
+        second: { types: ["draft", "note", "notebook", "space"], compiles: 1 },
     });
 });
 
@@ -137,7 +137,7 @@ test.for([
     expect({ opened, queued, again: names(second) }).toEqual({
         opened: ["draft"],
         queued: ["queued"],
-        again: ["draft", "edit", "note", "notebook", "space"],
+        again: ["draft", "note", "notebook", "space"],
     });
 });
 
