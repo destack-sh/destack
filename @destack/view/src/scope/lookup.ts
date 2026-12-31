@@ -23,7 +23,9 @@ import {
     type Accessor,
     createMemo,
     createRoot,
+    createSignal,
     getOwner,
+    mapArray,
     onCleanup,
     type Owner,
     runWithOwner,
@@ -126,6 +128,7 @@ export class ObjectLookup {
 
         return {
             answer: () => group.answer(reference.id),
+            loaded: () => group.loaded(reference.id),
             settled: async (signal) => await group.settled(reference.id, signal),
         };
     }
@@ -277,9 +280,12 @@ export function useObject(
 }
 
 /** Follow the objects of references that exist, in order, read with the view's others. */
-export function useObjects(
-    references: Accessor<readonly ObjectReference[]>,
-): ObjectAccessor<readonly LookupObject[]> {
+export function useObjects(references: Accessor<readonly ObjectReference[]>): ObjectAccessor<
+    readonly LookupObject[]
+> & {
+    /** The objects the device has so far, never pending. */
+    readonly loaded: Accessor<readonly LookupObject[]>;
+} {
     // track the references
     const targets = createMemo(references, {
         equals: (one, other) =>
@@ -287,11 +293,14 @@ export function useObjects(
             one.every((each, index) => ObjectReference.isSame(each, other[index])),
     });
 
-    // follow each in the view's lookup
-    const reads = createMemo(() => targets().map((reference) => useLookup().follow(reference)));
+    // follow each in the view's lookup, once while others come and go
+    const reads = mapArray(targets, (reference) => useLookup().follow(reference()), {
+        keyed: (reference: ObjectReference) => ObjectReference.key(reference),
+    });
 
     return Object.assign(() => reads().flatMap(({ answer }) => answer().object ?? []), {
         isComplete: () => reads().every(({ answer }) => answer().isSettled),
+        loaded: () => reads().flatMap(({ loaded }) => loaded() ?? []),
     });
 }
 
@@ -401,6 +410,13 @@ class LookupGroup {
         return entry.read();
     }
 
+    /** Read a followed object, absent until its query first reads it. */
+    loaded(id: string): LookupObject | undefined {
+        const state = this.#queries.get(id)?.latest();
+
+        return state?.kind === "read" ? state.objects.get(id) : undefined;
+    }
+
     /** Open a query for the objects joining in this task, which starts once the task ends. */
     #start(): LookupQuery {
         // close the query to joiners at the end of the task
@@ -416,6 +432,8 @@ class LookupGroup {
         const stop = new AbortController();
         const signal = AbortSignal.any([stop.signal, this.#mount.signal]);
         const states = new Observable<LookupState>({ kind: "pending" });
+        const [latest, setLatest] = createSignal<LookupState>(states.value);
+        states.listen((state) => setLatest(state));
         const reads = followJoined(this.#mount, this.#type, ids, started, signal, (object) =>
             this.#reuse(object),
         );
@@ -426,7 +444,7 @@ class LookupGroup {
             createRoot((dispose) => {
                 onCleanup(() => stop.abort());
 
-                return { ids, states, dispose };
+                return { ids, states, latest, dispose };
             }),
         );
         this.#open = query;
@@ -455,6 +473,8 @@ interface LookupQuery {
     readonly ids: Set<string>;
     /** How far it is, with its latest read. */
     readonly states: Observable<LookupState>;
+    /** The same as a signal, for readers that wait for nothing. */
+    readonly latest: Accessor<LookupState>;
     /** End the query. */
     readonly dispose: () => void;
 }
@@ -505,6 +525,8 @@ interface LookupAnswer {
 interface LookupSubscription {
     /** Read what the device has of it, pending until the first read. */
     readonly answer: Accessor<LookupAnswer>;
+    /** Read the object, absent until the first read. */
+    readonly loaded: Accessor<LookupObject | undefined>;
     /** Wait until it is there or missing at its home. */
     readonly settled: (signal: AbortSignal) => Promise<LookupObject | undefined>;
 }
