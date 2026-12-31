@@ -8,6 +8,7 @@ import {
     type Output,
     type Process,
     type ProcessChannel,
+    type EventLoopMonitor,
     type ProcessUsage,
     type Runtime,
     type Signal,
@@ -207,6 +208,11 @@ export class SimulatedProcess implements Process {
     /** Read the CPU time and memory the node used, none, as its work runs in the host's process. */
     usage(): ProcessUsage {
         return { user: 0, system: 0, memory: 0 };
+    }
+
+    /** Monitor an event loop without delay, as the simulated clock stands still while work runs. */
+    monitorEventLoop(): EventLoopMonitor {
+        return { reset: () => 0 };
     }
 
     /** Read the simulated machine's threads, the same at every run. */

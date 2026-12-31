@@ -7,6 +7,12 @@ import { testSimulation } from "@destack/test/world";
 /** The start of the simulated clock. */
 const START = Date.UTC(2026, 9, 24);
 
+/** The time a test blocks its thread. */
+const BLOCKED_MILLISECONDS = 60;
+
+/** The time a monitor's timer runs in at least once. */
+const TIMER_RUNS_MILLISECONDS = 30;
+
 /** The child that reports errors while two listeners subscribe and one leaves, then exits. */
 const REPORTER = `
 import { BunProcess } from ${JSON.stringify(join(import.meta.dirname, "bun.ts"))};
@@ -154,6 +160,20 @@ test("report a failed write", async () => {
     // expect the closed pipe reported
     const [errors, code] = await Promise.all([new Response(child.stderr).text(), child.exited]);
     expect({ errors, code }).toEqual({ errors: "EPIPE", code: 3 });
+});
+
+test("monitor a blocked event loop", async () => {
+    // block the thread between two timer runs
+    const monitor = new BunProcess().monitorEventLoop();
+    await Bun.sleep(TIMER_RUNS_MILLISECONDS);
+    Bun.sleepSync(BLOCKED_MILLISECONDS);
+    await Bun.sleep(TIMER_RUNS_MILLISECONDS);
+    const blocked = monitor.reset();
+
+    // expect the whole block once, and nothing directly after the reset
+    expect({ isMonitored: blocked >= BLOCKED_MILLISECONDS / 1000, after: monitor.reset() }).toEqual(
+        { isMonitored: true, after: 0 },
+    );
 });
 
 test("replace members of a process, keeping its class's others", async () => {

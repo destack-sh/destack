@@ -125,6 +125,12 @@ export interface ProcessUsage {
     readonly memory: number;
 }
 
+/** A monitor of how late the process's event loop runs a repeated timer. */
+export interface EventLoopMonitor {
+    /** Read the longest time between two timer runs since the last reset, in seconds, and reset. */
+    readonly reset: () => number;
+}
+
 /** A message channel between a process and its parent, alike on both ends. */
 export interface ProcessChannel {
     /** Send a message to the other end. */
@@ -225,6 +231,8 @@ export interface Process {
     readonly onFailure: (listener: FailureListener) => Disposable;
     /** Read the CPU time the process used so far, in seconds, by mode. */
     readonly usage: () => ProcessUsage;
+    /** Monitor the event loop's delay from now on, as `perf_hooks.monitorEventLoopDelay` does. */
+    readonly monitorEventLoop: () => EventLoopMonitor;
     /** Read how many threads the process may run at once, as `os.availableParallelism` does. */
     readonly availableParallelism: () => number;
     /** The exit code the process ends with once its work settles, absent until one is set. */
@@ -282,6 +290,7 @@ export const Process = {
             kill: (id, signal) => process.kill(id, signal),
             onFailure: (listener) => process.onFailure(listener),
             usage: () => process.usage(),
+            monitorEventLoop: () => process.monitorEventLoop(),
             availableParallelism: () => process.availableParallelism(),
             exitCode: process.exitCode,
             exit: (code) => process.exit(code),
