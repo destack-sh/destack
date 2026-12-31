@@ -1079,7 +1079,7 @@ export class FrameRegistry {
         );
     }
 
-    /** Load a file of a mounted view, linked in the page until every signal asking aborts. */
+    /** Load a file of a mounted view, whose link the page reuses. */
     async load(
         relation: "stylesheet" | "modulepreload",
         address: string,
@@ -1098,18 +1098,23 @@ export class FrameRegistry {
         const file = this.#files.get(key) ?? this.#link(relation, href, key);
         this.#files.set(key, file);
 
-        // remove the link once the last view using it goes
-        file.users += 1;
-        signal.addEventListener(
-            "abort",
-            () => {
-                file.users -= 1;
-                if (file.users === 0) {
-                    this.#unlink(key, file);
-                }
-            },
-            { once: true },
-        );
+        // apply a stylesheet while any view uses it
+        if (isStylesheet) {
+            file.users += 1;
+            if (file.link.sheet) {
+                file.link.sheet.disabled = false;
+            }
+            signal.addEventListener(
+                "abort",
+                () => {
+                    file.users -= 1;
+                    if (file.users === 0 && file.link.sheet) {
+                        file.link.sheet.disabled = true;
+                    }
+                },
+                { once: true },
+            );
+        }
         await file.loading;
     }
 
@@ -1143,11 +1148,18 @@ export class FrameRegistry {
             ? linked.promise.catch(async () => await this.#fetch(href))
             : linked.promise;
 
-        // forget a failed file for the next try
-        const loading = loaded.catch((error: unknown) => {
-            this.#unlink(key, file);
-            throw error;
-        });
+        // disable a stylesheet its views left, and remove a failed file for the next try
+        const loading = loaded.then(
+            () => {
+                if (!isModule && file.users === 0 && link.sheet) {
+                    link.sheet.disabled = true;
+                }
+            },
+            (error: unknown) => {
+                this.#unlink(key, file);
+                throw error;
+            },
+        );
         const file: FrameFile = { link, loading, users: 0 };
 
         return file;

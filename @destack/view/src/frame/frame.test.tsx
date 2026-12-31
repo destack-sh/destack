@@ -1323,3 +1323,59 @@ test("join a framed app's sync with its view's once, and dismiss its refusal in 
     await joined.dismiss(REFUSED);
     expect([app.called.dismissed, panelApp.called.dismissed]).toEqual([[REFUSED], [REFUSED]]);
 });
+
+test("reuse links across mounts", async () => {
+    // load a stylesheet and a modulepreload through one registry
+    const registry = new FrameRegistry(
+        new ActionRegistry(),
+        new SettingPreview(),
+        new PageWindow(
+            () => "expanded",
+            () => 0,
+        ),
+        testHost(),
+    );
+    const first = new AbortController();
+    const loading = Promise.all([
+        registry.load("stylesheet", `${APP_ORIGIN}/reuse.css`, first.signal),
+        registry.load("modulepreload", `${APP_ORIGIN}/reuse.js`, first.signal),
+    ]);
+    const sheetLink = present(
+        document.head.querySelector<HTMLLinkElement>(`link[href="${APP_ORIGIN}/reuse.css"]`),
+        "the stylesheet link",
+    );
+    const moduleLink = present(
+        document.head.querySelector<HTMLLinkElement>(`link[href="${APP_ORIGIN}/reuse.js"]`),
+        "the modulepreload link",
+    );
+    const sheet = { disabled: false };
+    Object.defineProperty(sheetLink, "sheet", { value: sheet, configurable: true });
+    sheetLink.dispatchEvent(new Event("load"));
+    moduleLink.dispatchEvent(new Event("load"));
+    await loading;
+
+    // expect a disabled stylesheet and both links once the view leaves
+    first.abort();
+    const count = () =>
+        document.head.querySelectorAll(
+            `link[href="${APP_ORIGIN}/reuse.css"], link[href="${APP_ORIGIN}/reuse.js"]`,
+        ).length;
+    expect({ disabledAfterUnmount: sheet.disabled, linksAfterUnmount: count() }).toEqual({
+        disabledAfterUnmount: true,
+        linksAfterUnmount: 2,
+    });
+
+    // expect the same links for the next view, the stylesheet enabled
+    const second = new AbortController();
+    await Promise.all([
+        registry.load("stylesheet", `${APP_ORIGIN}/reuse.css`, second.signal),
+        registry.load("modulepreload", `${APP_ORIGIN}/reuse.js`, second.signal),
+    ]);
+    expect({ disabledAfterRemount: sheet.disabled, linksAfterRemount: count() }).toEqual({
+        disabledAfterRemount: false,
+        linksAfterRemount: 2,
+    });
+    second.abort();
+    sheetLink.remove();
+    moduleLink.remove();
+});
