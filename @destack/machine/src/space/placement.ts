@@ -753,14 +753,19 @@ export class SpaceProjector {
         // add each new person or address, or changed end
         const added = [...wanted]
             .filter(([share, { until }]) => SpaceProjector.#untilOf(current.get(share)) !== until)
-            .map(([, { relation, subject, until }]) =>
-                relationship.call("touch", {
-                    object,
-                    relation,
-                    subject,
-                    ...(Number.isFinite(until) ? { expiresAt: until } : {}),
-                }),
-            );
+            .map(([, share]) => share);
+        const [people = [], addresses = []] = SHARED.map((related) =>
+            added
+                .filter(({ relation }) => relation === related)
+                .map(({ relation, subject, until }) =>
+                    relationship.call("touch", {
+                        object,
+                        relation,
+                        subject,
+                        ...(Number.isFinite(until) ? { expiresAt: until } : {}),
+                    }),
+                ),
+        );
 
         // remove each person or address without a share
         const removed = known
@@ -768,16 +773,18 @@ export class SpaceProjector {
             .map((each) =>
                 relationship.call("delete", { ...relationship.in(each.scope), id: each.id }),
             );
-        const calls = [...added, ...removed];
 
-        // write the changes as the space, and wait for the replica to have them
-        if (calls.length > 0) {
+        // write each address apart, as a day limits the new ones
+        const writes = [[...people, ...removed], ...addresses.map((call) => [call])];
+        for (const calls of writes.filter((each) => each.length > 0)) {
             const { watermark } = await ObjectRemote.mutate(
                 remote,
                 row.scope,
                 { id: RequestId.create(this.#environment), calls },
                 Caller.of(principal.space.reference(Scope.universe.id, row.id)),
             );
+
+            // wait for the replica to have the changes
             await store.waitWatermarks([watermark], signal);
         }
     }
