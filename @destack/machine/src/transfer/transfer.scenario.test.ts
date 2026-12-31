@@ -22,6 +22,7 @@ import {
     echo,
     moveSpace,
     names,
+    installPeers,
     openComputers,
     openMove,
     placementOf,
@@ -32,9 +33,10 @@ import {
     UNKNOWN_MACHINE,
 } from "../test/transfer.ts";
 
-test("move a space between computers", async () => {
+test("cancel a move of a cut-off computer", async () => {
     // store a file in another bucket of the source space and answer a first call
-    const { world, relay, source, caller, called, calling, call } = await openComputers();
+    const { world, relay, source, caller } = await openComputers();
+    const { called, calling, call } = await installPeers(world, source, caller);
     const files = await source.computer.provision(source.space, {
         name: "files",
         spec: {},
@@ -97,7 +99,6 @@ test("move a space between computers", async () => {
     );
 
     // rejoin the source computer, waiting for its tunnel
-    const universe = world.universe.storage.database;
     const opened = () =>
         world.telemetry
             .records()
@@ -110,8 +111,49 @@ test("move a space between computers", async () => {
     network.heal(source.node, relay.computer.node);
     await world.simulation.until(async () => opened() > before);
     const cancelled = await call("/cancelled");
+    expect({
+        first,
+        whileCut,
+        ended,
+        cancelled,
+        reports: [...source.computer.captured(), ...source.failures, ...caller.failures],
+    }).toEqual({
+        first: [200, { path: "/first", caller: calling.id, scope: source.space }],
+        whileCut: [
+            503,
+            {
+                defined: true,
+                code: "SERVICE_UNAVAILABLE",
+                status: 503,
+                message: "the machine is unavailable: disconnected",
+                reason: "MACHINE_UNAVAILABLE",
+                domain: "@destack/relay",
+                retryAfter: 1000,
+            },
+        ],
+        ended: { outcome: "cancelled" },
+        cancelled: [200, { path: "/cancelled", caller: calling.id, scope: source.space }],
+        reports: [],
+    });
+});
 
-    // move it again once the caller can capture it
+test("move a space between computers", async () => {
+    // store a file in another bucket of the source space
+    const { world, source, caller } = await openComputers();
+    const { called, calling, call } = await installPeers(world, source, caller);
+    const files = await source.computer.provision(source.space, {
+        name: "files",
+        spec: {},
+        package: echo,
+    });
+    await (
+        await (await source.computer.buckets(source.space)).open({ bucketId: files })
+    ).put("notes/a.txt", "first");
+
+    // move the space as its owner
+    const universe = world.universe.storage.database;
+    const target = caller.computer.machine.id;
+    const owner = await steppedUp(source.computer, source.space);
     await owner.transfer.create({
         spaceId: source.space,
         target: principal.machine.reference(Scope.universe.id, target),
@@ -134,29 +176,10 @@ test("move a space between computers", async () => {
         await (await caller.computer.buckets(source.space)).open({ bucketId: files })
     ).get("notes/a.txt");
     expect({
-        first,
-        whileCut,
-        ended,
-        cancelled,
         moved,
         file: await stored?.text(),
         reports: [...source.computer.captured(), ...source.failures, ...caller.failures],
     }).toEqual({
-        first: [200, { path: "/first", caller: calling.id, scope: source.space }],
-        whileCut: [
-            503,
-            {
-                defined: true,
-                code: "SERVICE_UNAVAILABLE",
-                status: 503,
-                message: "the machine is unavailable: disconnected",
-                reason: "MACHINE_UNAVAILABLE",
-                domain: "@destack/relay",
-                retryAfter: 1000,
-            },
-        ],
-        ended: { outcome: "cancelled" },
-        cancelled: [200, { path: "/cancelled", caller: calling.id, scope: source.space }],
         moved: [200, { path: "/moved", caller: calling.id, scope: source.space }],
         file: "first",
         reports: [],
@@ -589,13 +612,14 @@ test("reopen source when target copy fails", async () => {
         }
     }
 
-    const { world, source, caller, call } = await openComputers({
+    const { world, source, caller } = await openComputers({
         buckets: {
             source: (opened) => new MemoryBucket(opened.simulation.environment("bucket-source")),
             caller: (opened) =>
                 new FailingTargetBucket(opened.simulation.environment("bucket-target")),
         },
     });
+    const { call } = await installPeers(world, source, caller);
     movingSpaceId = source.space;
     const universe = world.universe.storage.database;
     const before = await placementOf(universe, source.space);

@@ -1,5 +1,4 @@
 import type { Bucket } from "@destack/bucket";
-import type { LocalKeyring } from "@destack/identity";
 import { installation } from "@destack/installation/object";
 import { testIdentity } from "@destack/object/test";
 import { type ResourceDeclaration } from "@destack/resource";
@@ -159,7 +158,7 @@ export async function openEcho(
     world: TestWorld,
     name: string,
     relay: TestRegionRelay,
-    options?: { readonly bucket?: Bucket; readonly keyring?: LocalKeyring },
+    options?: { readonly bucket?: Bucket },
 ) {
     // run instances in the test's process with their packages' workloads, on the computer's node
     const node = `computer-${name}`;
@@ -170,7 +169,6 @@ export async function openEcho(
         node,
         relay: { kind: "url", url: relay.url },
         ...(options?.bucket === undefined ? {} : { bucket: options.bucket }),
-        ...(options?.keyring === undefined ? {} : { keyring: options.keyring }),
         runtime: (egress, identity, packages) => {
             const runtime = new LocalRuntime({
                 telemetry: world.simulation.telemetry,
@@ -317,7 +315,6 @@ export async function openComputers(options?: {
         readonly source?: (world: TestWorld) => Bucket;
         readonly caller?: (world: TestWorld) => Bucket;
     };
-    readonly keyring?: LocalKeyring;
 }) {
     // serve the owner's home and example organization on the region's cloud computer
     const world = await TestWorld.open(scenarios.home);
@@ -328,17 +325,27 @@ export async function openComputers(options?: {
     const sourceBucket = options?.buckets?.source?.(world);
     const callerBucket = options?.buckets?.caller?.(world);
     const [source, caller] = await Promise.all([
-        openEcho(world, "source", relay, {
-            ...(sourceBucket === undefined ? {} : { bucket: sourceBucket }),
-            ...(options?.keyring === undefined ? {} : { keyring: options.keyring }),
-        }),
-        openEcho(world, "caller", relay, {
-            ...(callerBucket === undefined ? {} : { bucket: callerBucket }),
-            ...(options?.keyring === undefined ? {} : { keyring: options.keyring }),
-        }),
+        openEcho(
+            world,
+            "source",
+            relay,
+            sourceBucket === undefined ? undefined : { bucket: sourceBucket },
+        ),
+        openEcho(
+            world,
+            "caller",
+            relay,
+            callerBucket === undefined ? undefined : { bucket: callerBucket },
+        ),
     ]);
 
+    return { world, relay, source, caller };
+}
+
+/** Install echo in the source and its visitor in the caller, and call one from the other. */
+export async function installPeers(world: TestWorld, source: Echo, caller: Echo) {
     // publish the echo package and the visitor as the owner of their example organization
+    const home = await world.computer(HOME);
     const { crypto } = world.simulation.environment("builds");
     const echoRelease = await echoBuild(crypto);
     const visitorRelease = await visitorBuild(echoRelease, crypto);
@@ -365,7 +372,7 @@ export async function openComputers(options?: {
         return [response.status, await response.json()];
     };
 
-    return { world, relay, source, caller, called, calling, call };
+    return { called, calling, call };
 }
 
 /** A day, in milliseconds. */
