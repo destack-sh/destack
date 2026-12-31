@@ -2,6 +2,7 @@ import { Database } from "bun:sqlite";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { BucketError, MemoryBucket } from "@destack/bucket";
+import { S3Client, S3Server } from "@destack/bucket/s3";
 import { BucketBlobStorage } from "@destack/bucket/blob";
 import { CatalogueBucket } from "@destack/bucket/catalogue";
 import { DatabaseState, defineDatabase, defineTable, integer, text } from "@destack/db";
@@ -3158,6 +3159,92 @@ test("purge blobs and buckets for deleted spaces while keeping them for moved sp
         movedIndex: null,
         movedBlobPresent: true,
         movedBucketPresent: true,
+    });
+});
+
+test("retry the write of the archive index", async () => {
+    // serve a regional bucket over S3 that stores index.json then injects one 500
+    await using simulation = new Simulation({
+        ...testSimulationOptions(),
+        seed: 1,
+        start: 1_700_000_000_000,
+    });
+    const world = simulation.environment("archive-retry");
+    const directory = await world.files.makeTemporaryDirectory("destack-archive-s3-");
+    onTestFinished(() => world.files.remove(directory, { recursive: true, force: true }));
+    const credentials = { accessKeyId: "AKIAARCHIVE", secretAccessKey: "secret-archive-key" };
+    await using backing = await CatalogueBucket.open(
+        join(directory, "files"),
+        credentials.accessKeyId,
+        world,
+    );
+    const server = new S3Server({
+        region: "auto",
+        credentials: (id) =>
+            Promise.resolve(id === credentials.accessKeyId ? credentials : undefined),
+        open: () => Promise.resolve(backing),
+        environment: world,
+    });
+    let shouldFault = false;
+    let indexAttempts = 0;
+    const faults = world.server.http({
+        hostname: "s3-archive-retry.test",
+        port: 443,
+        fetch: async (request) => {
+            const url = new URL(request.url);
+            if (shouldFault && request.method === "PUT" && url.pathname.endsWith("/index.json")) {
+                indexAttempts += 1;
+                if (indexAttempts === 1) {
+                    await server.fetch(request);
+
+                    return new Response(
+                        '<?xml version="1.0" encoding="UTF-8"?><Error><Code>InternalError</Code><Message>stored then failed</Message></Error>',
+                        { status: 500, headers: { "content-type": "application/xml" } },
+                    );
+                }
+            }
+
+            return await server.fetch(request);
+        },
+    });
+    const bucket = S3Client.of(
+        {
+            location: { endpoint: faults.url, bucket: "archive-test", region: "auto" },
+            credentials,
+        },
+        world,
+    );
+
+    // seed an archive index with an unconfirmed closing, then confirm it across a retried 412
+    const store = new SpaceArchiveStore(bucket, world, SPACE_ID);
+    const seeded: SpaceArchiveIndex = {
+        format: 1,
+        current: {
+            position: { epoch: 1, sequence: 1 },
+            baseSequence: 1,
+            createdAt: world.clock.now(),
+            databases: [],
+        },
+        staged: null,
+        history: [],
+        closing: { epoch: 2, markedAt: world.clock.now() },
+    };
+    await bucket.put(store.indexKey, JSON.stringify(seeded));
+    const initial = await store.read();
+    if (initial === null) {
+        throw new Error("seeded archive index is missing");
+    }
+    shouldFault = true;
+    const confirmed = await simulation.wait(store.confirmClosing(2, initial));
+    const after = await store.read();
+    expect({
+        indexAttempts,
+        isConfirmed: confirmed.index.closing?.isConfirmed,
+        etagMatches: after?.etag === confirmed.etag,
+    }).toEqual({
+        indexAttempts: 2,
+        isConfirmed: true,
+        etagMatches: true,
     });
 });
 
