@@ -201,7 +201,7 @@ import {
     type PermissionPrompt,
 } from "@destack/account/authentication";
 import * as accountObject from "@destack/account/object";
-import { Account, AccountReference } from "@destack/account/object";
+import { Account, AccountReference, HOME_INSTALLATION } from "@destack/account/object";
 import * as stackObject from "@destack/installation/object";
 
 /** The origin in-process installations call their space's stack service at, in process. */
@@ -2799,6 +2799,16 @@ export class Space {
             return;
         }
 
+        // read the copy of the placement that wakes this controller
+        const placed = await this.database
+            .snapshot()
+            .read(accountObject.placement.table)
+            .findFirst({ where: { space: { id: this.id } } });
+
+        // leave the other installations to the next pass until the space serves
+        const isStarting = placed?.status !== "serving";
+        const isIncluded = (each: Installation) => !isStarting || Space.#isFirst(each);
+
         // reconcile plan, specify, provision, deploy and serve until the served set stops moving
         let transientError: Error | undefined;
         for (let round = 0; round < 4; round += 1) {
@@ -2810,6 +2820,7 @@ export class Space {
                     store,
                     binder,
                     reconciliation,
+                    isIncluded,
                     state,
                 );
                 state = planned.state;
@@ -2843,6 +2854,7 @@ export class Space {
                 store,
                 binder,
                 reconciliation,
+                isIncluded,
                 state,
             );
             transientError ??= deployed.error;
@@ -2879,6 +2891,7 @@ export class Space {
             }
             const hasUnconverged = deployed.rows.some(
                 (each) =>
+                    isIncluded(each) &&
                     each.deletedAt === null &&
                     (each.desired === null || each.current?.id !== each.desired.id),
             );
@@ -2887,7 +2900,7 @@ export class Space {
             }
         }
 
-        // tell the universe once every installation of a primary is decided
+        // tell the universe once the Home of a primary is decided
         if (start.role === "primary") {
             await this.#reportServing();
         }
@@ -2896,6 +2909,15 @@ export class Space {
         if (transientError !== undefined) {
             throw transientError;
         }
+    }
+
+    /** Report whether a new space serves an installation before the others. */
+    static #isFirst(row: Installation): boolean {
+        return (
+            row.name === HOME_INSTALLATION ||
+            row.kind === "automatic" ||
+            row.source.kind === "distribution"
+        );
     }
 
     /** Build a compact key of this space's installations to skip redundant store serves. */
@@ -4268,14 +4290,16 @@ export class Space {
         return { rows, installed, unavailable, failed };
     }
 
-    /** Report to the universe that the space serves once each installation is decided. */
+    /** Report to the universe that the space serves once its Home is decided. */
     async #reportServing(): Promise<void> {
-        // wait until each installation is decided, leaving a space without any
+        // wait until Home is decided, leaving a space without installations
         const rows = await this.database
             .snapshot()
             .read(installation.table)
             .findMany({ where: { scope: this.id, deletedAt: { isNull: true } } });
-        if (rows.length === 0 || rows.some((row) => installation.progress(row) === "waiting")) {
+        const home = rows.find(({ name }) => name === HOME_INSTALLATION);
+        const isWaiting = home !== undefined && installation.progress(home) === "waiting";
+        if (rows.length === 0 || isWaiting) {
             return;
         }
 
@@ -4292,7 +4316,8 @@ export class Space {
         }
 
         // report it at the placement's epoch
-        await this.machine.scope.span("destack.space.serve.report", {}, () =>
+        const attributes = { "destack.space.id": this.id };
+        await this.machine.scope.span("destack.space.serve.report", attributes, () =>
             this.session(this.machine.credential).client(accountPackage).placement.report({
                 accountId: placement.scope,
                 id: this.id,
