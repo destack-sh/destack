@@ -43,7 +43,7 @@ import {
 } from "@destack/view";
 import { copyLink, type Shell, useShell } from "@destack/view/frame";
 import { openItem, openMenu, openTab, renameItem } from "./action.ts";
-import { Autocomplete, AutocompleteContext, AutocompleteState } from "../autocomplete/index.ts";
+import { AutocompleteContext, AutocompleteState } from "../autocomplete/index.ts";
 import { type CommandCopy, useCommandCopy } from "../copy-button/index.ts";
 import { Button, type ButtonProperties } from "../button/index.ts";
 import { AsyncBoundary, BoundaryFailure } from "../boundary/index.ts";
@@ -57,6 +57,7 @@ import { type OverflowEntry, OverflowHiddenContext, OverflowMenuItem } from "../
 import type { Point } from "../position/index.ts";
 import {
     Menu,
+    MenuAutocomplete,
     MenuCheckboxItem,
     MenuEntryKeys,
     MenuChoiceCreate,
@@ -255,7 +256,7 @@ export function MenuEntryList(properties: {
 
             {/* The folded ones */}
             <Show when={listed().folded.length > 0}>
-                <Autocomplete>
+                <MenuAutocomplete>
                     <Menu>
                         <MenuSubTrigger>
                             <MenuMedia>
@@ -267,7 +268,7 @@ export function MenuEntryList(properties: {
                             <MenuEntryList source={source} entries={listed().folded} />
                         </MenuContent>
                     </Menu>
-                </Autocomplete>
+                </MenuAutocomplete>
             </Show>
 
             {/* Properties, then what restores or removes */}
@@ -534,7 +535,7 @@ export function ActionMenuButton(
     const locale = useLocale();
 
     return (
-        <Autocomplete>
+        <MenuAutocomplete>
             <DropdownMenu>
                 <DropdownMenuTrigger
                     render={(attributes) => (
@@ -560,7 +561,7 @@ export function ActionMenuButton(
                     </MenuActionList>
                 </DropdownMenuContent>
             </DropdownMenu>
-        </Autocomplete>
+        </MenuAutocomplete>
     );
 }
 
@@ -725,13 +726,11 @@ export function ActionMenu(): JSX.Element {
     return (
         <>
             {/* Long menu with a search */}
-            <AutocompleteContext value={search}>
-                <Menu state={state}>
-                    <MenuContent ref={(element) => (content = element)} data-slot="action-menu">
-                        <MenuActionList />
-                    </MenuContent>
-                </Menu>
-            </AutocompleteContext>
+            <Menu state={state}>
+                <MenuContent ref={(element) => (content = element)} data-slot="action-menu">
+                    <MenuActionList />
+                </MenuContent>
+            </Menu>
 
             {/* Short menu */}
             <Menu state={short}>
@@ -917,7 +916,7 @@ export function MenuEntryItem(properties: MenuEntryProperties): JSX.Element {
             }
         >
             {/* Submenu that asks for the input, searched by its own field */}
-            <Autocomplete filter={null}>
+            <MenuAutocomplete filter={null}>
                 <Menu>
                     <MenuSubTrigger disabled={!properties.entry.isEnabled}>
                         <MenuEntryIcon icon={properties.entry.icon} />
@@ -930,7 +929,7 @@ export function MenuEntryItem(properties: MenuEntryProperties): JSX.Element {
                         <MenuEntryInput entry={properties.entry} source={properties.source} />
                     </MenuContent>
                 </Menu>
-            </Autocomplete>
+            </MenuAutocomplete>
         </Show>
     );
 }

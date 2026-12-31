@@ -23,9 +23,9 @@ import {
 } from "@destack/view";
 import { clearSelection } from "./action.ts";
 import { type ItemPlace, placeItems } from "./place.ts";
-import { Autocomplete } from "../autocomplete/index.ts";
 import { Button, type ButtonProperties } from "../button/index.ts";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from "../dropdown-menu/index.ts";
+import { MenuAutocomplete } from "../menu/index.ts";
 import { Icon } from "../icon/index.ts";
 import { ActionButton } from "./action-button.tsx";
 import { mainActions, MenuActionList } from "./action-menu.tsx";
@@ -232,7 +232,7 @@ export function ActionBarMenu(properties: ButtonProperties): JSX.Element {
     const locale = useLocale();
 
     return (
-        <Autocomplete>
+        <MenuAutocomplete>
             <DropdownMenu>
                 <DropdownMenuTrigger
                     render={(attributes) => (
@@ -255,7 +255,7 @@ export function ActionBarMenu(properties: ButtonProperties): JSX.Element {
                     <MenuActionList />
                 </DropdownMenuContent>
             </DropdownMenu>
-        </Autocomplete>
+        </MenuAutocomplete>
     );
 }
 

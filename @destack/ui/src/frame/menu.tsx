@@ -1,7 +1,7 @@
 import { createEffect, type JSX, untrack } from "@destack/view";
 import type { FrameMenu } from "@destack/view/frame";
 import { MenuEntryList, SHORT_MENU } from "../action/action-menu.tsx";
-import { AutocompleteContext, AutocompleteState } from "../autocomplete/index.ts";
+import { AutocompleteState } from "../autocomplete/index.ts";
 import { Menu, MenuContent, MenuState } from "../menu/index.ts";
 
 /** Render the menu a framed app opened, over the window at its box, closing it once it goes. */
@@ -27,12 +27,10 @@ export function FrameActionMenu(properties: {
     );
 
     return (
-        <AutocompleteContext value={search ?? null}>
-            <Menu state={state}>
-                <MenuContent data-slot="action-menu">
-                    <MenuEntryList source={menu} />
-                </MenuContent>
-            </Menu>
-        </AutocompleteContext>
+        <Menu state={state}>
+            <MenuContent data-slot="action-menu">
+                <MenuEntryList source={menu} />
+            </MenuContent>
+        </Menu>
     );
 }

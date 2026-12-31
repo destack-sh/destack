@@ -74,8 +74,7 @@ import type { Render, RenderAttributes } from "../render/index.ts";
 import { Tooltip, TooltipContent, TooltipTrigger } from "../tooltip/index.ts";
 import { ActionDifferenceInput } from "./action-difference.tsx";
 import { ActionInputField } from "./action-input-field.tsx";
-import { MenuChoiceCreate, MenuPick, useMenuInput } from "../menu/index.ts";
-import { Autocomplete } from "../autocomplete/index.ts";
+import { MenuAutocomplete, MenuChoiceCreate, MenuPick, useMenuInput } from "../menu/index.ts";
 import {
     DropdownMenu,
     DropdownMenuContent,
@@ -542,7 +541,7 @@ function ActionPick(properties: {
     const { anchor } = question;
     if (anchor !== null) {
         return (
-            <Autocomplete filter={null}>
+            <MenuAutocomplete filter={null}>
                 <DropdownMenu open={properties.prompt.isOpen()} onOpenChange={close}>
                     <DropdownMenuContent anchor={anchor} align="start">
                         <ActionMenuPick
@@ -555,7 +554,7 @@ function ActionPick(properties: {
                         />
                     </DropdownMenuContent>
                 </DropdownMenu>
-            </Autocomplete>
+            </MenuAutocomplete>
         );
     }
 
@@ -2122,7 +2121,7 @@ function ActionChip(properties: {
             }
         >
             {/* Pick the value in a menu */}
-            <Autocomplete filter={null}>
+            <MenuAutocomplete filter={null}>
                 <DropdownMenu open={isOpen()} onOpenChange={setOpen}>
                     <ActionHint
                         title={label()}
@@ -2145,7 +2144,7 @@ function ActionChip(properties: {
                         />
                     </DropdownMenuContent>
                 </DropdownMenu>
-            </Autocomplete>
+            </MenuAutocomplete>
         </Show>
     );
 }

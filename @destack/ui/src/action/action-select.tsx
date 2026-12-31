@@ -17,9 +17,9 @@ import {
     useAction,
     useLocale,
 } from "@destack/view";
-import { Autocomplete } from "../autocomplete/index.ts";
 import { Button, type ButtonProperties } from "../button/index.ts";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from "../dropdown-menu/index.ts";
+import { MenuAutocomplete } from "../menu/index.ts";
 import { MenuActionInput } from "./action-menu.tsx";
 import { Icon } from "../icon/index.ts";
 import { mergeProperties } from "../render/index.ts";
@@ -138,7 +138,7 @@ export function ActionSelect<Inputs extends ActionInputs>(
     );
 
     return (
-        <Autocomplete filter={null}>
+        <MenuAutocomplete filter={null}>
             <DropdownMenu finalFocus={properties.finalFocus}>
                 {/* Button that shows the values */}
                 <DropdownMenuTrigger
@@ -207,6 +207,6 @@ export function ActionSelect<Inputs extends ActionInputs>(
                     <MenuActionInput action={properties.action} />
                 </DropdownMenuContent>
             </DropdownMenu>
-        </Autocomplete>
+        </MenuAutocomplete>
     );
 }
