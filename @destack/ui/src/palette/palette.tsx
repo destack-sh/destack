@@ -55,7 +55,7 @@ import {
     drawIcon,
 } from "../command/index.ts";
 import { ObjectTitle } from "../avatar/index.ts";
-import { Highlight } from "../highlight/index.ts";
+import { Highlight, SearchContext } from "../highlight/index.ts";
 import { DisclosureCaret } from "../disclosure/index.ts";
 import { Accessory } from "../accessory/index.ts";
 import { Excerpt } from "../excerpt/index.ts";
@@ -445,8 +445,10 @@ export function PaletteTabs(properties: {
 
 /** Render a palette's recent entries and groups, and the highlighted entry's detail. */
 export function PaletteList(): JSX.Element {
+    // read the entries and the typed search
     const content = usePaletteContent();
     const locale = useLocale();
+    const around = present(useContext(SearchContext), "the search of the palette");
 
     return (
         <CommandBody>
@@ -474,30 +476,33 @@ export function PaletteList(): JSX.Element {
                     </CommandGroup>
                 </Show>
                 <For each={content.results().groups} keyed={({ group }) => group.id}>
-                    {(result) => (
-                        <CommandGroup forceMount>
-                            <CommandGroupLabel>{result().group.title}</CommandGroupLabel>
-                            <For each={entriesOf(result())} keyed={({ item }) => item.id}>
-                                {(entry) => (
-                                    <PaletteEntry
-                                        item={entry().item}
-                                        state={content.state}
-                                        search={entry().search}
-                                    />
-                                )}
-                            </For>
+                    {(result) => {
+                        // read the group's own search, else the typed one
+                        const search = createMemo(() => searchOf(result()) ?? around());
 
-                            {/* Entries on their way */}
-                            <Show when={result().items.length === 0}>
-                                <CommandItemSkeleton />
-                            </Show>
+                        return (
+                            <CommandGroup forceMount>
+                                <CommandGroupLabel>{result().group.title}</CommandGroupLabel>
+                                <SearchContext value={search}>
+                                    <For each={result().items} keyed={(item) => item.id}>
+                                        {(item) => (
+                                            <PaletteEntry item={item()} state={content.state} />
+                                        )}
+                                    </For>
+                                </SearchContext>
 
-                            {/* More entries */}
-                            <Show when={result().group.more}>
-                                {(more) => <LoadMore query={more()} />}
-                            </Show>
-                        </CommandGroup>
-                    )}
+                                {/* Entries on their way */}
+                                <Show when={result().items.length === 0}>
+                                    <CommandItemSkeleton />
+                                </Show>
+
+                                {/* More entries */}
+                                <Show when={result().group.more}>
+                                    {(more) => <LoadMore query={more()} />}
+                                </Show>
+                            </CommandGroup>
+                        );
+                    }}
                 </For>
             </CommandList>
             <Show when={content.entries().some((item) => item.detail !== undefined)}>
@@ -635,8 +640,6 @@ function PaletteEntry(properties: {
     readonly item: PaletteItem;
     /** The palette, which runs it. */
     readonly state: PaletteState;
-    /** The search it marks, the typed one when absent. */
-    readonly search?: Search | undefined;
 }): JSX.Element {
     const value = untrack(() => properties.item.id);
 
@@ -656,12 +659,12 @@ function PaletteEntry(properties: {
             <CommandItemIcon>{drawIcon(properties.item.icon)}</CommandItemIcon>
             <CommandItemLabel>
                 <CommandItemTitle>
-                    <Highlight text={properties.item.title} search={properties.search} />
+                    <Highlight text={properties.item.title} />
                 </CommandItemTitle>
                 <Show when={properties.item.subtitle}>
                     {(subtitle) => (
                         <CommandItemDescription>
-                            <Highlight text={subtitle()} search={properties.search} />
+                            <Highlight text={subtitle()} />
                         </CommandItemDescription>
                     )}
                 </Show>
@@ -681,7 +684,7 @@ function PaletteEntry(properties: {
                 >
                     {(excerpt) => (
                         <CommandItemDescription>
-                            <Excerpt spans={excerpt()} search={properties.search} />
+                            <Excerpt spans={excerpt()} />
                         </CommandItemDescription>
                     )}
                 </Show>
@@ -823,15 +826,11 @@ function ObjectActions(properties: {
     );
 }
 
-/** Pair a group's entries with the search they mark, so each row follows only its entry. */
-function entriesOf({ group, items }: PaletteResult): readonly {
-    readonly item: PaletteItem;
-    readonly search: Search | undefined;
-}[] {
+/** Read the search that a group's entries answer, the typed one when absent. */
+function searchOf({ group }: PaletteResult): Search | undefined {
     const text = group.text?.();
-    const search = text === undefined ? undefined : Search.of(text);
 
-    return items.map((item) => ({ item, search }));
+    return text === undefined ? undefined : Search.of(text);
 }
 
 /** Read the keys that switch to a tab by its place. */
