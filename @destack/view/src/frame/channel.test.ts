@@ -1,6 +1,7 @@
-import { ObjectConnectionState } from "@destack/object";
+import { Failure } from "@destack/error";
+import { ObjectConnectionState, ObjectError } from "@destack/object";
 import { DeclarationReference } from "@destack/package/declare";
-import { expect, onTestFinished, test } from "@destack/test";
+import { expect, onTestFinished, test, vi } from "@destack/test";
 import { FrameChannel } from "./channel.ts";
 import type { FrameSync } from "./method.ts";
 
@@ -145,18 +146,35 @@ test("notify and request across a frame's channel", async () => {
 });
 
 test("fail a request as its handler fails, and as the channel closes", async () => {
-    // fail the handler, then close the channel before an answer
+    // refuse the action, fail it unexpectedly, then close the channel before an answer
+    const refusal = ObjectError.of("BUILD_CONFLICT", "cannot lead device: a later page runs");
+    const failures = [refusal, new TypeError("action 'goToLine' is missing")];
     const { shell, closing } = openPair(() => {
-        throw new TypeError("action 'goToLine' is missing");
+        const failure = failures.shift();
+        if (failure !== undefined) {
+            throw failure;
+        }
     });
-    const failed = await shell
-        .request("action.run", { action: GO_TO_LINE, input: {} })
-        .catch(String);
+    const reported = vi.spyOn(globalThis, "reportError").mockReturnValue();
+    onTestFinished(() => reported.mockRestore());
+    const run = async () =>
+        await shell
+            .request("action.run", { action: GO_TO_LINE, input: {} })
+            .catch((error: unknown) => Failure.of(error));
+    const refused = await run();
+    const failed = await run();
     const pending = shell.request("action.run", { action: GO_TO_LINE, input: {} }).catch(String);
     closing.abort();
 
-    expect({ failed, closed: await pending }).toEqual({
-        failed: "Error: action 'goToLine' is missing",
+    expect({
+        refused,
+        failed,
+        reported: reported.mock.calls.map(([error]) => String(error)),
+        closed: await pending,
+    }).toEqual({
+        refused: Failure.of(refusal),
+        failed: Failure.http("INTERNAL_SERVER_ERROR", "internal server error"),
+        reported: ["TypeError: action 'goToLine' is missing"],
         closed: "Error: request 'action.run' failed: frame closed",
     });
 });

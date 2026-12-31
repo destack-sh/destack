@@ -261,7 +261,7 @@ export class FrameChannel<Side extends FrameSide> {
 
         // settle a request with its failure
         if ("error" in message) {
-            this.#settle(message.id).reject(new Error(message.error.message));
+            this.#settle(message.id).reject(Failure.error(message.error));
         }
         // settle a request with its answer
         else if ("result" in message) {
@@ -273,14 +273,26 @@ export class FrameChannel<Side extends FrameSide> {
                 const result = await this.#handle(message.method, message.parameters);
                 this.#port.postMessage({ id: message.id, result });
             } catch (error) {
-                const reason = error instanceof Error ? error.message : String(error);
-                this.#port.postMessage({ id: message.id, error: { message: reason } });
+                this.#port.postMessage({ id: message.id, error: FrameChannel.#failure(error) });
             }
         }
         // run a notification
         else {
             await this.#handle(message.method, message.parameters);
         }
+    }
+
+    /** Read the failure the other side may see, reporting an unexpected one here. */
+    static #failure(error: unknown): Failure {
+        // send a declared failure whole
+        if (Failure.isExposed(error)) {
+            return Failure.of(error);
+        }
+
+        // report any other, and send none of it
+        globalThis.reportError(error);
+
+        return Failure.http("INTERNAL_SERVER_ERROR", "internal server error");
     }
 
     /** Run the handler of a method the other side calls, refusing any other method. */

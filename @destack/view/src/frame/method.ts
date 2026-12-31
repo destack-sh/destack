@@ -19,7 +19,7 @@ import { FramePlacement } from "./placement.ts";
 export { FramePlacement };
 
 /** The format of the protocol both sides of a frame speak. */
-export const FRAME_FORMAT = new Format("@destack/view", "frame", { current: 70, oldest: 70 });
+export const FRAME_FORMAT = new Format("@destack/view", "frame", { current: 71, oldest: 71 });
 
 /** A side of a frame: the framed app, or the shell around it. */
 export type FrameSide = "frame" | "shell";
@@ -631,7 +631,7 @@ export const FrameMessage = schema.union([
         /** The number of the request it answers. */
         id: schema.number().int().min(0),
         /** Why the request failed. */
-        error: schema.object({ message: schema.string() }),
+        error: Failure,
     }),
     schema.object({
         /** The number of the request it answers. */
