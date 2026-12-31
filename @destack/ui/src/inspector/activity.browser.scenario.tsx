@@ -2,11 +2,12 @@ import { principal, through } from "@destack/access";
 import { argument, plural, t } from "@destack/locale";
 import { comment, defineObject, field, reaction, revision, tracked } from "@destack/object";
 import { defineScenario } from "@destack/scenario";
+import * as style from "@destack/style";
 import { createSignal, type JSX, Show, useClient, useQuery } from "@destack/view";
 import { defineView } from "@destack/view/declare";
 import { viewInteraction } from "@destack/view/scenario";
 import { Button } from "../button/index.ts";
-import { InspectorActivity } from "./inspector.tsx";
+import { Inspector, InspectorActivity } from "./inspector.tsx";
 
 /** A note with history, without comments and reactions. */
 const note = defineObject(
@@ -73,6 +74,22 @@ const notes = defineView({
     title: t.context("title")`Notes`,
     objects: [note, trip, memo, comment, reaction, revision],
     component: () => import("../test/root.tsx"),
+});
+
+/** Comments that fill more than the panel. */
+const COMMENTS = Array.from({ length: 12 }, (_, index) => ({
+    call: "comment.create",
+    as: "owner",
+    input: { parent: "$memo.reference", body: [{ text: `Item ${index + 1}` }] },
+}));
+
+/** The styles of the scenarios. */
+const styles = style.create({
+    panel: {
+        display: "flex",
+        flexDirection: "column",
+        height: "24rem",
+    },
 });
 
 /** Show the history of an object without reactions. */
@@ -200,6 +217,63 @@ export const inspectorActivityPhone = defineScenario({
     ],
 });
 
+/** Scroll a long activity to a comment the person sends, and to no other. */
+export const inspectorActivityLong = defineScenario({
+    of: notes,
+    interaction: viewInteraction,
+    name: "activityLong",
+    parameters: {},
+    render: () => <LongMemo />,
+    when: [
+        { call: "memo.create", as: "owner", input: { title: "Packing" }, bind: "memo" },
+        ...COMMENTS,
+        { fill: { role: "textbox", name: "Comment" }, value: "Bring the tent" },
+        { pointerMove: { role: "heading", name: "Activity" } },
+        { wheel: { deltaY: -5000 }, then: [{ text: { role: "status" }, is: "above" }] },
+        {
+            press: "Enter",
+            then: [
+                { count: { text: "Bring the tent" }, is: 1 },
+                { text: { role: "status" }, is: "end" },
+            ],
+        },
+        { wheel: { deltaY: -5000 }, then: [{ text: { role: "status" }, is: "above" }] },
+        {
+            call: "comment.create",
+            as: "owner",
+            input: { parent: "$memo.reference", body: [{ text: "Book the train" }] },
+            then: [
+                { count: { text: "Book the train" }, is: 1 },
+                { text: { role: "status" }, is: "above" },
+            ],
+        },
+    ],
+});
+
+/** Scroll a long activity to a comment sent on a phone. */
+export const inspectorActivityLongPhone = defineScenario({
+    of: notes,
+    interaction: viewInteraction,
+    name: "activityLongPhone",
+    globals: { device: "phone" },
+    parameters: {},
+    render: () => <LongMemo />,
+    when: [
+        { call: "memo.create", as: "owner", input: { title: "Packing" }, bind: "memo" },
+        ...COMMENTS,
+        { fill: { role: "textbox", name: "Comment" }, value: "Bring the tent" },
+        { pointerMove: { role: "heading", name: "Activity" } },
+        { wheel: { deltaY: -5000 }, then: [{ text: { role: "status" }, is: "above" }] },
+        {
+            click: { role: "button", name: "Send" },
+            then: [
+                { count: { text: "Bring the tent" }, is: 1 },
+                { text: { role: "status" }, is: "end" },
+            ],
+        },
+    ],
+});
+
 /** Show that an object has no activity only once its home answers. */
 export const inspectorActivityPending = defineScenario({
     of: notes,
@@ -311,6 +385,24 @@ function FirstMemo(): JSX.Element {
         <Show when={rows()[0]}>
             {(row) => <InspectorActivity objects={[memo.reference(row().scope, row().id)]} />}
         </Show>
+    );
+}
+
+/** Render the first memo's activity in a low inspector, and whether it is at its end. */
+function LongMemo(): JSX.Element {
+    const [isAtEnd, setAtEnd] = createSignal(false);
+
+    return (
+        <div {...style.attrs(styles.panel)}>
+            <output>{isAtEnd() ? "end" : "above"}</output>
+            <Inspector
+                onScroll={({ currentTarget: { scrollHeight, scrollTop, clientHeight } }) =>
+                    setAtEnd(scrollHeight - scrollTop - clientHeight < 1)
+                }
+            >
+                <FirstMemo />
+            </Inspector>
+        </div>
     );
 }
 
