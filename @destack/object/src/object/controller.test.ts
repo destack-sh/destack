@@ -442,8 +442,7 @@ test("wake on another type's conditions, refuse its own", async () => {
             },
         ],
     });
-    const selfStore = await open([reminder, selfWatching]);
-    const refused = await refusal(Promise.resolve().then(() => selfStore.control()));
+    const refused = await refusal(open([reminder, selfWatching]));
 
     // create a gate naming tea, then decide its condition alone
     const store = await open([watching, gate]);

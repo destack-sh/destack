@@ -11,7 +11,8 @@ import type { ResourceControllerOptions } from "./provisioned.ts";
 import type { ObjectStore } from "./store.ts";
 import type { BindingKind } from "../installation/bindable.ts";
 import type { Crypto } from "@destack/environment";
-import type { ObjectControllerSet } from "../object/controller.ts";
+import { ControlLoop } from "@destack/db/database";
+import { ObjectController, type ObjectControllerSet } from "../object/controller.ts";
 import { type Kind, PackageVersion } from "@destack/package";
 import { type BuildReader, MemoryBuild, type MemoryDeclaration } from "@destack/package/manifest";
 import { ACTION_KIND } from "../declare/description.ts";
@@ -197,7 +198,7 @@ export function defineServer(
         ...rest
     }: ServerDefinition): PackageImplementation => ({
         ...rest,
-        objects: [...implementTypes(handle, handlers, objects), ...types],
+        objects: [...implementTypes(handle, handlers, objects), ...types].map(requireNames),
     });
 
     // serve every installation from one definition
@@ -282,6 +283,15 @@ function implementTypes(
 
         return requireCode(handler.object.implement(server));
     });
+}
+
+/** Require the names a type's controllers read, so a wrong one fails its package alone. */
+function requireNames(type: ObjectType): ObjectType {
+    for (const controller of type.controllers) {
+        ControlLoop.check(ObjectController.trigger(type, controller));
+    }
+
+    return type;
 }
 
 /** Require the code of each custom method of a type that has code. */
