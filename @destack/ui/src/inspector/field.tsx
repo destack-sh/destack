@@ -1,17 +1,27 @@
-import { type Action, type ObjectRow, type ObjectType, Place } from "@destack/object";
-import { present } from "@destack/schema";
+import {
+    type Action,
+    type ActionInput,
+    type ObjectRow,
+    type ObjectType,
+    Place,
+} from "@destack/object";
+import { type JsonValue, present } from "@destack/schema";
 import * as style from "@destack/style";
 import { size, space } from "@destack/theme/tokens.stylex";
 import type { ObjectReference } from "@destack/sync";
 import {
     type Accessor,
     createContext,
+    createSignal,
     type JSX,
     omit,
     place,
     Show,
+    useAction,
+    useActions,
     useContext,
     useEnvironment,
+    useLocale,
     useObjects,
 } from "@destack/view";
 import {
@@ -20,7 +30,7 @@ import {
     PropertyLockContext,
 } from "../object-properties/index.ts";
 import { type ElementProperties, renderElement } from "../render/index.ts";
-import { ValueLineContext } from "../value-field/index.ts";
+import { ValueField, ValueInput, ValueLineContext } from "../value-field/index.ts";
 
 /** The styles of an inspector's compact fields. */
 const styles = style.create({
@@ -152,6 +162,71 @@ export function InspectorField(properties: InspectorFieldProperties): JSX.Elemen
                         />
                     )}
                 </Show>
+            </div>
+        </ValueLineContext>
+    );
+}
+
+/** Render the one input of an action as a compact field, while the page runs the action. */
+export function InspectorActionField(properties: {
+    /** The action. */
+    readonly action: Action;
+}): JSX.Element {
+    // follow the values that the action's handler tells
+    const actions = useActions();
+    const [element, setElement] = createSignal<HTMLElement | undefined>(undefined, {
+        ownedWrite: true,
+    });
+    const own = useAction(() => ({ action: properties.action, element: element() ?? null }));
+
+    return (
+        <Show when={own.input()}>
+            {(input) => (
+                <InspectorInputField
+                    ref={setElement}
+                    input={input()}
+                    values={own.values()}
+                    onValueChange={(value) =>
+                        actions.apply(properties.action, element() ?? null, {
+                            [input().name]: value,
+                        })
+                    }
+                />
+            )}
+        </Show>
+    );
+}
+
+/** Render an input of an action as a compact field. */
+export function InspectorInputField(
+    properties: Pick<InspectorLineProperties, "ref"> & {
+        /** The input. */
+        readonly input: ActionInput;
+        /** The values it has, several where they differ. */
+        readonly values: readonly JsonValue[];
+        /** Handle the value changing. */
+        readonly onValueChange: (value: JsonValue) => unknown;
+    },
+): JSX.Element {
+    const locale = useLocale();
+
+    return (
+        <ValueLineContext value="letter">
+            <div
+                ref={properties.ref}
+                data-slot="inspector-input-field"
+                {...style.attrs(styles.field)}
+            >
+                <ValueField<JsonValue | undefined>
+                    value={properties.values[0]}
+                    mixed={properties.values.length > 1}
+                    onValueChange={(value) => properties.onValueChange(value ?? null)}
+                    aria-label={properties.input.title(locale())}
+                    icon={properties.input.icon}
+                    required
+                >
+                    {(attributes) => <ValueInput {...attributes} type={properties.input.type} />}
+                </ValueField>
             </div>
         </ValueLineContext>
     );
