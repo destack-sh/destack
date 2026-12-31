@@ -103,6 +103,11 @@ export async function answered(response: Response): Promise<readonly [number, Js
     return [response.status, await response.json()];
 }
 
+/** Build the answer of the provider that refuses a request. */
+export function rejected(error: string, description: string, status = 400) {
+    return [status, { error, error_description: description }];
+}
+
 /** Write the tokens the provider issues for scopes and seconds, secrets as any strings. */
 export function issued(
     scope: string,

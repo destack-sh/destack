@@ -114,9 +114,9 @@ test("act under a person's grant", async () => {
     });
 });
 
-test("bind grant tokens to the session", async () => {
-    // grant an installation of the owner's space reading their clients
-    await using fixture = await TestAccount.open();
+/** Sign the owner in, and start the identity of an installation of their space. */
+async function openInbox(fixture: TestAccount) {
+    // place the space with the installation
     const owner = await fixture.signIn(OWNER_EMAIL);
     const { spaceId, machine } = await fixture.createSpace(owner);
     await fixture.startIdentity(spaceId, machine);
@@ -124,18 +124,34 @@ test("bind grant tokens to the session", async () => {
         spaceId,
         Identifier.create("installation", fixture.environment),
     );
-    await owner.client(objectPackage).grant.create({
-        scope: owner.id,
-        delegate: inbox,
-        permissions: [{ permission: client.permission("read"), scope: owner.id }],
-    });
 
-    // exchange the installation's token for the owner's within their session
+    // read the owner's session
     const [signedIn] = await fixture.storage.database
         .select({ id: session.table.id })
         .from(session.table)
         .where(eq(session.table.userId, owner.id));
-    const sessionId = present(signedIn, "the owner's session").id;
+
+    return { owner, inbox, spaceId, sessionId: present(signedIn, "the owner's session").id };
+}
+
+/** Grant an installation of the owner's space reading their clients. */
+async function grantInbox(fixture: TestAccount) {
+    const opened = await openInbox(fixture);
+    await opened.owner.client(objectPackage).grant.create({
+        scope: opened.owner.id,
+        delegate: opened.inbox,
+        permissions: [{ permission: client.permission("read"), scope: opened.owner.id }],
+    });
+
+    return opened;
+}
+
+test("bind grant tokens to the session", async () => {
+    // grant an installation of the owner's space reading their clients
+    await using fixture = await TestAccount.open();
+    const { owner, inbox, sessionId } = await grantInbox(fixture);
+
+    // exchange the installation's token for the owner's within their session
     const exchange = async () =>
         fixture.identityOf(inbox).exchange(accountPackage.id, {
             subject: owner.subject,
@@ -169,24 +185,6 @@ test("bind grant tokens to the session", async () => {
     expect(sequence).toBeGreaterThanOrEqual(grantedAt);
     expect(sequence).toBeLessThanOrEqual(exchanged.sequence);
 });
-
-/** Grant an installation of the owner's space reading their clients, with the owner. */
-async function grantInbox(fixture: TestAccount) {
-    const owner = await fixture.signIn(OWNER_EMAIL);
-    const { spaceId, machine } = await fixture.createSpace(owner);
-    await fixture.startIdentity(spaceId, machine);
-    const inbox = principal.installation.reference(
-        spaceId,
-        Identifier.create("installation", fixture.environment),
-    );
-    await owner.client(objectPackage).grant.create({
-        scope: owner.id,
-        delegate: inbox,
-        permissions: [{ permission: client.permission("read"), scope: owner.id }],
-    });
-
-    return { owner, inbox };
-}
 
 /** Read the client a person signed in on. */
 async function clientOf(fixture: TestAccount, userId: Identifier<"user">) {
@@ -552,71 +550,17 @@ test("refuse a delegate to ask for its person", async () => {
     });
 });
 
-test("act with the person's email through an installation", async () => {
+test("merge a later grant into the live one", async () => {
     // start an identity for a shared space with an installation
     await using fixture = await TestAccount.open();
-    const owner = await fixture.signIn(OWNER_EMAIL);
-    const shared = await fixture.createSpace(owner);
-    await fixture.startIdentity(shared.spaceId, shared.machine);
-    const inbox = principal.installation.reference(
-        shared.spaceId,
-        Identifier.create("installation", fixture.environment),
-    );
-    const [signedIn] = await fixture.storage.database
-        .select({ id: session.table.id })
-        .from(session.table)
-        .where(eq(session.table.userId, owner.id));
-
-    // exchange the installation's token for the owner
-    const token = await fixture.identityOf(inbox).exchange(accountPackage.id, {
-        subject: owner.subject,
-        partition: shared.spaceId,
-        credential: present(signedIn, "the owner's session").id,
-        requested: {
-            type: GRANT_DETAIL,
-            delegate: inbox,
-            installation: "app",
-            package: "@example/app",
-            packageId: accountPackage.id,
-            space: `@${owner.handle}`,
-            permissions: [
-                {
-                    entry: { permission: client.permission("read"), scope: shared.spaceId },
-                    within: "space",
-                    access: { title: "permission.client.read", actions: [], asks: [], limits: [] },
-                },
-            ],
-        },
-    });
-
-    // sign the owner's verified email into the token
-    expect(TestJwt.claims(token).caller.contacts).toEqual([
-        { medium: "email", address: OWNER_EMAIL },
-    ]);
-});
-
-test("merge a later grant into the live one, keeping its id", async () => {
-    // start an identity for a shared space with an installation
-    await using fixture = await TestAccount.open();
-    const owner = await fixture.signIn(OWNER_EMAIL);
-    const shared = await fixture.createSpace(owner);
-    await fixture.startIdentity(shared.spaceId, shared.machine);
-    const inbox = principal.installation.reference(
-        shared.spaceId,
-        Identifier.create("installation", fixture.environment),
-    );
-    const [signedIn] = await fixture.storage.database
-        .select({ id: session.table.id })
-        .from(session.table)
-        .where(eq(session.table.userId, owner.id));
-    const credential = present(signedIn, "the owner's session").id;
+    const { owner, inbox, spaceId, sessionId } = await openInbox(fixture);
 
     // grant reading clients, then reading sessions, within the shared space
     const exchange = (permission: Permission, id: string) =>
         fixture.identityOf(inbox).exchange(accountPackage.id, {
             subject: owner.subject,
-            partition: shared.spaceId,
-            credential,
+            partition: spaceId,
+            credential: sessionId,
             requested: {
                 type: GRANT_DETAIL,
                 delegate: inbox,
@@ -626,7 +570,7 @@ test("merge a later grant into the live one, keeping its id", async () => {
                 space: `@${owner.handle}`,
                 permissions: [
                     {
-                        entry: { permission, scope: shared.spaceId },
+                        entry: { permission, scope: spaceId },
                         within: "space",
                         access: { title: id, actions: [], asks: [], limits: [] },
                     },
@@ -638,17 +582,22 @@ test("merge a later grant into the live one, keeping its id", async () => {
             .select({ id: accessGrant.id, permissions: accessGrant.permissions })
             .from(accessGrant)
             .where(eq(accessGrant.delegateId, inbox.id));
-    await exchange(client.permission("read"), "permission.client.read");
+    const token = await exchange(client.permission("read"), "permission.client.read");
     const [first] = await read();
     await exchange(session.permission("read"), "permission.session.read");
+
+    // sign the owner's verified email into the token
+    expect(TestJwt.claims(token).caller.contacts).toEqual([
+        { medium: "email", address: OWNER_EMAIL },
+    ]);
 
     // expect one grant under its first id with both permissions
     expect(await read()).toEqual([
         {
             id: present(first, "the first grant").id,
             permissions: [
-                { permission: client.permission("read"), scope: shared.spaceId },
-                { permission: session.permission("read"), scope: shared.spaceId },
+                { permission: client.permission("read"), scope: spaceId },
+                { permission: session.permission("read"), scope: spaceId },
             ],
         },
     ]);

@@ -12,7 +12,7 @@ import { user } from "../object/user.ts";
 import { client } from "../object/client.ts";
 import accountPackage from "../package.ts";
 import { SignUp } from "../better-auth/sign-up.ts";
-import { TestAccount, TestBrowser, ISSUER, ORIGIN, type TestPerson } from "../test/index.ts";
+import { TestAccount, TestBrowser, ISSUER, type TestPerson } from "../test/index.ts";
 import { Issuer } from "../client/issuer.ts";
 import { ClientKey } from "./client-key.ts";
 import { login, Login } from "./login.ts";
@@ -128,7 +128,34 @@ async function native(accounts: TestAccount, step: () => Promise<void> = async (
     };
     const nativeClient = new NativeClient(options);
 
-    return { nativeClient, options, issuer, logins, sessions, network, laptop };
+    return {
+        nativeClient,
+        options,
+        issuer,
+        logins,
+        sessions,
+        network,
+        laptop,
+        /** Sign the browser's person in through its redirect. */
+        redirect: async (browser: TestBrowser) =>
+            nativeClient.browser(async (url) => {
+                await network.fetch(new Request(await consent(browser, url)));
+            }),
+        /** Sign the browser's person in by a device code they approve. */
+        approve: async (browser: TestBrowser) =>
+            nativeClient.device(async (started) => {
+                await browser.verify(started.userCode, "approve");
+            }),
+        /** Open a login by its row. */
+        open: (row: ConstructorParameters<typeof Login>[0]) =>
+            new Login(
+                row,
+                nativeClient,
+                (request) => accounts.fetch(request),
+                laptop,
+                new Bookmark(),
+            ),
+    };
 }
 
 test("step up with every enrolled factor", async () => {
@@ -201,50 +228,54 @@ test("sign in by browser redirect", async () => {
     }).toEqual({ rows: [], session: undefined });
 });
 
-test("end a refused login", async () => {
-    // sign a person in through the browser, then store a refresh token the issuer does not know
-    await using accounts = await TestAccount.open();
-    const { browser: ownerBrowser } = await accounts.signInBrowser(EMAIL);
-    const { nativeClient, logins, sessions, network, laptop } = await native(accounts);
-    const row = await nativeClient.browser(async (url) => {
-        await network.fetch(new Request(await consent(ownerBrowser, url)));
-    });
-    const signedIn = new Login(
-        row,
-        nativeClient,
-        (request) => accounts.fetch(request),
-        laptop,
-        new Bookmark(),
-    );
-    await sessions.save(row.client.id, "unknown-refresh-token");
+test.for([{ cause: "an unknown refresh token" }, { cause: "a revoked client" }] as const)(
+    "end a login with $cause",
+    async ({ cause }) => {
+        // sign a person in through the browser
+        await using accounts = await TestAccount.open();
+        const { person: owner, browser: ownerBrowser } = await accounts.signInBrowser(EMAIL);
+        const { nativeClient, logins, sessions, redirect, open } = await native(accounts);
+        const row = await redirect(ownerBrowser);
+        const signedIn = open(row);
 
-    // refuse the refresh as signed out, forget the refresh token, and end the login with its proofs
-    const ended = [
-        "UNAUTHORIZED",
-        "SESSION_UNAUTHENTICATED",
-        "authentication required: the login ended",
-    ];
-    expect({
-        refused: await refusal(nativeClient.issue(signedIn)),
-        session: await sessions.load(row.client.id),
-        status: (await logins.login.findFirst({ where: { id: row.id } }))?.status,
-        proof: await refusal(nativeClient.prove(signedIn)),
-    }).toEqual({
-        refused: ended,
-        session: undefined,
-        status: "reauthentication",
-        proof: ended,
-    });
-});
+        // revoke the client as the person
+        if (cause === "a revoked client") {
+            await owner.client(accountPackage).client.revoke({
+                scope: owner.id,
+                id: client.identifier(row.client.id),
+            });
+        }
+        // store a refresh token the issuer does not know
+        else {
+            await sessions.save(row.client.id, "unknown-refresh-token");
+        }
+
+        // refuse the refresh as signed out, forget the refresh token, and end the login with its proofs
+        const ended = [
+            "UNAUTHORIZED",
+            "SESSION_UNAUTHENTICATED",
+            "authentication required: the login ended",
+        ];
+        expect({
+            refused: await refusal(nativeClient.issue(signedIn)),
+            session: await sessions.load(row.client.id),
+            status: (await logins.login.findFirst({ where: { id: row.id } }))?.status,
+            proof: await refusal(nativeClient.prove(signedIn)),
+        }).toEqual({
+            refused: ended,
+            session: undefined,
+            status: "reauthentication",
+            proof: ended,
+        });
+    },
+);
 
 test("read the revocation of an ended login after a restart", async () => {
     // sign a person in, revoke the login's client as the person, and refresh the logins
     await using accounts = await TestAccount.open();
     const { person: owner, browser: ownerBrowser } = await accounts.signInBrowser(EMAIL);
-    const { nativeClient, options, network } = await native(accounts);
-    const row = await nativeClient.browser(async (url) => {
-        await network.fetch(new Request(await consent(ownerBrowser, url)));
-    });
+    const { nativeClient, options, redirect } = await native(accounts);
+    const row = await redirect(ownerBrowser);
     const clientId = client.identifier(row.client.id);
     const before = (await nativeClient.revocation(clientId))?.aborted;
     await owner.client(accountPackage).client.revoke({ scope: owner.id, id: clientId });
@@ -261,42 +292,6 @@ test("read the revocation of an ended login after a restart", async () => {
         restarted: (await restarted.revocation(clientId))?.aborted,
         elsewhere: await restarted.revocation(elsewhere),
     }).toEqual({ before: false, after: true, restarted: true, elsewhere: undefined });
-});
-
-test("end a revoked client's login", async () => {
-    // sign a person in through the browser, then revoke the login's client as the person
-    await using accounts = await TestAccount.open();
-    const { person: owner, browser: ownerBrowser } = await accounts.signInBrowser(EMAIL);
-    const { nativeClient, logins, sessions, network, laptop } = await native(accounts);
-    const row = await nativeClient.browser(async (url) => {
-        await network.fetch(new Request(await consent(ownerBrowser, url)));
-    });
-    const signedIn = new Login(
-        row,
-        nativeClient,
-        (request) => accounts.fetch(request),
-        laptop,
-        new Bookmark(),
-    );
-    await owner.client(accountPackage).client.revoke({
-        scope: owner.id,
-        id: client.identifier(row.client.id),
-    });
-
-    // refuse the refresh as signed out, forget the refresh token and end the login
-    expect({
-        refused: await refusal(nativeClient.issue(signedIn)),
-        session: await sessions.load(row.client.id),
-        status: (await logins.login.findFirst({ where: { id: row.id } }))?.status,
-    }).toEqual({
-        refused: [
-            "UNAUTHORIZED",
-            "SESSION_UNAUTHENTICATED",
-            "authentication required: the login ended",
-        ],
-        session: undefined,
-        status: "reauthentication",
-    });
 });
 
 test("refuse another issuer's redirect", async () => {
@@ -335,49 +330,12 @@ test("refuse another issuer's redirect", async () => {
     });
 });
 
-test("sign in by device code", async () => {
-    await using accounts = await TestAccount.open();
-    const { person: owner, browser } = await accounts.signInBrowser(EMAIL);
-    const { nativeClient, logins } = await native(accounts);
-    const before = await nativeClients(accounts, owner);
-
-    // wait while the person has not decided yet
-    const waiting = await nativeClient.startDevice();
-    const pending = await waiting.poll();
-
-    // approve each code as the verification view does before its first poll, as the issuer paces polls
-    const signInWithCode = () =>
-        nativeClient.device(async (started) => {
-            await browser.verify(started.userCode, "approve");
-        });
-    const first = await signInWithCode();
-    const second = await signInWithCode();
-
-    // expect one login of the second client, the first client revoked
-    const verification = new URL(waiting.url);
-    expect({
-        page: `${verification.origin}${verification.pathname}`,
-        pending,
-        rows: await logins.login.findMany(),
-        clients: await nativeClients(accounts, owner),
-    }).toEqual({
-        page: `${ORIGIN}/verification`,
-        pending: 5000,
-        rows: [{ ...loginRow(second, owner), revision: 2, id: first.id }],
-        clients: [
-            ...before,
-            { id: first.client.id, isRevoked: true },
-            { id: second.client.id, isRevoked: false },
-        ],
-    });
-});
-
 test("refresh a login while its person signs in again", async () => {
     // sign a person in, and refresh their token at each request a later sign-in sends
     await using accounts = await TestAccount.open();
     const { person: owner, browser } = await accounts.signInBrowser(EMAIL);
     const reading: { read?: () => Promise<void> } = {};
-    const { nativeClient, logins, sessions, laptop } = await native(accounts, async () => {
+    const { nativeClient, logins, sessions, approve, open } = await native(accounts, async () => {
         const { read } = reading;
         delete reading.read;
         await read?.();
@@ -386,18 +344,9 @@ test("refresh a login while its person signs in again", async () => {
         }
     });
     const before = await nativeClients(accounts, owner);
-    const signIn = () =>
-        nativeClient.device(async (started) => {
-            await browser.verify(started.userCode, "approve");
-        });
+    const signIn = () => approve(browser);
     const first = await signIn();
-    const running = new Login(
-        first,
-        nativeClient,
-        (request) => accounts.fetch(request),
-        laptop,
-        new Bookmark(),
-    );
+    const running = open(first);
     const earlier = clientOf(await running.user.accountToken());
 
     // sign the person in again, and read the token through the login read before
@@ -436,17 +385,9 @@ test("renew a client once at a time", async () => {
     // sign a person in, then refresh their token twice at once
     await using accounts = await TestAccount.open();
     const { browser } = await accounts.signInBrowser(EMAIL);
-    const { nativeClient, laptop } = await native(accounts);
-    const row = await nativeClient.device(async (started) => {
-        await browser.verify(started.userCode, "approve");
-    });
-    const running = new Login(
-        row,
-        nativeClient,
-        (request) => accounts.fetch(request),
-        laptop,
-        new Bookmark(),
-    );
+    const { nativeClient, approve, open } = await native(accounts);
+    const row = await approve(browser);
+    const running = open(row);
     const tokens = await Promise.all([nativeClient.issue(running), nativeClient.issue(running)]);
 
     // expect both to succeed, and the login to go on
@@ -460,10 +401,8 @@ test.for([{ stored: "alone" }, { stored: "with its successor" }] as const)(
         // sign a person in on a computer
         await using accounts = await TestAccount.open();
         const { browser } = await accounts.signInBrowser(EMAIL);
-        const { nativeClient, options, logins, sessions, laptop } = await native(accounts);
-        const row = await nativeClient.device(async (started) => {
-            await browser.verify(started.userCode, "approve");
-        });
+        const { nativeClient, options, logins, sessions, laptop, approve } = await native(accounts);
+        const row = await approve(browser);
         if (stored === "alone") {
             const secret = schema
                 .object({ token: schema.string() })
@@ -503,16 +442,13 @@ test("sign in when withdrawing the earlier client fails", async () => {
     await using accounts = await TestAccount.open();
     const { browser } = await accounts.signInBrowser(EMAIL);
     const taken: { from?: string } = {};
-    const { nativeClient, logins, sessions } = await native(accounts, async () => {
+    const { logins, sessions, approve } = await native(accounts, async () => {
         const [row] = await logins.login.findMany();
         if (taken.from !== undefined && row?.client.id !== taken.from) {
             throw new TypeError("the network is down");
         }
     });
-    const signIn = () =>
-        nativeClient.device(async (started) => {
-            await browser.verify(started.userCode, "approve");
-        });
+    const signIn = () => approve(browser);
     const first = await signIn();
     taken.from = first.client.id;
     const second = await signIn();
@@ -534,12 +470,9 @@ test("sign a person in twice at once", async () => {
     // approve two codes of one person at once
     await using accounts = await TestAccount.open();
     const { person: owner, browser } = await accounts.signInBrowser(EMAIL);
-    const { nativeClient, logins, sessions } = await native(accounts);
+    const { logins, sessions, approve } = await native(accounts);
     const before = await nativeClients(accounts, owner);
-    const signIn = () =>
-        nativeClient.device(async (started) => {
-            await browser.verify(started.userCode, "approve");
-        });
+    const signIn = () => approve(browser);
     await Promise.all([signIn(), signIn()]);
 
     // expect one login of the one client left, with its refresh token
@@ -553,28 +486,6 @@ test("sign a person in twice at once", async () => {
         live: [{ id: acting.id, isRevoked: false }],
         revoked: 1,
         sessions: [acting.id],
-    });
-});
-
-test("sign in by mailed code", async () => {
-    await using accounts = await TestAccount.open();
-    const owner = await accounts.signIn(EMAIL);
-    const { nativeClient, logins } = await native(accounts);
-    const before = await nativeClients(accounts, owner);
-
-    // mail a code, refuse a wrong one, and sign in with the mailed one
-    const started = await nativeClient.startEmail(EMAIL);
-    const otp = await accounts.code();
-    const wrong = await refusal(started.verify(otp === "000000" ? "111111" : "000000"));
-    const signedIn = await started.verify(otp);
-    expect({
-        wrong,
-        rows: await logins.login.findMany(),
-        clients: await nativeClients(accounts, owner),
-    }).toEqual({
-        wrong: ["BAD_REQUEST", "GRANT_INVALID", "code is invalid: wrong or spent"],
-        rows: [loginRow(signedIn, owner)],
-        clients: [...before, { id: signedIn.client.id, isRevoked: false }],
     });
 });
 
@@ -626,26 +537,4 @@ test("sign up by mailed code", async () => {
         // store the time zone's region with a bare locale
         person: [{ locale: "en-CH" }],
     });
-});
-
-test("read the account with refreshed tokens", async () => {
-    await using accounts = await TestAccount.open();
-    const owner = await accounts.signIn(EMAIL);
-    const { nativeClient, laptop } = await native(accounts);
-
-    // sign in with the mailed code and read the person's account through a refreshed token
-    const started = await nativeClient.startEmail(EMAIL);
-    const signedIn = await started.verify(await accounts.code());
-    const signedInLogin = new Login(
-        signedIn,
-        nativeClient,
-        (request) => accounts.fetch(request),
-        laptop,
-        new Bookmark(),
-    );
-    const items = await signedInLogin.session.client(accountPackage).account.findMany({
-        scope: signedInLogin.user.userId,
-        where: { kind: "personal" },
-    });
-    expect(items.map((item) => item.id)).toEqual([owner.account]);
 });

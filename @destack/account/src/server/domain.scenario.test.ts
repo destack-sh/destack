@@ -1,5 +1,5 @@
+import { creation } from "../test/fixture.ts";
 import type { ObjectClient, ObjectsOf } from "@destack/object/client";
-import { Subject } from "@destack/sync";
 import { expect, test, refusal } from "@destack/test";
 import accountPackage from "../package.ts";
 import { TestDomain } from "../../tests/fixture/domain.ts";
@@ -22,21 +22,10 @@ function claimedDomain(fixture: TestDomain, id: string) {
 
     return {
         id,
+        ...creation(creator, fixture.clock.now()),
         scope: fixture.accountId,
         name: fixture.name,
         verifiedAt: null,
-        revision: 1,
-        labels: {},
-        createdAt: fixture.clock.now(),
-        createdBy: Subject.object(creator),
-        updatedAt: fixture.clock.now(),
-        updatedBy: Subject.object(creator),
-        managerInstallationId: null,
-        managerPackageId: null,
-        managerName: null,
-        managerObject: null,
-        detachedAt: null,
-        detachedFields: [],
     };
 }
 
@@ -49,6 +38,13 @@ test("verify a domain by TXT record", async () => {
             scope: accountId,
             id,
         });
+
+    // refuse the claim on a plan without custom domains
+    expect(await refusal(owner.domain.create({ scope: accountId, name }))).toEqual([
+        "TOO_MANY_REQUESTS",
+        "CUSTOM_DOMAIN_EXHAUSTED",
+        `a custom domain of '${accountId}' exceeds its plan: no plan of the account grants domain`,
+    ]);
 
     // claim the domain for the account on a plan with custom domains
     fixture.accounts.entitlement.allow(accountId, { kind: "resource", resource: "domain" });
@@ -235,25 +231,4 @@ test("hide domains from strangers", async () => {
     // leave the claim unverified and ask the resolver nothing
     expect(await owner.domain.get({ scope: scope, id })).toEqual(claimed);
     expect(fixture.dns.lookups).toEqual([]);
-});
-
-test("require a plan for domains", async () => {
-    // serve the domains under the account's entitlements
-    await using fixture = await TestDomain.open();
-    const owner = fixture.owner.client(accountPackage);
-    const claim = () =>
-        owner.domain.create({
-            scope: fixture.accountId,
-            name: fixture.name,
-        });
-
-    // refuse the claim, then accept it on a plan with custom domains
-    expect(await refusal(claim())).toEqual([
-        "TOO_MANY_REQUESTS",
-        "CUSTOM_DOMAIN_EXHAUSTED",
-        `a custom domain of '${fixture.accountId}' exceeds its plan: no plan of the account grants domain`,
-    ]);
-    fixture.accounts.entitlement.allow(fixture.accountId, { kind: "resource", resource: "domain" });
-    const claimed = await claim();
-    expect(claimed).toEqual(claimedDomain(fixture, claimed.id));
 });

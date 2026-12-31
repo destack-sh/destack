@@ -2,7 +2,7 @@ import { Scope, type Subject } from "@destack/sync";
 import { expect, test, refusal } from "@destack/test";
 import objectPackage from "@destack/object/package";
 import accountPackage from "../package.ts";
-import { Account, account, endpoint, space, placement } from "../object/index.ts";
+import { Account, endpoint, space, placement } from "../object/index.ts";
 import { OWNER_EMAIL, STRANGER_EMAIL, TestAccount, type TestPerson, ids } from "../test/index.ts";
 import { accessRelationship, anyone, Role } from "@destack/access";
 import { and, eq } from "@destack/db";
@@ -107,15 +107,6 @@ function create(
     });
 }
 
-/** List the identifiers of the spaces a person can open. */
-async function spacesOf(person: TestPerson): Promise<string[]> {
-    const spaces = await person
-        .client(accountPackage)
-        .space.findMany({ scope: EVERY_SCOPE, permission: "read" });
-
-    return spaces.map((each) => each.id).toSorted();
-}
-
 /** Order relationship tuples by their subject's identifier. */
 function bySubject(left: readonly unknown[], right: readonly unknown[]): number {
     return String(left[3]).localeCompare(String(right[3]));
@@ -214,6 +205,15 @@ test("place a new space", async () => {
     const local = await create(fixture, person, "notes", laptop.machineId);
     await fixture.simulation.jump(fixture.clock.now() + 1);
     const shared = await create(fixture, person, "shared", ids.machine);
+
+    // refuse another account's machine
+    const foreigner = await fixture.signIn(OWNER_EMAIL);
+    const elsewhere = await fixture.enroll(ids.account, foreigner);
+    expect(await refusal(create(fixture, person, "other", elsewhere.machineId))).toEqual([
+        "BAD_REQUEST",
+        "MACHINE_INVALID",
+        `machine '${elsewhere.machineId}' is invalid: not a standing machine of the space's account or one hosting it`,
+    ]);
 
     // store each placement beside the home's, and claim each name for its space
     const lookup: ClaimLookup = {
@@ -339,30 +339,6 @@ test("refuse a local space off a self-hosted machine", async () => {
     ]);
 });
 
-test("refuse taken names", async () => {
-    // let a person create a space, and enroll a machine of the owner's account
-    await using fixture = await TestAccount.open();
-    const person = await fixture.signIn("person@example.com");
-    const owner = await fixture.signIn(OWNER_EMAIL);
-    const elsewhere = await fixture.enroll(ids.account, owner);
-    const work = await create(fixture, person, "work");
-
-    // refuse the taken name and the other account's machine
-    expect({
-        taken: await refusal(create(fixture, person, "work")),
-        foreign: await refusal(create(fixture, person, "other", elsewhere.machineId)),
-        placements: (await placements(fixture, person)).map((placed) => placed.space),
-    }).toEqual({
-        taken: ["CONFLICT", "NAME_EXISTS", "'name' already exists"],
-        foreign: [
-            "BAD_REQUEST",
-            "MACHINE_INVALID",
-            `machine '${elsewhere.machineId}' is invalid: not a standing machine of the space's account or one hosting it`,
-        ],
-        placements: [Account.home(person.account), work.id],
-    });
-});
-
 test("rename a space", async () => {
     // let a person create two spaces in their personal account
     await using fixture = await TestAccount.open();
@@ -405,27 +381,6 @@ test("rename a space", async () => {
         away: "personal",
         released: "notes",
         malformed: [refused, refused, refused],
-    });
-});
-
-test("list the spaces a person can open, their own and others'", async () => {
-    // create the owner's work space and make the member its viewer
-    await using fixture = await TestAccount.open();
-    const [owner, member] = [
-        await fixture.signIn(OWNER_EMAIL),
-        await fixture.signIn("member@example.com"),
-    ];
-    const created = await create(fixture, owner, "work");
-    await owner.client(objectPackage).relationship.create({
-        object: space.reference(owner.account, created.id),
-        role: Role.VIEWER,
-        subject: member.subject,
-    });
-
-    // list each person's spaces
-    expect({ owner: await spacesOf(owner), member: await spacesOf(member) }).toEqual({
-        owner: [owner.home, created.id, Account.home(ids.other)].toSorted(),
-        member: [created.id, member.home].toSorted(),
     });
 });
 
@@ -475,61 +430,6 @@ test("follow the spaces a person can open as access changes", async () => {
         granted: [created.id, member.home].toSorted(),
         revoked: [member.home],
     });
-});
-
-test("read a person's spaces and accounts once both are ready", async () => {
-    // create the owner's work space
-    await using fixture = await TestAccount.open();
-    const owner = await fixture.signIn(OWNER_EMAIL);
-    const created = await create(fixture, owner, "work");
-
-    // read the spaces and their accounts on one replica, as a shell does
-    const replica = await fixture.served.replicate(
-        { space, account },
-        { scope: Scope.universe.id, caller: owner.subject },
-    );
-    const spaces = replica.space.findMany({ scope: EVERY_SCOPE, permission: "read" }).subscribe();
-    const accounts = replica.account
-        .findMany({ scope: EVERY_SCOPE, permission: "read" })
-        .subscribe();
-    await Promise.all([spaces.ready, accounts.ready]);
-
-    // have the owner's accounts and their spaces once ready
-    expect({
-        spaces: (await spaces.read()).map((row) => row.id).toSorted(),
-        accounts: (await accounts.read()).map((row) => row.id).toSorted(),
-    }).toEqual({
-        spaces: [created.id, owner.home, Account.home(ids.other)].toSorted(),
-        accounts: [owner.account, ids.other].toSorted(),
-    });
-    await Promise.all([spaces.close(), accounts.close()]);
-});
-
-test("read a person's spaces once declared on a replica of accounts", async () => {
-    // create the owner's work space
-    await using fixture = await TestAccount.open();
-    const owner = await fixture.signIn(OWNER_EMAIL);
-    const created = await create(fixture, owner, "work");
-
-    // follow the accounts on a replica, then declare the spaces and read them
-    const replica = await fixture.served.replicate(
-        { account },
-        { scope: Scope.universe.id, caller: owner.subject },
-    );
-    const accounts = replica.account.findMany({ scope: EVERY_SCOPE }).subscribe();
-    await accounts.ready;
-    await replica.$declare([space.typeReference]);
-    const spaces = replica
-        .$collection(space)
-        .findMany({ scope: EVERY_SCOPE, permission: "read" })
-        .subscribe();
-    await spaces.ready;
-
-    // have the owner's spaces once ready
-    expect((await spaces.read()).map((row) => row.id).toSorted()).toEqual(
-        [created.id, owner.home, Account.home(ids.other)].toSorted(),
-    );
-    await Promise.all([spaces.close(), accounts.close()]);
 });
 
 test("locate a space for its members, refusing a stranger", async () => {

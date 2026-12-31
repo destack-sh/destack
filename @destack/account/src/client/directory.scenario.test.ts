@@ -119,17 +119,17 @@ test("resolve a place's address", async () => {
         },
         ["NOT_FOUND", "ADDRESS_NOT_FOUND", `address '@${handle}/other' not found`],
     ]);
-});
 
-test("refuse a place whose machine is off", async () => {
-    // locate notes once its machine's tunnel lapsed
-    const opened = await openNotes();
-    await using fixture = opened.fixture;
-    const resolver = new Directory(fixture.database.snapshot());
+    // find its account by the identifier, and none for a new identifier
+    expect([
+        await resolver.owner(place, spaceId),
+        await resolver.owner(place, Identifier.create("space", fixture.environment)),
+    ]).toEqual([accountId, undefined]);
+
+    // refuse it once its machine's tunnel lapsed
     const lapsed = fixture.clock.now() + TUNNEL_MILLISECONDS;
-
-    const name = `machine-${opened.machine.subject.id.slice(-12)}`;
-    expect(await refusal(resolver.locate(opened.spaceId, lapsed))).toEqual([
+    const name = `machine-${computer.subject.id.slice(-12)}`;
+    expect(await refusal(resolver.locate(spaceId, lapsed))).toEqual([
         "SERVICE_UNAVAILABLE",
         "MACHINE_UNAVAILABLE",
         `machine '${name}' is unavailable: it is off or offline`,
@@ -186,19 +186,6 @@ test("list placements to readers", async () => {
         [home, placed],
         ["NOT_FOUND", "SCOPE_NOT_FOUND", `scope '${unknown}' not found`],
     ]);
-});
-
-test("find a place's account", async () => {
-    // claim the place's names, its identifier among them
-    const opened = await openNotes();
-    await using fixture = opened.fixture;
-
-    // find its account by the identifier, and none for a new identifier
-    const directory = new Directory(fixture.database.snapshot());
-    expect([
-        await directory.owner(place, opened.spaceId),
-        await directory.owner(place, Identifier.create("space", fixture.environment)),
-    ]).toEqual([opened.accountId, undefined]);
 });
 
 test("hide deleted accounts", async () => {

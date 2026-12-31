@@ -3,7 +3,7 @@ import type { Environment } from "@destack/environment";
 import { universe } from "@destack/access";
 import { type Claimant, ClaimRefusal, defineObject, field } from "@destack/object";
 import { RemoteStore, Reservation } from "@destack/object/server";
-import { RequestId, type Page, Scope } from "@destack/sync";
+import { RequestId, type Page, Scope, Subject } from "@destack/sync";
 import { schema } from "@destack/schema";
 import { expect } from "@destack/test";
 import { account } from "../object/account.ts";
@@ -17,6 +17,13 @@ export const ANY_STRING: unknown = expect.any(String);
 
 /** Any number, for a time Better Auth reads from the wall clock. */
 export const ANY_NUMBER: unknown = expect.any(Number);
+
+/** The refusal of a call that needs a fresh confirmation. */
+export const UNCONFIRMED = [
+    "UNAUTHORIZED",
+    "ASSURANCE_UNAUTHENTICATED",
+    "authentication required: authentication assurance is too low",
+];
 
 /** A device authorization the provider grants (RFC 8628). */
 export const DeviceGrant = schema.looseObject({
@@ -82,4 +89,22 @@ export async function claimNames(
         id: RequestId.create(environment),
         calls: [claim.call("confirm", { ...claimant, request })],
     });
+}
+
+/** Build the fields every new object has, of its creator and its time. */
+export function creation(creator: Parameters<typeof Subject.object>[0], createdAt: number) {
+    return {
+        createdAt,
+        createdBy: Subject.object(creator),
+        updatedAt: createdAt,
+        updatedBy: Subject.object(creator),
+        managerInstallationId: null,
+        managerPackageId: null,
+        managerName: null,
+        managerObject: null,
+        detachedAt: null,
+        detachedFields: [],
+        revision: 1,
+        labels: {},
+    };
 }

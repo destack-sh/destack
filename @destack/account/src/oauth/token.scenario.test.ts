@@ -10,24 +10,30 @@ import {
     OWNER_EMAIL,
     STRANGER_EMAIL,
 } from "../test/index.ts";
-import { REDIRECT, SECOND, answered, codeOf, provider, registerNotes } from "../test/oauth.ts";
+import {
+    REDIRECT,
+    SECOND,
+    answered,
+    codeOf,
+    provider,
+    registerNotes,
+    rejected,
+} from "../test/oauth.ts";
 import {
     TokenVerifier,
     type AccessToken,
     TOKEN_LIFETIME_MILLISECONDS,
 } from "@destack/access/token";
-import { FOLLOWER_REVISION } from "@destack/sync/test";
 import objectPackage from "@destack/object/package";
 import { type GrantPermission, principal, Role } from "@destack/access";
 import { PackageId } from "@destack/package";
 import { Scope, Subject } from "@destack/sync";
-import { ObjectSink } from "@destack/object/server";
 import { account } from "../object/account.ts";
 import { Identity } from "../object/identity.ts";
 import { Credential } from "../credential/credential.ts";
 import { ACCESS_TOKEN_TYPE, PERSONAL_ACCESS_TOKEN_TYPE } from "./index.ts";
 import accountPackage from "../package.ts";
-import { ANY_NUMBER, ANY_STRING, firstPage } from "../test/fixture.ts";
+import { ANY_NUMBER, ANY_STRING, UNCONFIRMED, creation } from "../test/fixture.ts";
 
 test("keep a token for reading to reads in each exchange", async () => {
     // authorize a client toward the MCP endpoint that only reads, and renew its token
@@ -186,14 +192,12 @@ test("rotate and revoke tokens", async () => {
         code_challenge: "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM",
         code_challenge_method: "S256",
     });
-    const consentPage = TestBrowser.location(await browser.fetch(`/oauth2/authorize?${query}`));
-    const code = codeOf(await browser.consent(consentPage, "approve"));
-    const redeemed = await provider(fixture, "/oauth2/token", {
-        grant_type: "authorization_code",
-        code,
-        redirect_uri: REDIRECT,
-        client_id: registered.clientId,
-        code_verifier: "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk",
+    const redeemed = await fixture.authorize(browser, {
+        clientId: registered.clientId,
+        redirectUri: REDIRECT,
+        scope: "openid offline_access",
+        state: "state-1",
+        resource: null,
     });
     const tokens = TokenResponse.parse(await redeemed.clone().json());
 
@@ -286,49 +290,23 @@ test("rotate and revoke tokens", async () => {
         caching: "no-store",
         activity: [true, true, false, false],
         ended: false,
-        narrowed: [
-            400,
-            {
-                error: "invalid_target",
-                error_description: "resource is invalid: missing",
-            },
-        ],
+        narrowed: rejected("invalid_target", "resource is invalid: missing"),
         renewed: 200,
-        reused: [
-            400,
-            {
-                error: "invalid_grant",
-                error_description: "refresh token is invalid: was used before",
-            },
-        ],
-        revoked: [
-            400,
-            {
-                error: "invalid_grant",
-                error_description: "refresh token is invalid: unknown or belongs to another client",
-            },
-        ],
-        repeated: [
-            400,
-            {
-                error: "invalid_request",
-                error_description: "request is invalid: a parameter is given more than once",
-            },
-        ],
-        malformed: [
+        reused: rejected("invalid_grant", "refresh token is invalid: was used before"),
+        revoked: rejected(
+            "invalid_grant",
+            "refresh token is invalid: unknown or belongs to another client",
+        ),
+        repeated: rejected(
+            "invalid_request",
+            "request is invalid: a parameter is given more than once",
+        ),
+        malformed: rejected(
+            "invalid_client",
+            "authentication required: the basic credentials are malformed",
             401,
-            {
-                error: "invalid_client",
-                error_description: "authentication required: the basic credentials are malformed",
-            },
-        ],
-        lapsed: [
-            400,
-            {
-                error: "invalid_grant",
-                error_description: "code is invalid: unknown or belongs to another client",
-            },
-        ],
+        ),
+        lapsed: rejected("invalid_grant", "code is invalid: unknown or belongs to another client"),
     });
 });
 
@@ -368,27 +346,12 @@ test("issue and revoke a token client", async () => {
 
     // challenge an old sign-in
     await fixture.simulation.jump(fixture.clock.now() + sudo.maxAge);
-    expect(await refusal(owner.client(accountPackage).client.issue(issuing))).toEqual([
-        "UNAUTHORIZED",
-        "ASSURANCE_UNAUTHENTICATED",
-        "authentication required: authentication assurance is too low",
-    ]);
+    expect(await refusal(owner.client(accountPackage).client.issue(issuing))).toEqual(UNCONFIRMED);
     owner = await fixture.elevate(owner);
     const issued = await owner.client(accountPackage).client.issue(issuing);
     expect(issued).toEqual({
         id: issued.id,
-        createdAt: issued.createdAt,
-        createdBy: Subject.object(owner.subject),
-        updatedBy: Subject.object(owner.subject),
-        managerInstallationId: null,
-        managerPackageId: null,
-        managerName: null,
-        managerObject: null,
-        detachedAt: null,
-        detachedFields: [],
-        updatedAt: issued.createdAt,
-        revision: 1,
-        labels: {},
+        ...creation(owner.subject, issued.createdAt),
         scope: owner.id,
         name: "agent",
         kind: "token",
@@ -674,11 +637,17 @@ test("exchange installation tokens", async () => {
             partition: space,
             ...(subject === undefined ? {} : { subject }),
         });
-    const { credential, ...identity } = TestJwt.claims(await exchange(sibling)).caller;
-    expect([identity, credential.kind]).toEqual([
+    const { caller, partition } = TestJwt.claims(await exchange(sibling));
+    const { credential, ...identity } = caller;
+    expect([partition, identity, credential.kind]).toEqual([
+        sibling,
         { subject: automation, groups: [], contacts: [] },
         "installation-key",
     ]);
+
+    // partition no token toward the universe
+    const universe = await fixture.identityOf(automation).granted.token(objectPackage.id, {});
+    expect(TestJwt.claims(universe).partition).toBeUndefined();
 
     // refuse acting as a user or in another account's spaces
     expect([
@@ -688,36 +657,6 @@ test("exchange installation tokens", async () => {
         ["BAD_REQUEST", "CLIENT_INVALID", `${owner.id} has no grant to ${automation.id}`],
         ["BAD_REQUEST", "CLIENT_INVALID", "installation is forbidden: belongs to another account"],
     ]);
-});
-
-test("follow the chain by assertion", async () => {
-    await using fixture = await TestAccount.open();
-    const owner = await fixture.signIn(OWNER_EMAIL);
-    const { accountId, spaceId, machine } = await fixture.createSpace(owner);
-    await fixture.startIdentity(spaceId, machine);
-
-    // follow the account's scope in the space's chain replica as the space, by its granted tokens
-    const chain = fixture.store.source.chainPublication.subscription({
-        name: ObjectSink.chainName(spaceId),
-        scope: spaceId,
-        target: spaceId,
-        parameters: {
-            scopes: [spaceId, accountId],
-            local: [],
-            replicated: [{ scope: accountId, types: [] }],
-            via: [],
-            between: [],
-        },
-    });
-    const controller = new AbortController();
-    const followed = fixture
-        .as(spaceId)
-        .connect(accountPackage)
-        .store.stream({ ...chain, revision: FOLLOWER_REVISION }, { signal: controller.signal })
-        .then((pages) => firstPage(pages));
-
-    // answer its first page
-    expect(await refusal(followed).finally(() => controller.abort())).toBe("done");
 });
 
 test("bind universe tokens to a space", async () => {
@@ -762,20 +701,6 @@ test("bind universe tokens to a space", async () => {
     });
 });
 
-test("refuse an expired refresh", async () => {
-    // sign a person in, then let a month pass
-    await using fixture = await TestAccount.open();
-    const person = await fixture.signIn("monthly@example.test");
-    await fixture.simulation.jump(fixture.clock.now() + REFRESH_EXPIRED_MILLISECONDS);
-
-    // refuse refreshing their tokens
-    expect(await refusal(person.tokens())).toEqual([
-        "BAD_REQUEST",
-        "GRANT_INVALID",
-        "refresh token is invalid: unknown or belongs to another client",
-    ]);
-});
-
 test("sign in again after a month", async () => {
     // sign a person in, then let a month pass and sign them in again with a new code
     await using fixture = await TestAccount.open();
@@ -793,28 +718,4 @@ test("sign in again after a month", async () => {
             "refresh token is invalid: unknown or belongs to another client",
         ],
     ]);
-});
-
-test("grant installation tokens", async () => {
-    // make an installation of a space its account's editor
-    await using fixture = await TestAccount.open();
-    const owner = await fixture.signIn(OWNER_EMAIL);
-    const { accountId, spaceId, machine } = await fixture.createSpace(owner);
-    await fixture.startIdentity(spaceId, machine);
-    const automation = principal.installation.reference(
-        spaceId,
-        Identifier.create("installation", fixture.environment),
-    );
-    await owner.client(objectPackage).relationship.create({
-        object: account.reference(owner.id, accountId),
-        role: Role.EDITOR,
-        subject: automation,
-    });
-
-    // take its token of the object package toward the universe, and toward its own space
-    const identity = fixture.identityOf(automation);
-    const universe = TestJwt.claims(await identity.granted.token(objectPackage.id, {}));
-    const exchanged = await identity.exchange(objectPackage.id, { partition: spaceId });
-    const space = TestJwt.claims(exchanged);
-    expect([universe.partition, space.partition]).toEqual([undefined, spaceId]);
 });

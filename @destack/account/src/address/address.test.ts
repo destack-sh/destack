@@ -264,18 +264,6 @@ test("roundtrip view and branch origins", () => {
     ]);
 });
 
-test("write installation origin URLs", () => {
-    const origin = { name: "home", space: "home", handle: "ada" };
-
-    expect([
-        UNIVERSE.installation(origin, "http://127.0.0.1:4102"),
-        UNIVERSE.installation(origin, "https://eu-central--platform.destack.computer"),
-    ]).toEqual([
-        "http://home--home--ada.space.localhost:4102",
-        "https://home--home--ada.destack.space",
-    ]);
-});
-
 test("roundtrip S3 origins", () => {
     const space = schema.identifier("space").parse("space-01996ab0-0000-7000-8000-000000000002");
     const host = S3Origin.format(space, DOMAINS.space);

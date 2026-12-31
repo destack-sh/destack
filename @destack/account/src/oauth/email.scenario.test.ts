@@ -8,7 +8,14 @@ import { session } from "../object/session.ts";
 import { nth, Identifier } from "@destack/schema";
 import { verification } from "../authentication/index.ts";
 import { ISSUER, TestAccount, TestJwt } from "../test/index.ts";
-import { ACCOUNT_RESOURCE, PACKAGE_SECONDS, answered, issued, provider } from "../test/oauth.ts";
+import {
+    ACCOUNT_RESOURCE,
+    PACKAGE_SECONDS,
+    answered,
+    issued,
+    provider,
+    rejected,
+} from "../test/oauth.ts";
 import { ANY_STRING } from "../test/fixture.ts";
 import { EMAIL_CODE } from "../oauth/index.ts";
 
@@ -52,10 +59,7 @@ test("sign in by mailed code", async () => {
         .from(session.table)
         .where(eq(session.table.clientId, clientId));
     const issuedAt = Math.floor(fixture.clock.now() / 1000);
-    const wrongCode = [
-        400,
-        { error: "invalid_grant", error_description: "code is invalid: wrong or spent" },
-    ];
+    const wrongCode = rejected("invalid_grant", "code is invalid: wrong or spent");
     expect({
         wrong: await answered(wrong),
         redeemed: await answered(redeemed),
@@ -102,10 +106,9 @@ test("sign in by mailed code", async () => {
         .update(verification)
         .set({ expiresAt: fixture.clock.now() - 1 })
         .where(eq(verification.identifier, "sign-in-otp-ada@example.com"));
-    expect(await answered(await redeem(await fixture.code()))).toEqual([
-        400,
-        { error: "expired_token", error_description: "code is invalid: expired" },
-    ]);
+    expect(await answered(await redeem(await fixture.code()))).toEqual(
+        rejected("expired_token", "code is invalid: expired"),
+    );
 });
 
 /** The failure a sign-in answers when its code did not send. */

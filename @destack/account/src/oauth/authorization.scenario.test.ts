@@ -23,6 +23,7 @@ import {
     issued,
     provider,
     registerNotes,
+    rejected,
 } from "../test/oauth.ts";
 import { ANY_STRING } from "../test/fixture.ts";
 import { JWKS_PATH } from "../authentication/path.ts";
@@ -170,26 +171,17 @@ test("authorize an application with PKCE", async () => {
             refresh_token: token,
             client_id: registered.clientId,
         });
-    const invalidGrant = [
-        400,
-        {
-            error: "invalid_grant",
-            error_description: "code is invalid: unknown or belongs to another client",
-        },
-    ];
+    const invalidGrant = rejected(
+        "invalid_grant",
+        "code is invalid: unknown or belongs to another client",
+    );
     expect([
         await answered(await redeem(code)),
         await answered(await refresh(present(tokens.refresh_token, "the refresh token"))),
         (await userinfo(tokens.access_token))[0],
     ]).toEqual([
         invalidGrant,
-        [
-            400,
-            {
-                error: "invalid_grant",
-                error_description: "refresh token is invalid: unknown or belongs to another client",
-            },
-        ],
+        rejected("invalid_grant", "refresh token is invalid: unknown or belongs to another client"),
         200,
     ]);
 
@@ -203,13 +195,7 @@ test("authorize an application with PKCE", async () => {
     );
     expect([`${remembered.origin}${remembered.pathname}`, await answered(forged)]).toEqual([
         REDIRECT,
-        [
-            400,
-            {
-                error: "invalid_grant",
-                error_description: "code verifier is invalid: does not match its challenge",
-            },
-        ],
+        rejected("invalid_grant", "code verifier is invalid: does not match its challenge"),
     ]);
 
     // refresh the tokens of another authorization
@@ -249,13 +235,7 @@ test("authorize an application with PKCE", async () => {
     });
     const ended = await refresh(present(renewed.refresh_token, "the renewed refresh token"));
     expect([await answered(ended), (await userinfo(renewed.access_token))[0]]).toEqual([
-        [
-            400,
-            {
-                error: "invalid_grant",
-                error_description: "refresh token is invalid: unknown or belongs to another client",
-            },
-        ],
+        rejected("invalid_grant", "refresh token is invalid: unknown or belongs to another client"),
         200,
     ]);
 
@@ -278,13 +258,7 @@ test("authorize an application with PKCE", async () => {
             await refresh(present(regranted.refresh_token, "the regranted refresh token")),
         ),
     ]).toEqual([
-        [
-            400,
-            {
-                error: "invalid_grant",
-                error_description: "refresh token is invalid: unknown or belongs to another client",
-            },
-        ],
+        rejected("invalid_grant", "refresh token is invalid: unknown or belongs to another client"),
         [
             200,
             issued("openid profile email offline_access", ACCESS_SECONDS, {

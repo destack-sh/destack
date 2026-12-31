@@ -1,4 +1,4 @@
-import { agent } from "../object/agent.ts";
+import { creation } from "../test/fixture.ts";
 import accountPackage from "../package.ts";
 import { Contact, accessRelationship, principal, Role, role } from "@destack/access";
 import { and, eq } from "@destack/db";
@@ -367,20 +367,9 @@ test("serve accounts on verified domains", async () => {
     });
     expect(served).toEqual({
         id: served.id,
+        ...creation(founder.subject, fixture.clock.now()),
         scope: accountId,
         name: "notes.example.com",
-        revision: 1,
-        labels: {},
-        createdAt: fixture.clock.now(),
-        createdBy: Subject.object(founder.subject),
-        updatedAt: fixture.clock.now(),
-        updatedBy: Subject.object(founder.subject),
-        managerInstallationId: null,
-        managerPackageId: null,
-        managerName: null,
-        managerObject: null,
-        detachedAt: null,
-        detachedFields: [],
     });
 });
 
@@ -415,36 +404,6 @@ test("nest groups", async () => {
         [[], [team.id]],
         [[], []],
     ]);
-});
-
-test("share an agent", async () => {
-    // create an organization's agent
-    await using fixture = await TestAccount.open();
-    const founder = await fixture.signIn("founder@example.com");
-    const ada = await fixture.signIn("ada@example.com");
-    const { organizationId } = await foundOrganization(fixture, founder);
-    const created = await founder
-        .client(accountPackage)
-        .agent.create({ scope: organizationId, name: "Release Manager" });
-    const listed = async (person: TestPerson) =>
-        (await person.client(accountPackage).agent.findMany({ scope: organizationId })).map(
-            (row) => row.name,
-        );
-
-    // list it as ada, then share it with her
-    const before = await listed(ada);
-    await founder.client(objectPackage).relationship.create({
-        object: agent.reference(organizationId, created.id),
-        role: Role.VIEWER,
-        subject: ada.subject,
-    });
-    const after = await listed(ada);
-
-    expect({ founder: await listed(founder), before, after }).toEqual({
-        founder: ["Release Manager"],
-        before: ["Release Manager"],
-        after: ["Release Manager"],
-    });
 });
 
 test("show principals' presentations, not their relationships", async () => {

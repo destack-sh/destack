@@ -138,6 +138,17 @@ test("answer reserved handles as taken", async () => {
     const person = await fixture.signIn("admin@example.com");
     const owned = await fixture.createAccount(person);
 
+    // answer the platform for its handle, a lookalike and a handle it reserves
+    const holder = (handle: string) => person.client(accountPackage).claim.holder({ handle });
+    const platform = Account.ofHome(await fixture.platformHome());
+    const held = { account: platform, payer: platform };
+    expect([
+        await holder("destack"),
+        await holder("de-stack"),
+        await holder("security"),
+        await holder("unclaimed"),
+    ]).toEqual([held, held, held, null]);
+
     // suggest a free handle, and refuse the reserved and taken handles and their lookalikes
     const taken = ["CONFLICT", "NAME_EXISTS", "'handle' already exists"];
     const lookalike = ["CONFLICT", "NAME_EXISTS", "'lookalike' already exists"];
@@ -167,24 +178,6 @@ test("answer reserved handles as taken", async () => {
         lookalike,
         taken,
     ]);
-});
-
-test("answer a handle's holder", async () => {
-    // apply the platform, whose account takes destack and whose organization reserves admin
-    await using fixture = await TestAccount.open();
-    await new Platform(fixture.store, PLATFORM).apply(fixture.clock.now());
-    const person = await fixture.signIn("person@example.com");
-    const holder = (handle: string) => person.client(accountPackage).claim.holder({ handle });
-
-    // answer the platform's account for its handle, a lookalike and the handle its organization reserves
-    const platform = Account.ofHome(await fixture.platformHome());
-    const held = { account: platform, payer: platform };
-    expect([
-        await holder("destack"),
-        await holder("de-stack"),
-        await holder("admin"),
-        await holder("unclaimed"),
-    ]).toEqual([held, held, held, null]);
 });
 
 test("transfer a reserved handle", async () => {

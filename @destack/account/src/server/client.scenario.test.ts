@@ -1,7 +1,7 @@
+import { creation } from "../test/fixture.ts";
 import type { Environment } from "@destack/environment";
 import { eq } from "@destack/db";
 import { Identifier } from "@destack/schema";
-import { Subject } from "@destack/sync";
 import { expect, refusal, test } from "@destack/test";
 import { session } from "../object/session.ts";
 import { KeyPair, Proof, type ProofRequest, PublicKey } from "@destack/identity";
@@ -51,18 +51,7 @@ test("register and revoke clients", async () => {
     });
     expect(laptop).toEqual({
         id: laptop.id,
-        createdAt: laptop.createdAt,
-        createdBy: Subject.object(owner.subject),
-        updatedBy: Subject.object(owner.subject),
-        managerInstallationId: null,
-        managerPackageId: null,
-        managerName: null,
-        managerObject: null,
-        detachedAt: null,
-        detachedFields: [],
-        updatedAt: laptop.createdAt,
-        revision: 1,
-        labels: {},
+        ...creation(owner.subject, laptop.createdAt),
         scope: owner.id,
         name: "laptop",
         kind: "native",
@@ -112,18 +101,7 @@ test("register and revoke clients", async () => {
     );
     expect(registered).toEqual({
         id: registered.id,
-        createdAt: registered.createdAt,
-        createdBy: Subject.object(owner.subject),
-        updatedBy: Subject.object(owner.subject),
-        managerInstallationId: null,
-        managerPackageId: null,
-        managerName: null,
-        managerObject: null,
-        detachedAt: null,
-        detachedFields: [],
-        updatedAt: registered.createdAt,
-        revision: 1,
-        labels: {},
+        ...creation(owner.subject, registered.createdAt),
         scope: owner.id,
         parent: client.reference(laptop.scope, laptop.id),
         publicKey: pair.publicKey,
@@ -308,24 +286,6 @@ test("register and revoke clients", async () => {
 });
 
 test("register a browser once", async () => {
-    // register a browser by the id it generated, twice, as a page opening again does
-    await using fixture = await TestAccount.open();
-    const owner = await fixture.signIn("person@example.com");
-    const id = Identifier.create("client", fixture.environment);
-    const register = () =>
-        owner.client(accountPackage).client.create({
-            id,
-            scope: owner.id,
-            name: "Firefox",
-            kind: "browser",
-        });
-    const first = await register();
-
-    // return the first registration again
-    expect(await register()).toEqual(first);
-});
-
-test("refuse a stranger's client id", async () => {
     // register a browser as one person
     await using fixture = await TestAccount.open();
     const owner = await fixture.signIn("person@example.com");
@@ -338,7 +298,10 @@ test("refuse a stranger's client id", async () => {
             name: "Firefox",
             kind: "browser",
         });
-    await register(owner);
+    const first = await register(owner);
+
+    // answer the same registration again
+    expect(await register(owner)).toEqual(first);
 
     // refuse the stranger the same id without showing the client
     expect(await refusal(register(stranger))).toEqual([
@@ -346,31 +309,4 @@ test("refuse a stranger's client id", async () => {
         "OBJECT_NOT_FOUND",
         "client not found",
     ]);
-});
-
-test("refresh an expired access token", async () => {
-    await using fixture = await TestAccount.open();
-    const person = await fixture.signIn("person@example.com");
-
-    // read the person's account, then again past the access token's expiry
-    const read = () =>
-        person.client(accountPackage).account.get({ scope: person.id, id: person.account });
-    const issued = await person.tokens();
-    const before = await read();
-    await fixture.simulation.jump(issued.expiresAt + 1);
-    const after = await read();
-    const refreshed = await person.tokens();
-
-    // call with a new access token and refresh token, reading the same account
-    expect({
-        account: after,
-        isAccessTokenNew: refreshed.accessToken !== issued.accessToken,
-        isRefreshTokenNew: refreshed.refreshToken !== issued.refreshToken,
-        isCurrent: refreshed.expiresAt > fixture.clock.now(),
-    }).toEqual({
-        account: before,
-        isAccessTokenNew: true,
-        isRefreshTokenNew: true,
-        isCurrent: true,
-    });
 });

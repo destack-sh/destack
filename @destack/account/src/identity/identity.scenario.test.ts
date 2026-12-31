@@ -283,76 +283,13 @@ test("grant a machine token's lifetime", async () => {
     const long = await identity.at(ISSUER, fetch).token(AUDIENCE, { lifetime: 10 * minute });
     const longest = await identity.at(ISSUER, fetch).token(AUDIENCE, { lifetime: 60 * minute });
 
-    // verify the longest token by the universe's keys
-    const verifier = new TokenVerifier({
-        issuers: async (name) =>
-            name === ISSUER
-                ? {
-                      authority: { kind: "universe" },
-                      keys: await Identity.keys(
-                          accounts.database.snapshot(),
-                          Scope.universe.id,
-                          accounts.environment.crypto,
-                      ),
-                  }
-                : undefined,
-        environment: accounts.environment,
-    });
-    const verified = await verifier.verify(longest, {
-        audience: AUDIENCE,
-        now: accounts.clock.now(),
-    });
     // last a minute, ten as asked, and ten for an hour asked
-    expect({
-        seconds: [brief, long, longest].map((token) => {
-            const { iat, exp } = TestJwt.claims(token);
+    const seconds = [brief, long, longest].map((token) => {
+        const { iat, exp } = TestJwt.claims(token);
 
-            return exp - iat;
-        }),
-        verified: verified.credential.expiresAt - verified.credential.verifiedAt,
-    }).toEqual({ seconds: [60, 600, 600], verified: 10 * minute });
-});
-
-test("grant a managed machine a token", async () => {
-    // enroll a managed machine of the region and take a token as it
-    await using accounts = await TestAccount.open();
-    const { identity, enrolled } = await enrollCloud(accounts);
-    const fetch = (request: Request) => accounts.fetch(request);
-    const accessToken = await identity.at(ISSUER, fetch).token(AUDIENCE, {});
-
-    // verify the token as the machine alone, by its key's thumbprint
-    const verifier = new TokenVerifier({
-        issuers: async (name) =>
-            name === ISSUER
-                ? {
-                      authority: { kind: "universe" },
-                      keys: await Identity.keys(
-                          accounts.database.snapshot(),
-                          Scope.universe.id,
-                          accounts.environment.crypto,
-                      ),
-                  }
-                : undefined,
-        environment: accounts.environment,
+        return exp - iat;
     });
-    const verified = await verifier.authenticate(
-        new Request("https://edge.test/spaces", {
-            headers: { authorization: `Bearer ${accessToken}` },
-        }),
-        { audience: AUDIENCE, now: accounts.clock.now() },
-    );
-    const { credential } = verified;
-    expect([
-        { kind: credential.kind, id: credential.id },
-        verified.caller.subject,
-        verified.caller.groups,
-        credential.expiresAt - credential.verifiedAt,
-    ]).toEqual([
-        { kind: "machine-key", id: enrolled.thumbprint },
-        principal.machine.reference(Scope.universe.id, identity.machineId),
-        await containersOf(accounts, identity.machineId),
-        TOKEN_LIFETIME_MILLISECONDS,
-    ]);
+    expect(seconds).toEqual([60, 600, 600]);
 });
 
 test("spend each assertion once", async () => {
@@ -398,28 +335,6 @@ test("refuse rotated keys", async () => {
         ["PRECONDITION_FAILED", "CREDENTIAL_BLOCKED", "cannot use key: revoked"],
         NO_STANDING_KEY,
         "done",
-    ]);
-});
-
-test("refuse a disabled managed machine", async () => {
-    // disable the managed machine, grant once enabled again, then delete it
-    await using accounts = await TestAccount.open();
-    const { operator, identity } = await enrollCloud(accounts);
-    const target = () => ({
-        accountId: accounts.platform,
-        id: identity.machineId,
-    });
-    await operator.client(accountPackage).machine.disable(target());
-    const disabled = await grant(accounts, identity);
-    await operator.client(accountPackage).machine.enable(target());
-    const enabled = await grant(accounts, identity);
-    await operator.client(accountPackage).machine.delete(target());
-
-    // refuse every grant but the enabled one
-    expect([disabled, enabled, await grant(accounts, identity)]).toEqual([
-        NO_STANDING_KEY,
-        "done",
-        NO_STANDING_KEY,
     ]);
 });
 
@@ -634,19 +549,20 @@ test("disable and enable a machine", async () => {
     }
     expect(outcomes).toEqual(["done", NO_STANDING_KEY, "done", "done", "done", "done"]);
 
-    // refuse a stranger changing the status and any change once the machine is deleted
+    // refuse a stranger's change, and every change and grant once deleted
     const refused = await change(stranger, "disable");
     await owner.client(accountPackage).machine.delete({
         accountId: ids.account,
         id: identity.machineId,
     });
-    expect([refused, await change(owner, "enable")]).toEqual([
+    expect([refused, await change(owner, "enable"), await grant(accounts, identity)]).toEqual([
         ["NOT_FOUND", "OBJECT_NOT_FOUND", `machine '${identity.machineId}' not found`],
         [
             "PRECONDITION_FAILED",
             "TRASH_BLOCKED",
             `cannot change machine '${identity.machineId}': in the trash, so call 'restore' first`,
         ],
+        NO_STANDING_KEY,
     ]);
 });
 

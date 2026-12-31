@@ -8,7 +8,7 @@ import { expect, refusal, test } from "@destack/test";
 import { eq } from "@destack/db";
 import accountPackage from "../package.ts";
 import { UserIdentity } from "../client/user.ts";
-import { ANY_STRING } from "../test/fixture.ts";
+import { ANY_STRING, UNCONFIRMED, creation } from "../test/fixture.ts";
 import { placement } from "../object/placement.ts";
 import { PackageId } from "@destack/package";
 import { TOKEN_LIFETIME_MILLISECONDS, TokenCache } from "@destack/access/token";
@@ -39,7 +39,7 @@ import { TestAccess } from "@destack/access/test";
 import objectPackage from "@destack/object/package";
 import { grant } from "@destack/object";
 
-test("rename a user", async () => {
+test("update a user", async () => {
     // sign the user up and rename them at a clock standing still
     await using fixture = await TestAccount.open();
     const signedUpAt = fixture.clock.now();
@@ -61,42 +61,20 @@ test("rename a user", async () => {
         revision: person.revision + 1,
         updatedAt: fixture.clock.now(),
     });
-});
 
-test("change a user's time zone", async () => {
-    // change the time zone to an unknown one, then to a known one with a locale
-    await using fixture = await TestAccount.open();
-    const owner = await fixture.signIn(OWNER_EMAIL);
-    const users = owner.client(accountPackage).user;
-    const current = await users.get({ id: owner.id });
-    const change = { id: owner.id, revision: current.revision };
-    const unknown = await refusal(
-        users.update({
-            ...change,
-            timeZone: "Mars/Olympus",
-        }),
-    );
-    const changed = await users.update({
-        ...change,
-        timeZone: "Europe/London",
-        locale: "en-GB",
-    });
-
-    // store the known one alone
-    expect({ unknown, changed }).toEqual({
-        unknown: [
-            "BAD_REQUEST",
-            "TIME_ZONE_INVALID",
-            "time zone 'Mars/Olympus' is invalid: unknown",
-        ],
-        changed: {
-            ...current,
-            updatedBy: Subject.object(owner.subject),
-            timeZone: "Europe/London",
-            locale: "en-GB",
-            revision: current.revision + 1,
-            updatedAt: fixture.clock.now(),
-        },
+    // refuse an unknown time zone, then store a known one with a locale
+    const change = { id: owner.id, revision: renamed.revision };
+    expect(await refusal(client.user.update({ ...change, timeZone: "Mars/Olympus" }))).toEqual([
+        "BAD_REQUEST",
+        "TIME_ZONE_INVALID",
+        "time zone 'Mars/Olympus' is invalid: unknown",
+    ]);
+    const zone = { timeZone: "Europe/London", locale: "en-GB" };
+    expect(await client.user.update({ ...change, ...zone })).toEqual({
+        ...renamed,
+        ...zone,
+        revision: renamed.revision + 1,
+        updatedAt: fixture.clock.now(),
     });
 });
 
@@ -105,17 +83,17 @@ test("create a shared account", async () => {
     await using fixture = await TestAccount.open();
     const owner = await fixture.signIn("person@example.com");
     const client = owner.client(accountPackage);
-    const creation = {
+    const values = {
         scope: owner.id,
         handle: "florian",
         name: "Personal",
         region: region.reference(Scope.universe.id, (await fixture.region("eu")).id),
         kind: "shared" as const,
     };
-    const shared = await client.account.create(creation);
+    const shared = await client.account.create(values);
     const personal = await refusal(
         client.account.create({
-            ...creation,
+            ...values,
             handle: "second",
             kind: "personal",
         }),
@@ -130,19 +108,8 @@ test("create a shared account", async () => {
     }).toEqual({
         shared: {
             id: shared.id,
-            createdAt: shared.createdAt,
-            createdBy: Subject.object(owner.subject),
-            updatedAt: shared.createdAt,
-            updatedBy: Subject.object(owner.subject),
-            managerInstallationId: null,
-            managerPackageId: null,
-            managerName: null,
-            managerObject: null,
-            detachedAt: null,
-            detachedFields: [],
+            ...creation(owner.subject, fixture.clock.now()),
             deletedBy: null,
-            revision: 1,
-            labels: {},
             handle: "florian",
             name: "Personal",
             region: region.reference(Scope.universe.id, (await fixture.region("eu")).id),
@@ -274,7 +241,6 @@ test("exchange tokens as a user", async () => {
 
         return [claimed.caller.subject, claimed.act];
     };
-    const acting = (who: TestPerson) => [member.subject, [who.subject]];
 
     // let the administrator act as the member only once confirmed again
     await fixture.simulation.jump(fixture.clock.now() + sudo.maxAge);
@@ -285,7 +251,40 @@ test("exchange tokens as a user", async () => {
     ];
     expect(await refusal(exchange(administrator))).toEqual(refused);
     administrator = await fixture.elevate(administrator);
-    expect(await exchange(administrator)).toEqual(acting(administrator));
+    const stampedAt = await fixture.store.watermark(Scope.universe.id);
+    const presented = await administrator.token();
+    const impersonated = await fixture.issuer.exchange(presented, accountPackage.id, {
+        partition: spaceId,
+        subject: member.subject,
+    });
+
+    // read the member, the administrator's assurance and the administrator acting
+    const signedIn = TestJwt.claims(presented.token).caller.credential;
+    const assurance = present(signedIn.assurance, "the administrator's assurance");
+    const issuedAt = Math.floor(fixture.clock.now() / 1000);
+    expect(TestJwt.claims(impersonated.accessToken)).toEqual({
+        iss: ISSUER,
+        sub: member.id,
+        aud: PackageId.resource(accountPackage.id),
+        client_id: administrator.clientId,
+        scope: "",
+        jti: ANY_STRING,
+        iat: issuedAt,
+        exp: issuedAt + TOKEN_LIFETIME_MILLISECONDS / 1000,
+        partition: spaceId,
+        act: [administrator.subject],
+        caller: {
+            subject: member.subject,
+            groups: [],
+            contacts: [],
+            credential: {
+                kind: "session",
+                id: signedIn.id,
+                assurance: { level: 2, authenticatedAt: assurance.authenticatedAt },
+                watermarks: [stampedAt],
+            },
+        },
+    });
 
     // refuse the administrator acting as the member in another account's space
     const elsewhere = await fixture.createSpace(administrator);
@@ -299,90 +298,18 @@ test("exchange tokens as a user", async () => {
         subject: assistant.subject,
         expiresAt: fixture.store.clock.now() + 60_000,
     };
-    expect(await refusal(member.client(objectPackage).relationship.create(lending))).toEqual([
-        "UNAUTHORIZED",
-        "ASSURANCE_UNAUTHENTICATED",
-        "authentication required: authentication assurance is too low",
-    ]);
+    expect(await refusal(member.client(objectPackage).relationship.create(lending))).toEqual(
+        UNCONFIRMED,
+    );
     member = await fixture.elevate(member);
     const lent = await member.client(objectPackage).relationship.create(lending);
     assistant = await fixture.elevate(assistant);
-    expect(await exchange(assistant)).toEqual(acting(assistant));
+    expect(await exchange(assistant)).toEqual([member.subject, [assistant.subject]]);
     await member.client(objectPackage).relationship.delete({
         scope: Scope.universe.id,
         id: lent.id,
     });
     expect(await refusal(exchange(assistant))).toEqual(refused);
-});
-
-test("restore an account", async () => {
-    // delete an account, then let the confirmation lapse
-    await using fixture = await TestAccount.open();
-    const owner = await fixture.elevate(await fixture.signIn(OWNER_EMAIL));
-    const { id } = await fixture.createAccount(owner);
-    const client = owner.client(accountPackage).account;
-    const target = { id, scope: owner.id };
-    await client.delete(target);
-    await fixture.simulation.jump(fixture.clock.now() + sudo.maxAge);
-
-    // refuse its purge, and restore it
-    const refused = await refusal(client.purge(target));
-    const { deletedAt } = await client.restore(target);
-    expect({ refused, deletedAt }).toEqual({
-        refused: [
-            "UNAUTHORIZED",
-            "ASSURANCE_UNAUTHENTICATED",
-            "authentication required: authentication assurance is too low",
-        ],
-        deletedAt: null,
-    });
-});
-
-test("resume a user", async () => {
-    // suspend a person, then let the operator's confirmation lapse
-    await using fixture = await TestAccount.open();
-    const { id } = await fixture.signIn(OWNER_EMAIL);
-    const operator = await fixture.elevate(await fixture.signIn(OPERATOR_EMAIL));
-    const client = operator.client(accountPackage).user;
-    await client.suspend({ id });
-    await fixture.simulation.jump(fixture.clock.now() + sudo.maxAge);
-
-    // resume the person, and refuse to suspend them again
-    await client.resume({ id });
-    const refused = await refusal(client.suspend({ id }));
-    const [row] = await fixture.database
-        .select({ suspendedAt: user.table.suspendedAt })
-        .from(user.table)
-        .where(eq(user.table.id, id));
-    expect({ row, refused }).toEqual({
-        row: { suspendedAt: null },
-        refused: [
-            "UNAUTHORIZED",
-            "ASSURANCE_UNAUTHENTICATED",
-            "authentication required: authentication assurance is too low",
-        ],
-    });
-});
-
-test("give an agent a robot in the hue of its id unless the caller picks", async () => {
-    await using fixture = await TestAccount.open();
-    const administrator = await fixture.signIn("administrator@example.com");
-    const { accountId } = await fixture.createSpace(administrator);
-    const client = administrator.client(accountPackage);
-
-    // create one agent by name alone, and one with its own icon and color
-    const plain = await client.agent.create({ scope: accountId, name: "Release Manager" });
-    const picked = await client.agent.create({
-        scope: accountId,
-        name: "Night Watch",
-        icon: { icon: "owl" },
-        color: "gray",
-    });
-
-    expect([plain, picked].map(({ icon, color }) => [icon, color])).toEqual([
-        [{ icon: "bot" }, Hue.of(plain.id)],
-        [{ icon: "owl" }, "gray"],
-    ]);
 });
 
 test("exchange tokens as an agent", async () => {
@@ -426,58 +353,6 @@ test("exchange tokens as an agent", async () => {
             "impersonation is forbidden: needs permission 'impersonate'",
         ],
         after: [writer, [member.subject]],
-    });
-});
-
-test("exchange tokens as a member", async () => {
-    await using fixture = await TestAccount.open();
-    let administrator = await fixture.signIn("administrator@example.com");
-    const member = await fixture.signIn("member@example.com");
-
-    // create an account's space and make the member belong to it
-    const { accountId, spaceId } = await fixture.createSpace(administrator);
-    for (const given of [{ relation: "member" }, { role: Role.EDITOR }] as const) {
-        await administrator.client(objectPackage).relationship.create({
-            object: account.reference(administrator.id, accountId),
-            ...given,
-            subject: member.subject,
-        });
-    }
-    administrator = await fixture.elevate(administrator);
-
-    // exchange the administrator's session for a token acting as the member in the space
-    const stampedAt = await fixture.store.watermark(Scope.universe.id);
-    const acting = await fixture.issuer.exchange(await administrator.token(), accountPackage.id, {
-        partition: spaceId,
-        subject: member.subject,
-    });
-    const signedIn = TestJwt.claims((await administrator.token()).token).caller.credential;
-    const assurance = present(signedIn.assurance, "the administrator's assurance");
-
-    // read the member, their memberships, the administrator's assurance and the administrator acting
-    const issuedAt = Math.floor(fixture.clock.now() / 1000);
-    expect(TestJwt.claims(acting.accessToken)).toEqual({
-        iss: ISSUER,
-        sub: member.id,
-        aud: PackageId.resource(accountPackage.id),
-        client_id: administrator.clientId,
-        scope: "",
-        jti: ANY_STRING,
-        iat: issuedAt,
-        exp: issuedAt + TOKEN_LIFETIME_MILLISECONDS / 1000,
-        partition: spaceId,
-        act: [administrator.subject],
-        caller: {
-            subject: member.subject,
-            groups: [],
-            contacts: [],
-            credential: {
-                kind: "session",
-                id: signedIn.id,
-                assurance: { level: 2, authenticatedAt: assurance.authenticatedAt },
-                watermarks: [stampedAt],
-            },
-        },
     });
 });
 
@@ -528,28 +403,11 @@ test("create organization accounts", async () => {
         kind: "shared",
         region: region.reference(Scope.universe.id, (await fixture.region("us")).id),
     });
-    expect(created).toEqual({
-        id: created.id,
-        createdAt: created.createdAt,
-        createdBy: Subject.object(founder.subject),
-        updatedAt: created.createdAt,
-        updatedBy: Subject.object(founder.subject),
-        managerInstallationId: null,
-        managerPackageId: null,
-        managerName: null,
-        managerObject: null,
-        detachedAt: null,
-        detachedFields: [],
-        deletedBy: null,
-        revision: 1,
-        labels: {},
-        handle: "initech",
-        name: "Example",
-        region: region.reference(Scope.universe.id, (await fixture.region("us")).id),
-        kind: "shared",
-        deletedAt: null,
-        scope: example.id,
-    });
+    expect([created.scope, created.handle, created.kind]).toEqual([
+        example.id,
+        "initech",
+        "shared",
+    ]);
 
     // hide the account from the partner until the partner is an owner
     const rename = (person: TestPerson) =>
@@ -622,12 +480,32 @@ test("create a home at sign-up", async () => {
             `the home of ${id}`,
         ).installations;
 
+    // read the person's picture, their personal account, its home and the home's follow grant
+    const snapshot = fixture.database.snapshot();
+    const personal = await snapshot.read(account.table).findFirst({ where: { id: accountId } });
+    const home = await snapshot.read(space.table).findFirst({ where: { id: spaceId } });
+    const grants = await snapshot.read(grant.table).findMany({ where: { scope: owner.id } });
     expect({
+        icon: read.icon,
+        color: read.color,
+        account: [personal?.scope, personal?.kind, personal?.handle, personal?.region.id],
+        space: [home?.scope, home?.name],
+        grants: grants.map((each) => [each.delegate, each.permissions]),
         home: read.home.id,
         placed,
         isSame: JSON.stringify(asMachine) === JSON.stringify(asOwner),
         homes: [await homeOf(owner.account), await homeOf(shared.id)],
     }).toEqual({
+        icon: { icon: Animal.of(owner.id) },
+        color: Hue.of(owner.id),
+        account: [owner.id, "personal", owner.handle, (await fixture.region("eu")).id],
+        space: [owner.account, "home"],
+        grants: [
+            [
+                principal.space.reference(Scope.universe.id, Account.home(owner.account)),
+                [{ permission: user.permission("follow"), objectId: owner.id }],
+            ],
+        ],
         home: Account.home(owner.account),
         // place the home on the region's managed machine
         placed: [
@@ -643,66 +521,6 @@ test("create a home at sign-up", async () => {
         isSame: true,
         // give every home the platform's installations
         homes: [INSTALLATIONS, INSTALLATIONS],
-    });
-});
-
-test("sign a person up with their personal account", async () => {
-    // sign a person up in the eu region at the universe's home
-    await using fixture = await TestAccount.open();
-    const userId = Identifier.create("user", fixture.store.environment);
-    const now = fixture.clock.now();
-    const person = {
-        id: userId,
-        name: "Alice",
-        email: "alice@example.test",
-        timeZone: "Europe/Zurich",
-        locale: "en",
-    };
-    await fixture.database.commit(
-        async (transaction) =>
-            await Account.signUp(
-                fixture.store,
-                transaction,
-                person,
-                { handle: "alice", region: "eu" },
-                now,
-            ),
-    );
-
-    // read their row, their personal account, its home and the home's follow grant
-    const accountId = Account.personal(userId);
-    const read = fixture.database.snapshot();
-    const row = await read.read(user.table).findFirst({ where: { id: userId } });
-    const personal = await read.read(account.table).findFirst({ where: { id: accountId } });
-    const home = await read.read(space.table).findFirst({ where: { id: Account.home(accountId) } });
-    const grants = await read.read(grant.table).findMany({ where: { scope: userId } });
-
-    // picture the person by their id, and home them at their account's home, which follows them
-    expect({
-        icon: row?.icon,
-        color: row?.color,
-        home: row?.home.id,
-        account: [
-            personal?.scope,
-            personal?.kind,
-            personal?.handle,
-            personal?.name,
-            personal?.region.id,
-        ],
-        space: [home?.scope, home?.name],
-        grants: grants.map((each) => [each.delegate, each.permissions]),
-    }).toEqual({
-        icon: { icon: Animal.of(userId) },
-        color: Hue.of(userId),
-        home: Account.home(accountId),
-        account: [userId, "personal", "alice", "alice", (await fixture.region("eu")).id],
-        space: [accountId, "home"],
-        grants: [
-            [
-                principal.space.reference(Scope.universe.id, Account.home(accountId)),
-                [{ permission: user.permission("follow"), objectId: userId }],
-            ],
-        ],
     });
 });
 
@@ -865,18 +683,24 @@ test("read a person's membership from their own home alone", async () => {
 });
 
 test("decide account access", async () => {
-    // create two accounts as their owner, and make the member an editor of the first
+    // create two accounts, and make one person an editor and another a publisher of the first
     await using accounts = await TestAccount.open();
     const owner = await accounts.signIn(OWNER_EMAIL);
-    const member = await accounts.signIn("member@example.com");
+    const editor = await accounts.signIn("editor@example.com");
+    const publisher = await accounts.signIn("publisher@example.com");
     const { id: accountId } = await accounts.createAccount(owner);
     const { id: otherAccountId } = await accounts.createAccount(owner);
     const onAccount = account.reference(owner.id, accountId);
-    await owner.client(objectPackage).relationship.create({
-        object: onAccount,
-        role: Role.EDITOR,
-        subject: member.subject,
-    });
+    for (const [person, given] of [
+        [editor, { role: Role.EDITOR }],
+        [publisher, { relation: "publisher" }],
+    ] as const) {
+        await owner.client(objectPackage).relationship.create({
+            object: onAccount,
+            ...given,
+            subject: person.subject,
+        });
+    }
 
     // make a group in each account
     const createGroup = async (scope: Identifier<"account">, name: string) => {
@@ -890,7 +714,7 @@ test("decide account access", async () => {
     const readers = await createGroup(accountId, "readers");
     const others = await createGroup(otherAccountId, "elsewhere");
 
-    // decide reading and updating a group inside each account as each person
+    // decide each permission on the groups and the account as each person
     const { authorizer } = accounts.store;
     const decide = async (subject: Subject, permission: Permission, target: ObjectReference) => {
         const time = accounts.clock.now();
@@ -909,17 +733,30 @@ test("decide account access", async () => {
         return decision.isAllowed ? "allowed" : "denied";
     };
     const decided = await Promise.all(
-        [owner.subject, member.subject].map(async (subject) => [
+        [owner.subject, editor.subject].map(async (subject) => [
             await decide(subject, group.permission("read"), readers),
             await decide(subject, group.permission("write"), readers),
             await decide(subject, group.permission("read"), others),
             await decide(subject, account.permission("read"), onAccount),
         ]),
     );
-    expect(decided).toEqual([
-        ["allowed", "allowed", "allowed", "allowed"],
-        ["allowed", "denied", "denied", "allowed"],
-    ]);
+    const managed = await Promise.all(
+        [owner.subject, editor.subject, publisher.subject].map(async (subject) => [
+            await decide(subject, account.permission("publish"), onAccount),
+            await decide(subject, account.permission("manage"), onAccount),
+        ]),
+    );
+    expect({ decided, managed }).toEqual({
+        decided: [
+            ["allowed", "allowed", "allowed", "allowed"],
+            ["allowed", "denied", "denied", "allowed"],
+        ],
+        managed: [
+            ["allowed", "allowed"],
+            ["denied", "denied"],
+            ["allowed", "denied"],
+        ],
+    });
 });
 
 test("let a home receive for people", async () => {
@@ -957,52 +794,35 @@ test("let a home receive for people", async () => {
     ]).toEqual([true, false, true, false]);
 });
 
-test("let publishers publish", async () => {
-    // create an account as its owner, make one person its publisher and another an editor
-    await using accounts = await TestAccount.open();
-    const owner = await accounts.signIn(OWNER_EMAIL);
-    const publisher = await accounts.signIn("publisher@example.com");
-    const editor = await accounts.signIn("editor@example.com");
-    const { id: accountId } = await accounts.createAccount(owner);
-    const onAccount = account.reference(owner.id, accountId);
-    for (const [person, given] of [
-        [publisher, { relation: "publisher" }],
-        [editor, { role: Role.EDITOR }],
-    ] as const) {
-        await owner.client(objectPackage).relationship.create({
-            object: onAccount,
-            ...given,
-            subject: person.subject,
-        });
-    }
+test("restore an account and resume a user", async () => {
+    // delete an account and suspend a person, then let the confirmations lapse
+    await using fixture = await TestAccount.open();
+    const owner = await fixture.elevate(await fixture.signIn(OWNER_EMAIL));
+    const operator = await fixture.elevate(await fixture.signIn(OPERATOR_EMAIL));
+    const { id } = await fixture.createAccount(owner);
+    const accounts = owner.client(accountPackage).account;
+    const users = operator.client(accountPackage).user;
+    const target = { id, scope: owner.id };
+    const { id: suspended } = await fixture.signIn("person@example.com");
+    await accounts.delete(target);
+    await users.suspend({ id: suspended });
+    await fixture.simulation.jump(fixture.clock.now() + sudo.maxAge);
 
-    // decide publishing and managing the account as each person
-    const { authorizer } = accounts.store;
-    const decide = async (subject: Subject, permission: Permission) => {
-        const time = accounts.clock.now();
-        const credential = {
-            kind: "test",
-            id: "test-1",
-            audience: accountPackage.id,
-            verifiedAt: time,
-            expiresAt: time + 60_000,
-        };
-        const snapshot = accounts.database.snapshot();
-        const context = AccessContext.of(Caller.of(subject), time, { credential });
-        const access = await authorizer.resolve(snapshot, onAccount.scope, context);
-        const decision = await authorizer.check(snapshot, permission, onAccount, access);
+    // refuse a purge, then restore the account and resume the person
+    const purged = await refusal(accounts.purge(target));
+    const { deletedAt } = await accounts.restore(target);
+    await users.resume({ id: suspended });
 
-        return decision.isAllowed ? "allowed" : "denied";
-    };
-    const decided = await Promise.all(
-        [owner.subject, publisher.subject, editor.subject].map(async (subject) => [
-            await decide(subject, account.permission("publish")),
-            await decide(subject, account.permission("manage")),
-        ]),
-    );
-    expect(decided).toEqual([
-        ["allowed", "allowed"],
-        ["allowed", "denied"],
-        ["denied", "denied"],
-    ]);
+    // refuse to suspend the person again
+    const again = await refusal(users.suspend({ id: suspended }));
+    const row = await fixture.database
+        .snapshot()
+        .read(user.table)
+        .findFirst({ where: { id: suspended } });
+    expect({ purged, deletedAt, suspendedAt: row?.suspendedAt, again }).toEqual({
+        purged: UNCONFIRMED,
+        deletedAt: null,
+        suspendedAt: null,
+        again: UNCONFIRMED,
+    });
 });

@@ -299,6 +299,49 @@ async function enroll(
     return fixture.as(await fixture.enroll(accountId, person));
 }
 
+/** Read the first changes a caller follows of a target's chain, replicating a type of a scope. */
+async function follow(
+    caller: TestCaller,
+    chain: {
+        scope: string;
+        target: string;
+        type: typeof account | typeof machine;
+        via?: string[];
+        between?: string[];
+    },
+) {
+    const { packageId, name: type } = chain.type.policy.definition;
+    const following = new AbortController();
+    try {
+        const pages = await caller.connect(accountPackage).store.stream(
+            {
+                name: CHAIN_PUBLICATION,
+                scope: chain.scope,
+                target: chain.target,
+                publication: CHAIN_PUBLICATION,
+                parameters: {
+                    scopes: [],
+                    local: [],
+                    replicated: [{ scope: chain.scope, types: [{ packageId, type }] }],
+                    via: chain.via ?? [],
+                    between: chain.between ?? [],
+                },
+                revision: FOLLOWER_REVISION,
+            },
+            { signal: following.signal },
+        );
+
+        return (await firstPage(pages)).changes;
+    } finally {
+        following.abort();
+    }
+}
+
+/** List the tables of changes once each. */
+function tablesOf(changes: Awaited<ReturnType<typeof follow>>): string[] {
+    return [...new Set(changes.map((change) => change.table))].toSorted();
+}
+
 test("place as the serving machine", async () => {
     // place the laptop's space again as each machine, and a space nobody created
     const opened = await openPlacement();
@@ -321,20 +364,13 @@ test("place as the serving machine", async () => {
         denied(outsider.subject.id, "placement.place", `placement '${accountId}/${placementId}'`),
         placedOn,
     ]);
-});
 
-test("read a placed space's payer", async () => {
-    // read the laptop space's payer as each machine
-    const opened = await openPlacement();
-    await using fixture = opened.fixture;
-    const { accountId, laptop, local, peer, outsider, placementId } = opened;
+    // answer the payer to the serving machine alone
     const payer = (caller: TestCaller) =>
         caller.client(accountPackage).placement.payer({
             accountId: schema.identifier("account").parse(accountId),
             id: schema.identifier("space").parse(laptop),
         });
-
-    // answer the personal account itself to its serving machine, refusing the account's other machine and another account's
     expect([
         await payer(local),
         await refusal(payer(peer)),
@@ -378,43 +414,15 @@ test("store the account in the chain", async () => {
     await using fixture = opened.fixture;
     const { accountId, laptop, local } = opened;
     await fixture.startIdentity(laptop, local);
-    const following = new AbortController();
-    const chain = await fixture
-        .as(laptop)
-        .connect(accountPackage)
-        .store.stream(
-            {
-                name: CHAIN_PUBLICATION,
-                scope: accountId,
-                target: laptop,
-                publication: CHAIN_PUBLICATION,
-                parameters: {
-                    scopes: [],
-                    local: [],
-                    replicated: [
-                        {
-                            scope: accountId,
-                            types: [
-                                {
-                                    packageId: account.policy.definition.packageId,
-                                    type: account.policy.definition.name,
-                                },
-                            ],
-                        },
-                    ],
-                    via: [],
-                    between: [],
-                },
-                revision: FOLLOWER_REVISION,
-            },
-            { signal: following.signal },
-        );
-    const first = await firstPage(chain);
-    following.abort();
+    const changes = await follow(fixture.as(laptop), {
+        scope: accountId,
+        target: laptop,
+        type: account,
+    });
 
     // store the account's row unconcealed
     expect(
-        first.changes
+        changes
             .filter((change) => change.table === account.table[TABLE].sqlName)
             .map((change) => [change.row["id"], change.concealed]),
     ).toEqual([[accountId, undefined]]);
@@ -435,49 +443,17 @@ test("follow the chain as a space", async () => {
     await fixture.startIdentity(rival.id, outsider);
 
     // follow the laptop machine's chain as each space
-    const follow = async (spaceId: string) => {
-        const following = new AbortController();
-        const chain = fixture
-            .as(spaceId)
-            .connect(accountPackage)
-            .store.stream(
-                {
-                    name: CHAIN_PUBLICATION,
-                    scope: accountId,
-                    target: identity.machineId,
-                    publication: CHAIN_PUBLICATION,
-                    parameters: {
-                        scopes: [],
-                        local: [],
-                        replicated: [
-                            {
-                                scope: accountId,
-                                types: [
-                                    {
-                                        packageId: machine.policy.definition.packageId,
-                                        type: machine.policy.definition.name,
-                                    },
-                                ],
-                            },
-                        ],
-                        via: [],
-                        between: [],
-                    },
-                    revision: FOLLOWER_REVISION,
-                },
-                { signal: following.signal },
-            );
-        try {
-            const first = await firstPage(await chain);
-
-            return [...new Set(first.changes.map((change) => change.table))].toSorted();
-        } finally {
-            following.abort();
-        }
-    };
+    const chainOf = async (spaceId: string) =>
+        tablesOf(
+            await follow(fixture.as(spaceId), {
+                scope: accountId,
+                target: identity.machineId,
+                type: machine,
+            }),
+        );
 
     // replicate the machine's scope row to the laptop's space, refusing the rival account's
-    expect([await follow(laptop), await refusal(follow(rival.id))]).toEqual([
+    expect([await chainOf(laptop), await refusal(chainOf(rival.id))]).toEqual([
         [Scope.table[TABLE].sqlName],
         [
             "FORBIDDEN",
@@ -492,46 +468,19 @@ test("follow the chain as a machine", async () => {
     const opened = await openPlacement();
     await using fixture = opened.fixture;
     const { accountId, identity, peer, outsider } = opened;
-    const follow = async (caller: typeof peer) => {
-        const following = new AbortController();
-        const chain = caller.connect(accountPackage).store.stream(
-            {
-                name: CHAIN_PUBLICATION,
+    const chainOf = async (caller: TestCaller) =>
+        tablesOf(
+            await follow(caller, {
                 scope: Scope.universe.id,
                 target: identity.machineId,
-                publication: CHAIN_PUBLICATION,
-                parameters: {
-                    scopes: [],
-                    local: [],
-                    replicated: [
-                        {
-                            scope: Scope.universe.id,
-                            types: [
-                                {
-                                    packageId: machine.policy.definition.packageId,
-                                    type: machine.policy.definition.name,
-                                },
-                            ],
-                        },
-                    ],
-                    via: [identity.machineId],
-                    between: [accountId],
-                },
-                revision: FOLLOWER_REVISION,
-            },
-            { signal: following.signal },
+                type: machine,
+                via: [identity.machineId],
+                between: [accountId],
+            }),
         );
-        try {
-            const first = await firstPage(await chain);
-
-            return [...new Set(first.changes.map((change) => change.table))].toSorted();
-        } finally {
-            following.abort();
-        }
-    };
 
     // replicate the machine's chain to its account's peer, refusing the other account's machine
-    expect([await follow(peer), await refusal(follow(outsider))]).toEqual([
+    expect([await chainOf(peer), await refusal(chainOf(outsider))]).toEqual([
         [
             accessRelationship[TABLE].sqlName,
             accessRole[TABLE].sqlName,
@@ -663,15 +612,10 @@ test("refuse moving a machine's local space", async () => {
 });
 
 test("publish a tunnel", async () => {
-    // claim the laptop space's name
+    // open the laptop beside its peer and another account's machine
     const opened = await openPlacement();
     await using fixture = opened.fixture;
-    const { accountId, handle, laptop, local, peer, outsider } = opened;
-    const row = { id: laptop, scope: accountId, name: "notes" };
-    const object = Claimant.object(place, row);
-    const claimant = await Claimant.of(place, object, row, fixture.database.snapshot());
-    await fixture.startIdentity(laptop, local);
-    await claimNames(fixture.as(laptop), fixture.database, claimant, fixture.environment);
+    const { accountId, local, peer, outsider } = opened;
     const other = principal.installation.reference(
         await fixture.platformHome(),
         Identifier.create("installation", fixture.environment),
@@ -686,15 +630,12 @@ test("publish a tunnel", async () => {
         await relay(fixture, local, target, lapsesAt),
     ];
 
-    // read it as the peer and another account's machine, and resolve the laptop's space through the directory
+    // read it as the peer and another account's machine
     const address = relayed(local.subject.id);
-    const resolver = new Directory(fixture.database.snapshot());
     expect([
         published,
         await url(fixture, peer, accountId, local.subject.id),
         await url(fixture, outsider, accountId, local.subject.id),
-        await resolver.resolve(place, `@${handle}/notes`, fixture.clock.now()),
-        await refusal(resolver.resolve(place, `@${handle}/missing`, fixture.clock.now())),
     ]).toEqual([
         [
             ["NOT_FOUND", "OBJECT_NOT_FOUND", `machine '${local.subject.id}' not found`],
@@ -707,35 +648,7 @@ test("publish a tunnel", async () => {
         ],
         address,
         address,
-        {
-            id: laptop,
-            placement: { space: laptop, scope: accountId, machine: local.subject.id, epoch: 1 },
-            status: "starting",
-            url: address,
-        },
-        ["NOT_FOUND", "ADDRESS_NOT_FOUND", `address '@${handle}/missing' not found`],
     ]);
-});
-
-test("withdraw a deleted tunnel", async () => {
-    // publish a tunnel, then delete the machine
-    const opened = await openPlacement();
-    await using fixture = opened.fixture;
-    const { owner, accountId, peer } = opened;
-    const deleted = await enroll(fixture, accountId, owner);
-    await relay(
-        fixture,
-        deleted,
-        { scope: accountId, machine: deleted.subject.id },
-        fixture.clock.now() + TUNNEL_MILLISECONDS,
-    );
-    await owner.client(accountPackage).machine.delete({
-        accountId: accountId,
-        id: deleted.subject.id,
-    });
-
-    // find no endpoint of it
-    expect(await url(fixture, peer, accountId, deleted.subject.id)).toEqual(undefined);
 });
 
 test("move as the serving machine", async () => {
@@ -920,7 +833,7 @@ test("replicate drain status", async () => {
     expect([await both(drained), await both(other)]).toEqual([statuses, statuses]);
 });
 
-test("drop a lapsed tunnel", async () => {
+test("withdraw a tunnel", async () => {
     // store a personal machine of a person's account
     await using fixture = await TestAccount.open();
     const owner = await fixture.signIn(OWNER_EMAIL);
@@ -940,6 +853,10 @@ test("drop a lapsed tunnel", async () => {
         first: ["done", relayed(enrolled.subject.id)],
         lapsed: ["done", null],
     });
+
+    // find no endpoint once the machine is deleted
+    await owner.client(accountPackage).machine.delete({ accountId, id: enrolled.subject.id });
+    expect(await published()).toBeUndefined();
 });
 
 test("pick machines stably", async () => {

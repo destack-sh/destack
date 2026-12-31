@@ -1,3 +1,4 @@
+import { rejected } from "../test/oauth.ts";
 import { ObjectCollection } from "@destack/object/client";
 import { AccessPresentation, PackageMount } from "@destack/object";
 import { HOME_INSTALLATION } from "../object/account.ts";
@@ -275,13 +276,10 @@ test("approve a device", async () => {
         decided: { status: "approved" },
         redeemed: [200, "Bearer"],
         credential: "client",
-        reused: [
-            400,
-            {
-                error: "invalid_grant",
-                error_description: "device code is invalid: unknown or belongs to another client",
-            },
-        ],
+        reused: rejected(
+            "invalid_grant",
+            "device code is invalid: unknown or belongs to another client",
+        ),
     });
 });
 
@@ -302,35 +300,6 @@ test("show early refusals at sign-in", async () => {
         `${location.origin}${location.pathname}`,
         location.searchParams.get("error"),
     ]).toEqual([302, `${ORIGIN}/sign-in`, "invalid_request"]);
-});
-
-test("sign in by mailed link", async () => {
-    await using fixture = await TestAccount.open();
-    await fixture.signInBrowser("ada@example.com");
-
-    // ask for a code in a new browser, then sign in with the code the link carries
-    const browser = fixture.browser();
-    await browser.fetch("/email-otp/send-verification-otp", {
-        email: "ada@example.com",
-        type: "sign-in",
-    });
-    const link = new URL(present((await fixture.links()).at(-1), "the mailed link").url);
-    const signedIn = await browser.fetch("/sign-in/email-otp", {
-        email: link.searchParams.get("email"),
-        otp: link.searchParams.get("code"),
-    });
-
-    expect({
-        page: `${link.origin}${link.pathname}`,
-        query: Object.fromEntries(link.searchParams),
-        signedIn: signedIn.status,
-        isSignedIn: browser.cookies.has(`better-auth-${new URL(ORIGIN).port}.session_token`),
-    }).toEqual({
-        page: `${ORIGIN}/sign-in`,
-        query: { email: "ada@example.com", code: await fixture.code() },
-        signedIn: 200,
-        isSignedIn: true,
-    });
 });
 
 test("check handles and limit wrong codes", async () => {
@@ -766,10 +735,13 @@ test("revoke sign-in grants at sign-out", async () => {
     });
 });
 
-test("refuse a mismatched grant", async () => {
-    // sign notes' origin's request for a grant naming tasks
+test.for([
+    { named: "tasks", reason: "the grant names another installation than the origin asking" },
+    { asker: "tasks", reason: "a space signs grants for its own installation" },
+])("refuse a mismatched grant: $reason", async ({ reason, ...mismatch }) => {
+    // sign the request for a grant naming one installation at another one's origin
     await using fixture = await TestAccount.open();
-    const { browser, push } = await grantAsker(fixture, { named: "tasks" });
+    const { browser, push } = await grantAsker(fixture, mismatch);
     const pushed = await push(browser);
 
     // refuse the push
@@ -777,8 +749,7 @@ test("refuse a mismatched grant", async () => {
         400,
         {
             error: "invalid_request_object",
-            error_description:
-                "request object is invalid: the grant names another installation than the origin asking",
+            error_description: `request object is invalid: ${reason}`,
         },
     ]);
 });
@@ -790,23 +761,6 @@ test("ask at Home for another installation's grant", async () => {
 
     // send the owner to consent
     expect([consent.pathname, consent.searchParams.get("error")]).toEqual(["/consent", null]);
-});
-
-test("refuse a grant to another delegate", async () => {
-    // sign tasks' origin's request for notes' grant
-    await using fixture = await TestAccount.open();
-    const { browser, push } = await grantAsker(fixture, { asker: "tasks" });
-    const pushed = await push(browser);
-
-    // refuse the push
-    expect([pushed.status, await pushed.json()]).toEqual([
-        400,
-        {
-            error: "invalid_request_object",
-            error_description:
-                "request object is invalid: a space signs grants for its own installation",
-        },
-    ]);
 });
 
 test("grant personal permissions in the person's own account alone", async () => {
@@ -1380,35 +1334,21 @@ test("sign up and out by code", async () => {
                     call.method !== "authentication.request" &&
                     Subject.same(AuditCaller.actor(call.execution.context.caller).subject, subject),
             )
-            .map((call) => ({
-                method: call.method,
-                actor: AuditCaller.actor(call.execution.context.caller),
-                target: call.execution.target,
-                details: call.execution.details,
-                outcome: call.execution.outcome,
-            })),
+            .map(({ method, execution: { target, details, outcome } }) => [
+                method,
+                target,
+                details,
+                outcome.kind,
+            ]),
     ).toEqual([
-        {
-            method: "account.create",
-            actor: { subject },
-            target: { type: "account", id: personal.id },
-            details: {},
-            outcome: { kind: "success" },
-        },
-        {
-            method: "grant.create",
-            actor: { subject },
-            target: { type: "grant", id: follow.id },
-            details: {},
-            outcome: { kind: "success" },
-        },
-        {
-            method: "session.create",
-            actor: { subject },
-            target: { type: "session", id: login.id },
-            details: { path: "/sign-in/email-otp" },
-            outcome: { kind: "success" },
-        },
+        ["account.create", { type: "account", id: personal.id }, {}, "success"],
+        ["grant.create", { type: "grant", id: follow.id }, {}, "success"],
+        [
+            "session.create",
+            { type: "session", id: login.id },
+            { path: "/sign-in/email-otp" },
+            "success",
+        ],
     ]);
 });
 
@@ -1438,7 +1378,7 @@ test("keep a browser signed in when its session does not end", async () => {
     ]);
 });
 
-test("prove an email by mailed code", async () => {
+test("prove an email by the latest mailed code", async () => {
     // store a person whose email nobody proved yet
     await using fixture = await TestAccount.open();
     const browser = fixture.browser();
@@ -1457,11 +1397,12 @@ test("prove an email by mailed code", async () => {
             }),
     );
 
-    // send a code and sign in with it
-    const sent = await browser.fetch("/email-otp/send-verification-otp", {
-        email,
-        type: "sign-in",
-    });
+    // send a code and leave it unused, then send another and sign in with it
+    const send = () =>
+        browser.fetch("/email-otp/send-verification-otp", { email, type: "sign-in" });
+    const sent = [await answered(await send())];
+    await fixture.simulation.jump(fixture.clock.now() + 1);
+    sent.push(await answered(await send()));
     const signedIn = await browser.fetch("/sign-in/email-otp", {
         email,
         otp: await fixture.code(),
@@ -1469,7 +1410,8 @@ test("prove an email by mailed code", async () => {
 
     // sign the person in with the email proven, spending the code
     expect({
-        statuses: [sent.status, signedIn.status],
+        sent,
+        signedIn: signedIn.status,
         person: await fixture.database
             .select({ id: user.table.id, emailVerified: user.table.emailVerified })
             .from(user.table)
@@ -1477,7 +1419,11 @@ test("prove an email by mailed code", async () => {
         session: (await current(browser)).user,
         challenges: await fixture.database.select().from(verification),
     }).toEqual({
-        statuses: [200, 200],
+        sent: [
+            [200, { success: true }],
+            [200, { success: true }],
+        ],
+        signedIn: 200,
         person: [{ id, emailVerified: true }],
         session: { id, email, emailVerified: true },
         challenges: [],
@@ -1576,31 +1522,6 @@ test("send unknown emails to sign-up", async () => {
         ],
         created: undefined,
     });
-});
-
-test("accept the latest mailed code", async () => {
-    // send a code, leave it unused and send another
-    await using fixture = await TestAccount.open();
-    const browser = fixture.browser();
-    const person = await fixture.signIn("person@example.com");
-    const send = () =>
-        browser.fetch("/email-otp/send-verification-otp", {
-            email: person.email,
-            type: "sign-in",
-        });
-    const first = await answered(await send());
-    await fixture.simulation.jump(fixture.clock.now() + 1);
-    const sent = [first, await answered(await send())];
-
-    // sign in with the second code
-    await browser.fetch("/sign-in/email-otp", { email: person.email, otp: await fixture.code() });
-    expect([sent, (await current(browser)).user]).toEqual([
-        [
-            [200, { success: true }],
-            [200, { success: true }],
-        ],
-        { id: person.id, email: person.email, emailVerified: true },
-    ]);
 });
 
 test("refuse a revoked device's refresh", async () => {

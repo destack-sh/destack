@@ -354,20 +354,6 @@ test("confirm a session by a mailed code until its person has a factor", async (
     });
 });
 
-test("let a mailed code confirm a person until they have a factor", async () => {
-    // sign the person in by code in two browsers, both of which may begin a factor
-    await using fixture = await TestAccount.open();
-    const { browser: first } = await fixture.signInBrowser(EMAIL);
-    const second = fixture.browser();
-    await second.signIn(EMAIL, () => fixture.code());
-    const before = await second.issuer.enroll("passkey");
-
-    // refuse the other browser's code once the first one has a passkey
-    await addPasskey(first, await PasskeyAuthenticator.generate(ORIGIN, fixture.environment));
-    const after = await refusalOf(second.issuer.enroll("passkey"));
-    expect([before.kind, after[0]]).toEqual(["passkey", "ASSURANCE_UNAUTHENTICATED"]);
-});
-
 test("lower a device's mailed code once its person has a factor", async () => {
     // sign a device in by code, then add a factor in a browser and let the device renew
     await using fixture = await TestAccount.open();
