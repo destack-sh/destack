@@ -1589,6 +1589,11 @@ async function openPage() {
     // open both boards, and attach them to the page's actions
     const [first, second] = await openBoards({ card });
     const actions = new ActionRegistry();
+
+    // end the first board's client when the test does
+    const ending = new AbortController();
+    Object.defineProperty(first, "$end", { value: ending.signal });
+
     // stop following the undo with the test
     const attaching = new AbortController();
     onTestFinished(() => attaching.abort());
@@ -1635,7 +1640,7 @@ async function openPage() {
             )
         ).map((rows) => rows.map((row) => `${row.title} ${row.status}`));
 
-    return { actions, cards, clients: [first, second] as const, state };
+    return { actions, cards, clients: [first, second] as const, ending, state };
 }
 
 test("follow whether the person may run an action", async () => {
@@ -1792,6 +1797,33 @@ test("run no change once a client ends", async () => {
         { isEnded: false, has: [true, true, true], isListed: true },
         { isEnded: true, has: [false, false, true], isListed: false },
     ]);
+});
+
+test("follow an action's values once a client ends", async () => {
+    // show the state of a card
+    const { actions, cards, ending } = await openPage();
+    const [apples] = cards;
+    actions.place(() => Place.selected(apples === undefined ? [] : [apples]));
+    actions.offer(markCard);
+    const { container } = render(
+        () => {
+            const own = useAction(() => ({ action: markCard, element: null }));
+
+            return <output>{`${String(own.isEnabled())} ${titlesOf(own.current())}`}</output>;
+        },
+        { actions },
+    );
+    const read = () => {
+        flush();
+
+        return container.textContent;
+    };
+    await expect.poll(read).toBe("true open");
+
+    // end the client
+    ending.abort(new Error("a later page leads"));
+
+    expect(read()).toBe("false open");
 });
 
 test("close each check once its reader stops", async () => {
