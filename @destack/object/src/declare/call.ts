@@ -535,13 +535,14 @@ export class ActionCall {
         );
 
         // start a created object in the objects the person is at, such as a task in its project,
-        //  skipping objects of its own type and objects another input shows
+        //  skipping closed ones, objects of its own type and objects another input shows
+        const open = places.map((place) => place.starting());
         const at = (this.target === undefined ? this.inputs : []).flatMap(
             (each): [string, JsonValue][] => {
                 // read the current object of the input's types, but none of the created type
                 const types = each.objects?.types ?? "any";
                 const isOwn = types !== "any" && types.some((type) => this.object.isTypeOf(type));
-                const value = isOwn ? undefined : each.current(places);
+                const value = isOwn ? undefined : each.current(open);
                 const reference = ObjectReference.safeParse(value).data;
                 const isTaken =
                     reference !== undefined && taken.has(ObjectReference.key(reference));

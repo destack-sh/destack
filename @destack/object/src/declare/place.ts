@@ -8,14 +8,18 @@ export class Place {
     readonly #values: ReadonlyMap<string, () => JsonValue>;
     /** The keys of the values the person's presence carries to the others on the object. */
     readonly #shared: ReadonlySet<string>;
+    /** The keys of the values a new object does not start with. */
+    readonly #closed: ReadonlySet<string>;
 
     /** Create a place without values, or with those read by key. */
     constructor(
         values: ReadonlyMap<string, () => JsonValue> = new Map(),
         shared: ReadonlySet<string> = new Set(),
+        closed: ReadonlySet<string> = new Set(),
     ) {
         this.#values = values;
         this.#shared = shared;
+        this.#closed = closed;
     }
 
     /** Create the place others see of a person, from the values their presence carries. */
@@ -56,7 +60,21 @@ export class Place {
         const values = new Map([...this.#values, [key.key, value]]);
         const shared = key.isShared ? new Set([...this.#shared, key.key]) : this.#shared;
 
-        return new Place(values, shared);
+        return new Place(values, shared, this.#closed);
+    }
+
+    /** Start no new object in some current objects, such as those in the trash. */
+    closing(references: readonly ObjectReference[]): Place {
+        const keys = references.map((reference) => ObjectInput.keyOf("current", reference));
+
+        return new Place(this.#values, this.#shared, new Set([...this.#closed, ...keys]));
+    }
+
+    /** Give only what a new object starts with. */
+    starting(): Place {
+        const open = [...this.#values].filter(([key]) => !this.#closed.has(key));
+
+        return new Place(new Map(open), this.#shared, this.#closed);
     }
 
     /** Write the values by key, as JSON reads a place. */
