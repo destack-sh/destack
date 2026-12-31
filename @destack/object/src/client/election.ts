@@ -1,4 +1,5 @@
-import { type JsonObject, schema } from "@destack/schema";
+import { type JsonObject, schema, Version } from "@destack/schema";
+import { ENGINE } from "@destack/db";
 import {
     type Environment,
     type PreloadedWorker,
@@ -28,8 +29,30 @@ const WorkerAnswer = schema.discriminatedUnion("kind", [
     }),
 ]);
 
-/** A page standing in its device's election: the build it runs, and when it started. */
-const Candidate = schema.object({ build: schema.string(), start: schema.number() });
+/** The fields of a candidate. */
+const candidateSchema = schema.object({
+    /** The version of the page's engine. */
+    engine: Version,
+    /** The build the page runs. */
+    build: schema.string(),
+    /** When the page started. */
+    start: schema.number(),
+});
+
+/** A page standing in its device's election: the engine and build it runs, and its start. */
+const Candidate = Object.assign(candidateSchema, {
+    /** Report whether a page leads before another: by engine, then by start, then by build. */
+    isLater(one: Candidate, other: Candidate): boolean {
+        // order them by engine, else by start, else by build
+        const engine = Version.compare(one.engine, other.engine);
+        const order = engine === 0 ? one.start - other.start : engine;
+
+        return order === 0 ? one.build > other.build : order > 0;
+    },
+});
+
+/** A page standing in its device's election. */
+type Candidate = schema.Infer<typeof candidateSchema>;
 
 /** The browser effects a tab takes: the origin's locks, broadcast channels and storage. */
 export type BrowserTabEnvironment = Environment<"locks" | "broadcast" | "storage">;
@@ -78,18 +101,24 @@ export class DeviceElection {
         const failed = Promise.withResolvers<never>();
         failed.promise.catch(() => undefined);
 
-        // announce the page to the device's other pages
-        const candidate = { build, start: environment.clock.now() };
-        const port = environment.broadcast.open(`destack:${name}:election`);
-        const subscription = port.on((message) => {
-            // order the pages by start, then by build
-            const other = Candidate.parse(message);
-            const isLater =
-                other.start > candidate.start ||
-                (other.start === candidate.start && other.build > candidate.build);
+        // announce the page to pages before Candidate.engine
+        const start = environment.clock.now();
+        const earlier = environment.broadcast.open(`destack:${name}:election`);
+        earlier.send({ build, start });
+        earlier.close();
 
-            // yield to a later page of another build
-            if (other.build !== candidate.build && isLater) {
+        // announce the page to the device's other pages
+        const candidate: Candidate = { engine: ENGINE, build, start };
+        const port = environment.broadcast.open(`destack:${name}:candidate`);
+        const subscription = port.on((message) => {
+            // share the device with a page of the same build
+            const other = Candidate.parse(message);
+            if (other.build === candidate.build) {
+                return;
+            }
+
+            // yield to a later page
+            if (Candidate.isLater(other, candidate)) {
                 failed.reject(
                     ObjectError.of(
                         "BUILD_CONFLICT",
@@ -97,6 +126,10 @@ export class DeviceElection {
                     ),
                 );
                 stopping.abort();
+            }
+            // answer an earlier one, which yields then
+            else {
+                port.send(candidate);
             }
         });
         port.send(candidate);
