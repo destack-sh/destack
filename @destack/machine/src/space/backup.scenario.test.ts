@@ -1,5 +1,6 @@
 import { accessRelationship, AccessContext, Caller, principal, Role } from "@destack/access";
 import { BuildError } from "@destack/build/error";
+import { BucketError } from "@destack/bucket/error";
 import { S3Location, S3Signature } from "@destack/bucket/s3";
 import { and, blobTable, eq, inArray, ne, TABLE } from "@destack/db";
 import { BlobStore, type DatabaseConnection } from "@destack/db/database";
@@ -371,6 +372,32 @@ test("count missing files", async () => {
         file: header.omitted,
         copy: copy?.omitted,
     }).toEqual({ ready: "true", copied: [], backup: missing, file: missing, copy: missing });
+});
+
+test("list events that storage refuses", async () => {
+    // refuse the locked files of the events
+    const { fixture } = await openSpace();
+    const { id: spaceId } = fixture;
+    const { events } = await fixture.space;
+    const refused = BucketError.of("ACCESS_DENIED", "file 'pack' is forbidden: no permission");
+    const flush = vi.spyOn(events, "flush").mockRejectedValue(refused);
+    onTestFinished(() => {
+        flush.mockRestore();
+    });
+
+    // back the space up
+    const { backup } = fixture.as(fixture.owner.subject).stepUp().client(installationPackage);
+    const { id } = await backup.create({ spaceId, title: "Before the trip" });
+    await fixture.simulation.idle();
+    const { table } = object.backup;
+    const [row] = await fixture.database.select().from(table).where(eq(table.id, id));
+    fixture.expectRefusals([["FORBIDDEN", "ACCESS_DENIED", refused.message]]);
+
+    // expect a finished backup that lists the calls
+    expect({
+        ready: row?.conditions["ready"]?.status,
+        omitted: row?.omitted?.map(({ kind, id: event, count }) => [kind, event, count > 0]),
+    }).toEqual({ ready: "true", omitted: [["event", "call", true]] });
 });
 
 test("skip images outside the space", async () => {
