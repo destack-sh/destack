@@ -266,7 +266,7 @@ export class Machine implements AsyncDisposable {
     /** The machine. */
     readonly id: Identifier<"machine">;
     /** The clock, files and network the machine runs with. */
-    readonly environment: Environment<"files" | "server" | "workers">;
+    readonly environment: Environment<"files" | "process" | "host" | "server" | "workers">;
     /** The verifier of the universe's and the spaces' tokens, by the directory replica's keys. */
     readonly verifier: TokenVerifier;
     /** The machine package's spans and durations, which its spaces, gateway and runtimes share. */

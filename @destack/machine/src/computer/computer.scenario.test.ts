@@ -6,10 +6,10 @@ import { endpoint } from "@destack/account/object";
 import accountPackage from "@destack/account/package";
 import { PrintTransport } from "@destack/email/print";
 import { mailConnector } from "@destack/email/transport";
-import type { Clock } from "@destack/environment";
+import type { Clock, Environment } from "@destack/environment";
 import type { Simulation } from "@destack/environment/simulation";
 import { MemoryKeychain } from "@destack/identity";
-import { Identifier, present, schema } from "@destack/schema";
+import { Identifier, nth, present, schema } from "@destack/schema";
 import { expect, inject, onTestFinished, refusal, test, vi } from "@destack/test";
 import { testHost, testTls } from "@destack/test/host";
 import {
@@ -19,7 +19,8 @@ import {
     OriginPath,
     type PackageId,
 } from "@destack/package";
-import { OtlpLogsRequest } from "@destack/telemetry/otlp";
+import { TelemetryScope } from "@destack/telemetry";
+import { OtlpExporter, OtlpLogsRequest, OtlpTracesRequest } from "@destack/telemetry/otlp";
 import { TEST_UNIVERSE } from "@destack/universe/test";
 import machinePackage from "../package.ts";
 import { Computer, MACHINE_KEYS, ROOT_KEYS } from "./computer.ts";
@@ -48,6 +49,12 @@ const OTHER_PERSON = "user-01a10f00-0000-7000-8000-000000000002@https://universe
 
 /** Another client's entry in the system's keychains, which erasing leaves. */
 const OTHER_CLIENT = "client-01a10f00-0000-7000-8000-000000000005";
+
+/** How long each span runs, in milliseconds. */
+const DURATIONS: ReadonlyMap<string, number> = new Map([
+    ["destack.test.short", 1],
+    ["destack.test.slow", 2000],
+]);
 
 test("erase a stopped machine", async () => {
     // sign the owner in beside other machines', people's and clients' keychain entries
@@ -287,6 +294,57 @@ test("report a missing machine key", async () => {
         reported: ["NOT_FOUND", "MACHINE_KEY_NOT_FOUND", missing],
         captured: [missing],
     });
+});
+
+test("deliver a slow span", async () => {
+    // enroll a computer
+    const start = vi.spyOn(Computer, "start");
+    onTestFinished(() => start.mockRestore());
+    const laptop = await TestComputer.open();
+    const { world, computer, machine } = laptop;
+    const { simulation } = world;
+    const signedIn = await laptop.signIn(OWNER_EMAIL);
+    await laptop.enroll(signedIn, world.owner.account);
+
+    // read the names of the spans that its home receives from the test
+    const received: string[] = [];
+    const delivered = Promise.withResolvers<void>();
+    const observe = vi.spyOn(machine, "observe").mockImplementation(async (request) => {
+        if (new URL(request.url).pathname.endsWith("/traces")) {
+            const { resourceSpans } = OtlpTracesRequest.parse(await request.json());
+            const spans = resourceSpans.flatMap(({ scopeSpans }) =>
+                scopeSpans.flatMap((scoped) => scoped.spans),
+            );
+            received.push(...spans.map(({ name }) => name).filter((name) => DURATIONS.has(name)));
+            delivered.resolve();
+        }
+
+        return new Response(null, { status: 200 });
+    });
+    onTestFinished(() => observe.mockRestore());
+
+    // launch it with telemetry of its own
+    const { environment, ...options } = nth(nth(start.mock.calls, 0), 0);
+    start.mockResolvedValue(computer);
+    const cleanup = new AsyncDisposableStack();
+    const composed = Promise.withResolvers<Environment["telemetry"]>();
+    await Computer.launch(environment, cleanup, async ({ telemetry }) => {
+        composed.resolve(telemetry);
+
+        return options;
+    });
+
+    // run each span for its duration
+    const scope = TelemetryScope.of(machinePackage, await composed.promise);
+    for (const [name, duration] of DURATIONS) {
+        await simulation.wait(scope.span(name, {}, () => simulation.clock.sleep(duration)));
+    }
+
+    // expect the slow one alone after the export's delay
+    await simulation.wait(simulation.clock.sleep(OtlpExporter.DEFAULT_DELAY));
+    await delivered.promise;
+    await cleanup.disposeAsync();
+    expect(received).toEqual(["destack.test.slow"]);
 });
 
 test("stop while the home does not answer", async () => {
