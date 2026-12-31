@@ -171,15 +171,20 @@ const trashableTrait: TraitBehavior<TrashableDefinition> = {
                 },
                 by: ["scope"],
                 // leave out an object while one inside blocks its purge
-                reads: Trashable.blocks(object, types).map(({ type, where }) => ({
-                    table: type.table,
-                    on: { id: "parentId" },
-                    where,
-                    fields: [
-                        ...Predicate.fields(Condition.resolve(where, Namespace.fields(type.table))),
-                    ],
-                    isBlocking: true,
-                })),
+                reads: Trashable.blocks(object, types).map(({ type, where }) => {
+                    // compare the stored columns, as the loop reads logged rows
+                    const { table } = type;
+                    const stored = table[TABLE].condition(where);
+                    const compared = Condition.resolve(stored, Namespace.fields(table));
+
+                    return {
+                        table,
+                        on: { id: "parentId" },
+                        where: stored,
+                        fields: [...Predicate.fields(compared)],
+                        isBlocking: true,
+                    };
+                }),
                 call: purge,
                 batch: PURGE_ROWS,
             },
@@ -403,10 +408,19 @@ export const Trashable = {
     ): readonly (NestedBlock & { readonly type: ObjectType })[] {
         return types.flatMap((type) => {
             const { parent } = type;
-            const isInside =
-                parent !== undefined && (parent.object === "any" || parent.object.same(object));
+            if (parent?.block === undefined) {
+                return [];
+            }
+            // match the objects inside the type alone where they go under any
+            else if (parent.object === "any") {
+                const { packageId, type: name } = object.typeReference;
+                const inside = { parent: { packageId, type: name } };
+                const where = { AND: [inside, parent.block.where] };
 
-            return isInside && parent.block !== undefined ? [{ ...parent.block, type }] : [];
+                return [{ ...parent.block, where, type }];
+            }
+
+            return parent.object.same(object) ? [{ ...parent.block, type }] : [];
         });
     },
 
