@@ -65,7 +65,7 @@ import { testWorld } from "../test/browser.ts";
 import { frame, stubPopovers } from "../test/dom.ts";
 import { LOADING_DELAY } from "../solid/loading.ts";
 import { render, wait } from "../test/index.ts";
-import { type SearchState, useSearch } from "../scope/index.ts";
+import { type SearchAccessor, useSearch } from "../scope/index.ts";
 import { PageMenu } from "./menu.ts";
 import { useAction } from "./state.ts";
 
@@ -4140,7 +4140,7 @@ test("pick from search results", async () => {
                 ...(client === undefined ? {} : { scope: () => client.$scope }),
             });
 
-            return <output>{titlesOf(found.choices())}</output>;
+            return <output>{titlesOf(found())}</output>;
         },
         { actions },
     );
@@ -4187,7 +4187,7 @@ test("narrow search results at once as a person types", async () => {
                 ...(client === undefined ? {} : { scope: () => client.$scope }),
             });
 
-            return <output>{titlesOf(found.choices())}</output>;
+            return <output>{titlesOf(found())}</output>;
         },
         { actions },
     );
@@ -4225,7 +4225,7 @@ test("drop the search results of another condition or type at once", async () =>
                 scope: () => first.$scope,
             });
 
-            return <output>{titlesOf(found.choices())}</output>;
+            return <output>{titlesOf(found())}</output>;
         },
         { actions },
     );
@@ -4253,6 +4253,70 @@ test("drop the search results of another condition or type at once", async () =>
     expect({ conditioned, typed: container.textContent }).toEqual({ conditioned: "", typed: "" });
 });
 
+test("list more search results", async () => {
+    // create five cards of one word on a board
+    const { actions, clients } = await openPage();
+    const [first] = clients;
+    for (const name of ["Ada", "Grace", "Joan", "Mary", "Radia"]) {
+        await first.card.create({ title: `Zebra ${name}` });
+    }
+
+    // list two of them, following each answer
+    const [text, setText] = createSignal("zebra");
+    let found: SearchAccessor | undefined;
+    const counts: number[] = [];
+    const { container } = render(
+        () => {
+            const search = useSearch(text, { types: [card], limit: 2, scope: () => first.$scope });
+            found = search;
+
+            return <output>{String(search().length)}</output>;
+        },
+        { actions },
+    );
+    const settle = async (expected: number) => {
+        await expect
+            .poll(() => {
+                flush();
+                counts.push(Number(container.textContent));
+
+                return { count: counts.at(-1), isFetching: found?.isFetching() };
+            })
+            .toEqual({ count: expected, isFetching: false });
+
+        return found?.hasNext();
+    };
+    const next = [await settle(2)];
+    const shown = titlesOf(found?.());
+    counts.length = 0;
+
+    // list four, then the last one, and nothing after it
+    for (const expected of [4, 5, 5]) {
+        found?.fetchNext();
+        flush();
+        next.push(await settle(expected));
+    }
+    const listed = titlesOf(found?.().slice(0, 2));
+    const isShrunk = counts.some((count, index) => count < (counts[index - 1] ?? 2));
+
+    // start over with another text
+    for (const [typed, expected] of [
+        ["zebra a", 1],
+        ["zebra", 2],
+    ] as const) {
+        setText(typed);
+        await testWorld().simulation.sleep(200);
+        next.push(await settle(expected));
+    }
+
+    // expect the first results in place, and never fewer while more load
+    expect({ next, listed, isShrunk }).toEqual({
+        next: [true, true, false, false, false, true],
+        listed: shown,
+        isShrunk: false,
+    });
+});
+
 test("leave out the objects other inputs have", async () => {
     // select one of three cards, and pick another to put it after
     const { actions, clients } = await openPage();
@@ -4278,7 +4342,7 @@ test("leave out the objects other inputs have", async () => {
                 ...(client === undefined ? {} : { scope: () => client.$scope }),
             });
 
-            return <output>{titlesOf(found.choices())}</output>;
+            return <output>{titlesOf(found())}</output>;
         },
         { actions },
     );
@@ -4291,64 +4355,10 @@ test("leave out the objects other inputs have", async () => {
         .toBe("Radia,Grace,Bread,Apples");
 });
 
-test("stop waiting for a silent scope", async () => {
-    // attach a board beside one whose search never answers
-    const { actions, clients } = await openPage();
-    const [first, second] = clients;
-    const { promise: never } = Promise.withResolvers<Subscription<SearchResult>>();
-    const silent = new Proxy(second, {
-        get: (target, name): unknown =>
-            name === "$search"
-                ? () => Subscription.defer(() => never)
-                : Reflect.get(target, name, target),
-    });
-    const attaching = new AbortController();
-    onTestFinished(() => attaching.abort());
-    actions.attach(
-        {
-            open: ActionHost.closed,
-            clients: new Map([
-                [first.$scope, first],
-                [silent.$scope, silent],
-            ]),
-            scope: first.$scope,
-            installation: "installation-1",
-            person: PERSON,
-        },
-        attaching.signal,
-    );
-
-    // search a text no card has
-    let found: SearchState | undefined;
-    render(
-        () => {
-            found = useSearch(() => "zebra", { types: [card], limit: 5 });
-
-            return <output>{titlesOf(found.choices())}</output>;
-        },
-        { actions },
-    );
-    const read = () => {
-        flush();
-
-        return [found?.choices(), found?.status(), found?.isComplete()];
-    };
-
-    // expect it to wait less than a second, then to list nothing
-    await testWorld().simulation.sleep(500);
-    const waiting = read();
-    await testWorld().simulation.sleep(600);
-    expect({ waiting, late: read() }).toEqual({
-        waiting: [undefined, "pending", false],
-        late: [[], "pending", true],
-    });
-});
-
 test("complete an offline scope with what it has", async () => {
-    // attach a board that is offline and has no card
+    // attach a board whose server is silent and which has no card
     const { actions, clients } = await openPage();
     const [client] = clients;
-    client.$source.connection.set(ObjectConnectionState.offline(new Error("network is down")));
     vi.spyOn(client, "$search").mockImplementation(() =>
         Subscription.from({
             ready: new Promise(() => {}),
@@ -4376,20 +4386,29 @@ test("complete an offline scope with what it has", async () => {
         attaching.signal,
     );
 
-    // search well before the wait for a silent scope ends
-    let found: SearchState | undefined;
+    // search it, and lose the connection meanwhile
+    let found: SearchAccessor | undefined;
     render(
         () => {
             found = useSearch(() => "zebra", { types: [card], limit: 5 });
 
-            return <output>{titlesOf(found.choices())}</output>;
+            return <output>{titlesOf(found())}</output>;
         },
         { actions },
     );
-    await testWorld().simulation.sleep(100);
-    flush();
+    const read = async () => {
+        await testWorld().simulation.sleep(100);
+        flush();
 
-    expect([found?.choices(), found?.status(), found?.isComplete()]).toEqual([[], "offline", true]);
+        return [found?.(), found?.status()];
+    };
+    const silent = await read();
+    client.$source.connection.set(ObjectConnectionState.offline(new Error("network is down")));
+
+    expect({ silent, offline: await read() }).toEqual({
+        silent: [[], "pending"],
+        offline: [[], "offline"],
+    });
 });
 
 test("search scopes live", async () => {
@@ -4418,7 +4437,7 @@ test("search scopes live", async () => {
 
             return (
                 <output>
-                    {titlesOf(found.choices())}
+                    {titlesOf(found())}
                     {found.status() === "pending" ? " pending" : ""}
                     {found.isCorrected() ? found.text() : ""}
                 </output>

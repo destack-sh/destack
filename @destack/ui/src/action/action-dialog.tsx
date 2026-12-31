@@ -756,7 +756,7 @@ function typesIn(
 function ActionObjects(properties: ActionChoicesProperties): JSX.Element {
     // number the objects found while few
     const picker = useObjectPicker();
-    const isNumbered = () => isShort(picker.found.choices() ?? []);
+    const isNumbered = () => isShort(picker.found());
 
     // offer to create an object of the input's one type by its titled creation
     const actions = useActions();

@@ -8,6 +8,7 @@ import {
     RECORD_TIMES,
 } from "@destack/object";
 import {
+    SEARCH_LIMIT,
     Subscription,
     type ObjectReplica,
     Observable,
@@ -19,7 +20,6 @@ import {
 import { Condition, type JsonCondition, Search } from "@destack/db";
 import { Scope } from "@destack/sync";
 import { canonicalize, JsonValue, nth } from "@destack/schema";
-import type { Clock } from "@destack/environment";
 import { useContext } from "solid-js";
 import {
     ActionRegistryContext,
@@ -28,7 +28,8 @@ import {
     useTelemetry,
 } from "../page/context.ts";
 import { useLocale } from "../page/locale.ts";
-import { QueryStatus } from "./query.ts";
+import { createLimit } from "./limit.ts";
+import { type InfiniteQueryAccessor, QueryStatus } from "./query.ts";
 import { debounce } from "../primitives/scheduled.ts";
 import {
     type Accessor,
@@ -38,28 +39,24 @@ import {
     createSignal,
     isPending,
     onCleanup,
+    untrack,
 } from "../solid/reactive.ts";
 
 /** How long typing pauses before a search follows it, under the 100 ms a reply feels instant in. */
 const SEARCH_PAUSE = 100;
 
-/** How long a search waits for a silent scope: 1 s, as a longer wait breaks a train of thought. */
-const SEARCH_TIMEOUT = 1000;
-
-/** What a search finds now, which lists and palettes draw. */
-export interface SearchState {
+/**
+ * The objects a search finds now, and what it found them by.
+ *
+ * It is empty and pending before its first answer, so a search never makes its reader wait.
+ */
+export interface SearchAccessor extends InfiniteQueryAccessor<Choice> {
     /** The text it found the choices by: the one typed, else what that most likely meant. */
     readonly text: Accessor<string | undefined>;
     /** Whether that is another text than the one typed. */
     readonly isCorrected: Accessor<boolean>;
     /** The heading of what a corrected text found, such as Results for “Ada”, none otherwise. */
     readonly title: Accessor<string | undefined>;
-    /** The objects found, undefined until the first answer and without a text. */
-    readonly choices: Accessor<readonly Choice[] | undefined>;
-    /** Whether every scope answered what is asked now, the last answer shown meanwhile. */
-    readonly status: Accessor<QueryStatus>;
-    /** Whether every scope answered, is offline or took too long. */
-    readonly isComplete: Accessor<boolean>;
     /** The counts of what it found by dimension and value, summed over its scopes. */
     readonly facets: Accessor<SearchFacets | undefined>;
     /** The types it finds: the given ones, else every one its scopes search. */
@@ -69,6 +66,9 @@ export interface SearchState {
     /** Count what it found with a filter's value. */
     readonly count: (name: string, value: JsonValue) => number | undefined;
 }
+
+/** The choices before the first answer. */
+const NONE: readonly Choice[] = [];
 
 /** The facet that counts each search column's values. */
 const FACETS: Readonly<Record<string, string>> = {
@@ -90,7 +90,7 @@ export function useSearch(
         /** The scope the scoped objects are in, any of the view when absent. */
         readonly scope?: Accessor<string> | undefined;
     },
-): SearchState {
+): SearchAccessor {
     // search the first text at once, and each later one once typing pauses
     //  the last choices narrow by the newer text meanwhile, so typing still answers at once
     const actions = useContext(ActionRegistryContext);
@@ -137,6 +137,8 @@ export function useSearch(
 
     // the results listed last, whose choices a new search shows first and reuses
     let last: SearchResults | undefined;
+    // the wait for the scopes searched last, none before a search
+    let settle: (() => Promise<void>) | undefined;
 
     // follow the active text in the scopes it searches until either changes, its options with them
     const searched = () => {
@@ -169,6 +171,16 @@ export function useSearch(
             ? undefined
             : { typed: current, question, replicas, types, rest: asked, where: condition };
     };
+
+    // list the first objects of each text and question
+    const topic = createMemo(() => {
+        const search = searched();
+
+        return search === undefined ? undefined : canonicalize([search.typed, search.question]);
+    });
+    const { limit, double } = createLimit(topic, { first: options.limit, most: SEARCH_LIMIT });
+
+    // search the scopes for the question, as far as the list goes
     const find = () => {
         // find nothing without a text
         const search = searched();
@@ -177,6 +189,7 @@ export function useSearch(
         }
 
         // log each run
+        const most = limit();
         const { typed, question, replicas, types, rest, where: condition } = search;
         telemetry.log.debug("destack.view.search.ran", {
             "destack.search.length": typed.length,
@@ -192,6 +205,7 @@ export function useSearch(
             live: replica.$search(typed, {
                 typos: "correct",
                 ...rest,
+                limit: most,
                 ...(types === undefined
                     ? {}
                     : {
@@ -207,11 +221,29 @@ export function useSearch(
         const stopping = new AbortController();
         onCleanup(() => stopping.abort());
 
-        return follow(searches, clock, stopping.signal, (results, status, isComplete) => {
-            // keep each choice that looks the same, so its row stays mounted
-            const found = merge(typed, results, options.limit, locale());
+        // wait until each scope answered or is offline
+        settle = async () => {
+            await Promise.all(
+                searches.map(({ replica, live }) =>
+                    Promise.race([
+                        live.ready,
+                        replica.$source.connection.until(
+                            (state) => ObjectConnectionState.isOffline(state),
+                            stopping.signal,
+                        ),
+                    ]),
+                ),
+            );
+        };
+
+        // wait for every scope where results of the same question are listed
+        const isListed = last?.typed === typed && last.question === question;
+
+        return follow(searches, stopping.signal, isListed, (results, status) => {
+            // reuse each choice that looks the same, so its row stays mounted
+            const found = merge(typed, results, most, locale());
             const choices = Choice.reuse(last?.choices ?? [], found.choices);
-            last = { ...found, question, choices, status, isComplete };
+            last = { ...found, question, choices, status };
 
             return last;
         });
@@ -231,7 +263,48 @@ export function useSearch(
         return (options.types ?? known).filter((type) => type.isSearchable);
     };
 
-    return {
+    // wait for the answer to the text and the question now
+    const status = (): QueryStatus => {
+        // compare the last answer with both
+        const typed = text();
+        const found = result();
+        const isCurrent = found?.typed === typed && found?.question === question();
+
+        return typed === undefined
+            ? "complete"
+            : found === undefined || !isCurrent || isPending(() => result())
+              ? "pending"
+              : found.status;
+    };
+
+    // read whether it lists as many as required
+    const isFull = () => (result()?.choices.length ?? 0) >= limit();
+
+    // list what is found of the text now
+    const choices = (): readonly Choice[] => {
+        // narrow the last choices by newer text until its own choices arrive,
+        //  and show a text searched again what it found before
+        const typed = text();
+        const found = result() ?? (last?.typed === typed ? last : undefined);
+
+        // answer nothing by another condition, scope or types
+        const asked = question();
+        if (found === undefined || (asked !== undefined && found.question !== asked)) {
+            return NONE;
+        }
+        // answer the text typed
+        else if (typed === undefined || typed === found.typed) {
+            return found.choices;
+        }
+        // narrow by the newer text
+        else {
+            const search = Search.of(typed);
+
+            return found.choices.filter((choice) => search.score([choice.title]) !== undefined);
+        }
+    };
+
+    return Object.assign(choices, {
         text: () => result()?.text,
         isCorrected: () => result()?.isCorrected ?? false,
         title: () => {
@@ -242,37 +315,8 @@ export function useSearch(
                 ? locale().render(t`Results for “${found.text}”`)
                 : undefined;
         },
-        choices: () => {
-            // narrow the last choices by newer text until its own choices arrive,
-            //  and show a text searched again what it found before
-            const typed = text();
-            const found = result() ?? (last?.typed === typed ? last : undefined);
-
-            // answer nothing by another condition, scope or types
-            const asked = question();
-            if (found !== undefined && asked !== undefined && found.question !== asked) {
-                return undefined;
-            }
-            if (found === undefined || typed === undefined || typed === found.typed) {
-                return found?.choices;
-            }
-            const search = Search.of(typed);
-
-            return found.choices.filter((choice) => search.score([choice.title]) !== undefined);
-        },
-        status: () => {
-            // wait for the answer to the text typed and the question asked now
-            const typed = text();
-            const found = result();
-            const isCurrent = found?.typed === typed && found?.question === question();
-
-            return typed === undefined
-                ? "complete"
-                : found === undefined || !isCurrent || isPending(() => result())
-                  ? "pending"
-                  : found.status;
-        },
-        isComplete: () => result()?.isComplete === true,
+        status,
+        ready: async () => await settle?.(),
         facets: () => result()?.facets,
         types: searchable,
         filters: () => {
@@ -330,7 +374,7 @@ export function useSearch(
                           .filter(({ input }) => !names.has(input.name)),
                   ];
         },
-        count: (name, value) => {
+        count: (name: string, value: JsonValue) => {
             // count a subject by its identifier
             const facet = result()?.facets?.[FACETS[name] ?? name];
             const key =
@@ -338,7 +382,14 @@ export function useSearch(
 
             return typeof key === "string" ? facet?.[key] : undefined;
         },
-    };
+        hasNext: () => (isFull() && limit() < SEARCH_LIMIT) || status() !== "complete",
+        isFetching: () => status() === "pending",
+        fetchNext: () => {
+            if (untrack(isFull)) {
+                double();
+            }
+        },
+    });
 }
 
 /** What the searches of every replica found together. */
@@ -357,8 +408,6 @@ interface SearchResults {
     readonly facets: SearchFacets | undefined;
     /** Whether every replica answered. */
     readonly status: QueryStatus;
-    /** Whether every replica answered, is offline or took too long. */
-    readonly isComplete: boolean;
 }
 
 /** The search of one replica. */
@@ -369,15 +418,14 @@ interface ReplicaSearch {
     readonly live: Subscription<SearchResult>;
 }
 
-/** Follow searches together until the signal aborts, listing each change, then close them. */
+/** Follow searches until the signal aborts, waiting for all where their results are listed. */
 async function* follow(
     searches: readonly ReplicaSearch[],
-    clock: Clock,
     signal: AbortSignal,
+    isListed: boolean,
     combine: (
         results: readonly (SearchResult & ReplicaSearch)[],
         status: QueryStatus,
-        isComplete: boolean,
     ) => SearchResults,
 ): AsyncGenerator<SearchResults> {
     // read each search from the start, so a silent scope delays no other
@@ -389,53 +437,56 @@ async function* follow(
         yield* Subscription.watch(live, signal);
     };
 
-    // stop waiting for a silent scope after a while
-    let isLate = false;
-
-    // tell it as one more search
-    const wait = async function* (): Snapshots {
-        // start with the searches, then end the wait
-        yield null;
-        await clock.sleep(SEARCH_TIMEOUT, signal);
-        isLate = true;
-        yield null;
+    // read them again once a connection changes
+    const connect = async function* ({ replica }: ReplicaSearch): Snapshots {
+        const states = replica.$source.connection.watch(signal);
+        while ((await states.next()).done !== true) {
+            yield null;
+        }
     };
 
     // follow them all, closing each at the end
     try {
         // read every search's latest result at each change
-        const watched = Observable.latest([...searches.map(watch), wait()], (snapshots) => {
-            const answers = searches.map((search, index) => ({
-                search,
-                latest: nth(snapshots, index),
-            }));
+        const watched = Observable.latest(
+            [...searches.map(watch), ...searches.map(connect)],
+            (snapshots) => {
+                const answers = searches.map((search, index) => ({
+                    search,
+                    latest: nth(snapshots, index),
+                }));
 
-            // join whether each scope answered, once it told what the device has
-            const status = QueryStatus.join(
-                answers.map(({ search, latest }) =>
-                    latest === null
-                        ? "pending"
-                        : latest.isComplete
-                          ? "complete"
-                          : ObjectConnectionState.isOffline(search.replica.$source.connection.value)
-                            ? "offline"
-                            : "pending",
-                ),
-            );
+                // join whether each scope answered, once it told what the device has
+                const status = QueryStatus.join(
+                    answers.map(({ search, latest }) =>
+                        latest === null
+                            ? "pending"
+                            : latest.isComplete
+                              ? "complete"
+                              : ObjectConnectionState.isOffline(
+                                      search.replica.$source.connection.value,
+                                  )
+                                ? "offline"
+                                : "pending",
+                    ),
+                );
 
-            return {
-                results: answers.flatMap(({ search, latest }) =>
-                    latest === null ? [] : [{ ...latest.value, ...search }],
-                ),
-                status,
-                isComplete: isLate || status !== "pending",
-            };
-        });
+                return {
+                    results: answers.flatMap(({ search, latest }) =>
+                        latest === null ? [] : [{ ...latest.value, ...search }],
+                    ),
+                    status,
+                };
+            },
+        );
 
-        // list what is found so far, or that nothing is once complete
-        for await (const { results, status, isComplete } of watched) {
-            if (isComplete || results.some(({ hits }) => hits.length > 0)) {
-                yield combine(results, status, isComplete);
+        // list what is found so far, or everything once complete where results are listed
+        for await (const { results, status } of watched) {
+            if (
+                status !== "pending" ||
+                (!isListed && results.some(({ hits }) => hits.length > 0))
+            ) {
+                yield combine(results, status);
             }
         }
     } finally {
@@ -449,7 +500,7 @@ function merge(
     results: readonly (SearchResult & ReplicaSearch)[],
     limit: number,
     locale: Localization,
-): Omit<SearchResults, "status" | "isComplete" | "question"> {
+): Omit<SearchResults, "status" | "question"> {
     // take the results by one text
     const found = results.filter(({ hits }) => hits.length > 0);
     const best = found.find((each) => !each.isCorrected) ?? found[0];

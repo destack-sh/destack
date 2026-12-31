@@ -13,7 +13,7 @@ import {
     Loading,
     Match,
     Show,
-    type SearchState,
+    type SearchAccessor,
     Switch,
     useContext,
     useLocale,
@@ -64,7 +64,7 @@ const styles = style.create({
 /** The objects a picker follows, and whether its database searches the text typed. */
 export interface ObjectPickerState {
     /** The objects found for the text typed, from the moment the picker opens. */
-    readonly found: SearchState;
+    readonly found: SearchAccessor;
     /** Whether the database finds the objects by the text, else the list filters them. */
     readonly isSearched: boolean;
     /** The types of the objects it offers, those the view knows for any type. */
@@ -109,7 +109,7 @@ export function ObjectPicker(properties: {
     });
 
     // hide the overlay around until the first objects arrive
-    useContext(OverlayContext)?.wait(() => found.choices() !== undefined);
+    useContext(OverlayContext)?.wait(() => found().length > 0 || !found.isFetching());
 
     return (
         <ObjectPickerContext
@@ -161,7 +161,7 @@ export function ObjectPickerList(properties: {
                 {properties.children}
 
                 {/* A scope still searching */}
-                <Show when={found.choices() !== undefined && !found.isComplete()}>
+                <Show when={found().length > 0 && found.isFetching()}>
                     <CommandItemSkeleton />
                 </Show>
             </Loading>
@@ -179,7 +179,7 @@ export function ObjectPickerItems(properties: {
     return (
         <CommandGroup>
             <CommandGroupLabel>{found.title()}</CommandGroupLabel>
-            <For each={found.choices() ?? []}>{properties.children}</For>
+            <For each={found()}>{properties.children}</For>
         </CommandGroup>
     );
 }
@@ -201,10 +201,10 @@ export function ObjectPickerCreate(properties: {
     const isOffered = () => {
         // compare titles without their case
         const text = typed().toLocaleLowerCase();
-        const choices = found.choices();
-        const isTaken = choices?.some((choice) => choice.title.toLocaleLowerCase() === text);
+        const isAnswered = found().length > 0 || !found.isFetching();
+        const isTaken = found().some((choice) => choice.title.toLocaleLowerCase() === text);
 
-        return text === "" ? choices?.length === 0 : isTaken === false;
+        return isAnswered && (text === "" ? found().length === 0 : !isTaken);
     };
 
     // say what it creates, from the text where there is any

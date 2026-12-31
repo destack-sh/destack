@@ -514,9 +514,12 @@ function Rounds() {
 
     return (
         <output>
-            {[(found.choices() ?? []).map((choice) => choice.title).join(","), ...offered()].join(
-                "|",
-            )}
+            {[
+                found()
+                    .map((choice) => choice.title)
+                    .join(","),
+                ...offered(),
+            ].join("|")}
         </output>
     );
 }
@@ -757,7 +760,13 @@ function RoundsAndVisits() {
         scope: () => view().space,
     });
 
-    return <output>{(found.choices() ?? []).map((choice) => choice.title).join(",")}</output>;
+    return (
+        <output>
+            {found()
+                .map((choice) => choice.title)
+                .join(",")}
+        </output>
+    );
 }
 
 /** The rounds and visits of a space. */

@@ -176,7 +176,7 @@ export function ActionPalette(properties: ActionPaletteProperties): JSX.Element 
     );
     const objects = createMemo((): readonly PaletteItem[] => {
         // keep one empty list while nothing is found, so the palette ranks nothing anew
-        const choices = found.choices() ?? [];
+        const choices = found();
         if (choices.length === 0) {
             return NONE;
         }

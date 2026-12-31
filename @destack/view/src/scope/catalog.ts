@@ -16,7 +16,7 @@ import {
     type PropertyField,
     type QueryPhase,
 } from "@destack/object";
-import type { FindResult } from "@destack/object";
+import { DEFAULT_PAGE_LIMIT, type FindResult } from "@destack/object";
 import { Random } from "@destack/environment";
 import { type ObjectClient, type ObjectQuery, Submission } from "@destack/object/client";
 import {
@@ -47,10 +47,10 @@ import {
     type InfiniteQueryAccessor,
     type QueryAccessor,
     useClient,
-    useLimit,
     useQuery,
     type ScopeOptions,
 } from "./query.ts";
+import { createLimit } from "./limit.ts";
 import { ABSENT } from "../primitives/utils.ts";
 import { useSetting } from "./scope.ts";
 import { LocationList } from "../location/location.ts";
@@ -466,7 +466,7 @@ export class LayoutQuery<Row extends ObjectRow> {
     /** The lifecycle phase whose objects alone it shows, none for the live. */
     readonly phase: Accessor<QueryPhase | undefined>;
     /** How many objects of each group it reads. */
-    readonly #limit: ReturnType<typeof useLimit>;
+    readonly #limit: ReturnType<typeof createLimit>;
 
     /** Follow the objects within, filtered as the person filters them, in the layout's groups. */
     constructor(source: LayoutSource<Row>, properties: LayoutQueryProperties) {
@@ -549,13 +549,15 @@ export class LayoutQuery<Row extends ObjectRow> {
                 ...this.#windowed(),
                 ...(this.#isLimited() ? { limit } : {}),
             });
-        this.#limit = useLimit(groups, {
-            read: () => list()?.limit,
-            write: (limit) => {
-                const shown = untrack(list);
-                if (shown !== null) {
-                    change({ list: { ...shown, limit } });
-                }
+        this.#limit = createLimit(() => groups(DEFAULT_PAGE_LIMIT), {
+            stored: {
+                read: () => list()?.limit,
+                write: (limit) => {
+                    const shown = untrack(list);
+                    if (shown !== null) {
+                        change({ list: { ...shown, limit } });
+                    }
+                },
             },
         });
         const read = useQuery(() => groups(this.#limit.limit()));

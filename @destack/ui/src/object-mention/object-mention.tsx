@@ -165,7 +165,7 @@ function ObjectMentionChoices(properties: {
     const found = useSearch(search, { limit: SEARCHED });
     const objects = () => {
         const text = Search.of(search() ?? "");
-        const named = (found.choices() ?? []).filter(
+        const named = found().filter(
             (choice) =>
                 Subject.parse(choice.value).id !== properties.id && Choice.isNamed(choice, text),
         );

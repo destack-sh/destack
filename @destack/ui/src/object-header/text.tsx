@@ -480,7 +480,7 @@ function ObjectTextEmbeds(properties: {
     const choices = () => {
         const text = Search.of(search() ?? "");
 
-        return (found.choices() ?? [])
+        return found()
             .filter(
                 (choice) =>
                     Subject.parse(choice.value).id !== properties.id &&

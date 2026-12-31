@@ -39,6 +39,7 @@ import {
 } from "../page/context.ts";
 import type { BrowserEnvironment } from "@destack/environment/browser";
 import { useContext } from "solid-js";
+import { createLimit } from "./limit.ts";
 import { useReplica } from "./replica.ts";
 import { changeOf, useReport } from "./report.ts";
 import {
@@ -277,50 +278,12 @@ export type InfiniteQueryAccessor<Row> = QueryAccessor<readonly Row[]> & {
     readonly fetchNext: () => void;
 };
 
-/** Where a page stores how many rows it reads, for the way back to it. */
-export interface StoredLimit {
-    /** Read the stored rows, absent for the first page. */
-    readonly read: () => number | undefined;
-    /** Store the rows. */
-    readonly write: (limit: number) => void;
-}
-
-/** Read how many rows a query requires, the first ones again once its question changes. */
-export function useLimit(
-    query: (limit: number) => ObjectQuery<unknown>,
-    stored?: StoredLimit,
-): {
-    /** The rows it asks for. */
-    readonly limit: Accessor<number>;
-    /** Ask for twice as many rows, so reading them all costs twice their number at most. */
-    readonly double: () => void;
-} {
-    // start over once the query asks another question
-    const question = createMemo(() => ({ query: query(DEFAULT_PAGE_LIMIT) }), {
-        equals: (one, other) => one.query.isSame(other.query),
-    });
-    const first = createMemo(() => stored?.read() ?? DEFAULT_PAGE_LIMIT);
-    const [limit, setLimit] = createSignal(() => {
-        question();
-
-        return first();
-    });
-
-    // store the limit with it
-    const double = () => {
-        const next = setLimit(2 * untrack(limit));
-        stored?.write(next);
-    };
-
-    return { limit, double };
-}
-
 /** Follow a list's first rows live, as many as asked for so far. */
 export function useInfiniteQuery<Row>(
     query: (limit: number) => ObjectQuery<readonly Row[]>,
 ): InfiniteQueryAccessor<Row> {
     // read one row more, which tells whether others follow once the read is complete
-    const { limit, double } = useLimit(query);
+    const { limit, double } = createLimit(() => query(DEFAULT_PAGE_LIMIT));
     const read = useQuery(() => query(limit() + 1));
     const isFull = () => read().length > limit();
     const hasNext = createMemo(() => isFull() || read.status() !== "complete");
