@@ -1,10 +1,20 @@
 import { destackTheme } from "@destack/theme/declare";
-import { ViewMount } from "../page/context.ts";
+import { ViewErroredContext, ViewMount } from "../page/context.ts";
 import { ViewContext } from "../declare/context.ts";
 import { testWorld } from "../test/browser.ts";
 import { IconSprite } from "@destack/icon";
 import { IconLibrary } from "@destack/icon/library";
-import { principal, through } from "@destack/access";
+import {
+    AccessContext,
+    type Authorization,
+    Caller,
+    principal,
+    relation,
+    Relationship,
+    through,
+    union,
+} from "@destack/access";
+import { Transaction } from "@destack/db/database";
 import { TestAccess } from "@destack/access/test";
 import { TestDatabase } from "@destack/db/test";
 import { argument, Localization, plural, SOURCE_LOCALE, t } from "@destack/locale";
@@ -22,6 +32,7 @@ import {
     type ObjectType,
     Place,
     property,
+    trashable,
 } from "@destack/object";
 import objectPackage from "@destack/object/package";
 import {
@@ -38,19 +49,19 @@ import { canonicalize, Digest, schema } from "@destack/schema";
 import { deviceSetting, setting } from "@destack/setting/object";
 import { openSettingStore } from "@destack/setting/test";
 import { arrangements } from "../setting/arrangement.ts";
-import { Scope, SyncError } from "@destack/sync";
+import { type ObjectReference, Scope, SyncError } from "@destack/sync";
 import type { JSX } from "@solidjs/web";
 import { expect, onTestFinished, test, vi } from "@destack/test";
 import { defineRoute, defineRoutes, defineView } from "../declare/view.ts";
 import { ShellContext } from "../frame/shell.tsx";
 import { frameShell } from "../test/shell.ts";
-import { Outlet, useLocation } from "../location/index.ts";
+import { NotFound, Outlet, useLink, useLocation } from "../location/index.ts";
 import { useLocale } from "../page/locale.ts";
 import { ActionHost, ActionRegistry } from "../page/action.ts";
 import { Boundary } from "../page/boundary.ts";
 import { renderView } from "../page/mount.ts";
 import { changed } from "../test/dom.ts";
-import { For } from "../solid/flow.ts";
+import { For, Show } from "../solid/flow.ts";
 import { Loading } from "../solid/loading.ts";
 import { createMemo, createSignal } from "../solid/reactive.ts";
 import { LayoutCatalog, LayoutQuery, useClient, useQuery } from "./index.ts";
@@ -878,6 +889,169 @@ test("split cards by their day, moving on at midnight", async () => {
     // move the groups on a day later
     await simulation.jump(simulation.clock.now() + DAY_MILLISECONDS);
     await expect.poll(() => element.textContent).toBe('"yesterday":30 "last-7-days":40 ');
+});
+
+/** A folder with a trash. */
+const folder = defineObject(
+    {
+        name: "folder",
+        plural: "folders",
+        title: t`${plural(argument("count"), { one: "folder", other: "folders" })}`,
+        scope: [principal.space],
+        fields: { title: field.string().labeled(t`title`) },
+        access: {
+            relations: { reader: { subjects: [principal.user], grantedBy: "write" } },
+            permissions: {
+                read: union(relation("reader"), through("scope", "read")),
+                write: through("scope", "write"),
+            },
+        },
+        traits: [trashable({ within: { days: 30 }, by: "write" })],
+    },
+    (method) => ({
+        list: method.list(),
+        create: method.create({ permission: "write" }),
+    }),
+);
+
+/** Open the page of a folder for the person, and count the attempts to show it. */
+async function openFolder(owner: ObjectReference) {
+    // show a folder
+    let attempts = 0;
+    const Opened = (properties: {
+        readonly parameters: { readonly folder: ObjectReference };
+    }): JSX.Element => {
+        attempts += 1;
+        const client = useClient({ folder });
+        const id = folder.identifier(properties.parameters.folder.id);
+        const shown = useQuery(() => client.folder.findFirst({ where: { id } }));
+
+        return (
+            <Show when={shown()} fallback={<NotFound object={properties.parameters.folder} />}>
+                {(row) => <p>{row().title}</p>}
+            </Show>
+        );
+    };
+    const opened = defineRoute("/folders/:folder", {
+        parameters: { folder },
+        component: async () => ({ default: Opened }),
+    });
+    const { simulation } = testWorld();
+    const store = await TestObjectStore.open({
+        packages: [objectPackage, definePackage({ ...testIdentity, objects: [folder] })],
+        scope: principal.space.reference(Scope.universe.id, SPACE_ID),
+        owners: [owner],
+        simulation,
+    });
+    onTestFinished(async () => await store[Symbol.asyncDispose]());
+    const space = await store.replicate({ folder }, { scope: SPACE_ID, caller: USER });
+    const others = await store.replicate({ folder }, { scope: SPACE_ID, caller: owner });
+    const { id } = await others.folder.create({ title: "Trip" });
+    const Start = (): JSX.Element => {
+        const link = useLink(view);
+        const parameters = { folder: folder.reference(SPACE_ID, id) };
+
+        return <a {...link({ route: opened, parameters })}>Open</a>;
+    };
+    const view = defineView({
+        name: "folders",
+        title: t`Folders`,
+        objects: [folder],
+        routes: [
+            defineRoute("/", { title: t`Folders`, component: async () => ({ default: Start }) }),
+            opened,
+        ],
+        component: async () => ({ default: () => <Outlet view={view} /> }),
+    });
+    const element = await renderSpace(
+        () => (
+            <ViewErroredContext value={(failed) => <var>{failed.failure?.code}</var>}>
+                <Outlet view={view} />
+            </ViewErroredContext>
+        ),
+        space,
+    );
+    await expect.poll(() => element.textContent).toBe("Open");
+
+    // read the title, or the failure
+    const open = () => element.querySelector("a")?.click();
+    const shown = () => element.querySelector("p, var")?.textContent;
+    const count = () => {
+        const counted = attempts;
+        attempts = 0;
+
+        return counted;
+    };
+
+    return { store, space, id, open, shown, count };
+}
+
+test("show a route again once its object leaves the trash", async () => {
+    // open a folder
+    const { space, id, open, shown, count } = await openFolder(USER);
+    const { simulation } = testWorld();
+    open();
+    await expect.poll(shown).toBe("Trip");
+    count();
+
+    // delete it, and try once more for its row in the trash, which builds the page twice
+    await space.folder.delete({ id });
+    await expect.poll(shown).toBe("SERVICE_UNAVAILABLE");
+    await simulation.sleep(100);
+    const left = count();
+
+    // restore it
+    await space.folder.restore({ id });
+    await expect.poll(shown).toBe("Trip");
+    expect({ left, restored: count() }).toEqual({ left: 2, restored: 2 });
+});
+
+test("show a route again each time its object is shared", async () => {
+    // share a folder with the person, and open it
+    const owner = principal.user.reference(
+        Scope.universe.id,
+        "user-01996ab0-0000-7000-8000-000000000016",
+    );
+    const { store, id, open, shown } = await openFolder(owner);
+    const { simulation } = testWorld();
+    const change = async (write: (authorization: Authorization) => Promise<unknown>) => {
+        const transaction = await Transaction.open(store.database);
+        await write(
+            await store.store.authorize(
+                transaction,
+                SPACE_ID,
+                AccessContext.of(Caller.of(owner), simulation.clock.now()),
+            ),
+        );
+        await transaction.commit();
+    };
+    const object = folder.reference(SPACE_ID, id);
+    const share = async () =>
+        await change(async (authorization) => {
+            const granted = { object, relation: "reader", subject: USER } as const;
+            ({ id: shared } = await Relationship.grant(granted, authorization));
+        });
+    let shared = "";
+    await share();
+    open();
+    await expect.poll(shown).toBe("Trip");
+
+    // end the sharing and share it again, twice
+    const seen: unknown[] = [];
+    const round = async () => {
+        await change(async (authorization) => {
+            await Relationship.revoke(object, shared, authorization);
+        });
+        await expect.poll(shown).toBe("NOT_FOUND");
+        await simulation.sleep(100);
+        seen.push(shown());
+        await share();
+        await expect.poll(shown).toBe("Trip");
+        seen.push(shown());
+    };
+    await round();
+    await round();
+    expect(seen).toEqual(["NOT_FOUND", "Trip", "NOT_FOUND", "Trip"]);
 });
 
 /** Show each layout as a component of its own, whose state an earlier component reads. */

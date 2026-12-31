@@ -206,21 +206,32 @@ function RouteOutlet<State extends schema.Object>(
         });
     };
 
-    // show the route again once the objects the page missed arrive, as when they are shared
+    // show the route again once the objects the page missed arrive or change, as when they are shared
     if (lookup !== null) {
         const arrived = useObjects(() => missing()?.objects ?? []);
         const found = () => {
+            // wait until each is there or gone
             const missed = missing();
+            const rows = arrived().map(({ row }) => row);
+            const isThere = rows.length === missed?.objects.length;
+            if (missed === undefined || !(isThere || arrived.isComplete())) {
+                return undefined;
+            }
 
-            return missed !== undefined && arrived().length === missed.objects.length
-                ? missed
-                : undefined;
+            return { retry: missed.retry, version: isThere ? canonicalize(rows) : undefined };
         };
         onBrowser(() => {
-            createEffect(found, (missed) => {
-                if (missed !== undefined) {
+            let tried: string | undefined;
+            createEffect(found, (current) => {
+                // forget the tried objects once one is gone
+                if (current !== undefined && current.version === undefined) {
+                    tried = undefined;
+                }
+                // try the objects that arrived or changed
+                else if (current !== undefined && current.version !== tried) {
+                    tried = current.version;
                     setMissing(undefined);
-                    missed.retry();
+                    current.retry();
                 }
             });
         });
