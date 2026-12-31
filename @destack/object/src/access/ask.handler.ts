@@ -29,9 +29,10 @@ export default defineHandler(accessRequest, {
             );
         }
 
-        // require the object
+        // require the object, outside the trash
         const found = await context.read(type.table).findFirst({ where: { id: object.id } });
-        if (found === undefined) {
+        const phase = found && type.lifecycle.phase(found, context.now);
+        if (phase === undefined || !type.lifecycle.allowsReference(phase)) {
             throw ObjectError.of("OBJECT_NOT_FOUND", `${object.type} '${object.id}' not found`);
         }
 
