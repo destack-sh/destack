@@ -18,6 +18,7 @@ import { ObjectReference } from "@destack/sync";
 import type { JsonCondition, Moment } from "@destack/db";
 import type { TypeLayout } from "@destack/object/client";
 import {
+    canonicalize,
     isSameList,
     type JsonObject,
     type JsonValue,
@@ -1664,10 +1665,23 @@ function ObjectLayoutCalendarDays<Row extends ObjectRow>(
 
         return placement.type.reference(row.scope, row.id);
     };
-    const events = createMemo((): CalendarEvent[] =>
-        [...objects().values()].flatMap(({ placement, row, looks }) =>
-            placement.event(row, looks, moment()),
-        ),
+
+    // place each object, keeping an event that stays the same
+    const events = createMemo(
+        (previous: readonly CalendarEvent[] | undefined): readonly CalendarEvent[] => {
+            const last = new Map(previous?.map((event) => [event.key, event]));
+
+            return [...objects().values()]
+                .flatMap(({ placement, row, looks }) => placement.event(row, looks, moment()))
+                .map((event) => {
+                    const same = last.get(event.key);
+
+                    return same !== undefined && canonicalize(same) === canonicalize(event)
+                        ? same
+                        : event;
+                });
+        },
+        { equals: isSameList },
     );
 
     // move an object to a time, or plan a time for one of whole days

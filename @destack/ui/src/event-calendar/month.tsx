@@ -1,7 +1,15 @@
 import { SectionEmpty } from "../section/index.ts";
 import { state } from "@destack/theme/state";
 import { plural, t } from "@destack/locale";
-import { type DateSpan, nth, PlainDate, WEEK_DAYS, MonthGrid, Segment } from "@destack/schema";
+import {
+    canonicalize,
+    type DateSpan,
+    nth,
+    PlainDate,
+    WEEK_DAYS,
+    MonthGrid,
+    Segment,
+} from "@destack/schema";
 import * as style from "@destack/style";
 import { color, radius, size, space, stroke, swatch, weight } from "@destack/theme/tokens.stylex";
 import { swatches } from "@destack/theme/swatch";
@@ -277,13 +285,16 @@ export class EventCalendarMonthState {
                 .filter((event) => !CalendarEvent.isBackground(event))
                 .map((event) => CalendarEvent.span(event, calendar.timeZone())),
         );
-        this.shades = createMemo(() =>
-            calendar
-                .events()
-                .filter(
-                    (event) => CalendarEvent.isAllDay(event) && CalendarEvent.isBackground(event),
-                )
-                .map((event) => CalendarEvent.span(event, calendar.timeZone())),
+        this.shades = createMemo(
+            () =>
+                calendar
+                    .events()
+                    .filter(
+                        (event) =>
+                            CalendarEvent.isAllDay(event) && CalendarEvent.isBackground(event),
+                    )
+                    .map((event) => CalendarEvent.span(event, calendar.timeZone())),
+            { equals: isSameContent },
         );
     }
 
@@ -293,6 +304,11 @@ export class EventCalendarMonthState {
 
         return target?.kind === "cell" && target.key === day;
     }
+}
+
+/** Report whether two lists of days' spans have the same content. */
+function isSameContent(one: readonly DateSpan[], other: readonly DateSpan[]): boolean {
+    return one.length === other.length && canonicalize(one) === canonicalize(other);
 }
 
 /** The month the month's parts render. */
@@ -505,7 +521,9 @@ export function EventCalendarDayGrid(properties: EventCalendarDayGridProperties)
         <For each={month.weeks()}>
             {(days) => {
                 // stack the events over the week's days
-                const segments = createMemo(() => calendar.stack(month.spans(), days));
+                const segments = createMemo(() => calendar.stack(month.spans(), days), {
+                    equals: isSameContent,
+                });
                 const week = { days, segments };
 
                 return (

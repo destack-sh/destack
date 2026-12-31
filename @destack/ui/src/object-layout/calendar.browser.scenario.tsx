@@ -61,6 +61,42 @@ export const objectLayoutCalendarMonth = defineScenario({
     then: [{ count: { css: "[data-slot=event-calendar-event]" }, is: 12 }],
 });
 
+/** Add events to one week of the month, one after the other. */
+export const objectLayoutCalendarMonthAdd = defineScenario({
+    of: wiki,
+    interaction: viewInteraction,
+    name: "monthAdd",
+    from: objectLayoutCalendarMonth,
+    parameters: {},
+    when: [
+        {
+            call: "session.create",
+            as: "owner",
+            input: {
+                title: "Review",
+                when: { kind: "days", startsOn: "2026-10-12", endsOn: "2026-10-12" },
+            },
+        },
+        {
+            call: "session.create",
+            as: "owner",
+            input: {
+                title: "Workshop",
+                when: { kind: "days", startsOn: "2026-10-13", endsOn: "2026-10-13" },
+            },
+        },
+        {
+            call: "session.create",
+            as: "owner",
+            input: {
+                title: "Retro",
+                when: { kind: "days", startsOn: "2026-10-14", endsOn: "2026-10-14" },
+            },
+        },
+    ],
+    then: [{ count: { css: "[data-slot=event-calendar-event]" }, is: 15 }],
+});
+
 /** The events of the chosen day. */
 const CHOSEN = {
     css: "[data-slot=event-calendar-event]",
