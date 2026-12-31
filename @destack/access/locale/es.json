@@ -32,6 +32,11 @@
             "locations": ["src/error/error.ts"],
             "translation": "La invitación caducó."
         },
+        "35ps59adfkfel": {
+            "source": "Sign in again to do this.",
+            "locations": ["src/error/error.ts"],
+            "translation": "Vuelve a iniciar sesión para hacer esto."
+        },
         "37dq3kad9hnd9": {
             "source": "The invitation is for someone else.",
             "locations": ["src/error/error.ts"],

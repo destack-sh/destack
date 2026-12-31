@@ -260,7 +260,7 @@ test("confirm the person on continue", () => {
 
     // request the sign-in once
     expect([container.textContent, consented]).toEqual([
-        "Confirm it’s youSign in again to continue.Continue",
+        "Confirm it’s youSign in again to do this.Continue",
         [{ assurance: "2", "max-age": "900000" }],
     ]);
 });
