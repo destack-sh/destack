@@ -1,7 +1,7 @@
 import type { Dialect } from "../dialect/dialect.ts";
 import type { TableDescription } from "../table/description.ts";
 import { createLog, logTriggers } from "../log/trigger.ts";
-import { LOG, type LogDurability, startHistory } from "../log/schema.ts";
+import { LOG, type LogDurability, startHistory, startLog } from "../log/schema.ts";
 import { dropDurableLog } from "../sqlite/log.ts";
 import { multikeyIndexTriggers, rebuildMultikeyIndex } from "../multikey/trigger.ts";
 import { FullTextIndex } from "../search/fulltext.ts";
@@ -85,6 +85,8 @@ export interface TablePlan extends Plan<TableStep> {
     readonly released: readonly string[];
     /** Install the removed triggers again once the tables are rebuilt. */
     readonly restored: readonly string[];
+    /** Start the logs of the tables whose columns change kind, once their rows convert. */
+    readonly logStarts: readonly string[];
     /** The state recorded once the plan applied. */
     readonly state: readonly AppliedState[];
     /** The applied tables the plan drops. */
@@ -365,6 +367,12 @@ export function planTables(input: PlanInput): TablePlan {
             return name !== undefined && !existing.has(name);
         });
 
+    // start the log of each table that cannot decode its earlier changes
+    const appliedBy = new Map(applied.map((state) => [state.table.name, state]));
+    const logStarts = declared
+        .filter((state) => isKindChanged(state, appliedBy.get(state.table.name)))
+        .flatMap((state) => startLog(state.table.name, dialect, input.namespace));
+
     return {
         dialect,
         steps: ordered,
@@ -372,11 +380,35 @@ export function planTables(input: PlanInput): TablePlan {
         after: triggers.after,
         released,
         restored,
+        logStarts,
         state: declared.map((state) => record(state, input.applied)),
         dropped: dropped.ordered,
         isEmpty,
         isAdding,
     };
+}
+
+/** Report whether a logged column changes kind, so that the table cannot decode earlier changes. */
+function isKindChanged(state: TableState, previous: TableState | undefined): boolean {
+    // leave events, which convert no rows and wait in the log
+    const { log } = state;
+    if (
+        log === undefined ||
+        previous?.log === undefined ||
+        log.appendOnly === true ||
+        log.retention === "checkpoint"
+    ) {
+        return false;
+    }
+
+    // compare the kinds of the columns both log
+    const logged = new Set(previous.log.columns);
+    const kinds = new Map(previous.table.columns.map(({ name, kind }) => [name, kind]));
+
+    return state.table.columns.some(
+        ({ name, kind }) =>
+            log.columns.includes(name) && logged.has(name) && kinds.get(name) !== kind,
+    );
 }
 
 /** Report whether an engine is newer than this one. */

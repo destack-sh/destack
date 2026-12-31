@@ -5,6 +5,7 @@ import { DatabaseError } from "../error/error.ts";
 import { literal, quote } from "../dialect/quote.ts";
 import { relation } from "../table/namespace.ts";
 import { DATABASE_FORMAT } from "./format.ts";
+import type { Dialect } from "../dialect/dialect.ts";
 import { Duration, Retention } from "@destack/schema";
 
 /** How long a log retains windowed changes, after which a reader lists the tables again. */
@@ -186,6 +187,28 @@ export function startHistory(
             WHERE TRUE
             ON CONFLICT ("table") DO UPDATE SET sequence = excluded.sequence`,
     );
+}
+
+/** Start the log of a table after every change so far, the open transaction's too. */
+export function startLog(table: string, dialect: Dialect, namespace?: string): string[] {
+    // number PostgreSQL's staged changes as the commit will, under its lock
+    const name = (each: string) => quote(relation(each, namespace));
+    const isStaged = dialect === "postgresql";
+    const last = isStaged
+        ? `SELECT last_value + CASE WHEN is_called THEN 1 ELSE 0 END + (SELECT count(*) FROM ${name(`${LOG}_staged`)}(0)) AS sequence FROM ${name(`${LOG}_sequence`)}`
+        : `SELECT max(sequence) AS sequence FROM ${name(LOG)} UNION ALL SELECT max(sequence) FROM ${name(LOG_START)}`;
+
+    return [
+        ...(isStaged
+            ? [`SELECT pg_advisory_xact_lock(${COMMIT_LOCK}, hashtext(current_schema()))`]
+            : []),
+        ...[LOG_START, HISTORY_START].map(
+            (start) => `INSERT INTO ${name(start)} ("table", sequence)
+            SELECT ${literal(table)}, COALESCE(max(head.sequence), 0) FROM (${last}) AS head
+            WHERE TRUE
+            ON CONFLICT ("table") DO UPDATE SET sequence = excluded.sequence`,
+        ),
+    ];
 }
 
 /** The log of one dialect: its tables, which DATABASE_FORMAT covers, and its change triggers. */

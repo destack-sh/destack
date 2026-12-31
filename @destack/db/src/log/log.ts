@@ -1661,7 +1661,6 @@ export class Log {
             return remaining.next;
         });
         if (isCompacted) {
-            this.database.state.commits.clearLog();
             const compacted = new Set([LOG_START]);
             this.database.state.commits.notify(compacted, compacted);
         }
@@ -1991,6 +1990,7 @@ const CREATED = new Statement(
         SELECT sequence, "transaction", "table", key, operation, "row", previous, scope, changed_at
         FROM ${sql.relation(LOG)}
         WHERE sequence > ${value("after")} AND sequence <= ${value("through")}
+            AND sequence > COALESCE((SELECT start.sequence FROM ${sql.relation(HISTORY_START)} AS start WHERE start."table" = ${value("table")}), 0)
             AND kind = 'change' AND operation = 'insert'
             AND "table" = ${value("table")} AND scope = ${value("scope")}
             AND key IN (${dialectSQL({

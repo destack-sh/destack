@@ -1101,6 +1101,78 @@ test("convert and log rows", async () => {
     ).toEqual([["update", { id: "a" }, "normal", "high"]]);
 });
 
+/** Boxes of the current release, their size a text. */
+const boxOne = defineTable(
+    "box",
+    { id: text("id").primaryKey(), scope: text("scope").notNull(), size: text("size").notNull() },
+    { log: { retention: "history" } },
+    CURRENT_RELEASE,
+);
+
+/** Boxes of the next release, their size a number. */
+const boxTwo = defineTable(
+    "box",
+    {
+        id: text("id").primaryKey(),
+        scope: text("scope").notNull(),
+        size: integer("size").notNull(),
+    },
+    {
+        log: { retention: "history" },
+        convert: {
+            2: {
+                size: Expression.literal(1),
+            },
+        },
+    },
+    NEXT_RELEASE,
+);
+
+test("start the log of a converted table", async () => {
+    // write a box beside a task
+    const database = await open([boxOne, taskTwo]);
+    await database.migrate([boxOne, taskTwo], { scope: TEST_SCOPE });
+    const task = { id: "a", scope: "inbox", title: "Plan", urgent: 1, dueAt: null };
+    await database.transaction(async (transaction) => {
+        await transaction.insert(boxOne).values({ id: "a", scope: "inbox", size: "5" }).execute();
+        await transaction.insert(taskTwo).values(task).execute();
+    });
+    const before = (await database.log.position()).sequence;
+
+    // refuse the changes before the conversion and its own, leaving those of the task
+    await database.migrate([boxTwo, taskTwo], { scope: TEST_SCOPE });
+    const after = (await database.log.position()).sequence;
+    const read = async (sequence: number) =>
+        await database.log.read({ tables: [boxTwo], after: sequence });
+    expect({
+        refused: [await refusal(read(0)), await refusal(read(before))],
+        created: await database.log.created(boxTwo, [{ id: "a" }], {
+            scope: "inbox",
+            after: 0,
+            through: after,
+        }),
+        tasks: (await database.log.read({ tables: [taskTwo], after: 0 })).changes.map((change) =>
+            Change.after(change),
+        ),
+    }).toEqual({
+        refused: [0, before].map((sequence) => [
+            "NOT_FOUND",
+            "CHANGES_NOT_FOUND",
+            `changes after '${sequence}' not found: they were compacted, so list the tables again`,
+        ]),
+        created: [],
+        tasks: [task],
+    });
+
+    // read a later change
+    await database.transaction((transaction) =>
+        transaction.insert(boxTwo).values({ id: "b", scope: "inbox", size: 3 }).execute(),
+    );
+    expect((await read(after)).changes.map((change) => Change.after(change))).toEqual([
+        { id: "b", scope: "inbox", size: 3 },
+    ]);
+});
+
 /** Labels of the current release, by the name of their task. */
 const labelOne = defineTable(
     "label",

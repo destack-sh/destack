@@ -1783,6 +1783,7 @@ function emptyPlan(dialect: Dialect): TablePlan {
         after: [],
         released: [],
         restored: [],
+        logStarts: [],
         state: [],
         dropped: [],
         isEmpty: true,

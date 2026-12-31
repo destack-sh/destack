@@ -300,6 +300,11 @@ export class CommitWatch {
 
     /** Wake a commit's readers here, and announce what the database leaves unannounced. */
     notify(tables: ReadonlySet<string>, scripted: ReadonlySet<string>, sequence?: number): void {
+        // drop the cached log entries once a table's log starts later
+        if (tables.has(LOG_START)) {
+            this.clearLog();
+        }
+
         // advance to the commit's last sequence, every earlier one committed under SQLite's one writer
         this.#take([...tables], sequence);
 

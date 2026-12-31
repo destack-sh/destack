@@ -1,5 +1,5 @@
 import { fromJsonSchema, nth, present, schema, Uuid } from "@destack/schema";
-import { insertEpoch } from "../log/schema.ts";
+import { insertEpoch, LOG_START } from "../log/schema.ts";
 import { placed, sql } from "../sql/index.ts";
 import type { DatabaseConnection } from "../database/connection.ts";
 import { DatabaseError } from "../error/error.ts";
@@ -97,13 +97,16 @@ async function applySteps(
     appliedAt: number,
     isRebuilt: boolean,
 ): Promise<void> {
-    // announce the tables whose rows the steps convert or rebuild
+    // announce the tables whose rows the steps convert or rebuild, and new log starts
     const { triggerLog, namespace } = database.state;
     const written = new Set(
         plan.steps
             .filter((step) => step.phase === "convert" || step.rebuild !== undefined)
             .map((step) => localName(nth(Address.split(step.target), 1), namespace)),
     );
+    if (plan.logStarts.length > 0) {
+        written.add(LOG_START);
+    }
     const savedTriggers = triggerLog?.snapshot();
     try {
         await database.transaction(async (transaction) => {
@@ -149,6 +152,7 @@ async function applySteps(
                     .filter((each) => each.phase === "contract")
                     .flatMap((step) => step.statements),
                 ...plan.restored,
+                ...plan.logStarts,
             ];
             const recorded = plan.state.map((each) =>
                 writeState(each, manager, appliedAt, namespace),
