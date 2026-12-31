@@ -11,6 +11,7 @@ const APPS = {
     [HOME_INSTALLATION]: "package-01a205e0-f6ff-7bd0-9567-071511cd9f7c",
     calendar: "package-01a29d3d-60cf-7055-8653-4898ee74b0ae",
     canvas: "package-01a274c4-1437-7583-ab00-3a744480da0e",
+    mail: "package-01a29d3d-60cf-7055-8653-4898ee74b0af",
     pages: "package-01a228f9-b2e0-7db4-89f1-dc6a6fa43e96",
     tasks: "package-01a20874-9902-72d2-82c8-45c26af8a821",
 };
