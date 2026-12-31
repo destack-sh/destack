@@ -1323,12 +1323,12 @@ test("describe a hit of a type the device lacks", async () => {
     ]).toEqual([["note", "notebook", "space"], [], []]);
 });
 
-test("list the newest hits first whichever the device has", async () => {
+test("rank hits as the server does", async () => {
     // serve two notebooks to a device without rows
     const { connect, connection, environment } = await serveNotes();
     const alice = connect(users.alice);
-    await alice.notebook.create({ spaceId, name: "Research" });
-    await alice.notebook.create({ spaceId, name: "Travel" });
+    await alice.notebook.create({ spaceId, name: "Research plan" });
+    await alice.notebook.create({ spaceId, name: "Travel plan" });
     const storage = await TestDatabase.create([], { environment, dialect: "sqlite" });
     onTestFinished(() => storage.close());
     await DeviceReplica.migrate(storage.database, spaceId, { notebook, note });
@@ -1346,23 +1346,67 @@ test("list the newest hits first whichever the device has", async () => {
     tasks.run((signal) => client.$follow(signal));
     await expect.poll(() => client.$sync.value.connection.status).toBe("online");
 
-    // search an empty text before and after the device follows the older notebook
-    const found = async () => {
-        const searched = client.$search("", { types: [notebook], limit: 5 });
+    // search an empty text and a word before and after the device follows the older notebook
+    const read = async (text: string) => {
+        const searched = client.$search(text, { types: [notebook], limit: 5 });
         const { hits } = await searched.read();
         await searched.close();
 
-        return hits.map((hit) => hit.row["name"]);
+        return hits.map((hit) => [hit.row["name"], hit.relevance.toFixed(3)]);
     };
+    const found = async () => [await read(""), await read("plan")];
     const before = await found();
-    const followed = client.notebook.findMany({ where: { name: "Research" } }).subscribe();
+    const followed = client.notebook.findMany({ where: { name: "Research plan" } }).subscribe();
     onTestFinished(() => followed.close());
     await followed.ready;
 
-    expect([before, await found()]).toEqual([
-        ["Travel", "Research"],
-        ["Travel", "Research"],
+    expect(before.map((hits) => hits.map(([name]) => name))).toEqual([
+        ["Travel plan", "Research plan"],
+        ["Travel plan", "Research plan"],
     ]);
+    expect(await found()).toEqual(before);
+});
+
+test("count a match the server lacks", async () => {
+    // serve a notebook to a device without rows
+    const { connect, connection, environment } = await serveNotes();
+    await connect(users.alice).notebook.create({ spaceId, name: "Research" });
+    const storage = await TestDatabase.create([], { environment, dialect: "sqlite" });
+    onTestFinished(() => storage.close());
+    await DeviceReplica.migrate(storage.database, spaceId, { notebook, note });
+    const client = await DeviceReplica.open({
+        environment,
+        database: storage.database,
+        objects: { notebook, note },
+        scope: spaceId,
+        caller: principal.user.reference("universe", users.alice),
+        remote: connection(users.alice),
+    });
+    onTestFinished(() => client.$close());
+    const tasks = new TaskGroup();
+    onTestFinished(() => tasks.close());
+    tasks.run((signal) => client.$follow(signal));
+    await expect.poll(() => client.$sync.value.connection.status).toBe("online");
+
+    // follow a search the server answered, and create another notebook
+    const searched = client.$search("", { types: [notebook], limit: 5, facets: true });
+    const found: unknown[] = [];
+    tasks.run(async (signal) => {
+        for await (const { value, isComplete } of Subscription.watch(searched, signal)) {
+            if (isComplete) {
+                found.push([
+                    value.hits.map((hit) => hit.row["name"]),
+                    value.facets?.["type"] ?? null,
+                ]);
+            }
+        }
+        await searched.close();
+    });
+    await expect.poll(() => found.at(-1)).toEqual([["Research"], { notebook: 1 }]);
+    await client.notebook.create({ name: "Travel" }).predicted;
+
+    // expect the list and the count to agree
+    await expect.poll(() => found.at(-1)).toEqual([["Travel", "Research"], { notebook: 2 }]);
 });
 
 test("open another scope over a party", async () => {

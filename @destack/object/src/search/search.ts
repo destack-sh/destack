@@ -61,6 +61,9 @@ interface PermittedCandidate {
     readonly shown?: readonly string[];
 }
 
+/** What the facets count of a document. */
+type Tally = Pick<SearchDocument, "type" | "packageId" | "creator" | "facets">;
+
 /** Space-wide and type-scoped full-text search over `search_document`. */
 export class SearchIndex {
     /** The database holding `search_document` and the served tables. */
@@ -138,28 +141,16 @@ export class SearchIndex {
         const exact = await this.#execute(caller, scope, text, options);
         const isWeak =
             exact.hits.length === 0 || (exact.hits.length < WEAK_HIT_LIMIT && !exact.hasTitleMatch);
-        if (!isWeak || options.typos !== "correct") {
-            return {
-                text,
-                isCorrected: false,
-                hits: exact.hits,
-                ...(exact.facets === undefined ? {} : { facets: exact.facets }),
-            };
-        }
 
         // fall back to typo-corrected terms over search_document when exact search is empty or weak
-        const corrected = await this.#correct(caller, scope, text, options, exact.hits.length > 0);
+        const corrected =
+            isWeak && options.typos === "correct"
+                ? await this.#correct(caller, scope, text, options, exact.hits.length > 0)
+                : undefined;
+        const count = (tallies: ReadonlyMap<string, Tally>) =>
+            options.facets === true ? { facets: SearchIndex.#count(tallies.values()) } : {};
         if (corrected === undefined) {
-            return {
-                text,
-                isCorrected: false,
-                hits: exact.hits,
-                ...(exact.facets === undefined
-                    ? options.facets === true
-                        ? { facets: {} }
-                        : {}
-                    : { facets: exact.facets }),
-            };
+            return { text, isCorrected: false, hits: exact.hits, ...count(exact.tallies) };
         }
         const matched = await this.#execute(caller, scope, corrected, options);
 
@@ -169,7 +160,7 @@ export class SearchIndex {
                 text: matched.hits.length === 0 ? text : corrected,
                 isCorrected: matched.hits.length > 0,
                 hits: matched.hits,
-                ...(matched.facets === undefined ? {} : { facets: matched.facets }),
+                ...count(matched.tallies),
             };
         }
 
@@ -186,7 +177,7 @@ export class SearchIndex {
             text,
             isCorrected: false,
             hits: merged,
-            ...(exact.facets === undefined ? {} : { facets: exact.facets }),
+            ...count(new Map([...exact.tallies, ...matched.tallies])),
         };
     }
 
@@ -287,15 +278,11 @@ export class SearchIndex {
     ): Promise<{
         readonly hits: Hit[];
         readonly hasTitleMatch: boolean;
-        readonly facets?: SearchFacets;
+        readonly tallies: ReadonlyMap<string, Tally>;
     }> {
         // return empty immediately when an explicit type filter names no types
         if (options.types !== undefined && options.types.length === 0) {
-            return {
-                hits: [],
-                hasTitleMatch: false,
-                ...(options.facets === true ? { facets: {} } : {}),
-            };
+            return { hits: [], hasTitleMatch: false, tallies: new Map() };
         }
 
         // build the filter on scope, lifecycle, universal filters, optional types, and full-text
@@ -311,16 +298,14 @@ export class SearchIndex {
         const snapshot = this.#database.snapshot();
         const authorization = await this.#authorize(caller, scope, snapshot);
         const facetLimit = options.facets === true ? FACET_CAP : 0;
-        const windowSize =
-            facetLimit > 0 ? Math.max(limit * 4, FACET_CAP) : Math.max(limit * 4, 40);
+        const windowSize = facetLimit > 0 ? FACET_CAP : Math.max(limit * 4, 40);
         const found: {
             readonly document: SearchDocument;
             readonly match: PermittedCandidate;
             readonly row: Row;
             readonly weight: number;
         }[] = [];
-        const facetCounts: Record<string, Record<string, number>> = {};
-        let tallied = 0;
+        const tallies = new Map<string, Tally>();
         let after: Row | undefined;
 
         // rank directly in SQL by weighted FTS relevance, exact key, recency decay, and context boost
@@ -329,7 +314,7 @@ export class SearchIndex {
         // scan up to MAX_WINDOWS cursor pages for ACL post-filtering and optional facet tallying
         for (
             let window = 0;
-            window < MAX_WINDOWS && (found.length < limit || tallied < facetLimit);
+            window < MAX_WINDOWS && (found.length < limit || tallies.size < facetLimit);
             window++
         ) {
             const rawRows = await snapshot.ordered<
@@ -337,10 +322,11 @@ export class SearchIndex {
                 { readonly relevance?: number }
             >(searchDocumentTable, {
                 where,
+                // end with the newest object, so a larger limit begins with the same ones
                 orderBy:
                     relevance === undefined || options.sort === "edited"
-                        ? { updatedAt: "desc" }
-                        : { relevance: "desc", updatedAt: "desc" },
+                        ? { updatedAt: "desc", objectId: "desc" }
+                        : { relevance: "desc", updatedAt: "desc", objectId: "desc" },
                 limit: windowSize,
                 ...(after === undefined ? {} : { after }),
                 ...(relevance === undefined ? {} : { namespace: { extras: { relevance } } }),
@@ -381,14 +367,20 @@ export class SearchIndex {
                     continue;
                 }
 
-                // tally the facets of the objects it reads, by the fields it reads
-                if (match.access === "read" && tallied < facetLimit) {
-                    const facets =
+                // count an object it reads by the fields it reads, any other by its type and app
+                if (tallies.size < facetLimit) {
+                    const { type, packageId } = document;
+                    const isRead = match.access === "read";
+                    const fields =
                         match.row === undefined
-                            ? undefined
+                            ? {}
                             : SearchProjector.facets(match.type, match.row);
-                    SearchIndex.tally(facetCounts, { ...document, ...facets });
-                    tallied += 1;
+                    tallies.set(
+                        document.id,
+                        isRead
+                            ? { ...document, ...fields }
+                            : { type, packageId, creator: null, facets: {} },
+                    );
                 }
 
                 // add the hit, weighed by the texts it shows
@@ -431,11 +423,7 @@ export class SearchIndex {
                 ),
             );
 
-        return {
-            hits,
-            hasTitleMatch,
-            ...(options.facets === true ? { facets: facetCounts } : {}),
-        };
+        return { hits, hasTitleMatch, tallies };
     }
 
     /** Suggest a typo-corrected query that finds something the caller may read. */
@@ -784,11 +772,18 @@ export class SearchIndex {
         return permitted;
     }
 
+    /** Count some documents by each dimension and value. */
+    static #count(documents: Iterable<Tally>): SearchFacets {
+        const counts: Record<string, Record<string, number>> = {};
+        for (const document of documents) {
+            SearchIndex.tally(counts, document);
+        }
+
+        return counts;
+    }
+
     /** Count an object's type, app, creator and declared filter values into `counts`. */
-    static tally(
-        counts: Record<string, Record<string, number>>,
-        document: Pick<SearchDocument, "type" | "packageId" | "creator" | "facets">,
-    ): void {
+    static tally(counts: Record<string, Record<string, number>>, document: Tally): void {
         // increment the type, app and creator buckets
         incrementFacet(counts, "type", document.type);
         incrementFacet(counts, "app", document.packageId);

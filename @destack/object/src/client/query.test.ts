@@ -201,13 +201,13 @@ test("search rows live", async () => {
     expect({ both, bothAfter, every }).toEqual({
         both: [
             ["task", "Ord"],
-            ["note", "Order"],
             ["note", "Order form"],
+            ["note", "Order"],
         ],
         bothAfter: [
-            ["note", "ORD"],
             ["task", "Ord"],
-            ["note", "Order"],
+            ["note", "ORD"],
+            ["note", "Order form"],
         ],
         every: ["task"],
     });

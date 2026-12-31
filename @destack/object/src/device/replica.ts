@@ -2679,10 +2679,11 @@ export class DeviceReplica<
         const byKey = new Map(types.map((type) => [type.key, type]));
         const isCounted = options.facets === true;
         const union = this.$union(members, {
+            // end with the newest object, so a larger limit begins with the same ones
             orderBy:
                 options.sort === "edited"
-                    ? { changed: "desc", relevance: "desc" }
-                    : { relevance: "desc", changed: "desc" },
+                    ? { changed: "desc", relevance: "desc", id: "desc" }
+                    : { relevance: "desc", changed: "desc", id: "desc" },
             limit: isCounted ? Math.max(options.limit, FACET_CAP) : options.limit,
             // follow only the types the server's index leaves out, as it finds the others
             source: (type) => (type.isSearchable ? "device" : "home"),
@@ -4606,9 +4607,14 @@ function mergeSearchResults(
         if (own === undefined) {
             byReference.set(key, hit);
         }
-        // take the server's excerpt where the device has none
-        else if (own.excerpt === undefined && hit.excerpt !== undefined) {
-            byReference.set(key, { ...own, excerpt: hit.excerpt });
+        // rank the device's row as the server does, among all objects
+        else {
+            const excerpt = own.excerpt ?? hit.excerpt;
+            byReference.set(key, {
+                ...own,
+                relevance: hit.relevance,
+                ...(excerpt === undefined ? {} : { excerpt }),
+            });
         }
     }
 
@@ -4624,7 +4630,21 @@ function mergeSearchResults(
         .slice(0, options.limit);
 
     // count by the server's whole index for its text, else by the device's own matches
-    const facets = remote.text === text ? (remote.facets ?? local.facets) : local.facets;
+    const counted = remote.text === text ? remote.facets : undefined;
+    const facets: Record<string, Record<string, number>> | undefined = structuredClone(
+        counted ?? local.facets,
+    );
+
+    // count what only the device finds, once the server listed all it has
+    if (counted !== undefined && facets !== undefined && remote.hits.length < options.limit) {
+        const listed = new Set(remote.hits.map((hit) => sync.ObjectReference.key(hit.reference)));
+        for (const { reference } of local.hits) {
+            if (!listed.has(sync.ObjectReference.key(reference))) {
+                const { type, packageId } = reference;
+                SearchIndex.tally(facets, { type, packageId, creator: null, facets: {} });
+            }
+        }
+    }
 
     return {
         text,

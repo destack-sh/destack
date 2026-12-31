@@ -424,7 +424,15 @@ test("find PRESENT results by title only", async () => {
                 row: { id: written.id, scope: spaceId, title: "Garden notes", summary: "Seeds" },
                 excerpt: null,
             },
-            { row: { facets: {} }, excerpt: null },
+            {
+                row: {
+                    facets: {
+                        type: { page: 1 },
+                        app: { [page.policy.definition.packageId]: 1 },
+                    },
+                },
+                excerpt: null,
+            },
         ],
         [{ row: { facets: {} }, excerpt: null }],
         [{ row: { facets: {} }, excerpt: null }],
@@ -1027,11 +1035,19 @@ test("blend recency, context boost, exact key, and weak-hit typo fallback in SQL
     const byTypo = await store.search(alice, spaceId, "archtecture", {
         limit: 10,
         typos: "correct",
+        facets: true,
     });
     expect(byTypo.hits.map((hit) => hit.reference.id)).toEqual([
         architecturePage?.id,
         strayTypo?.id,
     ]);
+
+    // count the exact match and the corrected one
+    expect(byTypo.facets).toEqual({
+        type: { page: 2 },
+        app: { [page.package.id]: 2 },
+        creator: { [users.alice]: 2 },
+    });
 });
 
 test("skip backfilling already indexed types on a fresh store", async () => {
