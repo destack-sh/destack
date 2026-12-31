@@ -229,37 +229,38 @@ export class BrowserMount {
         // play the device's part on every scope once the browser has a device
         const everywhere: DeviceRole[] = subject === undefined ? [] : ["device"];
 
-        // open the first scope through the window's single device channel, and each other scope over it
-        const [[first, played] = [context.space, []], ...rest] = [...roles];
-        const firstObjects = DeviceRole.objects(view.objects, [...played, ...everywhere]);
-        const firstOpened = device.open(
-            first,
-            firstObjects,
-            subject,
-            environment,
-            device.actor(context),
-            view.package.id,
-        );
-        const base = firstOpened.replica;
-        const owned: ChannelReplica[] = firstOpened.isBase ? [] : [base];
+        // open a scope through the window's one device channel, which the device closes itself
         const openScope = (scope: string, plays: readonly DeviceRole[]) => {
-            // open the scope's tab
-            const objects = DeviceRole.objects(view.objects, [...plays, ...everywhere]);
-            const replica = base.$at(scope, objects);
-            owned.push(replica);
+            const { replica, isBase } = device.open(
+                scope,
+                DeviceRole.objects(view.objects, [...plays, ...everywhere]),
+                subject,
+                environment,
+                device.actor(context),
+                view.package.id,
+            );
+            const close = async () => {
+                if (!isBase) {
+                    await replica.$close();
+                }
+            };
 
-            return traced(replica);
+            return { ...traced(replica), close };
         };
 
         // open the context's scopes, each in the roles it plays
-        const opened = [
-            ...(roles.size === 0 ? [] : [{ scope: first, ...traced(base) }]),
-            ...rest.map(([scope, plays]) => ({ scope, ...openScope(scope, plays) })),
-        ];
+        const opened = [...roles].map(([scope, plays]) => ({ scope, ...openScope(scope, plays) }));
         const scopes = new Map(opened.map(({ scope, replica }) => [scope, replica] as const));
 
         // open another scope once while any component asks, closing it when the last stops
-        const dynamic = new Map<string, { readonly replica: ChannelReplica; count: number }>();
+        const dynamic = new Map<
+            string,
+            {
+                readonly replica: ChannelReplica;
+                readonly close: () => Promise<void>;
+                count: number;
+            }
+        >();
         const open: MountedScopes["open"] = async (scope, signal) => {
             // reuse an already-open context scope
             const shared = scopes.get(scope);
@@ -271,10 +272,9 @@ export class BrowserMount {
             let entry = dynamic.get(scope);
             if (entry === undefined) {
                 const plays: DeviceRole[] = scope === Scope.universe.id ? ["universe"] : ["space"];
-                const objects = DeviceRole.objects(view.objects, [...plays, ...everywhere]);
-                const replica = base.$at(scope, objects);
-                void traced(replica).ready.catch(() => undefined);
-                entry = { replica, count: 0 };
+                const { replica, ready, close } = openScope(scope, plays);
+                void ready.catch(() => undefined);
+                entry = { replica, close, count: 0 };
                 dynamic.set(scope, entry);
             }
             entry.count += 1;
@@ -287,7 +287,7 @@ export class BrowserMount {
                     current.count -= 1;
                     if (current.count === 0 && dynamic.get(scope) === current) {
                         dynamic.delete(scope);
-                        current.replica.$close().catch(reportError);
+                        current.close().catch(reportError);
                     }
                 },
                 { once: true },
@@ -314,14 +314,19 @@ export class BrowserMount {
         return {
             scopes,
             open,
-            describe: async () => await device.describe(context.space, base),
-            reconnect: () => base.$reconnect(),
+            describe: async () => {
+                const replica =
+                    opened[0]?.replica ?? (await open(context.space, new AbortController().signal));
+
+                return await device.describe(context.space, replica);
+            },
+            reconnect: async () => {
+                const [tab] = [...opened, ...dynamic.values()];
+                await tab?.replica.$reconnect();
+            },
             ready,
             close: async () => {
-                await Promise.all([
-                    ...owned.map((replica) => replica.$close()),
-                    ...[...dynamic.values()].map((entry) => entry.replica.$close()),
-                ]);
+                await Promise.all([...opened, ...dynamic.values()].map((each) => each.close()));
                 dynamic.clear();
             },
         };
@@ -451,7 +456,7 @@ async function attach(
     if (parentDevice.sharesUser(context)) {
         device = parentDevice;
     } else {
-        device = PageDevice.start(
+        device = PageDevice.of(
             module.worker,
             context,
             { root, session: page.session },

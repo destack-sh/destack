@@ -13,7 +13,7 @@ test("share a device with the views of its person alone", async () => {
     const simulation = testSimulation();
     onTestFinished(() => simulation[Symbol.asyncDispose]());
     const { context } = testMount(null);
-    const device = PageDevice.start(
+    const device = PageDevice.of(
         new URL("https://home.example.test/worker.js"),
         context,
         { root: "https://home.example.test", session: null },
@@ -52,7 +52,7 @@ test("leave the device to a later page on another platform", async () => {
     const { context } = testMount(null);
     const environment = new BrowserSimulation(simulation).environment("browser");
     const start = (link: Digest) =>
-        PageDevice.start(
+        PageDevice.of(
             worker,
             { ...context, link },
             { root: "https://home.example.test", session: null },
@@ -61,9 +61,11 @@ test("leave the device to a later page on another platform", async () => {
         );
     const earlier = start(Digest.parse("a".repeat(64)));
     onTestFinished(() => earlier.close());
+    void earlier.election;
     await simulation.sleep(1);
     const later = start(Digest.parse("b".repeat(64)));
     onTestFinished(() => later.close());
+    void later.election;
 
     // expect the earlier page to leave its device to the later one
     const name = `${context.installation.id}.${context.user.id}`;
@@ -87,12 +89,13 @@ test("open a visitor's device", async () => {
         scope.addEventListener("message", () => scope.postMessage({ kind: answers.shift() }));
     });
 
-    // start the device of a visitor's page, then of a person's
+    // make the device of a visitor's page, then of a person's, each leading at its first use
+    const early: number[] = [];
     const root = "https://home.example.test";
     const { context } = testMount(null);
     const environment = new BrowserSimulation(simulation).environment("page");
     for (const user of [ANONYMOUS, context.user]) {
-        const device = PageDevice.start(
+        const device = PageDevice.of(
             worker,
             { ...context, user },
             { root, session: null },
@@ -101,7 +104,13 @@ test("open a visitor's device", async () => {
         );
         onTestFinished(() => device.close());
         await simulation.sleep(1);
+        early.push(requests.length);
+        void device.election;
+        await simulation.sleep(1);
     }
+
+    // expect each worker to start with the election
+    expect(early).toEqual([0, 1]);
 
     // expect the space for the visitor, and the person's own scope
     const { id } = context.installation;

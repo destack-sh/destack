@@ -38,6 +38,7 @@ import { prerender } from "./prerender/index.ts";
 import { stripPlugin } from "./strip.ts";
 import { VIEW_PACKAGE, viewPlugins } from "./plugin.ts";
 import { ViewError } from "../error/error.ts";
+import { CONTEXT_ELEMENT } from "../declare/context.ts";
 import { VIEW_EXPORT, VIEW_WORKLOAD, ViewEntry } from "../declare/render.ts";
 import { VIEW_KIND, ViewDeclaration } from "../declare/view.ts";
 
@@ -845,7 +846,7 @@ function entryModule(
             ``,
         ].join("\n");
     }
-    // start the device worker immediately before loading the view's modules in parallel
+    // start a person's device worker, then load the view's modules in parallel
     else if (view.render.mode !== "static") {
         const module = JSON.stringify(ViewEntry.module(view.name));
 
@@ -854,8 +855,9 @@ function entryModule(
             ...stylesheets,
             worker,
             ``,
-            `const thread = new Worker(worker, { type: "module" });`,
-            `const failure = new Promise((resolve) => {`,
+            `const { user } = JSON.parse(document.getElementById("${CONTEXT_ELEMENT}").textContent);`,
+            `const thread = user.type === "anonymous" ? undefined : new Worker(worker, { type: "module" });`,
+            `const failure = thread && new Promise((resolve) => {`,
             `    thread.addEventListener("error", resolve, { once: true });`,
             `});`,
             `const [{ BrowserEnvironment, PageDevice }, { mount }, { view }] = await Promise.all([`,

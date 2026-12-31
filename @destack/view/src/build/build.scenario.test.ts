@@ -333,8 +333,6 @@ test("bundle an app's image", async () => {
         false,
         true,
         false,
-        false,
-        false,
     ]);
 });
 
@@ -554,8 +552,9 @@ test("generate a view's mount", async () => {
             'import "virtual:stylex.css";',
             `const worker = new URL("./device.js", import.meta.url);`,
             ``,
-            `const thread = new Worker(worker, { type: "module" });`,
-            `const failure = new Promise((resolve) => {`,
+            `const { user } = JSON.parse(document.getElementById("destack-view").textContent);`,
+            `const thread = user.type === "anonymous" ? undefined : new Worker(worker, { type: "module" });`,
+            `const failure = thread && new Promise((resolve) => {`,
             `    thread.addEventListener("error", resolve, { once: true });`,
             `});`,
             `const [{ BrowserEnvironment, PageDevice }, { mount }, { view }] = await Promise.all([`,

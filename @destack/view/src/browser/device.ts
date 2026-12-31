@@ -23,11 +23,13 @@ export class PageDevice {
     readonly name: string;
     /** The session token authorizing the device, absent when cookie-authorized. */
     readonly session: string | null;
-    /** The page's election to lead the device, running its worker while it leads. */
-    readonly election: DeviceElection;
     /** The browser's device storing the person's device-scoped objects, absent for an agent. */
     readonly subject: Promise<Subject | undefined>;
 
+    /** The page's election to lead the device, absent before its first use. */
+    #election: DeviceElection | undefined;
+    /** Start the page's election. */
+    readonly #elect: () => DeviceElection;
     /** The window's one channel to the device, joined on first use and shared by attached views. */
     #base: ChannelReplica | undefined;
     /** The store descriptions cached for the window, by scope. */
@@ -40,7 +42,7 @@ export class PageDevice {
         context: ViewContext,
         name: string,
         session: string | null,
-        election: DeviceElection,
+        elect: () => DeviceElection,
         subject: Promise<Subject | undefined>,
         discard: () => void,
     ) {
@@ -48,9 +50,16 @@ export class PageDevice {
         this.context = context;
         this.name = name;
         this.session = session;
-        this.election = election;
+        this.#elect = elect;
         this.subject = subject;
         this.#discard = discard;
+    }
+
+    /** The page's election to lead the device, started at the first read. */
+    get election(): DeviceElection {
+        this.#election ??= this.#elect();
+
+        return this.#election;
     }
 
     /** Whether an attached trusted view in this window shares this user's device. */
@@ -119,11 +128,11 @@ export class PageDevice {
 
     /** Close the window's channel and end its election. */
     async close(): Promise<void> {
-        // close the base channel before ending the election and terminating any unused worker
+        // close the base channel before ending the election and terminating an unused worker
         if (this.#base !== undefined) {
             await this.#base.$close();
         }
-        await this.election.close();
+        await this.#election?.close();
         this.#discard();
     }
 
@@ -165,8 +174,8 @@ export class PageDevice {
         });
     }
 
-    /** Start the device of a context, asking its worker once the browser's device is known. */
-    static start(
+    /** Make the device of a context, asking its worker once the browser's device is known. */
+    static of(
         worker: URL,
         context: ViewContext,
         authorization: { readonly root: string; readonly session: string | null },
@@ -190,21 +199,22 @@ export class PageDevice {
         const discard = () => adopt()?.terminate();
 
         // lead the device
-        const election = DeviceElection.start(
-            name,
-            context.link,
-            DeviceElection.worker(worker, name, request, environment, adopt, failure),
-            environment,
-        );
+        const elect = () =>
+            DeviceElection.start(
+                name,
+                context.link,
+                DeviceElection.worker(worker, name, request, environment, adopt, failure),
+                environment,
+            );
 
-        return new PageDevice(context, name, authorization.session, election, subject, discard);
+        return new PageDevice(context, name, authorization.session, elect, subject, discard);
     }
 
-    /** Start the device of the page's context. */
+    /** Start the device of the page's context, a visitor's at its first scope. */
     static read(
         worker: URL,
         environment: Environment<"workers" | BrowserCapability>,
-        thread: WorkerThread,
+        thread?: WorkerThread,
         failure?: Promise<WorkerFailure>,
     ): PageDevice {
         // read the view's context from the page
@@ -230,8 +240,8 @@ export class PageDevice {
         // authorize by the origin's cookie
         const authorization = { root: `${origin}${context.base}`, session: null };
 
-        // start with the worker of the page's entry
-        return PageDevice.start(
+        // use the worker of the page's entry
+        const device = PageDevice.of(
             worker,
             context,
             authorization,
@@ -240,5 +250,12 @@ export class PageDevice {
             thread,
             failure,
         );
+
+        // lead the device before the view loads, except for a visitor
+        if (!principal.anonymous.is(context.user)) {
+            void device.election;
+        }
+
+        return device;
     }
 }

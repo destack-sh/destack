@@ -77,7 +77,7 @@ test("send a leaving page's records to its origin", async () => {
     const worker = new URL("https://app.test/worker.js");
     simulation.workers.define(worker, () => undefined);
     const authorization = { root: "https://app.test", session: null };
-    const device = PageDevice.start(
+    const device = PageDevice.of(
         worker,
         context,
         authorization,
@@ -264,7 +264,7 @@ test("send a confirmed call of a represented type once", async () => {
         const closing = new AbortController();
         const page = BrowserMount.open(
             module,
-            PageDevice.start(worker, context, authorization, subject, environment),
+            PageDevice.of(worker, context, authorization, subject, environment),
             context,
             authorization,
             null,
