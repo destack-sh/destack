@@ -1060,6 +1060,7 @@ test("fence stale owner and purge expired archives", async () => {
     expect(nodeA1.source.kind).toBe("new");
     await nodeA1.writeNote("n1", "hello", "att-1");
     await advanceClock(simulation, host, ARCHIVE_INTERVAL_MILLISECONDS + 1000);
+    await nodeA1.waitClean(host, 1000);
     await files.copy(directoryA, snapA);
 
     // write unlogged meta + second note with attachment and let loop ship segment
