@@ -3,8 +3,9 @@ import { argument, plural, t } from "@destack/locale";
 import { defineObject, field, timed } from "@destack/object";
 import type { JsonObject } from "@destack/schema";
 import { Scope } from "@destack/sync";
-import { expect, onTestFinished, test } from "@destack/test";
-import { ActionHost, ActionRegistry } from "@destack/view";
+import { present } from "@destack/schema";
+import { expect, onTestFinished, test, vi } from "@destack/test";
+import { ActionHost, ActionRegistry, createSignal, flush } from "@destack/view";
 import { render, wait } from "@destack/view/test";
 import { ObjectProperty, ObjectPropertyLines } from "./index.ts";
 import { PropertyLockContext } from "./object-properties.tsx";
@@ -247,6 +248,53 @@ test("show locked fields as text", async () => {
         { text: undefined, controls: true },
         { text: "KindHall · Seats: 40Floor2Area90DoorOpen", controls: false },
     ]);
+});
+
+test("retain a number once the page ends", async () => {
+    // draw a shape's width, whose write fails as a later page takes the device
+    const actions = attach();
+    const [isEnded, setEnded] = createSignal(false);
+    vi.spyOn(actions, "isEnded").mockImplementation(isEnded);
+    const answer = Promise.withResolvers<void>();
+    const writes: unknown[] = [];
+    const run = ({ values }: { readonly values: JsonObject }) => {
+        writes.push(values["width"]);
+
+        return answer.promise;
+    };
+    onTestFinished(actions.handle(shape.setter("width"), { run }));
+    const row = { id: "shape-1", scope: Scope.universe.id, width: 10 };
+    const [rows, setRows] = createSignal([row]);
+    const { container } = render(
+        () => (
+            <ObjectPropertyLines object={shape} rows={rows()} filter={(name) => name === "width"} />
+        ),
+        { actions },
+    );
+    await wait(0);
+    const input = present(container.querySelector<HTMLInputElement>("input"), "the width");
+    input.focus();
+    input.value = "25";
+    input.dispatchEvent(new InputEvent("input", { bubbles: true }));
+    await wait(0);
+    setEnded(true);
+    answer.reject(new DOMException("a later page leads", "AbortError"));
+    await wait(0);
+    flush();
+    input.blur();
+    await wait(0);
+    const retained = { value: input.value, isReadonly: input.readOnly };
+
+    // show another shape in the same field
+    setRows([{ ...row, id: "shape-2", width: 40 }]);
+    await wait(0);
+    const other = container.querySelector("input")?.value;
+
+    expect({ retained, other, writes }).toEqual({
+        retained: { value: "25", isReadonly: true },
+        other: "40",
+        writes: [25],
+    });
 });
 
 /** Meetings, at a time or on whole days. */

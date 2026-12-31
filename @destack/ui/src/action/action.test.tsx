@@ -345,6 +345,43 @@ test("create from a title and chips", async () => {
     });
 });
 
+test("retain a form once the page ends", async () => {
+    // type a note's title, then submit it as a later page has the device
+    stubPopovers();
+    const ran: unknown[] = [];
+    const create = note.action("create");
+    const actions = new ActionRegistry();
+    attachUnreachable(actions);
+    const [isEnded, setEnded] = createSignal(false);
+    vi.spyOn(actions, "isEnded").mockImplementation(isEnded);
+    render(
+        () => {
+            onCleanup(actions.handle(create, { run: ({ values }) => void ran.push(values) }));
+
+            return <ActionDialog />;
+        },
+        { actions },
+    );
+    void actions.run(create, null);
+    await settle();
+    const title = present(document.querySelector<HTMLInputElement>("form input"), "the title");
+    title.value = "Plan";
+    title.dispatchEvent(new Event("input", { bubbles: true }));
+    setEnded(true);
+    flush();
+    const button = document.querySelector<HTMLButtonElement>("form button[type=submit]");
+    button?.click();
+    await settle();
+
+    expect({
+        isOpen: title.isConnected,
+        isReadonly: title.readOnly,
+        isSubmittable: button?.disabled === false,
+        title: title.value,
+        ran,
+    }).toEqual({ isOpen: true, isReadonly: true, isSubmittable: false, title: "Plan", ran: [] });
+});
+
 /** Plan a day for something. */
 const book = defineAction({
     name: "plan",

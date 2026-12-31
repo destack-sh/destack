@@ -33,6 +33,7 @@ export function LinkInput(properties: LinkInputProperties): JSX.Element {
             aria-label={properties["aria-label"]}
             aria-describedby={properties["aria-describedby"]}
             disabled={properties.disabled}
+            readonly={properties.readonly}
             value={typeof properties.value === "string" ? properties.value : ""}
             onInput={(event) => {
                 // send a valid link, or none for an empty field

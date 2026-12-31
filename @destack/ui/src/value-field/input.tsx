@@ -120,6 +120,8 @@ export interface InputProperties<Value> {
     readonly "aria-describedby"?: string | undefined;
     /** Whether it takes no input. */
     readonly disabled: boolean | undefined;
+    /** Whether a person reads the value and does not change it. */
+    readonly readonly?: boolean | undefined;
     /** Whether a form needs a value. */
     readonly required?: boolean | undefined;
     /** What a list of choices shows without a value, an invitation to choose by default. */

@@ -891,7 +891,7 @@ export class ActionRegistry {
         const key = DeclarationReference.key(action.reference);
         const places = () => this.places(focus);
         this.#revision();
-        if (this.#isRefused(action)) {
+        if (this.isRefused(action)) {
             return false;
         }
 
@@ -904,7 +904,7 @@ export class ActionRegistry {
     }
 
     /** Report whether an action changes objects of a page that takes no more changes. */
-    #isRefused({ call }: Action): boolean {
+    isRefused({ call }: Action): boolean {
         return this.isEnded() && call?.object.method(call.method).mutates === true;
     }
 
@@ -937,7 +937,7 @@ export class ActionRegistry {
             const handling = this.#find(key, focus, path);
 
             return handling === undefined ||
-                this.#isRefused(action) ||
+                this.isRefused(action) ||
                 !isGiven(action, () => places, {})
                 ? []
                 : [{ action, depth: depthOf(handling.element) }];
@@ -948,7 +948,7 @@ export class ActionRegistry {
         const offered = [...this.#offers.values()].filter(
             (action) =>
                 action.call !== undefined &&
-                !this.#isRefused(action) &&
+                !this.isRefused(action) &&
                 this.#client(action.call) !== undefined &&
                 isGiven(action, () => places, {}),
         );

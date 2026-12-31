@@ -18,6 +18,8 @@ export interface ActionInputFieldProperties {
     readonly onValueChange: (value: JsonValue | undefined) => void;
     /** The value of a form it edits, none outside a form. */
     readonly field?: FormField<unknown> | undefined;
+    /** Whether a person reads the value and does not change it. */
+    readonly readonly?: boolean | undefined;
     /** Render the input of the value, such as a value input of the input's type. */
     readonly children: (input: InputProperties<JsonValue | undefined>) => JSX.Element;
 }
@@ -51,6 +53,7 @@ export function ActionInputField(properties: ActionInputFieldProperties): JSX.El
                     : () => properties.onValueChange(undefined)
             }
             required={input().presence === "required"}
+            readonly={properties.readonly}
             field={properties.field}
         >
             {(field) => properties.children(field)}

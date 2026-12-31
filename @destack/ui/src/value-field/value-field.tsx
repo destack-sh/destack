@@ -192,6 +192,8 @@ export interface ValueFieldProperties<Value> {
     readonly required?: boolean | undefined;
     /** Whether it takes no input. */
     readonly disabled?: boolean | undefined;
+    /** Whether a person reads the value and does not change it. */
+    readonly readonly?: boolean | undefined;
     /** The value of a form it edits, whose refusal shows below, none outside a form. */
     readonly field?: FormField<unknown> | undefined;
     /** Render the input of the value. */
@@ -230,7 +232,7 @@ export function ValueField<Value>(properties: ValueFieldProperties<Value>): JSX.
             {(onReset) => (
                 <ValueReset
                     label={name()}
-                    disabled={properties.disabled}
+                    disabled={properties.disabled === true || properties.readonly === true}
                     onReset={() => onReset()()}
                 />
             )}
@@ -269,6 +271,9 @@ export function ValueField<Value>(properties: ValueFieldProperties<Value>): JSX.
             },
             get disabled() {
                 return properties.disabled;
+            },
+            get readonly() {
+                return properties.readonly;
             },
         });
 
@@ -379,9 +384,17 @@ export function ValueInput(properties: ValueInputProperties): JSX.Element {
         !FOUND.has(type.kind) &&
         ActionInput.item(type) === undefined;
 
+    // disable what a person picks while readonly
+    const isTyped = TYPED.has(type.kind) || (type.kind === "variant" && type.times === undefined);
+    const isDisabled = (): boolean =>
+        properties.disabled === true || (properties.readonly === true && (isListed() || !isTyped));
+
     return (
-        <Show when={isListed()} fallback={<KindInput {...properties} choices={listed()} />}>
-            <ChoiceInput {...properties} choices={listed()} />
+        <Show
+            when={isListed()}
+            fallback={<KindInput {...properties} choices={listed()} disabled={isDisabled()} />}
+        >
+            <ChoiceInput {...properties} choices={listed()} disabled={isDisabled()} />
         </Show>
     );
 }
@@ -501,6 +514,7 @@ function TextInput(properties: ValueInputProperties): JSX.Element {
             aria-describedby={properties["aria-describedby"]}
             required={properties.required}
             disabled={properties.disabled}
+            readonly={properties.readonly}
             placeholder={mixedOf(properties.mixed, locale)}
             value={typeof properties.value === "string" ? properties.value : ""}
             onInput={({ currentTarget }) =>
@@ -644,6 +658,7 @@ export function DurationValueInput(
                     mixedOf(properties.mixed, locale) ?? locale().duration(DURATION_EXAMPLE)
                 }
                 disabled={properties.disabled}
+                readonly={properties.readonly}
                 value={draft() ?? text()}
                 onInput={(event) => type(event.currentTarget.value)}
                 onKeyDown={(event) => event.key === "Enter" && finish()}
@@ -663,3 +678,14 @@ function formatOf({ format, step }: ActionType & { readonly kind: "number" }): N
 
 /** The kinds a person finds by typing, however many there are. */
 const FOUND: ReadonlySet<ValueKind> = new Set<ValueKind>(["person", "object"]);
+
+/** The kinds whose input shows a readonly value itself, a struct in each member's input. */
+const TYPED: ReadonlySet<ValueKind> = new Set<ValueKind>([
+    "text",
+    "number",
+    "duration",
+    "url",
+    "email",
+    "phone",
+    "struct",
+]);
