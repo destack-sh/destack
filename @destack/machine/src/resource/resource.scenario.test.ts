@@ -243,11 +243,6 @@ test("collect expired builds", async () => {
     const isStoredWithinLease = await (await fixture.builds()).contains(dropped.manifest);
     const key = await (await fixture.index()).cacheKey(dropped.manifest);
     const cached = await (await fixture.builds()).cache.get(key);
-    const attached = present(
-        cached?.kind === "file" ? cached.file : undefined,
-        "the dropped build's graph database",
-    );
-    const [isIndexedWithinLease] = await (await fixture.builds()).has([attached.digest]);
     await fixture.simulation.jump(start + LEASE_MILLISECONDS + RETAINED + 1);
     await fixture.simulation.jump(start + WEEK_MILLISECONDS);
     await fixture.simulation.jump(fixture.simulation.clock.now() + GRACE_MILLISECONDS);
@@ -261,8 +256,8 @@ test("collect expired builds", async () => {
         expiredAt: present(expiry?.expiredAt, "the oldest build's expiry") - start,
         isStoredWithinLease,
         isStored: await space.contains(dropped.manifest),
-        isIndexedWithinLease,
-        isIndexed: (await space.has([attached.digest]))[0],
+        isIndexedWithinLease: cached?.kind === "file",
+        isIndexed: (await space.cache.get(key)) !== undefined,
         retained: (
             await space.database.select({ digest: buildManifest.digest }).from(buildManifest)
         )

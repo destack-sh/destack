@@ -1,6 +1,6 @@
 import { Recipient } from "@destack/identity";
 import { ResourceId } from "@destack/resource";
-import { type Digest, schema } from "@destack/schema";
+import { type Digest, schema, present } from "@destack/schema";
 import { eventSegment } from "@destack/event";
 import { Scope } from "@destack/sync";
 import { principal } from "@destack/access";
@@ -78,7 +78,14 @@ test("serve referenced blobs only", async () => {
     const segments = await fixture.database
         .select({ digest: eventSegment.digest })
         .from(eventSegment);
+    const backups = await fixture.database
+        .select({ snapshot: object.backup.table.snapshot, blobs: object.backup.table.blobs })
+        .from(object.backup.table);
     const referenced = [
+        ...backups.flatMap((each) => [
+            present(each.snapshot, "the backup's snapshot"),
+            ...each.blobs,
+        ]),
         ...states.map((each) => each.state),
         ...revisions.map((revision) => revision.declarations),
         ...segments.map((segment) => segment.digest),
@@ -89,7 +96,7 @@ test("serve referenced blobs only", async () => {
         await refusal(read(target.id, other)),
         await refusal(read(ids.machine, taken)),
     ]).toEqual([
-        [taken, ...referenced].toSorted(),
+        [...new Set([taken, ...referenced])].toSorted(),
         "taken",
         [
             "NOT_FOUND",
