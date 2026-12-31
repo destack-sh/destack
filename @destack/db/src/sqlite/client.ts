@@ -11,10 +11,10 @@ export const SQLITE_LIMITS: SqlLimits = { variables: 32_766, columns: 2_000 };
 /** The histogram and span total of the time spent waiting for a connection, after OpenTelemetry. */
 const WAIT = "db.client.connection.wait_time";
 
-/** The weighted SQL text budget per connection: ~64 KB of SQL (~1-2 MB VDBE bytecode). */
-const PREPARED_SQL_BYTES = 65_536;
+/** The SQL text a connection caches: a space's 450 statements, about 3 MB of prepared code. */
+const PREPARED_SQL_BYTES = 524_288;
 
-/** The minimum weight per cached SQL statement, bounding entry count to at most 512. */
+/** The minimum weight per cached SQL statement, bounding entry count to at most 4,096. */
 const PREPARED_STATEMENT_FLOOR = 128;
 
 /** The largest SQL text kept in the prepared statement cache, in characters. */
