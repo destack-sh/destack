@@ -1,5 +1,7 @@
 import { type ObjectRow, type ObjectType, toggleFavorite } from "@destack/object";
+import * as style from "@destack/style";
 import type { ObjectReference } from "@destack/sync";
+import { swatch } from "@destack/theme/tokens.stylex";
 import { type JSX, Show, usePageWindow } from "@destack/view";
 import { copyLink, useShell } from "@destack/view/frame";
 import { ActionButton, ActionMenuButton } from "../action/index.ts";
@@ -7,6 +9,12 @@ import { HeaderActions } from "../header/index.ts";
 import { ObjectEdited } from "../object-header/index.ts";
 import { ObjectShareButton } from "../object-share/index.ts";
 import { FramePresence } from "./frame.tsx";
+
+/** The styles of an object's actions. */
+const styles = style.create({
+    // color the star of a favorite
+    star: { color: { default: null, ":is([aria-pressed=true])": swatch.yellowMark } },
+});
 
 /** The properties of the actions of an object's page. */
 export interface FrameObjectActionsProperties {
@@ -37,7 +45,13 @@ export function FrameObjectActions(properties: FrameObjectActionsProperties): JS
                 <Show when={shell !== null}>
                     <ActionButton action={copyLink} variant="ghost" size="sm" isIconOnly />
                 </Show>
-                <ActionButton action={toggleFavorite} variant="ghost" size="sm" isIconOnly />
+                <ActionButton
+                    action={toggleFavorite}
+                    variant="ghost"
+                    size="sm"
+                    isIconOnly
+                    xstyle={styles.star}
+                />
             </Show>
             <ActionMenuButton />
         </HeaderActions>
