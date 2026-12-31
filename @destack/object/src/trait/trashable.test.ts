@@ -14,7 +14,7 @@ import { testCallKey } from "@destack/object/test";
 import { TestDatabase } from "@destack/db/test";
 import { expect, refusal, onTestFinished, test } from "@destack/test";
 import { Caller, principal, relation, through, union } from "@destack/access";
-import { schema } from "@destack/schema";
+import { present, schema } from "@destack/schema";
 import {
     defineObject,
     field,
@@ -24,6 +24,7 @@ import {
     controlled,
     nested,
     trashable,
+    Trashable,
     call,
     CallEvent,
     definePackage,
@@ -569,6 +570,56 @@ test("purge a folder with its pages once their time passed", async () => {
         folders: ["Kept"],
         pages: [],
     });
+});
+
+test("purge a page through its folder", async () => {
+    // trash a page on its own, then its folder with another page
+    const simulation = testSimulation();
+    await using objects = await TestObjectStore.open({
+        simulation,
+        packages: [pagesPackage],
+        scope: space.reference(Scope.universe.id, "space-01996ab0-0000-7000-8000-000000000301"),
+        owners: [principal.user.reference(Scope.universe.id, users.alice)],
+    });
+    const client = objects.as(users.alice).client(pagesPackage);
+    const input = { spaceId: objects.scope };
+    const { id } = await client.folder.create({ ...input, name: "Left" });
+    const own = await client.page.create({ ...input, parent: { id }, title: "Alone" });
+    await client.page.create({ ...input, parent: { id }, title: "With its folder" });
+    await client.page.delete({ ...input, id: own.id });
+    await client.folder.delete({ ...input, id });
+    const [stored] = await objects.database
+        .select()
+        .from(page.table)
+        .where(eq(page.table.id, own.id));
+
+    // purge both once their time passed, then purge the page again as a pass that read it before
+    await simulation.jump(simulation.clock.now() + 31 * 86_400_000);
+    await settleControl(objects.store);
+    await Trashable.purgeDue(page, "purge", folder, {
+        rows: [present(stored, "the page")],
+        now: simulation.clock.now(),
+        database: objects.database,
+        mutate: async (calls) => {
+            throw new Error(`purged ${calls.length} pages`);
+        },
+    });
+
+    // expect the folder's purge alone, without a failure
+    const recorded = await objects.store.events.query(
+        call.eventKind(),
+        { scopes: [objects.scope] },
+        { limit: 100 },
+    );
+    const purges = recorded.events
+        .map((event) => CallEvent.parse(event.data))
+        .filter((each) => each.method.endsWith(".purge"));
+    expect({
+        folders: await objects.database.select().from(folder.table),
+        pages: await objects.database.select().from(page.table),
+        purges: purges.map((each) => [each.method, each.execution.target.id]),
+        exceptions: worldTelemetry(objects.environment).exceptions(),
+    }).toEqual({ folders: [], pages: [], purges: [["folder.purge", id]], exceptions: [] });
 });
 
 test("trash a folder from a device, its pages trashed with it", async () => {

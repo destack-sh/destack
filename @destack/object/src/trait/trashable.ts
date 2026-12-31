@@ -1,5 +1,13 @@
 import { Duration, present, Retention, schema } from "@destack/schema";
-import { type ColumnBuilder, integer, Now, type Row, type SelectRecord } from "@destack/db";
+import {
+    type ColumnBuilder,
+    integer,
+    Now,
+    type Row,
+    type SelectRecord,
+    type Table,
+} from "@destack/db";
+import type { Snapshot } from "@destack/db/database";
 import { ObjectError } from "../error/error.ts";
 import type { MethodCall } from "../method/call.ts";
 import { defineMethod, Method } from "../method/method.ts";
@@ -18,6 +26,7 @@ import {
 } from "../method/procedure.ts";
 import { ObjectKey, type ObjectType } from "../object/object.ts";
 import { type Trait, type TraitBehavior, callableTrait } from "./trait.ts";
+import type { ObjectReconciliation } from "../object/controller.ts";
 
 /** The options of a trash. */
 export type TrashableDefinition<Permissions extends string = string> = {
@@ -143,27 +152,33 @@ const trashableTrait: TraitBehavior<TrashableDefinition> = {
             `the purge method of ${object.name}`,
         );
 
-        // leave a child deleted with its parent to the parent's purge, unless a purge does more than remove
-        const { parent } = object;
-        const isPurgedWithParent =
-            parent?.delete === "trash" &&
-            parent.object !== "any" &&
-            !parent.object.isRetained() &&
-            options.retain === undefined &&
-            options.prepared === undefined &&
-            object.method(purge).phases === undefined;
+        // purge each object after its window
+        const trigger = {
+            name: "purge",
+            when: {
+                deletedAt: { lte: new Now().minus(options.within) },
+                ...(options.retain === "record" ? { purgedAt: { isNull: true } } : {}),
+            },
+            by: ["scope"],
+        } as const;
+
+        // purge every object where no parent's purge replaces its own
+        const parent = Trashable.remover(object);
+        const isRemoval =
+            options.prepared === undefined && object.method(purge).phases === undefined;
+        if (parent === undefined || options.retain !== undefined || !isRemoval) {
+            return [{ ...trigger, call: purge, batch: PURGE_ROWS }];
+        }
+
+        // leave a child to its parent's purge
+        const isMarked = object.parent?.delete === "trash";
 
         return [
             {
-                name: "purge",
-                when: {
-                    deletedAt: { lte: new Now().minus(options.within) },
-                    ...(options.retain === "record" ? { purgedAt: { isNull: true } } : {}),
-                    ...(isPurgedWithParent ? { isTrashedWithParent: false } : {}),
-                },
-                by: ["scope"],
-                call: purge,
-                batch: PURGE_ROWS,
+                ...trigger,
+                when: { ...trigger.when, ...(isMarked ? { isTrashedWithParent: false } : {}) },
+                reconcile: (reconciliation) =>
+                    Trashable.purgeDue(object, purge, parent, reconciliation),
             },
         ];
     },
@@ -317,6 +332,74 @@ export const Trashable = {
 
                 return {};
             });
+    },
+
+    /** Find the parent type whose purge removes the objects with it, if any. */
+    remover(object: ObjectType): ObjectType | undefined {
+        const { parent } = object;
+        const isRemoving = parent !== undefined && parent.delete !== "restrict";
+
+        return isRemoving && parent.object !== "any" && !parent.object.isRetained()
+            ? parent.object
+            : undefined;
+    },
+
+    /** Purge the objects of a pass, leaving each to the purge of a parent whose window ended. */
+    async purgeDue(
+        object: ObjectType,
+        purge: string,
+        parent: ObjectType,
+        {
+            rows,
+            database,
+            now,
+            mutate,
+        }: Pick<ObjectReconciliation, "rows" | "database" | "now" | "mutate">,
+    ): Promise<void> {
+        // purge a batch per transaction, read again after a lost race
+        const ids = rows.map((row) => ObjectKey.parse(row).id);
+        for (let start = 0; start < ids.length; start += PURGE_ROWS) {
+            await database.commit(async (transaction) => {
+                // read the due objects and their due parents
+                const view = transaction.view();
+                const batch = ids.slice(start, start + PURGE_ROWS);
+                const due = await Trashable.due(object, batch, now, view);
+                const parents = due.flatMap((row) => object.parentReference(row)?.id ?? []);
+                const removing = await Trashable.due(parent, [...new Set(parents)], now, view);
+                const removed = new Set(removing.map((row) => ObjectKey.parse(row).id));
+
+                // purge the objects no parent's purge removes
+                const calls = due.flatMap((row) => {
+                    const under = object.parentReference(row)?.id;
+
+                    return under !== undefined && removed.has(under)
+                        ? []
+                        : [object.call(purge, object.target(ObjectKey.parse(row)))];
+                });
+                if (calls.length > 0) {
+                    await mutate(calls, { transaction });
+                }
+            });
+        }
+    },
+
+    /** Read the objects in the trash past their window, among some. */
+    async due(
+        object: ObjectType,
+        ids: readonly string[],
+        now: number,
+        view: Pick<Snapshot, "read">,
+    ): Promise<Row[]> {
+        // read none of a type without a trash
+        const { trashable: options } = object.lifecycle;
+        if (options === undefined || ids.length === 0) {
+            return [];
+        }
+        const end = now - Duration.milliseconds(options.within);
+
+        return await view
+            .read<Table>(object.table)
+            .findMany({ where: { id: { in: [...ids] }, deletedAt: { lte: end } } });
     },
 
     /** Read the recovery of a call's served object type, which its host may set. */
