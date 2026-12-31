@@ -1828,6 +1828,25 @@ test("list actions once a client ends", async () => {
     });
 });
 
+test("tell no failed change once a client ends", async () => {
+    // fail a change a later page refuses, before and after the client ends
+    const { actions, ending } = await openPage();
+    const told: string[] = [];
+    actions.report(({ kind, key }) => void told.push(`${kind} ${key}`));
+    const refused = ObjectError.of("BUILD_CONFLICT", "cannot lead device: a later page runs");
+    const fail = (time: string) => {
+        actions.fail({ key: `${time}.fail`, message: () => t`Create card` }, refused);
+        actions.refuse({ key: `${time}.refuse`, message: () => t`Create card` }, refused);
+    };
+    fail("early");
+    ending.abort(new Error("a later page leads"));
+    flush();
+    fail("late");
+
+    // expect only the changes before the end told
+    expect(told).toEqual(["failed early.fail", "failed early.refuse"]);
+});
+
 test("follow an action's values once a client ends", async () => {
     // show the state of a card
     const { actions, cards, ending } = await openPage();

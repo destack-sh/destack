@@ -4030,8 +4030,8 @@ export class ActionRegistry {
             return;
         }
 
-        // leave a page-wide failure to the page
-        if (ViewState.isPageWide(ViewState.of(Failure.of(error)))) {
+        // leave a failure that the page shows to the page
+        if (this.#isShownByPage(error)) {
             return;
         }
 
@@ -4060,8 +4060,8 @@ export class ActionRegistry {
 
     /** Tell the person of a predicted change its home refused, without leaving the page. */
     refuse(change: ActionChange, error: unknown): void {
-        // leave a page-wide refusal to the page
-        if (ViewState.isPageWide(ViewState.of(Failure.of(error)))) {
+        // leave a refusal that the page shows to the page
+        if (this.#isShownByPage(error)) {
             return;
         }
 
@@ -4099,6 +4099,13 @@ export class ActionRegistry {
                     ? Object.fromEntries(JsonValue.entries(data))
                     : {},
         };
+    }
+
+    /** Report whether the page shows a failure itself: a page-wide one, or its own end. */
+    #isShownByPage(error: unknown): boolean {
+        const state = ViewState.of(Failure.of(error));
+
+        return ViewState.isPageWide(state) || (state === "outdated" && untrack(this.isEnded));
     }
 
     /** Request what lifts a refusal, answering whether the page left for it. */
