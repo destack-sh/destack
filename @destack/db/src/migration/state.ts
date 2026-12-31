@@ -382,7 +382,12 @@ export function replicatedState(state: TableState, dialect: Dialect): TableState
     }
     const { globalIndexes: _globalIndexes, ...kept } = state;
 
-    return { ...kept, isReplicated: true, table: asReplicated(state.table, dialect) };
+    return {
+        ...kept,
+        isReplicated: true,
+        table: asReplicated(state.table, dialect),
+        properties: { ...state.properties, [REPLICA_COLUMN]: REPLICA_COLUMN },
+    };
 }
 
 /** Qualify a state's relations with a namespace, preserving the SQL name its log records. */

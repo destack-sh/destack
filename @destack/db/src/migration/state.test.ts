@@ -1,9 +1,16 @@
 import { expect, single, test } from "@destack/test";
 import { post, remark } from "../dependent/test/fixture.ts";
-import { defineTable, TABLE, text } from "../table/index.ts";
+import { defineTable, Table, TABLE, text } from "../table/index.ts";
 import { playlist } from "../multikey/test/fixture.ts";
 import { mergeStates, retainStates } from "./merge.ts";
-import { declareState, ENGINE, localState, namespaceState, previousNames } from "./state.ts";
+import {
+    declareState,
+    ENGINE,
+    localState,
+    namespaceState,
+    previousNames,
+    replicatedState,
+} from "./state.ts";
 
 /** Two releases of the package. */
 const RELEASES = ["2026.10.0", "2026.10.1"].map((version) => ({
@@ -25,6 +32,28 @@ test("describe replicated dependents", () => {
     expect(
         [alone, beside].map((states) => states.map((state) => state.dependents?.length ?? 0)),
     ).toEqual([[0], [1, 0]]);
+});
+
+test("describe a replicated state", () => {
+    // declare a table with a required column and a unique one
+    const note = defineTable("note", {
+        id: text("id").primaryKey(),
+        title: text("title").notNull().unique(),
+    });
+    const replicated = new Set([note[TABLE].sqlName]);
+
+    for (const dialect of ["sqlite", "postgresql"] as const) {
+        // replicate its state as a declaration of the replica does
+        const state = replicatedState(single(declareState([note], dialect)), dialect);
+        expect(state).toEqual(single(declareState([note], dialect, { replicated })));
+
+        // describe the table with the column the database adds
+        expect(Object.keys(Table.describe(state)[TABLE].columns)).toEqual([
+            "id",
+            "title",
+            "is_replica",
+        ]);
+    }
 });
 
 test("merge replicated and owned tables", () => {
