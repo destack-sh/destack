@@ -369,6 +369,7 @@ export const task = defineObject({
 | `orderable`    | orders objects among their siblings                                         | `orderable({ within: "state", move: "write" })`                   |
 | `presentable`  | shows objects with an icon, a cover, a color and layouts                    | `presentable({ subtitle: "summary" })`                            |
 | `numbered`     | numbers objects, each number issued once                                    | `numbered({ within: "team", identifier: "live" })`                |
+| `addressable`  | lets others find objects by an address, or their parents                    | `addressable({ key: "email" })`                                   |
 | `trashable`    | deletes objects to a restorable trash                                       | `trashable({ by: "delete" })`                                     |
 | `mergeable`    | merges duplicates into one object, undone by restoring the duplicate        | `mergeable({ by: "write" })`                                      |
 | `archivable`   | archives objects out of lists until they are unarchived                     | `archivable({ by: "manage" })`                                    |

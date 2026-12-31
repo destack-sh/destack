@@ -24,7 +24,7 @@ import { definePackage } from "@destack/object";
 import { testCallKey } from "@destack/object/test";
 import { openSpace, space, spacePrincipal } from "../test/space.ts";
 import { serveNotes, spaceId } from "../../tests/fixture/device.ts";
-import { edit, note, notebook, notesPackage } from "../test/note.ts";
+import { edit, note, notebook, reader, notesPackage } from "../test/note.ts";
 import objectPackage from "../package.ts";
 import { ObjectTypeReference, RequestId, Scope } from "@destack/sync";
 import { ObjectRemote } from "./remote.ts";
@@ -197,10 +197,11 @@ test("describe and declare remotely", async () => {
     const unknown = { packageId: note.package.id, type: "page" };
 
     expect(declared.map((each) => [each.name, each.table[TABLE].sqlName])).toEqual([
+        ["reader", reader.table[TABLE].sqlName],
+        ["space", space.table[TABLE].sqlName],
         ["edit", edit.table[TABLE].sqlName],
         ["note", note.table[TABLE].sqlName],
         ["notebook", notebook.table[TABLE].sqlName],
-        ["space", space.table[TABLE].sqlName],
     ]);
     const known = [edit, note, space].map((type) => ObjectTypeReference.key(type.typeReference));
     const types = [unknown, notebook.typeReference];

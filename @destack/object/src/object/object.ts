@@ -218,6 +218,7 @@ import {
 } from "../trait/trashable.ts";
 import { Merge, mergeable, type MergeableMethodMap } from "../trait/mergeable.ts";
 import { expiring, type ExpiryRule } from "../trait/expiring.ts";
+import { addressable, type AddressableDefinition } from "../trait/addressable.ts";
 import { Timed, timed, type TimedDefinition, type TimedMethodMap } from "../trait/timed.ts";
 import type { ObjectNesting } from "../display/nesting.ts";
 import type { ChoiceDefinition, ChoiceValue, FieldChoice, Outcome } from "../field/choice.ts";
@@ -740,6 +741,8 @@ export interface ObjectTraits<Permissions extends string = string> {
     readonly customizable?: CustomizableDefinition;
     /** The fields full-text search ranks, lists filter and lists order the objects by. */
     readonly searchable?: SearchableDefinition;
+    /** The address by which others find the objects, or the parents they are nested in. */
+    readonly addressable?: AddressableDefinition;
     /** When the objects start, and when they end or how long they last. */
     readonly timed?: TimedDefinition;
 }
@@ -1622,6 +1625,19 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
             on: definition.stored(declared.on),
             ...(covered === undefined ? {} : { where: definition.condition(covered) }),
         };
+    }
+
+    /** The field with the objects' address, and which of them have one, undefined for none. */
+    get addressKey(): { readonly field: string; readonly where: Condition } | undefined {
+        // take the text after the scope
+        const { addressable: definition } = this.declared;
+        if (definition === undefined) {
+            return undefined;
+        }
+        const { on, where = {} } = this.uniqueKey(definition.key);
+        const [, field] = on;
+
+        return { field: present(field, `the address of object '${this.name}'`), where };
     }
 
     /** Find the unique key some fields form, each reference as its columns. */
@@ -7274,6 +7290,7 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
             authored,
             text,
             searchable,
+            addressable,
             orderable,
             movable,
             numbered,

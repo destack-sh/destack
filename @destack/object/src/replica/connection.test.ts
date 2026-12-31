@@ -39,7 +39,7 @@ import { ObjectError } from "../error/error.ts";
 import { STARTING_RETRY_MILLISECONDS } from "../server/health.ts";
 import { SocketHost } from "../workload/socket.ts";
 import { TEST_CONNECTION_URL } from "../test/caller.ts";
-import { note, notebook } from "../test/note.ts";
+import { note, notebook, reader } from "../test/note.ts";
 import { serveNotes, spaceId } from "../../tests/fixture/device.ts";
 import { worldTelemetry } from "../test/world.ts";
 import { tapSocket } from "../../tests/fixture/socket.ts";
@@ -860,9 +860,9 @@ test("digest the store's connection beside its format", async () => {
 
     // compare the digest beside the tag: a changed connection takes a raised number and a new digest
     expect(await STORE_FORMAT.describe(described, crypto)).toEqual({
-        format: "destack.object.store/31",
+        format: "destack.object.store/32",
         oldest: 31,
-        digest: "1d3b2adb4af2bd5f9aebfb014d04612e902cc79a194f06808619c7c75e87d9b4",
+        digest: "7741f2bb690db1f81c00b62586869d33e6406d01735091f073f0e2a4142b3e8b",
     });
 });
 
@@ -1150,6 +1150,39 @@ test("refuse an older store format", async () => {
         "STORE_FORMAT_UNSUPPORTED",
         `format '${older}' is not supported: this reads '${oldest}' to '${STORE_FORMAT.protocol}'`,
     ]);
+});
+
+test("describe types across store formats", async () => {
+    // describe a store as each format in the range
+    const served = await serveNotes();
+    const network = served.network(users.alice);
+    const names: ReadonlySet<string> = new Set([notebook.name, reader.name]);
+    const listed: ObjectTypeEntry[][] = [];
+    for (const format of STORE_FORMAT.protocols) {
+        const connection = ObjectConnection.open({
+            scope: spaceId,
+            url: TEST_CONNECTION_URL,
+            authorize: served.authorize(users.alice),
+            network: {
+                ...network,
+                websocket: (url, protocols = []) =>
+                    network.websocket(url, [
+                        format,
+                        ...[protocols].flat().filter((each) => !each.startsWith(STORE_FORMAT.stem)),
+                    ]),
+            },
+            environment: served.environment,
+        });
+        const { packages } = await connection.describe(spaceId);
+        connection.close("the test finished");
+        const types = packages.flatMap((each) => each.types);
+        listed.push(types.filter(({ type }) => names.has(type)));
+    }
+    const entries = [notebook, reader].map((each) => ObjectTypeEntry.of(each));
+
+    // give a type with an address in both
+    expect(entries.map(({ isAddressable }) => isAddressable)).toEqual([undefined, true]);
+    expect(listed).toEqual(STORE_FORMAT.protocols.map(() => entries));
 });
 
 test("refuse pushes outside the scope", async () => {

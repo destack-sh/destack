@@ -163,6 +163,8 @@ export const ObjectTypeEntry = Object.assign(
         isKeyed: schema.boolean(),
         /** Whether people see its objects by a title and an icon, as the types they work with. */
         isPresentable: schema.boolean(),
+        /** Whether others find its objects by an address, omitted for no. */
+        isAddressable: schema.literal(true).exactOptional(),
     }),
     {
         /** Describe a type's entry. */
@@ -177,6 +179,7 @@ export const ObjectTypeEntry = Object.assign(
                 levels: scopes.map((scope) => (typeof scope === "string" ? scope : scope.name)),
                 isKeyed: type.keyed !== undefined,
                 isPresentable: type.declared.presentable !== undefined,
+                ...(type.declared.addressable === undefined ? {} : { isAddressable: true }),
             };
         },
     },

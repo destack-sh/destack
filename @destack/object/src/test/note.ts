@@ -6,6 +6,7 @@ import { defineDatabase } from "@destack/db";
 import { defineScenario } from "@destack/scenario";
 import { PackageVersion } from "@destack/package";
 import {
+    addressable,
     archivable,
     defineObject,
     definePackage,
@@ -16,7 +17,7 @@ import {
     tablesOf,
 } from "../index.ts";
 import { space } from "./space.ts";
-import { relation } from "@destack/access";
+import { relation, through } from "@destack/access";
 import objectPackage from "../package.ts";
 import { argument, plural, t } from "@destack/locale";
 
@@ -119,11 +120,27 @@ export const edit = defineObject(
     { package: NOTES },
 );
 
+/** A reader of the notes, found by an email address. */
+export const reader = defineObject(
+    {
+        name: "reader",
+        plural: "readers",
+        title: t`${plural(argument("count"), { one: "reader", other: "readers" })}`,
+        scope: space,
+        fields: { email: field.string() },
+        constraints: { email: { kind: "unique", on: ["scope", "email"] } },
+        access: { permissions: { read: through("scope", "read") } },
+        traits: [addressable({ key: "email" })],
+    },
+    (method) => ({ list: method.list() }),
+    { package: NOTES },
+);
+
 /** Notebooks and notes, with their sharing, trash and sync. */
 export const notesPackage = definePackage(
     {
         ...testIdentity,
-        objects: [notebook, note, edit],
+        objects: [notebook, note, edit, reader],
     },
     { package: NOTES },
 );

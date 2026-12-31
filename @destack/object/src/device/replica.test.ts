@@ -1719,8 +1719,8 @@ test("declare described types through the device", async () => {
         before: before.map((row) => row["title"]),
         after: after.map((row) => row["title"]),
     }).toEqual({
-        types: ["edit", "note", "notebook"],
-        held: ["draft", "edit", "note", "notebook", "relationship", "space"],
+        types: ["edit", "note", "notebook", "reader"],
+        held: ["draft", "edit", "note", "notebook", "reader", "relationship", "space"],
         isDescribed: true,
         before: [],
         after: ["Packing list"],

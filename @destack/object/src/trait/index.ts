@@ -1,3 +1,4 @@
+export { addressable, type AddressableDefinition } from "./addressable.ts";
 export { archivable, Archivable } from "./archivable.ts";
 export { Merge, mergeable, mergeChange } from "./mergeable.ts";
 export { authored } from "./authored.ts";
