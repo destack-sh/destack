@@ -36,6 +36,7 @@ import objectServer, {
     ObjectStore,
     type PackageSource,
     RemoteStore,
+    TrackedHistory,
 } from "@destack/object/server";
 import {
     type Entitlement,
@@ -63,7 +64,6 @@ import {
     Package,
     relationship,
     Published,
-    revision,
 } from "@destack/object";
 import {
     ObjectConnection,
@@ -525,7 +525,7 @@ export class MemorySpace {
             );
             const { homeState, ...memory } = await MemorySpace.#memory(
                 Scope.universe.id,
-                [settingPackage, ...MemorySpace.#packages([...always, ...served])],
+                [...always, ...served],
                 {},
                 dependencies,
                 environment,
@@ -1539,13 +1539,11 @@ export class MemorySpace {
             const { scope: parent } = await Space.read(universe.database.snapshot(), scope);
             const reference = space.reference(parent, scope);
 
-            // serve the scope's shared types and the revisions they record, as every space does
+            // serve the scope's shared types
             const shared = objects.filter(
                 (object) => object.package.id !== settingPackage.id && object.storage !== "local",
             );
-            const served = shared.some((object) => object.same(revision))
-                ? shared
-                : [...shared, revision];
+
             // act as the space, as a machine's store does
             const principalOf = Subject.parse(principal.space.reference(Scope.universe.id, scope));
 
@@ -1571,7 +1569,7 @@ export class MemorySpace {
             };
             const { homeState, ...memory } = await MemorySpace.#memory(
                 scope,
-                [settingPackage, ...MemorySpace.#packages(served)],
+                shared,
                 follow,
                 this.#dependencies,
                 environment,
@@ -1829,7 +1827,7 @@ export class MemorySpace {
     /** Open a scope's home servers, database and event log in memory. */
     static async #memory(
         scope: string,
-        packages: readonly ObjectPackage[],
+        types: readonly ObjectType[],
         follow: Pick<ServerDefinition, "follows" | "shapes">,
         dependencies: () => Promise<readonly BuildReader[]>,
         environment: Environment,
@@ -1848,6 +1846,14 @@ export class MemorySpace {
         // open its keyring, reusing the snapshot's text when restoring
         const keyringText = restored?.keyringText ?? LocalKeyring.generate(environment);
         const keyring = await LocalKeyring.read(keyringText, environment);
+
+        // serve the settings beside the types, with the revisions they record
+        const settings: readonly ObjectType[] = Object.values(settingPackage.objects);
+        const recorded = TrackedHistory.types([...settings, ...types]);
+        const packages: readonly ObjectPackage[] = [
+            settingPackage,
+            ...MemorySpace.#packages(recorded.filter((type) => !settings.includes(type))),
+        ];
 
         // serve at the universe the provisioned types that spaces replicate
         const served = packages.flatMap((each) => Object.values(each.objects));

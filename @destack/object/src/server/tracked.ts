@@ -60,6 +60,21 @@ interface ObjectEdit {
 
 /** The history of tracked objects: its required reads and the revisions changes record. */
 export const TrackedHistory = {
+    /** Report whether a type's changes are recorded: it is tracked, or it has content. */
+    isRecorder(type: ObjectType): boolean {
+        const isContent = Object.values(type.leaves).some((field) => field.isContent);
+
+        return type.declared.tracked !== undefined || isContent;
+    },
+
+    /** List the types a store serves for some types: those, and the revisions they record. */
+    types(types: readonly ObjectType[]): readonly ObjectType[] {
+        const isRecording = types.some((type) => TrackedHistory.isRecorder(type));
+        const isServed = types.some((type) => type.same(revision));
+
+        return isRecording && !isServed ? [...types, revision] : types;
+    },
+
     /** List each tracked object whose activities nothing serves or whose reads lack history. */
     refusals(
         objects: readonly ObjectType[],
@@ -67,8 +82,7 @@ export const TrackedHistory = {
     ): { readonly object: ObjectType; readonly error: TypeError }[] {
         return objects.flatMap((recorder) => {
             // skip an object whose log does not keep its history
-            const isContent = Object.values(recorder.leaves).some((field) => field.isContent);
-            if (recorder.declared.tracked === undefined && !isContent) {
+            if (!TrackedHistory.isRecorder(recorder)) {
                 return [];
             }
 
