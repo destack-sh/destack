@@ -23,7 +23,10 @@ export const browserStyles = style.create({
         height: "100%",
         minHeight: 0,
         overflow: "hidden",
+        position: "relative",
     },
+    // cover the window inside its bezel, for sheets to rise in
+    screen: { inset: 0, pointerEvents: "none", position: "absolute", visibility: "hidden" },
     // frame your space on a phone in its bezel
     phone: {
         borderColor: { default: color.border, [media.maxMd]: palette.bezel },

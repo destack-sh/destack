@@ -12,10 +12,14 @@ import {
     ActionRegistry,
     ActionRegistryContext,
     createSignal,
+    createUniqueId,
     type JSX,
+    PageWindow,
+    PageWindowContext,
     Show,
     useEnvironment,
     useLocale,
+    usePageWindow,
 } from "@destack/view";
 import { ShellLayout } from "@destack/view/frame/layout";
 import { AppRail } from "../home/figure/app";
@@ -41,6 +45,9 @@ import { Settings } from "./settings";
 import { PhoneStatus } from "./status";
 import { Tasks } from "./tasks";
 
+/** The radius of a phone's screen: its corners less the bezel of 7px. */
+const SCREEN_RADIUS = "37px";
+
 /** The sizes of the sidebar and the inspector in the smaller window, in pixels. */
 const SIZES = { start: 184, end: 236 } as const;
 
@@ -61,8 +68,14 @@ const VIEWS: Readonly<Record<string, () => JSX.Element>> = {
 
 /** Draw your space in a window: a tab of a browser, or the desktop app. */
 export function SpaceWindow() {
+    // read the form
     const demo = useDemo();
     const isDesktop = () => demo().form() === "desktop";
+
+    // open the sheets of a phone inside its bezel
+    const { size } = usePageWindow();
+    const anchor = `--window-${createUniqueId().replaceAll(/[^\w-]/gu, "")}`;
+    const pageWindow = new PageWindow(size, () => 0, { anchor, radius: SCREEN_RADIUS });
 
     return (
         <Cast xstyle={browserStyles.cast}>
@@ -70,6 +83,9 @@ export function SpaceWindow() {
                 data-component="Browser"
                 {...style.attrs(browserStyles.browser, browserStyles.phone)}
             >
+                {/* Screen that sheets rise in */}
+                <span {...style.attributes([browserStyles.screen], { "anchor-name": anchor })} />
+
                 {/* Status bar on a phone, over the address of an app on its own domain */}
                 <div {...style.attrs(text.sm, browserStyles.status)}>
                     <PhoneStatus xstyle={browserStyles.clock} />
@@ -95,9 +111,11 @@ export function SpaceWindow() {
                     data-component="SitePage"
                     {...style.attrs(browserStyles.viewport, isDesktop() && browserStyles.native)}
                 >
-                    <Space />
-                    <Search />
-                    <Create />
+                    <PageWindowContext value={pageWindow}>
+                        <Space />
+                        <Search />
+                        <Create />
+                    </PageWindowContext>
                 </div>
             </div>
         </Cast>

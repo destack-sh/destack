@@ -4,6 +4,7 @@ import { color, shadow } from "@destack/theme/tokens.stylex";
 import {
     createEffect,
     createMemo,
+    createUniqueId,
     createSignal,
     PageWindow,
     PageWindowContext,
@@ -18,6 +19,12 @@ import { PhoneStatus } from "./status";
 
 /** The points of an iPhone's screen with its bezel of 12 points around. */
 const DEVICE = { width: 417, height: 876 } as const;
+
+/** The radius of the screen: its corners less the bezel. */
+const SCREEN_RADIUS = "54px";
+
+/** The room of the home indicator, in pixels. */
+const INDICATOR = 26;
 
 /** Draw a phone with the same space, which opens what the window beside opens. */
 export function Phone() {
@@ -36,9 +43,11 @@ export function Phone() {
                 phone.play(shot);
             }),
     );
+    const anchor = `--window-${createUniqueId().replaceAll(/[^\w-]/gu, "")}`;
     const pageWindow = new PageWindow(
         () => "compact",
-        () => 0,
+        () => INDICATOR,
+        { anchor, radius: SCREEN_RADIUS },
     );
 
     // shrink the phone to the room around
@@ -73,7 +82,7 @@ export function Phone() {
                 <span {...style.attrs(styles.button, styles.power)} />
 
                 {/* Screen */}
-                <div {...style.attrs(styles.screen)}>
+                <div {...style.attributes([styles.screen], { "anchor-name": anchor })}>
                     {/* Clock, camera and signal */}
                     <PhoneStatus xstyle={text.base} />
 
@@ -134,11 +143,11 @@ const styles = style.create({
     screen: {
         backgroundColor: color.background,
         blockSize: "100%",
-        borderRadius: "54px",
+        borderRadius: SCREEN_RADIUS,
         color: color.foreground,
         display: "grid",
         gridTemplateColumns: "minmax(0, 1fr)",
-        gridTemplateRows: "54px minmax(0, 1fr) 26px",
+        gridTemplateRows: `54px minmax(0, 1fr) ${String(INDICATOR)}px`,
         overflow: "clip",
     },
     app: {
