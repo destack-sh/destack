@@ -8,14 +8,18 @@ export class Place {
     readonly #values: ReadonlyMap<string, () => JsonValue>;
     /** The keys of the values the person's presence carries to the others on the object. */
     readonly #shared: ReadonlySet<string>;
+    /** Whether nothing new is created here, as on the page of a trashed object. */
+    readonly isLocked: boolean;
 
     /** Create a place without values, or with those read by key. */
     constructor(
         values: ReadonlyMap<string, () => JsonValue> = new Map(),
         shared: ReadonlySet<string> = new Set(),
+        isLocked = false,
     ) {
         this.#values = values;
         this.#shared = shared;
+        this.isLocked = isLocked;
     }
 
     /** Create the place others see of a person, from the values their presence carries. */
@@ -56,7 +60,12 @@ export class Place {
         const values = new Map([...this.#values, [key.key, value]]);
         const shared = key.isShared ? new Set([...this.#shared, key.key]) : this.#shared;
 
-        return new Place(values, shared);
+        return new Place(values, shared, this.isLocked);
+    }
+
+    /** Lock the place against new objects. */
+    lock(): Place {
+        return new Place(this.#values, this.#shared, true);
     }
 
     /** Write the values by key, as JSON reads a place. */
