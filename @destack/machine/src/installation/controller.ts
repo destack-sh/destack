@@ -362,12 +362,13 @@ export class InstallationController {
         return { snapshot, rows, revisions, builds };
     }
 
-    /** Plan every installation in a space whose target or bindings moved. */
+    /** Plan the included installations in a space whose target or bindings moved. */
     static async plan(
         served: Space,
         store: ObjectStore,
         binder: Binder,
         reconciliation: Reconciliation,
+        isIncluded: (row: Installation) => boolean,
         state?: InstallationState,
     ): Promise<{
         readonly isChanged: boolean;
@@ -381,7 +382,7 @@ export class InstallationController {
         // collect every installation whose target, settings or bindings moved
         let firstError: Error | undefined;
         const pending: Installation[] = [];
-        for (const row of rows) {
+        for (const row of rows.filter(isIncluded)) {
             try {
                 const isStale = await InstallationController.#isPlanStale(
                     served,
@@ -842,12 +843,13 @@ export class InstallationController {
         return true;
     }
 
-    /** Deploy every ready, stale installation in a space until no more become ready. */
+    /** Deploy the included ready, stale installations in a space until no more become ready. */
     static async deploy(
         served: Space,
         store: ObjectStore,
         binder: Binder,
         reconciliation: Reconciliation,
+        isIncluded: (row: Installation) => boolean,
         state?: InstallationState,
     ): Promise<{
         readonly error: Error | undefined;
@@ -897,7 +899,7 @@ export class InstallationController {
             );
             const ready: { readonly row: Installation; readonly stale: readonly Staleness[] }[] =
                 [];
-            for (const row of rows) {
+            for (const row of rows.filter(isIncluded)) {
                 const mainState =
                     row.current === null && row.desired !== null
                         ? desiredRevisions?.get(row.desired.id)?.states[MAIN_DATABASE]

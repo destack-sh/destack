@@ -222,7 +222,7 @@ test("refuse a follow whose signal aborts", async () => {
     expect([status, code]).toEqual(["SERVICE_UNAVAILABLE", "FOLLOW_UNAVAILABLE"]);
 });
 
-test("report a space once its last installation waits for its channel", async () => {
+test("report a space whose app waits for its channel", async () => {
     // open the owner's space
     const world = await TestWorld.open(scenarios.home);
     const home = await world.computer(HOME);
@@ -252,7 +252,7 @@ test("report a space once its last installation waits for its channel", async ()
     });
     await world.simulation.idle();
 
-    // expect the space reported, as the installation is decided after its replica arrives
+    // expect the space reported without its app
     const [row] = await database.select().from(placement.table).where(where);
     expect(row?.status).toBe("serving");
 });

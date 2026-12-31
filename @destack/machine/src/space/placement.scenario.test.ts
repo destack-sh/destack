@@ -228,6 +228,57 @@ test("install Home at birth", async () => {
     });
 });
 
+test("serve Home before the other apps", async () => {
+    // describe two apps
+    const { crypto } = testSimulation().environment("test");
+    const board = PackageVersion.parse({
+        id: "package-01996ab0-0000-7000-8000-0000000000b1",
+        name: "@example/board",
+        version: "2026.9.0",
+    });
+    const letters = PackageVersion.parse({
+        id: "package-01996ab0-0000-7000-8000-0000000000b2",
+        name: "@example/letters",
+        version: "2026.9.0",
+    });
+
+    // create a space that installs them, one of them unpublished
+    const packages = { [HOME_INSTALLATION]: home, board, letters };
+    const fixture = await TestSpace.open({
+        installations: Object.entries(packages).map(([name, { id, version }]) => ({
+            name,
+            packageId: id,
+            source: { kind: "release", version },
+        })),
+        releases: await Promise.all([home, board].map((each) => MemoryBuild.of(each, [], crypto))),
+    });
+    await fixture.serve();
+
+    // read which installations deployed before the first report
+    const rows = await fixture.database.snapshot().read(installation.table).findMany();
+    const names = new Map<unknown, string>(rows.map(({ id, name }) => [id, name]));
+    const spans = fixture.simulation.telemetry.spans.filter(
+        ({ attributes }) => attributes["destack.space.id"] === ids.space,
+    );
+    const reported = spans.findIndex(({ name }) => name === "destack.space.serve.report");
+    const first = spans
+        .slice(0, reported)
+        .filter(({ name }) => name === "destack.installation.deploy")
+        .map(({ attributes }) => names.get(attributes["destack.id"]));
+
+    // expect the space to serve without the unpublished app
+    const placed = await fixture.machine.directory.placement(ids.space);
+    expect({
+        first,
+        placement: placed?.status,
+        progress: Object.fromEntries(rows.map((row) => [row.name, installation.progress(row)])),
+    }).toEqual({
+        first: [HOME_INSTALLATION],
+        placement: "serving",
+        progress: { [HOME_INSTALLATION]: "current", board: "current", letters: "stalled" },
+    });
+});
+
 test("open a starting space without disk", async () => {
     // create a fresh space placed on a bucket-backed machine while starting at epoch 1, then wipe its local disk
     const bucket = new MemoryBucket(testHost());
