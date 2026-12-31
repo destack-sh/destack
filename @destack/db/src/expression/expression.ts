@@ -10,6 +10,9 @@ import { Condition, Scalar, type JsonCondition } from "../query/condition.ts";
 /** The most terms one expression has, bounding compiled SQL; computed fields use under ten. */
 const EXPRESSION_TERMS = 64;
 
+/** The most buckets one expression sorts numbers into: the days of a leap year. */
+const BUCKETS = 366;
+
 /** The kind an expression reads from a column of each kind it can compute over. */
 const KINDS: Readonly<Partial<Record<ColumnKind, Kind>>> = {
     integer: "integer",
@@ -80,6 +83,7 @@ export type Expression =
           readonly otherwise: Expression;
       }
     | { readonly kind: "scalar"; readonly of: Expression; readonly as: ScalarKind }
+    | { readonly kind: "bucket"; readonly of: Expression; readonly starts: readonly number[] }
     | { readonly kind: "before"; readonly of: Expression; readonly separator: string }
     | {
           readonly kind: "replace";
@@ -270,6 +274,14 @@ const expressionSchema: schema.Schema<Expression> = schema.lazy(() =>
             as: ScalarKind,
         }),
         schema.object({
+            /** Read the start of the bucket a number is in. */
+            kind: schema.literal("bucket"),
+            /** The number. */
+            of: expressionSchema,
+            /** The starts of the buckets, ascending. */
+            starts: schema.array(schema.number()).min(1).max(BUCKETS),
+        }),
+        schema.object({
             /** Read the text before a separator. */
             kind: schema.literal("before"),
             /** The text. */
@@ -387,6 +399,12 @@ export const Expression = {
     ): Expression => ({ kind: "case", of, cases, otherwise }),
     /** Read a JSON scalar as a number or text. */
     scalar: (of: Expression, as: ScalarKind): Expression => ({ kind: "scalar", of, as }),
+    /** Read the latest start at or before a number, null before the first. */
+    bucket: (of: Expression, starts: readonly number[]): Expression => ({
+        kind: "bucket",
+        of,
+        starts,
+    }),
     /** Read the text before a separator's first occurrence, all of it without one. */
     before: (of: Expression, separator: string): Expression => ({
         kind: "before",
@@ -539,6 +557,8 @@ export const Expression = {
             }
             case "scalar":
                 return evaluateScalar(expression, row, related);
+            case "bucket":
+                return evaluateBucket(expression, row, related);
             case "before":
                 return evaluateBefore(expression, row, related);
             case "replace":
@@ -661,6 +681,7 @@ function visit(expression: Expression, visitor: (entry: Expression) => void): vo
     } else if (
         expression.kind === "path" ||
         expression.kind === "scalar" ||
+        expression.kind === "bucket" ||
         expression.kind === "before" ||
         expression.kind === "replace"
     ) {
@@ -691,6 +712,8 @@ function renderAs(expression: Expression, kind: Kind, table: Table, namespace: N
             return renderCase(expression, kind, table, namespace);
         case "scalar":
             return renderScalar(expression, table, namespace);
+        case "bucket":
+            return renderBucket(expression, table, namespace);
         case "before":
             return renderBefore(expression, table, namespace);
         case "replace":
@@ -770,6 +793,27 @@ function kindOf(
             }
 
             return expression.kind === "path" ? "json" : expression.as;
+        case "bucket": {
+            // compare numbers only
+            const kind = kindOf(expression.of, table, namespace);
+            if (kind === "text" || kind === "boolean" || kind === "json") {
+                throw DatabaseError.of(
+                    "QUERY_INVALID",
+                    "expression is invalid: sorts a value that is not a number into buckets",
+                );
+            }
+
+            // compare with the start before
+            const { starts } = expression;
+            if (starts.some((start, index) => index > 0 && start <= (starts[index - 1] ?? start))) {
+                throw DatabaseError.of(
+                    "QUERY_INVALID",
+                    "expression is invalid: buckets need ascending starts",
+                );
+            }
+
+            return kind === undefined ? undefined : "real";
+        }
         case "before":
             // read text only
             if (kindOf(expression.of, table, namespace) !== "text") {
@@ -852,6 +896,20 @@ function evaluateScalar(
     const isRead = expression.as === "text" ? typeof value === "string" : typeof value === "number";
 
     return isRead ? value : null;
+}
+
+/** Read the start of the bucket a number is in. */
+function evaluateBucket(
+    expression: ExpressionOf<"bucket">,
+    row: Readonly<Record<string, ColumnValue>>,
+    related: RelationReader | undefined,
+): JsonValue {
+    // yield a missing value from anything but a number
+    const value = Expression.evaluate(expression.of, row, related);
+
+    return typeof value === "number"
+        ? (expression.starts.findLast((start) => start <= value) ?? null)
+        : null;
 }
 
 /** Read the text before a separator's first occurrence. */
@@ -985,6 +1043,16 @@ function renderScalar(expression: ExpressionOf<"scalar">, table: Table, namespac
     });
 
     return isText ? value : float(value);
+}
+
+/** Render the start of the bucket a number is in, comparing the latest start first. */
+function renderBucket(expression: ExpressionOf<"bucket">, table: Table, namespace: Namespace): SQL {
+    const of = renderAs(expression.of, "real", table, namespace);
+    const branches = expression.starts
+        .toReversed()
+        .map((start) => sql` WHEN ${of} >= ${float(sql`${start}`)} THEN ${float(sql`${start}`)}`);
+
+    return sql`(CASE${sql.join(branches, sql``)} END)`;
 }
 
 /** Render the text before a separator's first occurrence. */
@@ -1148,6 +1216,7 @@ function rewrite(
             return { ...expression, values: expression.values.map(rewritten) };
         case "path":
         case "scalar":
+        case "bucket":
         case "before":
         case "replace":
             return { ...expression, of: rewritten(expression.of) };

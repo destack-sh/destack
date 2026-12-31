@@ -72,7 +72,7 @@ function pick<Value>(values: readonly Value[], seed: { value: number }): Value {
 /** Build a random nested numeric expression. */
 function draw(seed: { value: number }, depth: number): Expression {
     // read or combine
-    const choice = depth === 0 ? Math.floor(random(seed) * 2) : Math.floor(random(seed) * 7);
+    const choice = depth === 0 ? Math.floor(random(seed) * 2) : Math.floor(random(seed) * 8);
     if (choice === 0) {
         return Expression.column(pick(["count", "ratio"], seed));
     } else if (choice === 1) {
@@ -85,6 +85,10 @@ function draw(seed: { value: number }, depth: number): Expression {
         return Expression.multiply(draw(seed, depth - 1), draw(seed, depth - 1));
     } else if (choice === 5) {
         return Expression.divide(draw(seed, depth - 1), draw(seed, depth - 1));
+    } else if (choice === 6) {
+        const starts = [-3, -0.5, 0, 0.1, 7, 1_000_003].filter(() => random(seed) < 0.6);
+
+        return Expression.bucket(draw(seed, depth - 1), starts.length === 0 ? [1] : starts);
     }
 
     return Expression.coalesce(draw(seed, depth - 1), draw(seed, depth - 1));
@@ -121,6 +125,15 @@ test("compute random expressions alike", async () => {
         const computed = rows.map((row) => Expression.evaluate(drawn, row));
         expect([drawn, selected.map((row) => row.value)]).toEqual([drawn, computed]);
     }
+});
+
+test("refuse unordered bucket starts", () => {
+    // require equal, descending and ascending starts
+    const count = Expression.column("count");
+    const refusal = "expression is invalid: buckets need ascending starts";
+    expect(() => Expression.require(Expression.bucket(count, [1, 1]), sample)).toThrow(refusal);
+    expect(() => Expression.require(Expression.bucket(count, [1, 3, 2]), sample)).toThrow(refusal);
+    expect(() => Expression.require(Expression.bucket(count, [1, 2, 3]), sample)).not.toThrow();
 });
 
 test("take the first present text", async () => {
