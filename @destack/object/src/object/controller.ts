@@ -12,6 +12,7 @@ import type {
     Controller,
     DatabaseConnection,
     Projection,
+    JobTrigger,
     KeyFields,
     Reconciliation,
     Watch,
@@ -216,25 +217,73 @@ export const ObjectController = {
         };
     },
 
+    /** Read what wakes a declared controller. */
+    trigger(object: ObjectType, declared: ObjectController): JobTrigger {
+        return "when" in declared
+            ? ObjectController.conditionTrigger(object, declared)
+            : ObjectController.keyTrigger(object, declared);
+    },
+
+    /** Read what wakes a controller with a condition. */
+    conditionTrigger(
+        object: ObjectType,
+        declared: Extract<ObjectController, { readonly when: unknown }>,
+    ): Extract<JobTrigger, { readonly when: unknown }> {
+        // list the type again once a scope's fence or suspension changes, which releases its rows
+        const { name } = "follow" in declared ? declared : ObjectController.work(object, declared);
+
+        return {
+            name: ObjectController.job(object, name),
+            table: object.table,
+            when: object.table[TABLE].condition(declared.when),
+            by: object.table[TABLE].stored(declared.by ?? ["id"]),
+            reads: [...ObjectController.reads(object, declared), ObjectController.released()],
+        };
+    },
+
+    /** Read what wakes a controller without a condition, keyed by one field. */
+    keyTrigger(
+        object: ObjectType,
+        declared: Exclude<ObjectController, { readonly when: unknown }>,
+    ): Extract<JobTrigger, { readonly all: unknown }> {
+        // key it by its one grouping field, listing every key from the table it is for
+        const { name } = ObjectController.work(object, declared);
+        const keyed = declared.by?.[0] ?? object.keyed ?? "id";
+        const key = object.table[TABLE].composites[keyed]?.keyColumn ?? keyed;
+        const all = declared.for ?? { table: object.table, column: key };
+
+        // watch the changed rows of the type, unless a declared watch reads them
+        const reads = ObjectController.reads(object, declared);
+        const isOwnWatched = reads.some((watch) => watch.table === object.table);
+        const own: Watch = {
+            table: object.table,
+            fields: ObjectController.fields(object.table),
+            on: { [all.column]: key },
+        };
+
+        return {
+            name: ObjectController.job(object, name),
+            key,
+            reads: [
+                ...(isOwnWatched ? [] : [own]),
+                ...reads,
+                ...(declared.keys === "changed" ? [] : [ObjectController.released()]),
+            ],
+            all: [all],
+        };
+    },
+
     /** Build a type's declared controller over its table, as the store's principal. */
     control(
         store: ObjectStore,
         object: ObjectType,
         declared: Extract<ObjectController, { readonly when: unknown }>,
     ): Controller {
-        // list the type again once a scope's fence or suspension changes, which releases its rows
-        const key = declared.by ?? ["id"];
+        // shape it by what wakes it
         const work = "follow" in declared ? declared : ObjectController.work(object, declared);
         const scope = TelemetryScope.of(import.meta.destack.package, store.environment.telemetry);
         const shape = {
-            name: ObjectController.job(object, work.name),
-            table: object.table,
-            when: object.table[TABLE].condition(declared.when),
-            by: object.table[TABLE].stored(key),
-            reads: [
-                ...ObjectController.reads(object, declared),
-                ObjectController.released(),
-            ],
+            ...ObjectController.conditionTrigger(object, declared),
             ...(declared.concurrency === undefined ? {} : { concurrency: declared.concurrency }),
         };
 
@@ -295,35 +344,16 @@ export const ObjectController = {
         object: ObjectType,
         declared: Exclude<ObjectController, { readonly when: unknown }>,
     ): ObjectProjection {
-        // key it by its one grouping field, listing every key from the table it is for
+        // read its key and what wakes it
         const work = ObjectController.work(object, declared);
-        const keyed = declared.by?.[0] ?? object.keyed ?? "id";
-        const field = object.table[TABLE].composites[keyed]?.keyColumn ?? keyed;
-        const keyColumn = object.table[TABLE].column(field);
-        const all = declared.for ?? { table: object.table, column: field };
-        const reads = ObjectController.reads(object, declared);
-        const keys = declared.keys ?? "all";
+        const trigger = ObjectController.keyTrigger(object, declared);
+        const keyColumn = object.table[TABLE].column(trigger.key);
         const scope = TelemetryScope.of(import.meta.destack.package, store.environment.telemetry);
 
-        // watch the type's own changed rows by the field, unless a declared watch reads them
-        const isOwnWatched = reads.some((watch) => watch.table === object.table);
-        const own: Watch = {
-            table: object.table,
-            fields: ObjectController.fields(object.table),
-            on: { [all.column]: field },
-        };
-
         return {
-            name: ObjectController.job(object, work.name),
-            key: field,
-            reads: [
-                ...(isOwnWatched ? [] : [own]),
-                ...reads,
-                ...(keys === "changed" ? [] : [ObjectController.released()]),
-            ],
-            all: [all],
+            ...trigger,
             result: "rows",
-            keys,
+            keys: declared.keys ?? "all",
             project: async (key, reconciliation) => {
                 // project an absent object or one of the store's scopes, left to its home where it is a replica
                 const rows = await store.database
@@ -360,9 +390,9 @@ export const ObjectController = {
         return Object.keys(table[TABLE].logged).filter((field) => !REPORT_FIELDS.has(field));
     },
 
-    /** Read a controller's declared watches, refusing one of its type's own report. */
+    /** Read the declared watches of a controller, refusing one of its report. */
     reads(object: ObjectType, declared: ObjectController): readonly Watch[] {
-        // refuse a watch of its type's own report
+        // refuse a watch of its report
         const reads = declared.reads ?? [];
         const report = reads
             .filter(({ table }) => table === object.table)

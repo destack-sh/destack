@@ -15,6 +15,8 @@ import {
     type ObjectServer,
     Package,
 } from "@destack/object";
+import { TABLE, type Table } from "@destack/db";
+import type { Watch } from "@destack/db/database";
 import { project, task, tasksDatabase, tasksPackage } from "../../tests/fixture/task.ts";
 import type { MethodInput } from "../index.ts";
 import { principal } from "@destack/access";
@@ -286,6 +288,50 @@ test("refuse server code a package cannot run", () => {
             `server of '${tasksPackage.name}' is invalid: does not declare object 'project'`,
         ),
     );
+});
+
+/** Read the refusal of a color a table does not log. */
+function unlogged(table: Table): string {
+    return `job 'destack.task.sort' reads fields 'color' that table '${table[TABLE].sqlName}' does not log`;
+}
+
+/** Serve a controller of tasks that watches projects. */
+function serveWatching(change: Partial<Watch>) {
+    return () =>
+        defineServer(tasksPackage, {
+            objects: {
+                task: {
+                    controllers: [
+                        {
+                            name: "sort",
+                            reads: [
+                                {
+                                    table: project.table,
+                                    fields: ["name"],
+                                    on: { id: "id" },
+                                    ...change,
+                                },
+                            ],
+                            reconcile: async () => {},
+                        },
+                    ],
+                },
+            },
+        });
+}
+
+test("refuse a controller of an unknown name", () => {
+    // refuse a name in a field, a condition and either side of the keys
+    const watched = unlogged(project.table);
+    expect(serveWatching({ fields: ["color"] })).toThrow(watched);
+    expect(serveWatching({ where: { color: "red" } })).toThrow(
+        "condition is invalid: missing field 'color'",
+    );
+    expect(serveWatching({ on: { id: "color" } })).toThrow(watched);
+    expect(serveWatching({ on: { color: "id" } })).toThrow(unlogged(task.table));
+
+    // serve the names both tables log
+    expect(serveWatching({})().package).toBe(tasksPackage);
 });
 
 test("refuse a custom method without code beside one with it", () => {
