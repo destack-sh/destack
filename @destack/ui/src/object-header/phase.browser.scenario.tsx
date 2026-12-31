@@ -119,6 +119,7 @@ function Folder(properties: {
                     <FrameHeader>{row().title}</FrameHeader>
                     <ObjectPhaseBanner object={folder} row={row()} />
                     <ActionButton action={createPaper} />
+                    <button type="button">Details</button>
                     <ActionButton action={folder.action("delete")} />
                     <ActionButton action={folder.action("archive")} />
                 </>
@@ -155,6 +156,7 @@ const files = defineView({
     title: t.context("title")`Files`,
     objects: [folder, paper, property],
     actions: [createPaper],
+    keybindings: [{ action: createPaper, key: "n" }],
     routes: [
         defineRoute("/", { collection: folder, component: async () => ({ default: Folders }) }),
         opened,
@@ -227,6 +229,13 @@ export const objectPhaseBannerOffer = defineScenario({
         {
             press: "Enter",
             then: [{ count: { text: "List alone", within: { frame: "Navigation" } }, is: 1 }],
+        },
+        { click: { role: "button", name: "Details" } },
+        { press: "n" },
+        { fill: { role: "textbox", name: "Title", within: { role: "dialog" } }, value: "Map" },
+        {
+            press: "Enter",
+            then: [{ count: { text: "Map alone", within: { frame: "Navigation" } }, is: 1 }],
         },
         { click: { role: "button", name: "Restore" }, then: OFFERED.live },
     ],
