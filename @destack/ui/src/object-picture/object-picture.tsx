@@ -2,6 +2,9 @@ import {
     Cover,
     cover,
     file,
+    ImageAdjustment,
+    ImageCrop,
+    type ImageSize,
     ObjectFile,
     type ObjectRow,
     type ObjectType,
@@ -56,6 +59,35 @@ const styles = style.create({
         blockSize: "100%",
         overflow: "hidden",
     },
+    // fill the media with a part of the image, which covers it without stretching
+    window: {
+        position: "relative",
+        display: "block",
+        inlineSize: "100%",
+        blockSize: "100%",
+        overflow: "hidden",
+        containerType: "size",
+    },
+    mirrored: {
+        transform: "scaleX(-1)",
+    },
+    adjusted: (filter: string) => ({ filter }),
+    region: (ratio: number) => ({
+        position: "absolute",
+        insetInlineStart: "50%",
+        insetBlockStart: "50%",
+        translate: "-50% -50%",
+        inlineSize: `max(100cqi, 100cqb * ${String(ratio)})`,
+        aspectRatio: String(ratio),
+    }),
+    placed: (crop: ImageCrop) => ({
+        position: "absolute",
+        left: `${String((-100 * crop.x) / crop.width)}%`,
+        top: `${String((-100 * crop.y) / crop.height)}%`,
+        width: `${String(100 / crop.width)}%`,
+        height: `${String(100 / crop.height)}%`,
+        maxWidth: "none",
+    }),
     focus: (focus: number) => ({
         objectPosition: `center ${String(focus * 100)}%`,
     }),
@@ -69,6 +101,14 @@ export interface ObjectPictureProperties {
     readonly row: ObjectRow;
     /** How the view draws the object while no stored cover is up to date, not drawn by default. */
     readonly drawing?: ViewCover | undefined;
+    /** The part of a picked image that shows, the whole by default. */
+    readonly crop?: ImageCrop | undefined;
+    /** Whether a picked image shows left to right. */
+    readonly isMirrored?: boolean | undefined;
+    /** How a picked image is lit and colored, as it is by default. */
+    readonly adjustment?: ImageAdjustment | undefined;
+    /** What a picked image shows, for people who do not see it, an ornament by default. */
+    readonly alt?: string | undefined;
     /** What shows without a picture, such as the object's text or icon. */
     readonly children?: JSX.Element;
 }
@@ -224,6 +264,11 @@ function ObjectPictureImage(
                             image().file,
                         )}
                         focus={image().focus}
+                        size={image().file.image}
+                        crop={properties.crop}
+                        isMirrored={properties.isMirrored}
+                        adjustment={properties.adjustment}
+                        alt={properties.alt}
                     >
                         {properties.children}
                     </ObjectPictureFile>
@@ -239,25 +284,82 @@ function ObjectPictureFile(properties: {
     readonly source: string;
     /** The share of its height to keep in view, its middle by default. */
     readonly focus?: number;
+    /** The image's size in pixels, absent where it is not known. */
+    readonly size?: ImageSize | null;
+    /** The part of it that shows, the whole by default. */
+    readonly crop?: ImageCrop | undefined;
+    /** Whether it shows left to right. */
+    readonly isMirrored?: boolean | undefined;
+    /** How it is lit and colored, as it is by default. */
+    readonly adjustment?: ImageAdjustment | undefined;
+    /** What it shows, for people who do not see it, an ornament by default. */
+    readonly alt?: string | undefined;
     /** What shows where it does not load. */
     readonly children?: JSX.Element;
 }): JSX.Element {
+    // draw it until it fails to load
     const [broken, setBroken] = createSignal<string>();
+    const adjusted = () => {
+        const { adjustment } = properties;
+
+        return (
+            adjustment !== undefined &&
+            !ImageAdjustment.isNone(adjustment) &&
+            styles.adjusted(filterOf(adjustment))
+        );
+    };
+    const image = (look: style.Styles) => (
+        <img
+            data-slot="object-picture"
+            src={properties.source}
+            alt={properties.alt ?? ""}
+            onError={() => setBroken(properties.source)}
+            {...style.attrs(look, adjusted())}
+        />
+    );
+
+    // cut a part out of an image of known size
+    const part = () => {
+        // draw the whole without one
+        const { size, crop } = properties;
+        if (size === undefined || size === null || crop === undefined || ImageCrop.isWhole(crop)) {
+            return undefined;
+        }
+
+        // keep the ratio of the part
+        const ratio = (crop.width * size.width) / (crop.height * size.height);
+
+        return { crop, ratio };
+    };
+    const mirror = () => properties.isMirrored === true && styles.mirrored;
 
     return (
         <Show when={properties.source !== broken()} fallback={properties.children}>
-            <img
-                data-slot="object-picture"
-                src={properties.source}
-                alt=""
-                onError={() => setBroken(properties.source)}
-                {...style.attrs(
+            <Show
+                when={part()}
+                fallback={image([
                     styles.image,
                     properties.focus !== undefined && styles.focus(properties.focus),
+                    mirror(),
+                ])}
+            >
+                {(shown) => (
+                    <span {...style.attrs(styles.window, mirror())}>
+                        <span {...style.attrs(styles.region(shown().ratio))}>
+                            {image(styles.placed(shown().crop))}
+                        </span>
+                    </span>
                 )}
-            />
+            </Show>
         </Show>
     );
+}
+
+/** Write an adjustment as a CSS filter. */
+function filterOf(adjustment: ImageAdjustment): string {
+    const { brightness, contrast, saturation } = ImageAdjustment.factors(adjustment);
+
+    return `brightness(${String(brightness)}) contrast(${String(contrast)}) saturate(${String(saturation)})`;
 }
 
 /** Render the cover a view draws for an object, the children where it draws nothing. */

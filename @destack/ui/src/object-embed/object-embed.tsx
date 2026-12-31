@@ -1,5 +1,11 @@
 import type { AccessExpression } from "@destack/access";
-import { type ObjectType, Presentation } from "@destack/object";
+import {
+    type ImageAdjustment,
+    type ImageCrop,
+    type ObjectType,
+    ObjectAppearance,
+    Presentation,
+} from "@destack/object";
 import * as style from "@destack/style";
 import { ObjectReference } from "@destack/sync";
 import { text } from "@destack/theme/text";
@@ -11,6 +17,7 @@ import {
     CoverCaptureContext,
     Show,
     useContext,
+    useLocale,
     useLookup,
     useObject,
 } from "@destack/view";
@@ -47,12 +54,24 @@ const styles = style.create({
 export interface ObjectEmbedProperties {
     /** The object. */
     readonly reference: ObjectReference;
+    /** The part of its picture that shows, the whole by default. */
+    readonly crop?: ImageCrop;
+    /** Whether its picture shows left to right. */
+    readonly isMirrored?: boolean;
+    /** How its picture is lit and colored, as it is by default. */
+    readonly adjustment?: ImageAdjustment;
 }
 
 /** Render an embedded object: its picture, else a card of its icon and title. */
 export function ObjectEmbed(properties: ObjectEmbedProperties): JSX.Element {
     // read the object for its cover
     const found = useObject(() => properties.reference);
+
+    // describe the picture in words, by its title without a description
+    const locale = useLocale();
+    const altOf = ({ type, row }: LookupObject) =>
+        ObjectAppearance.description(type, row, locale()) ??
+        ObjectAppearance.title(type, row, locale());
 
     // show in a stored cover only what each of its readers may read
     const captured = useContext(CoverCaptureContext);
@@ -83,7 +102,14 @@ export function ObjectEmbed(properties: ObjectEmbedProperties): JSX.Element {
                     fallback={<ObjectEmbedCard reference={properties.reference} />}
                 >
                     {(object) => (
-                        <ObjectPicture object={object().type} row={object().row}>
+                        <ObjectPicture
+                            object={object().type}
+                            row={object().row}
+                            crop={properties.crop}
+                            isMirrored={properties.isMirrored}
+                            adjustment={properties.adjustment}
+                            alt={altOf(object())}
+                        >
                             <ObjectEmbedCard reference={properties.reference} />
                         </ObjectPicture>
                     )}
@@ -127,7 +153,7 @@ function isThroughParent(expression: AccessExpression): boolean {
 }
 
 /** Render an embedded object as a card of its icon and title. */
-function ObjectEmbedCard(properties: ObjectEmbedProperties): JSX.Element {
+function ObjectEmbedCard(properties: Pick<ObjectEmbedProperties, "reference">): JSX.Element {
     return (
         <ObjectChip reference={properties.reference}>
             <span data-slot="object-embed-card" {...style.attrs(text.sm, styles.card)}>
