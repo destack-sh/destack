@@ -74,6 +74,36 @@ test("show after a delay", async () => {
     expect([early, late, hovered, leaving, isShown()]).toEqual([false, true, true, true, false]);
 });
 
+test("stay closed under a pointer that pressed", async () => {
+    // press the trigger, and cover it with what opens
+    stubPopovers();
+    const { container } = render(() => (
+        <Tooltip delay={0}>
+            <TooltipTrigger>Open</TooltipTrigger>
+            <TooltipContent>Open the picture</TooltipContent>
+        </Tooltip>
+    ));
+    const trigger = find(container, "[data-slot=tooltip-trigger]");
+    const send = (type: string, clientX: number): void => {
+        trigger.dispatchEvent(new PointerEvent(type, { clientX, clientY: 5, bubbles: true }));
+    };
+    const isShown = (): boolean =>
+        container.querySelector("[role=tooltip]")?.hasAttribute("data-popover-open") === true;
+    send("pointerdown", 5);
+    send("pointerup", 5);
+    send("pointerleave", 5);
+
+    // uncover it under the resting pointer, then come back from elsewhere
+    send("pointerenter", 5);
+    await wait(20);
+    const resting = isShown();
+    send("pointerleave", 5);
+    send("pointerenter", 9);
+    await wait(20);
+
+    expect([resting, isShown()]).toEqual([false, true]);
+});
+
 test("chain grouped tooltips", async () => {
     stubPopovers();
     const { container } = render(() => (

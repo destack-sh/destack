@@ -17,6 +17,7 @@ import {
     useEnvironment,
 } from "@destack/view";
 import { Hover, LongPress } from "../interaction/index.ts";
+import { interactionOf, pointerTypeOf } from "../interaction/interaction.ts";
 import {
     type ElementProperties,
     mergeProperties,
@@ -297,8 +298,14 @@ export function TooltipTrigger<Payload = unknown>(
 
     // open the tooltip on hover after its delay, and on focus at once
     let isPressed = false;
+    let point: { readonly x: number; readonly y: number } | undefined;
     const hover = new Hover({
-        onHoverStart: ({ target }) => tooltip.openLater(change("trigger-hover", target)),
+        onHoverStart: ({ target, x, y }) => {
+            // stay closed where the pointer pressed
+            if (point?.x !== x || point.y !== y) {
+                tooltip.openLater(change("trigger-hover", target));
+            }
+        },
         onHoverEnd: (event) => {
             isPressed = false;
             tooltip.leave(event);
@@ -348,7 +355,16 @@ export function TooltipTrigger<Payload = unknown>(
                     tooltip.open(change("trigger-focus", target, event), true);
                 }
             },
-            onPointerDown: (event: PointerEvent) => {
+            onPointerDown: (event: PointerEvent & { readonly currentTarget: HTMLElement }) => {
+                // close the tooltip at the point of the press
+                const { x, y } = interactionOf(
+                    "press",
+                    pointerTypeOf(event),
+                    event.currentTarget,
+                    event,
+                    false,
+                );
+                point = { x, y };
                 isPressed = true;
                 tooltip.close(new OpenChange("trigger-press", event));
             },
