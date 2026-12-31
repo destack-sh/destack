@@ -19,8 +19,8 @@ import { share, spaceShare } from "../object/share.ts";
 import { reply, thread } from "../object/thread.ts";
 import type { TableCondition } from "@destack/db";
 import type { Snapshot } from "@destack/db/database";
-import { type AccessContext, Caller, Grant, principal } from "@destack/access";
-import { Account, account, agent, space, user } from "@destack/account/object";
+import { type AccessContext, Caller, Grant, principal, Role } from "@destack/access";
+import { Account, account, agent, group, space, user } from "@destack/account/object";
 import { notice } from "../object/notice.ts";
 import { subscription } from "../object/subscription.ts";
 import type { ServerDefinition } from "@destack/object/server";
@@ -75,6 +75,9 @@ const PARTICIPANTS = [user, agent] as const;
 /** How long a push service stores a message for an offline browser by default: one day. */
 const PUSH_TTL: Duration = { days: 1 };
 
+/** The relation of a group's members. */
+const MEMBER = "member";
+
 /** The people of one page of an audience by default, as one transaction of notices. */
 const BATCH = 100;
 
@@ -87,6 +90,8 @@ interface Home {
     readonly space: Identifier<"space">;
     /** The person whose home it is. */
     readonly person: Subject;
+    /** The groups the person is a member of, in a stable order. */
+    readonly groups: readonly string[];
 }
 
 /** The notification package's server in a store: its tuning. */
@@ -274,7 +279,7 @@ export class NotificationServer {
         });
     }
 
-    /** Follow a home's person's relationships and notices in related spaces, on their behalf. */
+    /** Follow a home's person's relationships, and their notices and shares in related spaces. */
     static #homeShapes(): readonly RowShape[] {
         return [
             // follow the person's relationships where the store's own space is their home
@@ -301,9 +306,9 @@ export class NotificationServer {
                               subject: home.person,
                           },
             }),
-            // follow the person's notices in each space a relationship relates them to
+            // follow the person's notices and shares in each space a relationship relates them to
             Shape.per(relationship, {
-                reads: [account.table],
+                reads: [account.table, relationship.table],
                 parameters: (view, home) => NotificationServer.#home(view, home),
                 where: (home) => NotificationServer.#personal(home),
                 shape: async (row, home) => {
@@ -311,12 +316,12 @@ export class NotificationServer {
 
                     return home === undefined || related === undefined || related === home.space
                         ? undefined
-                        : NotificationServer.#notices(related, home.person);
+                        : NotificationServer.#received(related, home);
                 },
             }),
             // follow the spaces of an account the person relates to, decided for the person
             Shape.per(relationship, {
-                reads: [account.table],
+                reads: [account.table, relationship.table],
                 parameters: (view, home) => NotificationServer.#home(view, home),
                 where: (home) => NotificationServer.#personal(home),
                 shape: async (row, home) => {
@@ -336,7 +341,7 @@ export class NotificationServer {
                           };
                 },
             }),
-            // follow the person's notices in a space of an account they relate to
+            // follow the person's notices and shares in a space of an account they relate to
             Shape.per(space, {
                 reads: [account.table, relationship.table],
                 parameters: (view, home) => NotificationServer.#related(view, home),
@@ -345,9 +350,7 @@ export class NotificationServer {
                     id: { notIn: home === undefined ? [] : [home.space] },
                 }),
                 shape: async (row, home) =>
-                    home === undefined
-                        ? undefined
-                        : NotificationServer.#notices(row.id, home.person),
+                    home === undefined ? undefined : NotificationServer.#received(row.id, home),
             }),
         ];
     }
@@ -356,10 +359,21 @@ export class NotificationServer {
     static async #home(view: Snapshot, home: string | undefined): Promise<Home | undefined> {
         // read the person whose home the space is
         const person = home === undefined ? undefined : await Account.homeOwner(view, home);
+        if (home === undefined || person === undefined) {
+            return undefined;
+        }
 
-        return home === undefined || person === undefined
-            ? undefined
-            : { space: schema.identifier("space").parse(home), person };
+        // read the groups they are a member of
+        const memberships = await view.read(relationship.table).findMany({
+            where: {
+                subject: { id: person.id },
+                object: { type: group.name },
+                relation: MEMBER,
+            },
+        });
+        const groups = [...new Set(memberships.map(({ object }) => object.id))].toSorted();
+
+        return { space: schema.identifier("space").parse(home), person, groups };
     }
 
     /** Read the home with the objects its person relates to, such as accounts. */
@@ -388,18 +402,48 @@ export class NotificationServer {
         return { ...home, related };
     }
 
-    /** Match the relationships of a home's person, none outside a home. */
+    /** Match a home's person's relationships with spaces and accounts, none outside a home. */
     static #personal(home: Home | undefined): TableCondition<typeof relationship.table> {
-        return home === undefined ? { id: { in: [] } } : { subject: { id: home.person.id } };
+        return home === undefined
+            ? { id: { in: [] } }
+            : {
+                  subject: { id: home.person.id },
+                  object: { type: { in: [space.name, account.name] } },
+              };
     }
 
-    /** Follow a person's notices in a space, decided for the person. */
-    static #notices(scope: string, person: Subject): Shape {
+    /** Follow a person's notices in a space and what it shares with them or their groups. */
+    static #received(scope: string, { person, groups }: Home): Shape {
         return {
             scope,
-            queries: [notice.query({ where: { recipient: { id: person.id } } })],
+            queries: [
+                notice.query({ where: { recipient: { id: person.id } } }),
+                NotificationServer.#shares({ type: principal.user.name, id: person.id }),
+                ...(groups.length === 0
+                    ? []
+                    : [
+                          NotificationServer.#shares({
+                              type: principal.group.name,
+                              id: { in: groups },
+                          }),
+                      ]),
+            ],
             subject: person,
         };
+    }
+
+    /** Query the relationships that give some subjects a predefined role on an object. */
+    static #shares(subject: {
+        readonly type: string;
+        readonly id: string | { readonly in: readonly string[] };
+    }): ReturnType<typeof relationship.query> {
+        // leave out a space's own roles, whose rows a relationship needs beside it
+        const roles = [Role.OWNER, Role.EDITOR, Role.COMMENTER, Role.VIEWER];
+        const roleId = { in: roles.map(({ id }) => id) };
+
+        return relationship.query({
+            where: { subject, object: { type: { ne: space.name } }, roleId },
+        });
     }
 
     /** Read the space a relationship's object is or lives in, absent outside spaces. */
