@@ -302,8 +302,8 @@ export interface Method<Configuration extends MethodConfiguration = MethodConfig
     readonly execute: (this: Method, context: MethodCall) => Promise<unknown>;
     /** Authorize a call before its external work, where it executes. */
     readonly authorize?: (context: MethodCall) => Promise<void>;
-    /** Whether only an authorize phase decides the method, absent once it has one. */
-    readonly authorization?: "server";
+    /** How a custom method is decided: as a create of its type, or by a phase it still lacks. */
+    readonly authorization?: "create" | "server";
     /** Relate a new object to its owner and the subjects it starts with, for creations. */
     readonly relate?: (
         context: MethodCall,
@@ -733,9 +733,10 @@ export const Method = {
                           await declared.relate?.(context, object),
                           await inner(context, object),
                       );
-        const { source, authorization: _authorization, ...unsourced } = declared;
+        const { source, authorization, ...unsourced } = declared;
         const wrapping: Method<Configuration> = {
             ...unsourced,
+            ...(authorization === "create" ? { authorization } : {}),
             phases:
                 declared.phases === undefined
                     ? handling

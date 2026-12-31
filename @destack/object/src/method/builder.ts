@@ -1155,6 +1155,7 @@ export class MethodBuilder<
             ...(isScoped && authorization === "create"
                 ? {
                       // decide it as a creation of the type, under its create permission
+                      authorization,
                       authorize: (context: MethodCall) => context.authorizeCreate(),
                   }
                 : isScoped && authorization === "server"
