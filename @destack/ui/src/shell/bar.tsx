@@ -130,7 +130,8 @@ export function ShellBarItem(properties: ShellBarItemProperties): JSX.Element {
 
 /** Render the one action of a shell's bar, such as creating an object, on a filled plate. */
 export function ShellBarAction(
-    properties: Omit<ShellBarItemProperties, "href" | "active" | "badge">,
+    properties: Omit<ShellBarItemProperties, "href" | "active" | "badge"> &
+        Pick<ButtonProperties, "xstyle">,
 ): JSX.Element {
     return (
         <Button
@@ -138,7 +139,7 @@ export function ShellBarAction(
             isIconOnly
             variant="ghost"
             data-slot="shell-bar-action"
-            xstyle={[styles.item, styles.primary]}
+            xstyle={[styles.item, styles.primary, properties.xstyle]}
         />
     );
 }
