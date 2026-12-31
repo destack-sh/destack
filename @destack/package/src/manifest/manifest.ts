@@ -45,6 +45,16 @@ const MANIFEST_ENCODER = new TextEncoder();
 /** The strict UTF-8 decoder reading verified manifest bytes. */
 const MANIFEST_DECODER = new TextDecoder("utf-8", { fatal: true });
 
+/** Every list kind recorded in a build's manifest, in canonical order. */
+const LIST_KINDS: readonly BuildListKind[] = [
+    "files",
+    "declarations",
+    "relationships",
+    "states",
+    "outputs",
+    "exports",
+];
+
 /** The portable structure of a package build manifest. */
 const manifest = schema.object({
     /** The manifest's format, independent of the package version. */
@@ -100,6 +110,15 @@ export const BuildManifest = Object.assign(manifest, {
         return Object.values(value.outputs).filter((output) => output.runtime === runtime);
     },
 
+    /** List a build's list files, or only those of the given kinds. */
+    listFiles(value: BuildManifest, kinds: readonly BuildListKind[] = LIST_KINDS): PackageFile[] {
+        return kinds.flatMap((kind) => {
+            const entry = value.lists[kind];
+
+            return isPackageFile(entry) ? [entry] : Object.values(entry);
+        });
+    },
+
     /** Digest a build's content: its manifest without the release's version and Destack. */
     async content(value: BuildManifest, crypto: DigestCrypto): Promise<Digest> {
         const { destack: _destack, ...rest } = value;
@@ -149,6 +168,16 @@ export const BuildManifest = Object.assign(manifest, {
 
 /** A package build description. */
 export type BuildManifest = schema.Infer<typeof manifest>;
+
+/** One kind of list file recorded in a build's manifest. */
+export type BuildListKind = keyof BuildManifest["lists"];
+
+/** Report whether a manifest list entry is a single file rather than a keyed record of files. */
+function isPackageFile(
+    entry: PackageFile | Readonly<Record<string, PackageFile>>,
+): entry is PackageFile {
+    return typeof entry.digest === "string";
+}
 
 /** An immutable package's retrieval endpoint and manifest digest. */
 export const PackageLocation = schema.object({

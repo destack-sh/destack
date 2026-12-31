@@ -109,6 +109,13 @@ export class BuildFileCache {
         return value.bytes;
     }
 
+    /** Report whether a derived value for a file is cached or currently being read. */
+    hasDerived(digest: Digest, name: string): boolean {
+        const key = `derived ${digest} ${name}`;
+
+        return this.#values.get(key) !== undefined || this.#reads.has(key);
+    }
+
     /** Derive a value from a file by a name, which must always derive the same type. */
     async derive<Value>(
         file: {
