@@ -1326,12 +1326,12 @@ export class Computer implements AsyncDisposable {
         // record the telemetry of the process from its start
         let running: Computer | undefined;
         const telemetry = await Computer.#startTelemetry(base, () => running);
+        cleanup.defer(() => telemetry.shutdown());
+
+        // start it, stopping before its telemetry
         const environment = Environment.instrument(base, telemetry);
         const started = await Computer.start({ ...(await compose(environment)), environment });
-
-        // shut the telemetry down after the machine
         running = started;
-        cleanup.defer(() => telemetry.shutdown());
         cleanup.use(started);
 
         // deliver the stored telemetry until the machine stops
