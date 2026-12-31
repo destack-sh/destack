@@ -218,6 +218,27 @@ test("shard a heavy scenario package across multiple runners", async () => {
     });
 });
 
+test("give a file without a record its own runner", async () => {
+    // record six short scenarios and a long one, and add one that no run recorded
+    const root = await workspace();
+    const store = emptyStore();
+    const name = "@example/heavy";
+    await scenarioPackage(root, store, name, 7, 1_000);
+    await store.record(name, "src/6.scenario.test.ts", 60_000);
+    const { files } = testHost();
+    await files.writeTextFile(join(root, name, "src/new.scenario.test.ts"), "");
+
+    // expect the short ones beside each other
+    const { scenario } = await Schedule.of(root, [name], store, testHost());
+    const short = Array.from({ length: 6 }, (_, index) => `src/${index}.scenario.test.ts`);
+    expect(scenario.map(({ work, milliseconds }) => [work[0]?.files, milliseconds])).toEqual([
+        [["src/6.scenario.test.ts"], 60_000],
+        [["src/new.scenario.test.ts"], 60_000],
+        [short.filter((_, index) => index % 2 === 0), 3_000],
+        [short.filter((_, index) => index % 2 === 1), 3_000],
+    ]);
+});
+
 test("shard a heavy unit package across multiple runners", async () => {
     // record every unit file of @destack/check as heavy so the package exceeds one runner's target
     const store = emptyStore();

@@ -176,7 +176,7 @@ export class Schedule {
             };
         });
 
-        // weigh unknown files and checks by every package's median, or an assumed baseline
+        // weigh the files and checks of packages without a record by the median of the others
         const fileMedian =
             median(read.flatMap(({ durations }) => [...durations.values()])) ??
             ASSUMED_FILE_MILLISECONDS;
@@ -186,11 +186,7 @@ export class Schedule {
         const weighFiles = (
             files: readonly string[],
             durations: ReadonlyMap<string, number>,
-        ): number => {
-            const own = median([...durations.values()]);
-
-            return sum(files.map((file) => durations.get(file) ?? own ?? fileMedian));
-        };
+        ): number => sum(files.map(weigherOf(durations, fileMedian)));
 
         // pack package checks onto fast runners, skipping packages whose check already succeeded
         const checkItems = read
@@ -401,9 +397,7 @@ function splitTier(
 ): TierItem[] {
     // compute each package's initial shard count against the tier's effective target
     const weighted = entries.map((entry) => {
-        // weigh each file by its recorded duration or the package and workspace medians
-        const own = median([...entry.durations.values()]);
-        const weightOf = (file: string) => entry.durations.get(file) ?? own ?? fileMedian;
+        const weightOf = weigherOf(entry.durations, fileMedian);
         const total = sum(entry.files.map(weightOf));
 
         return { entry, weightOf, total };
@@ -514,8 +508,7 @@ function splitItems(
     forceFiles: boolean,
 ): TierItem[] {
     // keep small or single-file packages as one item
-    const own = median([...entry.durations.values()]);
-    const weightOf = (file: string) => entry.durations.get(file) ?? own ?? fileMedian;
+    const weightOf = weigherOf(entry.durations, fileMedian);
     const total = sum(files.map(weightOf));
     const shards =
         files.length > 1 && total > target
@@ -579,6 +572,21 @@ function pack<Packed>(
     }
 
     return bins;
+}
+
+/**
+ * Weigh a package's files by their recorded durations.
+ *
+ * A file without a record weighs as much as the longest one, as it may be new, failed or stopped.
+ * A lower weight would put a stopped file on a full runner, which stops it again.
+ */
+function weigherOf(
+    durations: ReadonlyMap<string, number>,
+    fileMedian: number,
+): (file: string) => number {
+    const longest = durations.size === 0 ? fileMedian : Math.max(...durations.values());
+
+    return (file) => durations.get(file) ?? longest;
 }
 
 /** Read the median of values, absent for none. */
