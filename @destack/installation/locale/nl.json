@@ -973,11 +973,6 @@
                 "* {{{$count} gebeurtenissen}}"
             ]
         },
-        "bdzy7qoj845d": {
-            "source": "The app did not start. Destack tries again in a moment.",
-            "locations": ["src/error/error.ts"],
-            "translation": "De app is niet gestart. Destack probeert het zo opnieuw."
-        },
         "bx4wbb5128eh": {
             "source": "{$objects} added",
             "locations": ["src/object/installation.ts"],
@@ -1104,6 +1099,11 @@
             "context": "label",
             "locations": ["src/object/backup.ts"],
             "translation": "wordt ongedaan gemaakt"
+        },
+        "s3magw5a0y2h": {
+            "source": "The app did not start.",
+            "locations": ["src/error/error.ts"],
+            "translation": "De app is niet gestart."
         },
         "sy3my7nn0uw7": {
             "source": "parent",
