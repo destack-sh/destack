@@ -1923,8 +1923,9 @@ test("close each check once its reader stops", async () => {
     await expect.poll(() => [opened, open]).toEqual([[2], 0]);
 });
 
-test("check creating a type the page lacks", async () => {
-    // let a person write leaflets of their own but no posters, and leave both out of the page's types
+/** Open a page that lacks two types: leaflets a person writes, and posters nobody does. */
+async function openSheets() {
+    // declare the two types
     const [leaflet, poster] = (["leaflet", "poster"] as const).map((name) =>
         defineObject(
             {
@@ -1954,19 +1955,29 @@ test("check creating a type the page lacks", async () => {
     );
     const [leaflets, posters] = [present(leaflet, "leaflets"), present(poster, "posters")];
     const [client, , open] = await openBoards({ card }, [leaflets, posters]);
+
+    // attach the page once a test does
     const actions = new ActionRegistry();
     const attaching = new AbortController();
     onTestFinished(() => attaching.abort());
-    actions.attach(
-        {
-            open,
-            clients: new Map([[client.$scope, client]]),
-            scope: client.$scope,
-            installation: "installation-1",
-            person: PERSON,
-        },
-        attaching.signal,
-    );
+    const attach = () =>
+        actions.attach(
+            {
+                open,
+                clients: new Map([[client.$scope, client]]),
+                scope: client.$scope,
+                installation: "installation-1",
+                person: PERSON,
+            },
+            attaching.signal,
+        );
+
+    return { leaflets, posters, actions, attach };
+}
+
+test("check creating a type the page lacks", async () => {
+    const { leaflets, posters, actions, attach } = await openSheets();
+    attach();
 
     // decide a creation and a template of each, and a method on the scope alone
     const decided = [];
@@ -1982,6 +1993,29 @@ test("check creating a type the page lacks", async () => {
         ["leaflet", true, true, true],
         ["poster", false, false, true],
     ]);
+});
+
+test("check the action that another requires", async () => {
+    // lead to a creation of each type
+    const { leaflets, posters, actions, attach } = await openSheets();
+    const [leaflet, poster] = [leaflets, posters].map((type) =>
+        defineAction({
+            name: `add-${type.name}`,
+            title: t`Add`,
+            icon: "circle",
+            requires: type.action("create"),
+        }),
+    );
+    const adding = [present(leaflet, "adding a leaflet"), present(poster, "adding a poster")];
+
+    // decide nothing before the page attaches, then each as its creation
+    const undecided = adding.map((action) => actions.checks(action, null));
+    attach();
+    const decided = await Promise.all(adding.map((action) => actions.isPermitted(action, null)));
+    expect({ undecided, decided }).toEqual({
+        undecided: [undefined, undefined],
+        decided: [true, false],
+    });
 });
 
 test("offer to add what the home alone attaches to a memo", async () => {

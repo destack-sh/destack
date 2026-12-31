@@ -2116,8 +2116,13 @@ export class ActionRegistry {
         element: Element | null,
         given: JsonObject = {},
     ): readonly PermissionCheck[] | false | undefined {
+        // check the action it requires
+        const { call, requires } = action;
+        if (requires !== undefined) {
+            return this.checks(requires, element);
+        }
+
         // check nothing for a page's own action, or a type without access rows
-        const { call } = action;
         this.#revision();
         if (call === undefined || call.object.storage !== "durable") {
             return [];
