@@ -6,8 +6,14 @@ import { PackageId } from "@destack/package";
 import { nth } from "@destack/schema";
 import { PLATFORM_HANDLES } from "@platform/distribution";
 
-/** Home's package identity, as Home's destack.json in the destack.app repository declares it. */
-const HOME_PACKAGE = PackageId.parse("package-01a205e0-f6ff-7bd0-9567-071511cd9f7c");
+/** The package of each app every space installs, by installation name. */
+const APPS = {
+    [HOME_INSTALLATION]: "package-01a205e0-f6ff-7bd0-9567-071511cd9f7c",
+    calendar: "package-01a29d3d-60cf-7055-8653-4898ee74b0ae",
+    canvas: "package-01a274c4-1437-7583-ab00-3a744480da0e",
+    pages: "package-01a228f9-b2e0-7db4-89f1-dc6a6fa43e96",
+    tasks: "package-01a20874-9902-72d2-82c8-45c26af8a821",
+};
 
 /** The organization operating the platform, as the universe's definition declares it. */
 export const PLATFORM = {
@@ -196,7 +202,7 @@ export const PLATFORM = {
         "upsetjs",
     ],
     transfers: {},
-    // install the forge and observability from the distribution and Home at its latest release in every space
+    // install the forge and observability from the distribution, and each app at its latest release
     installations: [
         { name: FORGE_INSTALLATION, packageId: forgePackage.id, source: { kind: "distribution" } },
         {
@@ -204,11 +210,11 @@ export const PLATFORM = {
             packageId: observabilityPackage.id,
             source: { kind: "distribution" },
         },
-        {
-            name: HOME_INSTALLATION,
-            packageId: HOME_PACKAGE,
-            source: { kind: "channel", channel: "latest" },
-        },
+        ...Object.entries(APPS).map(([name, packageId]) => ({
+            name,
+            packageId: PackageId.parse(packageId),
+            source: { kind: "channel", channel: "latest" } as const,
+        })),
     ],
 } as const satisfies Pick<
     PlatformDefinition,
