@@ -1,4 +1,4 @@
-import { principal } from "@destack/access";
+import { type AccessContext, principal } from "@destack/access";
 import accountPackage from "@destack/account/package";
 import { IconName } from "@destack/icon";
 import { type Localization, Message } from "@destack/locale";
@@ -751,6 +751,7 @@ export class NotificationType {
     async act(
         name: string,
         text: string | undefined,
+        caller: AccessContext,
         context: MethodCallOf<typeof notice, "act">,
     ): Promise<ResultOf<typeof notice, "act">> {
         // require a declared action
@@ -787,7 +788,7 @@ export class NotificationType {
         const isRow = told !== undefined && called.isTypeOf(told);
         const target = isRow ? { ...told, id: row.thread } : row.parent;
 
-        // run it as the person acting
+        // run it as the caller given
         const action = { name, call: ActionCall.from(name, called, call) };
         const values = {
             ...(call.target === undefined
@@ -795,7 +796,7 @@ export class NotificationType {
                 : { [call.target]: { ...target, scope: row.scope } }),
             ...(text === undefined ? {} : { text }),
         };
-        await context.perform(context.caller, action, { values });
+        await context.perform(caller, action, { values });
 
         return row;
     }
