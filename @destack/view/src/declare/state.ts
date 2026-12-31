@@ -98,6 +98,12 @@ const OUTDATED_REASONS: ReadonlySet<string> = new Set([
     "STORE_FORMAT_UNSUPPORTED",
 ]);
 
+/** The failures a page keeps: of its device, and of a module, which Safari imports only once. */
+const RELOADED_REASONS: ReadonlySet<string> = new Set([
+    "DATABASE_UNAVAILABLE",
+    "MODULE_UNREACHABLE",
+]);
+
 /** The description of a failure that the page tries again. */
 const RETRYING = t.context("label")`Trying again…`;
 
@@ -138,6 +144,11 @@ export const ViewState = {
     /** Report whether a failure recovers by itself, as a query of a failing home does. */
     isRecovering(thrown: unknown): boolean {
         return ViewError.is(thrown, "HOME_UNAVAILABLE");
+    },
+
+    /** Report whether only a new page recovers from a failure. */
+    isReloaded(failure: Pick<Failure, "reason">): boolean {
+        return RELOADED_REASONS.has(failure.reason);
     },
 
     /** Read a thrown value, a lost module, worker or format of an outdated page as its build. */
