@@ -1317,8 +1317,13 @@ export class MethodCall<
         return (await view.row(object.table, { id }, namespace)) ?? undefined;
     }
 
-    /** Read the rollups of the target that the method's condition compares. */
-    async measures(id: string | undefined): Promise<JsonObject> {
+    /** Read the rollups that the method's condition compares, undefined for a prediction. */
+    async measures(id: string | undefined): Promise<JsonObject | undefined> {
+        // skip a device, which may lack the related rows
+        if (this.isPredicted) {
+            return undefined;
+        }
+
         // skip a condition on stored fields alone
         const object: ObjectType = this.object;
         const names = object.measuresOf(this.method);

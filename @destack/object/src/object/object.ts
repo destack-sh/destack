@@ -1691,8 +1691,12 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
               );
     }
 
-    /** Refuse a method an object's phase does not take, but the package's own. */
-    refuseBlocked(method: Method, target: Row, measures: JsonObject, at: number): void {
+    /**
+     * Refuse a method an object's phase does not take, but the package's own.
+     *
+     * A prediction has no measures, so it leaves a condition on them to the server.
+     */
+    refuseBlocked(method: Method, target: Row, measures: JsonObject | undefined, at: number): void {
         // read the target's phase, and whether the package's own method calls
         const kind = this.name;
         const isOwn = method.visibility === "package";
@@ -1708,8 +1712,11 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
             throw this.refusal(schema.string().parse(target["id"]), phase);
         }
         // refuse a target outside the method's condition
-        const matcher = this.#matcher(method);
-        if (matcher?.({ ...Table.json(this.table, target), ...measures }) === false) {
+        const row = { ...Table.json(this.table, target), ...measures };
+        const isMet = this.#lacksMeasure(method, row)
+            ? measures === undefined
+            : this.#matcher(method)?.(row) !== false;
+        if (!isMet) {
             throw ObjectError.of(
                 "OBJECT_BLOCKED",
                 `cannot change ${kind}: does not meet the condition of the method`,
@@ -1734,6 +1741,11 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         const compared = Predicate.fields(this.#conditionOf(method));
 
         return names.filter((name) => compared.has(name));
+    }
+
+    /** Report whether a row lacks a rollup that a method's condition compares. */
+    #lacksMeasure(method: Method, row: JsonObject): boolean {
+        return this.measuresOf(method).some((name) => row[name] === undefined);
     }
 
     /** Read the compiled condition of a method, with or without a handler, absent for none. */
@@ -4529,9 +4541,7 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         const isFit = this.lifecycle.allows(method, this.lifecycle.phase(row, at));
 
         // run only on objects that meet the condition, leaving a row without its count to the call
-        const isMet =
-            this.#matcher(method)?.(row) !== false ||
-            this.measuresOf(method).some((each) => row[each] === undefined);
+        const isMet = this.#matcher(method)?.(row) !== false || this.#lacksMeasure(method, row);
 
         // run a transition only from the states it leaves
         const isLeft =
