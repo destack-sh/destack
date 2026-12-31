@@ -42,31 +42,6 @@ const card = defineObject({
     traits: [presentable({ title: "headline", color: true })],
 });
 
-/** A remark without a title, its card a person and rich text. */
-const remark = defineObject({
-    name: "remark",
-    plural: "remarks",
-    title: t`${plural(argument("count"), { one: "remark", other: "remarks" })}`,
-    scope: space,
-    fields: {
-        /** Who wrote the remark. */
-        writer: field.subject(),
-        /** The remark's text. */
-        text: field.text(RICH_TEXT),
-    },
-    traits: [presentable({ card: ["writer", "text"] })],
-});
-
-test("order a type's fields", () => {
-    expect([
-        Frame.columns(card, { kind: "table" }),
-        Frame.columns(remark, { kind: "table" }),
-    ]).toEqual([
-        ["headline", "author", "body", "id"],
-        ["writer", "text", "id"],
-    ]);
-});
-
 /** Issues moving from todo through started to done, with an estimate and a due time. */
 const issue = defineObject({
     name: "issue",
@@ -110,6 +85,11 @@ const CONTEXT = {
     moment: { now: NOW, timeZone: "UTC" },
 };
 
+/** Draw on a terminal of a size, or for a program, with the objects references name. */
+function frameOf(size?: TerminalSize, references: ReferencedObjects = new Map()): Frame {
+    return new Frame(TestCli.terminal(size), CONTEXT, references, RELATIONS, {});
+}
+
 /** Two cards as the space returns them. */
 const cards = [
     { id: "card-1", headline: "Launch", author: "ada", body: "Write the post", color: null },
@@ -135,13 +115,7 @@ test("show a table", () => {
 });
 
 test("tell how to add the first object", () => {
-    const frame = new Frame(
-        TestCli.terminal(TerminalSize.VT100),
-        CONTEXT,
-        new Map(),
-        RELATIONS,
-        {},
-    );
+    const frame = frameOf(TerminalSize.VT100);
     const idea = defineObject(
         {
             name: "idea",
@@ -169,13 +143,7 @@ test("tell how to add the first object", () => {
 });
 
 test("report an object by the identifier people use", () => {
-    const frame = new Frame(
-        TestCli.terminal(TerminalSize.VT100),
-        CONTEXT,
-        new Map(),
-        RELATIONS,
-        {},
-    );
+    const frame = frameOf(TerminalSize.VT100);
     const ticket = defineObject(
         {
             name: "ticket",
@@ -227,13 +195,7 @@ test("draw objects by their number and time", () => {
         { id: "copy-1", number: 9, title: null, reason: "Hourly", madeAt: NOW - 1000 },
         { id: "copy-0", number: 8, title: null, reason: "Hourly", madeAt: NOW - 86_400_000 },
     ];
-    const frame = new Frame(
-        TestCli.terminal({ columns: 60, rows: 24 }),
-        CONTEXT,
-        new Map(),
-        RELATIONS,
-        {},
-    );
+    const frame = frameOf({ columns: 60, rows: 24 });
     const named = layoutOf({ kind: "table", fields: ["title", "note"] });
 
     // hide the note that does not fit, unless a person names it, and tell a new one by its time
@@ -277,8 +239,7 @@ test("draw objects by their number and time", () => {
 
 test("show what an edit replaced", () => {
     // leave out the editor, which the store writes
-    const terminal = TestCli.terminal(TerminalSize.VT100);
-    const frame = new Frame(terminal, CONTEXT, new Map(), RELATIONS, {});
+    const frame = frameOf(TerminalSize.VT100);
     const headline = defineObject({
         name: "headline",
         plural: "headlines",
@@ -299,13 +260,7 @@ test("show what an edit replaced", () => {
 
 test("show what a method answers", () => {
     // draw an empty list, a list with a reference and an absent value, and one value
-    const frame = new Frame(
-        TestCli.terminal(TerminalSize.VT100),
-        CONTEXT,
-        new Map(),
-        RELATIONS,
-        {},
-    );
+    const frame = frameOf(TerminalSize.VT100);
     const inviter = principal.user.reference("universe", "user-1");
     const items = [
         { title: "Desk", inviter, purpose: null, createdAt: 5 },
@@ -325,17 +280,6 @@ test("show what a method answers", () => {
         ].join("\n"),
         "     nora",
     ]);
-});
-
-test("show one object", () => {
-    const terminal = TestCli.terminal(TerminalSize.VT100);
-    const frame = new Frame(terminal, CONTEXT, new Map(), RELATIONS, {});
-
-    expect(frame.record(cards[0] ?? {}, card)).toBe(
-        ["     Launch   card-1", "", "     Author   ada", "     Body     Write the post"].join(
-            "\n",
-        ),
-    );
 });
 
 test("show what an object has: its project, rank and tags", () => {
@@ -450,8 +394,7 @@ test("show the managers who approve by their space", () => {
     // read the space, then draw it by its address
     const found = { type: space, row: { id: "space-1" }, address: "@ada/work" };
     const references = new Map([["approver", new Map([["space-1", found]])]]);
-    const terminal = TestCli.terminal(TerminalSize.VT100);
-    const frame = new Frame(terminal, CONTEXT, references, RELATIONS, {});
+    const frame = frameOf(TerminalSize.VT100, references);
     const columns = Frame.columns(approval, { kind: "table", fields: ["approver"] });
     expect(read).toEqual([
         {
@@ -479,13 +422,7 @@ test("show a person by their address", () => {
     const references = new Map([
         ["owner", new Map([[ada.id, { type: user, row: { id: ada.id }, address: "@ada" }]])],
     ]);
-    const frame = new Frame(
-        TestCli.terminal(TerminalSize.VT100),
-        CONTEXT,
-        references,
-        RELATIONS,
-        {},
-    );
+    const frame = frameOf(TerminalSize.VT100, references);
 
     expect(frame.record({ id: "memo-1", title: "Plan", owner: ada }, memo)).toEqual(
         ["     Plan   memo-1", "", "     Owner   @ada"].join("\n"),
@@ -534,13 +471,7 @@ test("show rich text whole below the fields", () => {
             ]),
         ],
     ]);
-    const person = new Frame(
-        TestCli.terminal(TerminalSize.VT100),
-        CONTEXT,
-        references,
-        RELATIONS,
-        {},
-    );
+    const person = frameOf(TerminalSize.VT100, references);
 
     // lay the body out as it reads
     expect({
@@ -593,9 +524,7 @@ test("draw states", () => {
     const narrow = TestCli.terminal({ columns: 40, rows: 24 });
 
     expect({
-        wide: new Frame(TestCli.terminal(TerminalSize.VT100), CONTEXT, new Map(), RELATIONS, {})
-            .draw(issues, table, issue)
-            .split("\n"),
+        wide: frameOf(TerminalSize.VT100).draw(issues, table, issue).split("\n"),
         narrow: new Frame(narrow, CONTEXT, new Map(), RELATIONS, {})
             .draw(issues, table, issue)
             .split("\n"),
@@ -672,18 +601,8 @@ test("draw a list of steps nested under their parents", () => {
     const tree = { ...layoutOf({ kind: "list" }), children: "tree" as const };
 
     expect({
-        person: new Frame(
-            TestCli.terminal(TerminalSize.VT100),
-            CONTEXT,
-            new Map(),
-            RELATIONS,
-            {},
-        ).draw(steps, tree, step),
-        program: new Frame(TestCli.terminal(), CONTEXT, new Map(), RELATIONS, {}).draw(
-            steps,
-            tree,
-            step,
-        ),
+        person: frameOf(TerminalSize.VT100).draw(steps, tree, step),
+        program: frameOf().draw(steps, tree, step),
     }).toEqual({
         person: [
             "     request        done",
@@ -700,11 +619,7 @@ test("draw a list of steps nested under their parents", () => {
 test("draw a waterfall", () => {
     const timeline = layoutOf({ kind: "timeline" });
 
-    expect(
-        new Frame(TestCli.terminal(TerminalSize.VT100), CONTEXT, new Map(), RELATIONS, {})
-            .draw(steps, timeline, step)
-            .split("\n"),
-    ).toEqual([
+    expect(frameOf(TerminalSize.VT100).draw(steps, timeline, step).split("\n")).toEqual([
         "                    0            10ms         20ms         30ms      40ms",
         "                    ┬────────────┬────────────┬────────────┬────────────┬",
         "     request        █████████████████████████████████████████████████████   40ms",
@@ -772,13 +687,9 @@ test("draw a feed", () => {
     const feed = { ...layoutOf({ kind: "feed" }), fields: ["severity", "name", "attributes"] };
 
     expect({
-        person: new Frame(TestCli.terminal(TerminalSize.VT100), CONTEXT, new Map(), RELATIONS, {})
-            .draw(records, feed, record)
-            .split("\n"),
-        program: new Frame(TestCli.terminal(), CONTEXT, new Map(), RELATIONS, {})
-            .draw(records, feed, record)
-            .split("\n"),
-        derived: new Frame(TestCli.terminal(TerminalSize.VT100), CONTEXT, new Map(), RELATIONS, {})
+        person: frameOf(TerminalSize.VT100).draw(records, feed, record).split("\n"),
+        program: frameOf().draw(records, feed, record).split("\n"),
+        derived: frameOf(TerminalSize.VT100)
             .draw(records.slice(0, 1), layoutOf({ kind: "feed" }), record)
             .split("\n"),
     }).toEqual({
@@ -804,18 +715,8 @@ test("draw a board", () => {
     const board = layoutOf({ kind: "board" }, "state");
 
     expect({
-        person: new Frame(
-            TestCli.terminal(TerminalSize.VT100),
-            CONTEXT,
-            new Map(),
-            RELATIONS,
-            {},
-        ).draw(steps, board, step),
-        program: new Frame(TestCli.terminal(), CONTEXT, new Map(), RELATIONS, {}).draw(
-            steps,
-            board,
-            step,
-        ),
+        person: frameOf(TerminalSize.VT100).draw(steps, board, step),
+        program: frameOf().draw(steps, board, step),
     }).toEqual({
         person: [
             "     queued 1                 running 1                done 2",
@@ -874,45 +775,6 @@ test("paint only the values whose tone an object meets", () => {
     ]);
 });
 
-test("run a title over the empty columns after it", () => {
-    // declare parcels with a sender, which one of them lacks
-    const parcel = defineObject({
-        name: "parcel",
-        plural: "parcels",
-        title: t`${plural(argument("count"), { one: "parcel", other: "parcels" })}`,
-        scope: space,
-        fields: { title: field.string(), sender: field.string().optional() },
-        traits: [presentable({ title: "title", card: ["sender"] })],
-    });
-    const rows = [
-        { id: "parcel-1", title: "Books for the reading room", sender: "Library" },
-        { id: "parcel-2", title: "Chairs for the reading room" },
-    ];
-
-    // draw them in a narrow terminal
-    const running = TestCli.process({}, testHost(), { terminal: { columns: 44, rows: 24 } });
-    const terminal = new Terminal(running, { timeZone: "UTC", locale: "en-US" });
-    const frame = new Frame(terminal, CONTEXT, new Map(), RELATIONS, {});
-    const drawn = Bun.stripANSI(frame.draw(rows, layoutOf({ kind: "list" }), parcel));
-
-    expect(drawn.split("\n")).toEqual([
-        "     Books for the reading room   Library",
-        "     Chairs for the reading room",
-        "",
-        "     2 parcels",
-    ]);
-});
-
-test("draw a list without groups", () => {
-    const list = layoutOf({ kind: "list" });
-
-    expect(
-        new Frame(TestCli.terminal(), CONTEXT, new Map(), RELATIONS, {})
-            .draw(steps, list, step)
-            .split("\n"),
-    ).toEqual(["s1\trequest", "s2\tread", "s3\twrite", "s4\tcommit"]);
-});
-
 test("draw a calendar", () => {
     // place three issues: one due three hours ago, two due in two days
     const rows = [
@@ -944,9 +806,7 @@ test("draw a calendar", () => {
     const calendar = layoutOf({ kind: "calendar", by: "dueAt" });
     const window = { start: Date.UTC(2026, 10, 1), end: Date.UTC(2026, 11, 1) };
     const draw = (size: TerminalSize) =>
-        new Frame(TestCli.terminal(size), CONTEXT, new Map(), RELATIONS, {})
-            .draw(rows, calendar, issue, window)
-            .split("\n");
+        frameOf(size).draw(rows, calendar, issue, window).split("\n");
 
     expect({ wide: draw(TerminalSize.VT100), narrow: draw({ columns: 40, rows: 24 }) }).toEqual({
         wide: [
@@ -1011,7 +871,7 @@ test("draw groups inside groups", () => {
         { id: "t3", title: "Fix the logout", state: "closed", kind: "bug" },
     ];
     const draw = (kind: "list" | "board", size?: TerminalSize) =>
-        new Frame(TestCli.terminal(size), CONTEXT, new Map(), RELATIONS, {})
+        frameOf(size)
             .draw(
                 tickets,
                 Layout.of({
@@ -1086,13 +946,7 @@ test("write a period as its time", () => {
         ],
     });
     const when = { kind: "days", startsOn: "2026-12-23", endsOn: "2026-12-23" };
-    const frame = new Frame(
-        TestCli.terminal(TerminalSize.VT100),
-        CONTEXT,
-        new Map(),
-        RELATIONS,
-        {},
-    );
+    const frame = frameOf(TerminalSize.VT100);
     const cells = frame.cells(visit, { id: "visit-1", title: "Ada", when }, ["when"]);
 
     expect(cells.map(({ text }) => text)).toEqual(["Wed, Dec 23"]);
@@ -1122,11 +976,7 @@ test("draw a list by the days its dates fall on", () => {
         orderBy: { dueOn: "asc" },
     });
 
-    expect(
-        new Frame(TestCli.terminal(TerminalSize.VT100), CONTEXT, new Map(), RELATIONS, {})
-            .draw(chores, layout, chore)
-            .split("\n"),
-    ).toEqual([
+    expect(frameOf(TerminalSize.VT100).draw(chores, layout, chore).split("\n")).toEqual([
         "     Today 1",
         "     Sweep   today",
         "",

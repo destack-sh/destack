@@ -3,6 +3,7 @@ import { FIXTURE_RELEASE } from "@destack/machine/computer/test";
 import { type JsonObject, present, schema } from "@destack/schema";
 import { expect, test } from "@destack/test";
 import { jsonLines, TestCli } from "../test/cli.ts";
+import { open } from "../test/catalog.ts";
 import { HOME, TestWorld } from "@destack/machine/test";
 import { DESKTOP_OBJECTS } from "@destack/desktop/server";
 import { installation } from "@destack/installation/object";
@@ -24,8 +25,7 @@ function sourceOptions(value: JsonObject): string[] {
 
 test("install, update and place an app", async () => {
     // open the owner's home, the notebooks published by their example organization
-    const world = await TestWorld.open(notebooksHome, { localObjects: DESKTOP_OBJECTS });
-    const terminal = await TestCli.open(await world.computer(HOME), world.owner, { NO_COLOR: "1" });
+    const terminal = await open(notebooksHome);
     const run = (words: readonly string[]) => terminal.run(["--space", "home", ...words]);
     const install = ["installations", "new", "--package-id", "@example/notebooks"];
 
@@ -221,8 +221,7 @@ test("delete an installation and purge its data", async () => {
 
 test("read a package by its name", async () => {
     // open the owner's home
-    const world = await TestWorld.open(notebooksHome, { localObjects: DESKTOP_OBJECTS });
-    const terminal = await TestCli.open(await world.computer(HOME), world.owner, { NO_COLOR: "1" });
+    const terminal = await open(notebooksHome);
     const run = (words: readonly string[]) => terminal.run(["--space", "home", ...words]);
 
     // read a known name and an unknown name

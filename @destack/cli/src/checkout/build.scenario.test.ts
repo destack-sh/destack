@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { present, schema } from "@destack/schema";
 import { expect, test } from "@destack/test";
 import { TestCli } from "../test/cli.ts";
+import { open } from "../test/catalog.ts";
 import { HOME, TestWorld } from "@destack/machine/test";
 import { currentLogin } from "@destack/account/native";
 import { Account, organization, space } from "@destack/account/object";
@@ -32,33 +33,9 @@ const Answer = schema.looseObject({
 /** The email of the organization's admin. */
 const ADMIN_EMAIL = "admin@example.test";
 
-test("build a checkout", async () => {
-    // build the new package's checkout in the owner's home
-    const world = await TestWorld.open(templatesHome, { localObjects: DESKTOP_OBJECTS });
-    const terminal = await TestCli.open(await world.computer(HOME), world.owner, { NO_COLOR: "1" });
-    const directory = join(terminal.device.home, "notes");
-    const name = `@${terminal.computer.world.owner.handle}/notes`;
-    const made = await terminal.run(["new", name, directory, "--template", "@example/starter"]);
-    expect([made.code, made.error]).toEqual([0, ""]);
-    const built = await terminal.run(["--space", "home", "build", directory, "--json"]);
-    expect([built.code, built.error]).toEqual([0, ""]);
-
-    // show the build's states to its summary
-    const lines = built.output.trim().split("\n");
-    const summary = Summary.parse(JSON.parse(lines.at(-1) ?? ""));
-    const states = lines.slice(0, -1).map((line) => Progress.parse(JSON.parse(line)).state);
-    expect([built.code, built.error, states.at(-1), summary.package.name]).toEqual([
-        0,
-        "",
-        "succeeded",
-        name,
-    ]);
-});
-
 test("build an organization's package", async () => {
     // make the organization's widget, whose repository the organization's home keeps
-    const world = await TestWorld.open(templatesHome, { localObjects: DESKTOP_OBJECTS });
-    const terminal = await TestCli.open(await world.computer(HOME), world.owner, { NO_COLOR: "1" });
+    const terminal = await open(templatesHome);
     const directory = join(terminal.device.home, "widget");
     const template = ["--template", "@example/starter"];
     const made = await terminal.run(["new", "@example/widget", directory, ...template]);

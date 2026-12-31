@@ -29,7 +29,7 @@ test("find an account by its title beside its handle", async () => {
     expect(found.map(({ id }) => id)).toEqual([account, account]);
 });
 
-test("create a repository", async () => {
+test("create and delete a repository", async () => {
     // create a platform repository in the owner's forge
     const terminal = await open();
     const { owner } = terminal.computer.world;
@@ -40,7 +40,16 @@ test("create a repository", async () => {
     const listed = await line(terminal, ["repositories", "--json"]);
     const named = ["--account", "owner", "--name", "docs", "--hosting", "platform"];
     const refused = await line(terminal, ["repository", "new", ...named]);
-    const Repository = schema.looseObject({ name: schema.string(), hosting: schema.string() });
+    const Repository = schema.looseObject({
+        id: schema.string(),
+        name: schema.string(),
+        hosting: schema.string(),
+    });
+
+    // delete it, then change it in the trash
+    const { id } = Repository.parse(JSON.parse(created.output));
+    const deleted = await line(terminal, ["repository", id, "delete"]);
+    const updated = await line(terminal, ["repository", id, "update", "--name", "docs"]);
 
     // expect the repository created, and listed by its name and hosting
     expect({
@@ -51,6 +60,8 @@ test("create a repository", async () => {
             .map(({ name, hosting }) => [name, hosting]),
         // refuse a handle no account has
         refused: [refused.code, refused.error.trim()],
+        deleted,
+        updated: [updated.code, updated.error],
     }).toEqual({
         created: [0, "", "site"],
         listed: [["site", "platform"]],
@@ -58,50 +69,11 @@ test("create a repository", async () => {
             1,
             "error  account 'owner' not found: pass an identifier or a title, as 'accounts' lists them\nreason  @destack/object OBJECT_NOT_FOUND",
         ],
-    });
-});
-
-test("move a deleted repository to the trash", async () => {
-    // create a repository, then delete it
-    const terminal = await open();
-    const { account } = terminal.computer.world.owner;
-    const repository = ["--account", account, "--name", "site", "--hosting", "platform"];
-    const created = await line(terminal, ["repository", "new", ...repository, "--json"]);
-    const { id } = schema.looseObject({ id: schema.string() }).parse(JSON.parse(created.output));
-    const deleted = await line(terminal, ["repository", id, "delete"]);
-    const updated = await line(terminal, ["repository", id, "update", "--name", "docs"]);
-
-    // expect the trash receipt, then a refusal with the restore hint
-    expect({
-        deleted: [deleted.code, deleted.output, deleted.error],
-        updated: [updated.code, updated.error],
-    }).toEqual({
-        deleted: [0, `“site” moved to trash ${id}\n`, ""],
+        deleted: { code: 0, output: `“site” moved to trash ${id}\n`, error: "" },
         updated: [
             1,
             `error  cannot change repository '${id}': in the trash, so call 'restore' first\nreason  @destack/object TRASH_BLOCKED\n`,
         ],
-    });
-});
-
-test("watch objects", async () => {
-    // watch the cards, then create one
-    const terminal = await open(boardHome);
-    const watching = terminal.start(["--space", "home", "cards", "--watch", "--json"]);
-    await watching.waitLines(1);
-    const id = await create(terminal, "Plans");
-    await watching.waitLines(2);
-
-    // stop watching as Ctrl-C does
-    watching.interrupt();
-    const { code, output, error } = await watching.result;
-    const stored = await terminal.object(card, "work", id);
-
-    // print the created card as a JSON line
-    expect({ code, lines: jsonLines(output), error }).toEqual({
-        code: 130,
-        lines: [[], [stored]],
-        error: "",
     });
 });
 
@@ -180,21 +152,31 @@ test("watch every row past a list page", async () => {
         await create(terminal, title);
     }
 
-    // watch the cards until interrupted
+    // watch the cards, create one more, and stop as Ctrl-C does
     const listed = await line(terminal, ["cards", "--json"]);
     const watching = terminal.start(["--space", "home", "cards", "--watch", "--json"]);
     await watching.waitLines(1);
+    const id = await create(terminal, "Plans");
+    await watching.waitLines(2);
     watching.interrupt();
     const watched = await watching.result;
+    const [first, second] = jsonLines(watched.output);
+    const rows = schema.array(schema.looseObject({ id: schema.string() })).parse(second);
 
-    // list and watch every card
+    // list and watch every card, then print them again with the created one
     expect({
         listed: counted(JSON.parse(listed.output)),
-        watched: jsonLines(watched.output).map(counted),
+        first: counted(first),
+        second: rows.length,
+        created: rows.filter((row) => row.id === id),
+        code: watched.code,
         error: watched.error,
     }).toEqual({
         listed: count,
-        watched: [count],
+        first: count,
+        second: count + 1,
+        created: [await terminal.object(card, "work", id)],
+        code: 130,
         error: "",
     });
 });

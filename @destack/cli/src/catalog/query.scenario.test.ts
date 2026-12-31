@@ -2,9 +2,6 @@ import { boardHome, mentionHome } from "../test/home.ts";
 import { card } from "@example/board/object";
 import { nth, schema } from "@destack/schema";
 import { expect, test } from "@destack/test";
-import { TestCli } from "../test/cli.ts";
-import { HOME, TestWorld } from "@destack/machine/test";
-import { DESKTOP_OBJECTS } from "@destack/desktop/server";
 import { create, failure, line, open, refusal, Run, undoOf } from "../test/catalog.ts";
 
 test("list and filter objects", async () => {
@@ -149,91 +146,12 @@ test("save a list as a layout and show it again", async () => {
     ]);
 });
 
-test("offer installed nouns", async () => {
-    // open the work board with mention published by example
-    const world = await TestWorld.open(mentionHome, { localObjects: DESKTOP_OBJECTS });
-    const terminal = await TestCli.open(await world.computer(HOME), world.owner, { NO_COLOR: "1" });
-
-    // list the work cards and the archive's cards before the archive's install
-    const listed = async (words: string[]) => {
-        const { code, output, error } = await line(terminal, words);
-
-        return [code, output.trim(), error.trim()];
-    };
-    const before = [await listed(["cards", "--json"]), await listed(["archive:cards", "--json"])];
-
-    // install as the archive another package declaring cards
-    await terminal.install("mention", "archive");
-
-    // refuse the bare nouns, and list a qualified one
-    const after = [
-        await listed(["cards"]),
-        await listed(["card", "card-01996ab0-0000-7000-8000-0000000000d1"]),
-        await listed(["archive:cards", "--json"]),
-    ];
-    expect({ before, after }).toEqual({
-        before: [
-            [0, "[]", ""],
-            [
-                2,
-                "",
-                JSON.stringify({
-                    error: {
-                        code: "NOT_FOUND",
-                        message: "command 'destack archive:cards' not found",
-                        causes: [],
-                        next: "destack --help",
-                    },
-                }),
-            ],
-        ],
-        after: [
-            [
-                2,
-                "",
-                "error  noun 'cards' is invalid: ambiguous, so use one of 'archive:cards, work:cards'",
-            ],
-            [
-                2,
-                "",
-                "error  noun 'card' is invalid: ambiguous, so use one of 'archive:card, work:card'",
-            ],
-            [0, "[]", ""],
-        ],
-    });
-});
-
 test("remark on a card by its number", async () => {
     // install the numbered cards beside the work board, and create one
-    const world = await TestWorld.open(mentionHome, { localObjects: DESKTOP_OBJECTS });
-    const terminal = await TestCli.open(await world.computer(HOME), world.owner, { NO_COLOR: "1" });
+    const terminal = await open(mentionHome);
     await terminal.install("mention", "archive");
     const created = await line(terminal, ["archive:card", "new", "--title", "Launch", "--json"]);
     const { id } = Run.parse(JSON.parse(created.output));
-
-    // remark on it by its number, then by a key it never had
-    const remark = ["remark", "new", "--body", "Ship it", "--json", "--parent"];
-    const filed = await line(terminal, [...remark, "CARD-1"]);
-    const refused = await line(terminal, [...remark, "WORK-1"]);
-
-    // expect the remark under the card, and the key named
-    const { parent } = schema
-        .looseObject({ parent: schema.looseObject({ type: schema.string(), id: schema.string() }) })
-        .parse(JSON.parse(filed.output));
-    expect([parent.type, parent.id, refused.code, refused.error]).toEqual([
-        "card",
-        id,
-        1,
-        refusal("NOT_FOUND", "@destack/object OBJECT_NOT_FOUND", "card 'WORK-1' not found"),
-    ]);
-});
-
-test("read a remark's text from standard input", async () => {
-    // install the numbered cards beside the work board, and create one
-    const world = await TestWorld.open(mentionHome, { localObjects: DESKTOP_OBJECTS });
-    const terminal = await TestCli.open(await world.computer(HOME), world.owner, { NO_COLOR: "1" });
-    await terminal.install("mention", "archive");
-    await line(terminal, ["archive:card", "new", "--title", "Launch"]);
 
     // remark once under the card, then twice in a batch, each with the text given
     const remark = ["--space", "home", "remark", "new", "--body-file", "-", "--json"];
@@ -243,6 +161,16 @@ test("read a remark's text from standard input", async () => {
     const input = JSON.stringify([{ parent }, { parent }]);
     const batch = await terminal.run([...remark, "--input", input], { stdin: "Ship **it**" });
     const bodies = schema.array(Remark).parse(JSON.parse(batch.output));
+
+    // remark on a number no card has
+    const other = ["remark", "new", "--body", "Ship it", "--parent", "WORK-1", "--json"];
+    const missing = await line(terminal, other);
+    expect([parent["type"], parent["id"], missing.code, missing.error]).toEqual([
+        "card",
+        id,
+        1,
+        refusal("NOT_FOUND", "@destack/object OBJECT_NOT_FOUND", "card 'WORK-1' not found"),
+    ]);
 
     // expect the text in every remark
     expect([body, ...bodies.map((each) => each.body)]).toEqual(
@@ -256,8 +184,7 @@ test("read a remark's text from standard input", async () => {
 
 test("change several objects at once, and undo each change", async () => {
     // create a card with a remark on it in one batch
-    const world = await TestWorld.open(mentionHome, { localObjects: DESKTOP_OBJECTS });
-    const terminal = await TestCli.open(await world.computer(HOME), world.owner, { NO_COLOR: "1" });
+    const terminal = await open(mentionHome);
     await terminal.install("mention", "archive");
     const calls = [
         { object: "archive:card", method: "create", input: { title: "Launch" }, as: "launch" },

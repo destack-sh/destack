@@ -169,9 +169,24 @@ async function openRegional() {
     return { world, terminal, space, id };
 }
 
-test("change a space's setting", async () => {
-    // move the region the space serves, then remove it
+test("change an app's settings", async () => {
+    // set and reset the units a person prefers
     const { world, terminal, space, id } = await openRegional();
+    const personal = ["--space", space, "setting", "units"];
+    const states = await change(terminal, personal, ["imperial", "metric"]);
+    const units = { package: "@example/regional", name: "units", scope: "account" };
+    expect(states).toEqual([
+        { ...units, value: "imperial", state: "set" },
+        { value: "imperial", sources: ["value"] },
+        { ...units, value: "metric", state: "set" },
+        { value: "metric", sources: ["value"] },
+        { ...units, value: "metric", state: "set" },
+        { value: "metric", sources: ["value"] },
+        { ...units, value: "metric", state: "default" },
+        { value: "metric", sources: ["default"] },
+    ]);
+
+    // move the region the space serves, then remove it
     const words = ["--space", space, "setting", "region"];
     const before = await effective(terminal, words);
     const set = await output(terminal, [...words, "set", "us"]);
@@ -196,24 +211,4 @@ test("change a space's setting", async () => {
         ],
         failures: [`cannot read setting '${id}/region': missing default and value`],
     });
-});
-
-test("change a personal setting of an app", async () => {
-    // change a setting the installed app declares
-    const { terminal, space } = await openRegional();
-    const words = ["--space", space, "setting", "units"];
-    const states = await change(terminal, words, ["imperial", "metric"]);
-
-    // follow the person's value, then the app's default
-    const shown = { package: "@example/regional", name: "units", scope: "account" };
-    expect(states).toEqual([
-        { ...shown, value: "imperial", state: "set" },
-        { value: "imperial", sources: ["value"] },
-        { ...shown, value: "metric", state: "set" },
-        { value: "metric", sources: ["value"] },
-        { ...shown, value: "metric", state: "set" },
-        { value: "metric", sources: ["value"] },
-        { ...shown, value: "metric", state: "default" },
-        { value: "metric", sources: ["default"] },
-    ]);
 });

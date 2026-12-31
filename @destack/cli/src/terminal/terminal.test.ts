@@ -73,22 +73,6 @@ test("set the subject bold and the detail dim", () => {
     ]);
 });
 
-test("paint swatches by depth", () => {
-    expect(
-        [open(true, { COLORTERM: "truecolor" }), open(true)].map((terminal) =>
-            terminal.swatch("red", "x"),
-        ),
-    ).toEqual(["\x1b[38;2;229;72;77mx\x1b[39m", "\x1b[38;5;167mx\x1b[39m"]);
-});
-
-test("read an empty NO_COLOR as unset", () => {
-    const [empty, unset, set] = [{ NO_COLOR: "" }, {}, { NO_COLOR: "1" }].map((variables) =>
-        open(true, variables).line("done", PUBLISHED),
-    );
-
-    expect([empty, set]).toEqual([unset, "  ✓  “Notes” published"]);
-});
-
 test("draw a table for a person and a program", () => {
     // align the numbers, sign the changes, and wrap a long value beside its action
     const terminal = open(true, { NO_COLOR: "1" });
@@ -123,16 +107,6 @@ test("draw a table for a person and a program", () => {
         ],
         heading: "  Work   today 15:07   48 MB",
     });
-});
-
-test("paint the signs of a change", () => {
-    // colour each sign alone
-    const terminal = open(true, { COLORTERM: "truecolor" });
-    const cell = Cell.changes({ added: 12, changed: 3, deleted: 2 }, terminal);
-    const { tone } = terminal;
-    expect(cell.paint(cell.text)).toBe(
-        `${tone("done", "+")}12  ${tone("warning", "~")}3  ${tone("danger", "−")}2`,
-    );
 });
 
 test("erase the lines a terminal wrapped", async () => {

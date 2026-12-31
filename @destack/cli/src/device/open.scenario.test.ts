@@ -17,7 +17,7 @@ async function output(terminal: TestCli, words: readonly string[]): Promise<stri
     return shown.output;
 }
 
-test("open a link", async () => {
+test("open a link and a space", async () => {
     const world = await TestWorld.open(scenarios.home, { localObjects: DESKTOP_OBJECTS });
     const terminal = await TestCli.open(await world.computer(HOME), world.owner);
     const { device } = terminal;
@@ -45,19 +45,10 @@ test("open a link", async () => {
         answered: { link },
         windows: [[link, "view", "waiting"]],
     });
-});
 
-test("open the space without a target", async () => {
-    const world = await TestWorld.open(scenarios.home, { localObjects: DESKTOP_OBJECTS });
-    const terminal = await TestCli.open(await world.computer(HOME), world.owner);
-
-    // open the space the terminal acts in while a desktop runs
-    await using desktop = await new DesktopLock(
-        terminal.device.home,
-        terminal.computer.environment,
-    ).acquire();
-    const answered = await output(terminal, ["--space", "home", "open"]);
-    expect(answered).toBe(`${JSON.stringify({ link: `destack-local:@${world.owner.handle}` })}\n`);
+    // open the space the terminal acts in, without a target
+    const space = await output(terminal, ["--space", "home", "open"]);
+    expect(space).toBe(`${JSON.stringify({ link: `destack-local:@${world.owner.handle}` })}\n`);
 });
 
 test("open an object", async () => {

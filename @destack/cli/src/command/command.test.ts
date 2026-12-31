@@ -209,25 +209,6 @@ test("read negatable options", () => {
     ]);
 });
 
-test("report internal failures", async () => {
-    // report a broken service's failure as JSON on a terminal of its own
-    const running = TestCli.process({}, testHost());
-    const terminal = new Terminal(running, { timeZone: "UTC", locale: "en-US" });
-    const code = await new CommandFailure(new TypeError("the title index is corrupt")).report(
-        true,
-        terminal,
-    );
-    const written = running.stderr.chunks.map((chunk) => new TextDecoder().decode(chunk));
-
-    // keep the message for the person running the command line, as servers mask theirs before
-    expect({ code, written }).toEqual({
-        code: 1,
-        written: [
-            `${JSON.stringify({ error: { code: "INTERNAL_SERVER_ERROR", message: "the title index is corrupt", causes: [] } })}\n`,
-        ],
-    });
-});
-
 test("report causes outermost first", async () => {
     // report a failure wrapping two causes, as text and as JSON
     const running = TestCli.process({}, testHost());

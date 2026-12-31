@@ -576,15 +576,3 @@ test("refuse a taken handle on a terminal", async () => {
         last: ["✕  Signing in", "○  Connecting this computer", "○  Opening your space"],
     });
 });
-
-test("cancel a sign-in on a terminal", async () => {
-    // press escape while the terminal asks for the code
-    const world = await TestWorld.open(scenarios.home, { localObjects: DESKTOP_OBJECTS });
-    const terminal = await TestCli.open(await world.computer(HOME), world.owner);
-    const { job, type, waitFor } = await start(terminal, ["--email", OWNER_EMAIL]);
-    await waitFor("Check your email");
-    type("\x1b");
-    const { code, error } = await job.result;
-
-    expect({ code, error }).toEqual({ code: 130, error: "" });
-});

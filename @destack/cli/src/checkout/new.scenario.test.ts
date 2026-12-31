@@ -5,6 +5,7 @@ import { schema } from "@destack/schema";
 import { Workspace } from "@destack/build";
 import { expect, test, vi } from "@destack/test";
 import { TestCli } from "../test/cli.ts";
+import { open } from "../test/catalog.ts";
 import { testHost } from "@destack/test/host";
 import { HOME, TestWorld } from "@destack/machine/test";
 import { DESKTOP_OBJECTS } from "@destack/desktop/server";
@@ -33,8 +34,7 @@ async function git(directory: string, ...command: readonly string[]): Promise<st
 
 test("make a package from a template", async () => {
     // open the owner's home, the template published by their example organization
-    const world = await TestWorld.open(starterHome, { localObjects: DESKTOP_OBJECTS });
-    const terminal = await TestCli.open(await world.computer(HOME), world.owner, { NO_COLOR: "1" });
+    const terminal = await open(starterHome);
 
     // make a package from the template in a new repository, checked out in a directory
     const directory = join(terminal.device.home, "notes");

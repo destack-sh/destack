@@ -5,6 +5,7 @@ import { type Installation, installation } from "@destack/installation/object";
 import { expect, test } from "@destack/test";
 import { testHost } from "@destack/test/host";
 import { TestCli, type TerminalInput } from "../test/cli.ts";
+import { open } from "../test/catalog.ts";
 import { HOME, TestWorld } from "@destack/machine/test";
 import { DESKTOP_OBJECTS } from "@destack/desktop/server";
 
@@ -171,49 +172,18 @@ test("follow latest then pin", async () => {
     });
 });
 
-test("publish checkouts with --yes", async () => {
-    // point a committed checkout's remote of the universe at a repository the universe lacks
-    const world = await TestWorld.open(starterHome, { localObjects: DESKTOP_OBJECTS });
-    const terminal = await TestCli.open(await world.computer(HOME), world.owner, { NO_COLOR: "1" });
+test("publish a checkout again only once it changes", async () => {
+    // point a committed checkout's remote at a repository the universe lacks, and publish it twice
+    const terminal = await open(starterHome);
     const { name, directory } = await notebooks(terminal, "committed");
     const [remote = "", url = ""] = (await git(directory, "remote", "-v")).split(/\s+/u);
-    const pointed = new URL(`/${name}.git`, url).href;
     await git(directory, "remote", "set-url", remote, new URL("/@gone/notebooks.git", url).href);
-
-    // publish it, then try one with uncommitted changes
-    const published = PublishOutput.parse(await json(terminal, ["publish", directory, "--yes"]));
-    const uncommitted = await notebooks(terminal, "uncommitted");
-    const refused = await terminal.run([
-        "--space",
-        "home",
-        "publish",
-        uncommitted.directory,
-        "--yes",
-    ]);
-
-    expect({
-        version: present(published.releases.at(-1), "the published checkout").package.version,
-        remote: await git(directory, "remote", "get-url", remote),
-        refused: [refused.code, refused.error.split("\n")[0]],
-    }).toEqual({
-        // release at the month's first, pointing the remote at the package's own repository again
-        version: NEXT_RELEASE,
-        remote: pointed,
-        // refuse to release the uncommitted changes, since a release is a commit
-        refused: [
-            1,
-            `error  cannot release checkout '${uncommitted.directory}': uncommitted changes in 'src/change.ts'`,
-        ],
-    });
-});
-
-test("publish a checkout again only once it changes", async () => {
-    // publish a committed checkout twice
-    const world = await TestWorld.open(starterHome, { localObjects: DESKTOP_OBJECTS });
-    const terminal = await TestCli.open(await world.computer(HOME), world.owner, { NO_COLOR: "1" });
-    const { directory } = await notebooks(terminal, "committed");
     const first = PublishOutput.parse(await json(terminal, ["publish", directory, "--yes"]));
     const again = PublishOutput.parse(await json(terminal, ["publish", directory, "--yes"]));
+
+    // expect the remote at the package's own repository again
+    const pointed = await git(directory, "remote", "get-url", remote);
+    expect(pointed).toBe(new URL(`/${name}.git`, url).href);
 
     // yank the release, then publish the same commit
     const where = ["--where", `version = ${NEXT_RELEASE}`];
@@ -264,7 +234,6 @@ test("publish a checkout again only once it changes", async () => {
     ]);
 
     // expect the branch at the released commit, and a refusal once HEAD is behind it or left it
-    const [remote = ""] = (await git(directory, "remote")).split("\n");
     const blocked = [
         1,
         `error  cannot release checkout '${directory}': branch 'main' at '${remote}' has other commits, so pull 'main' from '${remote}' first`,
@@ -273,4 +242,12 @@ test("publish a checkout again only once it changes", async () => {
         status,
         ...[behind, refused].map(({ code, error }) => [code, error.split("\n")[0]]),
     ]).toEqual([`## main...${remote}/main`, blocked, blocked]);
+
+    // refuse to release uncommitted changes, since a release is a commit
+    const uncommitted = await notebooks(terminal, "uncommitted");
+    const changed = await terminal.run(["publish", uncommitted.directory, "--yes"]);
+    expect([changed.code, changed.error.split("\n")[0]]).toEqual([
+        1,
+        `error  cannot release checkout '${uncommitted.directory}': uncommitted changes in 'src/change.ts'`,
+    ]);
 });

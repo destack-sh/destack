@@ -1,10 +1,8 @@
 import { comment, reaction, TextSelection, TextSpan } from "@destack/object";
-import { DESKTOP_OBJECTS } from "@destack/desktop/server";
-import { HOME, TestWorld } from "@destack/machine/test";
 import { schema } from "@destack/schema";
 import { expect, test } from "@destack/test";
 import { remark } from "@example/mention/object";
-import { line, refusal, Run } from "../test/catalog.ts";
+import { line, open, refusal, Run } from "../test/catalog.ts";
 import { TestCli } from "../test/cli.ts";
 import { mentionHome } from "../test/home.ts";
 
@@ -77,9 +75,8 @@ function replaced(find: string, body: string): string[] {
 }
 
 /** Open the owner's home with a card to remark on. */
-async function open(): Promise<TestCli> {
-    const world = await TestWorld.open(mentionHome, { localObjects: DESKTOP_OBJECTS });
-    const terminal = await TestCli.open(await world.computer(HOME), world.owner, { NO_COLOR: "1" });
+async function openCard(): Promise<TestCli> {
+    const terminal = await open(mentionHome);
     await terminal.install("mention", "archive");
     await line(terminal, ["archive:card", "new", "--title", "Launch"]);
 
@@ -103,7 +100,7 @@ async function read(terminal: TestCli, id: string): Promise<string> {
 
 test("replace three passages of a page beside a comment", async () => {
     // write the page, then write what it prints as a second page
-    const terminal = await open();
+    const terminal = await openCard();
     const id = await write(terminal, PAGE);
     const printed = await read(terminal, id);
     const copy = await write(terminal, printed);
@@ -173,7 +170,7 @@ test("replace three passages of a page beside a comment", async () => {
 
 test("replace a passage of a remark's text", async () => {
     // replace a bold passage by its plain words, then refuse one it does not have
-    const terminal = await open();
+    const terminal = await openCard();
     const id = await write(terminal, "Ship **it** now");
     const splice = ["remark", id, "splice", "--body"];
     await line(terminal, [...splice, "the *site*", "--find", "it"]);

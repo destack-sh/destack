@@ -231,15 +231,38 @@ test("validate paired server, TLS, and provider settings", async () => {
     const directory = await base.files.makeTemporaryDirectory("destack-config-");
     onTestFinished(() => base.files.remove(directory, { recursive: true, force: true }));
     const credentialsProvider = {
-        resolve: async () => ({
-            accessKeyId: "AKIATEST",
-            secretAccessKey: "test-secret",
-        }),
+        resolve: async () => ({ accessKeyId: "AKIATEST", secretAccessKey: "test-secret" }),
     };
+
+    // write a certificate, its authority and an authority without text
     const certificate = join(directory, "origin.pem");
     const authority = join(directory, "ca.pem");
+    const emptyAuthority = join(directory, "empty-ca.pem");
+    const missingAuthority = join(directory, "missing-ca.pem");
     await base.files.writeTextFile(certificate, "CERT-PEM");
     await base.files.writeTextFile(authority, "CA-PEM");
+    await base.files.writeTextFile(emptyAuthority, "   \n");
+
+    /** Read a configuration of a kind from a file, with the secrets beside it. */
+    const read = async <Read>(
+        kind: {
+            read: (from: typeof base, credentials: typeof credentialsProvider) => Promise<Read>;
+        },
+        configuration: object,
+        secrets?: object,
+    ) => {
+        const path = join(directory, "configuration.json");
+        const secretsPath = join(directory, "secrets.json");
+        const from = secrets === undefined ? {} : { secrets: { kind: "file", path: secretsPath } };
+        await base.files.writeTextFile(path, JSON.stringify({ ...configuration, ...from }));
+        await base.files.writeTextFile(secretsPath, JSON.stringify(secrets ?? {}));
+        const variables = { DESTACK_CONFIG_FILE: path };
+
+        return await kind.read(
+            { ...base, process: { ...base.process, variables } },
+            credentialsProvider,
+        );
+    };
 
     // refuse missing DESTACK_CONFIG_FILE
     const missingConfigurationFile = await errorOf(
@@ -250,166 +273,47 @@ test("validate paired server, TLS, and provider settings", async () => {
     );
 
     // load valid server settings with TLS and paired machine identity
-    const serverConfigurationPath = join(directory, "server.json");
-    const machineConfigurationPath = join(directory, "server-machine.json");
-    const machineWithoutSecretsPath = join(directory, "server-machine-no-secrets.json");
-    const machineSecretsPath = join(directory, "server-secrets.json");
-    await base.files.writeTextFile(
-        serverConfigurationPath,
-        JSON.stringify({
-            ...VALID_SERVER_CONFIGURATION,
-            secrets: { kind: "file", path: machineSecretsPath },
-        }),
-    );
-    await base.files.writeTextFile(
-        machineConfigurationPath,
-        JSON.stringify({
-            ...VALID_SERVER_CONFIGURATION,
-            tls: { certificate, authority, probePort: 7479 },
-            machine: {
-                id: "machine-01996ab0-0000-7000-8000-000000000001",
-                account: "account-01996ab0-0000-7000-8000-000000000002",
-            },
-            secrets: { kind: "file", path: machineSecretsPath },
-        }),
-    );
-    await base.files.writeTextFile(
-        machineWithoutSecretsPath,
-        JSON.stringify({
-            ...VALID_SERVER_CONFIGURATION,
-            tls: { certificate, authority, probePort: 7479 },
-            machine: {
-                id: "machine-01996ab0-0000-7000-8000-000000000001",
-                account: "account-01996ab0-0000-7000-8000-000000000002",
-            },
-        }),
-    );
-    await base.files.writeTextFile(
-        machineSecretsPath,
-        JSON.stringify({ machineKey: "sealed-machine-key", tlsKey: "KEY-PEM" }),
-    );
-    const fullServer = await MachineConfiguration.read(
-        {
-            ...base,
-            process: {
-                ...base.process,
-                variables: { DESTACK_CONFIG_FILE: machineConfigurationPath },
-            },
+    const paired = {
+        ...VALID_SERVER_CONFIGURATION,
+        tls: { certificate, authority, probePort: 7479 },
+        machine: {
+            id: "machine-01996ab0-0000-7000-8000-000000000001",
+            account: "account-01996ab0-0000-7000-8000-000000000002",
         },
-        credentialsProvider,
-    );
-    const missingMachineKey = await errorOf(
-        MachineConfiguration.read(
-            {
-                ...base,
-                process: {
-                    ...base.process,
-                    variables: { DESTACK_CONFIG_FILE: machineWithoutSecretsPath },
-                },
-            },
-            credentialsProvider,
-        ),
-    );
+    };
+    const machineSecrets = { machineKey: "sealed-machine-key", tlsKey: "KEY-PEM" };
+    const fullServer = await read(MachineConfiguration, paired, machineSecrets);
+    const missingMachineKey = await errorOf(read(MachineConfiguration, paired));
     const missingMachineConfiguration = await errorOf(
-        MachineConfiguration.read(
-            {
-                ...base,
-                process: {
-                    ...base.process,
-                    variables: { DESTACK_CONFIG_FILE: serverConfigurationPath },
-                },
-            },
-            credentialsProvider,
-        ),
+        read(MachineConfiguration, VALID_SERVER_CONFIGURATION, machineSecrets),
     );
 
+    // refuse a missing and an empty authority
+    const authorityErrors = [];
+    for (const path of [missingAuthority, emptyAuthority]) {
+        const tls = { certificate, authority: path, probePort: 7479 };
+        const server = { ...VALID_SERVER_CONFIGURATION, tls };
+        authorityErrors.push(
+            await errorOf(read(MachineConfiguration, server, { tlsKey: "KEY-PEM" })),
+        );
+    }
+
     // pair OAuth providers between universe configuration and secrets, refusing mismatches
-    const universeConfigurationPath = join(directory, "universe.json");
-    const universeMissingConfigurationPath = join(directory, "universe-missing.json");
-    const universeExtraConfigurationPath = join(directory, "universe-extra.json");
-    const universeSecretsPath = join(directory, "universe-secrets.json");
-    const universeMissingSecretPath = join(directory, "universe-missing-secret.json");
-    const universeExtraSecretPath = join(directory, "universe-extra-secret.json");
-    await base.files.writeTextFile(
-        universeConfigurationPath,
-        JSON.stringify({
-            ...VALID_UNIVERSE_CONFIGURATION,
-            providers: { github: { clientId: "gh-id" } },
-            secrets: { kind: "file", path: universeSecretsPath },
-        }),
-    );
-    await base.files.writeTextFile(
-        universeMissingConfigurationPath,
-        JSON.stringify({
-            ...VALID_UNIVERSE_CONFIGURATION,
-            providers: { github: { clientId: "gh-id" } },
-            secrets: { kind: "file", path: universeMissingSecretPath },
-        }),
-    );
-    await base.files.writeTextFile(
-        universeExtraConfigurationPath,
-        JSON.stringify({
-            ...VALID_UNIVERSE_CONFIGURATION,
-            providers: { github: { clientId: "gh-id" } },
-            secrets: { kind: "file", path: universeExtraSecretPath },
-        }),
-    );
-    await base.files.writeTextFile(
-        universeSecretsPath,
-        JSON.stringify({
-            databaseUrl: "postgresql://u:p@127.0.0.1/destack",
-            rootKey: "root-key",
-            providers: { github: "gh-secret" },
-        }),
-    );
-    await base.files.writeTextFile(
-        universeMissingSecretPath,
-        JSON.stringify({
-            databaseUrl: "postgresql://u:p@127.0.0.1/destack",
-            rootKey: "root-key",
-        }),
-    );
-    await base.files.writeTextFile(
-        universeExtraSecretPath,
-        JSON.stringify({
-            databaseUrl: "postgresql://u:p@127.0.0.1/destack",
-            rootKey: "root-key",
+    const universe = {
+        ...VALID_UNIVERSE_CONFIGURATION,
+        providers: { github: { clientId: "gh-id" } },
+    };
+    const secrets = { databaseUrl: "postgresql://u:p@127.0.0.1/destack", rootKey: "root-key" };
+    const pairedUniverse = await read(UniverseConfiguration, universe, {
+        ...secrets,
+        providers: { github: "gh-secret" },
+    });
+    const missingProviderSecret = await errorOf(read(UniverseConfiguration, universe, secrets));
+    const extraProviderSecret = await errorOf(
+        read(UniverseConfiguration, universe, {
+            ...secrets,
             providers: { github: "gh-secret", google: "google-secret" },
         }),
-    );
-    const pairedUniverse = await UniverseConfiguration.read(
-        {
-            ...base,
-            process: {
-                ...base.process,
-                variables: { DESTACK_CONFIG_FILE: universeConfigurationPath },
-            },
-        },
-        credentialsProvider,
-    );
-    const missingProviderSecret = await errorOf(
-        UniverseConfiguration.read(
-            {
-                ...base,
-                process: {
-                    ...base.process,
-                    variables: { DESTACK_CONFIG_FILE: universeMissingConfigurationPath },
-                },
-            },
-            credentialsProvider,
-        ),
-    );
-    const extraProviderSecret = await errorOf(
-        UniverseConfiguration.read(
-            {
-                ...base,
-                process: {
-                    ...base.process,
-                    variables: { DESTACK_CONFIG_FILE: universeExtraConfigurationPath },
-                },
-            },
-            credentialsProvider,
-        ),
     );
 
     expect({
@@ -418,6 +322,7 @@ test("validate paired server, TLS, and provider settings", async () => {
         serverTls: fullServer.tls,
         missingMachineKey,
         missingMachineConfiguration,
+        authorityErrors,
         universeProviders: pairedUniverse.providers,
         missingProviderSecret,
         extraProviderSecret,
@@ -429,82 +334,14 @@ test("validate paired server, TLS, and provider settings", async () => {
             "setting 'machineKey' is invalid: must be set when configuration has 'machine'",
         missingMachineConfiguration:
             "setting 'machineKey' is invalid: must be omitted when configuration sets 'machine' to 'none'",
+        authorityErrors: [
+            `setting 'tls.authority' is invalid: file '${missingAuthority}' is missing`,
+            "setting 'tls.authority' is invalid: file is empty",
+        ],
         universeProviders: { github: { clientId: "gh-id", clientSecret: "gh-secret" } },
         missingProviderSecret:
             "provider 'github' is invalid: secret 'providers.github' must be set",
         extraProviderSecret:
             "provider 'google' is invalid: configuration must declare provider 'google'",
-    });
-});
-
-test("refuse missing or empty tls.authority file", async () => {
-    // create a valid certificate and secrets file, then test missing and empty authority files
-    await using simulation = testSimulation();
-    const base = simulation.environment("host");
-    const directory = await base.files.makeTemporaryDirectory("destack-tls-ca-");
-    onTestFinished(() => base.files.remove(directory, { recursive: true, force: true }));
-    const credentialsProvider = {
-        resolve: async () => ({
-            accessKeyId: "AKIATEST",
-            secretAccessKey: "test-secret",
-        }),
-    };
-    const certificate = join(directory, "origin.pem");
-    const emptyAuthority = join(directory, "empty-ca.pem");
-    const missingAuthority = join(directory, "missing-ca.pem");
-    const secretsPath = join(directory, "secrets.json");
-    const missingConfigurationPath = join(directory, "missing.json");
-    const emptyConfigurationPath = join(directory, "empty.json");
-    await base.files.writeTextFile(certificate, "CERT-PEM");
-    await base.files.writeTextFile(emptyAuthority, "   \n");
-    await base.files.writeTextFile(secretsPath, JSON.stringify({ tlsKey: "KEY-PEM" }));
-    await base.files.writeTextFile(
-        missingConfigurationPath,
-        JSON.stringify({
-            ...VALID_SERVER_CONFIGURATION,
-            tls: { certificate, authority: missingAuthority, probePort: 7479 },
-            secrets: { kind: "file", path: secretsPath },
-        }),
-    );
-    await base.files.writeTextFile(
-        emptyConfigurationPath,
-        JSON.stringify({
-            ...VALID_SERVER_CONFIGURATION,
-            tls: { certificate, authority: emptyAuthority, probePort: 7479 },
-            secrets: { kind: "file", path: secretsPath },
-        }),
-    );
-
-    const missingError = await errorOf(
-        MachineConfiguration.read(
-            {
-                ...base,
-                process: {
-                    ...base.process,
-                    variables: { DESTACK_CONFIG_FILE: missingConfigurationPath },
-                },
-            },
-            credentialsProvider,
-        ),
-    );
-    const emptyError = await errorOf(
-        MachineConfiguration.read(
-            {
-                ...base,
-                process: {
-                    ...base.process,
-                    variables: { DESTACK_CONFIG_FILE: emptyConfigurationPath },
-                },
-            },
-            credentialsProvider,
-        ),
-    );
-
-    expect({
-        missingError,
-        emptyError,
-    }).toEqual({
-        missingError: `setting 'tls.authority' is invalid: file '${missingAuthority}' is missing`,
-        emptyError: "setting 'tls.authority' is invalid: file is empty",
     });
 });

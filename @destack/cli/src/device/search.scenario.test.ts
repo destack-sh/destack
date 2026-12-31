@@ -4,7 +4,7 @@ import { HOME, TestWorld } from "@destack/machine/test";
 import { DESKTOP_OBJECTS } from "@destack/desktop/server";
 import * as scenarios from "@destack/machine/scenario";
 
-test("search the space for the given text", async () => {
+test("search a space", async () => {
     // open the owner's home, then search it for a word nothing holds
     const world = await TestWorld.open(scenarios.home, { localObjects: DESKTOP_OBJECTS });
     const terminal = await TestCli.open(await world.computer(HOME), world.owner);
@@ -21,17 +21,11 @@ test("search the space for the given text", async () => {
         0,
         { text: "tomato", isCorrected: false, hits: [] },
     ]);
-});
 
-test("refuse an app and a date the space does not know", async () => {
-    // search for an unknown app, then an invalid date
-    const world = await TestWorld.open(scenarios.home, { localObjects: DESKTOP_OBJECTS });
-    const terminal = await TestCli.open(await world.computer(HOME), world.owner);
+    // refuse an unknown app and an invalid date
     const space = terminal.address("home");
     const app = await terminal.run(["--space", space, "search", "--app", "@example/none"]);
     const date = await terminal.run(["--space", space, "search", "--since", "someday"]);
-
-    // fail each with its usage error
     expect([app.code, app.error, date.code, date.error]).toEqual([
         2,
         "error  usage is invalid: app '@example/none' serves no objects in this space\n",

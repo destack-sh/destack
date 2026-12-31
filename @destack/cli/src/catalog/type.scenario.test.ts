@@ -8,9 +8,7 @@ import { TestMachine } from "@destack/universe/test";
 import { present, schema } from "@destack/schema";
 import { expect, onTestFinished, single, test } from "@destack/test";
 import { testHost } from "@destack/test/host";
-import { jsonLines, TestCli } from "../test/cli.ts";
-import { HOME, TestWorld } from "@destack/machine/test";
-import { DESKTOP_OBJECTS } from "@destack/desktop/server";
+import { jsonLines } from "../test/cli.ts";
 import {
     BUCKET,
     counted,
@@ -572,12 +570,18 @@ test("delete an attached file by its identifier", async () => {
     });
 });
 
-test("quote a title in the next command", async () => {
-    // edit a card of three words without a value
+test("tell a person what to correct", async () => {
+    // edit a card of three words without a value, and create one without a title
     const terminal = await open(boardHome);
     await create(terminal, "Plan the trip");
     const edited = await line(terminal, ["card", "Plan the trip", "edit"], true);
+    const created = await line(terminal, ["card", "create", "--title", ""], true);
 
+    expect(created).toEqual({
+        code: 1,
+        output: "",
+        error: "  ✕  Could not create card\n     Title: Enter a value.\n",
+    });
     expect(edited).toEqual({
         code: 2,
         output: "",
@@ -590,22 +594,9 @@ test("quote a title in the next command", async () => {
     });
 });
 
-test("tell a person what to correct", async () => {
-    // create a card without a title
-    const terminal = await open(boardHome);
-    const created = await line(terminal, ["card", "create", "--title", ""], true);
-
-    expect(created).toEqual({
-        code: 1,
-        output: "",
-        error: "  ✕  Could not create card\n     Title: Enter a value.\n",
-    });
-});
-
 test("tell a person why a list shows nothing", async () => {
     // list cards of a home without any, by a filter, by an unknown field, and an answer's empty list
-    const world = await TestWorld.open(mentionHome, { localObjects: DESKTOP_OBJECTS });
-    const terminal = await TestCli.open(await world.computer(HOME), world.owner, { NO_COLOR: "1" });
+    const terminal = await open(mentionHome);
     const person = async (...words: string[]) => {
         const size = { terminal: { columns: 80, rows: 24 } };
         const { code, output, error } = await terminal.run(["--space", "home", ...words], size);
@@ -627,8 +618,7 @@ test("tell a person why a list shows nothing", async () => {
 
 test("read and write a card's property by its name", async () => {
     // install the customizable cards, and add a property to them
-    const world = await TestWorld.open(mentionHome, { localObjects: DESKTOP_OBJECTS });
-    const terminal = await TestCli.open(await world.computer(HOME), world.owner, { NO_COLOR: "1" });
+    const terminal = await open(mentionHome);
     await terminal.install("mention", "archive");
     const add = ["archive:card", "new", "--title"];
     await line(terminal, [...add, "Plan"]);
