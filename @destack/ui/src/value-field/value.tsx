@@ -26,7 +26,7 @@ import {
     useActionContext,
     useEnvironment,
     useLocale,
-    useRelations,
+    useObjectRelations,
 } from "@destack/view";
 import {
     ObjectChip,
@@ -223,9 +223,10 @@ export function ObjectFieldTone(properties: ObjectFieldToneProperties): JSX.Elem
 export function useValueType(
     properties: Pick<ObjectFieldValueProperties, "object" | "name" | "properties">,
 ): () => ValueType {
-    // read the page's relations for a value rollup alone
+    // read the type's relations for a value rollup alone
     const rollup = untrack(() => properties.object.fields[properties.name]?.valueRollup);
-    const relations = rollup === undefined ? undefined : useRelations();
+    const relations =
+        rollup === undefined ? undefined : useObjectRelations(() => properties.object);
 
     return () =>
         relations === undefined

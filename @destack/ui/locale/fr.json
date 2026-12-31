@@ -147,6 +147,7 @@
                 "src/inspector/activity.browser.scenario.tsx",
                 "src/object-activity/object-activity.browser.scenario.tsx",
                 "src/object-header/phase.browser.scenario.tsx",
+                "src/object-layout-options/object-layout-options.browser.scenario.tsx",
                 "src/object-list/object-list.scenario.tsx",
                 "src/object-mention/object-mention.browser.scenario.tsx",
                 "src/panel/sortable.browser.scenario.tsx",
@@ -1151,7 +1152,7 @@
         "1ekorhmafnowe": {
             "source": "Low",
             "context": "option",
-            "locations": ["src/object-layout-options/object-layout-options.scenario.tsx"],
+            "locations": ["src/object-layout-options/object-layout-options.browser.scenario.tsx"],
             "translation": "Basse"
         },
         "1enseifvp6lda": {
@@ -1587,7 +1588,7 @@
             "context": "action",
             "locations": [
                 "src/canvas/selection.tsx",
-                "src/object-layout-options/object-layout-options.scenario.tsx",
+                "src/object-layout-options/object-layout-options.browser.scenario.tsx",
                 "src/object-layout-options/object-layout-options.tsx",
                 "src/value-field/keybindings.tsx"
             ],
@@ -2381,7 +2382,7 @@
                 "src/object-activity/object-activity.browser.scenario.tsx",
                 "src/object-group/object-group.scenario.tsx",
                 "src/object-header/phase.browser.scenario.tsx",
-                "src/object-layout-options/object-layout-options.scenario.tsx",
+                "src/object-layout-options/object-layout-options.browser.scenario.tsx",
                 "src/object-list/object-list.scenario.tsx",
                 "src/object-mention/object-mention.browser.scenario.tsx",
                 "src/object-properties/object-properties.scenario.tsx",
@@ -3492,13 +3493,13 @@
         "28khof11nkfpr": {
             "source": "priority",
             "context": "label",
-            "locations": ["src/object-layout-options/object-layout-options.scenario.tsx"],
+            "locations": ["src/object-layout-options/object-layout-options.browser.scenario.tsx"],
             "translation": "priorité"
         },
         "28pjqjnroo787": {
             "source": "Notes by priority",
             "context": "title",
-            "locations": ["src/object-layout-options/object-layout-options.scenario.tsx"],
+            "locations": ["src/object-layout-options/object-layout-options.browser.scenario.tsx"],
             "translation": "Notes par priorité"
         },
         "28r7m6xyzvhit": {
@@ -4387,7 +4388,7 @@
                 "src/object-filter/object-filter.fixture.tsx",
                 "src/object-header/phase.browser.scenario.tsx",
                 "src/object-header/text.browser.scenario.tsx",
-                "src/object-layout-options/object-layout-options.scenario.tsx",
+                "src/object-layout-options/object-layout-options.browser.scenario.tsx",
                 "src/object-layout/actions.ts",
                 "src/object-list/object-list.scenario.tsx",
                 "src/object-mention/object-mention.browser.scenario.tsx",
@@ -4945,7 +4946,7 @@
                 "src/action/action.scenario.tsx",
                 "src/activity/activity.browser.scenario.tsx",
                 "src/inspector/list.browser.scenario.tsx",
-                "src/object-layout-options/object-layout-options.scenario.tsx",
+                "src/object-layout-options/object-layout-options.browser.scenario.tsx",
                 "src/object-list/object-list.scenario.tsx",
                 "src/object-properties/object-properties.scenario.tsx",
                 "src/object-table/object-table.scenario.tsx"
@@ -6055,7 +6056,7 @@
             "source": "Use for everyone",
             "context": "action",
             "locations": [
-                "src/object-layout-options/object-layout-options.scenario.tsx",
+                "src/object-layout-options/object-layout-options.browser.scenario.tsx",
                 "src/object-layout-options/object-layout-options.tsx"
             ],
             "translation": "Utiliser pour tous"
@@ -6337,7 +6338,7 @@
         "36z3s8uzle0fk": {
             "source": "High",
             "context": "option",
-            "locations": ["src/object-layout-options/object-layout-options.scenario.tsx"],
+            "locations": ["src/object-layout-options/object-layout-options.browser.scenario.tsx"],
             "translation": "Haute"
         },
         "36z5m91azs9mn": {
@@ -9332,7 +9333,7 @@
         "e0avsfzks9gp": {
             "source": "Changed by you",
             "locations": [
-                "src/object-layout-options/object-layout-options.scenario.tsx",
+                "src/object-layout-options/object-layout-options.browser.scenario.tsx",
                 "src/object-layout-options/object-layout-options.tsx"
             ],
             "translation": "Modifié par vous"

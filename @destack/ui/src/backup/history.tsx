@@ -30,7 +30,7 @@ import {
     useObject,
     usePackages,
     useQuery,
-    useRelations,
+    useObjectRelations,
     useSelection,
     useView,
 } from "@destack/view";
@@ -169,7 +169,7 @@ export function BackupHistory(properties: {
     const state = { query, backups, isSelected, select };
 
     // filter by the fields of a change
-    const relations = useRelations();
+    const relations = useObjectRelations(() => revision);
 
     return (
         <BackupHistoryContext value={state}>

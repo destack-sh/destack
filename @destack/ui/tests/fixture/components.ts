@@ -33,6 +33,7 @@ const BROWSER: ReadonlySet<string> = new Set([
     "object-embed",
     "object-item",
     "object-layout",
+    "object-layout-options",
     "object-mention",
     "object-phase",
     "object-picture",

@@ -65,8 +65,8 @@ import {
     useLocation,
     useObjects,
     useQuery,
-    useRelations,
     useSelection,
+    useObjectRelations,
 } from "@destack/view";
 import {
     ActionBar,
@@ -594,7 +594,7 @@ function ObjectLayoutRows(): JSX.Element {
 
     // line up the values in columns
     const locale = useLocale();
-    const relations = useRelations();
+    const relations = useObjectRelations(() => object);
     const period = usePeriod();
     const columns = createMemo(() => {
         const properties = query.catalog.properties();

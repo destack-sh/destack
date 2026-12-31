@@ -31,7 +31,7 @@ import {
     useLocation,
     useObjectType,
     useQuery,
-    useRelations,
+    useObjectRelations,
     useView,
 } from "@destack/view";
 import { Facet, FacetQuickFilter, FacetQuickLabel, FacetTag } from "../facet/index.ts";
@@ -236,7 +236,7 @@ function InspectorListRoot(properties: {
 }): JSX.Element {
     // filter the list in the page's entry
     const { state } = properties;
-    const relations = useRelations();
+    const relations = useObjectRelations(() => state.object);
     const { change } = useLocationState();
     const filter = (condition: JsonCondition) =>
         change({ list: LocationList.filtered(state.list(), condition) });
@@ -339,7 +339,7 @@ function InspectorListQuickFilter(properties: {
 export function InspectorListFacets(): JSX.Element {
     // list the fields people group the objects by, the type's properties first
     const state = useInspectorList();
-    const relations = useRelations();
+    const relations = useObjectRelations(() => state.object);
     const { object } = state;
     const rank = (name: string) => {
         const place = object.properties.indexOf(name);

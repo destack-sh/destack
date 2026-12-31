@@ -26,7 +26,7 @@ import {
     useContext,
     useActions,
     useLocale,
-    useRelations,
+    useObjectRelations,
 } from "@destack/view";
 import { Button } from "../button/index.ts";
 import { CommandLine } from "../copy-button/index.ts";
@@ -296,7 +296,7 @@ export function ObjectLayoutOptionsDisplay(): JSX.Element {
     // group a board by an ordered field
     const locale = useLocale();
     const options = useOptions();
-    const relations = useRelations();
+    const relations = useObjectRelations(() => options.object);
     const grouping = () => {
         const groupings = options.object.groupings({}, relations());
         const ordered = groupings.find(
@@ -427,7 +427,7 @@ export function ObjectLayoutOptionsGrouping(): JSX.Element {
     // read the options and relations
     const locale = useLocale();
     const options = useOptions();
-    const relations = useRelations();
+    const relations = useObjectRelations(() => options.object);
 
     // offer times outside a board
     const times = () =>
@@ -550,7 +550,7 @@ export function ObjectLayoutOptionsSubgrouping(): JSX.Element {
     // offer every grouping but the outer one
     const locale = useLocale();
     const options = useOptions();
-    const relations = useRelations();
+    const relations = useObjectRelations(() => options.object);
     const outer = () =>
         ObjectDisplay.isTimed(options.layout.display)
             ? undefined
@@ -606,7 +606,7 @@ export function ObjectLayoutOptionsFacet(): JSX.Element {
     // read the options and relations
     const locale = useLocale();
     const options = useOptions();
-    const relations = useRelations();
+    const relations = useObjectRelations(() => options.object);
 
     return (
         <Field orientation="horizontal" xstyle={styles.row}>
@@ -646,7 +646,7 @@ export function ObjectLayoutOptionsOrdering(): JSX.Element {
     // read the order as one field and its direction
     const locale = useLocale();
     const options = useOptions();
-    const relations = useRelations();
+    const relations = useObjectRelations(() => options.object);
     const ordering = () => Object.entries(options.layout.orderBy ?? {}).at(0);
     const direction = () => ordering()?.[1] ?? "asc";
 
@@ -923,7 +923,7 @@ export function ObjectLayoutOptionsCommand(): JSX.Element {
     const options = useOptions();
     const filter = useContext(ObjectFilterContext);
     const actions = useActions();
-    const relations = useRelations();
+    const relations = useObjectRelations(() => options.object);
 
     // write the filter's condition as one filter, and the layout by its name
     const command = (): string => {
