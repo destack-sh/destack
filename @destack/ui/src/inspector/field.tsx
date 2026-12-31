@@ -93,6 +93,8 @@ function RelatedRows(properties: {
 export function InspectorEnclosure(properties: {
     /** The objects that the inspected ones lie in. */
     readonly objects: readonly ObjectReference[];
+    /** Whether the app locks them besides, such as on a locked canvas. */
+    readonly isLocked?: boolean;
     /** The fields. */
     readonly children: JSX.Element;
 }): JSX.Element {
@@ -100,6 +102,7 @@ export function InspectorEnclosure(properties: {
     const { clock } = useEnvironment();
     const found = useObjects(() => properties.objects);
     const isLocked = () =>
+        properties.isLocked === true ||
         found().some(({ type, row }) => type.lifecycle.isLocked(row, clock.now()));
 
     return <PropertyLockContext value={isLocked}>{properties.children}</PropertyLockContext>;
