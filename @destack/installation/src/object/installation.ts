@@ -498,6 +498,7 @@ export const installation = defineObject(
                         principal.user,
                         principal.installation,
                         principal.agent,
+                        principal.contact,
                         principal.group.members("member"),
                         account.members("member"),
                         organization.members("member"),

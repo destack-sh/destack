@@ -1,4 +1,5 @@
-import { accessRole, ANONYMOUS, anyone, principal, Role } from "@destack/access";
+import { accessRole, ANONYMOUS, anyone, Contact, principal, Role } from "@destack/access";
+import { eq } from "@destack/db";
 import { TestDatabase } from "@destack/db/test";
 import { TaskGroup } from "@destack/environment";
 import installationPackage from "@destack/installation/package";
@@ -8,6 +9,7 @@ import {
     HOME_INSTALLATION,
     PlacementEndpoint,
     space,
+    user,
 } from "@destack/account/object";
 import accountPackage from "@destack/account/package";
 import objectPackage from "@destack/object/package";
@@ -27,6 +29,7 @@ import {
     openHome,
     openPage,
     openWork,
+    TestHome,
 } from "./test/origin.ts";
 
 /** A served home space. */
@@ -37,6 +40,9 @@ type Page = Awaited<ReturnType<typeof openArticles>>;
 
 /** One minute, in milliseconds. */
 const MINUTE = 60_000;
+
+/** The address of a person outside the space. */
+const OTHER_EMAIL = "other@example.test";
 
 /** An object's identifier. */
 const Identified = schema.looseObject({ id: schema.string() });
@@ -333,6 +339,88 @@ test("open the app of a share until the last one expires", async () => {
     }
     const open = ["articles", HOME_INSTALLATION];
     expect(listed).toEqual([open, open, [HOME_INSTALLATION]]);
+});
+
+/** Share an article with the address of a person, and open its app in their browser. */
+async function openAddressed() {
+    // sign the person in at the space from their own browser
+    const home = await openHome();
+    await install(home, await articlesBuild(home.computer.environment.crypto), "articles");
+    const { universe } = home.computer.world;
+    const person = await universe.signIn(OTHER_EMAIL);
+    const browser = await TestHome.signIn(home, person);
+
+    // share an article with their address for some minutes
+    const owner = (await openArticles(home)).connect(home.spaceId);
+    const created = Identified.parse(await owner.run(article, "create", { title: "Plan" }));
+    const share = async (minutes: number) =>
+        Identified.parse(
+            await owner.run(relationship, "create", {
+                object: article.reference(home.spaceId, created.id),
+                role: Role.VIEWER,
+                subject: Contact.subject(Contact.email(OTHER_EMAIL)),
+                expiresAt: home.computer.environment.clock.now() + minutes * MINUTE,
+            }),
+        );
+
+    // open the app once the space followed every change
+    const open = async () => {
+        await universe.simulation.idle();
+
+        return await refusal(browser.exchange("articles", "/reader"));
+    };
+
+    // expect to miss the app without a share
+    const { database } = await home.computer.computer.machine.space(home.spaceId);
+    const found = await database
+        .snapshot()
+        .read(installation.table)
+        .findFirst({ where: { name: "articles" } });
+    const message = `installation '${present(found, "the articles").id}' not found`;
+    const missing = ["NOT_FOUND", "OBJECT_NOT_FOUND", message];
+
+    return { universe, person, owner, share, open, missing };
+}
+
+test("open an app shared by address", async () => {
+    // open it before the share, during it and after it ends
+    const { universe, owner, share, open, missing } = await openAddressed();
+    const before = await open();
+    await share(1);
+    const during = await open();
+    await universe.simulation.sleep(1.5 * MINUTE);
+    const expired = await open();
+
+    // share it again, and end the share
+    const again = await share(9);
+    const shared = await open();
+    await owner.run(relationship, "delete", { id: again.id });
+    const revoked = await open();
+
+    // expect the app during a share alone
+    expect({ before, during, expired, shared, revoked }).toEqual({
+        before: missing,
+        during: "done",
+        expired: missing,
+        shared: "done",
+        revoked: missing,
+    });
+});
+
+test("refuse an app shared with an unproven address", async () => {
+    // open the app once with the address proven, and once without
+    const { universe, person, share, open, missing } = await openAddressed();
+    await share(9);
+    const proven = await open();
+    await universe.storage.database.transaction(
+        async (transaction) =>
+            await transaction
+                .update(user.table)
+                .set({ emailVerified: false })
+                .where(eq(user.table.id, user.identifier(person.id))),
+    );
+
+    expect([proven, await open()]).toEqual(["done", missing]);
 });
 
 test("open the app of an article by its link alone", async () => {
