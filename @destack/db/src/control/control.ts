@@ -235,6 +235,11 @@ export interface ControllerSet {
 /** What a set declares a job as: a controller, a projection or a cursor. */
 type JobDefinition = Controller | Projection | Cursor;
 
+/** What wakes a job, apart from its work: the tables and the names it reads. */
+export type JobTrigger =
+    | Pick<Controller, "name" | "table" | "when" | "by" | "reads">
+    | Pick<Projection, "name" | "key" | "reads" | "all">;
+
 /** One running reconciliation of a key. */
 export interface Reconciliation {
     /** The key worked on: a projection's key value, else the grouping fields as canonical JSON. */
@@ -498,7 +503,9 @@ export class ControlLoop {
 
         // check and compile the definitions before any change, refusing a bad one
         const compiled = declared.flatMap(({ definition }, index) => {
-            ControlLoop.#check(definition);
+            if (!ControlLoop.#isCursor(definition)) {
+                ControlLoop.check(definition);
+            }
 
             return ControlLoop.#isCursor(definition) || ControlLoop.#isProjection(definition)
                 ? []
@@ -670,16 +677,9 @@ export class ControlLoop {
     }
 
     /** Refuse stored conditions along a path, and names a table does not log. */
-    static #check(job: JobDefinition): void {
-        // leave a cursor, which reads whole tables
-        if (ControlLoop.#isCursor(job)) {
-            return;
-        }
-
+    static check(job: JobTrigger): void {
         // refuse a condition on a name that its table does not log
-        const own = ControlLoop.#isProjection(job)
-            ? job.all
-            : [{ table: job.table, where: job.when }];
+        const own = "all" in job ? job.all : [{ table: job.table, where: job.when }];
         for (const { table, where = {} } of own) {
             ControlLoop.#requireLogged(job, table, ControlLoop.#names(table, where));
         }
@@ -718,7 +718,7 @@ export class ControlLoop {
     }
 
     /** Refuse names that a job reads and a table does not log. */
-    static #requireLogged(job: JobDefinition, table: Table, names: readonly string[]): void {
+    static #requireLogged(job: JobTrigger, table: Table, names: readonly string[]): void {
         const { logged, sqlName } = table[TABLE];
         const unknown = names.filter(
             (name) => !Object.hasOwn(logged, JsonKey.split(name)?.column ?? name),
@@ -732,11 +732,11 @@ export class ControlLoop {
 
     /** Read the table with the keys a watch wakes, and its columns holding them. */
     static #keysOf(
-        job: Controller | Projection,
+        job: JobTrigger,
         watch: Watch,
     ): { readonly table: Table; readonly columns: readonly string[]; readonly where?: Condition } {
         // key the watch by the projection's input on its table, else its first
-        if (ControlLoop.#isProjection(job)) {
+        if ("all" in job) {
             const { column, ...input } =
                 job.all.find((each) => each.table === watch.table) ?? nth(job.all, 0);
 
