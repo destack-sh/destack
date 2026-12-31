@@ -325,3 +325,67 @@ test("send a confirmed call of a represented type once", async () => {
         pushed: [sending.mutation],
     });
 });
+
+test("register the service worker after the first frame", async () => {
+    // record render and service worker registration order
+    const simulation = testSimulation({ start: Math.ceil(performance.timeOrigin) });
+    onTestFinished(() => simulation[Symbol.asyncDispose]());
+    const browser = new BrowserSimulation(simulation).environment("page");
+    const events: string[] = [];
+    const frame = Promise.withResolvers<number>();
+    const frameSpy = vi.spyOn(browser.display, "frame").mockReturnValue(frame.promise);
+    onTestFinished(() => frameSpy.mockRestore());
+    const register = browser.serviceWorker.register.bind(browser.serviceWorker);
+    const registerSpy = vi
+        .spyOn(browser.serviceWorker, "register")
+        .mockImplementation(async (script, scope) => {
+            events.push(`register:${script}:${scope}`);
+
+            return await register(script, scope);
+        });
+    onTestFinished(() => registerSpy.mockRestore());
+    const environment = {
+        ...browser,
+        network: {
+            ...browser.network,
+            fetch: async () => Response.json({}),
+        },
+    };
+
+    // mount a public view
+    const context = {
+        ...testMount(null).context,
+        user: principal.anonymous.reference(Scope.universe.id, "anonymous"),
+    };
+    const worker = new URL("https://app.test/worker.js");
+    simulation.workers.define(worker, () => undefined);
+    const device = PageDevice.of(
+        worker,
+        context,
+        { root: "https://app.test", session: null },
+        Promise.resolve(undefined),
+        environment,
+    );
+    const view = defineView({
+        name: "sign-in",
+        title: t`Sign in`,
+        audience: "anyone",
+        component: async () => ({
+            default: () => {
+                events.push("render");
+
+                return <main>Sign in</main>;
+            },
+        }),
+    });
+    const module = new ViewModule(view, { package: null, actions: [], icons: [] }, worker);
+    const unmount = await simulation.wait(mount(module, device, environment));
+    onTestFinished(() => simulation.wait(unmount()));
+
+    // expect registration only after the first frame resolves
+    const beforeFrame = [...events];
+    frame.resolve(0);
+    await simulation.sleep(10);
+    expect(beforeFrame).toEqual(["render"]);
+    expect(events).toEqual(["render", "register:/.destack/service.js:/"]);
+});

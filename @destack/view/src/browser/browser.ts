@@ -645,11 +645,6 @@ export async function mount(
             );
             const catalogs = new CatalogCache(environment);
 
-            // answer files through the device's cache
-            environment.serviceWorker
-                .register(`${context.base}${OriginPath.service}`, `${context.base}/`)
-                .catch(record);
-
             // leave for its person's sign-in on the page itself, unless its shell does
             const host = ViewHost.read(new URL(navigation.currentEntry.url));
             const { name } = context.installation;
@@ -765,6 +760,19 @@ export async function mount(
                 ),
             );
             performance.mark(INTERACTIVE_MARK);
+
+            // answer files through the device's cache after the first frame
+            environment.display
+                .frame()
+                .then(() =>
+                    stopping.signal.aborted
+                        ? undefined
+                        : environment.serviceWorker.register(
+                              `${context.base}${OriginPath.service}`,
+                              `${context.base}/`,
+                          ),
+                )
+                .catch(record);
 
             // offer the package's actions and those the view offers
             for (const action of module.actions()) {
