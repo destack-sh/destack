@@ -2644,7 +2644,7 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
     /** Read the label of a field, of the attachments under their plural, or of a record time. */
     label(name: string): Message | string | undefined {
         return (
-            this.fields[name]?.label ??
+            this.field(name)?.label ??
             this.attachments.find(({ object }) => object.plural === name)?.label ??
             this.recordTimes().find((input) => input.name === name)?.label
         );
@@ -2652,7 +2652,7 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
 
     /** Read the icon of a field: its own, else its type's, absent for one without either. */
     fieldIcon(name: string): IconName | undefined {
-        const field = this.fields[name];
+        const field = this.field(name);
 
         return field === undefined ? undefined : iconOf(field);
     }
@@ -2998,7 +2998,7 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
     }
 
     /**
-     * Read a row's value by a field's name or path, null as absent, an object as its reference.
+     * Read a row's value by its name, path or column, null as absent, an object as its reference.
      *
      * A preset's name reads the choice the row matches.
      */
@@ -3007,6 +3007,15 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         const preset = this.presets.get(name);
         if (preset !== undefined) {
             return preset.choice(row);
+        }
+
+        // read a struct's member by its column
+        if (this.fields[name] === undefined && this.leaves[name] !== undefined) {
+            const { composites } = this.table[TABLE];
+            const [owner = name] = this.table[TABLE].names([name]);
+            const path = present(composites[owner]?.locate(name), `the member in '${name}'`);
+
+            return JsonKey.read(row, `${owner}.${path}`) ?? undefined;
         }
 
         // read the value at the path
@@ -3034,9 +3043,9 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         return this.derived.presets();
     }
 
-    /** Find a field by name: a declared one, else a property's, as `properties.priority`. */
+    /** Find a field by name: a declared one, a struct's member by its column, or a property's. */
     field(name: string, properties: Readonly<Record<string, Field>> = {}): Field | undefined {
-        return this.fields[name] ?? properties[name];
+        return this.fields[name] ?? this.leaves[name] ?? properties[name];
     }
 
     /** Find a filter by name, as `filters` lists it. */

@@ -449,6 +449,37 @@ test("read a file field as a cover, centred", async () => {
     });
 });
 
+test("present a member of a struct", () => {
+    // show who a letter is from on its card, by the member's column
+    const card = defineObject({
+        name: "letter",
+        plural: "letters",
+        title: t`${plural(argument("count"), { one: "letter", other: "letters" })}`,
+        scope: space,
+        fields: {
+            title: field.string().labeled(t.context("label")`title`),
+            from: field
+                .struct({ name: field.string().labeled(t.context("label")`name`, "circle-user") })
+                .labeled(t.context("label")`from`),
+        },
+        traits: [presentable({ card: ["fromName"] })],
+    });
+
+    expect({
+        presented: card.presentation.card,
+        label: card.label("fromName"),
+        icon: card.fieldIcon("fromName"),
+        valueType: card.valueType("fromName"),
+        value: card.value({ title: "Posters", from: { name: "Mira" } }, "fromName"),
+    }).toEqual({
+        presented: ["fromName"],
+        label: t.context("label")`name`,
+        icon: "circle-user",
+        valueType: { kind: "text", form: "plain" },
+        value: "Mira",
+    });
+});
+
 test("title an object by the object it refers to", () => {
     // title a pin by what it pins, and a note by its own title
     const pin = defineObject({
