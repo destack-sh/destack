@@ -3506,8 +3506,8 @@ test("refuse two entries that refer to each other", async () => {
     });
 });
 
-test("continue after a purge during a request", async () => {
-    // delete an item, and purge its entry during the request
+test("refuse a purge during a deletion", async () => {
+    // delete an item, and try to purge its entry during the request
     const { running, connect, settle, simulation, api, lost, ada, scope } = await open();
     await using _ = running;
     for (const key of ["a", "b"]) {
@@ -3517,9 +3517,10 @@ test("continue after a purge during a request", async () => {
     await connect();
     const { entry: entries } = ada.client(agendaPackage);
     const { id } = nth(await entries.findMany({ scope }), 0);
+    let refused: unknown;
     lost.onWrite = async () => {
         lost.onWrite = undefined;
-        await entries.purge({ spaceId: scope, id });
+        refused = await refusal(entries.purge({ spaceId: scope, id }));
     };
     await entries.delete({ spaceId: scope, id });
     await settle();
@@ -3531,7 +3532,18 @@ test("continue after a purge during a request", async () => {
         there: api.size,
         writes: lost.writes,
         synced: followed?.conditions["synced"]?.reason,
-    }).toEqual({ here: 1, there: 1, writes: 1, synced: "Synced" });
+        refused,
+    }).toEqual({
+        here: 1,
+        there: 1,
+        writes: 1,
+        synced: "Synced",
+        refused: [
+            "PRECONDITION_FAILED",
+            "PARENT_BLOCKED",
+            "cannot purge entry: an object inside blocks it",
+        ],
+    });
 });
 
 test("take the later change of a conflict", async () => {
@@ -4861,13 +4873,13 @@ test("send no letter of an earlier backup", async () => {
 
 /** Open an agenda with a conversation of two letters, whose provider has a trash. */
 async function openChat() {
-    const { ada, chat, connect, running, scope, settle, simulation } = await open();
+    const { ada, chat, connect, parent, running, scope, settle, simulation } = await open();
     const other = { id: "other", topic: "Other", letters: ["three"], trash: [] };
     chat.chats = [{ id: "trip", topic: "Trip", letters: ["one", "two"], trash: [] }, other];
     await connect(ADA, "chat");
 
     // change it, and list again
-    const { conversation: conversations, letter: all } = ada.client(agendaPackage);
+    const { agenda: agendas, conversation: conversations, letter: all } = ada.client(agendaPackage);
     const { record: records } = ada.client(bridgePackage);
     const { source: sources } = ada.client(bridgePackage);
     const trip = (await conversations.findMany({ scope })).find(({ topic }) => topic === "Trip");
@@ -4880,10 +4892,13 @@ async function openChat() {
         await conversations.restore(target);
         await settle();
     };
-    const list = async () => {
-        await simulation.jump(simulation.clock.now() + HOUR);
+    const pass = async (duration: number) => {
+        await simulation.jump(simulation.clock.now() + duration);
         await settle();
     };
+    const list = async () => await pass(HOUR);
+    const trash = async () =>
+        (await conversations.findMany({ scope, deleted: "only" })).map(({ topic }) => topic);
 
     // change it at the provider, beside another conversation
     const serve = (...given: readonly ApiChat[]) => {
@@ -4918,13 +4933,19 @@ async function openChat() {
         chat,
         scope,
         conversations,
+        connect,
+        agendas,
+        agendaId: parent.id,
+        sources,
         all,
         target,
+        trash,
         reason,
         serve,
         settle,
         remove,
         restore,
+        pass,
         list,
         read,
     };
@@ -5049,6 +5070,89 @@ test("delete the last conversation of the provider", async () => {
     chat.chats = [];
     await list();
     expect([await reason(), (await read()).here]).toEqual(["Emptied", THERE.here]);
+});
+
+/** The time after which a purge deletes what is in the trash. */
+const LATER = 31 * 24 * HOUR;
+
+test("purge a conversation once its deletion is sent", async () => {
+    // delete it while nobody reaches the provider, for longer than the trash keeps it
+    const { running, chat, conversations, target, trash, remove, pass, list, read } =
+        await openChat();
+    await using _ = running;
+    chat.isDown = true;
+    await remove();
+    await pass(LATER);
+    const waiting = await trash();
+    const refused = await refusal(conversations.purge(target));
+
+    // send it, and list again
+    chat.isDown = false;
+    await pass(24 * HOUR);
+    await list();
+    expect({ waiting, refused, left: await trash(), later: await read() }).toEqual({
+        waiting: ["Trip"],
+        refused: [
+            "PRECONDITION_FAILED",
+            "PARENT_BLOCKED",
+            "cannot purge conversation: an object inside blocks it",
+        ],
+        left: [],
+        later: { ...TRASHED, changes: ["trash trip"] },
+    });
+});
+
+test("restore a conversation after its time in the trash", async () => {
+    // restore it while its deletion waits
+    const { running, chat, remove, restore, pass, list, read } = await openChat();
+    await using _ = running;
+    chat.isDown = true;
+    await remove();
+    await pass(LATER);
+    await restore();
+    chat.isDown = false;
+    await list();
+    expect(await read()).toEqual(THERE);
+});
+
+test.each(["disconnected", "deleted"] as const)(
+    "purge a conversation of a source that is %s",
+    async (end) => {
+        // leave its deletion unsent, and end the source or delete the agenda
+        const { running, chat, sources, agendas, agendaId, scope, trash, remove, pass } =
+            await openChat();
+        await using _ = running;
+        chat.isDown = true;
+        await remove();
+        const [followed] = await sources.findMany({ scope });
+        if (end === "disconnected") {
+            await sources.unfollow({ spaceId: scope, id: present(followed, "the source").id });
+        } else {
+            await agendas.delete({ spaceId: scope, id: agendaId });
+        }
+        await pass(LATER);
+        expect(await trash()).toEqual([]);
+    },
+);
+
+test("follow a source again with an unsent deletion", async () => {
+    // end the source while a deletion waits, then connect the account again
+    const { running, chat, connect, sources, scope, trash, remove, list, read } = await openChat();
+    await using _ = running;
+    chat.isDown = true;
+    await remove();
+    const [followed] = await sources.findMany({ scope });
+    await sources.unfollow({ spaceId: scope, id: present(followed, "the source").id });
+    await list();
+    chat.isDown = false;
+    await connect(ADA, "chat");
+    await list();
+    await list();
+    expect({ trash: await trash(), ...(await read()) }).toEqual({
+        ...THERE,
+        trash: ["Trip"],
+        here: [[], []],
+    });
 });
 
 test("rename a conversation deleted at the provider", async () => {

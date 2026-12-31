@@ -540,18 +540,25 @@ export class RecordReconciliation {
         }
     }
 
-    /** Release the object of a record to the space. */
+    /** Release the object of a record to the space, and build the calls on the record. */
     static async release(
         store: ObjectStore,
         transaction: Transaction,
         row: RecordRow,
-    ): Promise<void> {
+    ): Promise<readonly Call[]> {
         // skip deleted and detached objects
         const type = store.requireType(row.parent);
         const object = await readRow(transaction.view(), type, row.parent.id);
         if (object !== undefined && Manager.isManaged(managedBy(type, object))) {
             await RecordReconciliation.#manage(transaction, type, object, null);
         }
+
+        // forget an unsent deletion, which blocks the purge of its object
+        const isUnsent = row.changedAt !== null || row.refusedAt !== null;
+
+        return object !== undefined && isTrashed(object) && isUnsent
+            ? [record.call("replace", { ...record.target(row), ...EQUAL })]
+            : [];
     }
 
     /** Require the row of a known record. */

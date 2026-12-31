@@ -822,9 +822,15 @@ export class SourceReconciliation {
     async #release(): Promise<void> {
         for (const batch of steps(await this.#states())) {
             await this.store.database.commit(async (transaction) => {
-                for (const row of await SourceReconciliation.#rows(transaction.view(), batch)) {
-                    await RecordReconciliation.release(this.store, transaction, row);
+                // release each object, and forget the deletions that nobody sends now
+                const rows = await SourceReconciliation.#rows(transaction.view(), batch);
+                const calls: Call[] = [];
+                for (const row of rows) {
+                    calls.push(
+                        ...(await RecordReconciliation.release(this.store, transaction, row)),
+                    );
                 }
+                await this.#reconciliation.mutate(calls, { transaction });
             });
         }
         await this.#refusePlanned("disconnected");

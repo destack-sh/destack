@@ -78,6 +78,11 @@
             "locations": ["src/object/source.ts"],
             "translation": "última actualización"
         },
+        "1zcg9ixqkhxm6": {
+            "source": "The account still has it.",
+            "locations": ["src/object/record.ts"],
+            "translation": "La cuenta todavía lo tiene."
+        },
         "263tq5iyd72h6": {
             "source": "Could not stop syncing {$objects}",
             "locations": ["src/object/source.ts"],

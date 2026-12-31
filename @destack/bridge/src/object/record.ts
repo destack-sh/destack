@@ -91,7 +91,23 @@ export const record = defineObject(
             reserved: ["inspect"],
         },
         on: [{ trait: "authored" }],
-        traits: [nested({ in: "any", add: "control", delete: "cascade" })],
+        traits: [
+            nested({
+                in: "any",
+                add: "control",
+                delete: "cascade",
+                // block the purge of an object with an unsent deletion
+                block: {
+                    where: {
+                        OR: [
+                            { changedAt: { isNotNull: true } },
+                            { refusedAt: { isNotNull: true } },
+                        ],
+                    },
+                    reason: t`The account still has it.`,
+                },
+            }),
+        ],
     },
     (method) => ({
         list: method.list(),
