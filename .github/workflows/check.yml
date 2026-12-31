@@ -88,6 +88,8 @@ jobs:
             - name: Build workspace packages and fixture images
               if: steps.build-cache.outputs.cache-hit != 'true'
               run: just prebuild
+              env:
+                  DESTACK_LOG_LEVEL: info
             - name: Save the build store for scenario runners
               if: steps.build-cache.outputs.cache-hit != 'true'
               uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
