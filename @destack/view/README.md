@@ -340,7 +340,7 @@ export class ActionRegistry {
     ): () => void;
     /** Give a place to the actions in an element, else the whole page, until it stops. */
     place(at: PlaceAt, element?: Element): () => void;
-    /** Run an action as a person does from a control, showing them where it fails. */
+    /** Run an action as a person does, outside a page that refuses it, showing where it fails. */
     start<Inputs extends ActionInputs>(
         action: Action<Inputs>,
         element: Element | null,

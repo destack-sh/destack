@@ -444,7 +444,17 @@ export class ActionHost {
     /** Follow whether the person passes a check. */
     async *permits(check: PermissionCheck, signal: AbortSignal): AsyncGenerator<boolean> {
         // ask an open scope for its own access, else the scope the object is in
-        const { packageId, type: name, scope, id, permission, child, method, field } = check;
+        const {
+            packageId,
+            type: name,
+            scope,
+            id,
+            permission,
+            child,
+            isReferred,
+            method,
+            field,
+        } = check;
         const type = { packageId, type: name };
         const types = child === undefined ? [type] : [type, child];
         const isOpen = id !== null && this.clients.has(id);
@@ -463,10 +473,11 @@ export class ActionHost {
             return;
         }
 
-        // allow a child and a method only in the phases that do
+        // allow a child, a reference and a method only in the phases that do
         const { lifecycle } = object;
         const isFit = (phase: ObjectPhase): boolean =>
             (child === undefined || lifecycle.allowsChild(phase)) &&
+            (isReferred !== true || lifecycle.allowsReference(phase)) &&
             (method === undefined || lifecycle.allows(object.method(method), phase));
 
         // read it off the object's permissions and phase, and off what its manager leaves to people
@@ -1111,7 +1122,7 @@ export class ActionRegistry {
             allowed.map(
                 async (action) =>
                     (action.call?.isCreation !== true && action.call?.parent === undefined) ||
-                    (await this.isPermitted(action, element)),
+                    (await this.isPermitted(action, this.#outside(action, element))),
             ),
         );
 
@@ -2142,11 +2153,15 @@ export class ActionRegistry {
         // check each object a creation refers to, such as the project around a new task
         const set = Object.entries({ ...initial, ...values }).filter(([name]) => name !== parent);
         const referred = call.isCreation
-            ? set.flatMap(([, value]) => this.#referralChecks(object, value))
+            ? set.flatMap(([, value]) => this.#referralChecks(value))
             : [];
 
+        // refuse an object that the page fixes and that allows no new one
+        if (call.isCreation && this.#isClosed(action, element, given)) {
+            return false;
+        }
         // refuse a parent without the attachment
-        if (isAttaching && !references.every((each) => this.#attaches(each, object))) {
+        else if (isAttaching && !references.every((each) => this.#attaches(each, object))) {
             return false;
         } else if (isAdding && parents.length > 0) {
             const adding = parents.map((each) =>
@@ -2184,7 +2199,7 @@ export class ActionRegistry {
     }
 
     /** Read what a new object takes of each object it refers to: that a person reads it. */
-    #referralChecks(child: ObjectType, value: JsonValue | undefined): PermissionCheck[] {
+    #referralChecks(value: JsonValue | undefined): PermissionCheck[] {
         return this.#opened(ActionRegistry.#referencesOf(value)).flatMap((each) => {
             // leave out a type the page lacks, and one nobody reads
             const types = this.#clientOf(each, each.scope)?.$objects.value;
@@ -2192,8 +2207,36 @@ export class ActionRegistry {
 
             return reading === undefined
                 ? []
-                : [{ ...each, permission: reading.name, child: child.typeReference }];
+                : [{ ...each, permission: reading.name, isReferred: true }];
         });
+    }
+
+    /** Report whether an object that the page fixes for a creation allows no new one. */
+    #isClosed(action: Action, element: Element | null, given: JsonObject): boolean {
+        // resolve the creation only where one refuses
+        const refusals = this.places(element).flatMap((at) => at.refusals());
+        if (refusals.length === 0) {
+            return false;
+        }
+        const { values, initial } = this.#resolve(action, element, given);
+
+        return Object.values({ ...initial, ...values })
+            .flatMap((value) => ActionRegistry.#referencesOf(value))
+            .some((each) => refusals.some((refusal) => ObjectReference.isSame(each, refusal)));
+    }
+
+    /** Find where the app starts an action from an element: outside a page that refuses it. */
+    #outside(action: Action, element: Element | null): Element | null {
+        // leave only the page of a creation
+        if (action.call?.isCreation !== true || action.call.parent !== undefined) {
+            return element;
+        }
+        let outside = element;
+        while (outside !== null && this.#isClosed(action, outside, {})) {
+            outside = outside.parentElement;
+        }
+
+        return outside;
     }
 
     /** Report whether the type of an object takes an attachment. */
@@ -3243,14 +3286,15 @@ export class ActionRegistry {
         }
     }
 
-    /** Run an action as a person does from a control, showing them where it fails. */
+    /** Run an action as a person does, outside a page that refuses it, showing where it fails. */
     start<Inputs extends ActionInputs>(
         action: Action<Inputs>,
         element: Element | null,
         given: Partial<ValuesOf<Inputs>> = {},
         trigger: Element | null = null,
     ): void {
-        void this.run(action, element, given, trigger).catch((error: unknown) =>
+        const outside = this.#outside(action, element);
+        void this.run(action, outside, given, trigger).catch((error: unknown) =>
             this.fail(ActionRegistry.change(action, JsonValue.object(given), null), error),
         );
     }

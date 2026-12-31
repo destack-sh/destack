@@ -323,19 +323,21 @@ export function useCurrent(
     const { loaded } = useObjects(references);
 
     return (element) => {
-        // fix them inside the page
-        const current = Place.current(...references());
-        const root = page();
-        if (element !== null && element !== root && root?.contains(element) === true) {
-            return current;
-        }
-
         // find those in a phase without new children
         const closed = loaded().filter(
             ({ type, row }) => !type.lifecycle.allowsChild(type.lifecycle.phase(row, clock.now())),
         );
 
-        return current.closing(closed.map(({ type, row }) => type.reference(row.scope, row.id)));
+        // place them, closing those
+        const current = Place.current(...references()).closing(
+            closed.map(({ type, row }) => type.reference(row.scope, row.id)),
+        );
+
+        // fix them inside the page
+        const root = page();
+        const isInside = element !== null && element !== root && root?.contains(element) === true;
+
+        return isInside ? current.fixed() : current;
     };
 }
 

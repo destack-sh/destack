@@ -2140,7 +2140,7 @@ test("check a nested object by its parent, any possible one until it is chosen",
 });
 
 test("refuse changes of an object in the trash", async () => {
-    // hold trays with coins under them, and notes that refer to one
+    // define trays with coins under them, and notes that refer to one
     const access = {
         permissions: { read: relation("owner"), write: relation("owner") },
         reserved: ["read", "write"],
@@ -2155,7 +2155,7 @@ test("refuse changes of an object in the trash", async () => {
                 owner: field.reference(principal.user).caller(),
                 title: field.string().labeled(t.context("label")`title`),
             },
-            traits: [trashable({ within: { days: 30 }, by: "write" })],
+            traits: [trashable({ within: { days: 30 }, by: "write" }), archivable({ by: "write" })],
             access,
         },
         (method) => ({
@@ -2240,12 +2240,35 @@ test("refuse changes of an object in the trash", async () => {
         return Object.fromEntries(answers);
     };
     const live = await offered();
+    await client.tray.archive({ id });
+    const archived = await offered();
     await client.tray.delete({ id });
     const trashed = await offered();
 
-    expect({ live, trashed }).toEqual({
+    // refuse a note from its page, and list one for the app
+    const part = document.createElement("div");
+    const button = document.createElement("button");
+    part.append(button);
+    const current = Place.current(tray.reference(client.$scope, id)).closing([
+        tray.reference(client.$scope, id),
+    ]);
+    actions.place((element) => (element === button ? current.fixed() : current), part);
+    const create = note.action("create");
+    onTestFinished(actions.offer(create));
+    const listed = await actions.at(button);
+
+    expect({
+        live,
+        archived,
+        trashed,
+        page: actions.checks(create, button),
+        app: listed.filter((action) => action === create).length,
+    }).toEqual({
         live: { update: true, restore: false, coin: true, note: true },
+        archived: { update: false, restore: false, coin: false, note: true },
         trashed: { update: false, restore: true, coin: false, note: false },
+        page: false,
+        app: 1,
     });
 });
 
@@ -2299,7 +2322,7 @@ test("create in the space a type whose field alone is called parent", async () =
             scope: client.$scope,
             id,
             permission: "read",
-            child: folder.typeReference,
+            isReferred: true,
         },
     ]);
 });
