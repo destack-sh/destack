@@ -42,7 +42,6 @@ import {
     Transaction,
 } from "@destack/db/database";
 import {
-    Identifier,
     canonicalize,
     Digest,
     type DigestCrypto,
@@ -4562,19 +4561,6 @@ function startOf(type: ObjectType, row: JsonObject): TextSpan[] | undefined {
     return undefined;
 }
 
-/** Read the UUID of a hit's object, which sorts by its creation across types, else its key. */
-function createdOf(hit: Hit): string {
-    const { id } = hit.reference;
-    const parsed = schema.anyIdentifier().safeParse(id);
-
-    return parsed.success ? Identifier.uuid(parsed.data) : id;
-}
-
-/** Read when a hit's object was last edited, as every record tells. */
-function editedOf(hit: Hit): number {
-    return schema.number().parse(hit.row["updatedAt"]);
-}
-
 /** Merge local/predicted hits with server `search_document` hits, local winning on conflict. */
 function mergeSearchResults(
     local: SearchResult,
@@ -4615,15 +4601,9 @@ function mergeSearchResults(
         }
     }
 
-    // order by relevance, then the newest edit, then the newest object
-    const relevance = (hit: Hit) => (options.sort === "edited" ? 0 : hit.relevance);
+    // order them as the search does
     const merged = [...byReference.values()]
-        .toSorted(
-            (left, right) =>
-                relevance(right) - relevance(left) ||
-                editedOf(right) - editedOf(left) ||
-                (createdOf(left) < createdOf(right) ? 1 : -1),
-        )
+        .toSorted((one, other) => SearchOptions.compare(options, one, other))
         .slice(0, options.limit);
 
     // count by the server's whole index for its text, else by the device's own matches

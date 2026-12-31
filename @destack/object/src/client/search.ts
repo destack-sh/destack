@@ -1,5 +1,5 @@
 import { Condition, type JsonCondition, TABLE } from "@destack/db";
-import { JsonValue, schema } from "@destack/schema";
+import { Identifier, JsonValue, schema } from "@destack/schema";
 import { ObjectReference, ObjectTypeReference } from "@destack/sync";
 import type { ObjectType } from "../object/object.ts";
 import { PackageId } from "@destack/package";
@@ -113,6 +113,19 @@ export const SearchOptions = {
         return isComplete && (permission === undefined || type.permissions.includes(permission));
     },
 
+    /** Compare two hits by the order of a search, the newest first among equal ones. */
+    compare(options: Pick<SearchOptions, "sort">, one: Hit, other: Hit): number {
+        // compare the relevance unless the last edit alone orders them, then the edits
+        const relevance = options.sort === "edited" ? 0 : other.relevance - one.relevance;
+        const edited = editedOf(other) - editedOf(one);
+
+        // compare when they were created
+        const [left, right] = [createdOf(one), createdOf(other)];
+        const created = left === right ? 0 : left < right ? 1 : -1;
+
+        return relevance || edited || created;
+    },
+
     /** Report whether options filter beyond the presentation. */
     isFiltered(options: SearchOptions): boolean {
         return Object.entries(options).some(
@@ -215,6 +228,21 @@ export const SearchResult = schema.object({
 });
 /** What a search finds. */
 export type SearchResult = schema.Infer<typeof SearchResult>;
+
+/** Read the UUID of a hit's object, which sorts by its creation across types, else its key. */
+function createdOf(hit: Hit): string {
+    const { id } = hit.reference;
+    const parsed = schema.anyIdentifier().safeParse(id);
+
+    return parsed.success ? Identifier.uuid(parsed.data) : id;
+}
+
+/** Read when a hit's object was last edited, never for a type that does not tell. */
+function editedOf(hit: Hit): number {
+    const { updatedAt } = hit.row;
+
+    return updatedAt === undefined ? 0 : schema.number().parse(updatedAt);
+}
 
 /** Split a condition's top-level comparisons of object columns from its conditions on rows. */
 function split(condition: JsonCondition): {
