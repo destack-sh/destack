@@ -945,7 +945,7 @@ export class ModuleOutput implements Compilation {
             preserveEntrySignatures: "strict",
             // record Rolldown's report of slow plugins on the compile's span
             onLog: (level, log, handler) => {
-                failOnWarning(level, log, handler, this.#scope);
+                failOnWarning(level, log, handler, this.#scope, input.entries);
             },
             external: (specifier, importer) =>
                 this.#isExternal(specifier, importer, input.dependencies, compiled),
@@ -1557,10 +1557,15 @@ function failOnWarning(
     log: RolldownLog,
     handler: LogOrStringHandler,
     scope: TelemetryScope,
+    entries: readonly string[],
 ): void {
     // record the plugin timings on the compile's span
     if (log.code === PLUGIN_TIMINGS) {
         scope.span.current()?.setAttribute("destack.bundle.plugins", log.message);
+    }
+    // allow dynamic imports of the library's entries
+    else if (log.code === "INEFFECTIVE_DYNAMIC_IMPORT" && isOwnEntry(log, entries)) {
+        return;
     }
     // fail on any other warning
     else if (level === "warn") {
@@ -1570,6 +1575,15 @@ function failOnWarning(
     else {
         handler(level, log);
     }
+}
+
+/** Report whether an ineffective dynamic import names an entry of the library being compiled. */
+function isOwnEntry(log: RolldownLog, entries: readonly string[]): boolean {
+    if (log.id !== undefined) {
+        return entries.includes(log.id);
+    }
+
+    return log.ids?.some((id) => entries.includes(id)) === true;
 }
 
 /** Ask an extension to describe an output's bundle. */
