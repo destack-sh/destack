@@ -143,9 +143,6 @@ const TEST_COMMIT = "0".repeat(40);
 /** How long a region home may take to serve its forge: 30 s for a fresh home's deploy. */
 const FORGE_MILLISECONDS = 30_000;
 
-/** The most bytes `TestDistribution.prebuild` retains in the shared build store: 1 GiB. */
-const PREBUILD_MAX_BYTES = 1024 * 1024 * 1024;
-
 /** The machine package's own setup module, whose base scenarios downstream packages reuse. */
 const MACHINE_SETUP = new URL("./setup.ts", import.meta.url);
 
@@ -242,7 +239,7 @@ export class TestDistribution implements ReleaseRegistry, AsyncDisposable {
                 "destack.test.builds": await Digest.json(built, host.crypto),
             });
 
-            // share @destack/machine's image store with downstream packages so base scenarios build once
+            // share the image store of @destack/machine
             const baseScenario = Object.fromEntries(
                 Object.entries(scenario).filter(([name]) => !(name in fixtures)),
             );
@@ -274,12 +271,12 @@ export class TestDistribution implements ReleaseRegistry, AsyncDisposable {
             const trash = await files.makeTemporaryDirectory(BunFileSystem.owned(TRASH_PREFIX));
             project.provide("trash", trash);
 
-            // build the scenarios' images outside the tests' timeouts, except for an override's files
+            // build the scenarios' images
             const restored = (await TestRun.isOverride(project))
                 ? []
                 : await TestDistribution.#selectScenarios(project, scenarios, host);
             await TestDistribution.#phase("scenarios", async () => {
-                // build the root base scenario first, then build derived scenarios concurrently
+                // build the base scenario before the others
                 const [first, ...rest] = restored;
                 if (first !== undefined) {
                     await Driver.image(first, TestWorld);
@@ -318,7 +315,7 @@ export class TestDistribution implements ReleaseRegistry, AsyncDisposable {
         scenarios: readonly Scenario[],
         host: Environment<"files" | "process">,
     ): Promise<readonly Scenario[]> {
-        // prebuild every scenario when no specific test files were filtered
+        // select every scenario without a filter
         if (scenarios.length <= 1) {
             return scenarios;
         }
@@ -329,7 +326,7 @@ export class TestDistribution implements ReleaseRegistry, AsyncDisposable {
             return scenarios;
         }
 
-        // read the filtered files and select the root scenario plus any scenario a file mentions
+        // select the scenarios the files mention
         const { testFiles } = await project.globTestFiles(filters);
         if (testFiles.length === 0) {
             return scenarios;
@@ -347,7 +344,7 @@ export class TestDistribution implements ReleaseRegistry, AsyncDisposable {
             readonly root: string;
         }[],
     ): Promise<void> {
-        // build every target's packages and fixtures in one workspace and compiler pool pass
+        // build the packages and fixtures of every target
         const host = testHost();
         const fixtures: Record<string, string> = {};
         for (const target of targets) {
@@ -357,7 +354,7 @@ export class TestDistribution implements ReleaseRegistry, AsyncDisposable {
         const commit = host.process.variables[DISTRIBUTION_COMMIT_VARIABLE];
         const isCommit = commit !== undefined && commit !== "";
 
-        // run each setup in order so downstream packages reuse upstream base scenarios
+        // run each setup in order
         for (const target of targets) {
             const names = new Set([...SCENARIO_FIXTURES, ...Object.keys(target.setup.fixtures)]);
             const scenario = Object.fromEntries(
@@ -389,10 +386,10 @@ export class TestDistribution implements ReleaseRegistry, AsyncDisposable {
             await release();
         }
 
-        // retain the current commit's built images, then evict stale commits' builds
+        // remove the builds of other commits
         if (await TestDistribution.#retainPrebuild(host)) {
             await LocalBuildStore.collect(await LocalBuildStore.userRoot(host), host, {
-                maxBytes: PREBUILD_MAX_BYTES,
+                maxBytes: 0,
                 isForced: true,
             });
         }
@@ -412,7 +409,7 @@ export class TestDistribution implements ReleaseRegistry, AsyncDisposable {
             return false;
         }
 
-        // keep only this commit's distribution records and collect every image digest they name
+        // remove the records of other commits and read the images of this one
         const prefix = `${commit}-`;
         const retained = new Set<Digest>();
         for (const entry of await host.files.readDirectory(directory)) {
@@ -430,7 +427,7 @@ export class TestDistribution implements ReleaseRegistry, AsyncDisposable {
             }
         }
 
-        // retain those images under one root so collection keeps the current commit
+        // retain those images under one root
         await using store = await testStore(host);
         await store.retain(PREBUILD_ROOT, retained);
 
