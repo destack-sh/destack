@@ -1,6 +1,6 @@
 import { expect, onTestFinished, test } from "@destack/test";
 import type { Direction } from "@destack/locale";
-import { createEffect, createSignal, flush } from "@destack/view";
+import { createEffect, createSignal, flush, onCleanup } from "@destack/view";
 import { createPageRoot, render } from "@destack/view/test";
 import { Collection, type CollectionSection } from "../collection/index.ts";
 import { Focus, isTypeaheadKey, type KeyboardDelegate, tabbablesIn } from "./focus.ts";
@@ -607,4 +607,15 @@ test("list a text editor among the tab stops", () => {
     root.remove();
 
     expect(stops).toEqual(["Before", "Text"]);
+});
+
+test("move the focus while a component unmounts", () => {
+    // return the focus to an item as a dialog does that unmounts
+    const focus = createToolbar("horizontal");
+    createPageRoot((dispose) => {
+        onCleanup(() => focus.enter("Italic"));
+        dispose();
+    });
+    flush();
+    expect([focus.current(), focus.isFocused()]).toEqual(["Italic", true]);
 });
