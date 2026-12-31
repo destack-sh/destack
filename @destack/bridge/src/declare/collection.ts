@@ -23,6 +23,8 @@ export const CollectionRecord = schema.object({
     fields: schema.array(schema.string().min(1)).nullable(),
     /** Whether the person may delete the record. */
     isDeletable: schema.boolean(),
+    /** The key that `create` received, null for a record under that key or made elsewhere. */
+    creation: schema.string().min(1).nullable().default(null),
 });
 /** A record in a listing. */
 export type CollectionRecord = schema.Infer<typeof CollectionRecord>;
@@ -121,6 +123,8 @@ export const CreateInput = schema.object({
     parent: RecordKey.nullable(),
     /** The values. */
     values: schema.jsonObject(),
+    /** The progress of the last step, absent for the first step. */
+    progress: schema.jsonObject().exactOptional(),
 });
 /** The input of `create`. */
 export type CreateInput = schema.Infer<typeof CreateInput>;
@@ -195,6 +199,8 @@ export const RefusalReason = schema.enum([
     "unreadable",
     /** The provider calls the values invalid. */
     "invalid",
+    /** The provider may have the record, but does not show it. */
+    "unconfirmed",
     /** The provider gives another reason. */
     "unknown",
 ]);
@@ -208,6 +214,8 @@ export const Write = schema.discriminatedUnion("kind", [
         kind: schema.literal("written"),
         /** The record, null after a deletion. */
         record: CollectionRecord.nullable(),
+        /** The new records that it is in, outermost first, absent for none. */
+        parents: schema.array(CollectionRecord).exactOptional(),
     }),
     schema.object({
         /** The provider has another version or a record with the same key. */
@@ -225,12 +233,27 @@ export const Write = schema.discriminatedUnion("kind", [
 /** The answer to a change. */
 export type Write = schema.Infer<typeof Write>;
 
+/** The answer to a step of a creation that another step follows. */
+export const Started = schema.object({
+    /** The provider finished the step. */
+    kind: schema.literal("started"),
+    /** The progress, which the next step receives. */
+    progress: schema.jsonObject(),
+});
+/** The answer to a step of a creation that another step follows. */
+export type Started = schema.Infer<typeof Started>;
+
 /** The methods of a collection in a manifest. */
 const CollectionMethods = schema.object({
     /** List changes since a cursor. */
     list: schema.object({}),
     /** Create a record. */
-    create: schema.object({}).exactOptional(),
+    create: schema
+        .object({
+            /** The types to create, absent for all, as another type comes with a record inside. */
+            types: schema.array(DeclarationReference).min(1).exactOptional(),
+        })
+        .exactOptional(),
     /** Update a record. */
     update: schema
         .object({
@@ -270,7 +293,7 @@ export const BatchAnswer = schema.object({
     /** The index of the change. */
     index: schema.number().int().min(0),
     /** The answer, null for an error. */
-    answer: schema.union([Write, Busy]).nullable(),
+    answer: schema.union([Write, Started, Busy]).nullable(),
     /** The error message, absent for an answer. */
     message: schema.string().exactOptional(),
 });
@@ -343,8 +366,11 @@ export interface CollectionHandler<Cursor = unknown> {
         },
         context: CollectionContext,
     ) => Promise<CursorListing<Cursor> | Busy | Expired>;
-    /** Create a record, or return "conflict" for an existing key. */
-    readonly create?: (input: CreateInput, context: CollectionContext) => Promise<Write | Busy>;
+    /** Create a record or do its next step, or return "conflict" for an existing key. */
+    readonly create?: (
+        input: CreateInput,
+        context: CollectionContext,
+    ) => Promise<Write | Started | Busy>;
     /** Update a record, or return "conflict" for another version. */
     readonly update?: (input: UpdateInput, context: CollectionContext) => Promise<Write | Busy>;
     /** Delete a record, or confirm that it is deleted. */
@@ -583,6 +609,11 @@ export class CollectionType<Cursor = unknown> implements Declaration {
                           : await remove({ address, ...change.input }, context),
                 );
 
+                // refuse a second step of another change
+                if (answer.kind === "started" && change.method !== "create") {
+                    throw new TypeError(`'${this.name}' must finish a change in one step`);
+                }
+
                 return BatchAnswer.parse({ index, answer });
             } catch (error) {
                 return { index, answer: null, message: String(error) };
@@ -613,7 +644,8 @@ const METHODS = {
     /** List changes since a cursor. */
     list: () => ({}),
     /** Create a record. */
-    create: () => ({}),
+    create: ({ records }: { readonly records?: readonly RecordType[] } = {}) =>
+        records === undefined ? {} : { types: records.map((record) => record.reference) },
     /** Update a record. */
     update: (options: NonNullable<CollectionMethods["update"]>) => options,
     /** Delete a record. */

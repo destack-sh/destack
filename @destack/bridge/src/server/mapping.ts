@@ -18,21 +18,46 @@ export class RecordMapping {
     readonly object: ObjectType;
     /** The format of each field. */
     readonly formats: MappingDescription["fields"];
+    /** Whether the provider creates a record of the type by itself. */
+    readonly isCreatable: boolean;
+    /** The time field from which a new object goes to the provider, absent for at once. */
+    readonly #createAt: string | undefined;
     /** The fields that the provider can change. */
     readonly #writable: readonly string[];
 
-    /** Map a record type to an object type. */
-    constructor(description: MappingDescription, object: ObjectType, writable: readonly string[]) {
+    /** Map a record type to an object type, with what the collection can write. */
+    constructor(
+        description: MappingDescription,
+        object: ObjectType,
+        {
+            writable,
+            isCreatable,
+        }: { readonly writable: readonly string[]; readonly isCreatable: boolean },
+    ) {
         // store both types and their fields
         this.record = description.type;
         this.object = object;
         this.formats = description.fields;
+        this.isCreatable = isCreatable;
+        this.#createAt = description.createAt;
         this.#writable = writable;
     }
 
     /** The names of the fields. */
     get fields(): readonly string[] {
         return Object.keys(this.formats);
+    }
+
+    /** Whether a time field plans when a new object goes, and that it goes once. */
+    get isPlanned(): boolean {
+        return this.#createAt !== undefined;
+    }
+
+    /** Read the planned time of a new object, null for none. */
+    plannedAt(object: Row): number | null {
+        return this.#createAt === undefined
+            ? null
+            : schema.number().nullable().parse(object[this.#createAt]);
     }
 
     /** List the fields that people can change on both sides. */

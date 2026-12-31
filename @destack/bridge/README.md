@@ -210,6 +210,7 @@ The server runs six changes at once, and running changes finish after a person r
 | `"written"`  | the provider stored the change   | stores the new record            |
 | `"conflict"` | the provider has another version | reads the record and tries again |
 | `"refused"`  | the provider refused the change  | shows the `reason` at the object |
+| `"started"`  | the provider finished one step   | runs `create` again              |
 
 The later change wins a conflict.
 The history of the object shows both values.
@@ -219,6 +220,54 @@ The history of the object shows both values.
 | in the space                         | the space's value    |
 | at the provider, or at the same time | the provider's value |
 | unknown, without an `updatedAt`      | the provider's value |
+
+##### Creating in steps
+
+A provider that sends messages can store a draft first and send it second.
+Return `"started"` with the `progress` of the first step, which the server stores and gives to the next call of `create`.
+
+```ts
+import type { CollectionContext, CreateInput } from "@destack/bridge";
+
+/** Store a draft, then send it. */
+const create = async ({ key, progress }: CreateInput, { provider }: CollectionContext) => {
+    if (progress === undefined) {
+        const draft = await provider.fetch("/drafts", { method: "POST", body: { key } });
+
+        return { kind: "started", progress: JSON.parse(draft.body) };
+    }
+    await provider.fetch("/drafts/send", { method: "POST", body: progress });
+
+    return { kind: "refused", reason: "unconfirmed" };
+};
+```
+
+Return `"unconfirmed"` when the draft is gone and the provider does not show its record.
+The server looks again after 1, 2, 4, 8, 16 and 32 seconds, and then a person decides.
+
+| Method           | What it does                                                 |
+| ---------------- | ------------------------------------------------------------ |
+| `record.retry`   | continues with the stored progress                           |
+| `record.restart` | starts with the first step, which may create a second record |
+
+##### Records under other keys
+
+A provider that chooses its own keys returns the received key as the `creation` of the record.
+The server then finds the object of the record, also when a listing arrives before the answer.
+
+```ts
+// return the record of a message with the key that create received
+const { key: creation } = input;
+const record = MessageRecord.record(id, values, { creation });
+```
+
+A provider can create a record together with its parent, such as a conversation with its first message.
+List the types that `create` receives, and return the new conversation in the `parents` of the answer.
+
+```ts
+// create messages, and conversations only with their first message
+const methods = { create: method.create({ records: [MessageRecord] }) };
+```
 
 #### Reports
 
@@ -268,6 +317,15 @@ Other fields belong to the space.
 | ------------ | ------------------------------ |
 | a name       | the same value as the field    |
 | `"markdown"` | Markdown for a rich text field |
+
+The `createAt` of a type is the time field from which a new object goes to the provider.
+
+| Time             | What the server does                                          |
+| ---------------- | ------------------------------------------------------------- |
+| absent           | keeps the object in the space, as a draft                     |
+| later            | waits, until the time changes or passes                       |
+| now              | creates the record once, also after the object is restored    |
+| over 5 min. past | looks for the record, and a person decides whether to send it |
 
 #### source
 
@@ -369,6 +427,7 @@ Return the provider's records, and let the server compare them.
 | Return `"unlisted"` only for a full listing       | missing records go to the trash         |
 | Return `"unknown"` without deletion reports       | an empty list means no deletions        |
 | Create a record under the given `key`             | a repeated request creates no duplicate |
+| Return another key with its `creation`            | the server finds the object             |
 | Throw for an invalid answer                       | an empty listing would delete objects   |
 | Use a `cursor` if the provider supports one       | a full listing is expensive             |
 | Sort several pages in a stable order              | the server lists unstable pages twice   |

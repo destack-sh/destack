@@ -10747,6 +10747,11 @@
             "locations": ["src/item/item.tsx"],
             "translation": "Icona"
         },
+        "z5jkgn4xmrfe": {
+            "source": "{$provider} did not confirm this.",
+            "locations": ["src/connection/details.tsx"],
+            "translation": "{$provider} non lo ha confermato."
+        },
         "z7xppvtjpdd5": {
             "source": "Paused",
             "context": "label",

@@ -8,6 +8,18 @@ import { schema } from "@destack/schema";
 import { RefusalReason } from "../declare/collection.ts";
 import { source } from "./source.ts";
 
+/** The progress of a creation in several steps. */
+export const RecordProgress = schema.object({
+    /** What the collection continues with. */
+    state: schema.jsonObject(),
+    /** The values of the object at the first step. */
+    values: schema.jsonObject(),
+    /** How often the provider did not confirm the record. */
+    failures: schema.number().int().nonnegative(),
+});
+/** The progress of a creation in several steps. */
+export type RecordProgress = schema.Infer<typeof RecordProgress>;
+
 /** A provider's record and its link to an object. */
 export const record = defineObject(
     {
@@ -40,7 +52,9 @@ export const record = defineObject(
             values: field.json(schema.jsonObject()).optional().guard({ read: "inspect" }).hidden(),
             /** The provider's version, absent for none. */
             version: field.string().optional().hidden(),
-            /** The time of the first unsent change, absent for none. */
+            /** The progress of its creation, absent for none. */
+            progress: field.json(RecordProgress).optional().guard({ read: "inspect" }).hidden(),
+            /** The time of the first unsent change or of a planned creation, absent for none. */
             changedAt: field.time().optional().hidden(),
             /** The time of the provider's refusal, absent for none. */
             refusedAt: field.time().optional().hidden(),
@@ -95,6 +109,8 @@ export const record = defineObject(
                 values: schema.jsonObject().exactOptional(),
                 /** The provider's version of it. */
                 version: schema.string().nullable().exactOptional(),
+                /** The progress of its creation. */
+                progress: RecordProgress.nullable().exactOptional(),
                 /** The time of the first unsent change. */
                 changedAt: schema.number().nullable().exactOptional(),
                 /** The time of the provider's refusal. */
@@ -108,6 +124,22 @@ export const record = defineObject(
                 /** The time of the deletion at the provider. */
                 goneAt: schema.number().nullable().exactOptional(),
             }),
+        }),
+        /** Send a refused change again, from the last step of a creation. */
+        retry: method.mutation({
+            title: t.context("action")`Check again`,
+            failure: t`Could not check again`,
+            icon: "refresh-cw",
+            permission: "write",
+            isPredicted: false,
+        }),
+        /** Send a refused change again from the first step, which may create a second record. */
+        restart: method.mutation({
+            title: t.context("action")`Send again`,
+            failure: t`Could not send again`,
+            icon: "refresh-cw",
+            permission: "write",
+            isPredicted: false,
         }),
         delete: method.delete({ permission: "control", visibility: "package" }),
     }),

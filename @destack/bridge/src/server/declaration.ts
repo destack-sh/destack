@@ -1,9 +1,9 @@
-import type { ObjectType } from "@destack/object";
 import type { ObjectStore } from "@destack/object/server";
 import type { Kind, PackageVersion } from "@destack/package";
 import { BuildManifest } from "@destack/package/manifest";
 import { DeclarationReference } from "@destack/package/declare";
 import { Duration, present } from "@destack/schema";
+import { ObjectTypeReference } from "@destack/sync";
 import { COLLECTION_KIND, CollectionDescription } from "../declare/collection.ts";
 import { SOURCE_KIND, SourceDescription } from "../declare/source.ts";
 import { BridgeError } from "../error/error.ts";
@@ -21,12 +21,14 @@ export class SourceDeclaration {
     readonly limit: number | undefined;
     /** The paths that take changes. */
     readonly paths: readonly string[];
+    /** The keys of the record types that the collection has. */
+    readonly #types: ReadonlySet<string>;
     /** The mappings from record types to object types. */
     readonly #mappings: readonly RecordMapping[];
 
     /** Combine a collection with the mappings of an app. */
     private constructor(
-        { methods, interval, limit, paths }: CollectionDescription,
+        { methods, interval, limit, paths, types }: CollectionDescription,
         mappings: readonly RecordMapping[],
     ) {
         // store the collection and the mappings
@@ -34,6 +36,7 @@ export class SourceDeclaration {
         this.interval = interval === null ? undefined : Duration.milliseconds(interval);
         this.limit = limit ?? undefined;
         this.paths = paths;
+        this.#types = new Set(types.map((type) => DeclarationReference.key(type)));
         this.#mappings = mappings;
     }
 
@@ -68,6 +71,9 @@ export class SourceDeclaration {
 
         // map each record type to an object type
         const writable = collection.methods.update?.fields ?? [];
+        const { create } = collection.methods;
+        const creatable = create === undefined ? [] : (create.types ?? collection.types);
+        const created = new Set(creatable.map((type) => DeclarationReference.key(type)));
         const mappings = description.inside.map((each) => {
             if (each.object.packageId !== row.parent.packageId) {
                 throw BridgeError.of(
@@ -76,7 +82,10 @@ export class SourceDeclaration {
                 );
             }
 
-            return new RecordMapping(each, store.requireType(each.object), writable);
+            return new RecordMapping(each, store.requireType(each.object), {
+                writable,
+                isCreatable: created.has(DeclarationReference.key(each.type)),
+            });
         });
 
         return new SourceDeclaration(collection, mappings);
@@ -89,8 +98,12 @@ export class SourceDeclaration {
         return this.#mappings.find(({ record }) => DeclarationReference.key(record) === key);
     }
 
-    /** Find the mapping of an object type, absent for an unlisted type. */
-    mappingOf(object: ObjectType): RecordMapping | undefined {
-        return this.#mappings.find((each) => each.object.same(object));
+    /** Find the mapping of an object type, absent for a type that the collection does not have. */
+    mappingOf(object: ObjectTypeReference): RecordMapping | undefined {
+        return this.#mappings.find(
+            (each) =>
+                ObjectTypeReference.isSame(each.object.typeReference, object) &&
+                this.#types.has(DeclarationReference.key(each.record)),
+        );
     }
 }

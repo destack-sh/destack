@@ -34,7 +34,10 @@ export class RecordType<Values extends schema.Schema = schema.Schema> {
         key: string,
         values: schema.Infer<Values>,
         given: Partial<
-            Pick<CollectionRecord, "parent" | "version" | "updatedAt" | "fields" | "isDeletable">
+            Pick<
+                CollectionRecord,
+                "parent" | "version" | "updatedAt" | "fields" | "isDeletable" | "creation"
+            >
         > = {},
     ): CollectionRecord {
         const read = JsonValue.object(this.values.parse(values));
@@ -47,6 +50,7 @@ export class RecordType<Values extends schema.Schema = schema.Schema> {
             updatedAt: null,
             fields: null,
             isDeletable: true,
+            creation: null,
             ...given,
             values: read,
         };

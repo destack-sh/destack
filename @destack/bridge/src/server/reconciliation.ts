@@ -132,6 +132,11 @@ export class SourceReconciliation {
         this.#loanId = row.loan?.id ?? null;
     }
 
+    /** The current time, later than the start of the run. */
+    get time(): number {
+        return Math.max(this.store.clock.now(), this.now);
+    }
+
     /** Synchronize the source, or store its problem. */
     async run(): Promise<void> {
         // release the objects of an ended source
@@ -233,11 +238,13 @@ export class SourceReconciliation {
             const { fields } = page;
             await this.#retry(fields.isCreatable ?? this.row.isCreatable, transaction);
             const isBusy = sent.wait !== undefined;
-            const changed = await this.#changed(this.#waiting.size + 1, transaction);
-            const isLeft = changed.some(({ id }) => !this.#waiting.has(id));
+            const changed = await this.#changed(this.#waiting.size + 1, { transaction });
+            const left = changed.find(({ id }) => !this.#waiting.has(id));
 
             // continue with the next page or batch
-            const next = Math.max(this.store.clock.now(), this.now) + 1;
+            const next = this.time + 1;
+            const plannedAt = left?.changedAt ?? Infinity;
+            const isLeft = plannedAt <= next;
             const { refilledAt } = { ...this.row, ...fields };
             const dueAt = isBusy
                 ? next + this.#pause(sent.wait ?? 0)
@@ -245,10 +252,13 @@ export class SourceReconciliation {
                   ? next
                   : this.#isWoken(current)
                     ? wakeAt({ refilledAt }, next)
-                    : this.now +
-                      (page.isWaiting && SourceWatch.isLive(watch, this.now)
-                          ? Math.max(page.interval, WATCHED_INTERVAL)
-                          : page.interval);
+                    : Math.min(
+                          plannedAt,
+                          this.now +
+                              (page.isWaiting && SourceWatch.isLive(watch, this.now)
+                                  ? Math.max(page.interval, WATCHED_INTERVAL)
+                                  : page.interval),
+                      );
             const isKnown = this.row.readAt !== null || fields.readAt !== undefined;
             const reason = isBusy ? BUSY : fields.listing === null ? SYNCED : undefined;
             const status = isKnown ? ("true" as const) : ("unknown" as const);
@@ -346,7 +356,7 @@ export class SourceReconciliation {
                 record.call("replace", {
                     ...record.target(row),
                     ...EQUAL,
-                    changedAt: this.now,
+                    changedAt: row.refusedAt,
                 }),
             ),
             { transaction },
@@ -585,12 +595,17 @@ export class SourceReconciliation {
             const outcomes = await this.#step(declaration, async (step) => {
                 // load the rows of the step
                 const { lookup } = step;
-                await lookup.load(batch.map(({ type: $type, key }) => ({ $type, key })));
+                await lookup.load(
+                    batch.flatMap(({ type: $type, key, creation }) => [
+                        { $type, key },
+                        ...(creation === null ? [] : [{ $type, key: creation }]),
+                    ]),
+                );
 
                 // write each record
                 const outcome: string[] = [];
                 for (const item of batch) {
-                    const row = await lookup.row({ $type: item.type, key: item.key });
+                    const row = await lookup.find(item);
                     const run = new RecordReconciliation(this, step, row);
                     const how = await run.receive(item);
                     outcome.push(how);
@@ -626,7 +641,8 @@ export class SourceReconciliation {
         this.#waiting.clear();
         const changes: { readonly id: RecordRow["id"]; readonly change: RecordChange }[] = [];
         const read = new Set<string>();
-        let left = await this.#changed(MAX_WRITES);
+        const until = this.time;
+        let left = await this.#changed(MAX_WRITES, { until });
         while (left.length > 0 && changes.length < MAX_WRITES) {
             for (const { id } of left.slice(0, MAX_WRITES - changes.length)) {
                 read.add(id);
@@ -643,7 +659,7 @@ export class SourceReconciliation {
             }
 
             // read past waiting changes
-            const next = await this.#changed(read.size + MAX_WRITES);
+            const next = await this.#changed(read.size + MAX_WRITES, { until });
             left = next.filter(({ id }) => !read.has(id));
         }
         if (changes.length === 0) {
@@ -662,19 +678,35 @@ export class SourceReconciliation {
         await provider.write(
             changes.map(({ change: { method, input } }) => RecordWrite.parse({ method, input })),
             async (index, answer) => {
+                // wait for the provider
                 const { id, change } = nth(changes, index);
                 if (answer.kind === "busy") {
                     wait = answer.wait ?? 0;
                 } else if (answer.kind === "conflict") {
                     wait ??= 0;
-                } else {
+                }
+                // store the new records that it is in, then the answer
+                else {
                     this.#waiting.clear();
+                    if (answer.kind === "written" && answer.parents !== undefined) {
+                        await this.#write(declaration, answer.parents, false);
+                    }
+
+                    // store the record, the progress or the refusal
                     await this.#reconcile(declaration, id, async (run) => {
                         if (answer.kind === "written") {
                             await run.accept(answer.record, change.values);
+                        } else if (answer.kind === "started") {
+                            run.progress(answer.progress, change.values ?? {});
+                        } else if (
+                            change.method === "create" &&
+                            change.input.progress !== undefined &&
+                            (answer.kind === "failed" || answer.reason === "unconfirmed")
+                        ) {
+                            run.wait(change.values);
                         } else {
                             const reason = answer.kind === "refused" ? answer.reason : "unknown";
-                            run.refuse(reason, change.values);
+                            run.refuse(reason, change.values, true);
 
                             // log the provider's text
                             if (answer.kind === "refused" && answer.message !== undefined) {
@@ -801,13 +833,18 @@ export class SourceReconciliation {
         });
     }
 
-    /** Read the unsent changes, oldest first. */
-    async #changed(limit: number, transaction?: Transaction): Promise<readonly RecordRow[]> {
+    /** Read the unsent changes, oldest first, with the planned ones or until a time. */
+    async #changed(
+        limit: number,
+        { until, transaction }: { readonly until?: number; readonly transaction?: Transaction },
+    ): Promise<readonly RecordRow[]> {
+        // read the current state, or that of a transaction
         const { id, scope } = this.row;
         const view = transaction?.view() ?? this.store.database.snapshot();
+        const time = until === undefined ? { isNotNull: true as const } : { lte: until };
 
         return await view.read(record.table).findMany({
-            where: { scope, source: { id }, changedAt: { isNotNull: true } },
+            where: { scope, source: { id }, changedAt: time },
             orderBy: { changedAt: "asc", id: "asc" },
             limit,
         });

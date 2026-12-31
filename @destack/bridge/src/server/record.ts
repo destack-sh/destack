@@ -2,9 +2,10 @@ import { type AccessContext, Manager, type ManagerColumns } from "@destack/acces
 import { type Row, Table } from "@destack/db";
 import type { Snapshot, Transaction } from "@destack/db/database";
 import { InputSchema, type ObjectType, textChunk } from "@destack/object";
+import { RetryPolicy } from "@destack/environment";
 import { type ObjectStore, TrackedHistory } from "@destack/object/server";
 import { canonicalize, Identifier, type JsonObject, present, schema } from "@destack/schema";
-import type { Call, ObjectReference } from "@destack/sync";
+import { type Call, ObjectReference } from "@destack/sync";
 import type {
     CollectionRecord,
     CreateInput,
@@ -21,7 +22,21 @@ import { RecordMerge } from "./merge.ts";
 import type { SourceReconciliation } from "./reconciliation.ts";
 import { isTrashed, isTrashedWithParent, managedBy, parentIdOf, readRow } from "./row.ts";
 
-/** The state of a record that is equal to its object. */
+/**
+ * How often the server looks for an unconfirmed record, waiting twice as long each time.
+ *
+ * The waits are 1, 2, 4, 8, 16 and 32 seconds, so a person reads it after a minute.
+ */
+export const CONFIRMATION = RetryPolicy.of({ maximumAttempts: 7 });
+
+/**
+ * The longest delay of a planned creation, five minutes as between two listings.
+ *
+ * A later one may be at the provider already, as after a restored backup, so a person decides.
+ */
+export const LATE = 5 * 60_000;
+
+/** The state of a record that is equal to its object, apart from the progress of its creation. */
 export const EQUAL = {
     changedAt: null,
     refusedAt: null,
@@ -48,8 +63,10 @@ type ObjectChange =
           readonly values: JsonObject;
           /** The mapping between the record and the object. */
           readonly mapping: RecordMapping;
-          /** The identifier of the object's parent. */
-          readonly parentId: string;
+          /** The object's parent. */
+          readonly parent: ObjectReference;
+          /** The planned time, null for at once. */
+          readonly plannedAt: number | null;
       };
 
 /** One transaction of a source's run. */
@@ -125,7 +142,7 @@ export class RecordReconciliation {
 
         // create the object of a new record
         const { object: type } = mapping;
-        const reference = await lookup.object({ $type: item.type, key: item.key });
+        const reference = row?.parent ?? (await lookup.object({ $type: item.type, key: item.key }));
         const { id } = reference;
         const theirs = await mapping.objectValues(item.values, lookup);
         const manager = await this.#manager(mapping, item, Object.keys(theirs));
@@ -167,8 +184,11 @@ export class RecordReconciliation {
 
         // merge both sides with their last common values
         const ours = await readValues(transaction.view(), type, object);
+        const writable = mapping.writable(item.fields);
+        const fixed = Object.keys(theirs).filter((name) => !writable.includes(name));
         const last = isMade
-            ? theirs
+            ? // take the fields of a new record that only the provider can change
+              { ...theirs, ...pick(ours, fixed) }
             : await mapping.objectValues(present(row.values, "the values of a record"), lookup);
         const base = { ...last, ...sent };
         const fields = Object.keys(theirs).filter((name) => !columns.detachedFields.includes(name));
@@ -179,7 +199,7 @@ export class RecordReconciliation {
             { base, ours, theirs },
             {
                 fields,
-                writable: mapping.writable(item.fields),
+                writable,
                 // prefer the provider's answer
                 isOurs: sent !== undefined || isLater,
             },
@@ -249,19 +269,52 @@ export class RecordReconciliation {
             return { method: "delete", input: { key, version }, values: null };
         }
 
+        // wait for the time of a planned creation
+        const { method, mapping, plannedAt } = change;
+        const { time } = this.#source;
+        const target = record.target(row);
+        if (plannedAt !== null && plannedAt > time) {
+            calls.push(record.call("replace", { ...target, ...EQUAL, changedAt: plannedAt }));
+
+            return undefined;
+        }
+
+        // refuse a late one, which may be at the provider
+        const values = row.progress?.values ?? change.values;
+        if (plannedAt !== null && (row.changedAt ?? plannedAt) < time - LATE) {
+            this.refuse("unconfirmed", values);
+
+            return undefined;
+        }
         // refuse a creation where the person may only read
-        const { method, values, mapping, parentId } = change;
-        if (method === "create" && !owner.isCreatable) {
+        else if (method === "create" && !owner.isCreatable) {
             this.refuse("readonly", values);
 
             return undefined;
         }
 
+        // wait a second for the row of a new parent, and refuse a change that waits too long
+        const isOutside = method === "create" && change.parent.id !== owner.parent.id;
+        const parentKey = isOutside ? await lookup.parentKey(change.parent) : undefined;
+        const isNew = Math.max(plannedAt ?? 0, row.createdAt) > time - LATE;
+        const isAwaited = isNew && lookup.isIncluded(change.parent);
+        if (isOutside && parentKey === undefined && isAwaited) {
+            const changedAt = time + RetryPolicy.interval(CONFIRMATION, 1, () => 1);
+            calls.push(record.call("replace", { ...target, changedAt }));
+
+            return undefined;
+        }
+
         // wait for referenced records
-        const isInside = method === "create" && parentId !== owner.parent.id;
-        const needed = [...(isInside ? [parentId] : []), ...(await mapping.objects(values))];
-        for (const id of needed) {
-            if ((await lookup.key(id)) === undefined) {
+        const parent = isOutside ? { id: change.parent.id, key: parentKey } : undefined;
+        const references = await Promise.all(
+            (await mapping.objects(values)).map(async (id) => ({ id, key: await lookup.key(id) })),
+        );
+        for (const { id, key: found } of [
+            ...(parent === undefined ? [] : [parent]),
+            ...references,
+        ]) {
+            if (found === undefined) {
                 if (mayWait && (await lookup.isChanged(id))) {
                     return "waiting";
                 }
@@ -278,12 +331,15 @@ export class RecordReconciliation {
         }
 
         // omit missing values of a new record
-        const parent = isInside
-            ? present(await lookup.key(parentId), "the record that a new one is in")
-            : null;
         const filled = Object.entries(recordValues).filter(([, value]) => value !== null);
+        const input = {
+            key,
+            parent: parent?.key ?? null,
+            values: Object.fromEntries(filled),
+            ...(row.progress === null ? {} : { progress: row.progress.state }),
+        };
 
-        return { method, input: { key, parent, values: Object.fromEntries(filled) }, values };
+        return { method, input, values };
     }
 
     /** Find the change that a record needs, absent for none. */
@@ -319,16 +375,17 @@ export class RecordReconciliation {
 
         // create the record of a new or restored object
         const ours = await readValues(view, type, object);
-        const parentId = parentIdOf(object);
+        const parent = ObjectReference.parse(object["parent"]);
         if (row.values === null || row.goneAt !== null) {
-            return methods.create === undefined
+            // continue a creation under way, and send a planned object once
+            const plannedAt = row.progress === null ? mapping.plannedAt(object) : null;
+            const isDraft = mapping.isPlanned && row.progress === null && plannedAt === null;
+            const isSent = mapping.isPlanned && row.values !== null;
+            const values = pick(ours, mapping.fields);
+
+            return !mapping.isCreatable || isDraft || isSent
                 ? undefined
-                : {
-                      method: "create",
-                      values: pick(ours, mapping.fields),
-                      mapping,
-                      parentId,
-                  };
+                : { method: "create", values, mapping, parent, plannedAt };
         }
 
         // update changed fields
@@ -344,7 +401,7 @@ export class RecordReconciliation {
 
         return Object.keys(values).length === 0
             ? undefined
-            : { method: "update", values, mapping, parentId };
+            : { method: "update", values, mapping, parent, plannedAt: null };
     }
 
     /** Store the provider's answer, null for a deleted record. */
@@ -360,15 +417,46 @@ export class RecordReconciliation {
         }
     }
 
-    /** Store a refusal. */
-    refuse(reason: RefusalReason, sent: JsonObject | null): void {
-        // store the refusal with the refused values
+    /** Store the progress of a creation. */
+    progress(state: JsonObject, values: JsonObject): void {
         const row = this.#requireRow();
-        const { now: refusedAt } = this.#source;
-        const refusal = { refusedAt, refusedReason: reason, refusedValues: sent };
-        this.#step.calls.push(
-            record.call("replace", { ...record.target(row), ...EQUAL, ...refusal }),
+        const progress = { state, values, failures: 0 };
+        this.#step.calls.push(record.call("replace", { ...record.target(row), progress }));
+    }
+
+    /** Look for an unconfirmed record again later, or store the refusal after a minute. */
+    wait(sent: JsonObject | null): void {
+        // count the attempt
+        const row = this.#requireRow();
+        const progress = present(row.progress, "the progress of a creation");
+        const failures = progress.failures + 1;
+        const { calls } = this.#step;
+        const interval = RetryPolicy.interval(CONFIRMATION, failures, () => 1);
+        calls.push(
+            record.call("replace", {
+                ...record.target(row),
+                progress: { ...progress, failures },
+                ...(RetryPolicy.isRetried(CONFIRMATION, failures)
+                    ? { changedAt: this.#source.time + interval }
+                    : this.#refusal("unconfirmed", sent)),
+            }),
         );
+    }
+
+    /** Store a refusal with the refused values, and end a creation that the provider refused. */
+    refuse(reason: RefusalReason, sent: JsonObject | null, isEnded = false): void {
+        this.#step.calls.push(
+            record.call("replace", {
+                ...record.target(this.#requireRow()),
+                ...this.#refusal(reason, sent),
+                ...(isEnded ? { progress: null } : {}),
+            }),
+        );
+    }
+
+    /** Build the state of a refused change. */
+    #refusal(refusedReason: RefusalReason, refusedValues: JsonObject | null) {
+        return { ...EQUAL, refusedAt: this.#source.now, refusedReason, refusedValues };
     }
 
     /** Delete the object of a deleted record, unless its parent is deleted too. */
@@ -428,11 +516,14 @@ export class RecordReconciliation {
         object: ObjectReference,
         outcome: Outcome,
     ): Promise<Outcome> {
-        // create the row of a new record
+        // create the row of a new record, or replace the one of its creation
         const { type, key, values, version } = item;
         const row = this.#row;
         const { calls, lookup } = this.#step;
-        if (row === undefined) {
+        if (row?.key !== key) {
+            if (row !== undefined) {
+                calls.push(record.call("delete", record.target(row)));
+            }
             const { scope, id } = this.#source.row;
             calls.push(
                 record.call("create", {
@@ -445,6 +536,7 @@ export class RecordReconciliation {
                     values,
                     version,
                     listedAt: this.#source.now,
+                    ...(outcome === "changed" ? { changedAt: this.#source.now } : {}),
                 }),
             );
         }
@@ -459,6 +551,7 @@ export class RecordReconciliation {
                     version,
                     listedAt: this.#source.now,
                     goneAt: null,
+                    progress: null,
                     ...state,
                 }),
             );
