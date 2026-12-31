@@ -84,15 +84,21 @@ export const Step = {
         return step.object.call(name, input);
     },
 
-    /** Read the fields of the key the step's method found its object by, from its input. */
+    /** Read the scope and the key the step's method found its object by, from its input. */
     keyed(step: Step): JsonObject {
+        // read the scope of the call
+        const { field: scoped } = step.object.route;
+        const scope = scoped === undefined ? undefined : step.input[scoped];
+        const placed = scoped === undefined || scope === undefined ? {} : { [scoped]: scope };
+
+        // read the fields of the key
         const key = present(step.object.method(step.name).key, `the key of '${step.name}'`);
         const fields = key.map((field): [string, JsonValue] => [
             field,
             present(step.input[field], field),
         ]);
 
-        return Object.fromEntries(fields);
+        return { ...placed, ...Object.fromEntries(fields) };
     },
 
     /** Build the input identifying the step's object: the object it created, else its target. */

@@ -184,10 +184,22 @@ test("undo a creation with its tags from a device", async () => {
     await device.task.create({ title: "Post", taggings: [{ id: urgent.id }] });
     const created = await counts();
     await device.$undoStack.undo();
+    const undone = await counts();
 
-    expect([created, await counts()]).toEqual([
+    // take the tag off another task, then undo that
+    const { id } = await device.task.create({ title: "Run", taggings: [{ id: urgent.id }] });
+    await device.tagging.untag({
+        parent: task.reference(scope, id),
+        tag: tag.reference(scope, urgent.id),
+    });
+    const untagged = await counts();
+    await device.$undoStack.undo();
+
+    expect([created, undone, untagged, await counts()]).toEqual([
         [1, 1],
         [0, 0],
+        [1, 0],
+        [1, 1],
     ]);
 });
 
