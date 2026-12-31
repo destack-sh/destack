@@ -2806,11 +2806,19 @@ export class ActionRegistry {
             return shortcut === undefined ? [] : [{ input, title, shortcut }];
         });
 
+        // show a creation by its own icon, else by its type's
+        const icon =
+            call?.title === undefined
+                ? action.icon
+                : (call.object.method(call.method).icon ??
+                  call.object.declared.icon ??
+                  action.icon);
+
         return {
             packageId: action.package.id,
             name: action.reference.name,
             title: localization.render(action.title),
-            icon: action.icon ?? null,
+            icon: icon ?? null,
             category: category === undefined ? null : localization.render(category),
             keybindings,
             creates:
