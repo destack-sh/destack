@@ -3296,6 +3296,11 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         );
     }
 
+    /** Report whether an object may start to refer to one in a phase: its owner's alone always. */
+    allowsReference(from: ObjectType, phase: ObjectPhase): boolean {
+        return this.lifecycle.allowsReference(phase) || from.isOwned;
+    }
+
     /** Reference the parent of a row, undefined for a type without one or a row at the top. */
     parentReference(row: Readonly<Record<string, unknown>>): ObjectReference | undefined {
         return this.parent === undefined

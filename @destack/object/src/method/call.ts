@@ -836,7 +836,7 @@ export class MethodCall<
                     const isChecked =
                         type?.storage === "durable" &&
                         type.lifecycle.phases.some(
-                            (phase) => !type.lifecycle.allowsReference(phase),
+                            (phase) => !type.allowsReference(this.object, phase),
                         );
 
                     return isChecked ? await this.#phasesOf(type, each) : [];
@@ -858,7 +858,7 @@ export class MethodCall<
             checked.map(({ target, phase }) => [ObjectReference.key(target), phase !== undefined]),
         );
         for (const { type, target, phase } of checked) {
-            if (phase === undefined || type.lifecycle.allowsReference(phase)) {
+            if (phase === undefined || type.allowsReference(this.object, phase)) {
                 continue;
             }
             const { reading } = type;
@@ -1185,9 +1185,9 @@ export class MethodCall<
         );
     }
 
-    /** Whether the call adds to objects in every phase, such as the package's own. */
+    /** Whether the call adds to objects in every phase, such as one that only code makes. */
     get #isInEveryPhase(): boolean {
-        return this.method.visibility === "package" || this.reverts || this.manager !== null;
+        return !Method.isRouted(this.method) || this.reverts || this.manager !== null;
     }
 
     /** List a page of the subjects of a type with a permission on an object. */

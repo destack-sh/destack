@@ -1,10 +1,18 @@
-import { intersection, principal, relation, Role, through } from "@destack/access";
+import {
+    AccessContext,
+    Caller,
+    intersection,
+    principal,
+    relation,
+    Role,
+    through,
+} from "@destack/access";
 import { TABLE } from "@destack/db";
 import { TestDatabase } from "@destack/db/test";
 import { argument, plural, t } from "@destack/locale";
 import { PackageVersion } from "@destack/package";
 import { nth } from "@destack/schema";
-import { Scope } from "@destack/sync";
+import { RequestId, Scope } from "@destack/sync";
 import { expect, refusal, test } from "@destack/test";
 import { Recording } from "@destack/test/scenario";
 import { users } from "../../tests/fixture/user.ts";
@@ -19,6 +27,7 @@ import {
 } from "../index.ts";
 import objectPackage from "../package.ts";
 import { TestObjectStore, testIdentity } from "../test/index.ts";
+import { CallSite } from "./site.ts";
 
 /** The package declaring the projects. */
 const PROJECTS = PackageVersion.parse({
@@ -49,6 +58,7 @@ const mark = defineObject(
     },
     (method) => ({
         create: method.create(),
+        record: method.create({ visibility: "installation" }),
         remove: method.delete({ key: ["parent", "text"] }),
     }),
     { package: PROJECTS },
@@ -112,9 +122,26 @@ const task = defineObject(
     { package: PROJECTS },
 );
 
+/** A person's own bookmarks of projects. */
+const bookmark = defineObject(
+    {
+        name: "bookmark",
+        plural: "bookmarks",
+        title: t`${plural(argument("count"), { one: "bookmark", other: "bookmarks" })}`,
+        scope: [principal.space],
+        fields: {
+            owner: field.subject().caller(),
+            project: field.reference(project, { delete: "cascade" }),
+        },
+        access: { permissions: { write: relation("owner") }, reserved: ["write"] },
+    },
+    (method) => ({ create: method.create() }),
+    { package: PROJECTS },
+);
+
 /** The projects with what attaches and refers to them. */
 const projects = definePackage(
-    { ...testIdentity, objects: [mark, alarm, project, task] },
+    { ...testIdentity, objects: [mark, alarm, project, task, bookmark] },
     { package: PROJECTS },
 );
 
@@ -166,13 +193,47 @@ test("add to an object in each phase", async () => {
     });
 });
 
+test("add to a trashed object from code", async () => {
+    const { objects, scope, trashed } = await serveProjects();
+    await using _objects = objects;
+
+    // mark it by each method, from a client and from the code of an installation
+    const alice = AccessContext.of(
+        Caller.of(principal.user.reference(Scope.universe.id, users.alice)),
+        objects.store.clock.now(),
+    );
+    const parent = project.reference(scope, trashed.id);
+    const add = async (name: "create" | "record", site: CallSite) => {
+        const calls = [mark.call(name, { scope, parent, text: "New" })];
+        const id = RequestId.create(objects.store.environment);
+
+        return await refusal(objects.store.mutate(alice, { id, calls }, { site }));
+    };
+    const installed: CallSite = { kind: "installation" };
+    const answers = {
+        client: [await add("create", CallSite.client), await add("record", CallSite.client)],
+        installed: [await add("create", installed), await add("record", installed)],
+    };
+
+    const inTrash = blocked(`cannot add to project '${trashed.id}': in the trash`);
+    const unknown = [
+        "BAD_REQUEST",
+        "METHOD_INVALID",
+        "'mutating' method 'mark.record' is invalid: unknown",
+    ];
+    expect(answers).toEqual({ client: [inTrash, unknown], installed: [inTrash, "done"] });
+});
+
 test("refer to an object in each phase", async () => {
     const { objects, scope, alice, live, archived, trashed } = await serveProjects();
     await using _objects = objects;
 
     // refer to each project by both kinds of reference
     const created: unknown[] = [];
+    const bookmarks: unknown[] = [];
     for (const { id } of [live, archived, trashed]) {
+        const reference = project.reference(scope, id);
+        bookmarks.push(await refusal(alice.bookmark.create({ scope, project: reference })));
         created.push(
             await refusal(alice.task.create({ scope, project: project.reference(scope, id) })),
         );
@@ -187,8 +248,9 @@ test("refer to an object in each phase", async () => {
     const renamed = await alice.task.update({ scope, id: linked.id, title: "Renamed" });
 
     const inTrash = blocked(`cannot refer to project '${trashed.id}': in the trash`);
-    expect({ created, title: renamed.title, project: renamed.project?.id }).toEqual({
+    expect({ created, bookmarks, title: renamed.title, project: renamed.project?.id }).toEqual({
         created: ["done", "done", "done", "done", inTrash, inTrash],
+        bookmarks: ["done", "done", "done"],
         title: "Renamed",
         project: live.id,
     });
