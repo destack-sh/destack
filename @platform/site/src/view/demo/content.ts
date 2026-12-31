@@ -1,6 +1,12 @@
 import type { IconName } from "@destack/icon";
 import { type Message, t } from "@destack/locale";
-import { LocalTextBuffer, RICH_TEXT, TextSchema } from "@destack/object";
+import {
+    ImageAdjustment,
+    ImageCrop,
+    LocalTextBuffer,
+    RICH_TEXT,
+    TextSchema,
+} from "@destack/object";
 import { Markdown } from "@destack/object/markdown";
 import type { CanvasForm, CanvasShape, CanvasStyle } from "@destack/ui/canvas";
 import { type JsonValue, present } from "@destack/schema";
@@ -38,6 +44,9 @@ type Render = (message: Message) => string;
 
 /** A mention in a page's Markdown, such as @[task:TASK-6]. */
 const MENTION = /@\[(page|task|email|event|contact|canvas|entry|workout|book):([\w-]+)\]/gu;
+
+/** The corner radius of an embed in canvas pixels, as the canvas gives a new one. */
+const CARD_RADIUS = 8;
 
 /** Who is in the space or writes to it: you, your agents and GitHub. */
 const CONTACTS: readonly (readonly [
@@ -844,6 +853,24 @@ function shape(
     };
 }
 
+/** Embed an object in a card, a square one without a height. */
+function embed(
+    object: ReturnType<typeof ObjectMention.reference>,
+    width: number,
+    height = width,
+): CanvasForm {
+    return {
+        kind: "embed",
+        width,
+        height,
+        object,
+        radius: CARD_RADIUS,
+        crop: ImageCrop.whole,
+        isMirrored: false,
+        ...ImageAdjustment.none,
+    };
+}
+
 /** The planet's three drawings, each with the size it shows at. */
 export const PLANETS: readonly {
     /** The size, as the mark names it. */
@@ -884,12 +911,14 @@ function planetShapesOf(render: Render): readonly CanvasShape[] {
             { color: "yellow" },
         ),
         ...PLANETS.flatMap(({ size, label }, index) => [
-            shape("planet", `planet-${size}`, index * PLANET_STEP, 0, "", {
-                kind: "embed",
-                width: PLANET_SIDE,
-                height: PLANET_SIDE,
-                object: ObjectMention.reference("page", `planet-${size}`),
-            }),
+            shape(
+                "planet",
+                `planet-${size}`,
+                index * PLANET_STEP,
+                0,
+                "",
+                embed(ObjectMention.reference("page", `planet-${size}`), PLANET_SIDE),
+            ),
             shape(
                 "planet",
                 `label-${size}`,
@@ -900,18 +929,22 @@ function planetShapesOf(render: Render): readonly CanvasShape[] {
                 { text: "small", verticalAlign: "top" },
             ),
         ]),
-        shape("planet", "task", 0, 250, "", {
-            kind: "embed",
-            width: 200,
-            height: 88,
-            object: ObjectMention.reference("task", "TASK-2"),
-        }),
-        shape("planet", "bull", PLANET_STEP, 250, "", {
-            kind: "embed",
-            width: 274,
-            height: 180,
-            object: ObjectMention.reference("page", "bull"),
-        }),
+        shape(
+            "planet",
+            "task",
+            0,
+            250,
+            "",
+            embed(ObjectMention.reference("task", "TASK-2"), 200, 88),
+        ),
+        shape(
+            "planet",
+            "bull",
+            PLANET_STEP,
+            250,
+            "",
+            embed(ObjectMention.reference("page", "bull"), 274, 180),
+        ),
     ];
 }
 
@@ -947,12 +980,14 @@ function emblemShapesOf(render: Render): readonly CanvasShape[] {
             const y = Math.floor(index / EMBLEM_COLUMNS) * (EMBLEM_STEP + 20);
 
             return [
-                shape("emblems", `emblem-${name}`, x, y, "", {
-                    kind: "embed",
-                    width: EMBLEM_SIDE,
-                    height: EMBLEM_SIDE,
-                    object: ObjectMention.reference("page", `emblem-${name}`),
-                }),
+                shape(
+                    "emblems",
+                    `emblem-${name}`,
+                    x,
+                    y,
+                    "",
+                    embed(ObjectMention.reference("page", `emblem-${name}`), EMBLEM_SIDE),
+                ),
                 shape(
                     "emblems",
                     `label-${name}`,
@@ -964,12 +999,14 @@ function emblemShapesOf(render: Render): readonly CanvasShape[] {
                 ),
             ];
         }),
-        shape("emblems", "task", 0, 2 * (EMBLEM_STEP + 20), "", {
-            kind: "embed",
-            width: 220,
-            height: 88,
-            object: ObjectMention.reference("task", "TASK-3"),
-        }),
+        shape(
+            "emblems",
+            "task",
+            0,
+            2 * (EMBLEM_STEP + 20),
+            "",
+            embed(ObjectMention.reference("task", "TASK-3"), 220, 88),
+        ),
     ];
 }
 
