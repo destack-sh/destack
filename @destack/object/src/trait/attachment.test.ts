@@ -939,6 +939,7 @@ test("skip a host with an excluded option", () => {
         access: { permissions: { read: through("parent", "read") } },
         on: [
             { trait: "tracked", by: "read", except: "isSilent" },
+            { object: heard, by: "read" },
             { object: listed, by: "read" },
         ],
         traits: [nested({ in: "any", add: "read" })],
@@ -952,6 +953,13 @@ test("skip a host with an excluded option", () => {
         ["footnote"],
         [],
     ]);
+
+    // expect each of them to delete it once, although two entries match the first
+    const { table } = footnote;
+    const hosts = [heard, silent, listed, footnote].map((type) =>
+        Table.dependents(type.table, [table]).filter((dependent) => dependent.from() === table),
+    );
+    expect(hosts.map((dependents) => dependents.length)).toEqual([1, 0, 1, 0]);
 });
 
 test("share what a host derives across compositions and implementations", () => {
