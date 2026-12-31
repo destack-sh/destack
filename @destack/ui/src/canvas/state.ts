@@ -1593,6 +1593,13 @@ export class CanvasState {
         }
     }
 
+    /** Fit the shapes again, unless a person moved the camera. */
+    refit(): void {
+        if (this.#fitting !== "none") {
+            this.fit();
+        }
+    }
+
     /** Fit every shape in a view, the viewport's by default, at most at their own size. */
     fit(view: CanvasBox = untrack(this.view)): void {
         // leave the view of another person

@@ -17,7 +17,7 @@ import {
     lockShapes,
     nudgeShapes,
 } from "./action.ts";
-import { Canvas, CanvasSelection, CanvasShapes, CanvasViewport } from "./canvas.tsx";
+import { Canvas, CanvasFit, CanvasSelection, CanvasShapes, CanvasViewport } from "./canvas.tsx";
 import { Ink, InkStroke } from "./ink.ts";
 import {
     type CanvasChange,
@@ -164,6 +164,15 @@ test("mark the canvas busy until all shapes are here", () => {
 test("fit the shapes until all are here", () => {
     const arrived = { x: -820, y: 180, zoom: 1 };
     expect(camerasOf(() => null)).toEqual([{ x: 200, y: 200, zoom: 1 }, arrived, arrived]);
+});
+
+test("fit the shapes at each change", () => {
+    const [alone, arrived, grown] = camerasOf(() => <CanvasFit />);
+    expect({ alone, arrived, grown }).toEqual({
+        alone: { x: 200, y: 200, zoom: 1 },
+        arrived: { x: -820, y: 180, zoom: 1 },
+        grown: { x: 200 - 1520 * (320 / 1040), y: 200 - 20 * (320 / 1040), zoom: 320 / 1040 },
+    });
 });
 
 test("show a shape written again over its removal while the owner settles both", async () => {

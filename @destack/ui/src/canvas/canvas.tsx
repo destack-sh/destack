@@ -3021,6 +3021,17 @@ export function CanvasFooter(properties: CanvasElementProperties): JSX.Element {
     return renderElement("div", "canvas-footer", properties, styles.controls);
 }
 
+/** Fit the shapes whenever they change, until a person moves the camera. */
+export function CanvasFit(): JSX.Element {
+    const canvas = useCanvas();
+    createEffect(
+        () => canvas.extent(),
+        () => canvas.refit(),
+    );
+
+    return null;
+}
+
 /** Render the zoom buttons, except on touch screens. */
 export function CanvasZoom(properties: CanvasElementProperties): JSX.Element {
     // hide the buttons on touch screens
