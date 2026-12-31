@@ -1140,6 +1140,8 @@ export function ObjectPropertyControl(properties: ObjectPropertyProperties): JSX
 export interface ObjectPropertyMemberProperties extends ObjectPropertyProperties {
     /** The member: a structure's, or one of the variant's present kind. */
     readonly member: string;
+    /** The action that sets it by an input of its name, the field's own setter by default. */
+    readonly action?: Action | undefined;
 }
 
 /** Render the input of one member of a structured property, nothing where an object lacks it. */
@@ -1150,6 +1152,13 @@ export function ObjectPropertyMember(properties: ObjectPropertyMemberProperties)
         ownedWrite: true,
     });
     const setter = useSetter(properties, element);
+    const isSettable = useSettable(properties);
+    const actions = useActions();
+    const own = useAction(() =>
+        properties.action === undefined
+            ? undefined
+            : { action: properties.action, element: element() ?? null },
+    );
 
     // read the shared value, and the members of its structure or present kind
     const field = present(
@@ -1195,6 +1204,15 @@ export function ObjectPropertyMember(properties: ObjectPropertyMemberProperties)
             : { ...value(), [properties.member]: next ?? null };
     };
 
+    // set the member by its own action, else write the field
+    const write = (next: JsonValue | undefined): Promise<void> => {
+        const { action, member: name } = properties;
+
+        return action === undefined
+            ? setter.write(changed(next))
+            : actions.apply(action, element() ?? null, { [name]: next ?? null });
+    };
+
     return (
         <Show when={member()}>
             {(input) => (
@@ -1202,10 +1220,15 @@ export function ObjectPropertyMember(properties: ObjectPropertyMemberProperties)
                     <ValueField<JsonValue | undefined>
                         value={value()[properties.member]}
                         mixed={memberOf(shared().mixed, properties.member)}
-                        onValueChange={(next) => setter.write(changed(next))}
-                        onHighlightChange={(next) =>
-                            setter.preview(next === undefined ? undefined : changed(next))
+                        onValueChange={write}
+                        disabled={
+                            !isSettable() || (properties.action !== undefined && !own.isEnabled())
                         }
+                        onHighlightChange={(next) => {
+                            if (properties.action === undefined) {
+                                setter.preview(next === undefined ? undefined : changed(next));
+                            }
+                        }}
                         aria-label={input().title(locale())}
                         icon={input().icon}
                         required
