@@ -966,6 +966,11 @@
             "locations": ["src/error/error.ts"],
             "translation": "L'espace n'a plus de stockage."
         },
+        "242ewfk0s3wlw": {
+            "source": "Something stopped in your browser.",
+            "locations": ["src/error/error.ts"],
+            "translation": "Quelque chose s’est arrêté dans ton navigateur."
+        },
         "24bafshkv4udl": {
             "source": "open {$things}",
             "context": "option",
@@ -2275,11 +2280,6 @@
             ],
             "locations": ["src/presence/presence.ts"],
             "translation": ".input {$count :number} .match $count one {{présence}} * {{présences}}"
-        },
-        "3r0g2cpjyjkw5": {
-            "source": "Something stopped in your browser. Reload the page.",
-            "locations": ["src/error/error.ts"],
-            "translation": "Quelque chose s’est arrêté dans ton navigateur. Recharge la page."
         },
         "3r6x8dabawnn3": {
             "source": "does not contain",
