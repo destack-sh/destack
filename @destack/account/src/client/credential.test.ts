@@ -3,7 +3,7 @@ import { Base64Url } from "@destack/identity";
 import type { Fetch } from "@destack/object";
 import { testSimulation } from "@destack/object/test";
 import { PackageId } from "@destack/package";
-import { expect, test } from "@destack/test";
+import { expect, refusal, test } from "@destack/test";
 import { IssuerCredential } from "./credential.ts";
 
 /** The package whose token a principal asks for. */
@@ -51,4 +51,29 @@ test("ask a busy issuer again with a new assertion once the first expired", asyn
         second: granted,
         asked: [tokenOf(60), tokenOf(121)],
     });
+});
+
+test("retry a refused assertion", async () => {
+    // refuse one assertion as signed ahead of the issuer's clock, and one for an unknown target
+    await using simulation = testSimulation({ start: 0 });
+    const refusals = [
+        { error: "invalid_grant", error_description: "assertion issued in the future" },
+        { error: "invalid_target", error_description: "target is unknown" },
+    ];
+    const credential = new IssuerCredential(
+        { assert: async () => tokenOf(60) },
+        "https://accounts.destack.test/oauth",
+        async () => Response.json(refusals.shift(), { status: 400 }),
+        simulation.environment("machine"),
+    );
+
+    // expect only the assertion's refusal as unavailable
+    const answers = [
+        await refusal(credential.token(AUDIENCE, {})),
+        await refusal(credential.token(AUDIENCE, {})),
+    ];
+    expect(answers).toEqual([
+        ["SERVICE_UNAVAILABLE", "ISSUER_UNAVAILABLE", "assertion issued in the future"],
+        ["BAD_REQUEST", "TARGET_INVALID", "target is unknown"],
+    ]);
 });

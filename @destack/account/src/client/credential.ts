@@ -7,6 +7,7 @@ import { TokenCache } from "@destack/access/token";
 import { canonicalize, present } from "@destack/schema";
 import { TOKEN_PATH } from "../authentication/path.ts";
 import { OAuthError, SECOND_MILLISECONDS, TokenResponse } from "../authentication/token.ts";
+import { AccountError } from "../error/error.ts";
 import { SyncError } from "@destack/sync";
 import type { TokenBinding } from "./issuer.ts";
 import { JWT_BEARER } from "../oauth/bearer.ts";
@@ -114,6 +115,10 @@ export class IssuerCredential implements Credential {
             const refusal = await TokenResponse.refusal(response, this.#environment.clock.now());
             if (OAuthError.is(refusal, "CLIENT_UNAUTHENTICATED")) {
                 throw SyncError.of("FOLLOWER_UNAUTHENTICATED", refusal.message, { cause: refusal });
+            }
+            // let callers retry a refused assertion, as the next one has a new time
+            else if (OAuthError.is(refusal, "GRANT_INVALID")) {
+                throw AccountError.of("ISSUER_UNAVAILABLE", refusal.message, { cause: refusal });
             }
             throw refusal;
         }
