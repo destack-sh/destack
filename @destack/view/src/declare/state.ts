@@ -92,14 +92,8 @@ const STATES = {
     Record<ViewState, { readonly title: Message; readonly description: Message | null }>
 >;
 
-/** The description of a failure that recovers by itself. */
-const RECOVERING = t`This comes back by itself.`;
-
-/** The description of a server that does not answer while the computer is online. */
-const UNANSWERED = t`Destack does not answer. Try again in a moment.`;
-
-/** The description of a server without an answer that the page requires again by itself. */
-const REPEATING = t`Destack does not answer. This page tries again by itself.`;
+/** The description of a failure that the page tries again. */
+const RETRYING = t.context("label")`Trying again…`;
 
 /** The states a failure leaves a page in. */
 export const ViewState = {
@@ -298,12 +292,10 @@ export const ViewState = {
         state: ViewState,
         { isRecovering, isOnline }: { readonly isRecovering: boolean; readonly isOnline: boolean },
     ): Message | null {
-        // describe a server without an answer by itself
-        if (state === "unreachable" && isOnline) {
-            return isRecovering ? REPEATING : UNANSWERED;
-        }
-        const isPlain = state === "failed" || state === "unavailable";
+        // describe a server without an answer as unavailable while the computer is online
+        const cause = state === "unreachable" && isOnline ? "unavailable" : state;
+        const isPlain = cause === "failed" || cause === "unavailable";
 
-        return isRecovering && isPlain ? RECOVERING : STATES[state].description;
+        return isRecovering && isPlain ? RETRYING : STATES[cause].description;
     },
 };
