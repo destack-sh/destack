@@ -56,6 +56,7 @@ export const log = defineObject(
         name: "log",
         plural: "logs",
         title: t`${plural(argument("count"), { one: "log", other: "logs" })}`,
+        restore: "none",
         scope: [space, machine],
         storage: {
             kind: "events",
