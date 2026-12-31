@@ -99,6 +99,23 @@ test("show rows of a failing home", async () => {
     expect([failed, shown()]).toEqual(["Apples failed", "Apples complete"]);
 });
 
+test("show rows of a refusing home", async () => {
+    // show the titles, then refuse the page's version
+    const { simulation, connection, answer, shown } = openTitles(ObjectConnectionState.online);
+    answer.resolve();
+    await expect.poll(shown).toBe("Apples complete");
+    const refuse = (code: "NOT_IMPLEMENTED" | "FORBIDDEN") =>
+        connection.set(ObjectConnectionState.offline(Failure.error(Failure.http(code, "refused"))));
+    refuse("NOT_IMPLEMENTED");
+    await simulation.sleep(100);
+    const refused = shown();
+
+    // hide them once the person has no access
+    refuse("FORBIDDEN");
+    await simulation.sleep(100);
+    expect([refused, shown()]).toEqual(["Apples failed", "FORBIDDEN retry"]);
+});
+
 test("recover a failed first read", async () => {
     // fail the home before its first answer
     const { connection, answer, shown } = openTitles(FAILING);
