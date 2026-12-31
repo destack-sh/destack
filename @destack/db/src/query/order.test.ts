@@ -1,6 +1,8 @@
 import { expect, onTestFinished, test } from "@destack/test";
 import { type JsonValue, schema } from "@destack/schema";
 import { TestDatabase } from "../test/database.ts";
+import { planOf } from "../test/plan.ts";
+import { sql } from "../sql/index.ts";
 import { defineTable, Table } from "../table/table.ts";
 import { defineDatabase } from "../declare/database.ts";
 import { boolean, type ColumnValue, integer, json, text, textEnum } from "../table/column.ts";
@@ -20,6 +22,10 @@ const sample = defineTable(
         id: integer("id").primaryKey(),
         /** The scope. */
         scope: text("scope").notNull(),
+        /** Text of every row. */
+        label: text("label").notNull(),
+        /** An integer of every row. */
+        position: integer("position").notNull(),
         /** The row above in the tree. */
         parentId: integer("parent_id"),
         /** Text, with case, accents and astral characters. */
@@ -40,6 +46,8 @@ const sample = defineTable(
 
 /** The values of each column. */
 const VALUES: Readonly<Record<string, readonly JsonValue[]>> = {
+    label: ["a", "B", "é", "😀", ""],
+    position: [-1, 0, 3],
     name: ["a", "B", "é", "😀", "￿", "", null],
     parentId: [0, 1, 2, null],
     rank: [-1, 0, 3, null],
@@ -50,6 +58,28 @@ const VALUES: Readonly<Record<string, readonly JsonValue[]>> = {
 
 /** The fields orders sort by: the columns, and the same values under keys of the JSON column. */
 const FIELDS = [...Object.keys(VALUES), ...Object.keys(VALUES).map((name) => `extra.${name}`)];
+
+/** Orders by required columns in one and in mixed directions, and by an optional one. */
+const FIXED: readonly Order[] = [
+    [
+        { column: "label", direction: "asc" },
+        { column: "position", direction: "asc" },
+        { column: "id", direction: "asc" },
+    ],
+    [
+        { column: "label", direction: "desc" },
+        { column: "position", direction: "desc" },
+        { column: "id", direction: "desc" },
+    ],
+    [
+        { column: "label", direction: "desc" },
+        { column: "position", direction: "asc" },
+    ],
+    [
+        { column: "label", direction: "asc" },
+        { column: "rank", direction: "asc" },
+    ],
+];
 
 /** Draw a seeded pseudo-random number. */
 function random(seed: { value: number }): number {
@@ -116,12 +146,13 @@ test("sort and page alike", async () => {
     const untyped: Table = sample;
     await connection.upsert(untyped, rows);
 
-    // sort by random keys and page after a random row
-    for (let index = 0; index < ORDERS; index += 1) {
-        const keys: OrderKey[] = Array.from({ length: 1 + Math.floor(random(seed) * 3) }, () => ({
+    // sort by the fixed and by random keys, and page after a random row
+    for (let round = 0; round < ORDERS; round += 1) {
+        const drawn: OrderKey[] = Array.from({ length: 1 + Math.floor(random(seed) * 3) }, () => ({
             column: pick(FIELDS, seed),
             direction: pick(["asc", "desc"] as const, seed),
         }));
+        const keys = FIXED[round] ?? drawn;
         const order = Order.complete(keys, sample);
         const sorted = rows.toSorted((left, right) => Order.compare(order, sample, left, right));
         const cursor = pick(sorted, seed);
@@ -174,4 +205,50 @@ test("sort and page alike", async () => {
             found: identify(sorted.slice(0, limit)),
         });
     }
+});
+
+/** Files by folder and name. */
+const file = defineTable("order_file", {
+    /** The folder. */
+    folder: text("folder").primaryKey(),
+    /** The file's name in the folder. */
+    name: text("name").primaryKey(),
+});
+
+test("seek to the rows after a row", async () => {
+    // open a database of the files
+    const environment = testSimulation().environment("test");
+    const storage = await TestDatabase.create([file], { environment, isMigrated: true });
+    onTestFinished(() => storage.close());
+    const { database: connection } = storage;
+
+    // plan the rows after one in each direction
+    const statements = (["asc", "desc"] as const).map((direction) => {
+        const order: Order = [
+            { column: "folder", direction },
+            { column: "name", direction },
+        ];
+        const after = Order.after(order, file, { folder: "a", name: "b" });
+        const by = sql.join(Order.render(order, file), sql.raw(", "));
+
+        return sql`SELECT folder, name FROM ${file} WHERE ${after} ORDER BY ${by} LIMIT 10`;
+    });
+
+    // start at the row in the index of the key
+    const key = "sqlite_autoindex_destack__db__order_file_1";
+    expect(await planOf(connection, statements)).toEqual(
+        connection.dialect === "sqlite"
+            ? [
+                  `SEARCH destack__db__order_file USING COVERING INDEX ${key} ((folder,name)>(?,?))`,
+                  `SEARCH destack__db__order_file USING COVERING INDEX ${key} ((folder,name)<(?,?))`,
+              ]
+            : [
+                  "Limit",
+                  "->  Index Only Scan using destack__db__order_file_folder_name_pk on destack__db__order_file",
+                  "Index Cond: (ROW(folder, name) > ROW('a'::text, 'b'::text))",
+                  "Limit",
+                  "->  Index Only Scan Backward using destack__db__order_file_folder_name_pk on destack__db__order_file",
+                  "Index Cond: (ROW(folder, name) < ROW('a'::text, 'b'::text))",
+              ],
+    );
 });
