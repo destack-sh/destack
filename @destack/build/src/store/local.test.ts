@@ -47,6 +47,9 @@ const LIBRARY = { id: "package-00000000-0000-7000-8000-00000000a002", name: "@ex
 /** The bytes a test stores as a blob. */
 const MARKER = new TextEncoder().encode("stored");
 
+/** The digest of a build that no store has. */
+const MISSING_BUILD = Digest.parse("c".repeat(64));
+
 /** The tag of the oldest manifest format stores read, which its steps upgrade. */
 const OLDEST_MANIFEST = `${MANIFEST_FORMAT.tag.slice(0, MANIFEST_FORMAT.tag.lastIndexOf("/"))}/${MANIFEST_FORMAT.oldest}`;
 
@@ -1988,8 +1991,7 @@ test("refuse to record an image with a missing build", async () => {
     const environment = simulation.environment("test");
     const directory = await environment.files.makeTemporaryDirectory("test-record-missing-");
     await using store = await LocalBuildStore.open(directory, environment);
-    const missing = Digest.parse("c".repeat(64));
-    const bytes = BuildImage.serialize(BuildImage.of(missing));
+    const bytes = BuildImage.serialize(BuildImage.of(MISSING_BUILD));
     const image = await Digest.of(bytes, environment.crypto);
     await store.blobs.put(
         [{ digest: image, size: bytes.byteLength, open: async () => new Blob([bytes]).stream() }],
@@ -1997,6 +1999,6 @@ test("refuse to record an image with a missing build", async () => {
     );
 
     await expect(store.record(image)).rejects.toThrow(
-        new TypeError(`'blob ${missing}' is missing`),
+        new TypeError(`'blob ${MISSING_BUILD}' is missing`),
     );
 });
