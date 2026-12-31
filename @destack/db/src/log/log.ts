@@ -187,6 +187,11 @@ export class Log {
         const running = new Map<Table, Promise<LogRange>>();
 
         return async (table, after, upto) => {
+            // read nothing for an empty range
+            if (upto <= after) {
+                return new Map<string, Row | null>();
+            }
+
             // read what the range lacks once the running read ends, failed or not
             let range = known.get(table) ?? { after, upto: after, changes: [] };
             if (after < range.after || upto > range.upto) {

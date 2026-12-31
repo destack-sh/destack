@@ -310,6 +310,26 @@ test("share a range of images between readers", async () => {
     expect(shared).toEqual([true, true]);
 });
 
+test("read an empty range from a compacted log", async () => {
+    // change an item, and drop the change from the log
+    const environment = testSimulation().environment("test");
+    const storage = await TestDatabase.create([item], { environment, isMigrated: true });
+    onTestFinished(() => storage.close());
+    const { database } = storage;
+    const { sequence: before } = await database.log.position();
+    const row = { id: "i1", scope: "inbox", rank: 0, label: null };
+    await database.transaction((transaction) => transaction.insert(item).values(row).execute());
+    const { sequence: after } = await database.log.position();
+    await database.log.compact(Number.MAX_SAFE_INTEGER, 0);
+
+    // read an empty range at each end of the dropped one
+    const images = database.log.memoize();
+    expect([await images(item, before, before), await images(item, after, after)]).toEqual([
+        new Map(),
+        new Map(),
+    ]);
+});
+
 onPostgresql("read images in memory while the pool has no connection", async () => {
     // open a migrated schema through a pool of one connection
     const environment = testSimulation().environment("test");
