@@ -12,6 +12,7 @@ import { accessRole, OWNER_ROLE } from "../role/table.ts";
 import type { Authorization } from "../authorizer/authorization.ts";
 import { ObjectReference, type ObjectTypeReference, AccessName, Subject } from "@destack/sync";
 import type { Snapshot } from "@destack/db/database";
+import { TupleCondition } from "../authorizer/condition.ts";
 import { AccessError } from "../error/index.ts";
 import { type LinkDigest, LinkSecret } from "./link.ts";
 import { Manager } from "../manager/manager.ts";
@@ -640,7 +641,7 @@ export const Relationship = {
         };
     },
 
-    /** Insert a valid relationship in its scope as the caller declares it, refusing duplicates. */
+    /** Insert a valid relationship as the caller declares it, refusing a second unexpired one. */
     async create(
         request: RelationshipRequest,
         scope: string,
@@ -651,19 +652,30 @@ export const Relationship = {
         authorization.authorizer.validate(request, context.now);
         const relationship = Relationship.of(request, context.now, authorization.environment);
 
-        // insert it for the caller unless the same relationship exists
+        // refuse it while the same relationship lasts
         const row = {
             ...Relationship.encode(relationship, scope, request.link),
             createdBy: Subject.object(context.subject),
             isMemberOnly: await authorization.isMemberOnly(request),
             ...Manager.values(authorization.manager),
         };
-        const same = await authorization.transaction
+        const [same] = await authorization.transaction
             .read(accessRelationship)
             .findMany({ where: Relationship.equal(row), limit: 1 });
-        if (same.length > 0) {
+        if (same !== undefined && TupleCondition.expiredAt(same, context) === undefined) {
             throw AccessError.of("RELATIONSHIP_EXISTS", "relationship already exists");
         }
+
+        // delete the expired one
+        if (same !== undefined) {
+            await authorization.transaction.write({
+                table: accessRelationship,
+                before: same,
+                after: null,
+            });
+        }
+
+        // write the new one
         await authorization.transaction.write({
             table: accessRelationship,
             before: null,
