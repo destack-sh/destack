@@ -59,8 +59,8 @@ export class Run {
     readonly #deciding: Map<string | undefined, WeakMap<Row, Promise<void>>>;
     /** Each row's decided visibility, by the permission it is decided under. */
     readonly #visible: Map<string | undefined, WeakMap<Row, boolean>>;
-    /** The changes of the tables the audience watches since the position, by the last sequence. */
-    readonly #watched: Map<number, Promise<Change[]>>;
+    /** The rows of each table whose visibility changed since the position, at its latest head. */
+    readonly #deltas: Map<Table, Delta>;
     /** The rows each relation-reading filter resolved in this run. */
     readonly #resolved: Map<Filter, WeakMap<Row, Row>>;
 
@@ -89,8 +89,8 @@ export class Run {
         this.presences = new Map<string, Presence>();
         this.decided = 0;
 
-        // share the watched changes and the decisions of a run at the same position
-        this.#watched = base === undefined ? new Map<number, Promise<Change[]>>() : base.#watched;
+        // share the deltas and the decisions of a run at the same position
+        this.#deltas = base === undefined ? new Map<Table, Delta>() : base.#deltas;
         this.#deciding =
             base === undefined
                 ? new Map<string | undefined, WeakMap<Row, Promise<void>>>()
@@ -585,8 +585,8 @@ export class Run {
                 ...(this.#isPast
                     ? {}
                     : {
-                          delta: async (after: number, upto: number) =>
-                              this.delta(node.table, await this.#watchedThrough(upto), after, upto),
+                          delta: (_after: number, upto: number) =>
+                              this.#deltaThrough(node.table, upto),
                       }),
                 decide: this.#decide(node),
             },
@@ -594,23 +594,37 @@ export class Run {
         };
     }
 
-    /** Read the changes of the tables the audience watches from the position through a sequence. */
-    #watchedThrough(upto: number): Promise<Change[]> {
-        // share the read among the run's ordered reads
-        const known = this.#watched.get(upto);
-        if (known !== undefined) {
-            return known;
+    /** Match a table's rows whose visibility changed from the position through a sequence. */
+    #deltaThrough(table: Table, upto: number): Promise<SQL | undefined> {
+        // share the delta among the run's ordered reads
+        const known = this.#deltas.get(table);
+        if (known?.upto === upto) {
+            return known.condition;
         }
 
-        // read every watched table in one pass
-        const tables = [...new Set(this.#audience.watches().map((watch) => watch.table))];
-        const changes =
-            tables.length === 0
-                ? Promise.resolve([])
-                : this.database.log.range({ tables, after: this.position.sequence }, upto);
-        this.#watched.set(upto, changes);
+        // read the changes deciding the table, storing the latest head's delta alone
+        const condition = this.#readDelta(table, upto);
+        if (known === undefined || known.upto < upto) {
+            this.#deltas.set(table, { upto, condition });
+        }
 
-        return changes;
+        return condition;
+    }
+
+    /** Read the changes deciding a table's rows through a sequence, and match those rows. */
+    async #readDelta(table: Table, upto: number): Promise<SQL | undefined> {
+        // skip a table that no change decides
+        const watches = this.#audience.watches(new Set([table]));
+        if (watches.length === 0) {
+            return undefined;
+        }
+
+        // read the changes of the tables deciding this one
+        const after = this.position.sequence;
+        const tables = [...new Set(watches.map((watch) => watch.table))];
+        const changes = await this.database.log.range({ tables, after }, upto);
+
+        return this.delta(table, changes, after, upto);
     }
 
     /** Match a table's rows whose visibility some changes alter. */
@@ -633,7 +647,7 @@ export class Run {
 
         // match the rows the changes alter at both sequences
         const snapshots = [after, upto].map((sequence) =>
-            this.database.log.at({ ...this.position, sequence }),
+            this.#cache.at({ ...this.position, sequence }),
         );
         const condition = rows === undefined ? undefined : (await rows(snapshots)).get(table);
 
@@ -672,6 +686,14 @@ export class Run {
 
         return { selection, some, all, visibility };
     }
+}
+
+/** The rows of a table whose visibility changed from a run's position through a head. */
+interface Delta {
+    /** The head's sequence. */
+    readonly upto: number;
+    /** The condition matching the rows, undefined for none. */
+    readonly condition: Promise<SQL | undefined>;
 }
 
 /** What a run has one pipeline do. */
