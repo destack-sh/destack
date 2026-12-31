@@ -182,7 +182,7 @@ test("separate browser scenarios from non-browser scenarios", async () => {
 });
 
 test("shard a heavy scenario package across multiple runners", async () => {
-    // record every scenario file of @destack/finance as heavy so the package exceeds one runner's target
+    // record a longer time for each next scenario file of @destack/finance
     const store = emptyStore();
     const project = await Project.open(
         fileURLToPath(new URL("../../../../@destack/finance", import.meta.url)),
@@ -192,20 +192,23 @@ test("shard a heavy scenario package across multiple runners", async () => {
     const { TestPlan } = await import("@destack/test/plan");
     const planned = await TestPlan.of(project.directory, testHost().files, "dom");
     const scenarioFiles = project.files(planned, { tiers: ["scenario"] });
-    const durations = new Map(scenarioFiles.map((file) => [file, 30_000]));
+    const durations = new Map(scenarioFiles.map((file, index) => [file, 10_000 + index * 1000]));
     await store.record("@destack/finance", durations);
 
-    // expect the package split across multiple scenario runners covering every file once
+    // expect every file once on several runners, the longest first on each
     const schedule = await Schedule.of(ROOT, ["@destack/finance"], store, testHost());
-    const scheduledFiles = schedule.scenario
-        .flatMap((runner) => runner.work.flatMap((work) => work.files))
-        .toSorted();
+    const runners = schedule.scenario.map((runner) => runner.work.flatMap((work) => work.files));
+    const timeOf = (file: string) => durations.get(file) ?? 0;
     expect({
         isSharded: schedule.scenario.length > 1,
-        files: scheduledFiles,
+        files: runners.flat().toSorted(),
+        runners,
     }).toEqual({
         isSharded: true,
         files: scenarioFiles.toSorted(),
+        runners: runners.map((files) =>
+            files.toSorted((left, right) => timeOf(right) - timeOf(left)),
+        ),
     });
 });
 

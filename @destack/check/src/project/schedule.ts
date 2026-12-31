@@ -60,7 +60,7 @@ export interface CheckRunner {
 export interface TestWork {
     /** The package's directory relative to the workspace root, such as `@destack/object`. */
     readonly package: string;
-    /** Explicit files when splitting browser from non-browser scenarios; empty runs the tier. */
+    /** The files to run, the longest first when several runners share them; empty runs the tier. */
     readonly files: readonly string[];
 }
 
@@ -369,10 +369,7 @@ function packTests(
                     existing.push(...item.files);
                 }
             }
-            const work = [...merged].map(([name, files]) => ({
-                package: name,
-                files: files.toSorted(),
-            }));
+            const work = [...merged].map(([name, files]) => ({ package: name, files }));
 
             return {
                 label: labelOf(
@@ -494,7 +491,7 @@ function splitTier(
 
         return packed.map((bin, shardIndex) => ({
             package: entry.name,
-            files: bin.items.toSorted(),
+            files: bin.items,
             weight: entry.setup + bin.weight,
             databases: entry.databasesOf(bin.items),
             shard: `${shardIndex + 1}/${packed.length}`,
@@ -540,7 +537,7 @@ function splitItems(
 
     return packed.map((bin, index) => ({
         package: entry.name,
-        files: bin.items.toSorted(),
+        files: bin.items,
         weight: entry.setup + bin.weight,
         databases: entry.databasesOf(bin.items),
         shard: `${index + 1}/${packed.length}`,

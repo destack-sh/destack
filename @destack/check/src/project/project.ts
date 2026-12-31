@@ -672,9 +672,12 @@ export class Project {
         }[] = [];
         const browserFiles: string[] = [];
         for (const target of targets) {
-            const files = target.files
-                .filter((file) => filterSet === undefined || filterSet.has(file))
-                .toSorted();
+            // run the requested files in their order, the longest first in a schedule
+            const own = new Set(target.files);
+            const files =
+                filterSet === undefined
+                    ? target.files.toSorted()
+                    : [...filterSet].filter((file) => own.has(file));
             if (files.length === 0) {
                 continue;
             }
