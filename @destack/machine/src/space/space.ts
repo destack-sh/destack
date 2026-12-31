@@ -350,6 +350,18 @@ const INSTANCE_GIGABYTES = 0.125;
 /** The region a machine's S3 requests are signed for. */
 const S3_REGION = "local";
 
+/** Why an active space cannot be idle-evicted. */
+type SpaceIdleBlocker =
+    | "in-flight"
+    | "reconciling"
+    | "archive-dirty"
+    | "open-sockets"
+    | "running-job"
+    | "role"
+    | "alarm-due"
+    | "failed-instance"
+    | "behind-follower";
+
 /** A space a machine hosts: its database, blobs, events, placement and workload. */
 export class Space {
     /** The space. */
@@ -386,6 +398,10 @@ export class Space {
     #inFlight = 0;
     /** Number of active reconciliation passes blocking idle eviction. */
     #reconciling = 0;
+    /** Last idle blocker reason logged. */
+    #lastBlocker: SpaceIdleBlocker | undefined;
+    /** Clock timestamp when this space opened. */
+    readonly #openedAt: number;
     /** Regional archiver owned by this space when the machine has a regional bucket. */
     readonly archive: SpaceArchive | undefined;
     /** Whether the space serves every installation at its revision, and why not. */
@@ -458,6 +474,7 @@ export class Space {
         // set the space, its machine and stores, and its keys under the machine's keyring
         this.id = fields.id;
         this.machine = fields.machine;
+        this.#openedAt = fields.machine.clock.now();
         this.database = fields.database;
         this.blobs = fields.blobs;
         this.events = fields.events;
@@ -1963,22 +1980,47 @@ export class Space {
 
     /** Report whether this space can be evicted without interrupting active work. */
     async isIdle(): Promise<boolean> {
-        if (
-            this.#inFlight > 0 ||
-            this.#reconciling > 0 ||
-            this.archive?.isDirty === true ||
-            this.machine.socketRegistry.hasOpen(this.id) ||
-            this.machine.isRunningJob(this.id)
-        ) {
+        // log a changed blocker reason once per transition
+        const reason = await this.#blocker();
+        if (reason !== undefined) {
+            if (reason !== this.#lastBlocker) {
+                this.#lastBlocker = reason;
+                this.machine.scope.log.info("destack.space.idle.blocked", {
+                    "destack.space.id": this.id,
+                    "destack.space.reason": reason,
+                    "destack.space.open_ms": this.machine.clock.now() - this.#openedAt,
+                });
+            }
+
             return false;
         }
+        this.#lastBlocker = undefined;
+
+        return true;
+    }
+
+    /** Report why this space cannot be evicted, absent when idle. */
+    async #blocker(): Promise<SpaceIdleBlocker | undefined> {
+        // check in-memory activity first
+        if (this.#inFlight > 0) {
+            return "in-flight";
+        } else if (this.#reconciling > 0) {
+            return "reconciling";
+        } else if (this.archive?.isDirty === true) {
+            return "archive-dirty";
+        } else if (this.machine.socketRegistry.hasOpen(this.id)) {
+            return "open-sockets";
+        } else if (this.machine.isRunningJob(this.id)) {
+            return "running-job";
+        }
+
         // never idle-evict a standby transfer target or a leaving space
         if ((await this.role()) !== "primary") {
-            return false;
+            return "role";
         }
         const dueAt = this.machine.alarm.nextDue(this.id);
         if (dueAt !== undefined && dueAt <= this.machine.clock.now()) {
-            return false;
+            return "alarm-due";
         }
 
         // query failed instances and behind followers without side effects
@@ -1987,12 +2029,14 @@ export class Space {
             .read(instance.table)
             .findMany({ where: { scope: this.id } });
         if (instances.some((each) => each.status === "failed")) {
-            return false;
+            return "failed-instance";
         }
         const { sequence } = await this.database.log.position();
-        const hasBehindFollower = await this.machine.followers.hasBehind(this.id, sequence);
+        if (await this.machine.followers.hasBehind(this.id, sequence)) {
+            return "behind-follower";
+        }
 
-        return !hasBehindFollower;
+        return undefined;
     }
 
     /** Report a build the space cannot serve, once per failure. */
