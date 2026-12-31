@@ -3,7 +3,10 @@ import { eq } from "@destack/db";
 import { DatabaseHandle, DatabaseSnapshot, SnapshotPage } from "@destack/db/database";
 import type { SpaceSelection } from "@destack/installation/object";
 import installationPackage from "@destack/installation/package";
-import { type Digest, Identifier, present, schema } from "@destack/schema";
+import { eventSegment } from "@destack/event";
+import { log, visit } from "@destack/observability/object";
+import { Digest, Identifier, present, schema } from "@destack/schema";
+import { call } from "@destack/object";
 import { ObjectFileClient } from "@destack/object/client";
 import objectPackage from "@destack/object/package";
 import { expect, test } from "@destack/test";
@@ -266,4 +269,63 @@ test("select readable objects", async () => {
         { ...note.typeReference, where: { title: "Plans" } },
     ]);
     expect(one).toEqual({ titles: ["Plans"], omitted: 0, isLeaked: false });
+});
+
+test("skip segments of kinds without restore", async () => {
+    // seed one segment for a non-restored telemetry kind (log) and one for a restored kind (visit)
+    const { fixture } = await openSpace();
+    const space = await fixture.space;
+    const now = fixture.environment.clock.now();
+    const logEvent = log.eventKind();
+    const visitEvent = visit.eventKind();
+    space.events.register([logEvent, visitEvent]);
+    const logKind = logEvent.key;
+    const visitKind = visitEvent.key;
+    const bytes = new TextEncoder().encode("seg");
+    const segmentDigest = await Digest.of(bytes, fixture.environment.crypto);
+    await space.blobs.put(
+        [
+            {
+                digest: segmentDigest,
+                size: bytes.byteLength,
+                open: async () => new Blob([bytes]).stream(),
+            },
+        ],
+        { until: now + DAY_MILLISECONDS, isLocked: false },
+    );
+    await fixture.database.transaction(async (transaction) => {
+        await transaction.insert(eventSegment).values(
+            [logKind, visitKind].map((kind, index) => ({
+                id: `seg-${index}`,
+                scope: fixture.id,
+                kind,
+                digest: segmentDigest,
+                bytes: bytes.byteLength,
+                rows: 1,
+                keys: {},
+                ids: new Uint8Array(),
+                grams: new Uint8Array(),
+                from: now,
+                to: now,
+                flushedAt: now,
+                expiresAt: now + DAY_MILLISECONDS,
+                previous: null,
+            })),
+        );
+    });
+
+    // snapshot the space and verify visit stays while log is skipped
+    const { digest } = await SpaceSnapshot.create(space);
+    const snapshot = await SpaceSnapshot.read(space.blobs, digest);
+    const rows = await DatabaseSnapshot.read(space.blobs, snapshot.database);
+    const kinds: string[] = [];
+    for await (const page of DatabaseSnapshot.rows(
+        space.blobs,
+        rows,
+        eventSegment,
+        fixture.environment,
+    )) {
+        kinds.push(...page.map((row) => schema.string().parse(row["kind"])));
+    }
+    expect(kinds.toSorted()).toEqual([call.eventKind().key, visitKind].toSorted());
 });

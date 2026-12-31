@@ -3,7 +3,17 @@ import { type AccessContext, accessRelationship, TableMapping } from "@destack/a
 import type { CatalogueBucketHost } from "@destack/bucket/catalogue";
 import { InstallationError } from "@destack/installation/error";
 import { type BackupOmission, SpaceSelection, type TypeCount } from "@destack/installation/object";
-import { Condition, inArray, type OpenCondition, type Row, type Table, TABLE } from "@destack/db";
+import {
+    and,
+    Condition,
+    inArray,
+    notInArray,
+    type OpenCondition,
+    type Row,
+    type Table,
+    TABLE,
+} from "@destack/db";
+import { eventSegment } from "@destack/event";
 import {
     DatabaseSelection,
     type DatabaseSelectionOptions,
@@ -170,14 +180,31 @@ async function rowsOf(
     store: Pick<ContentStore, "write" | "fetch">,
     rewrite?: (table: Table, row: Row) => Promise<Row>,
 ): Promise<Digest> {
-    // read the space's subtree and applied tables, copying every row of unscoped tables too
+    // read the space's subtree and applied tables
     const { database } = space;
     const scopes = await Scope.subtree(database.snapshot(), space.id);
     const tables = await DatabaseHandle.applied(database);
 
+    // list the event kinds a restore leaves out
+    const excluded = space.events.kinds
+        .filter((kind) => kind.table[TABLE].restore === "none")
+        .map((kind) => kind.key);
+
     return await DatabaseHandle.snapshot({ database, tables }, store, {
-        where: ({ [TABLE]: { columns } }) =>
-            columns["scope"] === undefined ? undefined : inArray(columns["scope"], scopes),
+        where: (table) => {
+            // copy every row of a table without scopes, such as the files of builds
+            const { columns, sqlName } = table[TABLE];
+            if (columns["scope"] === undefined) {
+                return undefined;
+            }
+
+            // skip the segments of kinds a restore leaves out
+            const isScoped = inArray(columns["scope"], scopes);
+
+            return sqlName === eventSegment[TABLE].sqlName
+                ? and(isScoped, notInArray(eventSegment.kind, excluded))
+                : isScoped;
+        },
         ...(rewrite === undefined ? {} : { rewrite }),
     });
 }
