@@ -885,3 +885,39 @@ test("start and plan a channel installation while the registry does not answer",
         isCurrent: true,
     });
 });
+
+test("switch engine layers without pulling installed builds", async () => {
+    // install notes on engine 1 whose layer ships notes
+    const shipped = await fixtureBuild(ids.package, "2026.12.1", testHost().crypto);
+    const fixture = await TestSpace.open({ builtins: [shipped] });
+    await fixture.serve();
+    await fixture.publish(shipped);
+    const id = await installNotes(fixture, { kind: "release", version: "2026.12.1" });
+    await fixture.approve(id);
+
+    // switch to engine 2 without notes in its upper layer, composed over engine 1's layer
+    const firstLayer = fixture.machine.builds.layer;
+    const pulledCount = () =>
+        fixture.simulation.telemetry.logs.filter(
+            (record) => record.eventName === "destack.build.pulled",
+        ).length;
+    const pulledBefore = pulledCount();
+    await fixture.restart({ builtins: [], previousLayer: firstLayer });
+    const pulledAfterSecond = pulledCount() - pulledBefore;
+
+    // copy up retained builds from the lower layer, then switch to engine 3 alone
+    await fixture.machine.builds.copyUpLower();
+    await fixture.restart({ builtins: [], previousLayer: undefined });
+    const pulledAfterThird = pulledCount() - pulledBefore;
+    const installed = await readInstalled(fixture.database, id);
+
+    expect({
+        pulledAfterSecond,
+        pulledAfterThird,
+        isCurrent: installed.current !== null && installation.progress(installed) === "current",
+    }).toEqual({
+        pulledAfterSecond: 0,
+        pulledAfterThird: 0,
+        isCurrent: true,
+    });
+});

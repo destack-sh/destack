@@ -611,6 +611,12 @@ export class Computer implements AsyncDisposable {
                 // close the connections of the forwarded commands
                 stack.use(options.command);
 
+                // copy up retained builds from the lower layer in the background
+                if (builds.layer.lower !== undefined) {
+                    const copying = Computer.#copyUpLower(builds, options.environment.telemetry);
+                    stack.defer(() => copying);
+                }
+
                 // take the composed computer, and let the tunnel's held requests through
                 const composed = new Computer(
                     {
@@ -1152,10 +1158,56 @@ export class Computer implements AsyncDisposable {
         manifest: DistributionManifest,
         toolchain: () => Promise<Toolchain>,
         environment: Environment<"files">,
+        previous?: DistributionHost,
     ): Promise<BuildLayer> {
-        return manifest.isLayered
+        const upper = manifest.isLayered
             ? await BuildLayer.open(join(directory, DISTRIBUTION_LAYER), environment, toolchain)
             : BuildLayer.empty(environment.telemetry);
+        const lower =
+            previous === undefined
+                ? undefined
+                : await Computer.#previousLayer(previous, environment);
+
+        return lower === undefined ? upper : upper.over(lower);
+    }
+
+    /** Open the previous installed release's layer with its toolchain, absent when missing. */
+    static async #previousLayer(
+        installed: DistributionHost,
+        environment: Environment<"files">,
+    ): Promise<BuildLayer | undefined> {
+        try {
+            const resources = await installed.distribution.previousResources();
+            if (resources === undefined) {
+                return undefined;
+            }
+            const layer = join(resources, DISTRIBUTION_LAYER);
+            if (!(await environment.files.exists(layer))) {
+                return undefined;
+            }
+            const opened = new Once<Toolchain>();
+            const toolchain = () => opened.get(() => installed.distribution.toolchain(resources));
+
+            return await BuildLayer.open(layer, environment, toolchain);
+        } catch (error) {
+            // log and continue without a lower layer if the previous release cannot be opened
+            Computer.capture(environment.telemetry, "build.lower_layer.failed", error);
+
+            return undefined;
+        }
+    }
+
+    /** Copy up builds retained by spaces from the previous layer without failing startup. */
+    static async #copyUpLower(
+        builds: LocalBuildStore,
+        telemetry: Environment["telemetry"],
+    ): Promise<void> {
+        try {
+            await builds.copyUpLower();
+        } catch (error) {
+            // log failures such as full disk while the lower layer continues serving
+            Computer.capture(telemetry, "build.copy_up.failed", error);
+        }
     }
 
     /** Read the machine's configuration from its release channel and environment. */
@@ -1444,7 +1496,13 @@ export class Computer implements AsyncDisposable {
                 ...(configuration.relay === undefined ? {} : { relay: configuration.relay }),
                 ...bundle,
                 manifest,
-                layer: await Computer.#layer(resources, manifest, toolchain, environment),
+                layer: await Computer.#layer(
+                    resources,
+                    manifest,
+                    toolchain,
+                    environment,
+                    isStandalone ? installed : undefined,
+                ),
                 trees: Computer.ownedTrees(directory),
                 keychain,
                 process: {

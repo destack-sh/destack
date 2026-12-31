@@ -31,6 +31,7 @@ import {
     Tracker,
 } from "@destack/db/database";
 import {
+    BuildLayer,
     type BuildReader,
     BuildImage,
     BuildManifest,
@@ -285,6 +286,7 @@ const FIXTURE_DESCRIPTIONS: {
     isServingHostnames: ({ isServingHostnames }) => isServingHostnames ?? null,
     isPublicOnly: ({ isPublicOnly }) => isPublicOnly ?? null,
     destack: ({ destack }) => destack ?? null,
+    previousLayer: ({ previousLayer }) => previousLayer?.digest ?? null,
     isPublishingFixtures: ({ isPublishingFixtures }) => isPublishingFixtures ?? null,
     resources: ({ resources }) => (resources === undefined ? null : resources.toString()),
     packages: ({ packages }) =>
@@ -1383,7 +1385,11 @@ export class TestSpace implements AsyncDisposable, TestScope {
             bootstrap: await Promise.all(world.images.bootstrap.map(read)),
         };
         const shipping = [system.home, ...system.bootstrap, ...(withForge.builtins ?? [])];
-        const { layer } = await TestSpace.#distribution(shipping, environment);
+        const { layer: upper } = await TestSpace.#distribution(shipping, environment);
+        const layer =
+            options.previousLayer === undefined
+                ? upper
+                : (upper ?? BuildLayer.empty(environment.telemetry)).over(options.previousLayer);
         const builds = await TestBuildStore.open(join(directory, "builds"), environment, layer);
         defer(async () => {
             await builds[Symbol.asyncDispose]();
@@ -2183,6 +2189,7 @@ export class TestSpace implements AsyncDisposable, TestScope {
             | "runtime"
             | "servers"
             | "builtins"
+            | "previousLayer"
             | "destack"
         >,
     ): Promise<void> {
@@ -2893,6 +2900,8 @@ export interface TestSpaceOptions {
     readonly isPublicOnly?: boolean;
     /** The version of Destack the hosting machine runs, this source's by default. */
     readonly destack?: string;
+    /** Optional previous release's layer composed below this start's layer. */
+    readonly previousLayer?: BuildLayer | undefined;
     /** The runtime the machine runs workloads on, given its scheduler and builds. */
     readonly runtime?: (machine: {
         readonly scheduler: Scheduler;
