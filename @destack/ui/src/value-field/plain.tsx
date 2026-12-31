@@ -54,15 +54,19 @@ export function PlainText(properties: PlainTextProperties): JSX.Element {
         return <Input {...rest} />;
     }
 
+    // draw a compact field as those beside it, with its title where it is empty
+    const isCompact = () => mark?.hint !== undefined;
+    const placeholder = () => mark?.hint ?? locale().render(t.context("action")`Set`);
+
     return (
-        <InputGroup xstyle={styles.pill}>
-            <InputGroupAddon align="inline-start" xstyle={styles.icon}>
+        <InputGroup xstyle={!isCompact() && styles.pill}>
+            <InputGroupAddon align="inline-start" xstyle={!isCompact() && styles.icon}>
                 <Icon icon={mark?.icon ?? properties.icon} />
             </InputGroupAddon>
             <InputGroupInput
                 {...rest}
-                placeholder={properties.placeholder ?? locale().render(t.context("action")`Set`)}
-                xstyle={styles.input}
+                placeholder={properties.placeholder ?? placeholder()}
+                xstyle={!isCompact() && styles.input}
             />
         </InputGroup>
     );
