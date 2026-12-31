@@ -417,9 +417,11 @@ test("sync a device without the texts hidden from its person", async () => {
     const [forAlice, forBob] = [await follow(users.alice), await follow(users.bob)];
 
     // change the secret while they follow
-    await vi.waitFor(async () => expect((await forBob()).rows.length).toBe(1));
+    const titles = async () =>
+        (await Promise.all([forAlice(), forBob()])).map(({ rows }) => rows[0]?.title);
+    await vi.waitFor(async () => expect(await titles()).toEqual(["First", "First"]));
     await alice.report.update({ scope, id, title: "Second", budget: "zinc two" });
-    await vi.waitFor(async () => expect((await forBob()).rows[0]?.["title"]).toBe("Second"));
+    await vi.waitFor(async () => expect(await titles()).toEqual(["Second", "Second"]));
 
     // expect the secrets on alice's device alone
     const outlined = { title: "Second", outline };
