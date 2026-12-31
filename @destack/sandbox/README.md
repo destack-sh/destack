@@ -83,6 +83,15 @@ export const SandboxOptions = schema.object({
 });
 ```
 
+Each platform restricts the process with its own mechanisms.
+
+| Restriction  | Linux                                             | macOS                        |
+| ------------ | ------------------------------------------------- | ---------------------------- |
+| files        | a mount namespace with the granted paths          | a Seatbelt profile           |
+| network      | a network namespace, with a proxy to the hosts    | a Seatbelt profile and proxy |
+| processes    | a process namespace                               |                              |
+| system calls | a seccomp filter that allows the calls in a list  |                              |
+
 ### Sandboxes
 
 A `Sandbox` is one running process under its grants; `await using` stops the process group at the end of the scope.

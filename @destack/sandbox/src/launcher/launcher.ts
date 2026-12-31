@@ -21,6 +21,7 @@ import {
     type SandboxOptions,
 } from "../sandbox/message.ts";
 import { SandboxTool } from "../sandbox/tools.ts";
+import { SyscallFilter } from "./filter.ts";
 
 /** The macOS service delivering file events, which file watchers such as a bundler's read. */
 const FILE_EVENTS_SERVICE = "com.apple.FSEvents";
@@ -61,6 +62,9 @@ const CGROUP_CONTROLLERS = "+memory +cpu +pids";
 
 /** Maximum wait for a killed sandbox cgroup to drain before removing it (5 s). */
 const CGROUP_DRAIN_ATTEMPTS = 500;
+
+/** The descriptor bubblewrap reads the system call filter from, one digit as `dash` requires. */
+const FILTER_DESCRIPTOR = 8;
 
 /** A delegated Linux cgroup v2 leaf directory enforcing one sandbox's resource limits. */
 export class SandboxCgroup {
@@ -308,11 +312,22 @@ export async function runLauncher(
         const write = [...options.write, temporary];
         const nested = host.os === "linux" ? await nestedFolders(read, write, environment) : [];
 
+        // filter the system calls on Linux
+        const bubblewrap = host.os === "linux" ? process.which("bwrap") : undefined;
+        if (host.os === "linux" && bubblewrap === undefined) {
+            throw SandboxError.of("TOOL_NOT_FOUND", "sandbox tool 'bwrap' not found");
+        }
+        const program =
+            bubblewrap === undefined
+                ? undefined
+                : await writeBubblewrap(bubblewrap, temporary, environment);
+
         // configure a fresh manager with no access to other application state
         await SandboxManager.initialize(
             {
                 ...(ripgrep === undefined ? {} : { ripgrep: { command: ripgrep } }),
                 ...(socat === undefined ? {} : { socatPath: socat }),
+                ...(program === undefined ? {} : { bwrapPath: program }),
                 ...(seccomp === undefined ? {} : { seccomp: { applyPath: seccomp } }),
                 filesystem: {
                     denyRead: ["/", ...nested],
@@ -340,6 +355,8 @@ export async function runLauncher(
             undefined,
             stopped.signal,
         );
+
+        // limit the resources on a server
         if (host.os === "linux" && options.limits !== undefined) {
             cgroup = await SandboxCgroup.create(options.limits, environment, CGROUP_ROOT, scope);
         }
@@ -542,6 +559,26 @@ async function descendants(id: number, environment: Environment<"files">): Promi
     const below = await Promise.all(children.map((child) => descendants(child, environment)));
 
     return [...children, ...below.flat()];
+}
+
+/** Write a program that runs bubblewrap with the system call filter, returning its path. */
+export async function writeBubblewrap(
+    bubblewrap: string,
+    directory: string,
+    environment: Environment<"files" | "host">,
+): Promise<string> {
+    // write the filter for this architecture
+    const { files, host } = environment;
+    const filter = join(directory, "filter.bpf");
+    await files.writeFile(filter, new SyscallFilter(host.architecture).encode());
+
+    // open the filter for bubblewrap, which closes it before the workload starts
+    const program = join(directory, "bwrap");
+    const options = `--seccomp ${FILTER_DESCRIPTOR} "$@" ${FILTER_DESCRIPTOR}<${quote(filter)}`;
+    const script = `#!/bin/sh\nexec ${quote(bubblewrap)} ${options}\n`;
+    await files.writeTextFile(program, script, { mode: 0o700 });
+
+    return program;
 }
 
 /** Preserve one literal shell argument. */

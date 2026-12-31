@@ -3,11 +3,13 @@ import { expect, onTestFinished, refusal, test } from "@destack/test";
 import { testHost } from "@destack/test/host";
 import { join } from "node:path";
 import { SandboxOptions } from "../sandbox/message.ts";
+import { SyscallFilter } from "./filter.ts";
 import {
     launcherNetworkConfiguration,
     nestedFolders,
     relayWait,
     SandboxCgroup,
+    writeBubblewrap,
 } from "./launcher.ts";
 
 /** The heading of the kernel's socket tables. */
@@ -50,6 +52,31 @@ test("wait until both relays listen", async () => {
         { code: 1, stdout: "", stderr: "sandbox relays do not listen\n" },
         { code: 0, stdout: "started\n", stderr: "" },
     ]);
+});
+
+test("run bubblewrap with the filter", async () => {
+    // stand in for bubblewrap with a program that prints its arguments and copies the filter
+    const environment = testHost();
+    const { files, host, process } = environment;
+    const directory = join(await temporary(), "it's here");
+    await files.mkdir(directory);
+    const bubblewrap = join(directory, "bubblewrap");
+    const script = `#!/bin/sh\nprintf '%s\\n' "$@"\n/bin/cat <&8 > "\${0%/*}/copy"\n`;
+    await files.writeTextFile(bubblewrap, script, { mode: 0o700 });
+
+    // run it with arguments of its own
+    const program = await writeBubblewrap(bubblewrap, directory, environment);
+    const { code, stdout } = await process.run([program, "--new-session", "--", "echo", "a b"]);
+
+    expect({
+        code,
+        printed: new TextDecoder().decode(stdout),
+        filter: await files.readFile(join(directory, "copy")),
+    }).toEqual({
+        code: 0,
+        printed: "--seccomp\n8\n--new-session\n--\necho\na b\n",
+        filter: new SyscallFilter(host.architecture).encode(),
+    });
 });
 
 test("deny the folders of nested writable paths", async () => {

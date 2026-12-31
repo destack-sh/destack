@@ -13,6 +13,12 @@ const DENIED_FAILURES: Partial<Record<OperatingSystem, readonly string[]>> = {
     linux: ["ENOENT", "EROFS"],
 };
 
+/** What creating a user namespace reports: macOS has no such program, the filter answers ENOSYS. */
+const NAMESPACE_FAILURES: Partial<Record<OperatingSystem, string>> = {
+    darwin: "ENOENT",
+    linux: "unshare: unshare failed: Function not implemented",
+};
+
 /** The search path of a launcher a test starts itself. */
 const LAUNCHER_PATH = "/usr/bin:/bin:/usr/sbin:/sbin";
 
@@ -104,6 +110,44 @@ test("isolate the workload", async () => {
         environment: "explicit",
         inherited: null,
     });
+});
+
+test("refuse a user namespace", async () => {
+    // create a namespace from inside a sandbox, reporting how it fails
+    const { simulation, environment, directory } = await world("destack-sandbox-");
+    await using _simulation = simulation;
+    const { process, host } = environment;
+    await using sandbox = await Sandbox.start(
+        {
+            executable: process.executable,
+            arguments: [
+                "--no-env-file",
+                "-e",
+                `
+                try {
+                    const child = Bun.spawnSync(["/usr/bin/unshare", "--user", "/bin/true"]);
+                    console.log(child.stderr.toString());
+                } catch (error) {
+                    console.log(error.code);
+                }
+            `,
+            ],
+            directory,
+            environment: {},
+            read: [],
+            write: [],
+            network: [],
+            sockets: [],
+            listening: "denied",
+            isPublicOnly: false,
+        },
+        environment,
+    );
+    const output = text(sandbox.stdout);
+    const error = text(sandbox.stderr);
+
+    expect(await sandbox.exited, await error).toEqual({ code: 0, signal: null });
+    expect((await output).trim()).toBe(NAMESPACE_FAILURES[host.os]);
 });
 
 test("write below a readable folder", async () => {
