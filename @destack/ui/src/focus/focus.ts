@@ -98,7 +98,7 @@ export class Focus<Key> {
 
     /** Start on the initial key, outside the DOM focus. */
     constructor(options: FocusOptions<Key>) {
-        // follow the focused key and whether the collection has the DOM focus
+        // follow the DOM focus, which an unmounting dialog moves too
         const [focused, setFocused] = createSignal<FocusState<Key>>(
             { kind: "initial" },
             {
@@ -106,9 +106,13 @@ export class Focus<Key> {
                     one.kind === "focused" && other.kind === "focused"
                         ? this.#text(one.key) === this.#text(other.key)
                         : one.kind === other.kind,
+                ownedWrite: true,
             },
         );
-        const [isFocused, setFocusedWithin] = createSignal(false, { name: "focus within" });
+        const [isFocused, setFocusedWithin] = createSignal(false, {
+            name: "focus within",
+            ownedWrite: true,
+        });
         this.prefix = createUniqueId();
         this.mode = options.mode;
         this.isFocused = isFocused;
