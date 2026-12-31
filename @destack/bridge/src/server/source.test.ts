@@ -4869,6 +4869,7 @@ async function openChat() {
     // change it, and list again
     const { conversation: conversations, letter: all } = ada.client(agendaPackage);
     const { record: records } = ada.client(bridgePackage);
+    const { source: sources } = ada.client(bridgePackage);
     const trip = (await conversations.findMany({ scope })).find(({ topic }) => topic === "Trip");
     const target = { spaceId: scope, id: present(trip, "the conversation").id };
     const remove = async () => {
@@ -4909,6 +4910,9 @@ async function openChat() {
         ),
     });
 
+    const reason = async () =>
+        nth(await sources.findMany({ scope }), 0).conditions["synced"]?.reason;
+
     return {
         running,
         chat,
@@ -4916,6 +4920,7 @@ async function openChat() {
         conversations,
         all,
         target,
+        reason,
         serve,
         settle,
         remove,
@@ -5022,6 +5027,28 @@ test("restore a conversation that the provider no longer has", async () => {
         changes: ["restore trip"],
         refused: ["unknown"],
     });
+});
+
+test("delete the last conversation of the provider", async () => {
+    // list nothing after its deletion, then restore it
+    const { running, chat, remove, restore, list, read, reason } = await openChat();
+    await using _ = running;
+    chat.chats = chat.chats.filter(({ id }) => id === "trip");
+    await list();
+    await remove();
+    await list();
+    const removed = [await reason(), await read()];
+    await restore();
+    await list();
+    expect({ removed, restored: [await reason(), await read()] }).toEqual({
+        removed: ["Synced", { ...TRASHED, changes: ["trash trip"] }],
+        restored: ["Synced", { ...THERE, changes: ["restore trip", "Trip trip"] }],
+    });
+
+    // stop where the provider loses everything
+    chat.chats = [];
+    await list();
+    expect([await reason(), (await read()).here]).toEqual(["Emptied", THERE.here]);
 });
 
 test("rename a conversation deleted at the provider", async () => {

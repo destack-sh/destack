@@ -414,6 +414,13 @@ export class RecordReconciliation {
             : { method: "update", values, mapping, parent, plannedAt: null };
     }
 
+    /** Report whether an object is in the trash, or inside a deleted record. */
+    static async isDeleted(view: Snapshot, row: RecordRow, object: Row): Promise<boolean> {
+        return (
+            isTrashed(object) || (await RecordReconciliation.#isInsideDeleted(view, row, object))
+        );
+    }
+
     /** Report whether the record of an object's parent is deleted. */
     static async #isInsideDeleted(view: Snapshot, row: RecordRow, object: Row): Promise<boolean> {
         const parent = await view.read(record.table).findFirst({
@@ -512,8 +519,7 @@ export class RecordReconciliation {
         if (
             object === undefined ||
             parents.has(parentIdOf(object)) ||
-            isTrashed(object) ||
-            (await RecordReconciliation.#isInsideDeleted(view, row, object))
+            (await RecordReconciliation.isDeleted(view, row, object))
         ) {
             return;
         }

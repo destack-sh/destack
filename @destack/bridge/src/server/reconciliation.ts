@@ -585,7 +585,7 @@ export class SourceReconciliation {
         const { now: listedAt } = this;
         for (const batch of steps(states)) {
             await this.#step(declaration, async ({ transaction, calls }) => {
-                for (const row of await SourceReconciliation.#rows(transaction, batch)) {
+                for (const row of await SourceReconciliation.#rows(transaction.view(), batch)) {
                     calls.push(record.call("replace", { ...record.target(row), listedAt }));
                 }
             });
@@ -767,14 +767,33 @@ export class SourceReconciliation {
         const isEmpty = page.records.length === 0 && (this.row.count ?? 0) === 0;
         const states = (await this.#states()).filter(({ goneAt }) => goneAt === null);
         const absent = states.filter((state) => isGone(state));
-        const isMost =
-            absent.length > 0 &&
-            (isEmpty || (absent.length > FEW_RECORDS && absent.length > states.length / 2));
-        if (isMost && this.row.prunedAt === null) {
+        const isMost = (count: number) =>
+            count > 0 && (isEmpty || (count > FEW_RECORDS && count > states.length / 2));
+        const isQuestion = this.row.prunedAt === null && isMost(absent.length);
+        if (isQuestion && isMost(await this.#countLive(absent))) {
             throw unavailable("Emptied");
         }
 
         return absent;
+    }
+
+    /** Count the records whose objects nobody deleted here. */
+    async #countLive(states: readonly RecordState[]): Promise<number> {
+        // read each object in one view
+        let count = 0;
+        const view = this.store.database.snapshot();
+        for (const batch of steps(states)) {
+            for (const row of await SourceReconciliation.#rows(view, batch)) {
+                const type = this.store.requireType(row.parent);
+                const object = await readRow(view, type, row.parent.id);
+                const isLive =
+                    object !== undefined &&
+                    !(await RecordReconciliation.isDeleted(view, row, object));
+                count += isLive ? 1 : 0;
+            }
+        }
+
+        return count;
     }
 
     /** Delete the objects of deleted records, parents first. */
@@ -782,7 +801,10 @@ export class SourceReconciliation {
         const parents = new Set(states.map(({ parentId }) => parentId));
         for (const batch of steps(states)) {
             await this.#step(declaration, async (step) => {
-                for (const row of await SourceReconciliation.#rows(step.transaction, batch)) {
+                for (const row of await SourceReconciliation.#rows(
+                    step.transaction.view(),
+                    batch,
+                )) {
                     await new RecordReconciliation(this, step, row).remove(parents);
                 }
             });
@@ -793,7 +815,7 @@ export class SourceReconciliation {
     async #release(): Promise<void> {
         for (const batch of steps(await this.#states())) {
             await this.store.database.commit(async (transaction) => {
-                for (const row of await SourceReconciliation.#rows(transaction, batch)) {
+                for (const row of await SourceReconciliation.#rows(transaction.view(), batch)) {
                     await RecordReconciliation.release(this.store, transaction, row);
                 }
             });
@@ -850,7 +872,7 @@ export class SourceReconciliation {
         work: (run: RecordReconciliation) => Promise<Result>,
     ): Promise<Result | undefined> {
         return await this.#step(declaration, async (step) => {
-            const [row] = await SourceReconciliation.#rows(step.transaction, [{ id }]);
+            const [row] = await SourceReconciliation.#rows(step.transaction.view(), [{ id }]);
 
             return row === undefined
                 ? undefined
@@ -860,11 +882,10 @@ export class SourceReconciliation {
 
     /** Read the rows of some records. */
     static async #rows(
-        transaction: Transaction,
+        view: Pick<Snapshot, "read">,
         batch: readonly Pick<RecordRow, "id">[],
     ): Promise<readonly RecordRow[]> {
-        return await transaction
-            .view()
+        return await view
             .read(record.table)
             .findMany({ where: { id: { in: batch.map(({ id }) => id) } } });
     }
