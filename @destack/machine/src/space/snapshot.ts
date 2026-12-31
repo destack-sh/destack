@@ -11,6 +11,7 @@ import {
     Transaction,
     SnapshotPage,
 } from "@destack/db/database";
+import { Failure } from "@destack/error";
 import { type ObjectType, presentableTrait, revision } from "@destack/object";
 import type { ContentStore } from "@destack/resource";
 import { canonicalize, Digest, Format, schema } from "@destack/schema";
@@ -66,7 +67,7 @@ export interface StoredSnapshot {
     readonly digest: Digest;
     /** The blobs that it needs. */
     readonly blobs: Digest[];
-    /** The blobs that its rows reference and the space lacks, counted by table. */
+    /** The blobs that the space lacks, by table, and the events that only its log has, by kind. */
     readonly missing: BackupOmission[];
 }
 
@@ -147,9 +148,21 @@ export const SpaceSnapshot = Object.assign(snapshotSchema, {
         space: Space,
         { buckets, isDatabaseOnly = false }: SpaceSnapshotOptions = {},
     ): Promise<StoredSnapshot> {
-        // write the events that only the log has
+        // write the events that only the log has, listing them when their storage refuses them
         const { database } = space;
-        await space.events.flush();
+        const backlog: BackupOmission[] = [];
+        try {
+            await space.events.flush();
+        } catch (error) {
+            if (Failure.isTransient(Failure.of(error))) {
+                throw error;
+            }
+            database.state.scope.captureException(error);
+            const counts = await space.events.backlog();
+            for (const [kind, count] of [...counts].filter(([, each]) => each > 0)) {
+                backlog.push({ kind: "event", id: kind, title: kind, count });
+            }
+        }
 
         // copy the rows of the space and the scopes below it, and list the blobs they reference
         const { store, blobs } = recording(space.blobs);
@@ -195,7 +208,11 @@ export const SpaceSnapshot = Object.assign(snapshotSchema, {
         // list the blobs, and count the missing ones
         const { stored, missing } = await retained.find(space, types);
 
-        return { digest, blobs: [...blobs.union(new Set(stored))], missing };
+        return {
+            digest,
+            blobs: [...blobs.union(new Set(stored))],
+            missing: [...backlog, ...missing],
+        };
     },
 
     /** Cut a snapshot to selected objects, without those that a person cannot read. */
@@ -473,14 +490,14 @@ class RetainedBlobs {
             }
 
             // decide its condition
-            const isRetained =
+            const isPermanent =
                 blob.while === undefined ||
                 Condition.matches(blob.while, table, table[TABLE].encode(row), (name) => {
                     throw new TypeError(
                         `column '${property}' is invalid: has placeholder '${name}'`,
                     );
                 });
-            if (!isRetained) {
+            if (!isPermanent) {
                 return [];
             }
 
