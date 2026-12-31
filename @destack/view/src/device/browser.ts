@@ -86,11 +86,11 @@ export function serveDevice(
 
             // open the device in a span, each of its steps in its own
             const opening = instruments.span("destack.device.open", {}, async () => {
-                // open the device's database file in the person's scope
+                // open the device's database file in its own scope
                 const { name } = request;
                 const stored = DeviceRole.objects(objects, DeviceRole.played(request.device));
                 const database = await instruments.span("destack.device.database", {}, async () => {
-                    const pool = `destack-${request.caller.id}`;
+                    const pool = `destack-${request.scope}`;
                     const client = await WasmClient.opfs(name, traced, pool);
 
                     return connectWasmSqlite(client, DeviceReplica.tables(stored), {
@@ -99,22 +99,22 @@ export function serveDevice(
                         environment: traced,
                     });
                 });
-                await DeviceReplica.migrate(database, request.caller.id, stored);
+                await DeviceReplica.migrate(database, request.scope, stored);
 
                 // follow and write each scope over a connection at its own path
-                const connection = ObjectConnection.at(request.root, request.caller.id, {
+                const connection = ObjectConnection.at(request.root, request.scope, {
                     authorize,
                     signing: DeviceRequest.signing(request, traced),
                     environment: traced,
                 });
 
-                // serve the person's device in the person's scope, storing the telemetry in it
+                // serve the device in its own scope, storing the telemetry in it
                 const device = await instruments.span("destack.device.client", {}, () =>
                     BrowserDevice.open({
                         database,
                         channel: broadcastChannel(`destack:${name}`, traced),
                         objects: stored,
-                        scope: request.caller.id,
+                        scope: request.scope,
                         caller: request.caller,
                         ...(request.device === undefined ? {} : { device: request.device }),
                         remote: connection,
