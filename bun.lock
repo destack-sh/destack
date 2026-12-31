@@ -1779,7 +1779,6 @@
         "@destack/ui": "workspace:*",
         "@destack/universe": "workspace:*",
         "@destack/update": "workspace:*",
-        "@destack/vault": "workspace:*",
         "@destack/view": "workspace:*",
         "@platform/brand": "workspace:*",
         "@platform/distribution": "workspace:*",
