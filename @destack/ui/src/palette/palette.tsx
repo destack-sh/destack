@@ -1,6 +1,7 @@
 import type { PaletteUse } from "@destack/view/setting";
 import { Search } from "@destack/db";
 import { type Action, Place } from "@destack/object";
+import { SEARCH_LIMIT } from "@destack/object/client";
 import { DeclarationReference } from "@destack/package/declare";
 import { isSameList, present } from "@destack/schema";
 import { argument, plural, t } from "@destack/locale";
@@ -524,15 +525,18 @@ export function PaletteStatus(properties: {
     /** What to say instead of the count. */
     readonly children?: JSX.Element;
 }): JSX.Element {
-    // count the entries of the groups a search found
+    // count what the groups of a search found
     const content = usePaletteContent();
     const locale = useLocale();
     const found = () => content.results().groups.filter(({ group }) => group.text !== undefined);
-    const count = () => found().reduce((sum, { items }) => sum + items.length, 0);
+    const count = () =>
+        found().reduce((sum, { group, items }) => sum + (group.count?.() ?? items.length), 0);
 
     // add a plus where a group has more
     const message = () =>
-        found().some(({ group }) => group.more?.hasNext() === true) ? MORE_RESULTS : RESULTS;
+        count() >= SEARCH_LIMIT || found().some(({ group }) => group.more?.hasNext() === true)
+            ? MORE_RESULTS
+            : RESULTS;
 
     return (
         <CommandFooterLocation>

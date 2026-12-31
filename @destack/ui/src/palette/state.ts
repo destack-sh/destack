@@ -100,6 +100,8 @@ export interface PaletteGroup {
     readonly text?: Accessor<string | undefined>;
     /** Whether the entries are whole, "complete" for those that wait for no answer. */
     readonly status: Accessor<QueryStatus>;
+    /** How many objects its search found, its entries when absent. */
+    readonly count?: Accessor<number>;
     /** The query that lists more entries as a person scrolls, absent for a group that is whole. */
     readonly more?: Pick<InfiniteQueryAccessor<unknown>, "hasNext" | "isFetching" | "fetchNext">;
 }
