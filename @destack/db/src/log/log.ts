@@ -1527,6 +1527,7 @@ export class Log {
             }
 
             // record each table's new log start
+            const byName = new Map(expired.map((each) => [each.table, each]));
             await transaction.run(sql`
                 INSERT INTO ${starts} ("table", sequence)
                 VALUES ${sql.join(
@@ -1596,33 +1597,41 @@ export class Log {
             `);
             }
 
+            // remove the empty transactions of each table's range and at its earlier log start
+            for (const { table, logStart, through } of caps) {
+                const { oldest } = present(byName.get(table), `the expired table '${table}'`);
+                await Log.#deleteEmpty(transaction, { start: logStart, after: oldest, through });
+            }
+
             // continue at once with a table's expired changes past the range
-            const isCut = caps.some(({ table, through }) =>
-                expired.some(
-                    (each) => each.table === table && !each.isLast && through >= each.removable,
-                ),
-            );
+            const isCut = caps.some(({ table, through }) => {
+                const range = present(byName.get(table), `the expired table '${table}'`);
+
+                return !range.isLast && through >= range.removable;
+            });
             if (isCut) {
                 return now;
             }
 
-            // remove the begin and commit entries of empty transactions
-            await transaction.run(sql`
-                DELETE FROM ${log}
-                WHERE kind <> 'change'
-                    AND sequence < (SELECT max(sequence) FROM ${log} WHERE kind = 'commit')
-                    AND "transaction" NOT IN (SELECT "transaction" FROM ${log} WHERE kind = 'change')
-                    AND "transaction" NOT IN (
-                        SELECT "transaction" FROM ${log}
-                        WHERE kind = 'begin' AND results IS NOT NULL AND changed_at >= ${before}
-                    )
+            // forget the requests past the window
+            const forgotten = await transaction.all(sql`
+                UPDATE ${log} SET caller = NULL, request = NULL, results = NULL, steps = NULL
+                WHERE request IS NOT NULL AND results IS NOT NULL AND changed_at < ${before}
+                RETURNING sequence
             `);
 
-            // forget the requests past the window
-            await transaction.run(sql`
-                UPDATE ${log} SET caller = NULL, request = NULL, results = NULL, steps = NULL
-                WHERE kind = 'begin' AND results IS NOT NULL AND changed_at < ${before}
-            `);
+            // remove their empty transactions
+            const sequences = forgotten
+                .map((row) => LogColumn.integer(row["sequence"]))
+                .toSorted((left, right) => left - right);
+            const [oldest, latest] = [sequences.at(0), sequences.at(-1)];
+            if (oldest !== undefined && latest !== undefined) {
+                await Log.#deleteEmpty(transaction, {
+                    start: oldest,
+                    after: oldest,
+                    through: latest,
+                });
+            }
 
             // read when the next windowed change left is due via the table index
             const remaining = await Log.#heads(
@@ -1655,6 +1664,7 @@ export class Log {
         readonly expired: readonly {
             readonly table: string;
             readonly retention: string;
+            readonly oldest: number;
             readonly removable: number;
             readonly isLast: boolean;
         }[];
@@ -1713,7 +1723,7 @@ export class Log {
                 FROM targets
                 LEFT JOIN ${starts} AS start ON start."table" = targets."table"
             )
-            SELECT "table", "oldestAt"${removableColumns}
+            SELECT "table", "oldestAt", "oldestSequence"${removableColumns}
             FROM heads
         `);
 
@@ -1722,6 +1732,7 @@ export class Log {
         const expired: {
             readonly table: string;
             readonly retention: string;
+            readonly oldest: number;
             readonly removable: number;
             readonly isLast: boolean;
         }[] = [];
@@ -1741,11 +1752,56 @@ export class Log {
             if (now !== undefined && removable !== null) {
                 const followingAt = LogColumn.nullableInteger(row["followingAt"]);
                 const isLast = followingAt === null || followingAt >= now - meta.window;
-                expired.push({ table, retention: meta.retention, removable, isLast });
+                const oldest = LogColumn.integer(row["oldestSequence"]);
+                expired.push({ table, retention: meta.retention, oldest, removable, isLast });
             }
         }
 
         return { next, expired };
+    }
+
+    /**
+     * Delete the begin and commit entries of a range's transactions without changes or a request.
+     *
+     * The range is the commit at its start and those after an entry through another's commit.
+     * The commit at the log's head stays, as it is the log's position.
+     */
+    static async #deleteEmpty(
+        transaction: Pick<DatabaseConnection, "run">,
+        range: { readonly start: number; readonly after: number; readonly through: number },
+    ): Promise<void> {
+        // match each commit entry that its begin entry or another transaction precedes
+        const log = sql.relation(LOG);
+        const { start, after, through } = range;
+        await transaction.run(sql`
+            WITH empty AS (
+                SELECT closed.sequence AS closed,
+                    CASE WHEN previous."transaction" = closed."transaction" THEN previous.sequence END AS opened
+                FROM ${log} AS closed
+                LEFT JOIN ${log} AS previous ON previous.sequence = (
+                    SELECT max(earlier.sequence) FROM ${log} AS earlier
+                    WHERE earlier.sequence < closed.sequence
+                )
+                WHERE closed.kind = 'commit'
+                    AND (closed.sequence = ${start} OR (
+                        closed.sequence > ${after} AND closed.sequence <= (
+                            SELECT min(sequence) FROM ${log} WHERE kind = 'commit' AND sequence >= ${through}
+                        )
+                    ))
+                    AND (
+                        previous.sequence IS NULL
+                        OR previous."transaction" <> closed."transaction"
+                        OR (previous.kind = 'begin' AND previous.results IS NULL)
+                    )
+            )
+            DELETE FROM ${log}
+            WHERE sequence IN (
+                SELECT opened FROM empty WHERE opened IS NOT NULL
+                UNION ALL
+                SELECT closed FROM empty
+                WHERE closed < (SELECT max(sequence) FROM ${log} WHERE kind = 'commit')
+            )
+        `);
     }
 
     /** Compact once due, answering the moment after which compacting is due again. */

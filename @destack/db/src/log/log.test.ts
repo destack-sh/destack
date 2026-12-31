@@ -2,12 +2,12 @@ import { Simulation } from "@destack/environment/simulation";
 import { schema } from "@destack/schema";
 import { sql } from "../sql/index.ts";
 import { LOG_EPOCH } from "./schema.ts";
-import { expect, onTestFinished, refusal, test, testOn } from "@destack/test";
+import { expect, onTestFinished, refusal, test, testOn, vi } from "@destack/test";
 import { Recording } from "@destack/test/scenario";
 import { TestDatabase } from "../test/database.ts";
 import { DatabaseError, defineTable, eq, TABLE, text } from "../index.ts";
 import type { LogCursor } from "../database.ts";
-import type { DatabaseConnection } from "../database/connection.ts";
+import { DatabaseConnection } from "../database/connection.ts";
 import { Change } from "./change.ts";
 import { LogPosition } from "./position.ts";
 import { changeTables, first, lease, note, reading, revision } from "./test/fixture.ts";
@@ -549,6 +549,52 @@ test("compact a long table in ranges", async () => {
         { isDue: true, read: left(20) },
         { isDue: false, read: left(25) },
     ]);
+});
+
+test("compact without a scan of the log", async () => {
+    // log a note, a revision and a reading, then compact them
+    const { database, clock } = await open();
+    await database.transaction(async (transaction) => {
+        await transaction.insert(note).values(first).execute();
+        await transaction
+            .insert(revision)
+            .values({ scope: "inbox", noteId: "a", number: 1, title: "First" });
+        await transaction.insert(reading).values({ id: "r", scope: "inbox", value: 1 }).execute();
+    });
+    const run = vi.spyOn(DatabaseConnection.prototype, "run");
+    const all = vi.spyOn(DatabaseConnection.prototype, "all");
+    onTestFinished(() => void vi.restoreAllMocks());
+    await database.log.compact(clock.now() + 1, clock.now());
+
+    // explain each of its statements
+    const isSqlite = database.dialect === "sqlite";
+    const statements = [...run.mock.calls, ...all.mock.calls].map(([statement]) => statement);
+    const plans: string[] = [];
+    const explain = async (connection: Pick<DatabaseConnection, "all">) => {
+        const command = isSqlite ? sql`EXPLAIN QUERY PLAN` : sql`EXPLAIN`;
+        for (const statement of statements) {
+            const rows = await connection.all(sql`${command} ${statement}`);
+            plans.push(
+                ...rows.map((row) =>
+                    schema.string().parse(row[isSqlite ? "detail" : "QUERY PLAN"]),
+                ),
+            );
+        }
+    };
+
+    // explain in PostgreSQL without its preference for scans of small tables
+    if (isSqlite) {
+        await explain(database);
+    } else {
+        await database.transaction(async (transaction) => {
+            await transaction.run(sql`SET LOCAL enable_seqscan = off`);
+            await explain(transaction);
+        });
+    }
+
+    // expect a pass over the requests alone
+    const scans = plans.filter((step) => /(^SCAN|Seq Scan on) __destack_log\b/u.test(step));
+    expect(scans).toEqual(isSqlite ? ["SCAN __destack_log USING INDEX __destack_log_request"] : []);
 });
 
 test("compact a table past its own shorter window", async () => {
