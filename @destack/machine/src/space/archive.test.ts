@@ -2888,6 +2888,34 @@ test("fall back to base during closing when a prior flush already stored segment
     expect(restoredNotes.map((row) => row.id).toSorted()).toEqual(["n1", "n2", "n3"]);
 });
 
+test("leave the queue of a Semaphore", async () => {
+    // run the first, then queue two and abort the second
+    const semaphore = new Semaphore(1);
+    const gate = Promise.withResolvers<void>();
+    const ran: string[] = [];
+    const run = (name: string, signal?: AbortSignal) =>
+        semaphore.run(async () => {
+            ran.push(name);
+            await gate.promise;
+        }, signal);
+    const closing = new AbortController();
+    const first = run("first");
+    const second = run("second", closing.signal);
+    const third = run("third");
+    const reason = new Error("the space closes");
+    closing.abort(reason);
+
+    // fail the second before the first ends
+    await expect(second).rejects.toBe(reason);
+    expect(ran).toEqual(["first"]);
+
+    // hand the permit to the third, then to a later one
+    gate.resolve();
+    await Promise.all([first, third]);
+    await run("fourth");
+    expect(ran).toEqual(["first", "third", "fourth"]);
+});
+
 test("hand off Semaphore permit directly to queued waiter without admitting a concurrent caller", async () => {
     const semaphore = new Semaphore(1);
     let active = 0;

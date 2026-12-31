@@ -68,17 +68,19 @@ export class Semaphore {
         this.#limit = limit;
     }
 
-    /** Run `task` once fewer than `limit` tasks are active. */
-    async run<Value>(task: () => Promise<Value>): Promise<Value> {
+    /** Run `task` once fewer than `limit` tasks are active, unless a signal aborts the wait. */
+    async run<Value>(task: () => Promise<Value>, signal?: AbortSignal): Promise<Value> {
         // wait until a running task hands over its permit when at the concurrency limit
+        signal?.throwIfAborted();
         if (this.#active >= this.#limit) {
-            await new Promise<void>((resolve) => {
-                this.#waiters.push(resolve);
-            });
+            await this.#wait(signal);
         } else {
             this.#active += 1;
         }
         try {
+            // release a permit that arrives with the abort
+            signal?.throwIfAborted();
+
             return await task();
         } finally {
             const next = this.#waiters.shift();
@@ -87,6 +89,28 @@ export class Semaphore {
             } else {
                 this.#active -= 1;
             }
+        }
+    }
+
+    /** Wait for the permit of a running task, or leave the queue once a signal aborts. */
+    async #wait(signal: AbortSignal | undefined): Promise<void> {
+        // leave the queue unless the permit is here
+        const { promise, resolve, reject } = Promise.withResolvers<void>();
+        const leave = () => {
+            const index = this.#waiters.indexOf(resolve);
+            if (index !== -1) {
+                this.#waiters.splice(index, 1);
+                reject(signal?.reason);
+            }
+        };
+
+        // join the queue
+        this.#waiters.push(resolve);
+        signal?.addEventListener("abort", leave, { once: true });
+        try {
+            await promise;
+        } finally {
+            signal?.removeEventListener("abort", leave);
         }
     }
 }
