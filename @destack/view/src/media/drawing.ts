@@ -1,4 +1,4 @@
-import type { Network } from "@destack/environment";
+import type { Clock, Network } from "@destack/environment";
 import { COVER_TYPES } from "@destack/object";
 import { color } from "@destack/theme/tokens.stylex";
 
@@ -7,6 +7,15 @@ const COVER_SIDE = 960;
 
 /** The scale of an exported picture: two image pixels per CSS pixel. */
 const EXPORT_SCALE = 2;
+
+/** The parts of an element that still load. */
+const BUSY = "[aria-busy=true]";
+
+/** The parts of an element that failed. */
+const FAILED = "[role=alert]";
+
+/** How long a drawing waits for its parts to load, far above a page's first load. */
+const LOAD_TIMEOUT = 10_000;
 
 /** The quality a cover encodes at, the browsers' default for WebP and JPEG. */
 const COVER_QUALITY = 0.8;
@@ -83,6 +92,25 @@ export const Drawing = {
         const bytes = new Uint8Array(await blob.arrayBuffer());
 
         return `data:${blob.type};base64,${bytes.toBase64()}`;
+    },
+
+    /** Wait for an element's parts, fonts and two frames, answering whether all came. */
+    async isPainted(element: HTMLElement, clock: Clock): Promise<boolean> {
+        // wait again for parts that start to load meanwhile
+        do {
+            if (!(await isLoaded(element, clock))) {
+                return false;
+            }
+
+            // wait for two frames, which a hidden page does not paint
+            await document.fonts.ready;
+            if (document.visibilityState === "visible") {
+                await new Promise(requestAnimationFrame);
+                await new Promise(requestAnimationFrame);
+            }
+        } while (isBusy(element));
+
+        return element.querySelector(FAILED) === null;
     },
 
     /** Draw an element as a PNG at twice its size, or at a size its adapted copy has. */
@@ -204,6 +232,36 @@ export const Drawing = {
         return new XMLSerializer().serializeToString(root);
     },
 };
+
+/** Wait until nothing in an element loads, answering whether all of it came within the limit. */
+async function isLoaded(element: HTMLElement, clock: Clock): Promise<boolean> {
+    // look again on each change, as each part shows once it has loaded
+    const isWhole = () => element.querySelector(FAILED) === null;
+    const settled = Promise.withResolvers<boolean>();
+    const observer = new MutationObserver(() => {
+        if (!isBusy(element)) {
+            settled.resolve(isWhole());
+        }
+    });
+    observer.observe(element, { attributes: true, childList: true, subtree: true });
+    const limit = clock.setTimeout(() => settled.resolve(false), LOAD_TIMEOUT);
+    if (!isBusy(element)) {
+        settled.resolve(isWhole());
+    }
+
+    // stop looking once settled
+    try {
+        return await settled.promise;
+    } finally {
+        observer.disconnect();
+        clock.clearTimeout(limit);
+    }
+}
+
+/** Report whether an element or a part of it still loads. */
+function isBusy(element: HTMLElement): boolean {
+    return element.matches(BUSY) || element.querySelector(BUSY) !== null;
+}
 
 /** Write the custom and inherited properties an element reads in a scheme, as a style. */
 function variablesOf(element: HTMLElement, scheme: DrawingScheme): string {

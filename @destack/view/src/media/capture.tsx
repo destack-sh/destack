@@ -1,4 +1,3 @@
-import type { Clock } from "@destack/environment";
 import { Failure } from "@destack/error";
 import { cover } from "@destack/object";
 import { Subscription } from "@destack/object/client";
@@ -26,15 +25,6 @@ import {
 } from "../solid/reactive.ts";
 import { type CoverObject, useCoverState } from "./cover.ts";
 import { Drawing, type DrawingScheme } from "./drawing.ts";
-
-/** The parts of a cover that still load. */
-const BUSY = "[aria-busy=true]";
-
-/** The parts of a cover that failed. */
-const FAILED = "[role=alert]";
-
-/** How long a cover waits for its parts to load, far above a page's first load. */
-const COVER_TIMEOUT = 10_000;
 
 /** The width a cover lays out at, as a wide gallery card. */
 const COVER_WIDTH = 480;
@@ -128,7 +118,7 @@ export default function CoverCapture(properties: {
         const changedAt = untrack(state.changedAt);
 
         // wait for its parts, and leave the stored cover where one fails or takes too long
-        if (!(await isPainted(holder, environment.clock))) {
+        if (!(await Drawing.isPainted(holder, environment.clock))) {
             telemetry.log.info("destack.view.cover.skipped", { "destack.object.type": type.name });
 
             return;
@@ -233,55 +223,6 @@ function CoverEnd(properties: {
     });
 
     return null;
-}
-
-/** Wait until an element's parts, fonts and two frames are there, answering whether all came. */
-async function isPainted(element: HTMLElement, clock: Clock): Promise<boolean> {
-    // wait again for parts that start to load meanwhile
-    do {
-        if (!(await isLoaded(element, clock))) {
-            return false;
-        }
-
-        // wait for two frames, which a hidden page does not paint
-        await document.fonts.ready;
-        if (document.visibilityState === "visible") {
-            await new Promise(requestAnimationFrame);
-            await new Promise(requestAnimationFrame);
-        }
-    } while (isBusy(element));
-
-    return element.querySelector(FAILED) === null;
-}
-
-/** Wait until nothing in an element loads, answering whether all of it came within the limit. */
-async function isLoaded(element: HTMLElement, clock: Clock): Promise<boolean> {
-    // look again on each change, as each part shows once it has loaded
-    const isWhole = () => element.querySelector(FAILED) === null;
-    const settled = Promise.withResolvers<boolean>();
-    const observer = new MutationObserver(() => {
-        if (!isBusy(element)) {
-            settled.resolve(isWhole());
-        }
-    });
-    observer.observe(element, { attributes: true, childList: true, subtree: true });
-    const limit = clock.setTimeout(() => settled.resolve(false), COVER_TIMEOUT);
-    if (!isBusy(element)) {
-        settled.resolve(isWhole());
-    }
-
-    // stop looking once settled
-    try {
-        return await settled.promise;
-    } finally {
-        observer.disconnect();
-        clock.clearTimeout(limit);
-    }
-}
-
-/** Report whether an element or a part of it still loads. */
-function isBusy(element: HTMLElement): boolean {
-    return element.matches(BUSY) || element.querySelector(BUSY) !== null;
 }
 
 /** Follow the scheme an element draws in, as its theme, display or device changes. */
