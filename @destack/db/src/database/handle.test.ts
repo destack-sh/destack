@@ -2,7 +2,7 @@ import { type Digest, schema } from "@destack/schema";
 import { expect, onTestFinished, refusal, test } from "@destack/test";
 import { TestDatabase } from "../test/database.ts";
 import { MemoryContentStore } from "@destack/resource";
-import { defineTable, eq, Expression, integer, TABLE, text } from "../index.ts";
+import { asc, defineTable, eq, Expression, integer, TABLE, text } from "../index.ts";
 import { DatabaseHandle } from "./handle.ts";
 import { DatabaseSnapshot } from "./snapshot.ts";
 import { testSimulation } from "@destack/test/world";
@@ -192,7 +192,7 @@ test("restore rows of an earlier edition", async () => {
     await database.insert(parcel).values(["a", "b"].map((id) => ({ ...row, id })));
     const digest = await DatabaseHandle.snapshot({ database, tables: [parcel] }, store);
     await database.migrate([laterParcel], { scope: "test" });
-    const upgraded = await database.select().from(laterParcel);
+    const upgraded = await database.select().from(laterParcel).orderBy(asc(laterParcel.id));
     await database.update(laterParcel).set({ sender: "Cleo" }).where(eq(laterParcel.id, "a"));
     await database.delete(laterParcel).where(eq(laterParcel.id, "b"));
 
@@ -201,12 +201,12 @@ test("restore rows of an earlier edition", async () => {
     const later = { database, tables: [laterParcel] };
     const copy = await DatabaseHandle.snapshot(later, store);
     await DatabaseHandle.restore(later, digest, store);
-    const restored = await database.select().from(laterParcel);
+    const restored = await database.select().from(laterParcel).orderBy(asc(laterParcel.id));
     const applied = { database, tables: await DatabaseHandle.applied(database) };
     await DatabaseHandle.restore(applied, copy, store);
     const undone = await database.select().from(laterParcel);
     await DatabaseHandle.restore(applied, digest, store);
-    const again = await database.select().from(laterParcel);
+    const again = await database.select().from(laterParcel).orderBy(asc(laterParcel.id));
 
     // expect the parcels as the migration converted them
     const converted = { sender: "Ada", address: "Main Street", weight: 2000 };
