@@ -1,5 +1,6 @@
 import { ObjectNavigationContext } from "../object-chip/index.ts";
 import { AsyncBoundary } from "../boundary/index.ts";
+import { EXCERPT_LENGTH } from "@destack/db";
 import { argument, t } from "@destack/locale";
 import {
     type Action,
@@ -52,6 +53,7 @@ import {
 import { Button } from "../button/index.ts";
 import { Checkbox } from "../checkbox/index.ts";
 import { indentAt } from "../disclosure/index.ts";
+import { Excerpt } from "../excerpt/index.ts";
 import {
     GridList,
     GridListCell,
@@ -64,6 +66,7 @@ import {
     type GridListGroupHeaderProperties,
     GridListViewport,
 } from "../grid-list/index.ts";
+import { SearchContext } from "../highlight/index.ts";
 import { Icon } from "../icon/index.ts";
 import {
     ANCHOR_SCROLLER,
@@ -72,12 +75,16 @@ import {
     useEntryTop,
 } from "../scroll-area/anchor.ts";
 import type { Scroll } from "../scroll-area/scroller.ts";
+import { ObjectListItemSubtitle } from "./end.tsx";
 import { ObjectGroupTitle } from "../object-group/index.ts";
 import { Value } from "../value-field/index.ts";
 import { type ElementProperties, mergeProperties, renderElement } from "../render/index.ts";
 import { bandMarker, contentMarker } from "./marker.stylex.ts";
 import { cellMarker } from "../grid-list/marker.stylex.ts";
 import type { TreeRow } from "../tree/index.ts";
+
+/** The characters of a row's excerpt: one line, where an excerpt has two. */
+const LINE_LENGTH = EXCERPT_LENGTH / 2;
 
 /** The height a row is estimated at before it is measured: size 2 at regular density, in pixels. */
 const ROW_HEIGHT = 32;
@@ -870,7 +877,13 @@ export function ObjectListRows<Row extends ObjectRow>(
                     onPick: (isRange: boolean) => state().pick(cell.item.id, isRange),
                 });
 
-                return <ItemContext value={item}>{properties.children(item)}</ItemContext>;
+                const context = merge(item, {
+                    get object() {
+                        return state().object;
+                    },
+                });
+
+                return <ItemContext value={context}>{properties.children(item)}</ItemContext>;
             }}
         </GridList>
     );
@@ -901,8 +914,14 @@ export function ObjectListActionBar<Row extends ObjectRow>(
     );
 }
 
+/** An object's row as its parts read it: what the list passes the row, and the object's type. */
+interface ItemContextValue extends ObjectListItemProperties<ObjectRow> {
+    /** The object's type. */
+    readonly object: ObjectType;
+}
+
 /** The object around a part of its row, null outside one. */
-const ItemContext = createContext<ObjectListItemProperties<ObjectRow> | null>(null);
+const ItemContext = createContext<ItemContextValue | null>(null);
 
 /** The properties of an object's row: the cell a list draws it in, and its parts. */
 export type ObjectListItemCellProperties = GridListCellFrameProperties & {
@@ -977,6 +996,34 @@ export function ObjectListItemTitle(
     properties: ElementProperties & JSX.HTMLAttributes<HTMLSpanElement>,
 ): JSX.Element {
     return renderElement("span", "object-list-item-title", properties, styles.itemTitle);
+}
+
+/** Render the passage a search matches where the title does not match, else the children. */
+export function ObjectListItemExcerpt(properties: {
+    /** What shows without a passage, such as the subtitle. */
+    readonly children?: JSX.Element;
+}): JSX.Element {
+    // read the row and the search around
+    const item = present(useContext(ItemContext), "a list's row around the excerpt");
+    const context = useContext(SearchContext);
+
+    // cut the passage only where the title does not say why the object is found
+    const excerpt = createMemo(() => {
+        const search = context?.();
+        const isTitled = search === undefined || search.score([item.label]) !== undefined;
+
+        return isTitled ? undefined : item.object.excerpt(item.item, search, LINE_LENGTH);
+    });
+
+    return (
+        <Show when={excerpt()} fallback={properties.children}>
+            {(spans) => (
+                <ObjectListItemSubtitle>
+                    <Excerpt spans={spans()} />
+                </ObjectListItemSubtitle>
+            )}
+        </Show>
+    );
 }
 
 /** The properties of a value of an object in its row. */

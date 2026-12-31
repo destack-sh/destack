@@ -1,6 +1,7 @@
 import { principal } from "@destack/access";
+import { Search } from "@destack/db";
 import { argument, plural, t } from "@destack/locale";
-import { defineObject, field, Layout, nested, orderable } from "@destack/object";
+import { defineObject, field, Layout, nested, orderable, searchable } from "@destack/object";
 import { type JsonObject, schema } from "@destack/schema";
 import { ObjectReference, Scope } from "@destack/sync";
 import { expect, onTestFinished, test, vi } from "@destack/test";
@@ -14,12 +15,14 @@ import {
     useActions,
 } from "@destack/view";
 import { render } from "@destack/view/test";
+import { SearchContext } from "../highlight/index.ts";
 import { layOutElements, layOutItems } from "../virtualizer/test/layout.ts";
 import {
     ObjectList,
     ObjectListGroupHeader,
     ObjectListGroupTitle,
     ObjectListItem,
+    ObjectListItemExcerpt,
     ObjectListItemTitle,
     ObjectListRows,
     ObjectListState,
@@ -77,6 +80,28 @@ const NOTES = [
     row("reply", "done", "post"),
     row("video", "done"),
 ];
+
+/** Attach the actions of a person on a page until the test ends. */
+function attachActions(): ActionRegistry {
+    const actions = new ActionRegistry();
+    const attaching = new AbortController();
+    onTestFinished(() => attaching.abort());
+    actions.attach(
+        {
+            open: ActionHost.closed,
+            clients: new Map(),
+            scope: SCOPE,
+            person: principal.user.reference(
+                Scope.universe.id,
+                "user-01996ab0-0000-7000-8000-000000000001",
+            ),
+            installation: "installation-1",
+        },
+        attaching.signal,
+    );
+
+    return actions;
+}
 
 /** List the notes by stage, and record what each move writes. */
 function drawNotes(children: "tree" | "flat") {
@@ -141,22 +166,7 @@ function drawNotes(children: "tree" | "flat") {
     };
 
     // render the list where the person's actions run
-    const actions = new ActionRegistry();
-    const attaching = new AbortController();
-    onTestFinished(() => attaching.abort());
-    actions.attach(
-        {
-            open: ActionHost.closed,
-            clients: new Map(),
-            scope: SCOPE,
-            person: principal.user.reference(
-                Scope.universe.id,
-                "user-01996ab0-0000-7000-8000-000000000001",
-            ),
-            installation: "installation-1",
-        },
-        attaching.signal,
-    );
+    const actions = attachActions();
     const { container } = render(() => <Notes />, { actions });
     flush();
 
@@ -244,5 +254,75 @@ test("drag notes to another stage", async () => {
     expect(moves).toEqual([
         { id: ["reply"], stage: "draft", after: "post" },
         { id: ["quote"], stage: "done", after: null },
+    ]);
+});
+
+test("show the passage a search matches", () => {
+    // list letters found by their title, by their text and by neither
+    layOutElements({ client: 400, scroll: 400 });
+    layOutItems(() => ROW);
+    vi.spyOn(Element.prototype, "getBoundingClientRect").mockReturnValue(
+        new DOMRect(0, 0, 400, 400),
+    );
+    onTestFinished(() => void vi.restoreAllMocks());
+    const letter = defineObject({
+        name: "letter",
+        plural: "letters",
+        title: t`${plural(argument("count"), { one: "letter", other: "letters" })}`,
+        scope: notebook,
+        fields: {
+            title: field.string().labeled(t.context("label")`title`),
+            body: field.text().labeled(t.context("label")`body`),
+        },
+        traits: [searchable({ text: ["title", "body"] })],
+    });
+    const layout = Layout.of({
+        name: "all",
+        title: t.context("title")`Letters`,
+        groupBy: ["title"],
+        display: { kind: "list" },
+    });
+    const rows = [
+        ["title", "Press list", "Send the press kit"],
+        ["text", "Launch", "Send the press kit"],
+        ["neither", "Harbour", "Book the boat"],
+    ].map(([id = "", title, body]) => ({ id, scope: SCOPE, title, body: [{ text: body }] }));
+    const Letters = (): JSX.Element => {
+        const list = new ObjectListState({
+            object: letter,
+            layout: () => layout,
+            groups: () => letter.groups(layout, rows, [], {}),
+            onLayoutChange: () => {},
+        });
+
+        return (
+            <SearchContext value={() => Search.of("press")}>
+                <ObjectList state={list}>
+                    <ObjectListViewport>
+                        <ObjectListRows state={list} heading={() => null}>
+                            {(cell) => (
+                                <ObjectListItem {...omit(cell, "item", "depth", "onPick")}>
+                                    <ObjectListItemExcerpt>Subtitle</ObjectListItemExcerpt>
+                                </ObjectListItem>
+                            )}
+                        </ObjectListRows>
+                    </ObjectListViewport>
+                </ObjectList>
+            </SearchContext>
+        );
+    };
+    const { container } = render(() => <Letters />, { actions: attachActions() });
+    flush();
+
+    // expect the passage only where the title does not match
+    const shown = Array.from(container.querySelectorAll("[data-item]"), (cell) => [
+        cell.getAttribute("data-item"),
+        cell.textContent,
+        cell.querySelector("mark")?.textContent,
+    ]);
+    expect(shown).toEqual([
+        ["neither", "Subtitle", undefined],
+        ["text", "Send the press kit", "press"],
+        ["title", "Subtitle", undefined],
     ]);
 });

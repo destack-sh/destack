@@ -127,6 +127,7 @@ import {
     ObjectListItemControl,
     ObjectListItemEnd,
     ObjectListItemLast,
+    ObjectListItemExcerpt,
     ObjectListItemSubtitle,
     ObjectListItemText,
     ObjectListItemIcon,
@@ -743,14 +744,16 @@ export function ObjectLayoutListItem(properties: ObjectLayoutListItemProperties)
                 {/* The caller's marks */}
                 {properties.children}
 
-                {/* Subtitle */}
-                <Show when={line()}>
-                    {(name) => (
-                        <ObjectListItemSubtitle>
-                            <ObjectListItemText {...value(name())} />
-                        </ObjectListItemSubtitle>
-                    )}
-                </Show>
+                {/* Passage the search matches, else the subtitle */}
+                <ObjectListItemExcerpt>
+                    <Show when={line()}>
+                        {(name) => (
+                            <ObjectListItemSubtitle>
+                                <ObjectListItemText {...value(name())} />
+                            </ObjectListItemSubtitle>
+                        )}
+                    </Show>
+                </ObjectListItemExcerpt>
 
                 {/* The layout's other values, the one it orders by at the end */}
                 <For each={values()}>{(name) => <ObjectListItemValue {...value(name)} />}</For>
