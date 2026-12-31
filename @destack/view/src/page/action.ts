@@ -61,6 +61,7 @@ import {
     ObjectConnectionState,
     ObjectError,
     type ObjectRow,
+    type ObjectPhase,
     type ObjectType,
     type PackageErrors,
     type PermissionCheck,
@@ -462,13 +463,20 @@ export class ActionHost {
             return;
         }
 
-        // read it off the object's permissions, and off what its manager leaves to people
+        // allow a child and a method only in the phases that do
+        const { lifecycle } = object;
+        const isFit = (phase: ObjectPhase): boolean =>
+            (child === undefined || lifecycle.allowsChild(phase)) &&
+            (method === undefined || lifecycle.allows(object.method(method), phase));
+
+        // read it off the object's permissions and phase, and off what its manager leaves to people
         const change =
             field === undefined ? (method === undefined ? undefined : { method }) : { field };
         const live = Subscription.map(
             decider.$source.permissions(object, { ...type, scope, id }),
-            ({ permissions, manager }) =>
+            ({ permissions, phase, manager }) =>
                 permissions.includes(permission) &&
+                isFit(phase) &&
                 (change === undefined || object.isChangeable(manager ?? {}, change)),
         );
         try {
@@ -2104,22 +2112,30 @@ export class ActionRegistry {
         }
 
         // check adding to each parent an attachment or a nested object goes under
-        const { values } = this.#resolve(action, element, given);
+        const { values, initial } = this.#resolve(action, element, given);
         const parent = call.parent ?? (object.parent === undefined ? undefined : "parent");
         const references = parent === undefined ? [] : ActionRegistry.#referencesOf(values[parent]);
         const isAdding = call.parent !== undefined || call.isCreation;
         const isAttaching = isAdding && object.isAttachment;
         const parents = this.#opened(references);
 
+        // check each object a creation refers to, such as the project around a new task
+        const set = Object.entries({ ...initial, ...values }).filter(([name]) => name !== parent);
+        const referred = call.isCreation
+            ? set.flatMap(([, value]) => this.#referralChecks(object, value))
+            : [];
+
         // refuse a parent without the attachment
         if (isAttaching && !references.every((each) => this.#attaches(each, object))) {
             return false;
         } else if (isAdding && parents.length > 0) {
-            return parents.map((each) =>
+            const adding = parents.map((each) =>
                 object.parent === undefined
                     ? this.#hostCheck(object, each)
                     : object.creationCheck(each.scope, each),
             );
+
+            return [...adding, ...referred];
         }
         // check nothing for another method on the scope
         const client = this.#clientOf(object.typeReference, this.#host?.scope);
@@ -2128,7 +2144,7 @@ export class ActionRegistry {
         }
         // check creating it in the space
         else if (object.parent === undefined || object.parent.optional) {
-            return [object.creationCheck(client.$scope, undefined, call.method)];
+            return [object.creationCheck(client.$scope, undefined, call.method), ...referred];
         }
 
         // check having a parent of its one type, while the person has not chosen one
@@ -2147,6 +2163,19 @@ export class ActionRegistry {
               ];
     }
 
+    /** Read what a new object takes of each object it refers to: that a person reads it. */
+    #referralChecks(child: ObjectType, value: JsonValue | undefined): PermissionCheck[] {
+        return this.#opened(ActionRegistry.#referencesOf(value)).flatMap((each) => {
+            // leave out a type the page lacks, and one nobody reads
+            const types = this.#clientOf(each, each.scope)?.$objects.value;
+            const reading = types?.find((type) => type.isTypeOf(each))?.reading;
+
+            return reading === undefined
+                ? []
+                : [{ ...each, permission: reading.name, child: child.typeReference }];
+        });
+    }
+
     /** Report whether the type of an object takes an attachment. */
     #attaches(parent: ObjectReference, attachment: ObjectType): boolean {
         const client = this.#clientOf(parent, parent.scope);
@@ -2161,8 +2190,9 @@ export class ActionRegistry {
         const client = present(this.#host?.clients.get(host.scope), "the host's client");
         const { attachments } = client.$type(host);
         const hosted = attachments.find(({ object }) => object.same(attachment));
+        const { by } = present(hosted, "the host's attachment");
 
-        return { ...host, permission: present(hosted, "the host's attachment").by };
+        return { ...host, permission: by, child: attachment.typeReference };
     }
 
     /** Read the references in an input's value. */

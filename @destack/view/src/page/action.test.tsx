@@ -2101,6 +2101,116 @@ test("check a nested object by its parent, any possible one until it is chosen",
     }
 });
 
+test("refuse changes of an object in the trash", async () => {
+    // hold trays with coins under them, and notes that refer to one
+    const access = {
+        permissions: { read: relation("owner"), write: relation("owner") },
+        reserved: ["read", "write"],
+    } as const;
+    const tray = defineObject(
+        {
+            name: "tray",
+            plural: "trays",
+            title: t`${plural(argument("count"), { one: "tray", other: "trays" })}`,
+            scope: board,
+            fields: {
+                owner: field.reference(principal.user).caller(),
+                title: field.string().labeled(t.context("label")`title`),
+            },
+            traits: [trashable({ within: { days: 30 }, by: "write" })],
+            access,
+        },
+        (method) => ({
+            list: method.list(),
+            create: method.create({ title: t`New tray` }),
+            update: method.update(),
+        }),
+    );
+    const coin = defineObject(
+        {
+            name: "coin",
+            plural: "coins",
+            title: t`${plural(argument("count"), { one: "coin", other: "coins" })}`,
+            scope: board,
+            fields: {},
+            access: {
+                permissions: { read: through("parent", "read"), write: through("parent", "write") },
+            },
+            traits: [nested({ in: tray, add: "write" })],
+        },
+        (method) => ({ list: method.list(), create: method.create({ title: t`New coin` }) }),
+    );
+    const note = defineObject(
+        {
+            name: "note",
+            plural: "notes",
+            title: t`${plural(argument("count"), { one: "note", other: "notes" })}`,
+            scope: board,
+            fields: {
+                owner: field.reference(principal.user).caller(),
+                tray: field
+                    .reference(tray)
+                    .optional()
+                    .labeled(t.context("label")`tray`),
+            },
+            access,
+        },
+        (method) => ({ list: method.list(), create: method.create({ title: t`New note` }) }),
+    );
+    const [client] = await openBoards({ tray, coin, note });
+    const actions = new ActionRegistry();
+    const attaching = new AbortController();
+    onTestFinished(() => attaching.abort());
+    actions.attach(
+        {
+            open: ActionHost.closed,
+            clients: new Map([[client.$scope, client]]),
+            scope: client.$scope,
+            installation: "installation-1",
+            person: PERSON,
+        },
+        attaching.signal,
+    );
+    const { id } = await client.tray.create({ title: "Change" });
+    const reference = JsonValue.object(tray.reference(client.$scope, id));
+
+    // follow it as its page does, also in the trash
+    const page = client.tray.get({ id }).subscribe();
+    onTestFinished(async () => {
+        await page.close();
+    });
+    await page.ready;
+
+    // read what the page offers on it, under it and for a note about it
+    const offered = async () => {
+        const checked = {
+            update: actions.checks(tray.action("update"), null, { id: reference }),
+            restore: actions.checks(tray.action("restore"), null, { id: reference }),
+            coin: actions.checks(coin.action("create"), null, { parent: reference }),
+            note: actions.checks(note.action("create"), null, { tray: reference }),
+        };
+        const reading = new AbortController();
+        const answers = await Promise.all(
+            Object.entries(checked).map(async ([name, checks]) => {
+                const given = Array.isArray(checks) ? checks : [];
+
+                return [name, (await actions.permits(given, reading.signal).next()).value] as const;
+            }),
+        );
+        reading.abort();
+
+        return Object.fromEntries(answers);
+    };
+    const live = await offered();
+    await client.tray.delete({ id });
+    const trashed = await offered();
+
+    expect({ live, trashed }).toEqual({
+        live: { update: true, restore: false, coin: true, note: true },
+        trashed: { update: false, restore: true, coin: false, note: false },
+    });
+});
+
 test("create in the space a type whose field alone is called parent", async () => {
     // keep folders that refer to another, without being nested in it
     const folder = defineObject(
@@ -2145,6 +2255,13 @@ test("create in the space a type whose field alone is called parent", async () =
             scope: client.$scope,
             id: null,
             permission: folder.method("create").permission,
+        },
+        {
+            ...card.typeReference,
+            scope: client.$scope,
+            id,
+            permission: "read",
+            child: folder.typeReference,
         },
     ]);
 });
@@ -2908,7 +3025,9 @@ test("check sharing an object by the permission its type shares by", async () =>
     actions.place(() => new Place().with(selected(memo), () => [groceries]), part);
     const share = relationship.action("create", client.$type(memo.typeReference));
 
-    expect(actions.checks(share, part)).toEqual([{ ...groceries, permission: "share" }]);
+    expect(actions.checks(share, part)).toEqual([
+        { ...groceries, permission: "share", child: relationship.typeReference },
+    ]);
 });
 
 test("refuse an attachment on a type without it", async () => {
