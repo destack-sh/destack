@@ -36,6 +36,7 @@ import {
 import type { PermissionPrompt } from "@destack/account/authentication";
 import { account, Space, space, user } from "@destack/account/object";
 import { ViewDescription } from "@destack/package/manifest";
+import { SpaceReconciliation } from "../space/space.ts";
 import { InstallationController } from "./controller.ts";
 import { Rollout } from "./rollout.ts";
 import type { TokenIssuer } from "@destack/access/token";
@@ -167,15 +168,11 @@ export function installationServer(
             },
             reconcile: {
                 prepare: async (call) => {
-                    // resolve the row its source names and pull a release it follows onto the machine
+                    // resolve the row its source names and pull target and desired builds onto the machine
                     const reader: Pick<Snapshot, "read"> = { read: (table) => call.read(table) };
                     const selected = new InstallationTarget(call.target, options.space);
-                    const { target: resolved, waiting } = await selected.resolve(reader);
-                    const pulled = await options.space.machine.scope.span(
-                        "destack.installation.pull",
-                        selected.attributes,
-                        async () => await resolved?.pull(reader),
-                    );
+                    const releases = SpaceReconciliation.releasesOf(call.reconciliation);
+                    const { resolved, waiting, pulled } = await selected.prepare(reader, releases);
 
                     // tell a source without a release from one the space does not read yet
                     const isAsked = resolved === undefined && call.target.deletedAt === null;
@@ -194,8 +191,9 @@ export function installationServer(
                     const { pulled } = prepared;
                     const pending: Record<string, unknown> = {};
                     if (pulled !== null && Installation.revision(call.target) === null) {
-                        const root = await options.space.root(call.target.packageId, pulled);
-                        Object.assign(pending, await InstallationPresentation.of(root));
+                        const root = await options.space.localRoot(pulled);
+                        const presented = present(root, "the pulled build of an installation");
+                        Object.assign(pending, await InstallationPresentation.of(presented));
                     }
 
                     // run the row its source resolved to, leaving one waiting while it is unpublished

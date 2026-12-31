@@ -61,7 +61,7 @@ import { grantRequest, ResourceState } from "@destack/object";
 import { setting } from "@destack/setting/object";
 import { Entitlement } from "@destack/finance/object";
 import { Database, database } from "@destack/installation/object";
-import type { Space } from "../space/space.ts";
+import { type Space, SpaceReconciliation } from "../space/space.ts";
 import type { Binder } from "../resource/binding.ts";
 import {
     HOST_SANDBOX,
@@ -398,14 +398,57 @@ export class InstallationController {
             return { isChanged: false, error: firstError, state: current };
         }
 
-        // plan the installations that stay in one mutation, falling back per row if any fails
+        // pre-pull live installations in parallel before opening any write transaction
         const live = pending.filter((row) => row.deletedAt === null);
-        const isBatched =
-            live.length > 1 &&
-            (await InstallationController.#planBatch(served, store, live, reconciliation));
+        const releases = SpaceReconciliation.releasesOf(reconciliation);
+        const pullErrors = new Map<string, unknown>();
+        if (live.length > 1) {
+            await Promise.all(
+                live.map(async (row) => {
+                    try {
+                        await new InstallationTarget(row, served).prepare(snapshot, releases);
+                    } catch (error) {
+                        // keep each pull failure isolated to its own installation without pulling twice
+                        pullErrors.set(row.id, error);
+                    }
+                }),
+            );
+        }
 
-        // plan the rest one at a time, the uninstalled ones among them
-        const rest = isBatched ? pending.filter((row) => row.deletedAt !== null) : pending;
+        // record each pre-pull failure on its own installation directly
+        for (const [id, error] of pullErrors) {
+            const row = live.find((each) => each.id === id);
+            if (row === undefined) {
+                continue;
+            }
+            const context = ObjectController.context(
+                store,
+                installation,
+                PLANNED_CONDITION,
+                [row],
+                reconciliation,
+            );
+            const failure = await InstallationController.fail(
+                error,
+                row,
+                context,
+                served.machine.scope,
+            );
+            if (failure !== undefined) {
+                firstError ??= failure;
+            }
+        }
+
+        // plan the installations that pulled cleanly in one mutation, falling back per row if any fails
+        const batchable = live.filter((row) => !pullErrors.has(row.id));
+        const isBatched =
+            batchable.length > 1 &&
+            (await InstallationController.#planBatch(served, store, batchable, reconciliation));
+
+        // plan the rest one at a time, excluding those whose pre-pull already failed
+        const rest = isBatched
+            ? pending.filter((row) => row.deletedAt !== null)
+            : pending.filter((row) => !pullErrors.has(row.id));
         for (const row of rest) {
             const context = ObjectController.context(
                 store,
@@ -1389,10 +1432,13 @@ export class InstallationController {
             return false;
         }
 
-        // compare the bindings of its declarations
+        // compare the bindings of its declarations without downloading inside the write transaction
         return await this.#span("current", async () => {
-            // read what the build declares
-            const root = await this.#options.space.root(this.#target.packageId, chosen.image);
+            // read what the build declares from local storage alone
+            const root = await this.#options.space.localRoot(chosen.image);
+            if (root === undefined) {
+                return false;
+            }
             const declarations = await root.declarations();
 
             return this.#options.binder.isCurrent(reader, this.#target, targeted, declarations);
@@ -1923,10 +1969,11 @@ export class InstallationController {
         // fail with its checkout, wait for an unpublished release, else decide whether it runs its version
         const reader: Pick<Snapshot, "read"> = { read: (table) => call.read(table) };
         const target = new InstallationTarget(this.#target, this.#options.space);
+        const releases = SpaceReconciliation.releasesOf(call.reconciliation);
         const decision: Decision =
             target.failed ??
             target.wait?.decision ??
-            ((await target.isCurrent(reader))
+            ((await target.isCurrent(reader, releases))
                 ? { status: "true", reason: SYNCED, message: "" }
                 : {
                       status: "unknown",

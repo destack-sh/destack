@@ -735,3 +735,113 @@ test("identify declared installations", async () => {
     );
     expect(installed).toEqual(declared);
 });
+
+test("create a second installation while a download hangs", async () => {
+    // publish releases of two packages
+    const fixture = await TestSpace.open();
+    await fixture.serve();
+    const firstImage = await fixture.publish(
+        await fixtureBuild(ids.package, "2026.9.0", fixture.environment.crypto),
+    );
+    const secondImage = await fixture.publish(
+        await fixtureBuild(
+            ids.homePackage,
+            "2026.9.0",
+            fixture.environment.crypto,
+            "@example/tasks",
+        ),
+    );
+
+    // hold the first release's pull until the second installation is created
+    const served = await fixture.space;
+    const pull = served.pull.bind(served);
+    const reached = Promise.withResolvers<void>();
+    const stalled = Promise.withResolvers<void>();
+    served.pull = async (packageId, image, has) => {
+        if (image === firstImage) {
+            reached.resolve();
+            await stalled.promise;
+        }
+
+        return await pull(packageId, image, has);
+    };
+
+    // start installing the first package and wait until its download hangs
+    const installer = fixture.as(fixture.owner.subject).client(installationPackage);
+    const first = await installer.installation.create({
+        scope: ids.space,
+        packageId: ids.package,
+        name: "first",
+        source: { kind: "release", version: "2026.9.0" },
+        trust: "untrusted",
+    });
+    let createdSecondName: string;
+    let secondId: Identifier<"installation">;
+    try {
+        await fixture.simulation.wait(reached.promise);
+
+        // install the second package while the first download is still hanging
+        const second = await installer.installation.create({
+            scope: ids.space,
+            packageId: ids.homePackage,
+            name: "second",
+            source: { kind: "release", version: "2026.9.0" },
+            trust: "untrusted",
+        });
+        secondId = second.id;
+        createdSecondName = (await installer.installation.get({ scope: ids.space, id: second.id }))
+            .name;
+    } finally {
+        stalled.resolve();
+    }
+
+    // verify both installations plan their releases once the first download resumes
+    await fixture.simulation.idle();
+    const [firstInstalled, secondInstalled] = await Promise.all([
+        readInstalled(fixture.database, first.id),
+        readInstalled(fixture.database, secondId),
+    ]);
+    expect({
+        secondName: createdSecondName,
+        firstDesired: firstInstalled.desired !== null,
+        secondDesired: secondInstalled.desired !== null,
+        isDistinct: firstImage !== secondImage,
+    }).toEqual({
+        secondName: "second",
+        firstDesired: true,
+        secondDesired: true,
+        isDistinct: true,
+    });
+});
+
+test("read each release from the registry once per reconciliation pass", async () => {
+    // publish one release of notes
+    const fixture = await TestSpace.open();
+    await fixture.serve();
+    await fixture.publish(await fixtureBuild(ids.package, "2026.9.0", fixture.environment.crypto));
+
+    // count release.get calls sent by the machine during reconciliation
+    let releaseGets = 0;
+    const send = fixture.machine.send.bind(fixture.machine);
+    fixture.machine.send = async (request) => {
+        const { pathname } = new URL(request.url);
+        if (request.method === "GET" && /\/releases\/release-[^/]+$/u.test(pathname)) {
+            releaseGets += 1;
+        }
+
+        return await send(request);
+    };
+
+    // install notes and reconcile it in one pass
+    const installer = fixture.as(fixture.owner.subject).client(installationPackage);
+    await installer.installation.create({
+        scope: ids.space,
+        packageId: ids.package,
+        name: "notes",
+        source: { kind: "release", version: "2026.9.0" },
+        trust: "untrusted",
+    });
+    await fixture.simulation.idle();
+
+    expect(releaseGets).toBe(1);
+});

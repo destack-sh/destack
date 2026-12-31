@@ -168,6 +168,7 @@ import type {
 } from "../runtime/runtime.ts";
 import { Home } from "../installation/home.ts";
 import { InstallationTarget } from "../installation/target.ts";
+import type { Release } from "@destack/registry/object";
 import registryPackage from "@destack/registry/package";
 import { S3Credentials, type S3Server } from "@destack/bucket/s3";
 import { SpaceRemote } from "./remote.ts";
@@ -216,6 +217,34 @@ const EGRESS_ORIGIN = `http://egress.localhost${Egress.path}`;
 
 /** The mount of OTLP/HTTP, which the installations taking a space's telemetry serve. */
 const OTLP_MOUNT = "otlp";
+
+/** A reconciliation pass for a space, carrying the releases read during the pass. */
+export class SpaceReconciliation implements Reconciliation {
+    /** The key worked on during this reconciliation pass. */
+    readonly key: string;
+    /** Abort once the loop stops or the key's rows no longer match. */
+    readonly signal: AbortSignal;
+    /** Wait for the key's rows to change again while it reconciles. */
+    readonly changed: () => Promise<void>;
+    /** The watermarks the key's writes follow. */
+    readonly after: Reconciliation["after"];
+    /** Releases fetched from the registry during this pass, keyed by package and version. */
+    readonly releases = new Map<string, Release>();
+
+    /** Create a space reconciliation pass from a database reconciliation pass. */
+    constructor(reconciliation: Reconciliation) {
+        // copy the underlying reconciliation pass fields
+        this.key = reconciliation.key;
+        this.signal = reconciliation.signal;
+        this.changed = reconciliation.changed;
+        this.after = reconciliation.after;
+    }
+
+    /** Return the pass release map when a reconciliation belongs to a space pass. */
+    static releasesOf(reconciliation?: Reconciliation): Map<string, Release> | undefined {
+        return reconciliation instanceof SpaceReconciliation ? reconciliation.releases : undefined;
+    }
+}
 
 /** A mount an installation of the space declares, at its path below its package's path. */
 export interface Mount {
@@ -1895,7 +1924,19 @@ export class Space {
         });
     }
 
-    /** Open an image's root build, shared across spaces via BuildCache. */
+    /** Open the root build of an image already on this machine, absent without pulling. */
+    async localRoot(image: Digest): Promise<BuildReader | undefined> {
+        if (!(await this.isLoadable(image))) {
+            return undefined;
+        }
+        const opened = await this.machine.builds.image(image);
+
+        return this.machine.cache
+            .image(image)
+            .root(() => this.machine.builds.contents(opened.root));
+    }
+
+    /** Open the root build of an image, pulling it onto this machine first when absent. */
     async root(packageId: PackageId, image: Digest): Promise<BuildReader> {
         // pull through this space, as another space's pull may wait for this one to serve
         const pulled = await this.pull(packageId, image);
@@ -2761,8 +2802,9 @@ export class Space {
         reconciliation: Reconciliation,
     ): Promise<void> {
         this.#reconciling += 1;
+        const pass = new SpaceReconciliation(reconciliation);
         try {
-            await this.#reconcilePass(store, binder, reconciliation);
+            await this.#reconcilePass(store, binder, pass);
         } finally {
             this.#reconciling -= 1;
         }
