@@ -15,6 +15,7 @@ import {
 import { createEffect } from "../solid/effect.ts";
 import {
     archivable,
+    templated,
     type Action,
     creating,
     Keybinding,
@@ -1753,6 +1754,51 @@ test("ask a board, which decides its own access, instead of the space with its r
     expect(answers).toEqual([false, false]);
 });
 
+test("show an action without a decision", async () => {
+    // refuse one page its scope, and end the connection of the other
+    const refusal = ObjectError.of(
+        "CHAIN_REPLICAS_DENIED",
+        "scope 'board' is forbidden: ada cannot read it",
+    );
+    const outage = ObjectError.of(
+        "CONNECTION_BLOCKED",
+        "cannot read card: the connection is offline",
+    );
+    const shown = [];
+    for (const failure of [refusal, outage]) {
+        const actions = new ActionRegistry();
+        const attaching = new AbortController();
+        onTestFinished(() => attaching.abort());
+        actions.attach(
+            {
+                open: () => Promise.reject(failure),
+                clients: new Map(),
+                scope: "board",
+                installation: "installation-1",
+                person: PERSON,
+            },
+            attaching.signal,
+        );
+
+        // read it in a page beside a text, and once
+        const { container } = render(
+            () => {
+                const own = useAction(() => ({ action: card.action("create"), element: null }));
+
+                return <Loading>{`Cards ${String(own.isPermitted())}`}</Loading>;
+            },
+            { actions },
+        );
+        await expect.poll(() => (flush(), container.textContent)).not.toBe("");
+        shown.push([container.textContent, await actions.isPermitted(card.action("create"), null)]);
+    }
+
+    expect(shown).toEqual([
+        ["Cards false", false],
+        ["Cards undefined", undefined],
+    ]);
+});
+
 test("close each check once its reader stops", async () => {
     // count the checks open at the board
     const [client, , , scope] = await openBoards({ card });
@@ -1799,6 +1845,101 @@ test("close each check once its reader stops", async () => {
     }
     reading.abort();
     await expect.poll(() => [opened, open]).toEqual([[2], 0]);
+});
+
+/** Open a page that lacks two types: leaflets a person writes, and posters nobody does. */
+async function openSheets() {
+    // declare the two types
+    const [leaflet, poster] = (["leaflet", "poster"] as const).map((name) =>
+        defineObject(
+            {
+                name,
+                plural: `${name}s`,
+                title: t`${plural(argument("count"), { one: "sheet", other: "sheets" })}`,
+                scope: board,
+                fields: { owner: field.reference(principal.user).caller() },
+                access: {
+                    permissions: {
+                        read: relation("owner"),
+                        write: name === "leaflet" ? relation("owner") : none(),
+                    },
+                },
+                traits: [templated({ by: "write" })],
+            },
+            (method) => ({
+                create: method.create({ title: t`New sheet` }),
+                clear: method.mutation({
+                    title: t`Clear`,
+                    permission: "write",
+                    target: "scope",
+                    output: schema.null(),
+                }),
+            }),
+        ),
+    );
+    const [leaflets, posters] = [present(leaflet, "leaflets"), present(poster, "posters")];
+    const [client, , open] = await openBoards({ card }, [leaflets, posters]);
+
+    // attach the page once a test does
+    const actions = new ActionRegistry();
+    const attaching = new AbortController();
+    onTestFinished(() => attaching.abort());
+    const attach = () =>
+        actions.attach(
+            {
+                open,
+                clients: new Map([[client.$scope, client]]),
+                scope: client.$scope,
+                installation: "installation-1",
+                person: PERSON,
+            },
+            attaching.signal,
+        );
+
+    return { leaflets, posters, actions, attach };
+}
+
+test("check creating a missing type", async () => {
+    const { leaflets, posters, actions, attach } = await openSheets();
+    attach();
+
+    // decide a creation and a template of each, and a method on the scope alone
+    const decided = [];
+    for (const type of [leaflets, posters]) {
+        decided.push([
+            type.name,
+            await actions.isPermitted(type.action("create"), null),
+            await actions.isPermitted(type.action("createTemplate"), null),
+            await actions.isPermitted(type.action("clear"), null),
+        ]);
+    }
+    expect(decided).toEqual([
+        ["leaflet", true, true, true],
+        ["poster", false, false, true],
+    ]);
+});
+
+test("check a required action", async () => {
+    // lead to a creation of each type
+    const { leaflets, posters, actions, attach } = await openSheets();
+    const [leaflet, poster] = [leaflets, posters].map((type) =>
+        defineAction({
+            name: `add-${type.name}`,
+            title: t`Add`,
+            icon: "circle",
+            requires: type.action("create"),
+        }),
+    );
+    const adding = [present(leaflet, "adding a leaflet"), present(poster, "adding a poster")];
+
+    // decide nothing before the page attaches, then each as its creation
+    const undecided = adding.map((action) => actions.checks(action, null));
+    attach();
+    const decided = await Promise.all(adding.map((action) => actions.isPermitted(action, null)));
+    expect({ undecided, decided }).toEqual({
+        undecided: [undefined, undefined],
+        decided: [true, false],
+    });
 });
 
 test("offer to add what the home alone attaches to a memo", async () => {
