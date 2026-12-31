@@ -602,6 +602,7 @@ export class SpaceExport {
             omitted: [
                 ...(await this.#omitted(stored)),
                 ...(await this.#shared(snapshot, ancestors, stored)),
+                ...(await this.#purged(snapshot, stored, applied)),
                 ...backup.omitted.filter(({ kind }) => kind === "file"),
             ],
         };
@@ -817,6 +818,40 @@ export class SpaceExport {
             ...connections.filter(({ id }) => valued.has(ConnectionCredential.secret(id))),
             ...secrets,
         ];
+    }
+
+    /** List the apps whose tables the space no longer has, with their objects. */
+    async #purged(
+        { types }: Pick<SpaceSnapshot, "types">,
+        rows: DatabaseSnapshot,
+        applied: ReadonlyMap<string, Table>,
+    ): Promise<BackupOmission[]> {
+        // find the tables of each app
+        const { blobs, database } = this.#space;
+        const { environment } = database.state;
+        const absent = Object.entries(types).filter(([name]) => !applied.has(name));
+        const tables = Map.groupBy(absent, ([, { packageId }]) => packageId);
+
+        // count the objects of each installed one
+        const read = DatabaseSnapshot.rows(blobs, rows, installation.table, environment);
+        const installed = (await Array.fromAsync(read)).flat();
+        const omissions: BackupOmission[] = [];
+        for (const { id, name, packageId } of installed) {
+            const purged = tables.get(PackageId.parse(packageId)) ?? [];
+            const counts = await Promise.all(
+                purged.map(([table]) => DatabaseSnapshot.count(blobs, rows, environment, table)),
+            );
+            if (purged.length > 0) {
+                omissions.push({
+                    kind: "installation",
+                    id: schema.string().parse(id),
+                    title: schema.string().parse(name),
+                    count: counts.reduce((total, each) => total + each, 0),
+                });
+            }
+        }
+
+        return omissions;
     }
 
     /** List the members of the space, and the objects that people or links have access to. */

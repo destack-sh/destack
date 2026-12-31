@@ -300,6 +300,47 @@ test("name a downloaded file", async () => {
     );
 });
 
+test("export a backup after an app is purged", async () => {
+    // back up a note with a cover, and purge its app
+    const { fixture } = await openSpace();
+    const { id: spaceId } = fixture;
+    await fixture.install(JOURNAL_PACKAGE.build);
+    await fill(fixture);
+    const owner = fixture.as(fixture.owner.subject).stepUp().client(installationPackage);
+    const { id } = await owner.backup.create({ spaceId, title: "Before the trip" });
+    await fixture.simulation.idle();
+    const { table } = object.backup;
+    const [row] = await fixture.database.select().from(table).where(eq(table.id, id));
+    const made = present(row, "the backup");
+    const fileOf = async () => {
+        const exported = new SpaceExport(await fixture.space);
+
+        return await exported.read(exported.write(made));
+    };
+    const before = await fileOf();
+    const [app] = await owner.installation.findMany({
+        scope: spaceId,
+        where: { packageId: journal.id },
+    });
+    await owner.installation.purge({ scope: spaceId, id: present(app, "the journal").id });
+    await fixture.simulation.idle();
+
+    // expect the file to list the app with its three notes and reading list
+    const { header } = await fileOf();
+    const contents = before.header.contents.filter(({ packageId }) => packageId !== journal.id);
+    const [token] = before.header.omitted;
+    const omission = {
+        kind: "installation",
+        id: app?.id,
+        title: "journal",
+        count: 4,
+    };
+    expect({ contents: header.contents, omitted: header.omitted }).toEqual({
+        contents,
+        omitted: [token, omission],
+    });
+});
+
 test("refuse damaged and foreign files", async () => {
     // write a space as a file
     const { fixture, bucket } = await openSpace();
