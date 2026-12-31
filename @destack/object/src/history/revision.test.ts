@@ -13,9 +13,9 @@ import { TaskGroup } from "@destack/environment";
 import { definePackage } from "../declare/package.ts";
 import { type Call, RequestId, Scope, Subject } from "@destack/sync";
 import { ObjectRemote } from "../client/index.ts";
-import { expect, onTestFinished, refusal, test } from "@destack/test";
+import { expect, expectTypeOf, onTestFinished, refusal, test } from "@destack/test";
 import { anyone, principal, relation, through, union, Role } from "@destack/access";
-import { asc, defineDatabase, eq, Expression, type LogPosition } from "@destack/db";
+import { asc, type Condition, defineDatabase, eq, Expression, type LogPosition } from "@destack/db";
 import { TestDatabase } from "@destack/db/test";
 import { present, schema, type Identifier } from "@destack/schema";
 import {
@@ -953,6 +953,12 @@ test("record trash, restore, archive and unarchive as revisions", async () => {
         [`unarchived ${isolate("ticket")}`],
     ]);
 
+    // find the move to the trash alone, without the restore from it
+    const deletions = await call(revision, "list", {
+        where: { "fields.deletedAt.after": { isNotNull: true } },
+    });
+    expect(deletions.items.map(({ id }) => id)).toEqual([sessions[1]?.id]);
+
     // take each back by the opposite verb
     expect(sessions.map((each) => ticket.inverse(each))).toEqual([
         "delete",
@@ -961,6 +967,15 @@ test("record trash, restore, archive and unarchive as revisions", async () => {
         "unarchive",
         "archive",
     ]);
+});
+
+test("type a condition on a field's values", () => {
+    // allow the value before or after, and refuse another key and the pair of both
+    type Name = keyof Condition<Revision>;
+    expectTypeOf<"fields.deletedAt.after">().toExtend<Name>();
+    expectTypeOf<"fields.deletedAt.before">().toExtend<Name>();
+    expectTypeOf<"fields.deletedAt.aftr">().not.toExtend<Name>();
+    expectTypeOf<"fields.deletedAt">().not.toExtend<Name>();
 });
 
 test("retain the history of a removed object", async () => {

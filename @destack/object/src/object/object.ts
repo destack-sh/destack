@@ -2601,7 +2601,12 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
 
         // a key of a JSON field, as its merge patch writes it
         if (key !== undefined) {
-            return [key.column, { [key.key]: group.value }];
+            const value = key.path.reduceRight<JsonValue>(
+                (inner, each) => ({ [each]: inner }),
+                group.value,
+            );
+
+            return [key.column, value];
         }
         // no value
         else if (group.value === null) {
