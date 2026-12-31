@@ -3091,6 +3091,41 @@ test("take a cursor again once its version changes", async () => {
     expect(taken).toEqual(["first", "second"]);
 });
 
+test("project every key again once a projection's version changes", async () => {
+    // project a note at one version
+    await using simulation = testSimulation();
+    const { database } = await openJobs(simulation, [note, lock]);
+    await database.transaction(
+        async (transaction) => await transaction.insert(note).values({ id: "first", scope: "a" }),
+    );
+    const projected: string[] = [];
+    const versioned = (version: string): Projection => ({
+        name: "note-spaces",
+        key: "scope",
+        reads: [{ table: note, fields: ["scope"], on: { scope: "scope" } }],
+        all: [{ table: note, column: "scope" }],
+        result: "process",
+        version,
+        project: async (key) => {
+            projected.push(`${key} ${version}`);
+        },
+    });
+    const loop = new ControlLoop(database, [
+        { controllers: [], projections: [versioned("first")], cursors: [] },
+    ]);
+    const tasks = new TaskGroup();
+    tasks.run((signal) => loop.run(signal));
+    await loop.idle();
+
+    // update it at the same version, then at another
+    loop.update([{ controllers: [], projections: [versioned("first")], cursors: [] }]);
+    await loop.idle();
+    loop.update([{ controllers: [], projections: [versioned("second")], cursors: [] }]);
+    await loop.idle();
+    await tasks.close();
+    expect(projected).toEqual(["a first", "a second"]);
+});
+
 test("take a removed job's lock again once its release ends", async () => {
     // run a job holding its lock
     await using simulation = testSimulation();
