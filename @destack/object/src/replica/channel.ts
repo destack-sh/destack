@@ -451,8 +451,15 @@ export class ObjectChannel implements ObjectRemote {
     readonly #refusal = new AbortController();
     /** Aborts with the error once a later build serves the channel. */
     readonly end = this.#refusal.signal;
-    /** What each scope's node answered about the types it declared, by scope and type. */
-    readonly #declared = new Map<string, Promise<ObjectDescription[]>>();
+    /** The types each scope's node declared with what it answered, by scope and type. */
+    readonly #declared = new Map<
+        string,
+        {
+            readonly scope: string;
+            readonly type: sync.ObjectTypeReference;
+            readonly answer: Promise<ObjectDescription[]>;
+        }
+    >();
     /** The scopes' parent chains, by scope and target. */
     readonly #chains = new Map<string, Promise<readonly string[]>>();
     /** The scopes whose replica is ready, by scope and packages, cleared when the node stops. */
@@ -591,13 +598,15 @@ export class ObjectChannel implements ObjectRemote {
                     }
                     throw error;
                 });
-            for (const [key] of lacking) {
-                this.#declared.set(key, asked);
+            for (const [key, type] of lacking) {
+                this.#declared.set(key, { scope, type, answer: asked });
             }
         }
 
         // join the answers about the types
-        const pending = new Set([...keyed.keys()].flatMap((key) => this.#declared.get(key) ?? []));
+        const pending = new Set(
+            [...keyed.keys()].flatMap((key) => this.#declared.get(key)?.answer ?? []),
+        );
         const answers = await Promise.all(pending);
 
         return answers.flat();
@@ -1523,8 +1532,17 @@ export class ObjectChannel implements ObjectRemote {
         this.#serving.resolve();
         this.#serving = serving;
 
-        // send the open ones again
+        // declare the types at a new node, then send the open ones again
         if (isNew) {
+            const scopes = Map.groupBy(this.#declared.values(), ({ scope }) => scope);
+            for (const [scope, declared] of scopes) {
+                const id = this.#next;
+                this.#next += 1;
+                const types = declared.map(({ type }) => type);
+                const known = types.map((type) => sync.ObjectTypeReference.key(type));
+                const send: Send = { verb: "declare", scope, types, known };
+                this.#channel.notify({ kind: "send", from: this.party, id, send });
+            }
             for (const [id, open] of this.#open) {
                 this.#channel.notify({ kind: "send", from: this.party, id, send: open.write() });
             }

@@ -83,6 +83,7 @@ import {
 } from "@destack/schema";
 import { testCallKey } from "@destack/object/test";
 import { ChannelReplica } from "../client/browser.ts";
+import type { ObjectReplica } from "../client/replica.ts";
 import { type BrowserTabWorker, DeviceElection } from "../client/election.ts";
 import { BrowserDevice } from "./browser.ts";
 import { deviceDatabase, deviceWorker, holdRemote } from "../../tests/fixture/browser.ts";
@@ -3729,6 +3730,207 @@ test("write a text once while a hidden tab gives the device away", async () => {
         led: ["first", "second"],
         text: "Ship it on Friday",
         sheets: 1,
+    });
+});
+
+/** Errands of a space, with what each needs. */
+const errand = defineObject(
+    {
+        name: "errand",
+        plural: "errands",
+        title: t`${plural(argument("count"), { one: "errand", other: "errands" })}`,
+        scope: space,
+        fields: { name: field.string() },
+        access: {
+            permissions: { read: through("scope", "read"), write: through("scope", "read") },
+        },
+    },
+    (method) => ({ create: method.create() }),
+);
+
+/** Something an errand needs. */
+const need = defineObject(
+    {
+        name: "need",
+        plural: "needs",
+        title: t`${plural(argument("count"), { one: "need", other: "needs" })}`,
+        scope: space,
+        fields: {
+            errand: field.reference(errand, { delete: "cascade" }).local().inverse("needs"),
+            name: field.string(),
+        },
+        access: {
+            permissions: { read: through("scope", "read"), write: through("scope", "read") },
+        },
+    },
+    (method) => ({ create: method.create() }),
+);
+
+/** A type of the errands' package that its home lacks. */
+const ghost = defineObject(
+    {
+        name: "ghost",
+        plural: "ghosts",
+        title: t`${plural(argument("count"), { one: "ghost", other: "ghosts" })}`,
+        scope: space,
+        fields: { name: field.string() },
+        access: { permissions: { read: through("scope", "read") } },
+    },
+    () => ({}),
+);
+
+/** The package serving the errands and their needs. */
+const errandsPackage = definePackage({ ...testIdentity, objects: [errand, need] });
+
+/** Open tabs over a device that knows no errands, whose home describes only requested types. */
+async function openErrands() {
+    // serve an errand with a need
+    const simulation = testSimulation();
+    const world = simulation.environment("test");
+    const alice = Identifier.create("user", world);
+    const caller = principal.user.reference("universe", alice);
+    const served = await TestObjectStore.open({
+        packages: [errandsPackage],
+        scope: space.reference(Scope.universe.id, spaceId),
+        simulation,
+        node: "machine",
+    });
+    onTestFinished(() => served[Symbol.asyncDispose]());
+    const home = served.as(alice).client(errandsPackage);
+    const packing = await home.errand.create({ spaceId, name: "Pack" });
+    const parent = errand.reference(spaceId, packing.id);
+    await home.need.create({ spaceId, errand: parent, name: "Suitcase" });
+
+    // record the types the device requests, and skip their siblings
+    const requested: string[][] = [];
+    let isOffline = false;
+    const remote = (scope: string): ObjectRemote => {
+        if (isOffline) {
+            return ObjectRemote.unanswered();
+        }
+        const connected = served.as(alice).connect(errandsPackage, { scope });
+
+        return {
+            ...holdRemote(connected, Promise.resolve(), new Set()),
+            types: async (of, query, signal) => {
+                const names = (query?.types ?? []).map(({ type }) => type);
+                requested.push(names);
+                const described = await connected.types(of, query, signal);
+
+                return described.filter(({ name }) => name !== "need" || names.includes(name));
+            },
+        };
+    };
+
+    // share the device between tabs
+    const environment = new BrowserSimulation(simulation).environment("browser");
+    const worker = deviceWorker({
+        database: await deviceDatabase({ draft }, environment),
+        objects: { draft },
+        caller,
+        device: principal.device.reference("universe", Identifier.create("device", world)),
+        remote,
+        environment,
+    });
+    const open = <const Objects extends Record<string, ObjectType>>(objects: Objects) => {
+        const tab = ChannelReplica.open({
+            package: import.meta.destack.package.id,
+            actor: undefined,
+            environment,
+            name: "notes",
+            objects,
+            scope: spaceId,
+            caller,
+            election: openElection(worker, environment),
+        });
+        onTestFinished(() => tab.$close());
+
+        return tab;
+    };
+
+    const disconnect = () => {
+        isOffline = true;
+    };
+
+    return { open, requested, disconnect };
+}
+
+/** Read the errands of a tab with the names of their needs. */
+async function readErrands(tab: Pick<ObjectReplica, "$source" | "$context">): Promise<unknown> {
+    const errands = ObjectCollection.each(tab.$source, { errand, need }, () => tab.$context());
+    const found = errands.errand.findMany({ with: { needs: true } }).subscribe();
+    try {
+        await found.ready;
+
+        return (await found.read()).map((row) => [row.name, row.needs.map(({ name }) => name)]);
+    } finally {
+        await found.close();
+    }
+}
+
+test("include a relation of a listed type", async () => {
+    const { open, requested } = await openErrands();
+    const read = await readErrands(open({ errand, need }));
+
+    // expect both types in one request
+    expect({ read, requested }).toEqual({
+        read: [["Pack", ["Suitcase"]]],
+        requested: [["errand", "need"]],
+    });
+});
+
+test("include a relation of a type declared later", async () => {
+    const { open, requested } = await openErrands();
+    const tab = open({ errand });
+    await tab.$declare([need.typeReference]);
+    const read = await readErrands(tab);
+
+    expect({ read, requested }).toEqual({
+        read: [["Pack", ["Suitcase"]]],
+        requested: [["errand", "need"]],
+    });
+});
+
+test("read types beside an unknown one", async () => {
+    const { open } = await openErrands();
+    const tab = open({ errand, ghost, need });
+    const read = await readErrands(tab);
+    const missing = await refusal(tab.ghost.findMany().subscribe().ready);
+
+    // expect only the unknown one refused
+    expect({ read, missing }).toEqual({
+        read: [["Pack", ["Suitcase"]]],
+        missing: [
+            "NOT_FOUND",
+            "TYPE_NOT_FOUND",
+            `object type ghost of '${ghost.package.id}' not found`,
+        ],
+    });
+});
+
+test("include a relation once another tab leads", async () => {
+    const { open } = await openErrands();
+    const first = open({ errand });
+    await first.$ready;
+    const second = open({ errand, need });
+    await second.$ready;
+    await first.$close();
+
+    expect(await readErrands(second)).toEqual([["Pack", ["Suitcase"]]]);
+});
+
+test("include a relation offline", async () => {
+    // read online, then open another tab offline
+    const { open, requested, disconnect } = await openErrands();
+    const first = open({ errand, need });
+    await readErrands(first);
+    await first.$close();
+    disconnect();
+    const read = await readErrands(open({ errand, need }));
+
+    expect({ read, requested }).toEqual({
+        read: [["Pack", ["Suitcase"]]],
+        requested: [["errand", "need"]],
     });
 });
 

@@ -137,6 +137,15 @@ export class ChannelReplica<
         this.$ready = remote.ready(options.scope, this.$objects.value, options.package);
         this.$ready.catch(() => {});
 
+        // declare the tab's types at the device, whose reads refuse one it then lacks
+        remote
+            .declare(
+                options.scope,
+                this.$objects.value.map((type) => type.typeReference),
+                [...this.#pool.objects.keys()],
+            )
+            .catch(() => {});
+
         // give each object type its collection by key
         const collections = ObjectCollection.each(this.$source, options.objects, () =>
             this.$context(),
