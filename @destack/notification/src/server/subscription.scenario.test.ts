@@ -85,6 +85,44 @@ test("subscribe the author of an object only they read", async () => {
     ]);
 });
 
+test("notify of changes to an object in the trash", async () => {
+    // share a draft with bob, and follow all of it as alice
+    await using fixture = await TestNotification.open();
+    const { scope } = fixture;
+    const plan = await fixture.call("alice", draft.call("create", { ...scope, title: "Plan" }));
+    await fixture.call(
+        "alice",
+        relationship.call("create", {
+            object: draft.reference(scope.spaceId, plan.id),
+            role: Role.EDITOR,
+            subject: fixture.subject("bob"),
+        }),
+    );
+    const parent = { packageId: draft.package.id, type: draft.name, id: plan.id };
+    await fixture.call("alice", subscription.call("create", { ...scope, parent, level: "all" }));
+    await fixture.simulation.idle();
+
+    // rename it and move it to the trash as bob, before the notices of either
+    await fixture.call("bob", draft.call("update", { ...draft.target(plan), title: "Trip" }));
+    await fixture.call("bob", draft.call("delete", draft.target(plan)));
+    await fixture.simulation.idle();
+
+    // expect alice's notices, and bob subscribed by his changes
+    const notices = await fixture.noticesOf("alice");
+    const subscriptions = await fixture.subscriptions();
+    const [alice, bob] = [fixture.subject("alice").id, fixture.subject("bob").id];
+    expect({
+        notices: notices.map((row) => [row.name, row.actor?.id, row.change.title, row.body]),
+        subscriptions: subscriptions.map((row) => [row.owner.id, row.reason, row.level]),
+    }).toEqual({
+        notices: [["change", bob, "Trip", "Title: Plan → Trip"]],
+        subscriptions: [
+            [alice, "author", "all"],
+            [bob, "participating", "participating"],
+        ],
+    });
+});
+
 test("skip an author who does not read the object", async () => {
     // rename the journal of alice as bob, who may only change it
     await using fixture = await TestNotification.open();
