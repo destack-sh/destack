@@ -763,6 +763,10 @@ export class ActionRegistry {
     #sent: JsonObject | undefined;
     /** The previewed field values. */
     readonly previews = new ObjectPreview();
+    /** Whether the page takes no more changes, once a later build serves its device. */
+    readonly isEnded: Accessor<boolean>;
+    /** Set whether the page takes no more changes. */
+    readonly #setEnded: Setter<boolean>;
     /** The person's keyboard, Control's until keys are listened to, so a server's render agrees. */
     readonly keyboard: Accessor<Keyboard>;
     /** Replace the person's keyboard. */
@@ -796,6 +800,11 @@ export class ActionRegistry {
         const [attachments, setAttachments] = createSignal(0, { ownedWrite: true });
         this.#attachments = attachments;
         this.#setAttachments = setAttachments;
+
+        // follow the end of the page's changes
+        const [isEnded, setEnded] = createSignal(false, { ownedWrite: true });
+        this.isEnded = isEnded;
+        this.#setEnded = setEnded;
 
         // follow where the person is
         const [last, setLast] = createSignal<Element | null>(null, { ownedWrite: true });
@@ -871,6 +880,9 @@ export class ActionRegistry {
         const key = DeclarationReference.key(action.reference);
         const places = () => this.places(focus);
         this.#revision();
+        if (this.#isRefused(action)) {
+            return false;
+        }
 
         return (
             (this.#handling(key, focus) !== undefined && isGiven(action, places, given)) ||
@@ -878,6 +890,11 @@ export class ActionRegistry {
                 this.#client(action.call) !== undefined &&
                 isGiven(action, places, given))
         );
+    }
+
+    /** Report whether an action changes objects of a page that takes no more changes. */
+    #isRefused({ call }: Action): boolean {
+        return this.isEnded() && call?.object.method(call.method).mutates === true;
     }
 
     /** Report whether an action runs with all its objects given. */
@@ -908,7 +925,9 @@ export class ActionRegistry {
         const handled = [...this.#actions].flatMap(([key, action]) => {
             const handling = this.#find(key, focus, path);
 
-            return handling === undefined || !isGiven(action, () => places, {})
+            return handling === undefined ||
+                this.#isRefused(action) ||
+                !isGiven(action, () => places, {})
                 ? []
                 : [{ action, depth: depthOf(handling.element) }];
         });
@@ -918,6 +937,7 @@ export class ActionRegistry {
         const offered = [...this.#offers.values()].filter(
             (action) =>
                 action.call !== undefined &&
+                !this.#isRefused(action) &&
                 this.#client(action.call) !== undefined &&
                 isGiven(action, () => places, {}),
         );
@@ -2378,6 +2398,12 @@ export class ActionRegistry {
             );
             this.#undo = pageUndo;
             pageUndo.listen(lifetime);
+
+            // take no more changes once a client does not
+            const ends = [...host.clients.values()].map((client) => client.$end);
+            const end = () => this.#setEnded(true);
+            this.#setEnded(ends.some((each) => each.aborted));
+            ends.forEach((each) => each.addEventListener("abort", end, { signal: lifetime }));
 
             // offer the actions on types views declare later
             for (const client of host.clients.values()) {

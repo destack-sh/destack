@@ -51,7 +51,7 @@ import {
     type ActionResult,
     place,
 } from "./action.ts";
-import { undo } from "../declare/action.ts";
+import { reload, undo } from "../declare/action.ts";
 import { none, principal, relation, through } from "@destack/access";
 import type { JsonCondition } from "@destack/db";
 import { TestDatabase } from "@destack/db/test";
@@ -1754,6 +1754,42 @@ test("ask a board, which decides its own access, instead of the space with its r
         hosts.map(async (host) => (await host.permits(check, signal).next()).value === true),
     );
     expect(answers).toEqual([false, false]);
+});
+
+test("run no change once a client ends", async () => {
+    // attach a client whose device a later page takes
+    const [client] = await openBoards({ card });
+    const ending = new AbortController();
+    Object.defineProperty(client, "$end", { value: ending.signal });
+    const registry = new ActionRegistry();
+    const attaching = new AbortController();
+    onTestFinished(() => attaching.abort());
+    registry.attach(
+        {
+            open: ActionHost.closed,
+            clients: new Map([[client.$scope, client]]),
+            scope: client.$scope,
+            installation: "installation-1",
+            person: PERSON,
+        },
+        attaching.signal,
+    );
+    registry.offer(add);
+    const read = () => {
+        flush();
+
+        return {
+            isEnded: registry.isEnded(),
+            has: [add, reload].map((action) => registry.has(action, null)),
+            isListed: registry.actions(null).includes(add),
+        };
+    };
+    const before = read();
+    ending.abort(new Error("a later page leads"));
+    expect([before, read()]).toEqual([
+        { isEnded: false, has: [true, true], isListed: true },
+        { isEnded: true, has: [false, true], isListed: false },
+    ]);
 });
 
 test("close each check once its reader stops", async () => {
