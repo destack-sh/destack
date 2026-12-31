@@ -212,6 +212,7 @@ export class OriginView {
         // answer a call with its error, by who ended it
         const ended = CallError.end(error, request.signal);
         const refusal = CallError.response(ended, telemetry);
+        refusal.headers.set("cache-control", "no-store");
         const navigation = ViewState.navigation(request);
         if (navigation === undefined) {
             return refusal;
