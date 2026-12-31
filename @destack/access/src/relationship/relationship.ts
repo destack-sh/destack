@@ -641,6 +641,11 @@ export const Relationship = {
         };
     },
 
+    /** Read when a relationship ends, infinite for one without an expiry. */
+    until({ expiresAt }: { readonly expiresAt: number | null }): number {
+        return expiresAt ?? Number.POSITIVE_INFINITY;
+    },
+
     /** Insert a valid relationship as the caller declares it, refusing a second unexpired one. */
     async create(
         request: RelationshipRequest,
