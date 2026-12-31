@@ -684,6 +684,21 @@ test.for<[string, readonly string[], Drag]>([
     expect(written.length > 0).toBe(true);
 });
 
+test("move a group into the frame its shapes land in", () => {
+    // draw a group of one box beside a frame
+    const { canvas, changes } = canvasOf([
+        shapeOf("frame", null, { kind: "frame", width: 200, height: 200 }, 300),
+        shapeOf("group", null, { kind: "group" }),
+        shapeOf("box", "group", BOX),
+    ]);
+    void canvas.select(["group"]);
+
+    // move it at once, as aligning does
+    canvas.move(canvas.movable(["group"]), { x: 350, y: 20 }, true);
+    canvas.commit();
+    expect(changes).toEqual([{ id: "group", parent: "frame", x: 50, y: 20 }]);
+});
+
 test("erase a shape by its outermost group, past locked ones, and remove them at the end", () => {
     // draw a group of one box in a group, a locked box and a free box
     const { canvas, deletes } = canvasOf([

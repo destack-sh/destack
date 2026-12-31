@@ -3220,9 +3220,17 @@ export class CanvasState {
             return shifted;
         }
 
-        // move it into the frame its middle lands in, or out to the top
+        // find its middle there, from where it shows with the shapes in it
         const absolute = this.origin(shifted);
-        const middle = CanvasState.center(this.box(shifted));
+        const shown = this.byId().get(shape.id) ?? shape;
+        const place = this.origin(shown);
+        const center = CanvasState.center(this.box(shown));
+        const middle = {
+            x: center.x + absolute.x - place.x,
+            y: center.y + absolute.y - place.y,
+        };
+
+        // move it into the frame its middle lands in, or out to the top
         const frame = this.frameAt(middle, besides);
         const base = frame === undefined ? { x: 0, y: 0 } : this.origin(frame);
 
