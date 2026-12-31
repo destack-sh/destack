@@ -176,6 +176,7 @@ const styles = style.create({
         display: "inline-flex",
         alignItems: "center",
         justifyContent: { default: "flex-end", [STACKED]: "flex-start" },
+        marginInlineStart: { default: space.rowGap, [STACKED]: 0 },
         flexShrink: 0,
         fontVariantNumeric: "tabular-nums",
         whiteSpace: "nowrap",
@@ -209,23 +210,20 @@ const styles = style.create({
         },
         alignItems: "center",
         gap: space[1],
-        // stand two gaps from the next value, a button's room counted in
+        // stand two gaps from the value before, and end at the row's edge
         marginInlineStart: {
-            default: `calc(${space.rowGap} / 2)`,
+            default: space.rowGap,
             [STACKED]: 0,
             // align the button's label with the title
             ":has(button)": {
-                default: `calc(${space.rowGap} / 2 - ${space.controlSm})`,
+                default: `calc(${space.rowGap} - ${space.controlSm})`,
                 [STACKED]: `calc(-1 * ${space.controlSm})`,
             },
         },
+        // align the button's label with the row's edge
         marginInlineEnd: {
-            default: `calc(${space.rowGap} / 2)`,
-            [STACKED]: 0,
-            ":has(button)": {
-                default: `calc(${space.rowGap} / 2 - ${space.controlSm})`,
-                [STACKED]: null,
-            },
+            default: null,
+            ":has(button)": { default: `calc(-1 * ${space.controlSm})`, [STACKED]: null },
         },
         position: "relative",
         flexShrink: 1,
@@ -253,7 +251,7 @@ const styles = style.create({
     // hide an absent value's place where values pack
     vacant: {
         display: { default: "inline-flex", [PACKED]: "none" },
-        marginInline: `calc(${space.rowGap} / 2)`,
+        marginInlineStart: space.rowGap,
         flexShrink: 0,
     },
     start: {
