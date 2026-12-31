@@ -212,6 +212,11 @@ export class ObjectLifecycle<Permissions extends string = string> {
         return PARENT_PHASES.has(phase);
     }
 
+    /** Report whether another object may start to refer to an object in a phase. */
+    allowsReference(phase: ObjectPhase): boolean {
+        return phase !== "trashed" && phase !== "deleting";
+    }
+
     /** Report whether an object in a phase allows a method from outside its package. */
     allows(
         method: { readonly kind: MethodKind; readonly mutates: boolean },

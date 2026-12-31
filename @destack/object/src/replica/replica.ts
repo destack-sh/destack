@@ -383,8 +383,10 @@ export type PermissionDecision = schema.Infer<typeof PermissionDecision>;
 export interface PermissionCheck extends PermissionTarget {
     /** The permission's name. */
     readonly permission: string;
-    /** The type of the new object under it, or that refers to it. */
+    /** The type of the new object under it. */
     readonly child?: ObjectTypeReference;
+    /** Whether a new object refers to it. */
+    readonly isReferred?: boolean;
     /** The method it calls on the object, which what manages the object may decide in its place. */
     readonly method?: string;
     /** The one field it sets, absent for the method's own. */
