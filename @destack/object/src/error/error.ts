@@ -50,7 +50,7 @@ export const ObjectError = defineErrorFamily({
 
         // conflict
         APPROVALS_CONFLICT: {},
-        BUILD_CONFLICT: {},
+        BUILD_CONFLICT: { description: t`Reload the page to get the new version.` },
         GENERATION_CONFLICT: {},
         REQUEST_CONFLICT: { description: t`You cannot undo this change.` },
         REVISION_CONFLICT: {
