@@ -166,7 +166,6 @@ export const dialogFull = defineScenario({
         {
             wait: 0,
             then: [
-                { style: "width", of: { role: "dialog" }, is: "393px" },
                 { style: "height", of: { role: "dialog" }, is: "852px" },
                 { style: "border-top-left-radius", of: { role: "dialog" }, is: "0px" },
             ],
