@@ -110,6 +110,8 @@ export interface Localization {
 
     /** Write a number. */
     readonly number: (value: number, options?: Intl.NumberFormatOptions) => string;
+    /** Write a count short, as in "12.7K". */
+    readonly count: (value: number) => string;
     /** Read a number as people of the locale write it, undefined for text that is none. */
     readonly parseNumber: (text: string, format?: NumberFormat) => number | undefined;
     /** Write an amount in its currency's minor unit, such as 1200 EUR cents as €12.00. */
@@ -143,6 +145,12 @@ export interface Localization {
     readonly timestamp: (time: number, now: number) => string;
     /** Write a day relative to today in whole days, such as today, tomorrow or in 3 days. */
     readonly relativeDay: (day: PlainDate, today: PlainDate) => string;
+    /** Write yesterday, today or tomorrow in a word, and another day by its date. */
+    readonly nearDay: (
+        day: PlainDate,
+        today: PlainDate,
+        options?: Intl.DateTimeFormatOptions,
+    ) => string;
     /** Write a length of time in milliseconds in its two largest units, such as 1h 30m or 8.5ms. */
     readonly duration: (milliseconds: number) => string;
     /** Write text as it stands alone, its first character upper case (CLDR contextTransforms). */
@@ -189,6 +197,9 @@ const ISOLATES = new Set([
     FIRST_STRONG_ISOLATE,
     POP_ISOLATE,
 ]);
+
+/** The format of a count: its locale's short form with one digit after the point. */
+const COUNT: Intl.NumberFormatOptions = { notation: "compact", maximumFractionDigits: 1 };
 
 /** The localizations people read in. */
 export const Localization = {
@@ -338,6 +349,7 @@ export const Localization = {
 
                 return numbers(size.format).format(size.amount);
             },
+            count: (value) => numbers(COUNT).format(value),
             parseNumber: (text, options) => parsers(options).parse(text),
             money: (amount, currency) => money(amount, currency, numbers),
             date: (time, options) => dates(options).format(time),
@@ -372,6 +384,16 @@ export const Localization = {
             timestamp: (time, now) =>
                 dates(timestampFormat(time, now, { timeZone, week })).format(time),
             relativeDay: (day, today) => relatives().format(PlainDate.daysUntil(today, day), "day"),
+            nearDay: (day, today, options) => {
+                // write a day next to today in a word
+                const ahead = PlainDate.daysUntil(today, day);
+
+                return Math.abs(ahead) <= 1
+                    ? relatives().format(ahead, "day")
+                    : dates({ ...options, timeZone: "UTC" }).format(
+                          TimeZone.instant("UTC", day, "00:00"),
+                      );
+            },
             duration: (milliseconds) => duration(milliseconds, numbers),
             capitalize: (text) => capitalize(text, tag, graphemes()),
             uncapitalize: (text) => uncapitalize(text, tag, graphemes()),

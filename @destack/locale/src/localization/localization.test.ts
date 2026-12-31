@@ -299,6 +299,33 @@ test("write days relative to today", () => {
     ]).toEqual(["today", "tomorrow", "yesterday", "in 3 days", "morgen"]);
 });
 
+test("write a near day in a word", () => {
+    const english = Localization.of("en", [], { timeZone: "UTC" });
+    const options = { day: "numeric", month: "short" } as const;
+
+    expect([
+        english.nearDay("2026-09-29", "2026-10-01", options),
+        english.nearDay("2026-09-30", "2026-10-01", options),
+        english.nearDay("2026-10-01", "2026-10-01", options),
+        english.nearDay("2026-10-02", "2026-10-01", options),
+        english.nearDay("2026-10-03", "2026-10-01", options),
+    ]).toEqual(["Sep 29", "yesterday", "today", "tomorrow", "Oct 3"]);
+});
+
+test("write a count short", () => {
+    const counts = [0, 999, 1240, 12_746, 1_249_000];
+    const short = (tag: string) =>
+        counts.map((count) =>
+            Localization.of(tag, [], { timeZone: "UTC" }).count(count).replace("\u00a0", " "),
+        );
+
+    expect([short("en"), short("de"), short("es")]).toEqual([
+        ["0", "999", "1.2K", "12.7K", "1.2M"],
+        ["0", "999", "1240", "12.746", "1,2 Mio."],
+        ["0", "999", "1,2 mil", "12,7 mil", "1,2 M"],
+    ]);
+});
+
 /** Write a timestamp as a locale reads it at a moment. */
 function write(tag: string, time: string, now: string, timeZone = "UTC"): string {
     return Localization.of(tag, [], { timeZone }).timestamp(Date.parse(time), Date.parse(now));
