@@ -612,6 +612,17 @@ export class LayoutQuery<Row extends ObjectRow> {
         });
     }
 
+    /** Count the objects within that meet the given filter. */
+    countWhere(filter: JsonCondition): ObjectQuery<number> {
+        return this.#source
+            .totals({
+                layout: this.#queryLayout(),
+                where: { AND: [filter, this.#properties.within] },
+                ...this.#phased(),
+            })
+            .map((totals) => totals.count());
+    }
+
     /** Show the objects in a time, as a calendar reports it moving. */
     setWindow(window: TimeScale): void {
         this.#setWindow(window);
