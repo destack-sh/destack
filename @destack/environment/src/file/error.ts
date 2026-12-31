@@ -63,6 +63,15 @@ export const FileSystemError = Object.assign(family, {
 
         return undefined;
     },
+
+    /** Read a link the host refuses as absent, as between disks, rethrowing every other failure. */
+    unlinkable: (error: unknown): undefined => {
+        if (!family.is(error, "PERMISSION_DENIED") && !family.is(error, "FILE_SYSTEM_BROKEN")) {
+            throw error;
+        }
+
+        return undefined;
+    },
 });
 
 /** A stable cause of file system failures. */
