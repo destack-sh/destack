@@ -1799,6 +1799,35 @@ test("run no change once a client ends", async () => {
     ]);
 });
 
+test("list actions once a client ends", async () => {
+    // select a card, whose rows the ended client reads no more
+    const { actions, cards, clients, ending } = await openPage();
+    const [apples] = cards;
+    actions.place(() => Place.selected(apples === undefined ? [] : [apples]));
+    const read = async () => (await actions.at(null)).map(({ name }) => name);
+    const before = await read();
+    ending.abort(new Error("a later page leads"));
+    flush();
+    vi.spyOn(clients[0], "$collection").mockImplementation(() => {
+        throw new Error("the client ended");
+    });
+    const after = await read();
+
+    expect({ before, after }).toEqual({
+        before: [
+            "undo",
+            "reload",
+            "card.add",
+            "card.finish",
+            "card.follow",
+            "card.delete",
+            "card.setTitle",
+            "card.setStatus",
+        ],
+        after: ["reload"],
+    });
+});
+
 test("follow an action's values once a client ends", async () => {
     // show the state of a card
     const { actions, cards, ending } = await openPage();

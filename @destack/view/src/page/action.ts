@@ -1093,6 +1093,11 @@ export class ActionRegistry {
         element: Element | null,
         places: readonly Place[],
     ): Promise<Action[]> {
+        // list only what calls no method on an ended page, whose rows it no longer reads
+        if (this.isEnded()) {
+            return running.filter((action) => action.call === undefined);
+        }
+
         // read the rows of the nearest objects of each type the page opens, all types at once
         const types = new Set(
             [...(this.#host?.clients.values() ?? [])].flatMap(
