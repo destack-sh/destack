@@ -3,9 +3,10 @@ import {
     installation,
     installationRevision,
     PLANNED_CONDITION,
+    PULLED_CONDITION,
 } from "@destack/installation/object";
 import { type ObjectReference, replicaKey, Scope, Subject } from "@destack/sync";
-import { expect, refusal, test } from "@destack/test";
+import { expect, refusal, test, vi } from "@destack/test";
 import { eq, TABLE } from "@destack/db";
 import { Identifier, present, Digest, schema } from "@destack/schema";
 import { InstallationId, principal } from "@destack/access";
@@ -26,6 +27,8 @@ import {
 import { testHost } from "@destack/test/host";
 import installationPackage from "@destack/installation/package";
 import { channel } from "@destack/registry/object";
+import { InstallationError } from "@destack/installation/error";
+import { Space } from "../space/space.ts";
 
 test("install as the owner", async () => {
     const fixture = await TestSpace.open();
@@ -259,11 +262,15 @@ async function installNotes(
     return id;
 }
 
-/** Read an approved installation's release, plan and wait. */
-async function readPlan(fixture: TestSpace, id: Identifier<"installation">) {
+/** Read an approved installation's release, condition and wait. */
+async function readPlan(
+    fixture: TestSpace,
+    id: Identifier<"installation">,
+    condition: typeof PLANNED_CONDITION | typeof PULLED_CONDITION = PLANNED_CONDITION,
+) {
     await fixture.approve(id);
     const installed = await readInstalled(fixture.database, id);
-    const { reason, message } = present(installed.conditions[PLANNED_CONDITION], "its plan");
+    const { reason, message } = present(installed.conditions[condition], `its ${condition}`);
 
     return {
         release: installed.version?.id,
@@ -346,7 +353,7 @@ test("serve a release until the engine runs the one pinned next", async () => {
     const installer = fixture.as(fixture.owner.subject).client(installationPackage);
     const source = { kind: "release", version: "2026.12.2" } as const;
     await installer.installation.update({ scope: ids.space, id, source });
-    const waiting = await readPlan(fixture, id);
+    const waiting = await readPlan(fixture, id, PULLED_CONDITION);
     const during = await readInstalled(fixture.database, id);
 
     // update the engine
@@ -367,7 +374,7 @@ test("wait for an engine that runs a pinned release", async () => {
     await fixture.serve();
     const pinned = await publishNotes(fixture, "2026.12.1", ">=2026.1.0");
     const id = await installNotes(fixture, { kind: "release", version: "2026.12.1" });
-    const waiting = await readPlan(fixture, id);
+    const waiting = await readPlan(fixture, id, PULLED_CONDITION);
 
     // update the engine
     await fixture.restart({ destack: import.meta.destack.package.version });
@@ -814,6 +821,92 @@ test("create a second installation while a download hangs", async () => {
     });
 });
 
+test("serve a second installation while a download hangs", async () => {
+    // publish releases of two packages
+    const fixture = await TestSpace.open();
+    await fixture.serve();
+    const firstImage = await fixture.publish(
+        await fixtureBuild(ids.package, "2026.9.0", fixture.environment.crypto),
+    );
+    await fixture.publish(
+        await fixtureBuild(
+            ids.homePackage,
+            "2026.9.0",
+            fixture.environment.crypto,
+            "@example/tasks",
+        ),
+    );
+
+    // hold the first release's pull until the second installation is served
+    const served = await fixture.space;
+    const pull = served.pull.bind(served);
+    const reached = Promise.withResolvers<void>();
+    const stalled = Promise.withResolvers<void>();
+    served.pull = async (packageId, image, has) => {
+        if (image === firstImage) {
+            reached.resolve();
+            await stalled.promise;
+        }
+
+        return await pull(packageId, image, has);
+    };
+
+    // install the first package and wait until its download hangs
+    const installer = fixture.as(fixture.owner.subject).client(installationPackage);
+    const first = await installer.installation.create({
+        scope: ids.space,
+        packageId: ids.package,
+        name: "first",
+        source: { kind: "release", version: "2026.9.0" },
+        trust: "untrusted",
+    });
+    let secondId: Identifier<"installation">;
+    let isSecondServedWhileFirstHangs = false;
+    let isFirstStillPending = false;
+    try {
+        await fixture.simulation.wait(reached.promise);
+
+        // install the second package and wait for it to be served while the first still hangs
+        const second = await installer.installation.create({
+            scope: ids.space,
+            packageId: ids.homePackage,
+            name: "second",
+            source: { kind: "release", version: "2026.9.0" },
+            trust: "untrusted",
+        });
+        secondId = second.id;
+        await fixture.simulation.until(async () => {
+            const row = await readInstalled(fixture.database, secondId);
+
+            return row.current !== null && installation.progress(row) === "current";
+        });
+        const [firstWhileHanging, secondWhileHanging] = await Promise.all([
+            readInstalled(fixture.database, first.id),
+            readInstalled(fixture.database, secondId),
+        ]);
+        isSecondServedWhileFirstHangs =
+            secondWhileHanging.current !== null &&
+            installation.progress(secondWhileHanging) === "current";
+        isFirstStillPending = firstWhileHanging.desired === null;
+    } finally {
+        stalled.resolve();
+    }
+
+    // verify the first installation converges too once its download finishes
+    await fixture.simulation.idle();
+    const firstAfter = await readInstalled(fixture.database, first.id);
+    expect({
+        isSecondServedWhileFirstHangs,
+        isFirstStillPending,
+        isFirstServedAfter:
+            firstAfter.current !== null && installation.progress(firstAfter) === "current",
+    }).toEqual({
+        isSecondServedWhileFirstHangs: true,
+        isFirstStillPending: true,
+        isFirstServedAfter: true,
+    });
+});
+
 test("read each release from the registry once per reconciliation pass", async () => {
     // publish one release of notes
     const fixture = await TestSpace.open();
@@ -844,4 +937,165 @@ test("read each release from the registry once per reconciliation pass", async (
     await fixture.simulation.idle();
 
     expect(releaseGets).toBe(1);
+});
+
+test("start and plan a channel installation while the registry does not answer", async () => {
+    // install notes on latest so its channel and release rows are replicated locally
+    const fixture = await TestSpace.open();
+    await fixture.serve();
+    await publishNotes(fixture, "2026.12.1", ">=2026.1.0");
+    const id = await installNotes(fixture, { kind: "channel", channel: "latest" });
+    await fixture.approve(id);
+
+    // restart the machine with registry release reads failing
+    await fixture.start({});
+    let releaseGets = 0;
+    const send = fixture.machine.send.bind(fixture.machine);
+    fixture.machine.send = async (request) => {
+        const { pathname } = new URL(request.url);
+        if (request.method === "GET" && /\/releases\/release-[^/]+$/u.test(pathname)) {
+            releaseGets += 1;
+            throw new Error("registry release read refused");
+        }
+
+        return await send(request);
+    };
+
+    // serve the restarted space and re-plan the installation without contacting the registry
+    await fixture.serve();
+    const installer = fixture.as(fixture.owner.subject).client(installationPackage);
+    await installer.installation.update({ scope: ids.space, id, trust: "trusted" });
+    await fixture.approve(id);
+    const installed = await readInstalled(fixture.database, id);
+
+    expect({
+        releaseGets,
+        trust: installed.trust,
+        isCurrent: installed.current !== null && installation.progress(installed) === "current",
+    }).toEqual({
+        releaseGets: 0,
+        trust: "trusted",
+        isCurrent: true,
+    });
+});
+
+test("serve an installed release after its image is removed", async () => {
+    // install notes on latest so its build row and pulled condition are already recorded
+    const fixture = await TestSpace.open();
+    await fixture.serve();
+    await publishNotes(fixture, "2026.12.1", ">=2026.1.0");
+    const id = await installNotes(fixture, { kind: "channel", channel: "latest" });
+    await fixture.approve(id);
+
+    // restart the space while the installed release's image is absent from this machine until pulled
+    const before = (await fixture.installed()).find((entry) => entry.installation.id === id);
+    const image = present(before, "the served installation before eviction").image;
+    await fixture.start({});
+    let isMissing = true;
+    let pullCount = 0;
+    // oxlint-disable-next-line typescript/unbound-method -- the spy delegates to the prototype method
+    const { isLoadable, pull } = Space.prototype;
+    using checking = vi.spyOn(Space.prototype, "isLoadable").mockImplementation(async function (
+        this: Space,
+        digest,
+    ) {
+        if (isMissing && digest === image) {
+            return false;
+        }
+
+        return await isLoadable.call(this, digest);
+    });
+    using pulling = vi.spyOn(Space.prototype, "pull").mockImplementation(async function (
+        this: Space,
+        packageId,
+        digest,
+        has,
+    ) {
+        if (digest === image) {
+            isMissing = false;
+            pullCount += 1;
+        }
+
+        return await pull.call(this, packageId, digest, has);
+    });
+    void checking;
+    void pulling;
+
+    // start the space and expect pull to download the missing image and wake reconcile to serve it
+    await fixture.serve();
+    const installed = await readInstalled(fixture.database, id);
+    const served = await fixture.installed();
+
+    expect({
+        isMissing,
+        isPulled: pullCount >= 1,
+        isCurrent: installed.current !== null && installation.progress(installed) === "current",
+        isServed: served.some((entry) => entry.installation.id === id),
+    }).toEqual({
+        isMissing: false,
+        isPulled: true,
+        isCurrent: true,
+        isServed: true,
+    });
+});
+
+test("download a refused release again", async () => {
+    // publish notes while the first download attempt is refused by the forge
+    const fixture = await TestSpace.open();
+    await fixture.serve();
+    await publishNotes(fixture, "2026.12.1", ">=2026.1.0");
+    let isRefusing = true;
+    // oxlint-disable-next-line typescript/unbound-method -- the spy delegates to the prototype method
+    const { pull } = Space.prototype;
+    using refusing = vi.spyOn(Space.prototype, "pull").mockImplementation(async function (
+        this: Space,
+        packageId,
+        digest,
+        has,
+    ) {
+        if (isRefusing && packageId === ids.package) {
+            throw InstallationError.of(
+                "INSTALLATION_BLOCKED",
+                "cannot pull release '2026.12.1': registry refused the release image",
+            );
+        }
+
+        return await pull.call(this, packageId, digest, has);
+    });
+    void refusing;
+
+    // install notes and expect a failed pulled condition with the refusal reason
+    const id = await installNotes(fixture, { kind: "release", version: "2026.12.1" });
+    await fixture.simulation.idle();
+    const failed = await readInstalled(fixture.database, id);
+    const failedCondition = failed.conditions[PULLED_CONDITION];
+
+    // let the registry answer again and press reconcile as the owner
+    isRefusing = false;
+    const installer = fixture.as(fixture.owner.subject).client(installationPackage);
+    await installer.installation.reconcile({ scope: ids.space, id });
+    await fixture.approve(id);
+    const recovered = await readInstalled(fixture.database, id);
+    const served = await fixture.installed();
+
+    expect({
+        failedProgress: installation.progress(failed),
+        failedStatus: failedCondition?.status,
+        failedReason: failedCondition?.reason,
+        isRecovered: recovered.current !== null && installation.progress(recovered) === "current",
+        isServed: served.some((entry) => entry.installation.id === id),
+    }).toEqual({
+        failedProgress: "failed",
+        failedStatus: "false",
+        failedReason: "INSTALLATION_BLOCKED",
+        isRecovered: true,
+        isServed: true,
+    });
+    fixture.expectRefusals([
+        [
+            "PRECONDITION_FAILED",
+            "INSTALLATION_BLOCKED",
+            "cannot pull release '2026.12.1': registry refused the release image",
+        ],
+    ]);
 });

@@ -881,6 +881,7 @@ export class Space {
                     },
                     external: this.#openGraphs(),
                     controllers: [
+                        (store) => this.pullInstallation(store),
                         (store, binder) => this.reconcile(store, binder),
                         () => this.builds.cache.controller(),
                         ...(isMetered
@@ -2769,6 +2770,26 @@ export class Space {
             handlerClients: started.flatMap(({ outcome }) =>
                 outcome.kind === "client" ? [outcome.client] : [],
             ),
+        };
+    }
+
+    /** Build the controller pulling each installation's target build independently. */
+    pullInstallation(store: ObjectStore): Controller<typeof installation.table> {
+        return {
+            name: "destack.installation.pull",
+            table: installation.table,
+            when: { scope: this.id, deletedAt: { isNull: true } },
+            by: ["id"],
+            // bound concurrent pulls per space to limit download bandwidth and unpack memory
+            concurrency: 4,
+            reads: InstallationController.pullWatches(this),
+            reconcile: async ([row], reconciliation) => {
+                if (!this.isPrimary || row === undefined) {
+                    return;
+                }
+                const record = Table.record(installation.table, row);
+                await InstallationController.pull(this, store, record, reconciliation);
+            },
         };
     }
 

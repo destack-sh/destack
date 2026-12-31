@@ -3,6 +3,7 @@ import {
     DEPLOY_CONTROLLER,
     PLANNED_CONDITION,
     PLAN_CONTROLLER,
+    PULLED_CONDITION,
     installation,
     Build,
     Deployment,
@@ -61,7 +62,7 @@ import { grantRequest, ResourceState } from "@destack/object";
 import { setting } from "@destack/setting/object";
 import { Entitlement } from "@destack/finance/object";
 import { Database, database } from "@destack/installation/object";
-import { type Space, SpaceReconciliation } from "../space/space.ts";
+import type { Space } from "../space/space.ts";
 import type { Binder } from "../resource/binding.ts";
 import {
     HOST_SANDBOX,
@@ -281,6 +282,7 @@ export class InstallationController {
                     "deletedAt",
                     "desiredId",
                     "currentId",
+                    `conditions.${PULLED_CONDITION}`,
                     `conditions.${PLANNED_CONDITION}`,
                     `conditions.${DEPLOYED_CONDITION}`,
                     "approvedPlan",
@@ -326,6 +328,76 @@ export class InstallationController {
             { table: setting.table, fields: ["value"], ...sameSpace },
             ...Entitlement.watches.map(({ on: _on, ...watch }) => ({ ...watch, isListing: true })),
         ].map((watch) => ({ ...watch, isObserving: true }));
+    }
+
+    /** List the watches that wake per-installation pulls when followed channels move. */
+    static pullWatches(served: Space): Watch[] {
+        return [
+            {
+                table: Scope.table,
+                fields: ["suspendedAt"],
+                where: { scope: served.id },
+                isListing: true,
+            },
+            { table: channel.table, fields: ["releaseId"], isListing: true },
+            ...[
+                principal.machine.reference(Scope.universe.id, served.machine.id),
+                undefined,
+            ].flatMap((subject) => Shape.watches(DURABLE_PUBLICATION, subject)),
+        ].map((watch) => ({ ...watch, isObserving: true }));
+    }
+
+    /** Pull one installation's target build onto the machine and mark it pulled. */
+    static async pull(
+        served: Space,
+        store: ObjectStore,
+        row: Installation,
+        reconciliation: Reconciliation,
+    ): Promise<void> {
+        // leave a suspended space alone
+        const snapshot = store.database.snapshot();
+        const scope = await snapshot.read(Scope.table).findFirst({ where: { scope: served.id } });
+        if (scope !== undefined && scope.suspendedAt !== null) {
+            return;
+        }
+
+        // skip when this generation is already marked pulled and its target build is locally loadable
+        const pulled = row.conditions[PULLED_CONDITION];
+        const target = new InstallationTarget(row, served);
+        if (
+            pulled?.observedGeneration === row.generation &&
+            pulled.status === "true" &&
+            (await target.isLocallyLoadable(snapshot))
+        ) {
+            return;
+        }
+
+        // run the installation's pull mutation, recording any lasting refusal on PULLED_CONDITION alone
+        const context = ObjectController.context(
+            store,
+            installation,
+            PULLED_CONDITION,
+            [],
+            reconciliation,
+        );
+        try {
+            const [result] = await context.mutate([
+                installation.call("pull", installation.target(row)),
+            ]);
+            if (result.isPulled) {
+                await store.wake("destack.space.reconcile", { scope: served.id });
+            }
+        } catch (error) {
+            const failure = await InstallationController.fail(
+                error,
+                row,
+                context,
+                served.machine.scope,
+            );
+            if (failure !== undefined) {
+                throw failure;
+            }
+        }
     }
 
     /** Read every installation, desired revision and build of a space in three queries. */
@@ -405,57 +477,40 @@ export class InstallationController {
             return { isChanged: false, error: firstError, state: current };
         }
 
-        // pre-pull live installations in parallel before opening any write transaction
-        const live = pending.filter((row) => row.deletedAt === null);
-        const releases = SpaceReconciliation.releasesOf(reconciliation);
-        const pullErrors = new Map<string, unknown>();
-        if (live.length > 1) {
-            await Promise.all(
-                live.map(async (row) => {
-                    try {
-                        await new InstallationTarget(row, served).prepare(snapshot, releases);
-                    } catch (error) {
-                        // keep each pull failure isolated to its own installation without pulling twice
-                        pullErrors.set(row.id, error);
-                    }
-                }),
-            );
-        }
-
-        // record each pre-pull failure on its own installation directly
-        for (const [id, error] of pullErrors) {
-            const row = live.find((each) => each.id === id);
-            if (row === undefined) {
-                continue;
-            }
-            const context = ObjectController.context(
-                store,
-                installation,
-                PLANNED_CONDITION,
-                [row],
-                reconciliation,
-            );
-            const failure = await InstallationController.fail(
-                error,
-                row,
-                context,
-                served.machine.scope,
-            );
-            if (failure !== undefined) {
-                firstError ??= failure;
+        // plan only rows whose target build is already loadable on the machine, leaving others to pull
+        const needsReleaseBuild = pending.some(
+            (row) =>
+                row.deletedAt === null &&
+                (row.source.kind === "release" || row.source.kind === "channel"),
+        );
+        const liveBuilds = needsReleaseBuild
+            ? (
+                  await snapshot.read(stackObject.build.table).findMany({
+                      where: { scope: served.id, state: "succeeded", expiredAt: { isNull: true } },
+                  })
+              ).map((built) => Build.of(built))
+            : undefined;
+        const ready: Installation[] = [];
+        for (const row of pending) {
+            if (
+                row.deletedAt !== null ||
+                (await new InstallationTarget(row, served).isLocallyLoadable(snapshot, liveBuilds))
+            ) {
+                ready.push(row);
             }
         }
+        if (ready.length === 0) {
+            return { isChanged: false, error: firstError, state: current };
+        }
 
-        // plan the installations that pulled cleanly in one mutation, falling back per row if any fails
-        const batchable = live.filter((row) => !pullErrors.has(row.id));
+        // plan live loadable installations in one mutation, falling back per row if any fails
+        const live = ready.filter((row) => row.deletedAt === null);
         const isBatched =
-            batchable.length > 1 &&
-            (await InstallationController.#planBatch(served, store, batchable, reconciliation));
+            live.length > 1 &&
+            (await InstallationController.#planBatch(served, store, live, reconciliation));
 
-        // plan the rest one at a time, excluding those whose pre-pull already failed
-        const rest = isBatched
-            ? pending.filter((row) => row.deletedAt !== null)
-            : pending.filter((row) => !pullErrors.has(row.id));
+        // plan the rest one at a time
+        const rest = isBatched ? ready.filter((row) => row.deletedAt !== null) : ready;
         for (const row of rest) {
             const context = ObjectController.context(
                 store,
@@ -473,7 +528,7 @@ export class InstallationController {
         // re-read once after planning to check whether any desired revision or plan finalizer moved
         const afterState = await InstallationController.readState(store, served.id);
         const afterById = new Map(afterState.rows.map((each) => [each.id, each]));
-        const isChanged = pending.some((row) => {
+        const isChanged = ready.some((row) => {
             const after = afterById.get(row.id);
 
             return (
@@ -1977,11 +2032,10 @@ export class InstallationController {
         // fail with its checkout, wait for an unpublished release, else decide whether it runs its version
         const reader: Pick<Snapshot, "read"> = { read: (table) => call.read(table) };
         const target = new InstallationTarget(this.#target, this.#options.space);
-        const releases = SpaceReconciliation.releasesOf(call.reconciliation);
         const decision: Decision =
             target.failed ??
             target.wait?.decision ??
-            ((await target.isCurrent(reader, releases))
+            ((await target.isCurrent(reader))
                 ? { status: "true", reason: SYNCED, message: "" }
                 : {
                       status: "unknown",

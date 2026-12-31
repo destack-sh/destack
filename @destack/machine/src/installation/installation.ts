@@ -9,6 +9,7 @@ import {
     Build,
     DEPLOYED_CONDITION,
     PLANNED_CONDITION,
+    PULLED_CONDITION,
     InstallationPresentation,
 } from "@destack/installation/object";
 import { Plan } from "@destack/resource";
@@ -166,13 +167,44 @@ export function installationServer(
                     ...(serving === undefined ? {} : { current: serving.release }),
                 };
             },
-            reconcile: {
+            pull: {
                 prepare: async (call) => {
-                    // resolve the row its source names and pull target and desired builds onto the machine
+                    // resolve and pull the target release onto the machine outside any write transaction
                     const reader: Pick<Snapshot, "read"> = { read: (table) => call.read(table) };
                     const selected = new InstallationTarget(call.target, options.space);
                     const releases = SpaceReconciliation.releasesOf(call.reconciliation);
-                    const { resolved, waiting, pulled } = await selected.prepare(reader, releases);
+
+                    return await selected.pull(reader, releases);
+                },
+                handle: async (call) => {
+                    // record the pulled release as a space build and mark pulled in one transaction
+                    const { image, isPulled, waiting } = call.prepared;
+                    if (image !== null) {
+                        const application = new InstallationController(call.target, options);
+                        await application.record(call, image);
+                    }
+                    await call.observe(
+                        installation,
+                        call.target,
+                        {
+                            decision: waiting ?? {
+                                status: "true",
+                                reason: SYNCED,
+                                message: "",
+                            },
+                        },
+                        PULLED_CONDITION,
+                    );
+
+                    return { isPulled };
+                },
+            },
+            reconcile: {
+                prepare: async (call) => {
+                    // resolve the row its source names locally, without calling the registry
+                    const reader: Pick<Snapshot, "read"> = { read: (table) => call.read(table) };
+                    const selected = new InstallationTarget(call.target, options.space);
+                    const { target: resolved, waiting } = await selected.resolve(reader);
 
                     // tell a source without a release from one the space does not read yet
                     const isAsked = resolved === undefined && call.target.deletedAt === null;
@@ -182,18 +214,27 @@ export function installationServer(
                         isSynced,
                         resolved: resolved === undefined ? null : { version: resolved.row.version },
                         waiting: waiting?.decision ?? null,
-                        pulled: pulled?.image ?? null,
                     };
                 },
                 handle: async (call) => {
+                    // clear a refused pull and wake the pull controller when a person retries reconcile
+                    if (call.target.conditions[PULLED_CONDITION]?.status === "false") {
+                        await call.observe(
+                            installation,
+                            call.target,
+                            { decision: { status: "unknown", reason: "Retrying", message: "" } },
+                            PULLED_CONDITION,
+                        );
+                        await (
+                            await options.space.store()
+                        ).wake("destack.installation.pull", { id: call.target.id });
+
+                        return await stored(call);
+                    }
+
                     // collect presentation and version fields to commit in one observe with the target revision
                     const { prepared } = call;
-                    const { pulled } = prepared;
                     const pending: Record<string, unknown> = {};
-                    if (pulled !== null && Installation.revision(call.target) === null) {
-                        const root = await options.space.root(call.target.packageId, pulled);
-                        Object.assign(pending, await InstallationPresentation.of(root));
-                    }
 
                     // run the row its source resolved to, leaving one waiting while it is unpublished
                     const resolved =
@@ -214,16 +255,31 @@ export function installationServer(
                                   pending,
                               )
                             : call.target;
-                    // record a pulled release as the space's build, which it runs unless the call requests another
+                    // populate presentation from the locally recorded build before its first revision
                     let waiting: Report | undefined;
                     if (target !== undefined) {
+                        const reader: Pick<Snapshot, "read"> = {
+                            read: (table) => call.read(table),
+                        };
+                        const chosen =
+                            target.deletedAt === null
+                                ? await new InstallationTarget(target, options.space).choose(
+                                      reader,
+                                      call.input.build,
+                                      options,
+                                  )
+                                : undefined;
+                        if (chosen !== undefined && Installation.revision(call.target) === null) {
+                            const root = await options.space.root(
+                                call.target.packageId,
+                                chosen.image,
+                            );
+                            Object.assign(pending, await InstallationPresentation.of(root));
+                        }
                         const application = new InstallationController(target, options);
-                        const built =
-                            pulled === null ? undefined : await application.record(call, pulled);
-                        const runs = call.input.build ?? built?.id;
 
                         // reconcile it at the build it runs, committing any pending fields in the same observe
-                        waiting = await application.reconcile(call, runs, pending);
+                        waiting = await application.reconcile(call, call.input.build, pending);
                     }
 
                     // record the plan with its wait for an approval or for the engine
