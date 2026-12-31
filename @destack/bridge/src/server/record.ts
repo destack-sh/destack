@@ -279,15 +279,9 @@ export class RecordReconciliation {
             return undefined;
         }
 
-        // refuse a late one, which may be at the provider
-        const values = row.progress?.values ?? change.values;
-        if (plannedAt !== null && (row.changedAt ?? plannedAt) < time - LATE) {
-            this.refuse("unconfirmed", values);
-
-            return undefined;
-        }
         // refuse a creation where the person may only read
-        else if (method === "create" && !owner.isCreatable) {
+        const values = row.progress?.values ?? change.values;
+        if (method === "create" && !owner.isCreatable) {
             this.refuse("readonly", values);
 
             return undefined;

@@ -60,6 +60,16 @@ export class SourceDeclaration {
         return { package: BuildManifest.package(build.manifest), description: found.description };
     }
 
+    /** Read the keys of the record types that the app creates at a planned time. */
+    static async planned(store: ObjectStore, row: Source): Promise<ReadonlySet<string>> {
+        // read the app's description
+        const app = await SourceDeclaration.find(store, row.scope, SOURCE_KIND, row.definition);
+        const { inside } = SourceDescription.parse(app.description);
+        const planned = inside.filter(({ createAt }) => createAt !== undefined);
+
+        return new Set(planned.map(({ type }) => DeclarationReference.key(type)));
+    }
+
     /** Read the declarations from the installed releases. */
     static async open(store: ObjectStore, row: Source): Promise<SourceDeclaration> {
         // find the collection and the app's fields

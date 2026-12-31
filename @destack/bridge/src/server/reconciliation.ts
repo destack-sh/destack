@@ -5,9 +5,15 @@ import type { Snapshot, Transaction } from "@destack/db/database";
 import { Failure } from "@destack/error";
 import { type Condition, type ObjectReconciliation, Report, SYNCED } from "@destack/object";
 import type { ObjectStore } from "@destack/object/server";
+import { DeclarationReference } from "@destack/package/declare";
 import { type JsonObject, nth, Uuid } from "@destack/schema";
 import { type Call, ObjectReference, RequestId, Scope, Subject } from "@destack/sync";
-import { type CollectionRecord, type Listing, RecordWrite } from "../declare/collection.ts";
+import {
+    type CollectionRecord,
+    type Listing,
+    RecordWrite,
+    type RefusalReason,
+} from "../declare/collection.ts";
 import { BridgeError } from "../error/error.ts";
 import type { SourceProblem } from "../object/problem.ts";
 import { record, type RecordRow } from "../object/record.ts";
@@ -29,7 +35,7 @@ import { SourceDeclaration } from "./declaration.ts";
 import { RecordLookup } from "./lookup.ts";
 import { unavailable } from "./problem.ts";
 import { Provider, type ProviderEnvironment } from "./provider.ts";
-import { EQUAL, type RecordChange, RecordReconciliation, type RecordStep } from "./record.ts";
+import { EQUAL, LATE, type RecordChange, RecordReconciliation, type RecordStep } from "./record.ts";
 import { isTrashed, readRow } from "./row.ts";
 
 /** The records of one transaction: about 200 KB of rows and audit at 2 KB each. */
@@ -154,6 +160,17 @@ export class SourceReconciliation {
             return;
         }
 
+        // refuse what waited for an ended source that starts again
+        const { readAt, cursor, listing } = this.row;
+        const isStart = readAt === null && cursor === null && listing === null;
+        if (isStart && this.#failure() === undefined) {
+            await this.#refusePlanned("disconnected", this.now - 1);
+        }
+        // refuse late creations before anything can fail
+        else {
+            await this.#refusePlanned("unconfirmed", this.now - LATE - 1);
+        }
+
         // synchronize, and catch a problem
         try {
             await this.#synchronize(parent);
@@ -212,12 +229,6 @@ export class SourceReconciliation {
         // check the access, and show the first load
         await this.store.database.commit((transaction) => this.#authorize(transaction));
         const declaration = await SourceDeclaration.open(this.store, this.row);
-
-        // refuse what waited for a source that ended and starts again
-        const { readAt, cursor, listing } = this.row;
-        if (readAt === null && cursor === null && listing === null) {
-            await this.#refusePlanned(this.now - 1);
-        }
         const failure = this.#failure();
         if (this.row.readAt === null && failure === undefined) {
             await this.#observe({ status: "unknown", reason: LOADING }, {});
@@ -235,6 +246,7 @@ export class SourceReconciliation {
         const isNew = watch !== this.row.watch && SourceWatch.isLive(watch, this.now);
 
         // store the progress
+        const lateAt = await this.#lateAt();
         await this.store.database.commit(async (transaction) => {
             // skip a source that a person changed
             const current = await this.#current(transaction);
@@ -253,7 +265,7 @@ export class SourceReconciliation {
             const isLeft = plannedAt <= next;
             const { refilledAt } = { ...this.row, ...fields };
             const dueAt = isBusy
-                ? next + this.#pause(sent.wait ?? 0)
+                ? Math.min(next + this.#pause(sent.wait ?? 0), lateAt)
                 : fields.listing !== null || isLeft || isNew
                   ? next
                   : this.#isWoken(current)
@@ -786,13 +798,13 @@ export class SourceReconciliation {
                 }
             });
         }
-        await this.#refusePlanned();
+        await this.#refusePlanned("disconnected");
     }
 
-    /** Refuse the planned creations that an ended source left, those until a time or all. */
-    async #refusePlanned(until?: number): Promise<void> {
-        // read which types it creates at a planned time, all without the bridge
-        const declaration = await SourceDeclaration.open(this.store, this.row).catch(
+    /** Refuse the planned creations that wait, those until a time or all. */
+    async #refusePlanned(reason: RefusalReason, until?: number): Promise<void> {
+        // read which types it creates at a planned time, none without the app
+        const types = await SourceDeclaration.planned(this.store, this.row).catch(
             (error: unknown) => {
                 // throw a failure that is no problem of the source
                 const problem = SourceReconciliation.#problemOf(error);
@@ -807,20 +819,13 @@ export class SourceReconciliation {
         // refuse each in one commit
         await this.store.database.commit(async (transaction) => {
             // read the creations that wait
-            const { id, scope } = this.row;
-            const waiting = await transaction
-                .view()
-                .read(record.table)
-                .findMany({
-                    where: {
-                        scope,
-                        source: { id },
-                        changedAt: until === undefined ? { isNotNull: true } : { lte: until },
-                    },
-                });
+            const waiting = await this.#changed(undefined, {
+                transaction,
+                ...(until === undefined ? {} : { until }),
+            });
             const planned = waiting.filter(
                 ({ type, values }) =>
-                    values === null && (declaration?.mapping(type)?.isPlanned ?? true),
+                    values === null && types?.has(DeclarationReference.key(type)) === true,
             );
 
             // refuse one under way as unconfirmed
@@ -830,7 +835,7 @@ export class SourceReconciliation {
                         ...record.target(row),
                         ...EQUAL,
                         refusedAt: this.now,
-                        refusedReason: row.progress === null ? "disconnected" : "unconfirmed",
+                        refusedReason: row.progress === null ? reason : "unconfirmed",
                     }),
                 ),
                 { transaction },
@@ -891,7 +896,7 @@ export class SourceReconciliation {
 
     /** Read the unsent changes, oldest first, with the planned ones or until a time. */
     async #changed(
-        limit: number,
+        limit: number | undefined,
         { until, transaction }: { readonly until?: number; readonly transaction?: Transaction },
     ): Promise<readonly RecordRow[]> {
         // read the current state, or that of a transaction
@@ -902,8 +907,22 @@ export class SourceReconciliation {
         return await view.read(record.table).findMany({
             where: { scope, source: { id }, changedAt: time },
             orderBy: { changedAt: "asc", id: "asc" },
-            limit,
+            ...(limit === undefined ? {} : { limit }),
         });
+    }
+
+    /** Find when the next unsent change is late, never without one. */
+    async #lateAt(): Promise<number> {
+        const { id, scope } = this.row;
+        const next = await this.store.database
+            .snapshot()
+            .read(record.table)
+            .findFirst({
+                where: { scope, source: { id }, changedAt: { gt: this.now - LATE - 1 } },
+                orderBy: { changedAt: "asc" },
+            });
+
+        return (next?.changedAt ?? Infinity) + LATE + 1;
     }
 
     /** Read the records of the source, all or by key. */
@@ -1039,7 +1058,7 @@ export class SourceReconciliation {
         await this.#observe(
             { status: "false", reason: problem },
             {
-                dueAt: at + interval(at - since),
+                dueAt: Math.min(at + interval(at - since), await this.#lateAt()),
                 ...(isLost ? { watch: null } : {}),
                 // restart a broken listing
                 ...(isOver ? { listing: null, count: null } : {}),

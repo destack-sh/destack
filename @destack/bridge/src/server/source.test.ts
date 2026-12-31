@@ -1,5 +1,6 @@
 import type { ExportReference, RunImport } from "@destack/object/workload";
 import {
+    accessGrant,
     accessRelationship,
     AccessContext,
     Caller,
@@ -845,8 +846,15 @@ async function open() {
         answers: number;
         /** The number of drafts to lose instead of sending them. */
         drops: number;
-    } = { letters: [], drafts: new Map(), made: 0, answers: 0, drops: 0 };
+        /** Whether nobody reaches it. */
+        isDown: boolean;
+    } = { letters: [], drafts: new Map(), made: 0, answers: 0, drops: 0, isDown: false };
     const deliver = async (request: Request, pathname: string): Promise<Response> => {
+        // answer nothing useful while it is down
+        if (post.isDown) {
+            return new Response(null, { status: 503 });
+        }
+
         // list the letters
         if (request.method === "GET") {
             return Response.json({ letters: post.letters });
@@ -4422,6 +4430,49 @@ test("refuse a planned letter once the source ends", async () => {
     };
 
     expect({ ended, connected: await read() }).toEqual({ ended: left, connected: left });
+});
+
+test("refuse a letter that the provider does not receive in five minutes", async () => {
+    // lose the provider before the time
+    const { running, simulation, post, plan, wait, read } = await openLetters();
+    await using _ = running;
+    await plan(simulation.clock.now() + 10_000);
+    post.isDown = true;
+    await simulation.run(simulation.clock.now() + 5 * MINUTE);
+    const waiting = await read();
+    await simulation.run(simulation.clock.now() + MINUTE);
+    const refused = await read();
+
+    // reach it again after an hour
+    await wait(HOUR);
+    post.isDown = false;
+    await wait(HOUR);
+    const unsent = { ...SENT, here: [["Hello", "draft"]], there: [], drafts: 0 };
+    expect({ waiting, refused, later: await read() }).toEqual({
+        waiting: unsent,
+        refused: { ...unsent, refused: ["unconfirmed"] },
+        later: { ...unsent, refused: ["unconfirmed"] },
+    });
+});
+
+test("refuse a late letter of a person without access", async () => {
+    // end the grant of the space to the app before the time
+    const { running, simulation, plan, wait, read, objects, scope } = await openLetters();
+    await using _ = running;
+    await plan(simulation.clock.now() + 10_000);
+    await objects.database.transaction(
+        async (transaction) =>
+            await transaction.delete(accessGrant).where(eq(accessGrant.delegatorId, scope)),
+    );
+    await wait(10_000);
+    await wait(6 * MINUTE);
+    expect(await read()).toEqual({
+        ...SENT,
+        here: [["Hello", "draft"]],
+        there: [],
+        drafts: 0,
+        refused: ["unconfirmed"],
+    });
 });
 
 test("find a letter after a lost answer", async () => {
