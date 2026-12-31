@@ -1,5 +1,5 @@
 import { Failure } from "@destack/error";
-import { expect, test } from "@destack/test";
+import { expect, onTestFinished, test } from "@destack/test";
 import { BunEnvironment } from "../bun.ts";
 import { Network } from "./network.ts";
 
@@ -77,3 +77,56 @@ test("read a closed peer as unavailable in the browser's fetch", async () => {
         true,
     ]);
 });
+
+test("wait for the link without link events", async () => {
+    // read a link that a worker without its events has
+    let isOnline = true;
+    const connection = new EventTarget();
+    stubNavigator("onLine", () => isOnline);
+    stubNavigator("connection", () => connection);
+    const change = async (next: boolean) => {
+        isOnline = next;
+        connection.dispatchEvent(new Event("change"));
+        await Promise.resolve();
+    };
+
+    // wait for each change, and for one until aborted
+    const seen: string[] = [];
+    const network = Network.browser("http://localhost");
+    const aborting = new AbortController();
+    const { signal } = new AbortController();
+    const waits = [
+        network.offline(signal).then(() => seen.push("offline")),
+        network.online(signal).then(() => seen.push("online")),
+        network.offline(aborting.signal).then(() => seen.push("aborted")),
+    ];
+    aborting.abort();
+
+    // change the speed of the connection alone, then go offline and online
+    await change(true);
+    const steady = [...seen];
+    await change(false);
+    const lost = [...seen];
+    await change(true);
+    await Promise.all(waits);
+
+    // expect each wait to settle at its own change
+    expect({ steady, lost, seen }).toEqual({
+        steady: ["aborted"],
+        lost: ["aborted", "offline"],
+        seen: ["aborted", "offline", "online"],
+    });
+});
+
+/** Replace a value of the navigator until the test ends. */
+function stubNavigator(name: string, get: () => unknown): void {
+    const before = Object.getOwnPropertyDescriptor(navigator, name);
+    Object.defineProperty(navigator, name, { configurable: true, get });
+    onTestFinished(() => {
+        if (before === undefined) {
+            Reflect.deleteProperty(navigator, name);
+        } else {
+            Object.defineProperty(navigator, name, before);
+        }
+    });
+}

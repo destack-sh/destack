@@ -85,6 +85,8 @@ declare global {
     interface Navigator {
         /** Whether the browser's link is up. */
         readonly onLine: boolean;
+        /** The browser's connection, absent outside Chromium. */
+        readonly connection?: EventTarget;
     }
 }
 
@@ -315,17 +317,31 @@ export const Network: {
     }),
 };
 
-/** Wait for the global scope's next event of a link change, or until aborted. */
+/** Wait for the next link change, or until aborted. */
 async function waitLink(change: "online" | "offline", signal: AbortSignal): Promise<void> {
     // settle at once for an aborted signal
     if (signal.aborted) {
         return;
     }
 
-    // settle at whichever comes first, listening no longer
+    // resolve once the link changes as asked
     const { promise, resolve } = Promise.withResolvers<void>();
     const ended = new AbortController();
-    globalThis.addEventListener(change, () => resolve(), { signal: ended.signal });
+    let wasOnline = navigator.onLine;
+    const read = () => {
+        const isOnline = navigator.onLine;
+        if (isOnline !== wasOnline && isOnline === (change === "online")) {
+            resolve();
+        }
+        wasOnline = isOnline;
+    };
+
+    // read the link at each change of the connection where a Chromium worker lacks link events
+    if (`on${change}` in globalThis) {
+        globalThis.addEventListener(change, () => resolve(), { signal: ended.signal });
+    } else {
+        navigator.connection?.addEventListener("change", read, { signal: ended.signal });
+    }
     signal.addEventListener("abort", () => resolve(), { signal: ended.signal });
     await promise;
     ended.abort();
