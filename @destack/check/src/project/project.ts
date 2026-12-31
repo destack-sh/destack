@@ -79,6 +79,9 @@ const REPORT_START_LENGTH = 80;
 /** The most test workers a run starts, at two cores each. */
 const MOST_WORKERS = 4;
 
+/** The processors of one scenario process: one for the test, one for the servers it runs. */
+const SCENARIO_PROCESSORS = 2;
+
 /** Vitest's command for each mode. */
 const VITEST_COMMANDS: Readonly<Record<TestMode, readonly string[]>> = {
     run: ["run"],
@@ -766,10 +769,12 @@ export class Project {
             );
             const preload = test.resolve("@destack/package/bun/preload");
             const testPreload = test.resolve("@destack/test/runner/preload");
-            const workers = Math.max(
-                1,
-                Math.min(MOST_WORKERS, this.environment.process.availableParallelism()),
-            );
+            const processors = this.environment.process.availableParallelism();
+            const isScenario = direct.bun.some(({ tier }) => tier === "scenario");
+            const available = isScenario
+                ? Math.floor(processors / SCENARIO_PROCESSORS)
+                : processors;
+            const workers = Math.max(1, Math.min(MOST_WORKERS, available));
 
             // run each target's global setups serially to avoid shared fixture collisions,
             //  then run all bun test shards across a shared worker pool
