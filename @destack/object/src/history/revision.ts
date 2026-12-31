@@ -1,5 +1,5 @@
 import { RequestId, Subject } from "@destack/sync";
-import { schema } from "@destack/schema";
+import { JsonValue, schema } from "@destack/schema";
 import { argument, plural, t } from "@destack/locale";
 import { intersection, principal, readersOf, resource, through, union } from "@destack/access";
 import { Expression, LogPosition, type RecordImage } from "@destack/db";
@@ -147,8 +147,53 @@ export const revision = defineObject({
 /** One writer's session of changes to an object. */
 export type Revision = RecordImage<RevisionTable>;
 
+/** What one session did to its object, in the word a list of changes shows. */
+export type RevisionAct =
+    | "created"
+    | "edited"
+    | "deleted"
+    | "archived"
+    | "unarchived"
+    | "restored"
+    | "shared"
+    | "unshared"
+    | "joined"
+    | "left";
+
 /** One writer's session of changes to an object. */
 export const Revision = {
+    /** Read what a session did, a move to the trash or out of it before its other changes. */
+    act({
+        kind,
+        fields,
+        share,
+        caller,
+    }: Pick<Revision, "kind" | "fields" | "share" | "caller">): RevisionAct {
+        // read a share by its own subject
+        const isOwn = share !== null && Subject.same(share.subject, caller);
+        if (kind === "grant") {
+            return isOwn ? "joined" : "shared";
+        } else if (kind === "revoke") {
+            return isOwn ? "left" : "unshared";
+        }
+
+        // read the trash and the archive by their marks
+        const { deletedAt, archivedAt } = fields;
+        if (deletedAt !== undefined && !JsonValue.isEmpty(deletedAt.after)) {
+            return "deleted";
+        } else if (deletedAt !== undefined && !JsonValue.isEmpty(deletedAt.before)) {
+            return "restored";
+        } else if (kind === "create") {
+            return "created";
+        } else if (kind === "revert" || kind === "restore") {
+            return "restored";
+        } else if (archivedAt !== undefined) {
+            return JsonValue.isEmpty(archivedAt.after) ? "unarchived" : "archived";
+        }
+
+        return "edited";
+    },
+
     /** Read where each revision of an object ends, in their order: none for the latest. */
     ends(revisions: readonly Pick<Revision, "id" | "from">[]): ReadonlyMap<string, LogPosition> {
         const ends = new Map<string, LogPosition>();
