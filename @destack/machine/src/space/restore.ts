@@ -48,7 +48,12 @@ import { type ObjectStore, TrackedHistory } from "@destack/object/server";
 import { ResourceRecord } from "@destack/resource";
 import { type Digest, Duration, Identifier, present, Retention } from "@destack/schema";
 import type { Subject } from "@destack/sync";
-import { AccessField, SpaceDifference, type SpaceResourceDifference } from "./difference.ts";
+import {
+    AccessField,
+    SpaceDifference,
+    type SpaceDifferenceOptions,
+    type SpaceResourceDifference,
+} from "./difference.ts";
 import { presentable, SpaceSnapshot, type StoredSnapshot } from "./snapshot.ts";
 import type { Space } from "./space.ts";
 
@@ -176,6 +181,7 @@ export class SpaceRestore {
             requestedAt,
             selection,
         }: Pick<BackupRestore, "caller" | "requestedAt" | "selection">,
+        store?: SpaceDifferenceOptions["store"],
     ): Promise<SpaceDifference> {
         const { id, snapshot, undoesSnapshot } = this.#backup;
 
@@ -184,6 +190,7 @@ export class SpaceRestore {
             wanted: present(snapshot, `the snapshot of '${id}'`),
             selection,
             restore: { undone: undoesSnapshot, caller, time: requestedAt },
+            ...(store === undefined ? {} : { store }),
         });
     }
 

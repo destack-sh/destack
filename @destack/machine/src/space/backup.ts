@@ -27,7 +27,7 @@ import { MachineError } from "../error/index.ts";
 import { SpaceExport } from "./export.ts";
 import { SpaceDifference } from "./difference.ts";
 import { READY, SpaceRestore, WAIT_MILLISECONDS } from "./restore.ts";
-import { presentable, SpaceSnapshot } from "./snapshot.ts";
+import { presentable, SpaceSnapshot, TemporaryBlobs } from "./snapshot.ts";
 import type { Space } from "./space.ts";
 
 /** The reasons that a person makes a backup for, whose other ones the space writes. */
@@ -88,24 +88,32 @@ export function backupServer(space: Space): ObjectServer<typeof backup> {
                 });
             },
             compare: async (call) => {
-                // compare the backup with the space as it is, whose files count on their own
-                await SpaceSnapshot.read(space.blobs, requireFinished(call.target));
+                // compare the backup with the rows that changed since
+                const snapshot = await SpaceSnapshot.read(
+                    space.blobs,
+                    requireFinished(call.target),
+                );
                 const caller = Subject.object(present(call.caller.subject, "the person"));
-                const { digest } = await SpaceSnapshot.create(space, {
-                    isDatabaseOnly: true,
-                }).catch((error: unknown) => {
-                    // refuse a full disk
-                    if (Failure.find(error)?.reason === "DISK_EXHAUSTED") {
-                        const message = "comparison exceeds the space on the disk";
-                        throw MachineError.of("DISK_EXHAUSTED", message, { cause: error });
-                    }
-                    throw error;
-                });
-                const difference = await new SpaceRestore(space, call.target).difference(digest, {
-                    caller,
-                    requestedAt: call.environment.clock.now(),
-                    selection: call.input.selection ?? null,
-                });
+                await using blobs = await TemporaryBlobs.open(space);
+                const digest = await SpaceSnapshot.database(space, blobs, snapshot).catch(
+                    (error: unknown) => {
+                        // refuse a full disk
+                        if (Failure.find(error)?.reason === "DISK_EXHAUSTED") {
+                            const message = "comparison exceeds the space on the disk";
+                            throw MachineError.of("DISK_EXHAUSTED", message, { cause: error });
+                        }
+                        throw error;
+                    },
+                );
+                const difference = await new SpaceRestore(space, call.target).difference(
+                    digest,
+                    {
+                        caller,
+                        requestedAt: call.environment.clock.now(),
+                        selection: call.input.selection ?? null,
+                    },
+                    blobs,
+                );
 
                 // count what it writes, in one count for what people do not see
                 const { objects } = await space.store();

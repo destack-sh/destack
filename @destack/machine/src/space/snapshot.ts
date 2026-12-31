@@ -1,3 +1,4 @@
+import { join } from "node:path";
 import { type AccessContext, accessRelationship, TableMapping } from "@destack/access";
 import type { CatalogueBucketHost } from "@destack/bucket/catalogue";
 import { InstallationError } from "@destack/installation/error";
@@ -6,11 +7,13 @@ import { Condition, inArray, type OpenCondition, type Row, type Table, TABLE } f
 import {
     DatabaseSelection,
     type DatabaseSelectionOptions,
+    type DatabaseSnapshotOptions,
     DatabaseHandle,
     DatabaseSnapshot,
     Transaction,
     SnapshotPage,
 } from "@destack/db/database";
+import { type Environment } from "@destack/environment";
 import { Failure } from "@destack/error";
 import { type ObjectType, presentableTrait, revision } from "@destack/object";
 import type { ContentStore } from "@destack/resource";
@@ -71,12 +74,110 @@ export interface StoredSnapshot {
     readonly missing: BackupOmission[];
 }
 
+/** The blobs of a space, with new ones in a temporary directory. */
+export class TemporaryBlobs
+    implements Pick<ContentStore, "read" | "write" | "fetch">, AsyncDisposable
+{
+    /** The blobs of the space. */
+    readonly #blobs: Space["blobs"];
+    /** The directory with a file for each new blob. */
+    readonly #directory: string;
+    /** The files, and the hashes of the new blobs. */
+    readonly #environment: Environment<"files">;
+    /** The digests of the new blobs. */
+    readonly #digests = new Set<Digest>();
+
+    /** Add new blobs in a directory to those of a space. */
+    private constructor(
+        blobs: Space["blobs"],
+        directory: string,
+        environment: Environment<"files">,
+    ) {
+        this.#blobs = blobs;
+        this.#directory = directory;
+        this.#environment = environment;
+    }
+
+    /** Create the temporary directory. */
+    static async open({ blobs, machine }: Space): Promise<TemporaryBlobs> {
+        const { environment } = machine;
+        const directory = await environment.files.makeTemporaryDirectory("destack-blobs-");
+
+        return new TemporaryBlobs(blobs, directory, environment);
+    }
+
+    /** Read a blob from the directory, else from the space. */
+    async *read(digest: Digest): AsyncIterable<Uint8Array> {
+        if (this.#digests.has(digest)) {
+            yield await this.#environment.files.readFile(join(this.#directory, digest));
+        } else {
+            yield* this.#blobs.read(digest);
+        }
+    }
+
+    /** Prepare to read some blobs, finding those of the space at once. */
+    async reader(digests: readonly Digest[]): Promise<Pick<ContentStore, "read">> {
+        const reader = await this.#blobs.reader(
+            digests.filter((digest) => !this.#digests.has(digest)),
+        );
+
+        return {
+            read: (digest) => (this.#digests.has(digest) ? this.read(digest) : reader.read(digest)),
+        };
+    }
+
+    /** Write a blob into the directory. */
+    async write(body: AsyncIterable<Uint8Array>): Promise<Digest> {
+        // read the bytes
+        const chunks = await Array.fromAsync(body, (chunk) => new Uint8Array(chunk));
+        const bytes = new Uint8Array(await new Blob(chunks).arrayBuffer());
+        const digest = await Digest.of(bytes, this.#environment.crypto);
+
+        // write each blob once
+        if (!this.#digests.has(digest)) {
+            await this.#environment.files.writeFile(join(this.#directory, digest), bytes);
+            this.#digests.add(digest);
+        }
+
+        return digest;
+    }
+
+    /** Copy the blobs that the directory lacks from another store. */
+    async fetch(digests: readonly Digest[], source: Pick<ContentStore, "batch">): Promise<void> {
+        const missing = digests.filter((digest) => !this.#digests.has(digest));
+        for await (const entry of missing.length === 0 ? [] : source.batch(missing)) {
+            await this.write(entry.body);
+        }
+    }
+
+    /** Remove the directory. */
+    async [Symbol.asyncDispose](): Promise<void> {
+        await this.#environment.files.remove(this.#directory, { recursive: true, force: true });
+    }
+}
+
 /** What a snapshot copies. */
 export interface SpaceSnapshotOptions {
     /** The buckets, absent for those of the open space. */
     readonly buckets?: CatalogueBucketHost;
-    /** Whether to leave out the content of the resources, such as to compare objects. */
-    readonly isDatabaseOnly?: boolean;
+}
+
+/** Copy the rows of a space and the scopes below it into a store. */
+async function rowsOf(
+    space: Space,
+    store: Pick<ContentStore, "write" | "fetch">,
+    options: Pick<DatabaseSnapshotOptions, "rewrite" | "base">,
+): Promise<Digest> {
+    // read the space's subtree and applied tables, copying every row of unscoped tables too
+    const { database } = space;
+    const scopes = await Scope.subtree(database.snapshot(), space.id);
+    const tables = await DatabaseHandle.applied(database);
+
+    return await DatabaseHandle.snapshot({ database, tables }, store, {
+        where: ({ [TABLE]: { columns } }) =>
+            columns["scope"] === undefined ? undefined : inArray(columns["scope"], scopes),
+        ...options,
+    });
 }
 
 /** A space at one moment. */
@@ -143,11 +244,31 @@ export const SpaceSnapshot = Object.assign(snapshotSchema, {
             : undefined;
     },
 
-    /** Copy a space into its blobs: its database at one moment, then each resource at its own. */
-    async create(
+    /** Copy the rows of a space alone into a store, without the pages that a backup in it has. */
+    async database(
         space: Space,
-        { buckets, isDatabaseOnly = false }: SpaceSnapshotOptions = {},
-    ): Promise<StoredSnapshot> {
+        store: Pick<ContentStore, "read" | "write" | "fetch">,
+        { database }: Pick<SpaceSnapshot, "database">,
+    ): Promise<Digest> {
+        // copy the rows that changed since the backup
+        const base = await DatabaseSnapshot.read(store, database);
+        const rows = await rowsOf(space, store, { base });
+        const types = typesOf(await space.tables());
+
+        return await SpaceSnapshot.write(store, {
+            format: SNAPSHOT_FORMAT.tag,
+            space: space.id,
+            ancestors: null,
+            database: rows,
+            types,
+            resources: [],
+            selection: null,
+            omitted: 0,
+        });
+    },
+
+    /** Copy a space into its blobs: its database at one moment, then each resource at its own. */
+    async create(space: Space, { buckets }: SpaceSnapshotOptions = {}): Promise<StoredSnapshot> {
         // write the events that only the log has, listing them when their storage refuses them
         const { database } = space;
         const backlog: BackupOmission[] = [];
@@ -166,13 +287,8 @@ export const SpaceSnapshot = Object.assign(snapshotSchema, {
 
         // copy the rows of the space and the scopes below it, and list the blobs they reference
         const { store, blobs } = recording(space.blobs);
-        const scopes = await Scope.subtree(database.snapshot(), space.id);
         const retained = new RetainedBlobs();
-        const tables = await DatabaseHandle.applied(database);
-        const rows = await DatabaseHandle.snapshot({ database, tables }, store, {
-            // copy every row of a table without scopes, such as the files of builds
-            where: ({ [TABLE]: { columns } }) =>
-                columns["scope"] === undefined ? undefined : inArray(columns["scope"], scopes),
+        const rows = await rowsOf(space, store, {
             rewrite: async (table, row) => {
                 retained.add(table, row);
 
@@ -182,9 +298,9 @@ export const SpaceSnapshot = Object.assign(snapshotSchema, {
 
         // copy the content of its resources
         const resources: SpaceSnapshot["resources"] = [];
-        for (const { reference, name, record, states, snapshotter } of isDatabaseOnly
-            ? []
-            : await space.resources(buckets)) {
+        for (const { reference, name, record, states, snapshotter } of await space.resources(
+            buckets,
+        )) {
             const mark = await snapshotter.mark(record, states);
             const content = recording(space.blobs);
             const snapshot = await snapshotter.snapshot(record, states, content.store);
@@ -490,14 +606,14 @@ class RetainedBlobs {
             }
 
             // decide its condition
-            const isPermanent =
+            const isRetained =
                 blob.while === undefined ||
                 Condition.matches(blob.while, table, table[TABLE].encode(row), (name) => {
                     throw new TypeError(
                         `column '${property}' is invalid: has placeholder '${name}'`,
                     );
                 });
-            if (!isPermanent) {
+            if (!isRetained) {
                 return [];
             }
 
