@@ -1,6 +1,6 @@
 import type { Bucket } from "@destack/bucket";
 import type { Environment } from "@destack/environment";
-import { Digest, schema } from "@destack/schema";
+import { schema } from "@destack/schema";
 
 /** The variable naming the shared bucket's S3 URL: R2's endpoint, then the bucket's path. */
 const URL_VARIABLE = "DESTACK_CI_STORE";
@@ -14,21 +14,22 @@ const TOKEN_VARIABLE = "DESTACK_CI_STORE_TOKEN";
 /** The region R2 signs every request for. */
 const R2_REGION = "auto";
 
-/** A package's latest test durations: each test file's last, and its last setup's, in ms. */
-const LatestRecord = schema.object({
-    files: schema.record(schema.string(), schema.number().nonnegative()),
-    check: schema.number().nonnegative().nullable().exactOptional(),
-    setup: schema.number().nonnegative().nullable().exactOptional(),
+/** The end of each record's key. */
+const RECORD_SUFFIX = ".json";
+
+/** A test file's latest duration in milliseconds, one record for each file so writes never race. */
+const FileRecord = schema.object({
+    file: schema.number().nonnegative(),
 });
 
-/** A package's latest check duration, stored apart from test shards so writes never race. */
+/** A package's latest check duration in milliseconds. */
 const CheckRecord = schema.object({
     check: schema.number().nonnegative(),
 });
 
-/** A shard's passing test files for one package input digest. */
-const FilesOutcomeRecord = schema.object({
-    files: schema.array(schema.string()),
+/** A package's latest test setup duration in milliseconds. */
+const SetupRecord = schema.object({
+    setup: schema.number().nonnegative(),
 });
 
 /** The recorded check and test outcomes for one package input digest. */
@@ -38,9 +39,6 @@ export interface TestOutcome {
     /** The test files that already succeeded for this input digest. */
     readonly files: ReadonlySet<string>;
 }
-
-/** A package's latest durations. */
-type LatestRecord = schema.Infer<typeof LatestRecord>;
 
 /** A package's recorded durations and optional cached outcome for one input digest. */
 export interface PackageDurations {
@@ -115,60 +113,29 @@ export class TestStore {
         }
     }
 
-    /** Record how long test files and their setup took, plus their outcome for an input digest. */
-    async record(
-        name: string,
-        durations: ReadonlyMap<string, number>,
-        setup?: number,
-        digest?: string,
-    ): Promise<void> {
-        // merge them into the package's latest durations, when the process names a bucket
-        const bucket = this.bucket;
-        if (bucket !== undefined && durations.size > 0) {
-            const rounded = Object.fromEntries(
-                [...durations].map(([file, value]) => [file, Math.round(value)]),
-            );
-            const latest = await this.#latest(bucket, name);
-            const sorted = [...durations.keys()].toSorted();
-            const writeOutcome = async () => {
-                // skip writing an outcome shard when no input digest was given
-                if (digest === undefined) {
-                    return;
-                }
-                const shard = await Digest.json(sorted, this.environment.crypto);
-                await this.#put(bucket, TestStore.#outcomeFilesKey(name, digest, shard), {
-                    files: sorted,
-                });
-            };
-            await Promise.all([
-                this.#put(bucket, TestStore.#latestKey(name), {
-                    ...latest,
-                    files: { ...latest.files, ...rounded },
-                    ...(setup === undefined ? {} : { setup: Math.round(setup) }),
-                }),
-                writeOutcome(),
-            ]);
-        }
+    /** Record how long a passing test file took, plus its outcome for an input digest. */
+    async record(name: string, file: string, milliseconds: number, digest?: string): Promise<void> {
+        await Promise.all([
+            this.#put(TestStore.#fileKey(name, file), { file: Math.round(milliseconds) }),
+            digest === undefined
+                ? undefined
+                : this.#put(TestStore.#outcomeFileKey(name, digest, file), {}),
+        ]);
+    }
+
+    /** Record how long a package's test setup took. */
+    async setup(name: string, milliseconds: number): Promise<void> {
+        await this.#put(TestStore.#setupKey(name), { setup: Math.round(milliseconds) });
     }
 
     /** Record how long a package's check took, plus its outcome for an input digest. */
     async check(name: string, milliseconds: number, digest?: string): Promise<void> {
-        // write the check duration and optional input outcome when the process names a bucket
-        const bucket = this.bucket;
-        if (bucket !== undefined) {
-            await Promise.all([
-                this.#put(bucket, TestStore.#checkKey(name), {
-                    check: Math.round(milliseconds),
-                }),
-                ...(digest === undefined
-                    ? []
-                    : [
-                          this.#put(bucket, TestStore.#outcomeCheckKey(name, digest), {
-                              check: "pass",
-                          }),
-                      ]),
-            ]);
-        }
+        await Promise.all([
+            this.#put(TestStore.#checkKey(name), { check: Math.round(milliseconds) }),
+            digest === undefined
+                ? undefined
+                : this.#put(TestStore.#outcomeCheckKey(name, digest), {}),
+        ]);
     }
 
     /** Read a package's latest durations and cached outcome in one parallel fetch. */
@@ -179,34 +146,62 @@ export class TestStore {
         if (bucket === undefined) {
             return { files: new Map(), check: undefined, setup: undefined, outcome: empty };
         }
-        const [latest, checked, outcome] = await Promise.all([
-            this.#latest(bucket, name),
+        const [files, checked, prepared, outcome] = await Promise.all([
+            TestStore.#files(bucket, name),
             TestStore.#read(bucket, TestStore.#checkKey(name), CheckRecord),
-            digest === undefined ? Promise.resolve(empty) : this.#outcome(bucket, name, digest),
+            TestStore.#read(bucket, TestStore.#setupKey(name), SetupRecord),
+            digest === undefined
+                ? Promise.resolve(empty)
+                : TestStore.#outcome(bucket, name, digest),
         ]);
 
         return {
-            files: new Map(Object.entries(latest.files)),
-            check: checked?.check ?? latest.check ?? undefined,
-            setup: latest.setup ?? undefined,
+            files,
+            check: checked?.check,
+            setup: prepared?.setup,
             outcome,
         };
     }
 
-    /** Read the cached check and test file outcomes for one package input digest. */
-    async #outcome(bucket: Bucket, name: string, digest: string): Promise<TestOutcome> {
-        // list all outcome records under the package's digest prefix
-        const prefix = TestStore.#outcomePrefix(name, digest);
-        const checkKey = TestStore.#outcomeCheckKey(name, digest);
-        const listed = await bucket.list({ prefix });
-        const check = listed.files.some((entry) => entry.key === checkKey) ? "pass" : undefined;
-        const shardKeys = listed.files.map((entry) => entry.key).filter((key) => key !== checkKey);
-        const shards = await Promise.all(
-            shardKeys.map((key) => TestStore.#read(bucket, key, FilesOutcomeRecord)),
-        );
-        const files = new Set(shards.flatMap((record) => record?.files ?? []));
+    /** Read each test file's latest duration. */
+    static async #files(bucket: Bucket, name: string): Promise<Map<string, number>> {
+        const files = await TestStore.#list(bucket, TestStore.#filePrefix(name));
+        const read = await Promise.all(
+            files.map(async (file) => {
+                const key = TestStore.#fileKey(name, file);
+                const record = await TestStore.#read(bucket, key, FileRecord);
 
-        return { check, files };
+                return record === undefined ? [] : [[file, record.file] as const];
+            }),
+        );
+
+        return new Map(read.flat());
+    }
+
+    /** Read the cached check and test file outcomes for one package input digest. */
+    static async #outcome(bucket: Bucket, name: string, digest: string): Promise<TestOutcome> {
+        const [checks, files] = await Promise.all([
+            bucket.list({ prefix: TestStore.#outcomeCheckKey(name, digest) }),
+            TestStore.#list(bucket, TestStore.#outcomeFilePrefix(name, digest)),
+        ]);
+
+        return { check: checks.files.length > 0 ? "pass" : undefined, files: new Set(files) };
+    }
+
+    /** List the test files with a record under a prefix. */
+    static async #list(bucket: Bucket, prefix: string): Promise<string[]> {
+        // read every page
+        const files: string[] = [];
+        let cursor: string | undefined;
+        do {
+            const page = await bucket.list({ prefix, ...(cursor === undefined ? {} : { cursor }) });
+            files.push(
+                ...page.files.map(({ key }) => key.slice(prefix.length, -RECORD_SUFFIX.length)),
+            );
+            cursor = page.cursor;
+        } while (cursor !== undefined);
+
+        return files;
     }
 
     /** Read how long a package's test files last took. */
@@ -220,21 +215,14 @@ export class TestStore {
     }
 
     /** Write a record to the bucket, reporting a refusal, since a record only saves later work. */
-    async #put(bucket: Bucket, key: string, record: object): Promise<void> {
-        // report a refusal on standard error
+    async #put(key: string, record: object): Promise<void> {
+        // write it when the process names a bucket, reporting a refusal on standard error
         try {
-            await bucket.put(key, JSON.stringify(record));
+            await this.bucket?.put(key, JSON.stringify(record));
         } catch (error) {
             const message = error instanceof Error ? error.message : String(error);
             this.environment.process.stderr.writeSync(`cannot record '${key}': ${message}\n`);
         }
-    }
-
-    /** Read a package's latest durations, empty before its first run with the bucket. */
-    async #latest(bucket: Bucket, name: string): Promise<LatestRecord> {
-        const latest = await TestStore.#read(bucket, TestStore.#latestKey(name), LatestRecord);
-
-        return latest ?? { files: {}, check: null };
     }
 
     /** Read one record by its key, absent when the bucket has none. */
@@ -248,28 +236,43 @@ export class TestStore {
         return file === null ? undefined : shape.parse(await file.json());
     }
 
-    /** Write the key of a package's latest test durations. */
-    static #latestKey(name: string): string {
-        return `tests/${name}/latest.json`;
+    /** Write the prefix of a package's latest test file durations. */
+    static #filePrefix(name: string): string {
+        return `tests/${name}/files/`;
+    }
+
+    /** Write the key of a test file's latest duration. */
+    static #fileKey(name: string, file: string): string {
+        return `${TestStore.#filePrefix(name)}${file}${RECORD_SUFFIX}`;
+    }
+
+    /** Write the key of a package's latest test setup duration. */
+    static #setupKey(name: string): string {
+        return `tests/${name}/setup${RECORD_SUFFIX}`;
     }
 
     /** Write the key of a package's latest check duration. */
     static #checkKey(name: string): string {
-        return `tests/${name}/check.json`;
+        return `tests/${name}/check${RECORD_SUFFIX}`;
     }
 
     /** Write the prefix of a package's cached outcomes for one input digest. */
     static #outcomePrefix(name: string, digest: string): string {
-        return `outcomes/v1/${name}/${digest}/`;
+        return `outcomes/v2/${name}/${digest}/`;
     }
 
     /** Write the key of a package's check outcome for one input digest. */
     static #outcomeCheckKey(name: string, digest: string): string {
-        return `${TestStore.#outcomePrefix(name, digest)}check.json`;
+        return `${TestStore.#outcomePrefix(name, digest)}check${RECORD_SUFFIX}`;
     }
 
-    /** Write the key of a shard's test file outcomes for one input digest. */
-    static #outcomeFilesKey(name: string, digest: string, shard: string): string {
-        return `${TestStore.#outcomePrefix(name, digest)}files/${shard}.json`;
+    /** Write the prefix of a package's test file outcomes for one input digest. */
+    static #outcomeFilePrefix(name: string, digest: string): string {
+        return `${TestStore.#outcomePrefix(name, digest)}files/`;
+    }
+
+    /** Write the key of a test file's outcome for one input digest. */
+    static #outcomeFileKey(name: string, digest: string, file: string): string {
+        return `${TestStore.#outcomeFilePrefix(name, digest)}${file}${RECORD_SUFFIX}`;
     }
 }

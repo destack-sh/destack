@@ -72,11 +72,11 @@ export const schedule = await Schedule.of("/work", ["@destack/db", "@destack/syn
 
 `TestStore.open` stores records in a shared S3 bucket when CI sets its variables.
 
-| Verb                                                    | What it does                                                 |
-| ------------------------------------------------------- | ------------------------------------------------------------ |
-| `TestStore.record(name, durations)`                     | records how long each of a run's files took                  |
-| `TestStore.durations(name)`                             | reads each file's duration from the package's newest records |
-| `TestStore.check(name, milliseconds)`, `.checked(name)` | records and reads how long the package's check took          |
+| Verb                                                    | What it does                                         |
+| ------------------------------------------------------- | ---------------------------------------------------- |
+| `TestStore.record(name, file, milliseconds)`            | records how long a passing test file took            |
+| `TestStore.durations(name)`                             | reads how long each of the package's files last took |
+| `TestStore.check(name, milliseconds)`, `.checked(name)` | records and reads how long the package's check took  |
 
 ### Rules
 

@@ -1,5 +1,6 @@
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { Process } from "@destack/environment";
 import { expect, onTestFinished, test } from "@destack/test";
 import { TestCode } from "@destack/test/config";
 import { testHost } from "@destack/test/host";
@@ -168,4 +169,43 @@ test("run tests by file and folder", async () => {
         await run("src/other.test.ts"),
         await run("src/count.test.ts", "src/other.test.ts"),
     ]).toEqual([0, 1, `FamilyError: ${missing}`, `FamilyError: ${missing}`]);
+});
+
+test("record the passing files of a failed run", async () => {
+    // write a passing and a failing test in a locked workspace
+    const directory = await scratchPackage({
+        "bun.lock": JSON.stringify({ lockfileVersion: 1, workspaces: {}, packages: {} }),
+        "src/count.test.ts": countTest(1),
+        "src/add/add.test.ts": countTest(2),
+    });
+
+    // take the writes to the shared store
+    const host = testHost();
+    const written: string[] = [];
+    const fetch = async (input: URL | Request | string) => {
+        const { method, url } = input instanceof Request ? input : new Request(String(input));
+        if (method === "PUT") {
+            written.push(new URL(url).pathname);
+        }
+
+        return new Response(null, { headers: { etag: '"1"' } });
+    };
+    const variables = {
+        ...host.process.variables,
+        DESTACK_CI_STORE: "https://store.example.com/ci",
+        DESTACK_CI_STORE_KEY_ID: "key",
+        DESTACK_CI_STORE_TOKEN: "token",
+    };
+    const environment = {
+        ...host,
+        network: { ...host.network, fetch },
+        process: Process.with(host.process, { variables }),
+    };
+    const project = await Project.open(directory, environment, Toolchain.workspace());
+
+    // expect the setup and the passing file
+    expect([await project.test(), written.toSorted()]).toEqual([
+        1,
+        ["/ci/tests/files/src/count.test.ts.json", "/ci/tests/setup.json"],
+    ]);
 });

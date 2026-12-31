@@ -19,20 +19,15 @@ function bucketStore() {
 test("read newest file durations", async () => {
     // record two files, then one of them again later
     const { clock, store } = bucketStore();
-    await store.record(
-        "@example/notes",
-        new Map([
-            ["a.test.ts", 10.4],
-            ["b.test.ts", 20],
-        ]),
-    );
+    await store.record("@example/notes", "a.test.ts", 10.4);
+    await store.record("@example/notes", "src/b.test.ts", 20.4);
     clock.advance(1_000);
-    await store.record("@example/notes", new Map([["a.test.ts", 30]]));
+    await store.record("@example/notes", "a.test.ts", 30);
 
     // take the newer duration of the file run twice, rounded, and the older one of the other
     expect(Object.fromEntries(await store.durations("@example/notes"))).toEqual({
         "a.test.ts": 30,
-        "b.test.ts": 20,
+        "src/b.test.ts": 20,
     });
 });
 
@@ -84,58 +79,54 @@ test("report refused writes", async () => {
     };
     const environment = { ...host, clock, process: { ...host.process, stderr } };
     const store = new TestStore(refusing, environment);
-    await store.record("@example/notes", new Map([["a.test.ts", 10]]));
+    await store.record("@example/notes", "a.test.ts", 10);
     await store.check("@example/notes", 1000);
 
     // expect each refused write reported by its key
     expect(written).toEqual([
-        "cannot record 'tests/@example/notes/latest.json': bucket is unreachable\n",
+        "cannot record 'tests/@example/notes/files/a.test.ts.json': bucket is unreachable\n",
         "cannot record 'tests/@example/notes/check.json': bucket is unreachable\n",
     ]);
 });
 
-test("read file, check and setup durations together without check overwriting files", async () => {
-    // record files with setup, then check separately
+test("read file, check and setup durations", async () => {
+    // record a file, its setup and a check at once, as runners do
     const { store } = bucketStore();
-    await store.record("@example/notes", new Map([["a.test.ts", 250]]), 42_000);
-    await store.check("@example/notes", 8_000);
+    await Promise.all([
+        store.record("@example/notes", "a.test.ts", 250),
+        store.record("@example/notes", "b.test.ts", 750),
+        store.setup("@example/notes", 42_000),
+        store.check("@example/notes", 8_000),
+    ]);
 
-    // expect all three read back cleanly
+    // expect every record
     const read = await store.read("@example/notes");
     expect({
         files: Object.fromEntries(read.files),
         check: read.check,
         setup: read.setup,
     }).toEqual({
-        files: { "a.test.ts": 250 },
+        files: { "a.test.ts": 250, "b.test.ts": 750 },
         check: 8_000,
         setup: 42_000,
     });
 });
 
-test("record check and sharded test outcomes by input digest", async () => {
-    // record check and two separate shards for one input digest
+test("read outcomes by input digest", async () => {
+    // record a check and two files for one input digest
     const { store } = bucketStore();
     await store.check("@example/notes", 4_000, "digest-1");
-    await store.record("@example/notes", new Map([["a.test.ts", 10]]), undefined, "digest-1");
-    await store.record(
-        "@example/notes",
-        new Map([
-            ["b.test.ts", 20],
-            ["c.test.ts", 30],
-        ]),
-        undefined,
-        "digest-1",
-    );
+    await store.record("@example/notes", "a.test.ts", 10, "digest-1");
+    await store.record("@example/notes", "src/b.test.ts", 20, "digest-1");
 
-    // expect both shards and the check under digest-1, and nothing under digest-2
+    // expect both files and the check under digest-1, and nothing under digest-2
     const hit = (await store.read("@example/notes", "digest-1")).outcome;
     const miss = (await store.read("@example/notes", "digest-2")).outcome;
     expect({
         hit: { check: hit.check, files: [...hit.files].toSorted() },
         miss: { check: miss.check, files: [...miss.files] },
     }).toEqual({
-        hit: { check: "pass", files: ["a.test.ts", "b.test.ts", "c.test.ts"] },
+        hit: { check: "pass", files: ["a.test.ts", "src/b.test.ts"] },
         miss: { check: undefined, files: [] },
     });
 });

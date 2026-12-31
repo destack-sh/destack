@@ -60,7 +60,7 @@ export interface CheckRunner {
 export interface TestWork {
     /** The package's directory relative to the workspace root, such as `@destack/object`. */
     readonly package: string;
-    /** Explicit files when splitting browser from non-browser scenarios; empty runs the tier. */
+    /** The files to run, the longest first when several runners share them; empty runs the tier. */
     readonly files: readonly string[];
 }
 
@@ -126,16 +126,16 @@ export class Schedule {
         store: TestStore,
         environment: Environment<"files" | "process" | "host">,
     ): Promise<Schedule> {
-        // compute content-addressed input digests when a shared bucket is active
+        // digest each package's inputs
         const digests =
             store.bucket === undefined
                 ? new Map<string, string>()
                 : await packageDigests(root, packages, environment);
 
-        // read each package's test plan, last recorded durations and cached outcomes
+        // read each package's plan, durations and outcomes
         const { TestPlan } = await import("@destack/test/plan");
         const read = await eachLimited(packages, PACKAGE_CONCURRENCY, async (name) => {
-            // list the package's unit, scenario and browser files alongside their databases
+            // list the package's test files and their databases
             const project = await Project.open(
                 join(root, name),
                 environment,
@@ -176,7 +176,7 @@ export class Schedule {
             };
         });
 
-        // weigh unknown files and checks by every package's median, or an assumed baseline
+        // read the median duration of a file and of a check
         const fileMedian =
             median(read.flatMap(({ durations }) => [...durations.values()])) ??
             ASSUMED_FILE_MILLISECONDS;
@@ -186,13 +186,9 @@ export class Schedule {
         const weighFiles = (
             files: readonly string[],
             durations: ReadonlyMap<string, number>,
-        ): number => {
-            const own = median([...durations.values()]);
+        ): number => sum(files.map(weigherOf(durations, fileMedian)));
 
-            return sum(files.map((file) => durations.get(file) ?? own ?? fileMedian));
-        };
-
-        // pack package checks onto fast runners, skipping packages whose check already succeeded
+        // pack the open package checks onto fast runners
         const checkItems = read
             .filter((entry) => entry.checkOutcome !== "pass")
             .map((entry) => ({
@@ -201,7 +197,7 @@ export class Schedule {
             }));
         const check = packChecks(checkItems);
 
-        // pack unit, non-browser scenario, and browser scenario packages onto their own runners
+        // pack each tier onto its own runners
         const unitTotal = sum(
             read
                 .filter((entry) => entry.unitFiles.length > 0)
@@ -237,7 +233,7 @@ export class Schedule {
                           false,
                       ),
             );
-        // pack independent and distribution-backed scenarios separately so only dependents wait on build
+        // pack the scenarios that wait for the build apart
         const independentEntries = read.filter(
             (entry) => entry.scenarioFiles.length > 0 && !DISTRIBUTION_PACKAGES.has(entry.name),
         );
@@ -352,14 +348,14 @@ function packTests(
     return pack(items, count, (item) => item.weight)
         .filter((bin) => bin.items.length > 0)
         .map((bin) => {
-            // sort each runner's packages and collect their required databases
+            // sort each runner's packages and collect their databases
             const sorted = bin.items.toSorted((left, right) =>
                 left.package.localeCompare(right.package),
             );
             const used = new Set(sorted.flatMap((item) => item.databases));
             const databases = TestDatabase.options.filter((database) => used.has(database));
 
-            // merge shards of the same package on one runner so vitest starts once per package
+            // merge the shards of a package on one runner
             const merged = new Map<string, string[]>();
             for (const item of sorted) {
                 const existing = merged.get(item.package);
@@ -369,10 +365,7 @@ function packTests(
                     existing.push(...item.files);
                 }
             }
-            const work = [...merged].map(([name, files]) => ({
-                package: name,
-                files: files.toSorted(),
-            }));
+            const work = [...merged].map(([name, files]) => ({ package: name, files }));
 
             return {
                 label: labelOf(
@@ -402,11 +395,9 @@ function splitTier(
     target: number,
     limit: number,
 ): TierItem[] {
-    // compute each package's initial shard count against the tier's effective target
+    // count each package's shards
     const weighted = entries.map((entry) => {
-        // weigh each file by its recorded duration or the package and workspace medians
-        const own = median([...entry.durations.values()]);
-        const weightOf = (file: string) => entry.durations.get(file) ?? own ?? fileMedian;
+        const weightOf = weigherOf(entry.durations, fileMedian);
         const total = sum(entry.files.map(weightOf));
 
         return { entry, weightOf, total };
@@ -419,7 +410,7 @@ function splitTier(
             : 1,
     );
 
-    // count the runners needed by sharded packages plus the bin-packed unsharded packages
+    // count the runners
     const neededRunners = () => {
         // sum dedicated shards and pool unsharded package weights
         let sharded = 0;
@@ -450,9 +441,9 @@ function splitTier(
         return sharded + unsharded;
     };
 
-    // trim ceil overshoot from the package whose per-shard weight stays smallest so shards do not double-stack
+    // remove shards past the most runners
     while (neededRunners() > limit) {
-        // find the sharded package with the smallest resulting per-shard weight
+        // find the package whose shards stay lightest
         let best = -1;
         let bestWeight = Infinity;
         for (let index = 0; index < counts.length; index++) {
@@ -478,7 +469,7 @@ function splitTier(
 
     // pack each package's files across its allocated shard count
     return weighted.flatMap(({ entry, weightOf, total }, index) => {
-        // keep single-shard packages unsplit, else balance files across the allocated shards
+        // balance the files over the shards
         const shards = counts[index] ?? 1;
         if (shards === 1) {
             return [
@@ -494,7 +485,7 @@ function splitTier(
 
         return packed.map((bin, shardIndex) => ({
             package: entry.name,
-            files: bin.items.toSorted(),
+            files: bin.items,
             weight: entry.setup + bin.weight,
             databases: entry.databasesOf(bin.items),
             shard: `${shardIndex + 1}/${packed.length}`,
@@ -517,8 +508,7 @@ function splitItems(
     forceFiles: boolean,
 ): TierItem[] {
     // keep small or single-file packages as one item
-    const own = median([...entry.durations.values()]);
-    const weightOf = (file: string) => entry.durations.get(file) ?? own ?? fileMedian;
+    const weightOf = weigherOf(entry.durations, fileMedian);
     const total = sum(files.map(weightOf));
     const shards =
         files.length > 1 && total > target
@@ -540,7 +530,7 @@ function splitItems(
 
     return packed.map((bin, index) => ({
         package: entry.name,
-        files: bin.items.toSorted(),
+        files: bin.items,
         weight: entry.setup + bin.weight,
         databases: entry.databasesOf(bin.items),
         shard: `${index + 1}/${packed.length}`,
@@ -582,6 +572,21 @@ function pack<Packed>(
     }
 
     return bins;
+}
+
+/**
+ * Weigh a package's files by their recorded durations.
+ *
+ * A file without a record weighs as much as the longest one, as it may be new, failed or stopped.
+ * A lower weight would put a stopped file on a full runner, which stops it again.
+ */
+function weigherOf(
+    durations: ReadonlyMap<string, number>,
+    fileMedian: number,
+): (file: string) => number {
+    const longest = durations.size === 0 ? fileMedian : Math.max(...durations.values());
+
+    return (file) => durations.get(file) ?? longest;
 }
 
 /** Read the median of values, absent for none. */

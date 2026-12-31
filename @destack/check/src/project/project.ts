@@ -119,6 +119,14 @@ export interface TestOptions {
 /** A plain TypeScript diagnostic line. */
 const TYPESCRIPT_DIAGNOSTIC = /^(.+?)\((\d+),(\d+)\): (error|warning) (TS\d+): (.*)$/u;
 
+/** What records a package's passing tests in the shared CI test store. */
+interface TestRecorder {
+    /** Record a file that passed, with its duration in milliseconds. */
+    readonly file: (file: string, milliseconds: number) => Promise<void>;
+    /** Record the setup before some files, in milliseconds. */
+    readonly setup: (files: readonly string[], milliseconds: number) => Promise<void>;
+}
+
 /** A package the toolchain checks, fixes and tests. */
 export class Project {
     /** The package's directory. */
@@ -165,11 +173,11 @@ export class Project {
 
     /** Check formatting, types, the README and lints, then run the package's own check. */
     async check(options: { readonly since?: string } = {}): Promise<CheckResult> {
-        // link the engine's packages before the parallel checks resolve them
+        // link the engine's packages
         const started = this.environment.clock.now();
         await this.link();
 
-        // list changed modules when incremental, then run the independent read-only checks in parallel
+        // run the read-only checks in parallel
         const files =
             options.since === undefined
                 ? undefined
@@ -204,7 +212,7 @@ export class Project {
             ...own,
         ]);
 
-        // record a workspace member's whole check duration and outcome for CI's schedule
+        // record the check of a workspace member
         const store = await TestStore.open(this.environment);
         const workspace = await Workspace.read(this.directory, this.environment.files);
         if (options.since === undefined && workspace !== undefined) {
@@ -253,7 +261,7 @@ export class Project {
         options = { ...options, files: named };
         const hasNode = planned.targets.some((target) => target.kind === "node");
 
-        // run listings, updates, benches, filtered, observed and matrix runs and lone packages as asked
+        // record only full runs of a workspace member
         const { isLocked } = await this.#workspace();
         const isRecorded =
             isLocked &&
@@ -265,7 +273,7 @@ export class Project {
             options.isProfiling !== true &&
             options.tiers?.includes("bench") !== true;
 
-        // run directly on bun test and the optional browser runner, recording outcomes when eligible
+        // run directly on bun test and the browser runner
         const direct = this.#directTargets(options, planned);
         if (direct !== undefined) {
             const hasView = planned.targets.some(
@@ -275,26 +283,16 @@ export class Project {
                     target.kind === "hydration" ||
                     target.kind === "browser",
             );
-            const started = this.environment.clock.now();
-            const result = await this.#runDirect(options, direct, hasView);
-            if (result.code === 0 && isRecorded && result.durations.size > 0) {
-                await this.#recordRun(
-                    planned,
-                    options,
-                    result.durations,
-                    started,
-                    result.firstStarted,
-                );
-            }
+            const recorder = isRecorded ? await this.#recorder(planned, options) : undefined;
 
-            return result.code;
+            return await this.#runDirect(options, direct, hasView, recorder);
         }
         const isMatching = Project.#isMatching(options);
         if (!isRecorded && !isMatching) {
             return await this.#run(options, hasNode, undefined, named.length > 0);
         }
 
-        // run the selected files, then record their durations and setup time once the whole run passed
+        // run the selected files and record a passing run
         const selected = named.length === 0 ? this.files(planned, options) : named;
         const directory = await this.environment.files.makeTemporaryDirectory(
             BunFileSystem.owned("destack-test-"),
@@ -313,7 +311,11 @@ export class Project {
                 (await this.environment.files.exists(join(directory, "bun.json")))
             ) {
                 const { durations, firstStarted } = await this.#passes(directory);
-                await this.#recordRun(planned, options, durations, started, firstStarted);
+                const recorder = await this.#recorder(planned, options);
+                await recorder?.setup([...durations.keys()], (firstStarted ?? started) - started);
+                for (const [file, milliseconds] of durations) {
+                    await recorder?.file(file, milliseconds);
+                }
             }
 
             return code;
@@ -322,33 +324,33 @@ export class Project {
         }
     }
 
-    /** Record passing file durations, setup time and input digest in the shared CI test store. */
-    async #recordRun(
-        planned: TestPlan,
-        options: TestOptions,
-        durations: ReadonlyMap<string, number>,
-        started: number,
-        firstStarted: number | undefined,
-    ): Promise<void> {
+    /** Open what records this package's tests in the shared CI test store, absent without one. */
+    async #recorder(planned: TestPlan, options: TestOptions): Promise<TestRecorder | undefined> {
         // skip recording when no shared store is configured
         const store = await TestStore.open(this.environment);
         if (store.bucket === undefined) {
-            return;
+            return undefined;
         }
+
+        // digest the inputs of a run over every database
         const member = await this.member();
-        const hasScenarios = planned.targets.some((target) => target.tier === "scenario");
-        const isScenarioRun =
-            !hasScenarios || [...durations.keys()].some((file) => /\.scenario\./u.test(file));
-        const setup =
-            isScenarioRun && firstStarted !== undefined
-                ? Math.max(0, firstStarted - started)
-                : undefined;
         const workspace = await Workspace.read(this.directory, this.environment.files);
         const digest =
             options.database === undefined && workspace !== undefined
                 ? await this.digest(workspace, member)
                 : undefined;
-        await store.record(member, durations, setup, digest);
+        const hasScenarios = planned.targets.some((target) => target.tier === "scenario");
+
+        return {
+            file: async (file, milliseconds) =>
+                await store.record(member, file, milliseconds, digest),
+            setup: async (files, milliseconds) => {
+                // measure the setup of scenarios where the package has any
+                if (!hasScenarios || files.some((file) => /\.scenario\./u.test(file))) {
+                    await store.setup(member, Math.max(0, milliseconds));
+                }
+            },
+        };
     }
 
     /** List the planned test files in the selected tiers and database. */
@@ -521,7 +523,7 @@ export class Project {
         results: string | undefined,
         isFiltered: boolean,
     ): Promise<number> {
-        // run the selected targets on up to four workers, naming the results file the configuration writes
+        // run the selected targets
         const { process } = this.environment;
         const {
             FILES_VARIABLE,
@@ -620,7 +622,7 @@ export class Project {
               readonly isWholePackageBrowser: boolean;
           }
         | undefined {
-        // fall back to Vitest for list/open, snapshots, profiling, matrix, observations, space, or StyleX-only packages
+        // leave requests that bun test cannot run to Vitest
         const mode = options.mode ?? "run";
         const hasView = planned.targets.some(
             (target) =>
@@ -643,7 +645,7 @@ export class Project {
             return undefined;
         }
 
-        // select matching targets and verify every one runs directly without Vitest
+        // select the targets that match
         const tiers = options.tiers ?? DEFAULT_TIERS;
         const requested = options.files ?? [];
         const filterSet = requested.length > 0 ? new Set(requested) : undefined;
@@ -672,9 +674,12 @@ export class Project {
         }[] = [];
         const browserFiles: string[] = [];
         for (const target of targets) {
-            const files = target.files
-                .filter((file) => filterSet === undefined || filterSet.has(file))
-                .toSorted();
+            // run the requested files in their order
+            const own = new Set(target.files);
+            const files =
+                filterSet === undefined
+                    ? target.files.toSorted()
+                    : [...filterSet].filter((file) => own.has(file));
             if (files.length === 0) {
                 continue;
             }
@@ -728,17 +733,32 @@ export class Project {
             readonly isWholePackageBrowser: boolean;
         },
         hasView: boolean,
-    ): Promise<{
-        readonly code: number;
-        readonly durations: Map<string, number>;
-        readonly firstStarted: number | undefined;
-    }> {
-        // track per-file durations and when the first test process started
-        const durations = new Map<string, number>();
-        let firstStarted: number | undefined;
+        recorder: TestRecorder | undefined,
+    ): Promise<number> {
+        // count the runs left for each file
+        const started = this.environment.clock.now();
+        const left = new Map<string, { runs: number; milliseconds: number }>();
+        for (const file of [...direct.bun.flatMap(({ files }) => files), ...direct.browser]) {
+            const { runs } = left.get(file) ?? { runs: 0 };
+            left.set(file, { runs: runs + 1, milliseconds: 0 });
+        }
+
+        // record each file after its last run
+        const recording: Promise<void>[] = [];
+        const pass = (files: readonly string[], runStarted: number) => {
+            const milliseconds = (this.environment.clock.now() - runStarted) / files.length;
+            for (const file of files) {
+                const entry = present(left.get(file), "the runs of a test file");
+                entry.runs -= 1;
+                entry.milliseconds += milliseconds;
+                if (entry.runs === 0 && recorder !== undefined) {
+                    recording.push(recorder.file(file, entry.milliseconds));
+                }
+            }
+        };
         const codes: number[] = [];
 
-        // run Bun targets concurrently when independent, capping total workers to MOST_WORKERS
+        // run the Bun targets on up to MOST_WORKERS workers
         if (direct.bun.length > 0) {
             const from = checkPackageDirectory();
             const test = createRequire(
@@ -751,8 +771,7 @@ export class Project {
                 Math.min(MOST_WORKERS, this.environment.process.availableParallelism()),
             );
 
-            // run each target's global setups serially to avoid shared fixture collisions,
-            //  then run all bun test shards across a shared worker pool
+            // run the global setups one after another, then the tests
             const prepared: {
                 readonly target: (typeof direct.bun)[number];
                 readonly provided: Readonly<Record<string, unknown>>;
@@ -779,7 +798,10 @@ export class Project {
                         hasView,
                     ),
                 );
-                firstStarted = this.environment.clock.now();
+                if (recorder !== undefined) {
+                    const setup = this.environment.clock.now() - started;
+                    recording.push(recorder.setup([...left.keys()], setup));
+                }
                 let next = 0;
                 const runNext = async (): Promise<void> => {
                     while (next < runs.length) {
@@ -807,23 +829,18 @@ export class Project {
                             report !== undefined &&
                             Project.#isUnmatched(await files.readTextFile(report));
                         codes.push(isUnmatched ? TestCode.unmatched : exited);
-                        if (exited === 0 && run.files.length > 0) {
-                            const perFile = Math.max(
-                                0,
-                                (this.environment.clock.now() - runStarted) / run.files.length,
-                            );
-                            for (const file of run.files) {
-                                durations.set(file, (durations.get(file) ?? 0) + perFile);
-                            }
+                        if (exited === 0) {
+                            pass(run.files, runStarted);
                         }
                     }
                 };
                 await Promise.all(
                     Array.from({ length: Math.min(workers, runs.length) }, () => runNext()),
                 );
+                await Promise.all(recording);
                 const code = TestCode.join(codes);
                 if (code !== TestCode.passed && code !== TestCode.unmatched) {
-                    return { code, durations, firstStarted };
+                    return code;
                 }
             } finally {
                 for (const { teardowns } of prepared.toReversed()) {
@@ -840,24 +857,17 @@ export class Project {
         // run browser scenarios directly when selected
         if (direct.browser.length > 0 && options.browser !== undefined) {
             const browserStarted = this.environment.clock.now();
-            firstStarted ??= browserStarted;
             const code = await options.browser(
                 direct.isWholePackageBrowser ? undefined : direct.browser,
             );
             if (code === 0) {
-                const perFile = Math.max(
-                    0,
-                    (this.environment.clock.now() - browserStarted) / direct.browser.length,
-                );
-                for (const file of direct.browser) {
-                    durations.set(file, (durations.get(file) ?? 0) + perFile);
-                }
+                pass(direct.browser, browserStarted);
             }
-
+            await Promise.all(recording);
             codes.push(code);
         }
 
-        return { code: TestCode.join(codes), durations, firstStarted };
+        return TestCode.join(codes);
     }
 
     /** Report whether Bun's JUnit report counts no test that ran. */
@@ -877,7 +887,7 @@ export class Project {
         readonly provided: Readonly<Record<string, unknown>>;
         readonly teardowns: readonly (() => Promise<void> | void)[];
     }> {
-        // run global setups in-process and collect provided context values for workers
+        // run the global setups and collect the values they provide
         const provided: Record<string, unknown> = {
             tier: target.tier,
             targets: { database: target.database },
@@ -991,7 +1001,7 @@ export class Project {
                 : [join(this.directory, "src/test/index.ts")]
             : undefined;
 
-        // split small scenario suites individually to avoid stragglers, and batch larger suites by worker count
+        // run each file of a small scenario suite alone
         const shardCount =
             options.mode === "watch"
                 ? 1
