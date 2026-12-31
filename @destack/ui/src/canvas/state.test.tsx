@@ -260,6 +260,15 @@ test("duplicate an embed with the whole reference of its object", () => {
     expect(drafts.map(({ form }) => form)).toEqual([embed]);
 });
 
+test("find the handle of a turned box", () => {
+    // press the end corner of a box turned a quarter
+    const { canvas } = canvasOf([]);
+    const box = { x: 0, y: 0, width: 200, height: 100 };
+    const offset = canvas.handleOffset(box, "bottom-right", { x: 50, y: 150 }, Math.PI / 2);
+
+    expect([Math.round(offset.x), Math.round(offset.y)]).toEqual([0, 0]);
+});
+
 test("duplicate a frame with its shapes, binding a copied arrow to the copies", () => {
     const arrow: CanvasForm = {
         kind: "arrow",

@@ -3814,7 +3814,12 @@ function dragHandle(
             canvas.resize(shape, before, side, at, step.shiftKey, step.altKey);
         }
     };
-    const offset = canvas.handleOffset(before, handle, pointOf(event, event.currentTarget));
+    const offset = canvas.handleOffset(
+        before,
+        handle,
+        pointOf(event, event.currentTarget),
+        shape.rotation,
+    );
     follow(
         event,
         canvas,

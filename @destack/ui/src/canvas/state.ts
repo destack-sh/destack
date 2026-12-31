@@ -2216,14 +2216,18 @@ export class CanvasState {
     }
 
     /** Read the distance from a press on a handle to the side or corner of the box it moves. */
-    handleOffset(box: CanvasBox, side: string, press: CanvasPoint): CanvasPoint {
+    handleOffset(box: CanvasBox, side: string, press: CanvasPoint, rotation = 0): CanvasPoint {
+        // find the handle on the canvas, turned with its box
         const at = this.toCanvas(press);
         const edge = {
             x: side.endsWith("left") ? box.x : box.x + box.width,
             y: side.startsWith("top") ? box.y : box.y + box.height,
         };
 
-        return { x: edge.x - at.x, y: edge.y - at.y };
+        // measure from the press
+        const turned = CanvasState.rotated(edge, CanvasState.center(box), rotation);
+
+        return { x: turned.x - at.x, y: turned.y - at.y };
     }
 
     /** List the sides of a shape a person draws on from, without those something lies beside. */
