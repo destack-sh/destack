@@ -3017,6 +3017,20 @@ export class CanvasState {
         this.commit();
     }
 
+    /** Place a shape at a box in its own frame, turned around the middle of the one before. */
+    #boxed(shape: CanvasShape, before: CanvasBox, after: CanvasBox): CanvasShape {
+        // turn the new middle back to the canvas
+        const middle = CanvasState.center(before);
+        const turned = CanvasState.rotated(CanvasState.center(after), middle, shape.rotation);
+
+        // keep its place within its parent
+        return {
+            ...shape,
+            x: shape.x + (turned.x - after.width / 2 - before.x),
+            y: shape.y + (turned.y - after.height / 2 - before.y),
+        };
+    }
+
     /** Mirror the selection across the middle of its box, with the shapes inside it. */
     flip(axis: "horizontal" | "vertical"): void {
         // take the movable selection and the middle of its box
@@ -3350,51 +3364,31 @@ export class CanvasState {
         return ROTATABLE_KINDS.has(shape.form.kind);
     }
 
-    /**
-     * Resize a shape from its box before by the side of a handle dragged to a canvas point.
-     *
-     * A proportional resize from a corner keeps the box's ratio of width to height.
-     */
+    /** Resize a shape by a side or corner, to where it goes in the shape's own frame. */
     resize(
         shape: CanvasShape,
-        before: CanvasBox,
         side: CanvasHandle,
         point: CanvasPoint,
-        isProportional: boolean,
-        isCentered: boolean,
+        how: { readonly isProportional: boolean; readonly isCentered: boolean },
     ): void {
-        // size the box in the shape's own frame, turned back around its middle before
-        const middle = CanvasState.center(before);
-        const local = CanvasState.rotated(point, middle, -shape.rotation);
-        const {
-            x: left,
-            y: top,
-            width,
-            height,
-        } = CanvasState.sized(before, side, local, isProportional, isCentered);
+        // size the box
+        const before = this.box(shape);
+        const sized = CanvasState.sized(before, side, point, how.isProportional, how.isCentered);
 
-        // turn the new middle back to the canvas
-        const shownHeight = shape.form.kind === "text" ? before.height : height;
-        const turned = CanvasState.rotated(
-            { x: left + width / 2, y: top + shownHeight / 2 },
-            middle,
-            shape.rotation,
-        );
-
-        // keep its place within its parent, and the parts of its kind
-        const origin = this.origin(shape);
-        const x = shape.x + (turned.x - width / 2 - origin.x);
-        const y = shape.y + (turned.y - shownHeight / 2 - origin.y);
+        // place it, at a text's own height
         const { form } = shape;
+        const after = form.kind === "text" ? { ...sized, height: before.height } : sized;
+        const { width, height } = after;
+        const placed = this.#boxed(shape, before, after);
         if (form.kind === "text") {
-            this.preview([{ ...shape, x, y, form: { ...form, width } }]);
+            this.preview([{ ...placed, form: { ...form, width } }]);
         } else if (
             form.kind === "box" ||
             form.kind === "note" ||
             form.kind === "frame" ||
             form.kind === "embed"
         ) {
-            this.preview([{ ...shape, x, y, form: { ...form, width, height } }]);
+            this.preview([{ ...placed, form: { ...form, width, height } }]);
         }
     }
 
@@ -3534,23 +3528,32 @@ export class CanvasState {
               ? spanOf(-bottom, -middle.y, -point.y)
               : before.height;
 
-        // keep the ratio from a corner, by the side that grew the most
-        const isCorner = side.includes("-");
-        if (isProportional && isCorner && before.height > 0) {
+        // keep the ratio, by the side moved or the one of a corner that grew the most
+        const isLevel = side === "left" || side === "right";
+        const isUpright = side === "top" || side === "bottom";
+        const isScaled = isProportional && before.width > 0 && before.height > 0;
+        if (isScaled) {
             const ratio = before.width / before.height;
-            if (width / height > ratio) {
+            if (isLevel || (!isUpright && width / height > ratio)) {
                 height = width / ratio;
             } else {
                 width = height * ratio;
             }
         }
 
-        // grow around the middle, else keep the sides across from the handle
-        if (isCentered) {
-            return { x: middle.x - width / 2, y: middle.y - height / 2, width, height };
-        }
-        const x = side.endsWith("left") ? right - width : before.x;
-        const y = side.startsWith("top") ? bottom - height : before.y;
+        // grow around the middle where the handle moves no side, else away from the sides across
+        const x =
+            isCentered || (isScaled && isUpright)
+                ? middle.x - width / 2
+                : side.endsWith("left")
+                  ? right - width
+                  : before.x;
+        const y =
+            isCentered || (isScaled && isLevel)
+                ? middle.y - height / 2
+                : side.startsWith("top")
+                  ? bottom - height
+                  : before.y;
 
         return { x, y, width, height };
     }

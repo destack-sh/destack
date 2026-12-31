@@ -413,23 +413,34 @@ test("resize from a corner, keeping the ratio with Shift and the turned shape's 
         outline: "rectangle",
         radius: 8,
     };
-    const resized = (rotation: number, point: { x: number; y: number }, isLocked: boolean) => {
+    const resized = (
+        rotation: number,
+        point: { x: number; y: number },
+        isLocked: boolean,
+        side: CanvasHandle = "bottom-right",
+    ) => {
         const shape = { ...shapeOf("a", null, wide), rotation };
         const { canvas, changes } = canvasOf([shape]);
-        canvas.resize(shape, canvas.box(shape), "bottom-right", point, isLocked, false);
+        canvas.resize(shape, side, point, {
+            isProportional: isLocked,
+            isCentered: false,
+        });
         canvas.commit();
 
         return changes;
     };
 
-    // drag the corner of an upright box freely, then keeping its ratio, then of a box half turned
+    // drag the corner of an upright box freely, then keeping its ratio, then of a half turned box
+    //  in its own frame
     expect({
         free: resized(0, { x: 100, y: 30 }, false),
         kept: resized(0, { x: 100, y: 30 }, true),
-        turned: resized(Math.PI, { x: -10, y: -10 }, false),
+        side: resized(0, { x: 100, y: 30 }, true, "right"),
+        turned: resized(Math.PI, { x: 50, y: 30 }, false),
     }).toEqual({
         free: [{ id: "a", form: { ...wide, width: 100, height: 30 } }],
         kept: [{ id: "a", form: { ...wide, width: 100, height: 50 } }],
+        side: [{ id: "a", y: -15, form: { ...wide, width: 100, height: 50 } }],
         // the turned box keeps its far corner at (40, 20) and grows up and left
         turned: [{ id: "a", x: -10, y: -10, form: { ...wide, width: 50, height: 30 } }],
     });
@@ -661,8 +672,11 @@ test.for<[string, readonly string[], Drag]>([
     [
         "resize a turned box in a group",
         ["turned"],
-        (canvas, [shape], before, point) =>
-            canvas.resize(present(shape, "the box"), before, "right", point, false, false),
+        (canvas, [shape], _, point) =>
+            canvas.resize(present(shape, "the box"), "right", point, {
+                isProportional: false,
+                isCentered: false,
+            }),
     ],
     [
         "rotate a box in a group",

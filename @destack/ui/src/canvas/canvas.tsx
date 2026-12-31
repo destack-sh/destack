@@ -3743,7 +3743,14 @@ function scaleSelection(
             // keep the handle under the pointer where it was pressed
             const { x, y } = canvas.toCanvas(point);
             const at = snapPoint(canvas, snap, { x: x + offset.x, y: y + offset.y }, step);
-            canvas.scale(from, before, side, at, step.shiftKey, step.altKey);
+            canvas.scale(
+                from,
+                before,
+                side,
+                at,
+                canvas.isProportional(from, step.shiftKey),
+                step.altKey,
+            );
         },
         (isMoved) => {
             canvas.showGuides([]);
@@ -3810,8 +3817,14 @@ function dragHandle(
                 HANDLES.find((each) => each === handle),
                 `the handle '${handle}'`,
             );
-            const at = shape.rotation === 0 ? snapPoint(canvas, snap, point, step) : point;
-            canvas.resize(shape, before, side, at, step.shiftKey, step.altKey);
+            const at =
+                shape.rotation === 0
+                    ? snapPoint(canvas, snap, point, step)
+                    : CanvasState.rotated(point, CanvasState.center(before), -shape.rotation);
+            canvas.resize(shape, side, at, {
+                isProportional: canvas.isProportional([shape], step.shiftKey),
+                isCentered: step.altKey,
+            });
         }
     };
     const offset = canvas.handleOffset(
