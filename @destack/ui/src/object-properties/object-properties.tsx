@@ -573,15 +573,11 @@ function ObjectPropertyField(properties: ObjectFieldProperties): JSX.Element {
         <Switch
             fallback={
                 <PropertyRow icon={properties.object.fieldIcon(properties.name)} label={label()}>
-                    <Show when={input()} fallback={<ObjectPropertyValue {...properties} />}>
-                        {(inline) => (
-                            <Show
-                                when={properties.isSettable}
-                                fallback={<ObjectPropertyText {...properties} />}
-                            >
-                                <ObjectPropertyInput {...properties} input={inline()} />
-                            </Show>
-                        )}
+                    <Show
+                        when={properties.isSettable ? input() : undefined}
+                        fallback={<ObjectPropertyValue {...properties} />}
+                    >
+                        {(inline) => <ObjectPropertyInput {...properties} input={inline()} />}
                     </Show>
                 </PropertyRow>
             }
@@ -604,7 +600,7 @@ function ObjectPropertyField(properties: ObjectFieldProperties): JSX.Element {
             </Match>
 
             {/* A structure, under its label */}
-            <Match when={isBlock() && input()}>
+            <Match when={properties.isSettable && isBlock() && input()}>
                 {(block) => (
                     <ObjectPropertySection {...properties} label={label()}>
                         <ObjectPropertyInput {...properties} input={block()} />
@@ -613,7 +609,7 @@ function ObjectPropertyField(properties: ObjectFieldProperties): JSX.Element {
             </Match>
 
             {/* A variant, whose kind sits beside its label */}
-            <Match when={isVariant() && input()}>
+            <Match when={properties.isSettable && isVariant() && input()}>
                 {(variant) => (
                     <div data-slot="object-property" {...style.attrs(styles.variant)}>
                         <ObjectPropertyInput {...properties} input={variant()} />
@@ -1343,15 +1339,32 @@ export interface ObjectPropertyLineProperties {
 
 /** Render a line of properties: one field beside its label, or numbers side by side. */
 export function ObjectPropertyLine(properties: ObjectPropertyLineProperties): JSX.Element {
+    // set neighbours side by side only while the person sets them
+    const isSettable = useSettable({
+        get object() {
+            return properties.object;
+        },
+        get rows() {
+            return properties.rows;
+        },
+        get name() {
+            return present(properties.names[0], "a line's field");
+        },
+    });
+
     return (
         <Show
-            when={properties.names.length > 1}
+            when={properties.names.length > 1 && isSettable()}
             fallback={
-                <ObjectProperty
-                    object={properties.object}
-                    rows={properties.rows}
-                    name={present(properties.names[0], "a line's field")}
-                />
+                <For each={properties.names}>
+                    {(name) => (
+                        <ObjectProperty
+                            object={properties.object}
+                            rows={properties.rows}
+                            name={name}
+                        />
+                    )}
+                </For>
             }
         >
             <ValueLine xstyle={styles.line}>
@@ -1410,7 +1423,7 @@ function ObjectPropertyText(properties: ObjectPropertyProperties): JSX.Element {
 }
 
 /** Render a field's value: the pill that sets it, or the value the objects share as it is. */
-function ObjectPropertyValue(properties: ObjectPropertyProperties): JSX.Element {
+function ObjectPropertyValue(properties: ObjectFieldProperties): JSX.Element {
     // read the values its input has from the rows
     const values = () => {
         const { object, name, rows } = properties;
@@ -1439,10 +1452,7 @@ function ObjectPropertyValue(properties: ObjectPropertyProperties): JSX.Element 
     );
 
     return (
-        <Show
-            when={properties.object.isSettable(properties.name, properties.rows)}
-            fallback={<ObjectPropertyText {...properties} />}
-        >
+        <Show when={properties.isSettable} fallback={<ObjectPropertyText {...properties} />}>
             <ObjectPropertyItem>
                 <ObjectPropertySelect
                     action={properties.object.setter(properties.name)}

@@ -424,7 +424,13 @@ function draw(
 
     return (
         <span {...style.attrs(styles.choice)}>
-            <Show when={kind}>{(shown) => <ChoiceIcon choice={Choice.of(shown(), locale)} />}</Show>
+            <Show when={kind?.icon === undefined ? undefined : kind}>
+                {(shown) => (
+                    <span {...style.attrs(styles.icon)}>
+                        <ChoiceIcon choice={Choice.of(shown(), locale)} />
+                    </span>
+                )}
+            </Show>
             <span {...style.attrs(styles.title)}>{ValueType.plain(type, value, locale)}</span>
         </span>
     );

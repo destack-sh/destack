@@ -7,6 +7,7 @@ import { expect, onTestFinished, test } from "@destack/test";
 import { ActionHost, ActionRegistry } from "@destack/view";
 import { render, wait } from "@destack/view/test";
 import { ObjectProperty, ObjectPropertyLines } from "./index.ts";
+import { PropertyLockContext } from "./object-properties.tsx";
 
 /** A shape set by its position, size, turn, lock and name. */
 const shape = defineObject(
@@ -184,6 +185,67 @@ test("write a variant's other kind whole", async () => {
     // expect the kind alone, without the other's members cleared
     expect(given).toEqual([
         { id: [letter.reference(Scope.universe.id, "letter-1")], state: { kind: "sent" } },
+    ]);
+});
+
+/** Rooms, whose fields a lock leaves as text. */
+const room = defineObject(
+    {
+        name: "room",
+        plural: "rooms",
+        title: t`${plural(argument("count"), { one: "room", other: "rooms" })}`,
+        scope: Scope.universe.id,
+        fields: {
+            kind: field
+                .variant({
+                    office: { title: t`Office`, members: {} },
+                    hall: {
+                        title: t`Hall`,
+                        members: { seats: field.number().labeled(t`seats`) },
+                    },
+                })
+                .labeled(t`kind`),
+            floor: field.number().labeled(t`floor`),
+            area: field.number().labeled(t`area`),
+            door: field
+                .enum({ open: { title: t`Open` }, shut: { title: t`Shut` } })
+                .labeled(t`door`),
+        },
+        access: { permissions: { read: none(), write: none() } },
+    },
+    (method) => ({ update: method.update({ permission: "write" }) }),
+);
+
+test("show locked fields as text", async () => {
+    // draw a hall alone, then inside a lock
+    const row = {
+        id: "room-1",
+        scope: Scope.universe.id,
+        kind: { kind: "hall", seats: 40 },
+        floor: 2,
+        area: 90,
+        door: "open",
+    };
+    const shown = [];
+    for (const isLocked of [false, true]) {
+        const { container } = render(
+            () => (
+                <PropertyLockContext value={() => isLocked}>
+                    <ObjectPropertyLines object={room} rows={[row]} />
+                </PropertyLockContext>
+            ),
+            { actions: attach() },
+        );
+        await wait(0);
+        shown.push({
+            text: isLocked ? container.textContent : undefined,
+            controls: container.querySelectorAll("button, input, [role=radio]").length > 0,
+        });
+    }
+
+    expect(shown).toEqual([
+        { text: undefined, controls: true },
+        { text: "KindHall · Seats: 40Floor2Area90DoorOpen", controls: false },
     ]);
 });
 
