@@ -7,7 +7,6 @@ import {
     Canvas,
     CanvasSelection,
     CanvasShapes,
-    CanvasStylePanel,
     CanvasFooter,
     CanvasToolbar,
     CanvasViewport,
@@ -297,11 +296,7 @@ export const canvasPlan = defineScenario({
     interaction: viewInteraction,
     name: "plan",
     layout: "fullscreen",
-    render: () => (
-        <Plan>
-            <CanvasStylePanel />
-        </Plan>
-    ),
+    render: () => <Plan />,
     then: [
         { count: { text: "Reviewed?" }, is: 1 },
         { count: { role: "toolbar", name: "Tools" }, is: 1 },
@@ -558,46 +553,13 @@ export const canvasMenu = defineScenario({
     ],
 });
 
-/** Offer the parts of a style each kind of shape draws. */
-export const canvasStyle = defineScenario({
-    of: Canvas,
-    interaction: viewInteraction,
-    name: "style",
-    layout: "fullscreen",
-    render: () => (
-        <Plan>
-            <CanvasStylePanel />
-        </Plan>
-    ),
-    when: [
-        {
-            click: { text: "How a release ships" },
-            then: [
-                { count: { css: "[aria-label=Thickness]" }, is: 0 },
-                { count: { css: "[aria-label='Text size']" }, is: 1 },
-            ],
-        },
-        {
-            click: { text: "Reviewed?" },
-            then: [
-                { count: { css: "[aria-label=Thickness]" }, is: 1 },
-                { count: { css: "[aria-label='Text size']" }, is: 1 },
-            ],
-        },
-    ],
-});
-
-/** Draw freehand round to the start and fill it, then keep the box tool in hand for two boxes. */
+/** Draw a loop freehand and fill it, then keep the box tool in hand for two boxes. */
 export const canvasFill = defineScenario({
     of: Canvas,
     interaction: viewInteraction,
     name: "fill",
     layout: "fullscreen",
-    render: () => (
-        <Plan>
-            <CanvasStylePanel />
-        </Plan>
-    ),
+    render: () => <Plan />,
     when: [
         // draw a loop
         { focus: PLANE },
@@ -609,7 +571,12 @@ export const canvasFill = defineScenario({
         { pointerMove: PLANE, position: { x: 1030, y: 660 } },
         { pointerMove: PLANE, position: { x: 1012, y: 524 } },
         { pointerUp: {} },
-        { click: { role: "radio", name: "Solid" } },
+
+        // fill it
+        { press: "v" },
+        { click: PLANE, position: { x: 1105, y: 530 } },
+        { click: { role: "button", name: "Fill" } },
+        { click: { role: "menuitemradio", name: "Solid" } },
 
         // keep the box tool for two boxes
         { focus: PLANE },

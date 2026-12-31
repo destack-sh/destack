@@ -741,7 +741,7 @@ export class CanvasState {
     readonly #setWhole: (isWhole: boolean) => void;
     /** The box a person drags out to select, in canvas pixels. */
     readonly marquee: Accessor<CanvasBox | undefined>;
-    /** The values each part of the look has on the selected shapes, besides one pointed at. */
+    /** The values of each part of the look: of the selected shapes, else of the next one. */
     readonly looks: Accessor<Readonly<Record<keyof CanvasStyle, readonly JsonValue[]>>>;
     /** The look new shapes take. */
     readonly style: Accessor<CanvasStyle>;
@@ -1088,8 +1088,11 @@ export class CanvasState {
         });
         this.looks = createMemo(
             () => {
-                // read each part from the stored shapes, none for one that no shape draws
+                // read each part of the next shape, else of the stored ones, none where none draws it
                 const valuesOf = (part: keyof CanvasStyle): readonly JsonValue[] => {
+                    if (this.selection().length === 0) {
+                        return this.isDrawn(part) ? [this.style()[part]] : [];
+                    }
                     const looks = this.styled(part).flatMap(({ id }) => {
                         const shape = this.#stored().get(id);
 
@@ -1113,6 +1116,22 @@ export class CanvasState {
                 };
             },
             { equals: (one, other) => JsonValue.equals(one, other) },
+        );
+
+        // draw new shapes in the look of a lone selected shape, also after an inspector changes it
+        createEffect(
+            () => {
+                const [lone, ...others] = this.selection();
+                const shape =
+                    lone === undefined || others.length > 0 ? undefined : this.#stored().get(lone);
+
+                return shape && { look: shape.style, isNote: shape.form.kind === "note" };
+            },
+            (next) => {
+                if (next !== undefined) {
+                    this.#restyleNew(next.look, next.isNote);
+                }
+            },
         );
     }
 
@@ -1625,18 +1644,13 @@ export class CanvasState {
         this.zoomBy(direction === 1 ? ZOOM_STEP : 1 / ZOOM_STEP);
     }
 
-    /** Whether a person styles shapes: some selected, or a drawing tool in hand. */
-    isStyling(): boolean {
-        return this.selection().length > 0 || TOOL_KINDS[this.tool()] !== undefined;
-    }
-
-    /** Whether a selected shape, else the shape of the tool in hand, draws a part of a style. */
+    /** Whether a selected shape, else the next one, draws a part of a style. */
     isDrawn(part: keyof CanvasStyle): boolean {
-        const drawn = TOOL_KINDS[this.tool()];
+        const next = TOOL_KINDS[this.tool()];
 
-        return this.selection().length > 0 || drawn === undefined
-            ? this.styled(part).length > 0
-            : CANVAS_STYLES[drawn].has(part);
+        return this.selection().length === 0
+            ? next !== undefined && CANVAS_STYLES[next].has(part)
+            : this.styled(part).length > 0;
     }
 
     /** List the unlocked selected shapes that draw a part of a style, those in a group for it. */
@@ -1776,11 +1790,17 @@ export class CanvasState {
             : CANVAS_TOOLS;
     }
 
-    /** Pick what a press does, keeping the selection. */
+    /** Pick what a press does, keeping the selection but for a pen. */
     use(tool: CanvasTool, outline: CanvasOutline = untrack(this.outline)): void {
+        // take the tool in hand
         this.#setTool(tool);
         this.#setOutline(outline);
         this.#setEditing(undefined);
+
+        // draw freehand without a selection
+        if (STROKE_TOOLS.has(tool)) {
+            this.#setSelection([]);
+        }
     }
 
     /** Pick the frame tool with the size a click gives a frame, none for the default. */
@@ -1800,14 +1820,6 @@ export class CanvasState {
         this.#setSelection(next);
         if (!next.includes(untrack(this.editing) ?? "")) {
             this.#setEditing(undefined);
-        }
-
-        // draw new shapes in the look of a lone selected shape
-        const [lone] = next;
-        const shape =
-            next.length === 1 && lone !== undefined ? untrack(this.byId).get(lone) : undefined;
-        if (shape !== undefined) {
-            this.#restyleNew(shape.style, shape.form.kind === "note");
         }
 
         return next;
@@ -1953,6 +1965,12 @@ export class CanvasState {
             // pick the tool, and leave the selection, then the tool
             handle(useTool, {
                 isEnabled: () => !this.isLoading(),
+                current: (input) =>
+                    input === "tool"
+                        ? [this.tool()]
+                        : input === "outline"
+                          ? [this.outline()]
+                          : undefined,
                 run: ({ values }) => {
                     // take only a tool the canvas offers, after the path under the pen
                     if (this.tools().includes(values.tool)) {
@@ -2316,7 +2334,7 @@ export class CanvasState {
         this.commit();
     }
 
-    /** Create a shape a person drew, select it, and edit its text when it is mostly text. */
+    /** Create a shape a person drew: select it, edit a text or note, and leave a stroke. */
     create(shape: CanvasShape): void {
         // ask the owner to keep the shape
         if (!untrack(() => this.isEditable())) {
@@ -2325,11 +2343,13 @@ export class CanvasState {
         this.stopFitting();
         this.#write(CanvasChange.of({ added: [CanvasState.#settled(shape)] }));
 
-        // write a text or note at once, else select the shape
+        // write a text or note at once
         const isText = shape.form.kind === "text" || shape.form.kind === "note";
         if (isText) {
             this.edit(shape.id);
-        } else {
+        }
+        // select another shape, unless the pen draws on
+        else if (!STROKE_TOOLS.has(untrack(this.tool))) {
             this.select([shape.id]);
         }
     }

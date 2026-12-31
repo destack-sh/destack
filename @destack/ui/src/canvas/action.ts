@@ -188,9 +188,9 @@ export const styleStroke = defineAction({
     input: {
         stroke: field
             .enum({
-                small: { title: t.context("option")`Small` },
-                medium: { title: t.context("option")`Medium` },
-                large: { title: t.context("option")`Large` },
+                small: { title: t.context("option")`Small`, icon: "circle-small" },
+                medium: { title: t.context("option")`Medium`, icon: "circle" },
+                large: { title: t.context("option")`Large`, icon: "circle-dot" },
             })
             .labeled(t.context("label")`thickness`),
     },

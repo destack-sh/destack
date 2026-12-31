@@ -396,7 +396,12 @@ export const canvasStrokes = defineScenario({
                 { count: { css: "[data-handle]" }, is: 0 },
             ],
         },
-        { press: "v", then: [{ count: { css: "[data-handle=top-left]" }, is: 1 }] },
+        { press: "v", then: [{ count: { css: "[data-handle]" }, is: 0 }] },
+        {
+            click: PLANE,
+            position: { x: 310, y: 710 },
+            then: [{ count: { css: "[data-handle=top-left]" }, is: 1 }],
+        },
     ],
 });
 

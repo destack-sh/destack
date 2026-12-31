@@ -61,7 +61,6 @@ import { Ink, type InkSample, InkStroke } from "./ink.ts";
 import { Outline } from "./outline.ts";
 import { CanvasPath } from "./path.ts";
 import { CanvasImages, CanvasImagesContext } from "./image.ts";
-import { CanvasPalette } from "./palette.tsx";
 import type { CanvasPicture } from "./picture.ts";
 import { CanvasSelectionToolbar } from "./selection.tsx";
 import {
@@ -141,7 +140,6 @@ import { ToolbarSeparator } from "../toolbar/index.ts";
 import { icons } from "../icon/icons.stylex.ts";
 import { TOUCH, Zoom } from "../interaction/index.ts";
 import { type ElementProperties, mergeProperties, renderElement } from "../render/index.ts";
-import { Slider } from "../slider/index.ts";
 import { Toggle } from "../toggle/index.ts";
 import { ToggleGroup, ToggleGroupItem } from "../toggle-group/index.ts";
 import { Tooltip, TooltipContent, TooltipTrigger } from "../tooltip/index.ts";
@@ -256,29 +254,8 @@ const CORNERS = HANDLES.filter((handle) => handle.includes("-"));
 /** The font stack of each face: the theme's text, headings and code. */
 const FACES = { sans: font.text, serif: font.display, mono: font.code } as const;
 
-/** The names of the faces. */
-const FACE_TITLES = {
-    sans: t.context("option")`Sans`,
-    serif: t.context("option")`Serif`,
-    mono: t.context("option")`Mono`,
-} as const;
-
-/** The names and icons of the sides text lines up at. */
-const ALIGNS = {
-    start: { title: t.context("option")`Start`, icon: "text-align-start" },
-    center: { title: t.context("option")`Center`, icon: "text-align-center" },
-    end: { title: t.context("option")`End`, icon: "text-align-end" },
-} as const;
-
 /** The alignment of a label between top and bottom. */
 const LEVELS = { top: "flex-start", middle: "center", bottom: "flex-end" } as const;
-
-/** The names of the fills. */
-const FILLS = {
-    none: t.context("option")`None`,
-    semi: t.context("option")`Semi`,
-    solid: t.context("option")`Solid`,
-} as const;
 
 /** The file types an import takes. */
 const IMPORT_TYPES = "application/json,.json,image/*";
@@ -398,7 +375,7 @@ const styles = style.create({
     fade: (opacity: number) => ({ opacity }),
     face: (face: string) => ({ fontFamily: face }),
     sideAt: (side: string, level: string) => ({ justifyContent: side, alignItems: level }),
-    // let a fill take presses
+    // let the inside take presses
     pressable: {
         pointerEvents: "all",
     },
@@ -749,22 +726,6 @@ const styles = style.create({
         position: "relative",
         gridColumn: 1,
         pointerEvents: "auto",
-    },
-    side: {
-        insetBlockStart: space[4],
-        insetInlineEnd: space[4],
-        flexDirection: "column",
-        alignItems: "stretch",
-        gap: space[2],
-        padding: space[2],
-    },
-    // draw a fill's preview as a small rounded square
-    preview: {
-        inlineSize: 14,
-        blockSize: 14,
-        borderRadius: 3,
-        borderWidth: 1.5,
-        borderStyle: "solid",
     },
     // fit three digits, so the buttons beside it stay
     percent: {
@@ -1187,6 +1148,16 @@ export function CanvasViewport(properties: CanvasViewportProperties): JSX.Elemen
         const at = canvas.toCanvas(pointOf(event, view));
         onFiles([...event.dataTransfer.files], (embeds) => canvas.embed(embeds, at));
     };
+
+    // focus the canvas for a crop that starts in an inspector
+    createEffect(
+        () => canvas.editingPicture()?.shape.id,
+        (cropped) => {
+            if (cropped !== undefined) {
+                element?.focus({ preventScroll: true });
+            }
+        },
+    );
 
     // show the backdrop where the camera stands, and the tool's cursor
     const placed = () => {
@@ -2085,7 +2056,11 @@ function StrokeView(properties: {
             </Show>
             <path d={path()} {...style.attrs(inkOf(properties.shape, properties.layer))} />
             <Show when={properties.layer === "over"}>
-                <path data-shape={properties.shape.id} d={path()} {...style.attrs(styles.hit)} />
+                <path
+                    data-shape={properties.shape.id}
+                    d={path()}
+                    {...style.attrs(styles.hit, styles.pressable)}
+                />
             </Show>
         </svg>
     );
@@ -2936,242 +2911,6 @@ function FrameSizeMenu(): JSX.Element {
                         actions.start(useTool, element, { tool: "frame", size })
                     }
                 />
-            )}
-        </Show>
-    );
-}
-
-/** Render the look of the selection, or of new shapes: swatch, fill, edge and thickness. */
-export function CanvasStylePanel(properties: CanvasElementProperties): JSX.Element {
-    // read the look of the first selected shape, else of new shapes
-    const canvas = useCanvas();
-    const locale = useLocale();
-    const current = (): CanvasStyle => {
-        const [id] = canvas.selection();
-        const shape = id === undefined ? undefined : canvas.byId().get(id);
-
-        return shape?.style ?? canvas.style();
-    };
-
-    // give the slider one list per opacity
-    const opacity = createMemo(() => [current().opacity], {
-        equals: ([one], [other]) => one === other,
-    });
-
-    // show the parts a selected shape or the tool in hand draws
-    const isDrawn = (part: keyof CanvasStyle): boolean => canvas.isDrawn(part);
-
-    // show while a person styles shapes
-    return (
-        <Show when={canvas.isStyling()}>
-            {renderElement(
-                "div",
-                "canvas-style",
-                properties,
-                [[surface.popover, styles.dock], styles.side],
-                {
-                    get "aria-label"() {
-                        return locale().render(t.context("label")`Style`);
-                    },
-                    get children() {
-                        return (
-                            <>
-                                {/* Swatches */}
-                                <Show when={isDrawn("color")}>
-                                    <CanvasPalette
-                                        isPicked={(name) => current().color === name}
-                                        onPick={(name) =>
-                                            canvas.restyle({ color: name, background: name })
-                                        }
-                                    />
-                                </Show>
-
-                                {/* Fill */}
-                                <Show when={isDrawn("fill")}>
-                                    <ToggleGroup
-                                        value={current().fill}
-                                        disallowEmptySelection
-                                        aria-label={locale().render(t.context("label")`Fill`)}
-                                        onValueChange={(value: string) =>
-                                            pickFrom(value, ["none", "semi", "solid"], (fill) =>
-                                                canvas.restyle({ fill }),
-                                            )
-                                        }
-                                    >
-                                        <For each={["none", "semi", "solid"] as const}>
-                                            {(fill) => (
-                                                <ToggleGroupItem
-                                                    value={fill}
-                                                    isIconOnly
-                                                    aria-label={locale().render(FILLS[fill])}
-                                                >
-                                                    <span
-                                                        {...style.attrs(
-                                                            styles.preview,
-                                                            previewOf(fill, current()),
-                                                        )}
-                                                    />
-                                                </ToggleGroupItem>
-                                            )}
-                                        </For>
-                                    </ToggleGroup>
-                                </Show>
-
-                                {/* Edge */}
-                                <Show when={isDrawn("dash")}>
-                                    <ToggleGroup
-                                        value={current().dash}
-                                        disallowEmptySelection
-                                        aria-label={locale().render(t.context("label")`Edge`)}
-                                        onValueChange={(value: string) =>
-                                            pickFrom(value, ["solid", "dashed", "dotted"], (dash) =>
-                                                canvas.restyle({ dash }),
-                                            )
-                                        }
-                                    >
-                                        <ToggleGroupItem
-                                            value="solid"
-                                            isIconOnly
-                                            aria-label={locale().render(t.context("option")`Solid`)}
-                                        >
-                                            <Icon icon="minus" />
-                                        </ToggleGroupItem>
-                                        <ToggleGroupItem
-                                            value="dashed"
-                                            isIconOnly
-                                            aria-label={locale().render(
-                                                t.context("option")`Dashed`,
-                                            )}
-                                        >
-                                            <Icon icon="ellipsis" />
-                                        </ToggleGroupItem>
-                                        <ToggleGroupItem
-                                            value="dotted"
-                                            isIconOnly
-                                            aria-label={locale().render(
-                                                t.context("option")`Dotted`,
-                                            )}
-                                        >
-                                            <Icon icon="grip-horizontal" />
-                                        </ToggleGroupItem>
-                                    </ToggleGroup>
-                                </Show>
-
-                                {/* Thickness */}
-                                <Show when={isDrawn("stroke")}>
-                                    <ToggleGroup
-                                        value={current().stroke}
-                                        disallowEmptySelection
-                                        aria-label={locale().render(t.context("label")`Thickness`)}
-                                        onValueChange={(value: string) =>
-                                            pickFrom(value, ["small", "medium", "large"], (width) =>
-                                                canvas.restyle({ stroke: width }),
-                                            )
-                                        }
-                                    >
-                                        <ToggleGroupItem value="small">S</ToggleGroupItem>
-                                        <ToggleGroupItem value="medium">M</ToggleGroupItem>
-                                        <ToggleGroupItem value="large">L</ToggleGroupItem>
-                                    </ToggleGroup>
-                                </Show>
-
-                                {/* Text size */}
-                                <Show when={isDrawn("text")}>
-                                    <ToggleGroup
-                                        value={current().text}
-                                        disallowEmptySelection
-                                        aria-label={locale().render(t.context("label")`Text size`)}
-                                        onValueChange={(value: string) =>
-                                            pickFrom(
-                                                value,
-                                                ["small", "medium", "large", "huge"],
-                                                (height) => canvas.restyle({ text: height }),
-                                            )
-                                        }
-                                    >
-                                        <ToggleGroupItem value="small">S</ToggleGroupItem>
-                                        <ToggleGroupItem value="medium">M</ToggleGroupItem>
-                                        <ToggleGroupItem value="large">L</ToggleGroupItem>
-                                        <ToggleGroupItem value="huge">XL</ToggleGroupItem>
-                                    </ToggleGroup>
-                                </Show>
-
-                                {/* Font */}
-                                <Show when={isDrawn("font")}>
-                                    <ToggleGroup
-                                        value={current().font}
-                                        disallowEmptySelection
-                                        aria-label={locale().render(t.context("label")`Font`)}
-                                        onValueChange={(value: string) =>
-                                            pickFrom(value, ["sans", "serif", "mono"], (face) =>
-                                                canvas.restyle({ font: face }),
-                                            )
-                                        }
-                                    >
-                                        <For each={["sans", "serif", "mono"] as const}>
-                                            {(face) => (
-                                                <ToggleGroupItem
-                                                    value={face}
-                                                    isIconOnly
-                                                    aria-label={locale().render(FACE_TITLES[face])}
-                                                >
-                                                    <span
-                                                        {...style.attrs(styles.face(FACES[face]))}
-                                                    >
-                                                        Aa
-                                                    </span>
-                                                </ToggleGroupItem>
-                                            )}
-                                        </For>
-                                    </ToggleGroup>
-                                </Show>
-
-                                {/* Alignment */}
-                                <Show when={isDrawn("align")}>
-                                    <ToggleGroup
-                                        value={current().align}
-                                        disallowEmptySelection
-                                        aria-label={locale().render(t.context("label")`Alignment`)}
-                                        onValueChange={(value: string) =>
-                                            pickFrom(value, ["start", "center", "end"], (align) =>
-                                                canvas.restyle({ align }),
-                                            )
-                                        }
-                                    >
-                                        <For each={["start", "center", "end"] as const}>
-                                            {(side) => (
-                                                <ToggleGroupItem
-                                                    value={side}
-                                                    isIconOnly
-                                                    aria-label={locale().render(ALIGNS[side].title)}
-                                                >
-                                                    <Icon icon={ALIGNS[side].icon} />
-                                                </ToggleGroupItem>
-                                            )}
-                                        </For>
-                                    </ToggleGroup>
-                                </Show>
-
-                                {/* Opacity */}
-                                <Show when={isDrawn("opacity")}>
-                                    <Slider
-                                        aria-label={locale().render(t.context("label")`Opacity`)}
-                                        min={0}
-                                        max={1}
-                                        step={0.01}
-                                        format={{ style: "percent" }}
-                                        value={opacity()}
-                                        onValueChange={([next]) => {
-                                            if (next !== undefined) {
-                                                canvas.restyle({ opacity: next });
-                                            }
-                                        }}
-                                    />
-                                </Show>
-                            </>
-                        );
-                    },
-                },
             )}
         </Show>
     );
@@ -4238,16 +3977,6 @@ function inkOf(shape: CanvasShape, layer: InkLayer): style.Styles {
         : mark;
 
     return styles.paint(fill, "none", 0, "none");
-}
-
-/** Read the look of a fill's preview in a style's swatch. */
-function previewOf(fill: CanvasStyle["fill"], look: CanvasStyle): style.Styles {
-    // fill the square as the fill draws, in the edge's color
-    const { mark } = swatches[look.color];
-    const { tint, solid } = swatches[look.background];
-    const fills = { none: "transparent", semi: tint, solid };
-
-    return [styles.fillAt(fills[fill]), styles.edgeAt(mark)];
 }
 
 /** Read the paint of an arrow's heads, filled for triangles and dots. */

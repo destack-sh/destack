@@ -1,16 +1,46 @@
-import { type JSX } from "@destack/view";
+import { t } from "@destack/locale";
+import { present } from "@destack/schema";
+import {
+    createMemo,
+    type JSX,
+    Show,
+    useAction,
+    useActions,
+    useLocale,
+    useSelection,
+} from "@destack/view";
 import { ActionButton, ActionChoiceButtons, downloadItem } from "../action/index.ts";
-import { InspectorActions } from "../inspector/index.ts";
+import { FrameHeader } from "../frame/index.ts";
+import { HeaderIcon, HeaderTitle } from "../header/index.ts";
+import { Icon } from "../icon/index.ts";
+import {
+    Inspector,
+    InspectorActionField,
+    InspectorActions,
+    InspectorFieldGroup,
+} from "../inspector/index.ts";
+import { PanelSection } from "../panel/index.ts";
 import {
     alignShapes,
     cropPicture,
     distributeShapes,
     openPicture,
+    OUTLINES,
     replacePicture,
     resetPictureSize,
+    styleAlign,
+    styleColor,
+    styleDash,
+    styleFill,
+    styleFont,
+    styleStroke,
+    styleText,
     swapShapeSides,
+    TOOLS,
     uncropPictures,
+    useTool,
 } from "./action.ts";
+import { CANVAS_TOOLS, CanvasOutline } from "./state.ts";
 
 /** Render the buttons lining up and spreading out several selected shapes. */
 export function CanvasAlignActions(): JSX.Element {
@@ -39,4 +69,110 @@ export function CanvasPictureActions(): JSX.Element {
 /** Render the button swapping the width and height of the selected shapes. */
 export function CanvasSwapAction(): JSX.Element {
     return <ActionButton action={swapShapeSides} variant="secondary" size="sm" isIconOnly />;
+}
+
+/** Render the inspector of the tool in hand while it draws the next shape, else its children. */
+export function CanvasToolInspector(properties: {
+    /** The inspector of what is selected, or of the canvas. */
+    readonly children: JSX.Element;
+}): JSX.Element {
+    // show the tool where nothing is selected and it draws in a color
+    const selection = useSelection();
+    const colored = useAction(() => ({ action: styleColor, isFollowed: false }));
+    const isShown = createMemo(() => selection.items().length === 0 && colored.isEnabled());
+
+    return (
+        <Show when={isShown()} fallback={properties.children}>
+            <ToolHeader />
+            <Inspector>
+                <ToolLook />
+            </Inspector>
+        </Show>
+    );
+}
+
+/** Render the icon and the title of the tool in hand, a box by its outline. */
+function ToolHeader(): JSX.Element {
+    // read the tool that the canvas tells
+    const locale = useLocale();
+    const actions = useActions();
+    const valueOf = (name: string) => {
+        const input = present(
+            useTool.inputs.find((each) => each.name === name),
+            `the input '${name}' of a tool`,
+        );
+
+        return actions.current(useTool, input, null)?.[0];
+    };
+    const shown = createMemo(() => {
+        const tool = CANVAS_TOOLS.find((each) => each === valueOf("tool"));
+        const outline = CanvasOutline.options.find((each) => each === valueOf("outline"));
+
+        return tool === "box" && outline !== undefined ? OUTLINES[outline] : tool && TOOLS[tool];
+    });
+
+    return (
+        <FrameHeader>
+            <Show when={shown()}>
+                {(tool) => (
+                    <>
+                        <HeaderIcon>
+                            <Icon icon={tool().icon} />
+                        </HeaderIcon>
+                        <HeaderTitle>{locale().render(tool().title)}</HeaderTitle>
+                    </>
+                )}
+            </Show>
+        </FrameHeader>
+    );
+}
+
+/** Render each part of the look that the tool draws, in the sections of a shape. */
+function ToolLook(): JSX.Element {
+    // read which parts the tool draws
+    const filled = useAction(() => ({ action: styleFill, isFollowed: false }));
+    const stroked = useAction(() => ({ action: styleStroke, isFollowed: false }));
+    const lettered = useAction(() => ({ action: styleFont, isFollowed: false }));
+    const aligned = useAction(() => ({ action: styleAlign, isFollowed: false }));
+
+    return (
+        <div>
+            {/* Color, with the line of a shape that has one */}
+            <PanelSection
+                label={stroked.isEnabled() ? t.context("label")`stroke` : t.context("label")`color`}
+                icon="pencil"
+                add={null}
+            >
+                <InspectorFieldGroup>
+                    <InspectorActionField action={styleColor} />
+                    <InspectorActionField action={styleStroke} />
+                    <InspectorActionField action={styleDash} />
+                </InspectorFieldGroup>
+            </PanelSection>
+
+            {/* Fill */}
+            <Show when={filled.isEnabled()}>
+                <PanelSection label={t.context("label")`fill`} icon="paint-bucket" add={null}>
+                    <InspectorFieldGroup>
+                        <InspectorActionField action={styleFill} />
+                    </InspectorFieldGroup>
+                </PanelSection>
+            </Show>
+
+            {/* Text */}
+            <Show when={lettered.isEnabled()}>
+                <PanelSection label={t.context("label")`text`} icon="type" add={null}>
+                    <InspectorFieldGroup>
+                        <InspectorActionField action={styleFont} />
+                        <InspectorActionField action={styleText} />
+                    </InspectorFieldGroup>
+                    <Show when={aligned.isEnabled()}>
+                        <InspectorFieldGroup>
+                            <InspectorActionField action={styleAlign} />
+                        </InspectorFieldGroup>
+                    </Show>
+                </PanelSection>
+            </Show>
+        </div>
+    );
 }

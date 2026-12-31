@@ -19,6 +19,7 @@ import {
     useActions,
     useContext,
     useLocale,
+    usePageWindow,
 } from "@destack/view";
 import { createElementSize } from "@destack/view/primitives/resize-observer";
 import { MenuActionInput } from "../action/action-menu.tsx";
@@ -153,8 +154,9 @@ export function CanvasSelectionToolbar(properties: {
     /** The items of its menu. */
     readonly children: JSX.Element;
 }): JSX.Element {
-    // show it while a selection rests in view
+    // read the selection on screen
     const canvas = useCanvas();
+    const pageWindow = usePageWindow();
     const images = useContext(CanvasImagesContext);
     const box = createMemo(
         () => {
@@ -179,14 +181,16 @@ export function CanvasSelectionToolbar(properties: {
         return x < view.width && y < view.height && x + width > 0 && y + height > 0;
     };
 
-    // show it at rest, where it has something to do
+    // show it at rest without an inspector beside, which has the same controls
     const isShown = createMemo(() => {
         // read what the person does
         const at = box();
         const isResting = !canvas.isDragging() && !canvas.isDrawing();
         const isUseful = canvas.isEditable() || images.single() !== undefined;
 
-        return at !== undefined && isResting && isUseful && isInView(at);
+        return (
+            !pageWindow.isInspecting() && at !== undefined && isResting && isUseful && isInView(at)
+        );
     });
 
     return (
@@ -255,12 +259,12 @@ function SelectionControls(): JSX.Element {
         return id === undefined || isSeveral() ? undefined : canvas.byId().get(id)?.form;
     };
     const kind = createMemo(() => form()?.kind);
+    const isStyled = (part: keyof CanvasStyle) => canvas.looks()[part].length > 0;
     const isPicture = createMemo(() => {
         const single = form();
 
         return single !== undefined && isPictureForm(single);
     });
-    const isStyled = (part: keyof CanvasStyle) => canvas.looks()[part].length > 0;
 
     return (
         <>
