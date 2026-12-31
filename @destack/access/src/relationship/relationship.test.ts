@@ -276,6 +276,45 @@ test("touch relationships once", async () => {
     });
 });
 
+test("grant an expired relationship again", async () => {
+    // let carol view node b as alice until 5000
+    const fixture = await openFixture();
+    onTestFinished(() => fixture.close());
+    const authorizer = new Authorizer(policies, mappings);
+    const grant = (now: number, expiresAt?: number) =>
+        Authorization.run(
+            authorizer,
+            fixture.database,
+            () => ({ ...fixture.alice, now }),
+            fixture.environment,
+            (authorization) =>
+                Relationship.grant(
+                    {
+                        object: node.reference("personal", "b"),
+                        relation: "viewer",
+                        subject: principal.user.reference("universe", "carol"),
+                        ...(expiresAt === undefined ? {} : { expiresAt }),
+                    },
+                    authorization,
+                ),
+        );
+    await grant(1000, 5000);
+
+    // grant it again just before it expires, and once it has
+    const early = await refusal(grant(4999));
+    const again = await grant(5000);
+
+    // expect the new one alone
+    const rows = await fixture.database
+        .select({ id: accessRelationship.id, expiresAt: accessRelationship.expiresAt })
+        .from(accessRelationship)
+        .where(eq(accessRelationship.subjectId, "carol"));
+    expect({ early, rows }).toEqual({
+        early: ["CONFLICT", "RELATIONSHIP_EXISTS", "relationship already exists"],
+        rows: [{ id: again.id, expiresAt: null }],
+    });
+});
+
 test("refuse an unknown relation", async () => {
     // open the fixture, where alice owns node b
     const fixture = await openFixture();
