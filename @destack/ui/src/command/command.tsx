@@ -33,8 +33,10 @@ import {
     useContext,
     untrack,
     useLocale,
+    usePageWindow,
 } from "@destack/view";
 import { createMediaQuery } from "@destack/view/primitives/media";
+import { Button } from "../button/index.ts";
 import { TOUCH } from "../interaction/index.ts";
 import { Skeleton, SkeletonText } from "../skeleton/index.ts";
 import {
@@ -44,6 +46,7 @@ import {
     type AutocompleteValueProperties,
 } from "../autocomplete/index.ts";
 import { dialogs } from "../dialog/dialog.stylex.ts";
+import { touch } from "../position/index.ts";
 import { keyboard } from "../position/keyboard.stylex.ts";
 import {
     Dialog,
@@ -51,6 +54,7 @@ import {
     DialogDescription,
     DialogTitle,
     type DialogProperties,
+    useDialog,
 } from "../dialog/index.ts";
 import {
     ListBox,
@@ -69,10 +73,10 @@ import {
 } from "../list-box/index.ts";
 import { visuallyHiddenStyle } from "../visually-hidden/index.ts";
 import { KbdShortcut } from "../kbd/index.ts";
-import { OpenContext } from "../layer/index.ts";
+import { OpenChange, OpenContext } from "../layer/index.ts";
 import { mergeProperties, renderElement, type Render } from "../render/index.ts";
 import { icons } from "../icon/icons.stylex.ts";
-import { iconMarker, itemMarker } from "./command.stylex.ts";
+import { dialogList, iconMarker, itemMarker } from "./command.stylex.ts";
 import {
     type ComponentProperties,
     defineComponent,
@@ -107,14 +111,28 @@ const styles = style.create({
         // open and close at once, as a palette opened many times a day should
         transitionDuration: "0s",
         "::backdrop": { transitionDuration: "0s" },
-        width: `min(100% - 2 * ${space[4]}, ${DIALOG_WIDTH})`,
-        padding: 0,
+        paddingBlock: 0,
+        paddingInline: 0,
         gap: 0,
-        overflow: "hidden",
+        overflowX: "hidden",
+        overflowY: "hidden",
+    },
+    window: {
+        width: `min(100% - 2 * ${space[4]}, ${DIALOG_WIDTH})`,
+        [dialogList.height]: DIALOG_LIST_HEIGHT,
     },
     small: {
         width: `min(100% - 2 * ${space[4]}, ${DIALOG_SMALL_WIDTH})`,
     },
+    // fill the height below the search and above the footer
+    full: {
+        [dialogList.height]: "100dvh",
+        paddingBlockStart: "env(safe-area-inset-top)",
+    },
+    // leave a home indicator its room
+    room: (bottom: string) => ({
+        paddingBlockEnd: `max(0px, ${bottom} - ${keyboard.height})`,
+    }),
     // keep a dialog clear until its content shows, still taking the focus and the keys
     clear: {
         opacity: 0,
@@ -151,6 +169,11 @@ const styles = style.create({
         outlineStyle: "none",
         color: color.foreground,
         "::placeholder": { color: color.mutedForeground },
+    },
+    // end the cross on the edge the options end on
+    close: {
+        flexShrink: 0,
+        marginInlineEnd: `calc(-1 * ${space[2]})`,
     },
     icon: {
         display: "inline-flex",
@@ -301,7 +324,9 @@ const dialogStyles = style.create({
         [icons.size]: icon.base,
         "--destack-space-popup-inset": space[2],
         "--destack-space-row-inset": space[2],
-        borderRadius: radius[5],
+        flexGrow: 1,
+        minHeight: 0,
+        borderRadius: "inherit",
     },
     search: {
         height: size[4],
@@ -317,7 +342,7 @@ const dialogStyles = style.create({
         },
     },
     list: {
-        maxHeight: DIALOG_LIST_HEIGHT,
+        maxHeight: dialogList.height,
         padding: space[2],
     },
     group: {
@@ -325,7 +350,7 @@ const dialogStyles = style.create({
     },
     body: {
         flex: "1 1 auto",
-        height: DIALOG_LIST_HEIGHT,
+        height: dialogList.height,
     },
     heading: {
         paddingBlockStart: space[1],
@@ -373,6 +398,8 @@ const windowStyles = style.create({
 export const commandFrame = style.create({
     // fill the dialog: its search bar, tallest list and footer bar
     window: {
+        flexGrow: 1,
+        minHeight: 0,
         width: "100%",
         height: `calc(2 * ${size[4]} + ${DIALOG_LIST_HEIGHT})`,
     },
@@ -386,6 +413,9 @@ const CommandPlacementContext = createContext<CommandPlacement>("inline");
 
 /** Where a nested command sits. */
 const CommandHostContext = createContext<CommandPlacement>("inline");
+
+/** Close the dialog or the window around the nearest command, null for one inline. */
+const CommandCloseContext = createContext<((event: Event) => void) | null>(null);
 
 /** An icon by its name, or drawn by a function for any other. */
 export type CommandIcon = IconName | (() => JSX.Element);
@@ -576,6 +606,7 @@ export function Command(properties: CommandProperties): JSX.Element {
     });
     const placement = useContext(CommandHostContext);
     const isDialog = placement !== "inline";
+    const pageWindow = usePageWindow();
     const list = new ListBoxState({
         autocomplete,
         get activeValue() {
@@ -610,6 +641,7 @@ export function Command(properties: CommandProperties): JSX.Element {
                                 typography.text.sm,
                                 [surface.popover, styles.command],
                                 isDialog && dialogStyles.command,
+                                isDialog && pageWindow.size() === "compact" && touch,
                                 placement === "window" && windowStyles.command,
                             ])}
                         </CommandHostContext>
@@ -691,7 +723,32 @@ export function CommandInput(
 
             {/* End */}
             {properties.children}
+            <Show when={isDialog}>
+                <CommandClose />
+            </Show>
         </div>
+    );
+}
+
+/** Render a button that closes a command which fills a compact window. */
+function CommandClose(): JSX.Element {
+    // read what the nearest dialog or window closes with
+    const close = useContext(CommandCloseContext);
+    const pageWindow = usePageWindow();
+    const locale = useLocale();
+
+    return (
+        <Show when={close !== null && pageWindow.size() === "compact"}>
+            <Button
+                isIconOnly
+                variant="ghost"
+                aria-label={locale().render(t.context("action")`Close`)}
+                onClick={(event) => close?.(event)}
+                xstyle={styles.close}
+            >
+                <Icon icon="x" />
+            </Button>
+        </Show>
     );
 }
 
@@ -929,18 +986,24 @@ export function CommandDialogContent(properties: {
     /** The command, or a frame showing one. */
     readonly children: JSX.Element;
 }): JSX.Element {
+    // fill a compact window, but for a dialog the page opened before it loaded
     const locale = useLocale();
+    const dialog = useDialog();
+    const pageWindow = usePageWindow();
+    const isFull = () => pageWindow.size() === "compact" && !dialog.state.isAdopted();
 
     return (
         <DialogContent
-            placement="custom"
+            placement="full"
             keepMounted={properties.keepMounted === true}
             data-slot="command-dialog"
             showCloseButton={false}
             xstyle={[
                 styles.dialog,
-                properties.size === "sm" && styles.small,
                 transition.fade,
+                isFull()
+                    ? [styles.full, styles.room(`${String(pageWindow.bottom())}px`)]
+                    : [styles.window, properties.size === "sm" && styles.small],
                 properties.isLoading === true && styles.clear,
             ]}
         >
@@ -950,7 +1013,11 @@ export function CommandDialogContent(properties: {
             <DialogDescription xstyle={visuallyHiddenStyle()}>
                 {properties.description ?? locale().render(t`Search for a command to run`)}
             </DialogDescription>
-            {properties.children}
+            <CommandCloseContext
+                value={(event) => dialog.close(new OpenChange("close-press", event))}
+            >
+                {properties.children}
+            </CommandCloseContext>
         </DialogContent>
     );
 }
@@ -990,11 +1057,13 @@ export function CommandWindow(
 
     return (
         <CommandHostContext value="window">
-            <Command
-                {...rest}
-                ref={(created: HTMLElement) => void (element = created)}
-                onKeyDown={close}
-            />
+            <CommandCloseContext value={() => properties.onClose()}>
+                <Command
+                    {...rest}
+                    ref={(created: HTMLElement) => void (element = created)}
+                    onKeyDown={close}
+                />
+            </CommandCloseContext>
         </CommandHostContext>
     );
 }

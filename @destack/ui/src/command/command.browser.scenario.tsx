@@ -2,7 +2,8 @@ import { defineScenario } from "@destack/scenario";
 import { viewInteraction } from "@destack/view/scenario";
 import { For } from "@destack/view";
 import { Icon } from "../icon/index.ts";
-import { Command, CommandInput, CommandItem, CommandList } from "./command.tsx";
+import { commandDialogOpen } from "./command.scenario.tsx";
+import { Command, CommandDialog, CommandInput, CommandItem, CommandList } from "./command.tsx";
 
 /** The search and the options of a command, their icons and words on one edge each. */
 export const commandAligned = defineScenario({
@@ -61,6 +62,22 @@ export const commandSearchFromTop = defineScenario({
                 { name: { role: "option", selected: true }, is: "Note 1" },
                 { visible: { role: "option", name: "Note 1" }, is: true },
             ],
+        },
+    ],
+});
+
+/** Close the palette on a phone by its button. */
+export const commandClose = defineScenario({
+    of: CommandDialog,
+    interaction: viewInteraction,
+    name: "close",
+    from: commandDialogOpen,
+    layout: "fullscreen",
+    globals: { device: "phone" },
+    when: [
+        {
+            click: { role: "button", name: "Close" },
+            then: [{ count: { role: "dialog" }, is: 0 }],
         },
     ],
 });
