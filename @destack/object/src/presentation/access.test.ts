@@ -1,4 +1,4 @@
-import { relation } from "@destack/access";
+import { relation, WILDCARD } from "@destack/access";
 import { argument, Localization, plural, SOURCE_LOCALE, t } from "@destack/locale";
 import { expect, test } from "@destack/test";
 import { defineObject } from "../index.ts";
@@ -68,5 +68,35 @@ test("write full access by its level", () => {
         "Full access",
         "Everything you have access to: Full access (Asks first)",
         "Everything you have access to: Full access (One item)",
+    ]);
+});
+
+/** List what some actions do with things. */
+function phrases(title: AccessPresentation["title"], ...actions: string[]) {
+    return AccessPresentation.phrases({ title, actions, asks: [], limits: [] });
+}
+
+test("write what an app wants to do", () => {
+    // describe levels, single actions, an unknown one, an ability and everything
+    const contacts = { ...contact.title, values: { count: 2 } };
+    const wanted = [
+        ...phrases(contacts, "read"),
+        ...phrases(contacts, "read", "comment", "write"),
+        ...phrases(contacts, "read", "delete"),
+        ...phrases(contacts, "export"),
+        ...phrases(t.context("label")`your screen`, "wake"),
+        ...phrases("example.com"),
+        ...phrases(t.context("label")`everything you have access to`, WILDCARD),
+    ];
+
+    expect(wanted.map((each) => SOURCE.list([each]))).toEqual([
+        "view contacts",
+        "edit contacts",
+        "view contacts",
+        "delete contacts",
+        "use contacts (export)",
+        "leave your screen on",
+        "use example.com",
+        "manage everything you have access to",
     ]);
 });
