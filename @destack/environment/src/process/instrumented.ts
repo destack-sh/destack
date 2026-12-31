@@ -172,6 +172,10 @@ export class InstrumentedProcess implements Process {
 
     /** Read the process's CPU time. */
     readonly usage: Process["usage"] = () => this.source.usage();
+
+    /** Monitor the event loop's delay. */
+    readonly monitorEventLoop: Process["monitorEventLoop"] = () => this.source.monitorEventLoop();
+
     /** Read how many threads the process may run at once. */
     readonly availableParallelism: Process["availableParallelism"] = () =>
         this.source.availableParallelism();

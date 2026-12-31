@@ -1,9 +1,11 @@
 import { ProcessError } from "./error.ts";
 import { closeSync, openSync, writeSync } from "node:fs";
 import { availableParallelism } from "node:os";
+import { monitorEventLoopDelay } from "node:perf_hooks";
 import { isatty } from "node:tty";
 import type { BunPlugin, FileSink } from "bun";
 import {
+    type EventLoopMonitor,
     type Input,
     type ModuleLoader,
     type Output,
@@ -43,6 +45,12 @@ const PARENT_CHECK_MILLISECONDS = 1000;
 
 /** The microseconds of a second, the unit `process.cpuUsage` reports in. */
 const MICROSECONDS_PER_SECOND = 1_000_000;
+
+/** The nanoseconds of a second, the unit `monitorEventLoopDelay` reports in. */
+const NANOSECONDS_PER_SECOND = 1_000_000_000;
+
+/** The time between two timer runs of an event loop monitor: 50 runs a second. */
+const EVENT_LOOP_RESOLUTION_MILLISECONDS = 20;
 
 /** The process events reporting a failure nothing caught. */
 type FailureEvent = "uncaughtException" | "unhandledRejection";
@@ -302,6 +310,22 @@ export class BunProcess implements Process {
             user: user / MICROSECONDS_PER_SECOND,
             system: system / MICROSECONDS_PER_SECOND,
             memory: process.memoryUsage.rss(),
+        };
+    }
+
+    /** Monitor the event loop's delay from now on. */
+    monitorEventLoop(): EventLoopMonitor {
+        // start a histogram of its own, so no other reader resets it
+        const delay = monitorEventLoopDelay({ resolution: EVENT_LOOP_RESOLUTION_MILLISECONDS });
+        delay.enable();
+
+        return {
+            reset: () => {
+                const longest = delay.max / NANOSECONDS_PER_SECOND;
+                delay.reset();
+
+                return longest;
+            },
         };
     }
 
