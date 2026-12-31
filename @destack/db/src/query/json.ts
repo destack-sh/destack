@@ -82,11 +82,11 @@ export class JsonKey implements SQLWrapper {
             : null;
     }
 
-    /** Render the key's value as each dialect compares and sorts it natively. */
+    /** Render the key's value as each dialect compares and sorts it natively, a null as missing. */
     getSQL(): SQL {
         return dialectSQL({
             sqlite: sql`(${this.column} ->> ${sql.raw(literal(`$.${this.key}`))})`,
-            postgresql: sql`(${this.column} -> ${sql.raw(literal(this.key))})`,
+            postgresql: sql`NULLIF(${this.column} -> ${sql.raw(literal(this.key))}, 'null'::jsonb)`,
         });
     }
 
