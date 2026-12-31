@@ -3,7 +3,7 @@ import { t } from "@destack/locale";
 import * as style from "@destack/style";
 import { color, size, space } from "@destack/theme/tokens.stylex";
 import { text } from "@destack/theme/text";
-import { type JSX, Show, useLocale } from "@destack/view";
+import { type JSX, Match, reload, Switch, useActions, useLocale } from "@destack/view";
 import { type ViewErroredProperties, ViewState } from "@destack/view/declare";
 import { Button } from "../button/index.ts";
 import { Icon } from "../icon/index.ts";
@@ -27,10 +27,11 @@ const styles = style.create({
     },
 });
 
-/** Render an overlay's failure as a row with its title, and a button that retries its children. */
+/** Render an overlay's failure as a row with its title, and a button that retries or reloads. */
 export function OverlayFailure(properties: ViewErroredProperties): JSX.Element {
     // show a missing grant as no access
     const locale = useLocale();
+    const actions = useActions();
     const state = () => {
         const kind = ViewState.of(properties.failure);
 
@@ -44,14 +45,27 @@ export function OverlayFailure(properties: ViewErroredProperties): JSX.Element {
             <Icon icon="triangle-exclamation-point" />
             <span {...style.attrs(styles.title)}>{locale().render(description().title)}</span>
 
-            {/* Retry */}
-            <Show when={properties.retry}>
-                {(retry) => (
-                    <Button variant="ghost" size="sm" onClick={() => retry()()}>
-                        {locale().render(t.context("action")`Try again`)}
+            {/* Reload of an outdated page, else a retry */}
+            <Switch>
+                <Match when={state() === "outdated"}>
+                    <Button
+                        variant="ghost"
+                        size="sm"
+                        onClick={(event) =>
+                            void actions.run(reload, event.currentTarget).catch(reportError)
+                        }
+                    >
+                        {locale().render(t.context("action")`Reload`)}
                     </Button>
-                )}
-            </Show>
+                </Match>
+                <Match when={properties.retry}>
+                    {(retry) => (
+                        <Button variant="ghost" size="sm" onClick={() => retry()()}>
+                            {locale().render(t.context("action")`Try again`)}
+                        </Button>
+                    )}
+                </Match>
+            </Switch>
         </div>
     );
 }

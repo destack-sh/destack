@@ -9583,7 +9583,11 @@
         "h7bkqtw0nf4k": {
             "source": "Reload",
             "context": "action",
-            "locations": ["src/toast/toast.tsx", "src/view-state/view-state.tsx"],
+            "locations": [
+                "src/overlay-failure/overlay-failure.tsx",
+                "src/toast/toast.tsx",
+                "src/view-state/view-state.tsx"
+            ],
             "translation": "Ricarica"
         },
         "hi59pn24lf79": {

@@ -159,7 +159,7 @@ function Errored(
         // read any other failure's own words
         const declared = actions.describe(properties.failure, []);
 
-        // describe it by its own words, else by its state
+        // describe an outdated page by its state, any other by its own words first
         const own = isSignedOut()
             ? SIGN_IN.description
             : ViewState.description(shown(), {
@@ -167,7 +167,7 @@ function Errored(
                   isOnline: isOnline(),
               });
 
-        return declared.description !== null
+        return declared.description !== null && shown() !== "outdated"
             ? locale().render(declared.description, declared.arguments)
             : own === null
               ? undefined
