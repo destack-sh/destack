@@ -53,7 +53,7 @@ import {
     place,
 } from "./action.ts";
 import { reload, undo } from "../declare/action.ts";
-import { intersection, none, principal, relation, through } from "@destack/access";
+import { intersection, none, principal, relation, through, union } from "@destack/access";
 import type { JsonCondition } from "@destack/db";
 import { TestDatabase } from "@destack/db/test";
 import { TestObjectStore, testIdentity } from "@destack/object/test";
@@ -2361,7 +2361,7 @@ test("check a nested object by its parent, any possible one until it is chosen",
 });
 
 test("refuse changes of an object out of use", async () => {
-    // define trays with coins under them, a person's bells on them, and notes that refer to one
+    // define trays with coins under them, a person's bells and pins on them, and notes on one
     const access = {
         permissions: { read: relation("owner"), write: relation("owner") },
         reserved: ["read", "write"],
@@ -2431,11 +2431,30 @@ test("refuse changes of an object out of use", async () => {
                     .optional()
                     .labeled(t.context("label")`tray`),
             },
-            access,
+            access: {
+                permissions: {
+                    read: relation("owner"),
+                    write: union(relation("owner"), through("scope", "manage")),
+                },
+            },
         },
         (method) => ({ list: method.list(), create: method.create({ title: t`New note` }) }),
     );
-    const [client] = await openBoards({ tray, coin, bell, note });
+    const pin = defineObject(
+        {
+            name: "pin",
+            plural: "pins",
+            title: t`${plural(argument("count"), { one: "pin", other: "pins" })}`,
+            scope: board,
+            fields: {
+                owner: field.reference(principal.user).caller(),
+                tray: field.reference(tray, { delete: "cascade" }),
+            },
+            access,
+        },
+        (method) => ({ list: method.list(), create: method.create({ title: t`New pin` }) }),
+    );
+    const [client] = await openBoards({ tray, coin, bell, note, pin });
     const actions = new ActionRegistry();
     const attaching = new AbortController();
     onTestFinished(() => attaching.abort());
@@ -2467,6 +2486,7 @@ test("refuse changes of an object out of use", async () => {
             coin: actions.checks(coin.action("create"), null, { parent: reference }),
             bell: actions.checks(bell.action("create"), null, { parent: reference }),
             note: actions.checks(note.action("create"), null, { tray: reference }),
+            pin: actions.checks(pin.action("create"), null, { tray: reference }),
         };
         const reading = new AbortController();
         const answers = await Promise.all(
@@ -2505,9 +2525,9 @@ test("refuse changes of an object out of use", async () => {
         page: actions.checks(create, button),
         app: listed.filter((action) => action === create).length,
     }).toEqual({
-        live: { update: true, restore: false, coin: true, bell: true, note: true },
-        archived: { update: false, restore: false, coin: false, bell: true, note: true },
-        trashed: { update: false, restore: true, coin: false, bell: false, note: false },
+        live: { update: true, restore: false, coin: true, bell: true, note: true, pin: true },
+        archived: { update: false, restore: false, coin: false, bell: true, note: true, pin: true },
+        trashed: { update: false, restore: true, coin: false, bell: false, note: false, pin: true },
         page: false,
         app: 1,
     });
@@ -2563,7 +2583,6 @@ test("create in the space a type whose field alone is called parent", async () =
             scope: client.$scope,
             id,
             permission: "read",
-            isReferred: true,
         },
     ]);
 });

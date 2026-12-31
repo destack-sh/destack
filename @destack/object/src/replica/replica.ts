@@ -385,7 +385,7 @@ export interface PermissionCheck extends PermissionTarget {
     readonly permission: string;
     /** The type of the new object under it. */
     readonly child?: ObjectTypeReference;
-    /** Whether a new object refers to it. */
+    /** Whether a new object refers to it that not every phase allows. */
     readonly isReferred?: boolean;
     /** The method it calls on the object, which what manages the object may decide in its place. */
     readonly method?: string;

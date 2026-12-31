@@ -2166,7 +2166,7 @@ export class ActionRegistry {
         // check each object a creation refers to, such as the project around a new task
         const set = Object.entries({ ...initial, ...values }).filter(([name]) => name !== parent);
         const referred = call.isCreation
-            ? set.flatMap(([, value]) => this.#referralChecks(value))
+            ? set.flatMap(([, value]) => this.#referralChecks(object, value))
             : [];
 
         // refuse an object that the page fixes and that allows no new one
@@ -2214,15 +2214,22 @@ export class ActionRegistry {
     }
 
     /** Read what a new object takes of each object it refers to: that a person reads it. */
-    #referralChecks(value: JsonValue | undefined): PermissionCheck[] {
+    #referralChecks(object: ObjectType, value: JsonValue | undefined): PermissionCheck[] {
         return this.#opened(ActionRegistry.#referencesOf(value)).flatMap((each) => {
             // leave out a type the page lacks, and one nobody reads
             const types = this.#clientOf(each, each.scope)?.$objects.value;
-            const reading = types?.find((type) => type.isTypeOf(each))?.reading;
+            const type = types?.find((other) => other.isTypeOf(each));
+            if (type?.reading === undefined) {
+                return [];
+            }
 
-            return reading === undefined
-                ? []
-                : [{ ...each, permission: reading.name, isReferred: true }];
+            // follow its phase where one refuses the reference
+            const { phases } = type.lifecycle;
+            const isReferred = !phases.every((phase) => type.allowsReference(object, phase));
+
+            return [
+                { ...each, permission: type.reading.name, ...(isReferred ? { isReferred } : {}) },
+            ];
         });
     }
 
