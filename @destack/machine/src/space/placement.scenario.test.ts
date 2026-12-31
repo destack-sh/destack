@@ -682,8 +682,8 @@ test("resume a clean space by segment", async () => {
         scope: created.id,
         ...backupSchedule.reference,
         mode: "set",
-        edition: 1,
-        value: { hours: 0, days: 30, weeks: 52 },
+        edition: backupSchedule.edition,
+        value: "week",
     });
     const isDirtyBeforeSleep = reopened.archive?.dirtySince() !== undefined;
     await fixture.simulation.sleep(6_000);
@@ -737,7 +737,7 @@ test("resume a clean space by segment", async () => {
         basesAfterClose: 1,
         basesAfterResume: 1,
         addedSegments: 1,
-        restoredSetting: { hours: 0, days: 30, weeks: 52 },
+        restoredSetting: "week",
     });
 });
 

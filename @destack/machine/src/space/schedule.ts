@@ -57,7 +57,6 @@ export function backupCursor(space: Space, store: ObjectStore, builtin: readonly
                 scope: space.id,
             });
             const schedule = BackupSchedule.parse(value);
-            const interval = BackupSchedule.interval(schedule);
             const { table } = backup;
             const scheduled = await database
                 .select({
@@ -80,37 +79,33 @@ export function backupCursor(space: Space, store: ObjectStore, builtin: readonly
 
             // skip a space without a change since then, comparing the marks of its resources
             if (copied !== undefined && !(await advance(space, cursor, copied, checkpoint))) {
-                const isStale =
-                    interval !== undefined && (await SpaceSnapshot.isStale(space, copied));
+                const isStale = await SpaceSnapshot.isStale(space, copied);
                 if (!isStale) {
                     return undefined;
                 }
             }
 
             // wait until the last one is old enough
-            const next =
-                last === undefined || interval === undefined ? now : last.createdAt + interval;
+            const next = last === undefined ? now : last.createdAt + BackupSchedule.interval;
             if (next > now) {
                 return next;
             }
 
-            // back up as the space, unless its schedule is off
+            // back up as the space
             const earlier = rows.flatMap(({ createdAt, expiresAt }) =>
                 expiresAt === null ? [] : [{ createdAt, expiresAt }],
             );
             const expiresAt = BackupSchedule.expiry(schedule, now, earlier);
-            if (expiresAt !== undefined) {
-                await store.mutate(AccessContext.of(Caller.of(store.principal), now), {
-                    id: RequestId.create(store.environment),
-                    calls: [
-                        backup.call("record", {
-                            ...backup.in(space.id),
-                            reason: "schedule",
-                            expiresAt,
-                        }),
-                    ],
-                });
-            }
+            await store.mutate(AccessContext.of(Caller.of(store.principal), now), {
+                id: RequestId.create(store.environment),
+                calls: [
+                    backup.call("record", {
+                        ...backup.in(space.id),
+                        reason: "schedule",
+                        expiresAt,
+                    }),
+                ],
+            });
 
             return now + delay;
         },

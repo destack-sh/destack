@@ -21,8 +21,16 @@ const HOUR = 3_600_000;
 /** A minute in milliseconds. */
 const MINUTE = 60_000;
 
-/** A backup that the schedule made in an hour. */
-const made = (hour: number) => ({ hour, reason: "schedule", progress: "current" });
+/** A day in milliseconds. */
+const DAY = 24 * HOUR;
+
+/** A backup that the schedule made in an hour, which stays some days. */
+const made = (hour: number, days: number) => ({
+    hour,
+    reason: "schedule",
+    progress: "current",
+    days,
+});
 
 test("back a space up after changes", async () => {
     // open a space with a journal
@@ -50,6 +58,7 @@ test("back a space up after changes", async () => {
             hour: Math.floor((row.createdAt - started) / HOUR),
             reason: row.reason,
             progress: object.backup.progress(row),
+            days: ((row.expiresAt ?? NaN) - row.createdAt) / DAY,
         }));
     };
 
@@ -58,23 +67,24 @@ test("back a space up after changes", async () => {
     await fill(fixture);
     const changed = await pass(5);
 
-    // back up once a day instead
+    // keep backups for a week, then change the space again
     const owner = fixture.as(fixture.owner.subject);
     await owner.client(settingPackage).setting.create({
         scope: fixture.id,
         ...backupSchedule.reference,
         mode: "set",
-        edition: 1,
-        value: { hours: 0, days: 30, weeks: 52 },
+        edition: backupSchedule.edition,
+        value: "week",
     });
+    await pass(30);
     await owner.client(journal).note.create({ scope: fixture.id, title: "Later", body: [] });
-    const daily = await pass(30);
+    const later = await pass(5);
 
     // expect the hourly backup to be gone after its day
-    expect({ first, changed, daily }).toEqual({
-        first: [made(1)],
-        changed: [made(1), made(6)],
-        daily: [made(1), made(30)],
+    expect({ first, changed, later }).toEqual({
+        first: [made(1, 400)],
+        changed: [made(1, 400), made(6, 1)],
+        later: [made(1, 400), made(41, 7)],
     });
 });
 

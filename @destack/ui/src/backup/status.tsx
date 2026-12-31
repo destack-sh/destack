@@ -108,23 +108,16 @@ export function BackupProperties(properties: {
     /** The further rows, such as the schedule. */
     readonly children?: JSX.Element;
 }): JSX.Element {
-    // read the last finished backup, and the schedule of the next
+    // read the last finished backup
     const locale = useLocale();
     const rows = useBackups();
     const last = () => rows().find((row) => MADE.has(row.reason) && row.copiedAt !== null);
     const now = useNow({ minutes: 1 });
     const write = useDayTime();
-    const [schedule] = useSetting(backupSchedule);
     const next = () => {
-        // read how long a change waits
-        const interval = BackupSchedule.interval(schedule());
-        if (interval === undefined) {
-            return undefined;
-        }
-
         // write the next change once the interval is over
         const scheduled = rows().find((row) => row.reason === "schedule" && row.copiedAt !== null);
-        const time = (scheduled?.createdAt ?? 0) + interval;
+        const time = (scheduled?.createdAt ?? 0) + BackupSchedule.interval;
         const today = now() ?? 0;
         if (time <= today) {
             return locale().render(t.context("label")`After the next change`);
@@ -152,23 +145,19 @@ export function BackupProperties(properties: {
                         {(row) => <RelativeTime value={row().createdAt} />}
                     </Show>
                 </ObjectPropertyRow>
-                <Show when={next()}>
-                    {(text) => (
-                        <ObjectPropertyRow>
-                            <ObjectPropertyLabel>
-                                {locale().render(t.context("label")`Next`)}
-                            </ObjectPropertyLabel>
-                            <span>{text()}</span>
-                        </ObjectPropertyRow>
-                    )}
-                </Show>
+                <ObjectPropertyRow>
+                    <ObjectPropertyLabel>
+                        {locale().render(t.context("label")`Next`)}
+                    </ObjectPropertyLabel>
+                    <span>{next()}</span>
+                </ObjectPropertyRow>
                 {properties.children}
             </ObjectPropertiesValues>
         </ObjectProperties>
     );
 }
 
-/** Render how often the space is backed up by itself, in a word. */
+/** Render how long the space's automatic backups stay. */
 export function BackupScheduleTitle(): JSX.Element {
     const locale = useLocale();
     const [schedule] = useSetting(backupSchedule);

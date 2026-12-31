@@ -4,34 +4,36 @@ import { BackupSchedule } from "./backup.ts";
 /** An hour in milliseconds. */
 const HOUR = 3_600_000;
 
-/** Make a backup every hour for some hours, and list the ages in hours of those left. */
-function agesAfter(schedule: BackupSchedule, hours: number): number[] {
+/** A day in hours. */
+const DAY = 24;
+
+/** Make a backup every hour for some days, and list the ages in days of those older than a day. */
+function agesAfter(schedule: BackupSchedule, days: number): number[] {
     let backups: { createdAt: number; expiresAt: number }[] = [];
-    const interval = (BackupSchedule.interval(schedule) ?? Infinity) / HOUR;
-    for (let hour = 0; hour <= hours; hour += interval) {
+    for (let hour = 0; hour <= days * DAY; hour += 1) {
         const createdAt = hour * HOUR;
         backups = backups.filter(({ expiresAt }) => expiresAt > createdAt);
         const expiresAt = BackupSchedule.expiry(schedule, createdAt, backups);
-        backups.push(...(expiresAt === undefined ? [] : [{ createdAt, expiresAt }]));
+        backups.push({ createdAt, expiresAt });
     }
 
-    return backups.map(({ createdAt }) => hours - createdAt / HOUR).toReversed();
+    // expect one for each hour of the last day
+    const ages = backups.map(({ createdAt }) => days - createdAt / HOUR / DAY).toReversed();
+    expect(ages.filter((age) => age < 1)).toHaveLength(DAY);
+
+    return ages.filter((age) => age >= 1);
 }
 
 test("thin out older backups", () => {
-    // back up every hour for four weeks, with three hours, two days and three weeks
-    const day = 24;
-    const week = 7 * day;
-
+    // back up every hour for eight weeks
+    const days = Array.from({ length: 29 }, (_, index) => index + 1);
     expect({
-        all: agesAfter({ hours: 3, days: 2, weeks: 3 }, 4 * week),
-        daily: agesAfter({ hours: 0, days: 2, weeks: 0 }, 4 * week),
-        weekly: agesAfter({ hours: 0, days: 0, weeks: 2 }, 4 * week),
-        none: agesAfter({ hours: 0, days: 0, weeks: 0 }, 4 * week),
+        week: agesAfter("week", 56),
+        month: agesAfter("month", 56),
+        year: agesAfter("year", 56),
     }).toEqual({
-        all: [0, 1, 2, day, week, 2 * week],
-        daily: [0, day],
-        weekly: [0, week],
-        none: [],
+        week: days.slice(0, 6),
+        month: days,
+        year: [...days, 35, 42, 49, 56],
     });
 });

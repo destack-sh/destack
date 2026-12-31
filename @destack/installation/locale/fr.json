@@ -53,6 +53,12 @@
             "locations": ["src/object/graph.ts"],
             "translation": ".input {$count :number} .match $count one {{symbole}} * {{symboles}}"
         },
+        "19131q3jlgnft": {
+            "source": "Ten years",
+            "context": "option",
+            "locations": ["src/setting/backup.ts"],
+            "translation": "Dix ans"
+        },
         "194ewq23w4qy7": {
             "source": "Reconcile",
             "context": "action",
@@ -119,12 +125,6 @@
             "context": "label",
             "locations": ["src/object/backup.ts"],
             "translation": "Sauvegarde"
-        },
-        "1cqopn5tcz0g0": {
-            "source": "Weekly",
-            "context": "label",
-            "locations": ["src/setting/backup.ts"],
-            "translation": "Hebdomadaire"
         },
         "1dbcqfc17wusy": {
             "source": "{$name}",
@@ -485,11 +485,22 @@
             "locations": ["src/object/installation.ts"],
             "translation": "confiance"
         },
+        "2jr714ghlmq4u": {
+            "source": "Destack backs up after changes, at most once an hour.",
+            "locations": ["src/setting/backup.ts"],
+            "translation": "Destack sauvegarde après des modifications, au plus une fois par heure."
+        },
         "2ldwe2t0h2f8q": {
             "source": "Manual",
             "context": "option",
             "locations": ["src/object/backup.ts"],
             "translation": "Manuelle"
+        },
+        "2mb8u5l74myku": {
+            "source": "Retain backups for",
+            "context": "title",
+            "locations": ["src/setting/backup.ts"],
+            "translation": "Conserver les sauvegardes"
         },
         "2neypl22fzs2k": {
             "source": "release",
@@ -513,12 +524,6 @@
             "locations": ["src/package.ts"],
             "translation": "Installe des apps dans un espace avec leurs dépendances et applique leurs ressources, liaisons et déploiements."
         },
-        "2omkrn1k41me4": {
-            "source": "Daily",
-            "context": "label",
-            "locations": ["src/setting/backup.ts"],
-            "translation": "Quotidien"
-        },
         "2oy8fyg3032ec": {
             "source": "name",
             "context": "label",
@@ -536,6 +541,12 @@
             "context": "label",
             "locations": ["src/object/installation.ts"],
             "translation": "souhaité"
+        },
+        "2qfnfpa5nngzh": {
+            "source": "A week",
+            "context": "option",
+            "locations": ["src/setting/backup.ts"],
+            "translation": "Une semaine"
         },
         "2qsaek9qs3l2o": {
             "source": "Could not start the setup of {$objects} again",
@@ -616,11 +627,6 @@
             "locations": ["src/object/bucket.ts"],
             "translation": "Retirer les fichiers de {$objects} ?"
         },
-        "30k5eewrgbssm": {
-            "source": "Made after changes. Older ones are thinned out.",
-            "locations": ["src/setting/backup.ts"],
-            "translation": "Créées après des modifications. Les plus anciennes sont espacées."
-        },
         "30yvgxq975sqq": {
             "source": "saved",
             "context": "label",
@@ -643,12 +649,6 @@
             "context": "label",
             "locations": ["src/object/installation.ts"],
             "translation": "mises à jour"
-        },
-        "33zd53ywbb9q2": {
-            "source": "Hourly",
-            "context": "label",
-            "locations": ["src/setting/backup.ts"],
-            "translation": "Toutes les heures"
         },
         "349szgbw5w9nf": {
             "source": "Back up now",
@@ -738,12 +738,6 @@
             "locations": ["src/object/backup.ts"],
             "translation": "fichiers manquants"
         },
-        "3ewao7bsdnr9": {
-            "source": "Automatic backups",
-            "context": "title",
-            "locations": ["src/setting/backup.ts"],
-            "translation": "Sauvegardes automatiques"
-        },
         "3gesk58ims7ru": {
             "source": [
                 ".input {$count :number}",
@@ -803,11 +797,11 @@
             "locations": ["src/object/build.ts"],
             "translation": "Compiler"
         },
-        "3p085mlg281jo": {
-            "source": "Off",
-            "context": "label",
+        "3ov34x9h3k2cc": {
+            "source": "A year",
+            "context": "option",
             "locations": ["src/setting/backup.ts"],
-            "translation": "Désactivé"
+            "translation": "Un an"
         },
         "3pjbsa6be6ire": {
             "source": [
@@ -957,6 +951,12 @@
             "source": "Delete the app’s data from {$objects}?",
             "locations": ["src/object/database.ts"],
             "translation": "Supprimer les données de l’app de {$objects} ?"
+        },
+        "b2gwaechw04l": {
+            "source": "A month",
+            "context": "option",
+            "locations": ["src/setting/backup.ts"],
+            "translation": "Un mois"
         },
         "b2n7bpf123xk": {
             "source": [
