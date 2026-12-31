@@ -54,6 +54,7 @@ import {
     shareable,
     tracked,
     AccessPresentation,
+    Decision,
     Deletion,
     SYNCED,
     type ObjectOf,
@@ -101,6 +102,12 @@ export const DEPLOYED_CONDITION = "deployed";
 
 /** The controller deploying an installation's revision, releasing a deleted one. */
 export const DEPLOY_CONTROLLER = "deploy";
+
+/** Whether a space has pulled an installation's target build onto its machine. */
+export const PULLED_CONDITION = "pulled";
+
+/** The controller pulling an installation's target build onto its machine. */
+export const PULL_CONTROLLER = "pull";
 
 /** Whether a plan targets a revision for an installation's latest change. */
 export const PLANNED_CONDITION = "planned";
@@ -559,6 +566,11 @@ export const installation = defineObject(
             controlled({
                 approval: true,
                 conditions: {
+                    [PULLED_CONDITION]: {
+                        controller: PULL_CONTROLLER,
+                        title: t.context("label")`Download`,
+                        reasons: WAITS,
+                    },
                     [PLANNED_CONDITION]: {
                         controller: PLAN_CONTROLLER,
                         title: t.context("label")`Plan`,
@@ -668,6 +680,29 @@ export const installation = defineObject(
             isHidden: true,
             permission: "read",
             output: InstallationPlan.nullable(),
+        }),
+
+        /** Pull the build an installation follows onto its machine and record it in the space. */
+        pull: method.mutation({
+            title: t.context("action")`Download`,
+            isHidden: true,
+            success: t`Download of ${argument("objects")} finished`,
+            failure: t`Could not download ${argument("objects")}`,
+            permission: "apply",
+            visibility: "package",
+            input: schema.object({}),
+            output: schema.object({
+                /** Whether this pass downloaded an image onto the machine. */
+                isPulled: schema.boolean(),
+            }),
+            prepared: schema.object({
+                /** The pulled release image to record as a space build, null when already local. */
+                image: Digest.nullable(),
+                /** Whether this pass downloaded an image onto the machine. */
+                isPulled: schema.boolean(),
+                /** The wait for an engine that runs the selected release, null for none. */
+                waiting: Decision.nullable(),
+            }),
         }),
 
         /** Target the revision of what the installation follows and apply what its plan allows. */

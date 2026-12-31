@@ -399,6 +399,31 @@ export const Build = {
         return Build.of(found);
     },
 
+    /** Find a space's recorded build of a package release by version, reusing pre-read builds. */
+    async findRelease(
+        reader: Pick<Snapshot, "read">,
+        spaceId: Identifier<"space">,
+        packageId: PackageId,
+        version: string,
+        builds?: readonly Build[],
+    ): Promise<Build | undefined> {
+        // reuse pre-read live builds when provided, else read the space's live succeeded builds
+        const candidates =
+            builds ??
+            (
+                await reader.read(build.table).findMany({
+                    where: { scope: spaceId, state: "succeeded", expiredAt: { isNull: true } },
+                })
+            ).map((row) => Build.of(row));
+
+        return candidates.find(
+            (row) =>
+                row.source.kind === "release" &&
+                row.source.package === packageId &&
+                row.source.version === version,
+        );
+    },
+
     /** Read a space's build of a release, created pulled and born succeeded the first time. */
     async release(
         reader: Pick<Snapshot, "read">,
