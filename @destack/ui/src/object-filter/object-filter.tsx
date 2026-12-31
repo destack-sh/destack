@@ -9,7 +9,7 @@ import {
     TIME_SPANS,
     ValueType,
 } from "@destack/object";
-import { isSameList, type JsonValue } from "@destack/schema";
+import { isSameList, type JsonValue, type PlainDate } from "@destack/schema";
 import { bar } from "../shell/bands.stylex.ts";
 import * as style from "@destack/style";
 import { media } from "@destack/style/media.stylex";
@@ -62,6 +62,7 @@ import { Popover, PopoverContent, PopoverTrigger, usePopover } from "../popover/
 import { Hint } from "../tooltip/index.ts";
 import { ValueIcon, ValueInput } from "../value-field/index.ts";
 import { addFilter, clearFilter } from "./actions.ts";
+import { wholeDays } from "./days.tsx";
 import {
     ObjectFilterContext,
     ObjectFilterState,
@@ -81,6 +82,9 @@ import { inset } from "../position/inset.stylex.ts";
 
 /** How many chosen values a filter lists before it counts them. */
 const LISTED = 2;
+
+/** The words between a field and the one day it selects. */
+const IS = t.context("option")`is`;
 
 /** The styles of a filter and its parts. */
 const styles = style.create({
@@ -479,10 +483,12 @@ export function ObjectFilterOperator(properties: ButtonProperties): JSX.Element 
                         )}
                         data-slot="filter-operator"
                     >
-                        {title(
-                            state.comparison(each()) ?? present(comparisons()),
-                            each().values.length,
-                        )}
+                        {daysOf(each(), state, locale())?.length === 1
+                            ? locale().render(IS)
+                            : title(
+                                  state.comparison(each()) ?? present(comparisons()),
+                                  each().values.length,
+                              )}
                     </DropdownMenuTrigger>
                     <DropdownMenuContent align="start">
                         <DropdownMenuRadioGroup
@@ -1259,6 +1265,12 @@ function wordsOf(
     state: ObjectFilterState,
     locale: Localization,
 ): string {
+    // write whole days by their dates
+    const days = daysOf(rule, state, locale);
+    if (days !== undefined) {
+        return days.map((date) => locale.plainDate(date, { dateStyle: "medium" })).join(" – ");
+    }
+
     // write each value as its field's kind is read, and count many
     const held = state.filter(rule.field)?.input.type;
     const arity = state.comparison(rule)?.arity;
@@ -1274,6 +1286,18 @@ function wordsOf(
     return words.length > LISTED
         ? locale.render(t`${locale.number(words.length)} chosen`)
         : locale.list(words, { type: "disjunction" });
+}
+
+/** Read the whole days a condition selects, absent for one that compares other times. */
+function daysOf(
+    rule: ObjectFilterRule,
+    state: ObjectFilterState,
+    locale: Localization,
+): readonly PlainDate[] | undefined {
+    const isTime = state.filter(rule.field)?.input.type.kind === "time";
+    const isRange = state.comparison(rule)?.arity === "range";
+
+    return isTime && isRange ? wholeDays(rule.values, locale.timeZone) : undefined;
 }
 
 /** Write one value of a condition, in words. */

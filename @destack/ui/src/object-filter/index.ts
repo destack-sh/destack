@@ -12,5 +12,6 @@ export {
     useObjectFilter,
 } from "./state.ts";
 export * from "./object-filter.tsx";
+export * from "./days.tsx";
 export * from "./text.ts";
 export * from "./input.tsx";

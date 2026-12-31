@@ -25,6 +25,9 @@ const EMPTY = "is-empty";
 /** The comparison of a field with any value. */
 const PRESENT = "is-present";
 
+/** The comparison of a field with a first and a last value. */
+const BETWEEN = "between";
+
 /** The names of a condition that combine others. */
 const COMBINING: ReadonlySet<string> = new Set(["AND", "OR", "NOT"]);
 
@@ -409,14 +412,7 @@ export class ObjectFilterState {
     /** Replace what the filter says of a field's values, beside its other conditions. */
     choose(name: string, { values, isExcluded }: FilterChoice): void {
         // take the other conditions, without the field's own rule
-        const root = this.root();
-        const others: ObjectFilterSet =
-            root.match === "AND"
-                ? {
-                      ...root,
-                      items: root.items.filter((item) => !ObjectFilterState.#isOn(item, name)),
-                  }
-                : { id: this.next(), kind: "set", match: "AND", items: [root] };
+        const others = this.#others(name);
         if (values.length === 0) {
             this.edit(others);
             return;
@@ -436,6 +432,47 @@ export class ObjectFilterState {
             values: isNone ? [] : values,
         };
         this.edit({ ...others, items: [...others.items, rule] });
+    }
+
+    /** Read the first and last value the filter selects of a field, absent without a range. */
+    range(name: string): readonly [start: JsonValue, end: JsonValue] | undefined {
+        const rule = this.#facet(name);
+        const [start, end] = rule?.comparison === BETWEEN ? rule.values : [];
+
+        return start === undefined || end === undefined ? undefined : [start, end];
+    }
+
+    /** Replace the range the filter selects of a field, none when absent. */
+    chooseRange(
+        name: string,
+        range: readonly [start: JsonValue, end: JsonValue] | undefined,
+    ): void {
+        const others = this.#others(name);
+        const rules: readonly ObjectFilterRule[] =
+            range === undefined
+                ? []
+                : [
+                      {
+                          id: this.next(),
+                          kind: "rule",
+                          field: name,
+                          comparison: BETWEEN,
+                          values: range,
+                      },
+                  ];
+        this.edit({ ...others, items: [...others.items, ...rules] });
+    }
+
+    /** Read the conditions beside a field's own rule, all of which hold. */
+    #others(name: string): ObjectFilterSet {
+        const root = this.root();
+
+        return root.match === "AND"
+            ? {
+                  ...root,
+                  items: root.items.filter((item) => !ObjectFilterState.#isOn(item, name)),
+              }
+            : { id: this.next(), kind: "set", match: "AND", items: [root] };
     }
 
     /** Whether a field can leave a value out, as a boolean's other value says the same. */
