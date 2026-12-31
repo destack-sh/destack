@@ -916,7 +916,7 @@ export class Space {
             return new Map();
         }
 
-        // read the deployed revisions with their builds
+        // read the deployed revisions with their live builds
         const rows = await Installation.read(snapshot, this.id);
         const revisions = await snapshot.read(installationRevision.table).findMany({
             where: {
@@ -925,12 +925,16 @@ export class Space {
             },
         });
         const builds = await snapshot.read(build.table).findMany({
-            where: { scope: this.id, id: { in: revisions.map((each) => each.build.id) } },
+            where: {
+                scope: this.id,
+                id: { in: revisions.map((each) => each.build.id) },
+                expiredAt: { isNull: true },
+            },
         });
 
         // find the images the machine runs in place of the deployed ones
         const changed = rows.flatMap((row) => {
-            // skip an installation not deployed yet
+            // skip an installation not deployed yet, or without its build, whose tables stay
             const revision = revisions.find((each) => each.id === row.current?.id);
             const built = builds.find((each) => each.id === revision?.build.id);
             if (revision === undefined || built === undefined) {
@@ -3292,21 +3296,25 @@ export class Space {
                         ),
                         `the installation of revision ${revision.id}`,
                     );
-                    const image = new InstallationTarget(installed, this).image(Build.image(built));
-                    if (image === undefined || failed.has(installed.id)) {
-                        return [];
-                    }
-
-                    // keep the declarations of a build the start has
-                    const kept = this.#start?.installed.find(
-                        (each) => each.revisionId === revision.id && each.image === image,
-                    );
-                    if (kept !== undefined) {
-                        return [[revision.id, { image, declarations: kept.declarations }] as const];
-                    }
-
                     // read its declarations without its object types, failing this installation alone
                     try {
+                        const target = new InstallationTarget(installed, this);
+                        const image = target.image(Build.image(built));
+                        if (image === undefined || failed.has(installed.id)) {
+                            return [];
+                        }
+
+                        // keep the declarations of a build the start has
+                        const kept = this.#start?.installed.find(
+                            (each) => each.revisionId === revision.id && each.image === image,
+                        );
+                        if (kept !== undefined) {
+                            const { declarations } = kept;
+
+                            return [[revision.id, { image, declarations }] as const];
+                        }
+
+                        // open it otherwise
                         const reader = await open(installed.packageId, image);
                         if (reader === undefined) {
                             return [];

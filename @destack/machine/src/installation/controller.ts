@@ -307,7 +307,7 @@ export class InstallationController {
             {
                 table: stackObject.build.table,
                 where: { state: { in: ["succeeded", "failed"] } },
-                fields: ["state"],
+                fields: ["state", "expiredAt"],
                 ...sameSpace,
             },
             // space row, placement, settings and account entitlements

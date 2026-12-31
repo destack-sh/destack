@@ -17,6 +17,7 @@ import { Space } from "../space/space.ts";
 import { Sandbox, type DirectoryGrant, PackageVersion } from "@destack/package";
 import { testHost } from "@destack/test/host";
 import { MemoryBuild } from "@destack/package/manifest";
+import { ResourceState } from "@destack/object";
 import { describedBuild, testIdentity } from "@destack/object/test";
 import { Scope, RequestId } from "@destack/sync";
 import { expect, refusal, single, test, vi } from "@destack/test";
@@ -891,6 +892,94 @@ test("open a space without an installation whose build the engine refuses", asyn
         served.conditions["ready"]?.reason,
         store.objects.map(({ name }) => name).filter((name) => TYPES.has(name)),
     ]).toEqual(["Synced", ["note"]]);
+});
+
+test("open a space without an installation whose build expired", async () => {
+    // run notes with a note, and a second app
+    const { fixture } = await openSpace(TestRuntime);
+    const { crypto, clock } = fixture.environment;
+    const notes = await installNotes(fixture, ids.notes, await notesBuild(serving([main]), crypto));
+    const { build } = await recordBuild(fixture, await dependencyBuild(VAULT, crypto), []);
+    const vault = Identifier.create("installation", fixture.environment);
+    await insertInstallation(
+        fixture.database,
+        {
+            id: vault,
+            scope: ids.space,
+            packageId: VAULT.id,
+            name: "vault",
+            source: { kind: "build", build },
+            version: object.build.reference(ids.space, build),
+            installer: fixture.owner.subject,
+        },
+        clock.now(),
+    );
+    await fixture.simulation.idle();
+    const note = sql.relation("example__notes__note");
+    const { packageId, type, scope, id: owner } = fixture.owner.subject;
+    await fixture.database.transaction(async (transaction) => {
+        await transaction.run(
+            sql`INSERT INTO ${note}
+                (id, scope, body, created_at, updated_at, owner_package_id, owner_type, owner_scope, owner_id)
+                VALUES ('note-1', ${ids.space}, 'Milk', 0, 0, ${packageId}, ${type}, ${scope}, ${owner})`,
+        );
+    });
+
+    // read what the space serves and stores of notes
+    const read = async () => ({
+        ready: [
+            (await readInstalled(fixture.database, notes.id)).conditions["ready"]?.reason,
+            (await readInstalled(fixture.database, vault)).conditions["ready"]?.reason,
+        ],
+        why: (await readInstalled(fixture.database, notes.id)).conditions["ready"]?.message,
+        health: (await fixture.space).health.reason,
+        bodies: (await fixture.database.all(sql`SELECT body FROM ${note}`)).map(({ body }) => body),
+        states: ResourceState.applied(
+            await object.Database.states(
+                fixture.database.snapshot(),
+                await object.Database.main(fixture.database.snapshot(), ids.space),
+            ),
+        ),
+    });
+    const before = await read();
+    expect(before).toMatchObject({ ready: ["Synced", "Synced"], bodies: ["Milk"] });
+
+    // expire the build of notes, and start the space again
+    const { source } = await readInstalled(fixture.database, notes.id);
+    const { table } = object.build;
+    const built = source.kind === "build" ? source.build : undefined;
+    const setExpired = async (expiredAt: number | null) => {
+        await fixture.database.transaction(async (transaction) => {
+            await transaction
+                .update(table)
+                .set({ expiredAt })
+                .where(eq(table.id, present(built, "the build of notes")));
+        });
+    };
+    await setExpired(clock.now());
+    const refusals = await TestSpace.refusals(fixture.restart({}));
+    const why = `build '${built}' not found`;
+    expect(await read()).toEqual({
+        ...before,
+        ready: ["LoadFailed", "Synced"],
+        why,
+        health: "the space serves its installed set except notes",
+    });
+    expect(refusals).toEqual([
+        [
+            "NOT_FOUND",
+            "BUILD_NOT_FOUND",
+            "cannot serve installation 'notes': its build did not open",
+        ],
+        ["NOT_FOUND", "BUILD_NOT_FOUND", why],
+    ]);
+
+    // make the build live, which the space serves without another start
+    const served = await fixture.space;
+    await setExpired(null);
+    await fixture.simulation.idle();
+    expect(await read()).toEqual(before);
+    expect(await fixture.space).toBe(served);
 });
 
 test("serve the earlier revision of a release that fails to start", async () => {
