@@ -245,6 +245,21 @@ export class EventStore {
         }
     }
 
+    /** Count the events that only the log has, by the name of their kind. */
+    async unflushed(): Promise<ReadonlyMap<string, number>> {
+        // count each log kind's events past its checkpoint
+        const { log } = this.database;
+        const counts = new Map<string, number>();
+        for (const kind of this.#kinds.values()) {
+            if (kind.buffer === "log") {
+                const after = (await log.checkpoint(EventStore.#flushCursor(kind).name)) ?? 0;
+                counts.set(kind.name, await log.count(kind.table, after));
+            }
+        }
+
+        return counts;
+    }
+
     /** Flush a kind's claimed page of the log into segments, moving its checkpoint past it. */
     async #flushPage(kind: EventKind): Promise<void> {
         // place the checkpoint at the log's oldest retained change once
