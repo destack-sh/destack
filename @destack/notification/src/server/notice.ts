@@ -142,7 +142,7 @@ async function notify(
 
     // skip a revision from before a restore or an import
     const restoredAt = await Backup.restoredAt(call, call.scope);
-    if (restoredAt !== undefined && session.endedAt < restoredAt) {
+    if (restoredAt !== undefined && session.updatedAt < restoredAt) {
         return {};
     }
 
@@ -328,7 +328,10 @@ async function notify(
                 body,
                 actor: () => Mention.link(author, actorTitle),
             };
-            await server.notify(call, rule, input, { occurredAt: session.endedAt, actor: author });
+            await server.notify(call, rule, input, {
+                occurredAt: session.updatedAt,
+                actor: author,
+            });
         }
 
         // subscribe the author to the holders

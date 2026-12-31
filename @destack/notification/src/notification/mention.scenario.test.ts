@@ -6,7 +6,7 @@ import { notice } from "../object/index.ts";
 import { document, remark } from "../test/notes.ts";
 import { TestNotification, type Person } from "../test/notification.ts";
 import { quietHours } from "../setting/index.ts";
-import { Subject, type Page, Scope } from "@destack/sync";
+import { type Page, RequestId, Scope, Subject } from "@destack/sync";
 import { FOLLOWER_REVISION } from "@destack/sync/test";
 import {
     EVERY_SCOPE,
@@ -204,6 +204,62 @@ test("notify a share with an email contact", async () => {
     expect({ alice: await told("alice"), bob: await told("bob") }).toEqual({
         alice: [],
         bob: ["Launch plan: alice shared this with you"],
+    });
+});
+
+test("notify the person who claims a share", async () => {
+    // share a document with bob's address
+    await using fixture = await TestNotification.open();
+    const plan = await fixture.call(
+        "alice",
+        document.call("create", { ...fixture.scope, title: "Launch plan", body: [] }),
+    );
+    const share = await fixture.call(
+        "alice",
+        relationship.call("create", {
+            object: document.reference(fixture.scope.spaceId, plan.id),
+            role: Role.VIEWER,
+            subject: Contact.subject(Contact.email("bob@example.test")),
+        }),
+    );
+    await fixture.simulation.idle();
+    const before = (await fixture.inbox("bob")).entries;
+
+    // claim the share for bob an hour later, as the space does at the first visit
+    await fixture.wait(60);
+    const claimedAt = fixture.clock.now();
+    const store = await fixture.space.store();
+    await store.mutate(store.as(relationship), {
+        calls: [
+            relationship.call("claim", {
+                scope: fixture.scope.spaceId,
+                id: share.id,
+                subject: fixture.subject("bob"),
+            }),
+        ],
+        id: RequestId.create(fixture.environment),
+    });
+    await fixture.simulation.idle();
+
+    // expect one notice for bob at the time of the claim, and none for alice
+    const told = async (person: Person) =>
+        (await fixture.inbox(person)).entries.map(({ notice: each, isUnread }) => ({
+            line: NotificationContent.of(each).line(),
+            actor: each.actor,
+            isRecent: each.occurredAt >= claimedAt,
+            isUnread,
+        }));
+    expect({ before, alice: await told("alice"), bob: await told("bob") }).toEqual({
+        before: [],
+        alice: [],
+        bob: [
+            {
+                line: "Launch plan: alice shared this with you",
+                actor: fixture.subject("alice"),
+                isRecent: true,
+                isUnread: true,
+            },
+        ],
     });
 });
 
