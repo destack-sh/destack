@@ -19,7 +19,7 @@ export { BrowserEnvironment } from "@destack/environment/browser";
 export class PageDevice {
     /** The view's context the page was served with. */
     readonly context: ViewContext;
-    /** The device's name: the installation, then the person. */
+    /** The device's name: the installation, then the device's scope. */
     readonly name: string;
     /** The session token authorizing the device, absent when cookie-authorized. */
     readonly session: string | null;
@@ -127,7 +127,17 @@ export class PageDevice {
         this.#discard();
     }
 
-    /** Ask for the person's device of an installation, at the page's log level. */
+    /** Read the scope a context's device opens at: the person's, or the space for a visitor. */
+    static #scopeOf({ user, space }: ViewContext): string {
+        return principal.anonymous.is(user) ? space : user.id;
+    }
+
+    /** Name the device of a context, one per installation and scope. */
+    static nameOf(context: ViewContext): string {
+        return `${context.installation.id}.${PageDevice.#scopeOf(context)}`;
+    }
+
+    /** Request the device of an installation, at the page's log level. */
     static #request(
         context: ViewContext,
         authorization: { readonly root: string; readonly session: string | null },
@@ -140,7 +150,8 @@ export class PageDevice {
         // ask once the browser's device is known
         return subject.then((device) => {
             const request: DeviceRequest = {
-                name: `${context.installation.id}.${context.user.id}`,
+                name: PageDevice.nameOf(context),
+                scope: PageDevice.#scopeOf(context),
                 caller: context.user,
                 ...(device === undefined ? {} : { device }),
                 root: authorization.root,
@@ -163,8 +174,8 @@ export class PageDevice {
         thread?: WorkerThread,
         failure?: Promise<WorkerFailure>,
     ): PageDevice {
-        // ask for the person's device of the installation
-        const name = `${context.installation.id}.${context.user.id}`;
+        // request the device of the installation
+        const name = PageDevice.nameOf(context);
         const request = PageDevice.#request(context, authorization, subject, environment);
 
         // run the page's worker if this tab leads, else terminate it once another tab serves

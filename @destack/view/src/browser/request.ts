@@ -68,9 +68,11 @@ export type DeviceRole = schema.Infer<typeof DeviceRole>;
 /** What a page's tab asks its device worker for: the person's objects of the package's views. */
 export const DeviceRequest = Object.assign(
     schema.object({
-        /** The device's name, one per installation and person, shared by its tabs. */
+        /** The device's name, one per installation and scope, shared by its tabs. */
         name: schema.string().min(1),
-        /** The person signed in. */
+        /** The device's own scope: the person's, or the page's space for a visitor. */
+        scope: schema.string().min(1),
+        /** The person signed in, or the visitor. */
         caller: Subject,
         /** The browser's device storing device-scoped local objects. */
         device: Subject.exactOptional(),

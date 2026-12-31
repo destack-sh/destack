@@ -1,4 +1,4 @@
-import { principal } from "@destack/access";
+import { ANONYMOUS, principal } from "@destack/access";
 import { BrowserSimulation } from "@destack/environment/browser/simulation";
 import { ObjectError } from "@destack/object/error";
 import { Digest, schema } from "@destack/schema";
@@ -73,4 +73,42 @@ test("leave the device to a later page on another platform", async () => {
             `cannot lead device '${name}': a later page runs build '${"b".repeat(64)}'`,
         ),
     );
+});
+
+test("open a visitor's device", async () => {
+    // record the request of each page to its worker
+    const simulation = testSimulation();
+    onTestFinished(() => simulation[Symbol.asyncDispose]());
+    const worker = new URL("https://home.example.test/worker.js");
+    const requests: unknown[] = [];
+    simulation.workers.define(worker, (scope) => {
+        const answers = ["serving", "closed"];
+        scope.addEventListener("message", ({ data }) => requests.push(data), { once: true });
+        scope.addEventListener("message", () => scope.postMessage({ kind: answers.shift() }));
+    });
+
+    // start the device of a visitor's page, then of a person's
+    const root = "https://home.example.test";
+    const { context } = testMount(null);
+    const environment = new BrowserSimulation(simulation).environment("page");
+    for (const user of [ANONYMOUS, context.user]) {
+        const device = PageDevice.start(
+            worker,
+            { ...context, user },
+            { root, session: null },
+            Promise.resolve(undefined),
+            environment,
+        );
+        onTestFinished(() => device.close());
+        await simulation.sleep(1);
+    }
+
+    // expect the space for the visitor, and the person's own scope
+    const { id } = context.installation;
+    const common = { root, session: null, build: context.build, log: null };
+    const { space, user } = context;
+    expect(requests).toEqual([
+        { ...common, name: `${id}.${space}`, scope: space, caller: ANONYMOUS },
+        { ...common, name: `${id}.${user.id}`, scope: user.id, caller: user },
+    ]);
 });
