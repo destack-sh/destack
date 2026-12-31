@@ -251,7 +251,16 @@ test("duplicate an embed with the whole reference of its object", () => {
         scope: "space-01996ab0-0000-7000-8000-000000000320",
         id: "task-01996ab0-0000-7000-8000-000000000002",
     });
-    const embed: CanvasForm = { kind: "embed", width: 240, height: 80, object };
+    const embed: CanvasForm = {
+        kind: "embed",
+        width: 240,
+        height: 80,
+        object,
+        radius: 8,
+        crop: ImageCrop.whole,
+        isMirrored: false,
+        ...ImageAdjustment.none,
+    };
     const { canvas, drafts } = canvasOf([shapeOf("card", null, embed)]);
     canvas.select(["card"]);
     canvas.duplicate();
@@ -976,9 +985,20 @@ test("paste links to objects as cards, and a link in a sentence as text", () => 
     paste(links.join("\n"));
     paste(`See ${String(links[0])}`);
 
+    // place each task on a card with its whole picture
+    const card = {
+        kind: "embed",
+        width: 240,
+        height: 56,
+        radius: 8,
+        crop: ImageCrop.whole,
+        isMirrored: false,
+        ...ImageAdjustment.none,
+    };
+
     expect(drafts.map(({ x, label, form }) => ({ x, label, form }))).toEqual([
-        { x: -252, label: "", form: { kind: "embed", object: tasks[0], width: 240, height: 56 } },
-        { x: 12, label: "", form: { kind: "embed", object: tasks[1], width: 240, height: 56 } },
+        { x: -252, label: "", form: { ...card, object: tasks[0] } },
+        { x: 12, label: "", form: { ...card, object: tasks[1] } },
         { x: -120, label: `See ${String(links[0])}`, form: { kind: "text", width: 240 } },
     ]);
 });

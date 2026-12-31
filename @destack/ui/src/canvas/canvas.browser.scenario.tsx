@@ -1,7 +1,8 @@
-import { present } from "@destack/schema";
-import { CallError } from "@destack/object";
+import { CallError, ImageCrop } from "@destack/object";
 import { Submission } from "@destack/object/client";
+import { present } from "@destack/schema";
 import { defineScenario } from "@destack/scenario";
+import { ObjectReference } from "@destack/sync";
 import { createMemo, createSignal, type JSX, Show } from "@destack/view";
 import { viewInteraction } from "@destack/view/scenario";
 import { AsyncBoundary } from "../boundary/index.ts";
@@ -17,8 +18,12 @@ import {
 } from "./canvas.tsx";
 import { canvasMenu, EDITOR, PLAN, Plan, PLANE } from "./canvas.scenario.tsx";
 import { CanvasSearch } from "./search.tsx";
-import { type CanvasShape, useCanvas } from "./state.ts";
+import { CanvasForm, type CanvasShape, CanvasState, useCanvas } from "./state.ts";
 import { CanvasSvg } from "./svg.ts";
+
+/** A flag of four colors, 64 by 32 pixels. */
+const FLAG =
+    "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEAAAAAgCAIAAAAt/+nTAAAAR0lEQVR42u3PMQ0AIBAEMISdCGbUIYeZGRFIwAPJb01qoO0kpTJ7qSYgICAgICAgICAg8B3I2KXuSikBAQEBAQEBAQEBgW8PV0+4pqKUujQAAAAASUVORK5CYII=";
 
 /** Paste the copied step from the menu of the empty ground. */
 export const canvasPaste = defineScenario({
@@ -448,6 +453,82 @@ export const canvasSvg = defineScenario({
         {
             click: { role: "button", name: "Write SVG" },
             then: [{ count: { role: "img", name: "Plan" }, is: 1 }],
+        },
+    ],
+});
+
+/** Embeds of a flag of four colors: whole, mirrored, its right half, and turned with a crop. */
+const FLAGS: readonly CanvasShape[] = [
+    { crop: ImageCrop.whole, isMirrored: false, radius: 8, rotation: 0 },
+    { crop: ImageCrop.whole, isMirrored: true, radius: 8, rotation: 0 },
+    { crop: { x: 0.5, y: 0, width: 0.5, height: 1 }, isMirrored: false, radius: 80, rotation: 0 },
+    {
+        crop: { x: 0.25, y: 0.25, width: 0.5, height: 0.5 },
+        isMirrored: true,
+        radius: 8,
+        rotation: Math.PI / 8,
+    },
+].map(({ rotation, ...form }, index) => ({
+    ...present(PLAN[0], "a shape of the plan"),
+    id: `flag-${String(index)}`,
+    parent: null,
+    x: index * 200,
+    y: 0,
+    rotation,
+    form: CanvasForm.parse({
+        kind: "embed",
+        width: 160,
+        height: 80,
+        object: ObjectReference.parse({
+            packageId: "package-01996ab0-0000-7000-8000-000000000001",
+            type: "file",
+            scope: "space-01996ab0-0000-7000-8000-000000000320",
+            id: "file-01996ab0-0000-7000-8000-000000000002",
+        }),
+        ...form,
+    }),
+}));
+
+/** Show an SVG document of the embedded flags. */
+function FlagPicture(): JSX.Element {
+    // draw the flags on a canvas
+    const [source, setSource] = createSignal<string | undefined>(undefined);
+    const canvas = new CanvasState({
+        shapes: FLAGS,
+        images: new Map(
+            FLAGS.map(({ id }) => [id, { width: 64, height: 32, source: FLAG }] as const),
+        ),
+        name: "Flags",
+        newId: () => "flag",
+        onShapesChange: () => new Submission(Promise.resolve(), Promise.resolve()),
+    });
+
+    // write it once the page can read colors
+    const write = (view: HTMLElement): void => {
+        const images = new Map(FLAGS.map(({ id }) => [id, FLAG] as const));
+        const svg = new CanvasSvg(canvas, view, images).write(FLAGS);
+        setSource(`data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`);
+    };
+
+    return (
+        <button type="button" onClick={(event) => write(event.currentTarget)}>
+            <Show when={source()} fallback="Write SVG">
+                {(address) => <img alt="Flags" src={address()} />}
+            </Show>
+        </button>
+    );
+}
+
+/** Write embedded pictures into an SVG document, cut, mirrored and turned as on the canvas. */
+export const canvasSvgPictures = defineScenario({
+    of: Canvas,
+    interaction: viewInteraction,
+    name: "svgPictures",
+    render: () => <FlagPicture />,
+    when: [
+        {
+            click: { role: "button", name: "Write SVG" },
+            then: [{ count: { role: "img", name: "Flags" }, is: 1 }],
         },
     ],
 });

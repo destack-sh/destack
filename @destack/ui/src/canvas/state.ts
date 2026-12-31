@@ -1,7 +1,15 @@
 import { Opacity, SwatchName } from "@destack/style";
 import { Search } from "@destack/db";
 import { isSameList, JsonValue, present, schema } from "@destack/schema";
-import type { Preset } from "@destack/object";
+import {
+    type Action,
+    type ActionInputs,
+    ImageAdjustment,
+    ImageCrop,
+    type ImageSize,
+    type Preset,
+    type ValuesOf,
+} from "@destack/object";
 import type { Submission } from "@destack/object/client";
 import { ObjectReference } from "@destack/sync";
 import { ObjectPath } from "@destack/view/declare";
@@ -10,6 +18,7 @@ import { Scroll } from "../position/index.ts";
 import { Outline } from "./outline.ts";
 import { Snap } from "./snap.ts";
 import { CanvasPath } from "./path.ts";
+import { LEAST_SIDE } from "./picture.ts";
 import {
     clearSelection,
     duplicateItems,
@@ -62,6 +71,9 @@ import {
 /** The canvas pixels of an embedded object's card, as wide as a note and one chip high. */
 export const EMBED_CARD = { width: 240, height: 56 };
 
+/** The corner radius of a new embed in canvas pixels, as a card's. */
+const EMBED_RADIUS = 8;
+
 /** The breaks between lines of text. */
 const LINES = /\s*\n\s*/u;
 
@@ -73,9 +85,6 @@ const MOST_ZOOM = 8;
 
 /** The step of the zoom buttons and keys, a quarter more or less each press. */
 const ZOOM_STEP = 1.25;
-
-/** The least side of a drawn or resized shape, in canvas pixels. */
-const LEAST_SIDE = 8;
 
 /** The canvas pixels an arrow stops short of a shape it points at. */
 const ARROW_GAP = 8;
@@ -395,6 +404,18 @@ export const CanvasForm = schema.discriminatedUnion("kind", [
             width: schema.number(),
             height: schema.number(),
             object: ObjectReference,
+            radius: schema.number().min(0).default(EMBED_RADIUS),
+            crop: ImageCrop.default(ImageCrop.whole),
+            isMirrored: schema.boolean().default(false),
+            exposure: ImageAdjustment.unwrap().shape.exposure.default(
+                ImageAdjustment.none.exposure,
+            ),
+            contrast: ImageAdjustment.unwrap().shape.contrast.default(
+                ImageAdjustment.none.contrast,
+            ),
+            saturation: ImageAdjustment.unwrap().shape.saturation.default(
+                ImageAdjustment.none.saturation,
+            ),
         })
         .readonly(),
     schema.object({ kind: schema.literal("group") }).readonly(),
@@ -403,7 +424,10 @@ export const CanvasForm = schema.discriminatedUnion("kind", [
 export type CanvasForm = schema.Infer<typeof CanvasForm>;
 
 /** An object to embed and the size it shows at, as an embed's form gives them. */
-export type CanvasEmbed = Omit<Extract<CanvasForm, { readonly kind: "embed" }>, "kind">;
+export type CanvasEmbed = Pick<
+    Extract<CanvasForm, { readonly kind: "embed" }>,
+    "object" | "width" | "height"
+>;
 
 /** One thing drawn on a canvas, in its parent's coordinates or the canvas's. */
 export const CanvasShape = schema
@@ -636,6 +660,8 @@ export interface CanvasOptions {
     readonly onShapeSelect?: (identifiers: readonly string[]) => void;
     /** The shapes the owner selects, such as by an outline beside the canvas, none for its own. */
     readonly selected?: readonly string[] | undefined;
+    /** The images among the embedded objects by shape, each once it loaded. */
+    readonly images?: ReadonlyMap<string, ImageSize & { readonly source: string }> | undefined;
     /** The sizes a new frame takes by name, none to offer no sizes. */
     readonly frameSizes?: Preset | undefined;
     /** What lies behind the shapes, dots on the page where a person edits by default. */
@@ -2848,7 +2874,14 @@ export class CanvasState {
             return {
                 ...draft,
                 id: this.options.newId(),
-                form: { kind: "embed" as const, ...each },
+                form: {
+                    kind: "embed" as const,
+                    ...each,
+                    radius: EMBED_RADIUS,
+                    crop: ImageCrop.whole,
+                    isMirrored: false,
+                    ...ImageAdjustment.none,
+                },
             };
         });
 

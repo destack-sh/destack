@@ -1,3 +1,4 @@
+import { ImageAdjustment } from "@destack/object";
 import { swatches } from "@destack/theme/swatch";
 import { color, font } from "@destack/theme/tokens.stylex";
 import { ArrowPath } from "./arrow.ts";
@@ -5,10 +6,12 @@ import { backdropFill } from "./backdrop.ts";
 import { Ink } from "./ink.ts";
 import { Outline } from "./outline.ts";
 import { CanvasPath } from "./path.ts";
+import { CanvasPicture } from "./picture.ts";
 import {
     type CanvasBox,
     type CanvasShape,
     CanvasState,
+    isPictureForm,
     type CanvasStyle,
     DASHES,
     GRID,
@@ -24,7 +27,7 @@ const MARGIN = 24;
 /** The canvas pixels between a shape's edge and its text. */
 const INSETS = { box: 12, note: 16 } as const;
 
-/** The rounding of notes, frames and embeds in canvas pixels, as the canvas draws them. */
+/** The rounding of notes and frames in canvas pixels, as the canvas draws them. */
 const ROUNDING = 8;
 
 /** The canvas pixels an arrow's line stops before its label. */
@@ -32,6 +35,9 @@ const LABEL_GAP = 8;
 
 /** The size of a frame's title in canvas pixels. */
 const TITLE_SIZE = 14;
+
+/** The shares of red, green and blue in the gray of a color, as the saturate filter weighs them. */
+const LUMINANCE = [0.213, 0.715, 0.072] as const;
 
 /** A canvas's shapes written as an SVG document any drawing tool opens. */
 export class CanvasSvg {
@@ -41,11 +47,17 @@ export class CanvasSvg {
     readonly view: HTMLElement;
     /** A pixel to read colors and measure text with. */
     readonly #context: OffscreenCanvasRenderingContext2D;
+    /** The bytes of the pictures its shapes embed, as data addresses by shape. */
+    readonly #images: ReadonlyMap<string, string>;
     /** The colors read so far, by what the theme calls them. */
     readonly #colors = new Map<string, string>();
 
     /** Write the shapes of a canvas in a view. */
-    constructor(canvas: CanvasState, view: HTMLElement) {
+    constructor(
+        canvas: CanvasState,
+        view: HTMLElement,
+        images: ReadonlyMap<string, string> = new Map(),
+    ) {
         // draw on a pixel of its own
         const context = new OffscreenCanvas(1, 1).getContext("2d", { willReadFrequently: true });
         if (context === null) {
@@ -53,6 +65,7 @@ export class CanvasSvg {
         }
         this.canvas = canvas;
         this.view = view;
+        this.#images = images;
         this.#context = context;
     }
 
@@ -133,9 +146,12 @@ export class CanvasSvg {
                     )}"`,
                 ),
             );
+        } else if (form.kind === "embed" && this.#images.has(shape.id)) {
+            parts.push(this.#image(shape, box));
         } else if (form.kind === "frame" || form.kind === "embed") {
+            const corner = isPictureForm(form) ? form.radius : ROUNDING;
             const edge = `fill="${this.#color(color.background)}" stroke="${this.#color(color.border)}"`;
-            parts.push(rectangle(box, ROUNDING, edge));
+            parts.push(rectangle(box, corner, edge));
         } else if (form.kind === "arrow") {
             const line = this.canvas.arrow(shape);
             parts.push(`<path d="${ArrowPath.line(line)}" ${this.#paint(style, false)}/>`);
@@ -160,6 +176,38 @@ export class CanvasSvg {
         const fade = style.opacity === 1 ? "" : ` opacity="${String(style.opacity)}"`;
 
         return drawn.length === 0 ? "" : `<g${turn}${fade}>${drawn.join("")}</g>`;
+    }
+
+    /** Write the part of a picture that shows, cut by its rounded box. */
+    #image(shape: CanvasShape, box: CanvasBox): string {
+        // place the whole picture around the box
+        const { form, id } = shape;
+        const size = this.canvas.options.images?.get(id);
+        const source = this.#images.get(id);
+        if (form.kind !== "embed" || size === undefined || source === undefined) {
+            return "";
+        }
+        const { whole } = new CanvasPicture(shape, form, box, size);
+
+        // mirror it across its own middle
+        const { x, y, width, height } = whole;
+        const mirror = form.isMirrored
+            ? ` transform="translate(${String(2 * x + width)} 0) scale(-1 1)"`
+            : "";
+        const clip = `cut-${escape(id)}`;
+
+        // light and color it by its adjustment
+        const tone = `tone-${escape(id)}`;
+        const isPlain = ImageAdjustment.isNone(form);
+        const filter = isPlain ? "" : ` filter="url(#${tone})"`;
+
+        return [
+            isPlain ? "" : toneFilter(tone, form),
+            `<clipPath id="${clip}">${rectangle(box, form.radius, "")}</clipPath>`,
+            `<g clip-path="url(#${clip})">`,
+            `<image x="${String(x)}" y="${String(y)}" width="${String(width)}" height="${String(height)}"${mirror}${filter} preserveAspectRatio="none" href="${escape(source)}"/>`,
+            "</g>",
+        ].join("");
     }
 
     /** Write a freehand stroke by its outline, over the fill of a closed one. */
@@ -349,11 +397,41 @@ export class CanvasSvg {
     }
 }
 
-/** Write a rounded rectangle. */
-function rectangle(box: CanvasBox, round: number, paint: string): string {
+/** Write a rounded rectangle, each corner at most half the shorter side. */
+function rectangle(box: CanvasBox, radius: number, paint: string): string {
     const { x, y, width, height } = box;
+    const round = Math.min(radius, width / 2, height / 2);
 
     return `<rect x="${String(x)}" y="${String(y)}" width="${String(width)}" height="${String(height)}" rx="${String(round)}" ${paint}/>`;
+}
+
+/** Write the step of a filter that scales each color and moves it by a share of the range. */
+function scale(slope: number, intercept: number): string {
+    const line = `type="linear" slope="${String(slope)}" intercept="${String(intercept)}"`;
+
+    return `<feComponentTransfer><feFuncR ${line}/><feFuncG ${line}/><feFuncB ${line}/></feComponentTransfer>`;
+}
+
+/** Write an adjustment as a filter, in the steps the canvas's own takes. */
+function toneFilter(id: string, adjustment: ImageAdjustment): string {
+    // scale the light, then the contrast around the middle
+    const { brightness, contrast, saturation } = ImageAdjustment.factors(adjustment);
+
+    // move each color towards its gray, or away from it
+    const rows = LUMINANCE.map((_, row) =>
+        LUMINANCE.map((share, column) =>
+            String(share * (1 - saturation) + (row === column ? saturation : 0)),
+        ).join(" "),
+    );
+    const matrix = `${rows.map((row) => `${row} 0 0`).join(" ")} 0 0 0 1 0`;
+
+    return [
+        `<filter id="${id}" x="0" y="0" width="1" height="1" color-interpolation-filters="sRGB">`,
+        scale(brightness, 0),
+        scale(contrast, (1 - contrast) / 2),
+        `<feColorMatrix type="matrix" values="${matrix}"/>`,
+        "</filter>",
+    ].join("");
 }
 
 /** Write text so XML reads it as text. */

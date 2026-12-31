@@ -138,6 +138,8 @@ import {
     type CanvasDraft,
     type CanvasEmbed,
     CANVAS_TOOLS,
+    isPictureForm,
+    type CanvasForm,
     CanvasContext,
     CanvasState,
     CLOSE_DISTANCE,
@@ -446,6 +448,7 @@ const styles = style.create({
         borderColor: color.border,
         boxShadow: shadow.cast,
     },
+    roundAt: (corner: number) => ({ borderRadius: `${String(corner)}px` }),
     editor: {
         // align the text with the label it replaces
         display: "block",
@@ -1632,8 +1635,14 @@ function BoxView(properties: {
 
         return kind() === "box" ? swatches[background].label : colors().label;
     };
+    const corner = (form: Extract<CanvasForm, { readonly kind: "embed" }>) => {
+        // show what a crop cuts up to its corners
+        return isPictureForm(form) && styles.roundAt(isEditing() ? 0 : form.radius);
+    };
     const look = () => {
-        const kindOf = kind();
+        // fill a note
+        const { form } = properties.shape;
+        const kindOf = form.kind;
         if (kindOf === "note") {
             const { tint, solid } = colors();
             const fills = { none: color.background, semi: tint, solid };
@@ -1644,7 +1653,7 @@ function BoxView(properties: {
         return kindOf === "frame"
             ? [surface.card, styles.frame]
             : kindOf === "embed"
-              ? [surface.card, styles.embed]
+              ? [surface.card, styles.embed, corner(form)]
               : null;
     };
 
@@ -4083,13 +4092,32 @@ async function exportCanvas(
     }
     // draw them as vectors
     else if (format === "svg") {
-        const svg = new CanvasSvg(canvas, view).write(canvas.exportable());
+        const shapes = canvas.exportable();
+        const images = await imagesOf(canvas, shapes, environment.network);
+        const svg = new CanvasSvg(canvas, view, images).write(shapes);
         dialog.save(new Blob([svg], { type: "image/svg+xml" }), `${name}.svg`);
     }
     // paint them
     else {
         dialog.save(await pictureOf(canvas, view, network), `${name}.png`);
     }
+}
+
+/** Read the bytes of the pictures some shapes embed, as data addresses by shape. */
+async function imagesOf(
+    canvas: CanvasState,
+    shapes: readonly CanvasShape[],
+    network: Network,
+): Promise<ReadonlyMap<string, string>> {
+    const images = shapes.flatMap(({ id }) => {
+        const picture = canvas.options.pictures?.get(id);
+
+        return picture === undefined
+            ? []
+            : [Drawing.data(picture.source, network).then((data) => [id, data] as const)];
+    });
+
+    return new Map(await Promise.all(images));
 }
 
 /** Paint the shapes an export takes as a PNG, with a margin around them. */
