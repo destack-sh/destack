@@ -37,7 +37,10 @@ const styles = style.create({
         rowGap: space[1],
         minHeight: size[2],
     },
+    // set the title as tall as a small button, which may come and go beside it
     title: {
+        alignContent: "center",
+        minHeight: size[1],
         margin: 0,
         fontSize: "inherit",
         fontWeight: weight.semibold,
