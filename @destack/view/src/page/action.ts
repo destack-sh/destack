@@ -3380,13 +3380,19 @@ export class ActionRegistry {
                     return ActionRegistry.change(action, resolved.values, title);
                 };
                 let told = called.isRemoval ? await read() : change;
+                let isRefused = false;
                 results = await this.#perform(
                     action,
                     called,
                     present(client, "the client of an action without a handler"),
                     resolved,
                     () => told,
-                    () => void reopen?.().catch((error: unknown) => this.fail(change, error)),
+                    (error) => {
+                        isRefused = true;
+                        if (ActionRegistry.#isAnswerable(error)) {
+                            void reopen?.().catch((again: unknown) => this.fail(change, again));
+                        }
+                    },
                 );
 
                 // read the title of what is still there, telling a refusal without it before then
@@ -3407,7 +3413,7 @@ export class ActionRegistry {
                 const [made, ...others] = called.created(results);
                 const isOne = !isAsked && !isNested && others.length === 0 && isEntered;
                 const next = isOne ? (made ?? null) : null;
-                void this.#succeed(titling, run, next).catch((error: unknown) =>
+                void this.#succeed(titling, run, next, () => isRefused).catch((error: unknown) =>
                     globalThis.reportError(error),
                 );
             }
@@ -3710,7 +3716,7 @@ export class ActionRegistry {
         client: ObjectReplica,
         resolved: ActionResolution,
         change: () => ActionChange,
-        onRefused: () => void,
+        onRefused: (error: unknown) => void,
     ): Promise<readonly unknown[]> {
         // call a method on a scope at once
         const { target } = call;
@@ -3764,7 +3770,7 @@ export class ActionRegistry {
         action: Action,
         submission: Submission<readonly unknown[]>,
         change: () => ActionChange,
-        onRefused: () => void,
+        onRefused: (error: unknown) => void,
     ): Promise<readonly unknown[]> {
         // wait for the home's answer of a call only the home decides
         const { call } = action;
@@ -3778,10 +3784,8 @@ export class ActionRegistry {
             // ask the person to lift a refusal of their own change, else tell it
             if (!this.#request(error)) {
                 this.refuse(change(), error);
-                if (ActionRegistry.#isAnswerable(error)) {
-                    onRefused();
-                }
             }
+            onRefused(error);
         };
         void predicted.then(
             () => Promise.resolve(submission).catch(refuse),
@@ -3791,11 +3795,12 @@ export class ActionRegistry {
         return predicted;
     }
 
-    /** Tell the person a call succeeded once the frame showing it paints, as a task of the page. */
+    /** Tell the person a call succeeded once its frame paints, unless its home refused it. */
     async #succeed(
         titling: Promise<ActionChange>,
         run: ActionRun,
         next: ObjectReference | null,
+        isRefused: () => boolean,
     ): Promise<void> {
         // log the success with the object it enters
         this.#telemetry?.log.info("destack.action.succeeded", {
@@ -3806,7 +3811,11 @@ export class ActionRegistry {
 
         // tell it at once off a page
         const change = await titling;
-        const report = () => this.#reports.at(-1)?.({ ...change, kind: "succeeded", run, next });
+        const report = () => {
+            if (!isRefused()) {
+                this.#reports.at(-1)?.({ ...change, kind: "succeeded", run, next });
+            }
+        };
         const environment = this.#environment;
         if (environment === undefined) {
             report();

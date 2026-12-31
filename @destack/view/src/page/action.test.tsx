@@ -2301,12 +2301,19 @@ test("preview nothing for an action the page lacks", async () => {
 });
 
 test("tell a refusal before the title is read", async () => {
-    // refuse a predicted change, leaving each read of an object without an answer
+    // refuse a predicted change, and read each object only later
     const { actions, cards, clients } = await openPage();
     const denied = ObjectError.of("CALL_BLOCKED", "cannot update card 'Apples': closed");
     const refused = Promise.reject(denied);
     refused.catch(() => undefined);
-    vi.spyOn(clients[0].$source, "get").mockImplementation(() => new Promise(() => {}));
+    const source = clients[0].$source;
+    const get = source.get.bind(source);
+    const later = Promise.withResolvers<void>();
+    vi.spyOn(source, "get").mockImplementation(async (...given) => {
+        await later.promise;
+
+        return await get(...given);
+    });
     vi.spyOn(clients[0], "$perform").mockImplementation(
         () => new Submission(Promise.resolve([]), refused),
     );
@@ -2317,8 +2324,12 @@ test("tell a refusal before the title is read", async () => {
     const id = present(cards[0], "the first card");
     await actions.run(card.setter("title"), null, { id, title: "Apricots" });
     await testWorld().simulation.sleep(100);
+    const before = [...told];
 
-    expect(told).toEqual(["failed"]);
+    // read the title after the refusal
+    later.resolve();
+    await testWorld().simulation.sleep(100);
+    expect({ before, after: told }).toEqual({ before: ["failed"], after: ["failed"] });
 });
 
 test("call across spaces", async () => {
