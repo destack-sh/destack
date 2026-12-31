@@ -164,6 +164,7 @@ function MenuChoices(properties: {
     readonly preview: (value: JsonValue | undefined) => void;
 }): JSX.Element {
     // read the values the targets have, one shared value keyed for the radio group
+    const locale = useLocale();
     const input = untrack(() => properties.input);
     const keys = createMemo(() => new Set(input.values().map((value) => canonicalize(value))));
     const shared = () => {
@@ -171,6 +172,8 @@ function MenuChoices(properties: {
 
         return first === undefined || others.length > 0 ? undefined : canonicalize(first);
     };
+    const isMixed = (choice: Choice) =>
+        shared() === undefined && keys().has(canonicalize(choice.value));
     const valueOf = (key: string) => {
         const choice = input.choices().find((each) => canonicalize(each.value) === key);
 
@@ -205,6 +208,14 @@ function MenuChoices(properties: {
                     {(choice) => (
                         <MenuRadioItem value={canonicalize(choice.value)}>
                             <MenuChoiceLabel choice={choice} />
+                            <Show when={isMixed(choice)}>
+                                <MenuChoice>
+                                    <Icon
+                                        icon="minus"
+                                        label={locale().render(t.context("option")`Mixed`)}
+                                    />
+                                </MenuChoice>
+                            </Show>
                             <MenuEntryKeys keys={input.shortcut(choice.value)} />
                         </MenuRadioItem>
                     )}
