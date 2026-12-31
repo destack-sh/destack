@@ -161,6 +161,8 @@ export function backupServer(space: Space): ObjectServer<typeof backup> {
             {
                 name: CREATE_CONTROLLER,
                 when: { snapshot: { isNull: true } },
+                // copy a person's backup while the scheduled one waits
+                concurrency: 2,
                 reconcile: (reconciliation) => create(space, reconciliation),
             },
             {
@@ -249,8 +251,10 @@ export function exportMount(space: Space): MountFetch {
 /** Copy the space for a backup, recording an error that stays. */
 async function create(
     space: Space,
-    { rows, database, store, signal, observe }: ObjectReconciliation<typeof backup>,
+    reconciliation: ObjectReconciliation<typeof backup>,
 ): Promise<void | "waiting"> {
+    // work on each backup alone
+    const { rows, store, signal, observe } = reconciliation;
     let outcome: "waiting" | undefined;
     for (const row of rows) {
         // leave a backup that failed, whose time has passed
@@ -284,62 +288,15 @@ async function create(
                 continue;
             }
 
-            // copy the space, and find the backup before
-            const copiedAt = database.state.environment.clock.now();
-            const { digest, blobs, missing } = await SpaceSnapshot.create(space);
-            const before = await database
-                .snapshot()
-                .read(backup.table)
-                .findFirst({
-                    where: {
-                        scope: row.scope,
-                        createdAt: { lt: row.createdAt },
-                        snapshot: { isNotNull: true },
-                        reason: { notIn: ["import"] },
-                    },
-                    orderBy: { createdAt: "desc" },
-                });
-
-            // count what changed since a readable one, leaving out types that no person sees
-            const former = before?.snapshot ?? null;
-            const isReadable =
-                former !== null && (await SpaceSnapshot.find(space.blobs, former)) !== undefined;
-            const base = isReadable ? former : null;
-            const counts =
-                base === null
-                    ? null
-                    : await (
-                          await SpaceDifference.of(space, {
-                              base: { digest: base, store: space.blobs },
-                              wanted: { digest, store: space.blobs },
-                              selection: null,
-                              restore: null,
-                          })
-                      ).count(store.objects, null);
-            const changes = counts?.types ?? null;
-
-            // count what it has, going on from the backup before
-            const known = before?.contents ?? null;
-            const start =
-                base === null || known === null ? undefined : { snapshot: base, contents: known };
-            const contents = presentable(
-                await SpaceSnapshot.contents(space, digest, start),
-                store.objects,
-                space,
-            );
-            const size = await space.blobs.size(blobs);
-            await observe(backup, row, {
-                decision: READY,
-                fields: {
-                    copiedAt,
-                    omitted: missing,
-                    snapshot: digest,
-                    blobs,
-                    contents,
-                    size,
-                    changes,
-                },
-            });
+            // copy the space, a scheduled one once the machine has room for it
+            if (row.reason === "schedule") {
+                const { backupSemaphore } = space.machine;
+                await backupSemaphore.run(() => copy(space, row, reconciliation), signal);
+            }
+            // copy it at once for a person
+            else {
+                await copy(space, row, reconciliation);
+            }
         } catch (error) {
             // show that the registry does not answer, until the import ends
             const failure = Failure.of(error);
@@ -371,6 +328,69 @@ async function create(
     }
 
     return outcome;
+}
+
+/** Copy the space for a backup, and count what it has and what changed since the one before. */
+async function copy(
+    space: Space,
+    row: Backup,
+    { database, store, observe }: ObjectReconciliation<typeof backup>,
+): Promise<void> {
+    // copy the space, and find the backup before
+    const copiedAt = database.state.environment.clock.now();
+    const { digest, blobs, missing } = await SpaceSnapshot.create(space);
+    const before = await database
+        .snapshot()
+        .read(backup.table)
+        .findFirst({
+            where: {
+                scope: row.scope,
+                createdAt: { lt: row.createdAt },
+                snapshot: { isNotNull: true },
+                reason: { notIn: ["import"] },
+            },
+            orderBy: { createdAt: "desc" },
+        });
+
+    // count what changed since a readable one, leaving out types that no person sees
+    const former = before?.snapshot ?? null;
+    const isReadable =
+        former !== null && (await SpaceSnapshot.find(space.blobs, former)) !== undefined;
+    const base = isReadable ? former : null;
+    const counts =
+        base === null
+            ? null
+            : await (
+                  await SpaceDifference.of(space, {
+                      base: { digest: base, store: space.blobs },
+                      wanted: { digest, store: space.blobs },
+                      selection: null,
+                      restore: null,
+                  })
+              ).count(store.objects, null);
+    const changes = counts?.types ?? null;
+
+    // count what it has, going on from the backup before
+    const known = before?.contents ?? null;
+    const start = base === null || known === null ? undefined : { snapshot: base, contents: known };
+    const contents = presentable(
+        await SpaceSnapshot.contents(space, digest, start),
+        store.objects,
+        space,
+    );
+    const size = await space.blobs.size(blobs);
+    await observe(backup, row, {
+        decision: READY,
+        fields: {
+            copiedAt,
+            omitted: missing,
+            snapshot: digest,
+            blobs,
+            contents,
+            size,
+            changes,
+        },
+    });
 }
 
 /** Read the snapshot of a backup, refusing one without any. */

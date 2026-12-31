@@ -382,6 +382,8 @@ export class Machine implements AsyncDisposable {
     readonly traffic = new Traffic();
     /** Bounds simultaneous base uploads and restores to 2 (at most ~64 MiB peak on 4 GiB hosts). */
     readonly archiveSemaphore = new Semaphore(2);
+    /** Bounds simultaneous scheduled backups to 2, so a large space leaves one for the others. */
+    readonly backupSemaphore = new Semaphore(2);
     /** Readiness of the Linux server's sandbox startup check. */
     #sandboxState: HealthState;
 

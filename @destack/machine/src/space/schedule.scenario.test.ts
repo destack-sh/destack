@@ -8,7 +8,7 @@ import { Worktree } from "@destack/git/test";
 import { InstallationError } from "@destack/installation/error";
 import { canonicalize, Duration, present, Retention } from "@destack/schema";
 import { expect, refusal, test, vi } from "@destack/test";
-import { openSpace } from "../../tests/fixture/content.ts";
+import { openHome, openSpace } from "../../tests/fixture/content.ts";
 import { fill, journal, JOURNAL_PACKAGE } from "../../tests/fixture/journal.ts";
 import { CONNECTION, FORGE, FORGE_HOME_OPTIONS, VAULT } from "../test/home.ts";
 import { ids, TestSpace } from "../test/index.ts";
@@ -72,6 +72,58 @@ test("back a space up after changes", async () => {
         first: [made(1)],
         changed: [made(1), made(6)],
         daily: [made(1), made(30)],
+    });
+});
+
+test("limit scheduled backups of a machine", async () => {
+    // open five spaces of one machine
+    const { fixture } = await openSpace();
+    const { simulation } = fixture;
+    const spaces = [fixture];
+    for (const name of ["ada", "bob", "cleo", "dora"]) {
+        spaces.push((await openHome(fixture, `${name}@example.org`)).fixture);
+    }
+    await simulation.idle();
+
+    // stop each copy until the gate opens
+    const gate = Promise.withResolvers<void>();
+    const copied: string[] = [];
+    const create = SpaceSnapshot.create.bind(SpaceSnapshot);
+    using _ = vi.spyOn(SpaceSnapshot, "create").mockImplementation(async (space, options) => {
+        copied.push(space.id);
+        await gate.promise;
+
+        return await create(space, options);
+    });
+
+    // let all be due at once, then back one up as a person
+    await simulation.jump(simulation.clock.now() + HOUR);
+    await simulation.sleep(1000);
+    const scheduled = copied.length;
+    const waiting = present(
+        spaces.find(({ id }) => !copied.includes(id)),
+        "a space that waits",
+    );
+    const owner = waiting.as(waiting.owner.subject).stepUp().client(installationPackage);
+    await owner.backup.create({ spaceId: waiting.id, title: "Mine" });
+    await simulation.sleep(1000);
+    const requested = copied.slice(scheduled);
+
+    // open the gate
+    gate.resolve();
+    await simulation.idle();
+    const { table } = object.backup;
+    const finished = await Promise.all(
+        spaces.map(async ({ database }) =>
+            (await database.select().from(table).where(eq(table.reason, "schedule"))).map((row) =>
+                object.backup.progress(row),
+            ),
+        ),
+    );
+    expect({ scheduled, requested, finished }).toEqual({
+        scheduled: 2,
+        requested: [waiting.id],
+        finished: spaces.map(() => ["current"]),
     });
 });
 
