@@ -299,6 +299,19 @@ test("write days relative to today", () => {
     ]).toEqual(["today", "tomorrow", "yesterday", "in 3 days", "morgen"]);
 });
 
+test("write a near day in a word", () => {
+    const english = Localization.of("en", [], { timeZone: "UTC" });
+    const options = { day: "numeric", month: "short" } as const;
+
+    expect([
+        english.nearDay("2026-09-29", "2026-10-01", options),
+        english.nearDay("2026-09-30", "2026-10-01", options),
+        english.nearDay("2026-10-01", "2026-10-01", options),
+        english.nearDay("2026-10-02", "2026-10-01", options),
+        english.nearDay("2026-10-03", "2026-10-01", options),
+    ]).toEqual(["Sep 29", "yesterday", "today", "tomorrow", "Oct 3"]);
+});
+
 /** Write a timestamp as a locale reads it at a moment. */
 function write(tag: string, time: string, now: string, timeZone = "UTC"): string {
     return Localization.of(tag, [], { timeZone }).timestamp(Date.parse(time), Date.parse(now));

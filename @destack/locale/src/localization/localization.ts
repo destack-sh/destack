@@ -143,6 +143,12 @@ export interface Localization {
     readonly timestamp: (time: number, now: number) => string;
     /** Write a day relative to today in whole days, such as today, tomorrow or in 3 days. */
     readonly relativeDay: (day: PlainDate, today: PlainDate) => string;
+    /** Write yesterday, today or tomorrow in a word, and another day by its date. */
+    readonly nearDay: (
+        day: PlainDate,
+        today: PlainDate,
+        options?: Intl.DateTimeFormatOptions,
+    ) => string;
     /** Write a length of time in milliseconds in its two largest units, such as 1h 30m or 8.5ms. */
     readonly duration: (milliseconds: number) => string;
     /** Write text as it stands alone, its first character upper case (CLDR contextTransforms). */
@@ -372,6 +378,16 @@ export const Localization = {
             timestamp: (time, now) =>
                 dates(timestampFormat(time, now, { timeZone, week })).format(time),
             relativeDay: (day, today) => relatives().format(PlainDate.daysUntil(today, day), "day"),
+            nearDay: (day, today, options) => {
+                // write a day next to today in a word
+                const ahead = PlainDate.daysUntil(today, day);
+
+                return Math.abs(ahead) <= 1
+                    ? relatives().format(ahead, "day")
+                    : dates({ ...options, timeZone: "UTC" }).format(
+                          TimeZone.instant("UTC", day, "00:00"),
+                      );
+            },
             duration: (milliseconds) => duration(milliseconds, numbers),
             capitalize: (text) => capitalize(text, tag, graphemes()),
             uncapitalize: (text) => uncapitalize(text, tag, graphemes()),
