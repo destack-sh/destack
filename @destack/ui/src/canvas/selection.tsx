@@ -22,6 +22,7 @@ import {
 } from "@destack/view";
 import { createElementSize } from "@destack/view/primitives/resize-observer";
 import { MenuActionInput } from "../action/action-menu.tsx";
+import { FieldSizeContext } from "../field/index.ts";
 import { ActionButton } from "../action/action-button.tsx";
 import { downloadItem } from "../action/action.ts";
 import { Button } from "../button/index.ts";
@@ -614,9 +615,11 @@ function DescriptionControl(properties: {
         <Show when={properties.image.object.presentation.subtitle}>
             {(name) => (
                 <SelectionEditor title={t.context("label")`Alt text`} icon="captions">
-                    <InspectorFieldGroup objects={[properties.image.reference]}>
-                        <InspectorField object={properties.image.object} name={name()} />
-                    </InspectorFieldGroup>
+                    <FieldSizeContext value="sm">
+                        <InspectorFieldGroup objects={[properties.image.reference]}>
+                            <InspectorField object={properties.image.object} name={name()} />
+                        </InspectorFieldGroup>
+                    </FieldSizeContext>
                 </SelectionEditor>
             )}
         </Show>
