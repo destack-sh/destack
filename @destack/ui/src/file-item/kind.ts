@@ -1,4 +1,4 @@
-import { Language } from "@destack/code";
+import { Language } from "@destack/code/language";
 
 /** What a file is, as far as its icon tells. */
 export type FileKind =

@@ -7,6 +7,7 @@
     "exports": {
         ".": "./src/index.ts",
         "./difference": "./src/difference/index.ts",
+        "./language": "./src/language/index.ts",
         "./grammar/*": "./src/grammar/language/*.ts"
     },
     "scripts": {
