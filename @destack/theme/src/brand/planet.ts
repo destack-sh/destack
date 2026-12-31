@@ -6,6 +6,20 @@ export type PlanetSize = "large" | "medium" | "small" | "tiny";
 /** Where the planet stands: alone, or in the middle of a tile. */
 export type PlanetPlace = "alone" | "tile";
 
+/** What the planet tells: all is well, nothing is there, no way in, or something broke. */
+export type PlanetState = "whole" | "absent" | "forbidden" | "broken";
+
+/** The red of a planet that is forbidden. */
+const FORBIDDEN = "#d8343a";
+
+/** The slices of a broken planet from top to bottom: where each starts and ends, and its shift. */
+const SLICES = [
+    { top: -8, bottom: 11.4, shift: 0 },
+    { top: 11.6, bottom: 14.9, shift: 2.6 },
+    { top: 15.1, bottom: 19.4, shift: -1.8 },
+    { top: 19.6, bottom: 40, shift: 1 },
+] as const;
+
 /** The scale of the planet on a tile at each size. */
 const SCALES: Readonly<Record<PlanetSize, number>> = {
     large: 0.943,
@@ -44,6 +58,8 @@ export interface PlanetDrawing {
     readonly size: PlanetSize;
     /** Where it stands. */
     readonly place: PlanetPlace;
+    /** What it tells. */
+    readonly state: PlanetState;
     /** The ring's color. */
     readonly ring: string;
     /** The globe's color. */
@@ -76,7 +92,7 @@ export const planet = {
     moon: 2.2,
 
     /** Draw the planet as SVG markup, everything around it left clear. */
-    draw({ size, place, ring, globe, night, id }: PlanetDrawing): string {
+    draw({ size, place, state, ring, globe, night, id }: PlanetDrawing): string {
         // widen the ring and its room at the size of a browser tab
         const isTiny = size === "tiny";
         const outer = isTiny ? { across: planet.outer.across, down: 4.75 } : planet.outer;
@@ -106,6 +122,17 @@ export const planet = {
         // shrink it toward the middle of its tile
         const middle = round(centre.x * (1 - scale));
 
+        // draw the globe within its ring, or the ring alone
+        const color = state === "forbidden" ? FORBIDDEN : globe;
+        const whole =
+            state === "absent"
+                ? `<path d="${band}" fill="${ring}" fill-rule="evenodd" ${tilt}/>`
+                : [
+                      `<g mask="url(#behind-${id})"><path d="${band}" fill="${ring}" fill-rule="evenodd" ${tilt}/></g>`,
+                      `<g mask="url(#lit-${id})"><path d="${disc}" fill="${color}"/>${shade}</g>`,
+                      `<g clip-path="url(#front-${id})"><path d="${band}" fill="${ring}" fill-rule="evenodd" ${tilt}/></g>`,
+                  ].join("");
+
         return [
             `<g transform="translate(${middle} ${middle}) scale(${scale})">`,
             "<defs>",
@@ -114,13 +141,21 @@ export const planet = {
             `<mask id="behind-${id}" maskUnits="userSpaceOnUse" x="-8" y="-8" width="48" height="48"><path d="M-8 -8H40V40H-8Z" fill="#fff"/><path d="${circle(centre.x, centre.y, radius + room * 0.8)}" fill="#000"/></mask>`,
             `<mask id="lit-${id}" maskUnits="userSpaceOnUse" x="-8" y="-8" width="48" height="48"><path d="M-8 -8H40V40H-8Z" fill="#fff"/><g clip-path="url(#front-${id})"><path d="${cut}" fill="#000" fill-rule="evenodd" ${tilt}/></g>${holes}</mask>`,
             "</defs>",
-            `<g mask="url(#behind-${id})"><path d="${band}" fill="${ring}" fill-rule="evenodd" ${tilt}/></g>`,
-            `<g mask="url(#lit-${id})"><path d="${disc}" fill="${globe}"/>${shade}</g>`,
-            `<g clip-path="url(#front-${id})"><path d="${band}" fill="${ring}" fill-rule="evenodd" ${tilt}/></g>`,
+            state === "broken" ? slice(whole, id) : whole,
             "</g>",
         ].join("");
     },
 } as const;
+
+/** Cut a drawing into slices, each shifted to a side. */
+function slice(drawing: string, id: string): string {
+    const slices = SLICES.map(
+        ({ top, bottom, shift }, index) =>
+            `<clipPath id="slice-${index}-${id}"><path d="M-8 ${top}H40V${bottom}H-8Z"/></clipPath><g transform="translate(${shift} 0)"><g clip-path="url(#slice-${index}-${id})"><use href="#whole-${id}"/></g></g>`,
+    );
+
+    return `<defs><g id="whole-${id}">${drawing}</g></defs>${slices.join("")}`;
+}
 
 /** Outline the dark pixels of the globe at a scale, on a grid that starts at its middle. */
 function dusk(size: keyof typeof DUSKS, scale: number): string {
