@@ -3,7 +3,14 @@ import { viewInteraction } from "@destack/view/scenario";
 import { For } from "@destack/view";
 import { Icon } from "../icon/index.ts";
 import { commandDialogOpen } from "./command.scenario.tsx";
-import { Command, CommandDialog, CommandInput, CommandItem, CommandList } from "./command.tsx";
+import {
+    Command,
+    CommandDialog,
+    CommandInput,
+    CommandItem,
+    CommandItemIcon,
+    CommandList,
+} from "./command.tsx";
 
 /** The search and the options of a command, their icons and words on one edge each. */
 export const commandAligned = defineScenario({
@@ -16,11 +23,15 @@ export const commandAligned = defineScenario({
             <CommandInput placeholder="Type a command" />
             <CommandList>
                 <CommandItem>
-                    <Icon icon="file-text" />
+                    <CommandItemIcon>
+                        <Icon icon="file-text" />
+                    </CommandItemIcon>
                     <span>New note</span>
                 </CommandItem>
                 <CommandItem>
-                    <Icon icon="settings" />
+                    <CommandItemIcon>
+                        <Icon icon="settings" />
+                    </CommandItemIcon>
                     <span>Settings</span>
                 </CommandItem>
             </CommandList>

@@ -41,6 +41,7 @@ import {
     CommandGroup,
     CommandInput,
     CommandItem,
+    CommandItemIcon,
     CommandList,
     CommandSeparator,
 } from "../command/index.ts";
@@ -112,11 +113,11 @@ const styles = style.create({
         // wrap before the buttons beside it
         flexGrow: 1,
         flexShrink: 1,
-        flexBasis: 0,
+        flexBasis: { default: 0, [media.maxSm]: "auto" },
         flexWrap: "wrap",
         alignItems: "center",
         gap: space[2],
-        minWidth: { default: 0, [media.maxSm]: "100%" },
+        minWidth: 0,
     },
     item: {
         maxWidth: "100%",
@@ -766,7 +767,9 @@ export function ObjectFilterEditor(properties: {
                                     }
                                     onSelect={() => toggle(choice.value)}
                                 >
-                                    <ChoiceIcon choice={choice} />
+                                    <CommandItemIcon>
+                                        <ChoiceIcon choice={choice} />
+                                    </CommandItemIcon>
                                     {choice.title}
                                     <span {...style.attrs(styles.count)}>
                                         {tally(choice.value)}
@@ -934,7 +937,12 @@ export function ObjectFilterAdd(properties: ObjectFilterAddProperties): JSX.Elem
                                                     add((id) => state.add(input.name, [], id), true)
                                                 }
                                             >
-                                                <ValueIcon type={input.type} icon={input.icon} />
+                                                <CommandItemIcon>
+                                                    <ValueIcon
+                                                        type={input.type}
+                                                        icon={input.icon}
+                                                    />
+                                                </CommandItemIcon>
                                                 {input.title(locale())}
                                             </CommandItem>
                                         }
@@ -954,7 +962,12 @@ export function ObjectFilterAdd(properties: ObjectFilterAddProperties): JSX.Elem
                                                     )
                                                 }
                                             >
-                                                <ValueIcon type={input.type} icon={input.icon} />
+                                                <CommandItemIcon>
+                                                    <ValueIcon
+                                                        type={input.type}
+                                                        icon={input.icon}
+                                                    />
+                                                </CommandItemIcon>
                                                 <span {...style.attrs(styles.of)}>
                                                     {input.title(locale())}
                                                 </span>
@@ -982,7 +995,9 @@ export function ObjectFilterAdd(properties: ObjectFilterAddProperties): JSX.Elem
                                             add((id) => state.addSearch(phrase(), id), false)
                                         }
                                     >
-                                        <Icon icon="search" />
+                                        <CommandItemIcon>
+                                            <Icon icon="search" />
+                                        </CommandItemIcon>
                                         {locale().render(
                                             t.context("action")`Search “${argument("text")}”`,
                                             { text: phrase() },
@@ -1005,7 +1020,9 @@ export function ObjectFilterAdd(properties: ObjectFilterAddProperties): JSX.Elem
                                     value="group"
                                     onSelect={() => add((id) => state.addSet(id), true)}
                                 >
-                                    <Icon icon="list-plus" />
+                                    <CommandItemIcon>
+                                        <Icon icon="list-plus" />
+                                    </CommandItemIcon>
                                     {locale().render(t.context("title")`Filter group`)}
                                 </CommandItem>
                             </CommandGroup>
