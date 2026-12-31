@@ -374,6 +374,7 @@ export class SpaceStore {
                       SpaceTransfer.projection(transfers, store),
                       projector.placement(store, space.machine.schema.main),
                       projector.assignment(start.remote),
+                      projector.claims(store),
                       projector.collaborators(store, start.remote),
                       projector.guests(store),
                   ]

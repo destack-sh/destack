@@ -11,6 +11,7 @@ import {
 import { job } from "@destack/workflow";
 import { MAIN_DATABASE } from "@destack/installation/declare";
 import * as accountObject from "@destack/account/object";
+import { Addressee } from "@destack/account/server";
 import {
     ADMITTED_CONDITION,
     LIMIT_CONTROLLER,
@@ -44,7 +45,14 @@ import { Digest, type Identifier, present, schema } from "@destack/schema";
 import { RequestId, Scope, Subject } from "@destack/sync";
 import { ObjectRemote } from "@destack/object/client";
 import type { ObjectStore } from "@destack/object/server";
-import { AccessContext, Caller, principal, Authorization, Relationship } from "@destack/access";
+import {
+    AccessContext,
+    Caller,
+    Contact,
+    principal,
+    Authorization,
+    Relationship,
+} from "@destack/access";
 import { Failure } from "@destack/error";
 import { Scheduler } from "../machine/scheduler.ts";
 import type { TelemetryScope } from "@destack/telemetry";
@@ -55,6 +63,9 @@ const ASSIGNMENT_PLACEMENT: Relation = {
     cardinality: "one",
     on: { kind: "key", column: "id", parent: "placementId" },
 };
+
+/** The relations to a space of whom something in it is shared with. */
+const SHARE_RELATIONS = [accountObject.COLLABORATOR, accountObject.ADDRESSEE];
 
 /** A space's role on a machine: placed here, moving here, or leaving. */
 export type SpaceRole = "primary" | "standby" | "leaving";
@@ -583,7 +594,91 @@ export class SpaceProjector {
         ];
     }
 
-    /** Declare the projection of the space's collaborators. */
+    /** Declare the projection of the shares with an address to the person who proves it. */
+    claims(store: ObjectStore): Projection {
+        return {
+            name: "destack.space.claim",
+            key: "id",
+            result: "process",
+            version: store.version,
+            all: [{ table: accountObject.space.table, column: "id" }],
+            reads: [
+                // read the shares with addresses
+                {
+                    table: relationship.table,
+                    where: { subjectType: principal.contact.name },
+                    fields: ["subjectId", "expiresAt"],
+                    on: { id: "scope" },
+                },
+                // read the addresses of the people with a session
+                {
+                    table: accountObject.spaceSession.table,
+                    fields: ["email", "expiresAt", "revokedAt"],
+                    on: { id: "spaceId" },
+                },
+            ],
+            project: async (key) => this.#claim(key, store),
+        };
+    }
+
+    /** Relate the people with a session to what the space shares with their address. */
+    async #claim(key: string, store: ObjectStore): Promise<void> {
+        // act only for the hosted space
+        if (key !== this.#spaceId) {
+            return;
+        }
+
+        // read the shares with addresses
+        const reader = this.#database.snapshot();
+        const scope = this.#spaceId;
+        const relationships = reader.read(relationship.table);
+        const shared = await relationships.findMany({
+            where: {
+                scope,
+                roleId: { isNotNull: true },
+                subject: { type: principal.contact.name },
+            },
+        });
+        if (shared.length === 0) {
+            return;
+        }
+
+        // read the current sessions with one of the addresses
+        const now = store.clock.now();
+        const emails = shared.map(({ subject }) => Contact.read(subject.id).address);
+        const sessions = await reader.read(accountObject.spaceSession.table).findMany({
+            where: {
+                space: { id: scope },
+                email: { in: emails },
+                revokedAt: { isNull: true },
+                OR: [{ expiresAt: { isNull: true } }, { expiresAt: { gt: now } }],
+            },
+        });
+
+        // skip the types that the space does not serve yet
+        const { authorizer } = store;
+        const known = shared.filter(({ object }) => authorizer.schema.find(object) !== undefined);
+
+        // relate each person the same way as their address
+        const people = new Map(sessions.map((session) => [session.scope, session.email]));
+        for (const [person, email] of people) {
+            const subject = principal.user.reference(Scope.universe.id, person);
+            const contact = Contact.key(Contact.email(present(email, "the session's address")));
+            const owned = await relationships.findMany({ where: { scope, subject } });
+            const calls = Addressee.claim(
+                known.filter((each) => each.subject.id === contact),
+                owned,
+                subject,
+                now,
+            ).flat();
+            if (calls.length > 0) {
+                const id = RequestId.create(this.#environment);
+                await store.mutate(store.as(relationship, now), { id, calls }, { scope });
+            }
+        }
+    }
+
+    /** Declare the projection of the space's collaborators and addressees. */
     collaborators(store: ObjectStore, remote: ObjectRemote): Projection {
         return {
             name: "destack.space.collaborator",
@@ -604,12 +699,17 @@ export class SpaceProjector {
                     on: { id: "objectId" },
                 },
             ],
-            project: async (key) => this.#collaborator(key, store, remote),
+            project: async (key, { signal }) => this.#collaborator(key, signal, store, remote),
         };
     }
 
-    /** Match the space's collaborators to the people its objects are shared with. */
-    async #collaborator(key: string, store: ObjectStore, remote: ObjectRemote): Promise<void> {
+    /** Match the space's collaborators and addressees to whom its objects are shared with. */
+    async #collaborator(
+        key: string,
+        signal: AbortSignal,
+        store: ObjectStore,
+        remote: ObjectRemote,
+    ): Promise<void> {
         // act only for the hosted space
         if (key !== this.#spaceId) {
             return;
@@ -626,59 +726,78 @@ export class SpaceProjector {
             return;
         }
 
-        // read the people with a role on something in the space, whom the relation accepts
+        // read the people and addresses with a role on something in the space
         const object = accountObject.space.reference(row.scope, row.id);
         const { schema: declared } = store.authorizer;
-        const user = principal.user.name;
-        const related = await reader
+        const types = { in: [principal.user.name, principal.contact.name] };
+        const found = await reader
             .read(relationship.table)
-            .findMany({ where: { object: { scope: row.id }, subject: { type: user } } });
-        const shared = related.filter(
-            ({ roleId, subject }) =>
-                roleId !== null &&
-                declared.accepts({ object, relation: accountObject.COLLABORATOR, subject }),
-        );
-        const now = store.clock.now();
-        const wanted = SpaceProjector.#latest(shared, ({ subject }) => subject.id, now);
+            .findMany({ where: { object: { scope: row.id }, subject: { type: types } } });
 
-        // read the space's collaborators
-        const collaborators = await reader.read(relationship.table).findMany({
-            where: {
-                object: { type: accountObject.space.name, id: row.id },
-                relation: accountObject.COLLABORATOR,
-                subject: { type: user },
-            },
-        });
-        const known = new Map(collaborators.map((each) => [each.subject.id, each]));
-
-        // add each new person or changed end
-        const added = [...wanted]
-            .filter(([id, { until }]) => SpaceProjector.#untilOf(known.get(id)) !== until)
-            .map(([id, { until }]) =>
-                relationship.call("touch", {
-                    object,
-                    relation: accountObject.COLLABORATOR,
-                    subject: principal.user.reference(Scope.universe.id, id),
-                    ...(Number.isFinite(until) ? { expiresAt: until } : {}),
-                }),
+        // select the relation to the space that accepts each, and the share that ends last
+        const shared = found.flatMap(({ roleId, subject, expiresAt }) => {
+            const relation = SHARE_RELATIONS.find((each) =>
+                declared.accepts({ object, relation: each, subject }),
             );
 
-        // remove each person without a share
-        const removed = collaborators
-            .filter((each) => !wanted.has(each.subject.id))
+            return roleId === null || relation === undefined
+                ? []
+                : [{ relation, subject, expiresAt }];
+        });
+        const now = store.clock.now();
+        const shares = SpaceProjector.#latest(shared, ({ subject }) => Subject.key(subject), now);
+
+        // read the space's collaborators and addressees
+        const known = await reader.read(relationship.table).findMany({
+            where: {
+                object: { type: accountObject.space.name, id: row.id },
+                relation: { in: SHARE_RELATIONS },
+                subject: { type: types },
+            },
+        });
+        const current = new Map(known.map((each) => [Subject.key(each.subject), each]));
+
+        // relate each new person or address, and each whose last share ends at another time
+        const related = [...shares].flatMap(([share, { relation, subject, until }]) => {
+            // compare the end with the one before
+            const before = current.get(share);
+            const isSame = before !== undefined && Relationship.until(before) === until;
+
+            // relate it to the space until then
+            const call = relationship.call("touch", {
+                object,
+                relation,
+                subject,
+                ...(Number.isFinite(until) ? { expiresAt: until } : {}),
+            });
+
+            return isSame
+                ? []
+                : [{ call, isNewAddress: before === undefined && principal.contact.is(subject) }];
+        });
+
+        // remove each person or address without a share
+        const removed = known
+            .filter((each) => !shares.has(Subject.key(each.subject)))
             .map((each) =>
                 relationship.call("delete", { ...relationship.in(each.scope), id: each.id }),
             );
-        const calls = [...added, ...removed];
 
-        // write the changes as the space
-        if (calls.length > 0) {
-            await ObjectRemote.mutate(
+        // write each new address apart, as a day limits them
+        const [together = [], apart = []] = [false, true].map((isNewAddress) =>
+            related.filter((each) => each.isNewAddress === isNewAddress).map(({ call }) => call),
+        );
+        const writes = [[...together, ...removed], ...apart.map((call) => [call])];
+        for (const calls of writes.filter((each) => each.length > 0)) {
+            const { watermark } = await ObjectRemote.mutate(
                 remote,
                 row.scope,
                 { id: RequestId.create(this.#environment), calls },
                 Caller.of(principal.space.reference(Scope.universe.id, row.id)),
             );
+
+            // wait for the replica to have the changes
+            await store.waitWatermarks([watermark], signal);
         }
     }
 
@@ -714,11 +833,6 @@ export class SpaceProjector {
         };
     }
 
-    /** Read when a relationship ends, infinite for one that does not, absent without one. */
-    static #untilOf(row: { readonly expiresAt: number | null } | undefined): number | undefined {
-        return row === undefined ? undefined : (row.expiresAt ?? Number.POSITIVE_INFINITY);
-    }
-
     /** Select the current share of each key that ends last. */
     static #latest<Share extends { readonly expiresAt: number | null }>(
         shares: readonly Share[],
@@ -728,7 +842,7 @@ export class SpaceProjector {
         const latest = new Map<string, Share & { readonly until: number }>();
         for (const share of shares) {
             const key = keyOf(share);
-            const until = share.expiresAt ?? Number.POSITIVE_INFINITY;
+            const until = Relationship.until(share);
             if (until > (latest.get(key)?.until ?? now)) {
                 latest.set(key, { ...share, until });
             }
@@ -764,7 +878,7 @@ export class SpaceProjector {
             },
         });
 
-        // want a guest of the package's installation for each share, until the last one expires
+        // select a guest of the package's installation for each share, until the last one expires
         const now = store.clock.now();
         const packages = new Map(installations.map((row) => [row.packageId, row.id]));
         const accepts = (id: Identifier<"installation">, subject: Subject) => {
@@ -794,9 +908,11 @@ export class SpaceProjector {
         );
 
         // relate each new guest or changed expiry, and remove each without a share
-        const changed = [...wanted].filter(
-            ([guest, { until }]) => SpaceProjector.#untilOf(guests.get(guest)) !== until,
-        );
+        const changed = [...wanted].filter(([guest, { until }]) => {
+            const before = guests.get(guest);
+
+            return before === undefined || Relationship.until(before) !== until;
+        });
         const removed = [...guests].filter(([guest]) => !wanted.has(guest));
         if (changed.length + removed.length === 0) {
             return;

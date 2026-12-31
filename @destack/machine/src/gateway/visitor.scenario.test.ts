@@ -1,10 +1,21 @@
-import { accessRole, ANONYMOUS, anyone, Contact, principal, Role } from "@destack/access";
-import { eq } from "@destack/db";
+import {
+    accessRelationship,
+    accessRole,
+    ANONYMOUS,
+    anyone,
+    Contact,
+    principal,
+    Relationship,
+    Role,
+} from "@destack/access";
+import { eq, Table } from "@destack/db";
 import { TestDatabase } from "@destack/db/test";
 import { TaskGroup } from "@destack/environment";
 import installationPackage from "@destack/installation/package";
 import {
     account,
+    ADDRESSEE,
+    COLLABORATOR,
     group,
     HOME_INSTALLATION,
     PlacementEndpoint,
@@ -17,9 +28,9 @@ import { installation } from "@destack/installation/object";
 import { type ObjectType, relationship } from "@destack/object";
 import { DeviceReplica } from "@destack/object/device";
 import { OriginPath } from "@destack/package";
-import { present, schema } from "@destack/schema";
+import { Identifier, present, schema } from "@destack/schema";
 import { Scope, type Subject } from "@destack/sync";
-import { expect, onTestFinished, refusal, test } from "@destack/test";
+import { expect, onTestFinished, refusal, test, vi } from "@destack/test";
 import { ViewAddress } from "@destack/view/declare";
 import {
     article,
@@ -29,8 +40,10 @@ import {
     openHome,
     openPage,
     openWork,
+    task,
     TestHome,
 } from "./test/origin.ts";
+import { Space } from "../space/space.ts";
 
 /** A served home space. */
 type Served = Awaited<ReturnType<typeof openHome>>;
@@ -341,27 +354,38 @@ test("open the app of a share until the last one expires", async () => {
     expect(listed).toEqual([open, open, [HOME_INSTALLATION]]);
 });
 
-/** Share an article with the address of a person, and open its app in their browser. */
+/** Open a home space with articles to share with the address of a person outside it. */
 async function openAddressed() {
-    // sign the person in at the space from their own browser
+    // serve the articles, and sign the person up at the universe alone
     const home = await openHome();
     await install(home, await articlesBuild(home.computer.environment.crypto), "articles");
     const { universe } = home.computer.world;
     const person = await universe.signIn(OTHER_EMAIL);
-    const browser = await TestHome.signIn(home, person);
-
-    // share an article with their address for some minutes
     const owner = (await openArticles(home)).connect(home.spaceId);
-    const created = Identified.parse(await owner.run(article, "create", { title: "Plan" }));
-    const share = async (minutes: number) =>
-        Identified.parse(
+
+    // share a new article with an address for some minutes, theirs by default
+    const share = async (minutes: number, email = OTHER_EMAIL) => {
+        const created = Identified.parse(await owner.run(article, "create", { title: "Plan" }));
+
+        return Identified.parse(
             await owner.run(relationship, "create", {
                 object: article.reference(home.spaceId, created.id),
                 role: Role.VIEWER,
-                subject: Contact.subject(Contact.email(OTHER_EMAIL)),
+                subject: Contact.subject(Contact.email(email)),
                 expiresAt: home.computer.environment.clock.now() + minutes * MINUTE,
             }),
         );
+    };
+
+    return { home, universe, person, owner, share };
+}
+
+/** Open the articles in the browser of a person whose address they are shared with. */
+async function openVisit() {
+    // sign the person in at the space from their own browser
+    const addressed = await openAddressed();
+    const { home, universe, person } = addressed;
+    const browser = await TestHome.signIn(home, person);
 
     // open the app once the space followed every change
     const open = async () => {
@@ -379,19 +403,19 @@ async function openAddressed() {
     const message = `installation '${present(found, "the articles").id}' not found`;
     const missing = ["NOT_FOUND", "OBJECT_NOT_FOUND", message];
 
-    return { universe, person, owner, share, open, missing };
+    return { ...addressed, open, missing };
 }
 
 test("open an app shared by address", async () => {
     // open it before the share, during it and after it ends
-    const { universe, owner, share, open, missing } = await openAddressed();
+    const { universe, owner, share, open, missing } = await openVisit();
     const before = await open();
     await share(1);
     const during = await open();
     await universe.simulation.sleep(1.5 * MINUTE);
     const expired = await open();
 
-    // share it again, and end the share
+    // share another article, and end the share
     const again = await share(9);
     const shared = await open();
     await owner.run(relationship, "delete", { id: again.id });
@@ -408,10 +432,8 @@ test("open an app shared by address", async () => {
 });
 
 test("refuse an app shared with an unproven address", async () => {
-    // open the app once with the address proven, and once without
-    const { universe, person, share, open, missing } = await openAddressed();
-    await share(9);
-    const proven = await open();
+    // withdraw the person's address, then share an article with it
+    const { universe, person, share, open, missing } = await openVisit();
     await universe.storage.database.transaction(
         async (transaction) =>
             await transaction
@@ -419,8 +441,165 @@ test("refuse an app shared with an unproven address", async () => {
                 .set({ emailVerified: false })
                 .where(eq(user.table.id, user.identifier(person.id))),
     );
+    await universe.simulation.idle();
+    await share(9);
 
-    expect([proven, await open()]).toEqual(["done", missing]);
+    expect(await open()).toEqual(missing);
+});
+
+/** Read the shares of a home space's articles, and its relationships with an address or person. */
+async function sharesOf(home: Served, person: Subject) {
+    // read the articles' shares in the space
+    const { universe } = home.computer.world;
+    const { database } = await home.computer.computer.machine.space(home.spaceId);
+    const subject = { id: { in: [person.id, Contact.key(Contact.email(OTHER_EMAIL))] } };
+    const shares = await database
+        .snapshot()
+        .read(accessRelationship)
+        .findMany({ where: { object: { type: article.name }, subject }, orderBy: { id: "asc" } });
+
+    // read the relations with the space in the universe
+    const relations = await universe.storage.database
+        .snapshot()
+        .read(accessRelationship)
+        .findMany({ where: { object: { type: space.name, id: home.spaceId }, subject } });
+
+    return {
+        shares: shares.map((row) => [row.id, row.subject.id]),
+        updated: [...shares, ...relations].map((row) => row.updatedAt),
+        relations: relations.map((row) => [row.relation, row.subject.id]),
+    };
+}
+
+test("claim a share at the first visit", async () => {
+    // share an article with the address of a person for some minutes
+    const { home, universe, person, share } = await openAddressed();
+    const first = await share(9);
+    await universe.simulation.idle();
+    const { updated: _, ...before } = await sharesOf(home, person.subject);
+
+    // open the space in two tabs at once, while another article is shared
+    const [second] = await Promise.all([
+        share(9),
+        TestHome.signIn(home, person),
+        TestHome.signIn(home, person),
+    ]);
+    await universe.simulation.idle();
+    const { updated, ...after } = await sharesOf(home, person.subject);
+
+    // expect the address before the visit, and the person once for both articles after it
+    const key = Contact.key(Contact.email(OTHER_EMAIL));
+    const rows = [first, second].map(({ id }) => [id, person.id]);
+    expect({ before, after }).toEqual({
+        before: { shares: [[first.id, key]], relations: [[ADDRESSEE, key]] },
+        after: { shares: rows, relations: [[COLLABORATOR, person.id]] },
+    });
+
+    // open it again, and expect nothing written
+    await TestHome.signIn(home, person);
+    await universe.simulation.idle();
+    expect(await sharesOf(home, person.subject)).toEqual({ ...after, updated });
+});
+
+test("claim a share at an address change", async () => {
+    // sign the person in, and share an article with another address
+    const { home, universe, person, share } = await openAddressed();
+    await TestHome.signIn(home, person);
+    const email = "new@example.test";
+    const { id } = await share(9, email);
+    await universe.simulation.idle();
+
+    // read whom the article is shared with
+    const { database } = await home.computer.computer.machine.space(home.spaceId);
+    const subjectOf = async () => {
+        const relationships = database.snapshot().read(accessRelationship);
+        const where = { id: relationship.identifier(id) };
+
+        return (await relationships.findFirst({ where }))?.subject.id;
+    };
+    const before = await subjectOf();
+
+    // change the person's address to that one
+    await universe.storage.database.transaction(
+        async (transaction) =>
+            await transaction
+                .update(user.table)
+                .set({ email })
+                .where(eq(user.table.id, user.identifier(person.id))),
+    );
+    await universe.simulation.idle();
+
+    // expect the address before the change, and the person after it
+    expect({ before, after: await subjectOf() }).toEqual({
+        before: Contact.key(Contact.email(email)),
+        after: person.id,
+    });
+});
+
+test("claim a share as the space wakes", async () => {
+    // share an article with an address
+    const { home, universe, person, share } = await openAddressed();
+    const shared = await share(9);
+    const { machine } = home.computer.computer;
+    const { environment } = machine;
+
+    // write a share of an app the space no longer has
+    const { database } = await machine.space(home.spaceId);
+    const unserved = {
+        id: Identifier.create("relationship", environment),
+        object: task.reference(home.spaceId, Identifier.create("task", environment)),
+        role: Role.VIEWER.id,
+        subject: Contact.subject(Contact.email(OTHER_EMAIL)),
+        createdAt: environment.clock.now(),
+        expiresAt: null,
+    };
+    const values = Table.values(accessRelationship, Relationship.encode(unserved));
+    const row = Table.completeRow(accessRelationship, values);
+    await database.transaction(
+        async (transaction) => await transaction.insert(accessRelationship).values(row),
+    );
+    await universe.simulation.idle();
+
+    // put the space to sleep
+    const idle = vi.spyOn(Space.prototype, "isIdle").mockResolvedValue(true);
+    onTestFinished(() => idle.mockRestore());
+    const isAsleep = await machine.pool.evict(home.spaceId);
+
+    // open the space, whose apps declare their types once it is awake
+    await TestHome.signIn(home, person);
+    await universe.simulation.idle();
+    const { shares } = await sharesOf(home, person.subject);
+
+    // expect the article with the person, and the other share as before
+    const awake = await machine.space(home.spaceId);
+    const stored = await awake.database
+        .snapshot()
+        .read(accessRelationship)
+        .findFirst({ where: { id: unserved.id } });
+    expect({ isAsleep, shares, unserved: stored?.subject }).toEqual({
+        isAsleep: true,
+        shares: [[shared.id, person.id]],
+        unserved: unserved.subject,
+    });
+});
+
+test("remove an addressee with its share", async () => {
+    // share an article with an address, and end the share
+    const { universe, home, person, owner, share } = await openAddressed();
+    const shared = await share(9);
+    await universe.simulation.idle();
+    const during = await sharesOf(home, person.subject);
+    await owner.run(relationship, "delete", { id: shared.id });
+    await universe.simulation.idle();
+
+    // expect the address during the share alone
+    expect({
+        during: during.relations,
+        ended: (await sharesOf(home, person.subject)).relations,
+    }).toEqual({
+        during: [[ADDRESSEE, Contact.key(Contact.email(OTHER_EMAIL))]],
+        ended: [],
+    });
 });
 
 test("open the app of an article by its link alone", async () => {
