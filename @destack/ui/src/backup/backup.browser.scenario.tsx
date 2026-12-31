@@ -4,11 +4,21 @@ import {
     backup,
     type BackupComparison,
     installation,
+    installationRevision,
+    PLANNED_CONDITION,
     READY_CONDITION,
 } from "@destack/installation/object";
 import { argument, plural, t } from "@destack/locale";
 import { type JsonObject, present } from "@destack/schema";
-import { defineObject, field, presentable, revision, tracked, trashable } from "@destack/object";
+import {
+    defineObject,
+    field,
+    presentable,
+    revision,
+    SYNCED,
+    tracked,
+    trashable,
+} from "@destack/object";
 import { defineScenario } from "@destack/scenario";
 import { Scope } from "@destack/sync";
 import { type JSX, Outlet, Show, useLink } from "@destack/view";
@@ -234,6 +244,15 @@ const diary = defineView({
 /** The time between two entries of the history, in milliseconds. */
 const MINUTE = 60_000;
 
+/** The time after which a change is a row of its own, in milliseconds. */
+const HOUR = 60 * MINUTE;
+
+/** The version the installation follows next. */
+const DESIRED = installationRevision.reference(
+    "space-01a2a3e4-0000-7000-8000-000000000001",
+    installationRevision.identifier("installation-revision-01a2a3e4-0000-8000-8000-000000000001"),
+);
+
 /** The titles of the rows. */
 const TITLES = { css: "[data-slot=object-list-item-title]" } as const;
 
@@ -312,7 +331,7 @@ export const backupHistory = defineScenario({
     then: [{ texts: TITLES, is: ["Backup, 02:03", "Backup, 02:02", "Offsite"] }],
 });
 
-/** Filter the changes by a pressed day, then by a day without any. */
+/** Filter the changes by a pressed day, then read what they did to an installation. */
 export const backupDay = defineScenario({
     of: diary,
     interaction: viewInteraction,
@@ -334,9 +353,43 @@ export const backupDay = defineScenario({
                 { texts: { css: "[data-slot=filter-item]" }, is: ["Timeis1 Oct 2026"] },
             ],
         },
-        { click: { role: "button", name: "Yesterday, 0 changes" } },
+        {
+            click: { role: "button", name: "Yesterday, 0 changes" },
+            then: [{ texts: TITLES, is: [] }],
+        },
+        { press: "Escape" },
+
+        // add an installation
+        {
+            call: "installation.create",
+            as: "owner",
+            input: {
+                packageId: "package-01a20874-9902-72d2-82c8-45c26af8a821",
+                name: "tasks",
+                source: { kind: "channel", channel: "latest" },
+                trust: "untrusted",
+            },
+            bind: "tasks",
+        },
+        { wait: HOUR },
+
+        // follow another version
+        {
+            call: "installation.observe",
+            input: {
+                id: "$tasks",
+                observedGeneration: "$tasks.generation",
+                condition: PLANNED_CONDITION,
+                fields: { desired: DESIRED },
+                decision: { status: "true", reason: SYNCED, message: "" },
+            },
+        },
+        { wait: HOUR },
+
+        // remove it
+        { call: "installation.delete", as: "owner", input: { id: "$tasks" } },
     ],
-    then: [{ texts: TITLES, is: [] }],
+    then: [{ texts: WORDS, is: ["Removed", "Updated", "Added", "Deleted", "Created", "Created"] }],
 });
 
 /** List the backups, the latest first. */

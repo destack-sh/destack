@@ -6,7 +6,7 @@ import {
     RESTORED_CONDITION,
 } from "@destack/installation/object";
 import { argument, type Message, t } from "@destack/locale";
-import { revision, REVISION_TIMELINE } from "@destack/object";
+import { Revision, type RevisionAct, revision, REVISION_TIMELINE } from "@destack/object";
 import { present } from "@destack/schema";
 import { Setting, SETTING_KIND } from "@destack/setting";
 import { setting } from "@destack/setting/object";
@@ -56,7 +56,13 @@ import { BackupUndoButton } from "./restore.tsx";
 /** The type of the backups. */
 const { packageId, type } = backup.typeReference;
 
-/** The word for a new version of an app. */
+/** The words for what a change did to an installation, as its actions say them. */
+const INSTALLATION_ACTS: { readonly [Act in RevisionAct]?: Message } = {
+    created: t.context("label")`Added`,
+    deleted: t.context("label")`Removed`,
+};
+
+/** The word for another version of an installation. */
 const UPDATED = t.context("label")`Updated`;
 
 /** The word for a value of a setting, its first one too. */
@@ -215,10 +221,10 @@ export function BackupHistoryList(): JSX.Element {
         <RevisionLayout
             query={query}
             row={(item) => {
-                // write a new version of an app, and a setting by its title
-                const { parent, kind, fields } = item.item;
-                if (installation.isTypeOf(parent) && fields["desired"] !== undefined) {
-                    return <RevisionRow {...item} act={UPDATED} />;
+                // write an installation in its words, and a setting by its title
+                const { parent, kind } = item.item;
+                if (installation.isTypeOf(parent)) {
+                    return <RevisionRow {...item} act={installationAct(item.item)} />;
                 } else if (setting.isTypeOf(parent)) {
                     return <SettingRow {...item} />;
                 }
@@ -240,6 +246,14 @@ export function BackupHistoryList(): JSX.Element {
             isReadOnly={isRestoring()}
         />
     );
+}
+
+/** Read the word for what a change did to an installation, absent for the common one. */
+function installationAct(row: ActivitySessionRow): Message | undefined {
+    const act = Revision.act(row);
+    const isUpdate = act === "edited" && row.fields["desired"] !== undefined;
+
+    return isUpdate ? UPDATED : INSTALLATION_ACTS[act];
 }
 
 /** Render a change of a setting by the title its package declares. */

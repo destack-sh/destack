@@ -171,6 +171,12 @@
             "locations": ["src/canvas/action.ts", "src/canvas/canvas.tsx"],
             "translation": "Tracejado"
         },
+        "126w5u25q8da5": {
+            "source": "Removed",
+            "context": "label",
+            "locations": ["src/backup/history.tsx"],
+            "translation": "Removido"
+        },
         "128a0lror2wds": {
             "source": "The shape of the frame, a circle as of a profile picture.",
             "locations": ["src/cropper/cropper.tsx"],
@@ -3189,7 +3195,7 @@
         "25d7hfmelqn7": {
             "source": "Added",
             "context": "label",
-            "locations": ["src/connection/accounts.tsx"],
+            "locations": ["src/backup/history.tsx", "src/connection/accounts.tsx"],
             "translation": "Adicionado"
         },
         "25gm1i5jk4sr3": {
