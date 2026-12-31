@@ -4,9 +4,9 @@ import { argument, plural, t } from "@destack/locale";
 import { defineAction, defineObject, field, searchable } from "@destack/object";
 import { ObjectRemote } from "@destack/object/client";
 import { DeviceReplica } from "@destack/object/device";
-import { schema } from "@destack/schema";
+import { present, schema } from "@destack/schema";
 import { Scope } from "@destack/sync";
-import { expect, onTestFinished, test } from "@destack/test";
+import { expect, onTestFinished, test, vi } from "@destack/test";
 import { ActionHost, ActionRegistry, flush, handle, onCleanup, palette } from "@destack/view";
 import { render, stubPopovers, testWorld, wait } from "@destack/view/test";
 import { ObjectNavigationContext } from "../object-chip/index.ts";
@@ -109,6 +109,41 @@ test("list actions in place first", async () => {
     expect({ items: items.map((item) => item.textContent), ran }).toEqual({
         items: ["BoldFormatCtrlB", "Write", "Select allEditCtrlA", "Lisbon"],
         ran: ["TEXTAREA"],
+    });
+});
+
+test("search actions once the page ends", async () => {
+    // type in the search of an ended page
+    stubPopovers();
+    const actions = new ActionRegistry();
+    vi.spyOn(actions, "isEnded").mockReturnValue(true);
+    render(
+        () => {
+            onCleanup(actions.handle(selectAll, { run: () => undefined }));
+            onCleanup(actions.handle(write, { run: () => undefined }));
+
+            return (
+                <ActionPalette uses={[]} onUsesChange={() => undefined} title="Notes" groups={[]} />
+            );
+        },
+        { actions },
+    );
+    flush();
+    await actions.run(palette, null);
+    await wait(0);
+    flush();
+    const search = present(document.querySelector<HTMLInputElement>("dialog input"), "the search");
+    search.value = "wri";
+    search.dispatchEvent(new InputEvent("input", { bubbles: true }));
+    await wait(0);
+    flush();
+
+    expect({
+        isReadonly: search.readOnly,
+        items: shownItems().map((each) => each.textContent),
+    }).toEqual({
+        isReadonly: false,
+        items: ["Write"],
     });
 });
 

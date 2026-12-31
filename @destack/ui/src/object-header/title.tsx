@@ -329,9 +329,9 @@ function TitleEditor(properties: {
         start = draft();
         setWritten(value);
 
-        // show the row's title again once settled, which ends a rename
+        // show the row's title again once the write settles
         const clear = () => {
-            if (latest === writes) {
+            if (latest === writes && !actions.isEnded()) {
                 setWritten(undefined);
                 onEnd?.();
             }
@@ -344,7 +344,7 @@ function TitleEditor(properties: {
     const isEdited = () => draft().trim() !== start.trim() && !isEmptied();
     const input = () => (!required && draft().trim() === "" ? null : draft().trim());
     const save = () => {
-        if (isEdited()) {
+        if (isEdited() && !actions.isEnded()) {
             show(draft().trim(), write(name, input()));
         }
     };

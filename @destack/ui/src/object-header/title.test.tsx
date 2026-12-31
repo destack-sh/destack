@@ -11,7 +11,7 @@ import {
 } from "@destack/object";
 import { present, schema } from "@destack/schema";
 import { Scope } from "@destack/sync";
-import { expect, onTestFinished, test } from "@destack/test";
+import { expect, onTestFinished, test, vi } from "@destack/test";
 import { ActionHost, ActionRegistry, createSignal, flush, onCleanup, Show } from "@destack/view";
 import { render, stubPopovers, wait } from "@destack/view/test";
 import { objectHeaderCode, objectHeaderFixed } from "./object-header.scenario.tsx";
@@ -195,11 +195,12 @@ function noteRow(name: string): ObjectRow {
 }
 
 /** Render a note's title beside a button, its writes answered by the test. */
-function renderNote(name: string) {
+function renderNote(name: string, isEnded: () => boolean = () => false) {
     // take each write until the test answers it
     stubPopovers();
     const writes: { readonly name: unknown; readonly answer: PromiseWithResolvers<void> }[] = [];
     const actions = new ActionRegistry();
+    vi.spyOn(actions, "isEnded").mockImplementation(isEnded);
     const attaching = new AbortController();
     onTestFinished(() => attaching.abort());
     actions.attach(
@@ -346,6 +347,31 @@ test("show the row's title again once a write fails", async () => {
     flush();
 
     expect(shown.read()).toEqual([undefined, "Plan"]);
+});
+
+test("retain a draft once the page ends", async () => {
+    // write a title, then type more as a later page takes the device
+    const [isEnded, setEnded] = createSignal(false);
+    const shown = renderNote("Plan", isEnded);
+    shown.focus();
+    shown.type("New ");
+    await shown.leave();
+    shown.focus();
+    shown.type("Very ");
+    setEnded(true);
+    flush();
+    present(shown.writes[0], "the write").answer.reject(
+        new DOMException("a later page leads", "AbortError"),
+    );
+    await wait(0);
+    const isReadonly = document.activeElement?.getAttribute("contenteditable") === "false";
+    await shown.leave();
+
+    expect({ isReadonly, read: shown.read()[1], writes: shown.writes.length }).toEqual({
+        isReadonly: true,
+        read: "New Very Plan",
+        writes: 1,
+    });
 });
 
 test("leave a title someone else changed under an unedited one", async () => {

@@ -1208,11 +1208,19 @@ function ActionForm(properties: {
     const pageWindow = usePageWindow();
     const isRound = () => isCreation && pageWindow.size() === "compact";
     const submission = (): JSX.Element => (
-        <Show when={isRound()} fallback={<FormSubmit>{locale().render(action.title)}</FormSubmit>}>
+        <Show
+            when={isRound()}
+            fallback={
+                <FormSubmit disabled={actions.isRefused(action)}>
+                    {locale().render(action.title)}
+                </FormSubmit>
+            }
+        >
             <FormSubmit
                 isIconOnly
                 shape="round"
                 size="lg"
+                disabled={actions.isRefused(action)}
                 aria-label={locale().render(action.title)}
             >
                 <Icon icon="arrow-up" />
@@ -1355,6 +1363,7 @@ function ActionCreation(
     },
 ): JSX.Element {
     // split the inputs into the title, the text under it, the chips and the other fields
+    const actions = useActions();
     const locale = useLocale();
     const pageWindow = usePageWindow();
     const { inputs, values, onValueChange } = properties;
@@ -1489,6 +1498,7 @@ function ActionCreation(
                                         problem(input()) === undefined ? undefined : "true"
                                     }
                                     autofocus
+                                    readonly={actions.isRefused(action)}
                                     aria-label={input().title(locale())}
                                     placeholder={input().title(locale())}
                                     value={typed(input().name)}
@@ -1799,11 +1809,14 @@ function ActionField(
         readonly input: ActionInput;
     },
 ): JSX.Element {
+    // read what the field starts from
     const input = untrack(() => properties.input);
     const context = useActionContext();
+    const actions = useActions();
 
     return (
         <ActionInputField
+            readonly={actions.isRefused(properties.prompt.question.action)}
             input={startingInput(properties.prompt, input, properties.values(), context)}
             value={properties.values()[input.name]}
             field={properties.field(input.name)}
@@ -2075,6 +2088,7 @@ function ActionChip(properties: {
                                     {/* Fields of its own, as a panel sets them */}
                                     <FieldSizeContext value="sm">
                                         <ActionInputField
+                                            readonly={actions.isRefused(action)}
                                             input={input}
                                             layout="fieldset"
                                             value={properties.value}

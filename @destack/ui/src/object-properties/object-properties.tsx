@@ -982,6 +982,7 @@ function ObjectPropertyInput(
 
     // write a change
     const setter = useSetter(properties, element);
+    const draft = createDraft(properties, () => shared().value);
     const isSettable = useSettable(properties);
     const { clock } = useEnvironment();
     const set = (value: JsonValue | undefined) => {
@@ -1013,7 +1014,7 @@ function ObjectPropertyInput(
                 ? (value ?? null)
                 : field.diff(before, value);
 
-        return setter.write(written);
+        return draft.write(value, () => setter.write(written));
     };
 
     // show the values no choice of a preset matches as custom
@@ -1026,13 +1027,14 @@ function ObjectPropertyInput(
     return (
         <span ref={setElement} {...style.attrs(properties.xstyle ?? styles.input)}>
             <ValueField<JsonValue | undefined>
-                value={shared().value}
+                value={draft.value()}
                 mixed={shared().mixed}
                 onValueChange={set}
                 onHighlightChange={(value) => setter.preview(value)}
                 label={isVariant() ? properties.input.title(locale()) : undefined}
                 layout={isVariant() ? "fieldset" : "control"}
                 disabled={!isSettable()}
+                readonly={actions.isEnded()}
                 aria-label={properties.input.title(locale())}
                 icon={properties.input.icon}
                 required={isPreset() || properties.isRequired === true}
@@ -1116,6 +1118,46 @@ function useSetter(
                           }),
                       };
             last?.stop?.();
+        },
+    };
+}
+
+/** Show the value a person writes until its row has it, and for good on an ended page. */
+function createDraft(
+    properties: Pick<ObjectPropertyProperties, "rows">,
+    stored: Accessor<JsonValue | undefined>,
+): {
+    /** The value on its way to the row, else the row's. */
+    readonly value: Accessor<JsonValue | undefined>;
+    /** Show a value while its write runs, and write nothing on an ended page. */
+    readonly write: (value: JsonValue | undefined, send: () => Promise<void>) => Promise<void>;
+} {
+    // follow the last value with its rows
+    const actions = useActions();
+    const [last, setLast] = createSignal<
+        { readonly rows: string; readonly value: JsonValue | undefined } | undefined
+    >(undefined, { ownedWrite: true });
+    const rows = () => properties.rows.map((row) => row.id).join(" ");
+
+    return {
+        value: () => {
+            const written = last();
+
+            return written?.rows === rows() ? written.value : stored();
+        },
+        write: async (value, send) => {
+            // show the value
+            const written = { rows: untrack(rows), value };
+            setLast(written);
+            if (actions.isEnded()) {
+                return;
+            }
+
+            // show the row's value again once the write settles
+            await send();
+            if (!actions.isEnded()) {
+                setLast((latest) => (latest === written ? undefined : latest));
+            }
         },
     };
 }
@@ -1205,12 +1247,15 @@ export function ObjectPropertyMember(properties: ObjectPropertyMemberProperties)
     };
 
     // set the member by its own action, else write the field
+    const draft = createDraft(properties, () => value()[properties.member]);
     const write = (next: JsonValue | undefined): Promise<void> => {
         const { action, member: name } = properties;
 
-        return action === undefined
-            ? setter.write(changed(next))
-            : actions.apply(action, element() ?? null, { [name]: next ?? null });
+        return draft.write(next, () =>
+            action === undefined
+                ? setter.write(changed(next))
+                : actions.apply(action, element() ?? null, { [name]: next ?? null }),
+        );
     };
 
     return (
@@ -1218,7 +1263,8 @@ export function ObjectPropertyMember(properties: ObjectPropertyMemberProperties)
             {(input) => (
                 <span ref={setElement} {...style.attrs(styles.member)}>
                     <ValueField<JsonValue | undefined>
-                        value={value()[properties.member]}
+                        value={draft.value()}
+                        readonly={actions.isEnded()}
                         mixed={memberOf(shared().mixed, properties.member)}
                         onValueChange={write}
                         disabled={
