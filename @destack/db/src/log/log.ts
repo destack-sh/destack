@@ -177,34 +177,57 @@ export class Log {
         return imagesOf(table, await this.#range({ tables: [table], after }, upto, after));
     }
 
-    /** Memoize images through one shared memory of each table's changes. */
+    /**
+     * Memoize images through one shared memory of each table's changes.
+     *
+     * A reader of changes in memory never waits, as it may have the pool's last connection.
+     */
     memoize(): Log["images"] {
-        const known = new Map<Table, { after: number; upto: number; changes: Change[] }>();
+        const known = new Map<Table, LogRange>();
+        const running = new Map<Table, Promise<LogRange>>();
 
         return async (table, after, upto) => {
-            // read the missing changes
-            const read = known.get(table) ?? { after, upto: after, changes: [] };
-            const earlier =
-                after < read.after
-                    ? await this.#range({ tables: [table], after }, read.after, after)
-                    : [];
-            const later =
-                upto > read.upto
-                    ? await this.#range({ tables: [table], after: read.upto }, upto, read.after)
-                    : [];
-            const changes = [...earlier, ...read.changes, ...later];
-            known.set(table, {
-                after: Math.min(after, read.after),
-                upto: Math.max(upto, read.upto),
-                changes,
-            });
+            // read what the range lacks once the running read ends, failed or not
+            let range = known.get(table) ?? { after, upto: after, changes: [] };
+            if (after < range.after || upto > range.upto) {
+                const last = running.get(table)?.catch(() => undefined) ?? Promise.resolve();
+                const reading = last.then(async () => {
+                    // start from the changes in memory by then
+                    const read = known.get(table) ?? { after, upto: after, changes: [] };
+                    const extended = await this.#extend(table, read, after, upto);
+                    known.set(table, extended);
+
+                    return extended;
+                });
+                running.set(table, reading);
+                range = await reading;
+            }
 
             // take each row's image before its first change
-            const range = changes.filter(
+            const changes = range.changes.filter(
                 (change) => change.sequence > after && change.sequence <= upto,
             );
 
-            return imagesOf(table, range);
+            return imagesOf(table, changes);
+        };
+    }
+
+    /** Read the changes a range of a table lacks between two sequences. */
+    async #extend(table: Table, range: LogRange, after: number, upto: number): Promise<LogRange> {
+        // read the changes before the range and after it
+        const earlier =
+            after < range.after
+                ? await this.#range({ tables: [table], after }, range.after, after)
+                : [];
+        const later =
+            upto > range.upto
+                ? await this.#range({ tables: [table], after: range.upto }, upto, range.after)
+                : [];
+
+        return {
+            after: Math.min(after, range.after),
+            upto: Math.max(upto, range.upto),
+            changes: [...earlier, ...range.changes, ...later],
         };
     }
 
@@ -1781,6 +1804,16 @@ export class Log {
         // encode the key columns in key order
         return JSON.stringify(encodeKey(table, key, this.database.dialect));
     }
+}
+
+/** The changes of one table between two sequences. */
+interface LogRange {
+    /** The sequence before the first change. */
+    readonly after: number;
+    /** The last sequence read. */
+    readonly upto: number;
+    /** The changes in commit order. */
+    readonly changes: readonly Change[];
 }
 
 /** The log's head row: its log, epoch, latest sequence, log start and written tables. */

@@ -1,5 +1,8 @@
 import { eq, inArray, sql } from "../sql/index.ts";
-import { expect, onTestFinished, refusal, test } from "@destack/test";
+import { expect, onTestFinished, refusal, test, testOn } from "@destack/test";
+import { testHost } from "@destack/test/host";
+import { connectPostgres } from "../postgres/connection.ts";
+import { PostgresPool } from "../postgres/pool.ts";
 import { TEST_SCOPE, TestDatabase } from "../test/database.ts";
 import { DatabaseError } from "../error/error.ts";
 import { defineTable, TABLE, type Select } from "../table/table.ts";
@@ -13,7 +16,10 @@ import { ReadSet } from "./commit.ts";
 import { testSimulation } from "@destack/test/world";
 import { Cache, type Environment } from "@destack/environment";
 import { SimulatedTelemetry } from "@destack/environment/simulation";
-import { nth, schema } from "@destack/schema";
+import { nth, present, schema } from "@destack/schema";
+
+/** Test against PostgreSQL alone, whose pool readers wait for. */
+const onPostgresql = testOn("postgresql");
 
 /** The writes before each snapshot. */
 const WRITES = 120;
@@ -260,6 +266,86 @@ test("share the latest lookups between positions", async () => {
         again.push((await read(view, nth(names, index % names.length))) === found);
     }
     expect(again).toEqual([true, true, true, true, false, false]);
+});
+
+test("share a range of images between readers", async () => {
+    // change two items after a position
+    const environment = testSimulation().environment("test");
+    const storage = await TestDatabase.create([item], { environment, isMigrated: true });
+    onTestFinished(() => storage.close());
+    const { database } = storage;
+    const [first, second] = ["i1", "i2"].map((id) => ({
+        id,
+        scope: "inbox",
+        rank: 0,
+        label: null,
+    }));
+    const rows = [first, second].map((row) => present(row, "an item"));
+    await database.transaction((transaction) => transaction.insert(item).values(rows).execute());
+    const { sequence: after } = await database.log.position();
+    for (const { id } of rows) {
+        await database.transaction((transaction) =>
+            transaction.update(item).set({ rank: 9 }).where(eq(item.id, id)).execute(),
+        );
+    }
+    const { sequence: upto } = await database.log.position();
+
+    // read past the log's end, then the range twice at once and once later
+    const images = database.log.memoize();
+    const failing = refusal(images(item, after, upto + 1));
+    const reading = [images(item, after, upto), images(item, after, upto)];
+    const reads = [...(await Promise.all(reading)), await images(item, after, upto)];
+
+    // expect the refusal for its own reader, and the same row objects for the others
+    expect(await failing).toEqual([
+        "BAD_REQUEST",
+        "QUERY_INVALID",
+        `log read is invalid: the log ends at ${upto}, before '${upto + 1}'`,
+    ]);
+    const expected = new Map(rows.map((row) => [Key.name(item, row), row]));
+    expect(reads).toEqual([expected, expected, expected]);
+    const shared = [...nth(reads, 0)].map(([name, row]) =>
+        reads.every((read) => read.get(name) === row),
+    );
+    expect(shared).toEqual([true, true]);
+});
+
+onPostgresql("read images in memory while the pool has no connection", async () => {
+    // open a migrated schema through a pool of one connection
+    const environment = testSimulation().environment("test");
+    const storage = await TestDatabase.create([item], { environment, isMigrated: true });
+    onTestFinished(() => storage.close());
+    const pool = new PostgresPool(TestDatabase.address(), testHost(), { connections: 1 });
+    onTestFinished(() => pool.end());
+    const { name } = storage.database.state;
+    const database = await connectPostgres(pool, [item], { environment, schema: name });
+
+    // rank an item twice, and read the first change's image into memory
+    const row = { id: "i1", scope: "inbox", rank: 0, label: null };
+    const sequences: number[] = [];
+    await database.transaction((transaction) => transaction.insert(item).values(row).execute());
+    for (const rank of [1, 2, 3]) {
+        sequences.push((await database.log.position()).sequence);
+        await database.transaction((transaction) =>
+            transaction.update(item).set({ rank }).where(eq(item.id, "i1")).execute(),
+        );
+    }
+    const [after, first, second] = [nth(sequences, 0), nth(sequences, 1), nth(sequences, 2)];
+    const images = database.log.memoize();
+    await images(item, after, first);
+
+    // read them again in a transaction, while a longer range waits for its connection
+    let longer: ReturnType<typeof images> | undefined;
+    const known = await database.transaction(async (transaction) => {
+        await transaction.select().from(item).execute();
+        longer = images(item, after, second);
+
+        return await images(item, after, first);
+    });
+
+    // expect the row before its first change in both
+    const expected = new Map([[Key.name(item, row), row]]);
+    expect([known, await longer]).toEqual([expected, expected]);
 });
 
 test("look up the rows of a live view again", async () => {
