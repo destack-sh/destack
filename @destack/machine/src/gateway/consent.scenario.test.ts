@@ -86,7 +86,7 @@ import {
 } from "./test/origin.ts";
 
 /** A list of objects. */
-const Listed = schema.looseObject({ items: schema.array(schema.unknown()) });
+const List = schema.looseObject({ items: schema.array(schema.unknown()) });
 
 /** The token of a code a machine redeemed. */
 const Redeemed = schema.looseObject({
@@ -535,7 +535,7 @@ test("manage an organization's space from its Home", async () => {
             return typeof refused === "string" ? refused : refused[1];
         };
         const list = async (type: ObjectType) =>
-            Listed.parse(await remote.run(type, "list", {})).items.length;
+            List.parse(await remote.run(type, "list", {})).items.length;
         const everywhere = accountObject.space.callFrom(
             "list",
             { where: { id: spaceId } },
@@ -551,7 +551,7 @@ test("manage an organization's space from its Home", async () => {
         return {
             asked: asked?.pathname,
             rows: await list(accountObject.space),
-            railed: Listed.parse(await universal.call(EVERY_SCOPE, everywhere.call)).items.length,
+            railed: List.parse(await universal.call(EVERY_SCOPE, everywhere.call)).items.length,
             rename: await act(accountObject.space, "update", { ...target, title: "Acme" }),
             share: await act(relationship, "touch", {
                 object: itself,

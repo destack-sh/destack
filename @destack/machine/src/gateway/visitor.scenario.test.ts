@@ -48,7 +48,7 @@ const Refused = schema.looseObject({ reason: schema.string() });
 const Secret = schema.looseObject({ secret: schema.string() });
 
 /** A list of installations. */
-const Listed = schema.looseObject({
+const List = schema.looseObject({
     items: schema.array(schema.looseObject({ name: schema.string() })),
 });
 
@@ -237,7 +237,7 @@ test("list the installations of a home space", async () => {
     const { home, page, reader } = await openShares(false);
     const other = await home.computer.signIn("other@example.test");
     const visitor = connectVisitor(home, page, home.spaceId);
-    const visited = Listed.parse(await visitor.run(installation, "list", {}));
+    const visited = List.parse(await visitor.run(installation, "list", {}));
     const owned = await installationsOf(home, home.login);
 
     // expect the reader's app beside Home, and Home alone without a share
@@ -363,7 +363,7 @@ test("open the app of an article by its link alone", async () => {
             return computer.fetch(new Request(request, { headers }));
         };
         const remote = visited.connect(home.spaceId, { send });
-        const { items } = Listed.parse(await remote.run(installation, "list", {}));
+        const { items } = List.parse(await remote.run(installation, "list", {}));
         const asked = `${visited.origin}${OriginPath.request}?installation=articles`;
         const answer = Refused.parse(await (await send(new Request(asked))).json());
 
@@ -408,7 +408,7 @@ test("open the app of a share with every person", async () => {
 
     // list the installations as another person and as a visitor
     const visitor = connectVisitor(home, page, home.spaceId);
-    const visited = Listed.parse(await visitor.run(installation, "list", {}));
+    const visited = List.parse(await visitor.run(installation, "list", {}));
     const during = await installationsOf(home, other.id);
 
     // end the share with everyone
