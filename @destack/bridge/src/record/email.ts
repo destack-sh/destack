@@ -18,6 +18,8 @@ export const EmailRecord = defineRecord({
         messageId: schema.string(),
         /** Who wrote it. */
         from: Person,
+        /** Who receives replies, the author by default. */
+        replyTo: schema.array(Person).exactOptional(),
         /** Who it is to. */
         to: schema.array(Person),
         /** Who gets a copy. */
@@ -30,6 +32,12 @@ export const EmailRecord = defineRecord({
         preview: schema.string(),
         /** The plain text, empty for none. */
         text: schema.string(),
+        /** The Markdown of an email written in the space. */
+        body: schema.string().exactOptional(),
+        /** The Message-ID of the email it replies to. */
+        inReplyTo: schema.string().exactOptional(),
+        /** The Message-IDs of the earlier emails in the conversation, oldest first. */
+        references: schema.array(schema.string()).exactOptional(),
         /** Whether it came or went. */
         state: schema.enum(["received", "sent"]),
         /** When it came or went, in UTC epoch milliseconds. */
