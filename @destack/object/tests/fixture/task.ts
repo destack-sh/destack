@@ -39,7 +39,7 @@ export const project = defineObject(
             },
             reserved: ["manage"],
         },
-        traits: [trashable({ within: { days: 30 }, by: "manage" }), shareable({ by: "manage" })],
+        traits: [trashable({ by: "manage" }), shareable({ by: "manage" })],
     },
     (method) => ({
         create: method.create({ permission: "manage" }),

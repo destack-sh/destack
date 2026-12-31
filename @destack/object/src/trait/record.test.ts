@@ -924,7 +924,7 @@ const desk = defineObject(
         access: {
             permissions: { read: relation("owner"), write: relation("owner") },
         },
-        traits: [trashable({ within: { days: 30 }, by: "write" })],
+        traits: [trashable({ by: "write" })],
     },
     (method) => ({
         create: method.create(),
@@ -1686,7 +1686,7 @@ test("require a value in no column the engine adds later", () => {
             suspendable({ by: "write" }),
             templated({ by: "write" }),
             tracked({ by: "read" }),
-            trashable({ within: { days: 30 }, by: "write" }),
+            trashable({ by: "write" }),
         ],
     });
 

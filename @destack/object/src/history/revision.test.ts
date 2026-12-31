@@ -287,7 +287,7 @@ const ticket = defineObject(
         traits: [
             presentable({ title: "title" }),
             tracked({ by: "write", except: ["views"] }),
-            trashable({ within: { days: 30 }, by: "write" }),
+            trashable({ by: "write" }),
             archivable({ by: "write" }),
         ],
     },

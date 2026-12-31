@@ -351,7 +351,7 @@ const folder = defineObject(
         title: t`${plural(argument("count"), { one: "folder", other: "folders" })}`,
         scope: space,
         fields: { name: field.string(schema.string().min(1)) },
-        traits: [trashable({ within: { days: 30 }, by: "manage", purge: "manage" }), shareable({})],
+        traits: [trashable({ by: "manage", purge: "manage" }), shareable({})],
     },
     (method) => ({ create: method.create({ permission: "manage" }) }),
 );
@@ -375,7 +375,7 @@ const page = defineObject(
         fields: { title: field.string(schema.string().min(1)) },
         traits: [
             nested({ in: folder, delete: "trash", add: "manage" }),
-            trashable({ within: { days: 30 }, by: "manage" }),
+            trashable({ by: "manage" }),
             shareable({}),
         ],
     },
@@ -465,7 +465,7 @@ const shelf = defineObject(
         scope: space,
         fields: { name: field.string(schema.string().min(1)) },
         access: { permissions: { clear: through("scope", "manage") } },
-        traits: [trashable({ within: { days: 30 }, by: "clear" }), shareable({})],
+        traits: [trashable({ by: "clear" }), shareable({})],
     },
     (method) => ({ create: method.create({ permission: "manage" }) }),
 );
@@ -480,7 +480,7 @@ const book = defineObject(
         fields: { title: field.string(schema.string().min(1)) },
         traits: [
             nested({ in: shelf, delete: "trash", add: "manage" }),
-            trashable({ within: { days: 30 }, by: "manage" }),
+            trashable({ by: "manage" }),
             shareable({}),
         ],
     },
@@ -500,7 +500,6 @@ test("declare trash permissions", () => {
         fields: { title: field.string() },
         traits: [
             trashable({
-                within: { days: 30 },
                 by: "write",
                 restore: "read",
                 purge: "manage",

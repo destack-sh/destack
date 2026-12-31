@@ -59,11 +59,7 @@ const project = defineObject(
         scope: [principal.space],
         fields: { name: field.string() },
         attachments: [mark.attach({ by: "read" })],
-        traits: [
-            archivable({ by: "write" }),
-            trashable({ within: { days: 30 }, by: "write" }),
-            shareable({}),
-        ],
+        traits: [archivable({ by: "write" }), trashable({ by: "write" }), shareable({})],
     },
     (method) => ({ create: method.create() }),
     { package: PROJECTS },

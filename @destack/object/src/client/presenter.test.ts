@@ -37,7 +37,7 @@ const list = defineObject(
         storage: "local",
         fields: { name: field.string() },
         access,
-        traits: [orderable({ move: "write" }), trashable({ within: { days: 30 }, by: "write" })],
+        traits: [orderable({ move: "write" }), trashable({ by: "write" })],
     },
     (method) => ({ create: method.create() }),
 );

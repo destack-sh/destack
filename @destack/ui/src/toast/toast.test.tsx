@@ -33,7 +33,7 @@ const note = defineObject(
         title: t`${plural(argument("count"), { one: "note", other: "notes" })}`,
         fields: { title: field.string().labeled(t.context("label")`title`) },
         access: { permissions: { read: none(), write: none() } },
-        traits: [trashable({ within: { days: 30 }, by: "write" })],
+        traits: [trashable({ by: "write" })],
     },
     (method) => ({ create: method.create({ permission: "write" }) }),
 );

@@ -38,8 +38,8 @@ const MAIL = {
     }),
 };
 
-/** How long a mailbox stays in the trash. */
-const TRASH = { within: { days: 30 }, by: "write" } as const;
+/** The trash of a mailbox. */
+const TRASH = { by: "write" } as const;
 
 /** Access as the mailbox gives it. */
 const BELOW = {

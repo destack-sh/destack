@@ -475,7 +475,7 @@ test("take the fields of a merge by their option names", async () => {
                 permissions: { read: relation("owner"), write: relation("owner") },
                 reserved: ["read", "write"],
             },
-            traits: [trashable({ within: { days: 30 }, by: "write" }), mergeable({ by: "write" })],
+            traits: [trashable({ by: "write" }), mergeable({ by: "write" })],
         },
         (method) => ({ create: method.create() }),
     );

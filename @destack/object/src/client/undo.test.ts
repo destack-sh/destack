@@ -80,7 +80,7 @@ const page = defineObject(
         },
         traits: [
             nested({ in: folder, add: "write", move: "write" }),
-            trashable({ within: { days: 30 }, by: "write" }),
+            trashable({ by: "write" }),
             archivable({ by: "write" }),
             shareable({ by: "write" }),
         ],

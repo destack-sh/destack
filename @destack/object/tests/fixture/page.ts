@@ -29,7 +29,7 @@ export const page = defineObject(
                 move: "manage",
             }),
             orderable(),
-            trashable({ within: { days: 30 }, by: "manage" }),
+            trashable({ by: "manage" }),
             shareable({ isPublic: true }),
         ],
     },

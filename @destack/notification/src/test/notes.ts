@@ -22,7 +22,7 @@ import { testBuild, testIdentity } from "@destack/object/test";
 import type { Crypto } from "@destack/environment";
 import { PackageVersion } from "@destack/package";
 import type { BuildReader } from "@destack/package/manifest";
-import { type Identifier, Repeat, Retention, schema, TimeZone } from "@destack/schema";
+import { type Identifier, Repeat, schema, TimeZone } from "@destack/schema";
 import { Subject } from "@destack/sync";
 import { defineNotification } from "../declare/index.ts";
 import { reminder } from "../object/reminder.ts";
@@ -199,7 +199,7 @@ export const draft = defineObject(
             shareable({ isPublic: true }),
             tracked({ by: "write", session: { minutes: 1 } }),
             archivable({ by: "write" }),
-            trashable({ within: Retention.month, by: "write" }),
+            trashable({ by: "write" }),
         ],
     },
     (method) => ({

@@ -340,11 +340,7 @@ test("list a trashed template in the trash alone", async () => {
             title: t`${plural(argument("count"), { one: "note", other: "notes" })}`,
             scope: [principal.space],
             fields: { title: field.string() },
-            traits: [
-                shareable({}),
-                templated({ by: "write" }),
-                trashable({ within: { days: 30 }, by: "write" }),
-            ],
+            traits: [shareable({}), templated({ by: "write" }), trashable({ by: "write" })],
         },
         (method) => ({ create: method.create() }),
     );

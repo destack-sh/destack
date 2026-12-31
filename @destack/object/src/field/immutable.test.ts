@@ -99,7 +99,7 @@ function declare(methods: "update" | "delete"): () => unknown {
                             manage: relation("owner"),
                         },
                     },
-                    traits: [trashable({ within: { days: 30 }, by: "manage" })],
+                    traits: [trashable({ by: "manage" })],
                 },
                 () =>
                     methods === "update"

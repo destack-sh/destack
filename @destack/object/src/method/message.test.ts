@@ -21,7 +21,7 @@ const card = defineObject(
         access: {
             permissions: { write: none() },
         },
-        traits: [archivable({ by: "write" }), trashable({ within: { days: 30 }, by: "write" })],
+        traits: [archivable({ by: "write" }), trashable({ by: "write" })],
     },
     (method) => ({
         verify: method.mutation({

@@ -81,7 +81,7 @@ const issue = defineObject(
         },
         traits: [
             numbered({ key: "project", defaultKey: "ISS", identifier: "live" }),
-            trashable({ within: { days: 30 }, by: "manage", purge: "manage" }),
+            trashable({ by: "manage", purge: "manage" }),
             shareable({}),
         ],
     },

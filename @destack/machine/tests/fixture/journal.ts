@@ -71,7 +71,7 @@ const note = defineObject(
             shareable({ isPublic: true }),
             templated({ by: "manage" }),
             tracked({ by: "read" }),
-            trashable({ within: { days: 30 }, by: "manage" }),
+            trashable({ by: "manage" }),
         ],
     },
     (method) => ({

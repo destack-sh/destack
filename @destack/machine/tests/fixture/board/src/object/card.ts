@@ -42,7 +42,7 @@ export const card = defineObject(
             shareable({ by: "manage" }),
             tracked({ by: "read" }),
             templated({ by: "manage" }),
-            trashable({ within: { days: 30 }, by: "manage" }),
+            trashable({ by: "manage" }),
             mergeable({ by: "manage" }),
         ],
         attachments: [file.attach({ by: "write" })],

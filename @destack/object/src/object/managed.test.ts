@@ -25,7 +25,7 @@ const note = defineObject(
             title: field.string().labeled(t.context("label")`title`),
         },
         access: { permissions: { read: relation("owner"), write: relation("owner") } },
-        traits: [trashable({ within: { days: 30 }, by: "write" })],
+        traits: [trashable({ by: "write" })],
     },
     (method) => ({
         create: method.create(),

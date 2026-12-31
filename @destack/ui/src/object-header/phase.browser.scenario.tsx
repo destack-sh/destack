@@ -37,7 +37,7 @@ const notebook = defineObject(
         traits: [
             presentable({ title: "title" }),
             customizable(),
-            trashable({ within: { days: 30 }, by: "write" }),
+            trashable({ by: "write" }),
             archivable({ by: "write" }),
         ],
     },

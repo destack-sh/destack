@@ -2749,7 +2749,7 @@ test("tell a deletion, then undo it", async () => {
                 permissions: { read: relation("owner"), write: relation("owner") },
                 reserved: ["read", "write"],
             },
-            traits: [trashable({ within: { days: 30 }, by: "write" })],
+            traits: [trashable({ by: "write" })],
         },
         (method) => ({ list: method.list(), create: method.create() }),
     );

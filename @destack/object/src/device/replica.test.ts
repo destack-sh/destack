@@ -4943,7 +4943,7 @@ const label = defineObject(
         access: {
             permissions: { read: relation("owner"), write: relation("owner") },
         },
-        traits: [trashable({ within: { days: 30 }, by: "write" })],
+        traits: [trashable({ by: "write" })],
     },
     (method) => ({
         create: method.create({ fields: ["name", "color"] }),

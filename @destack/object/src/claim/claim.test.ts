@@ -802,7 +802,7 @@ test("keep trashed names until purge", async () => {
         access: {
             permissions: { read: none(), manage: none() },
         },
-        traits: [trashable({ within: { days: 30 }, by: "manage", retain: "record" })],
+        traits: [trashable({ by: "manage", retain: "record" })],
     });
     const storage = await TestDatabase.create(
         tablesOf({ packages: [], follows: [], tables: [claimTable] }).tables,
@@ -927,7 +927,7 @@ test("redirect renamed names", async () => {
         access: {
             permissions: { read: none(), manage: none() },
         },
-        traits: [trashable({ within: { days: 30 }, by: "manage", retain: "record" })],
+        traits: [trashable({ by: "manage", retain: "record" })],
     });
     const storage = await TestDatabase.create(
         tablesOf({ packages: [], follows: [], tables: [claimTable] }).tables,

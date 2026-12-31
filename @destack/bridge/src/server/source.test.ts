@@ -148,11 +148,7 @@ const agenda = defineObject(
         fields: { name: field.string().labeled(t.context("label")`name`) },
         attachments: [comment.attach({ by: "comment" })],
         access: { permissions: {} },
-        traits: [
-            shareable({}),
-            authored({ by: "write" }),
-            trashable({ within: { days: 30 }, by: "write" }),
-        ],
+        traits: [shareable({}), authored({ by: "write" }), trashable({ by: "write" })],
     },
     (method) => ({
         create: method.create({ permission: "write" }),
@@ -240,7 +236,7 @@ const conversation = defineObject(
         traits: [
             nested({ in: agenda, add: "write", delete: "trash" }),
             authored({ by: "write" }),
-            trashable({ within: { days: 30 }, by: "write" }),
+            trashable({ by: "write" }),
         ],
     },
     (method) => ({
@@ -276,7 +272,7 @@ const letter = defineObject(
         traits: [
             nested({ in: conversation, add: "write", delete: "trash" }),
             authored({ by: "write" }),
-            trashable({ within: { days: 30 }, by: "write" }),
+            trashable({ by: "write" }),
         ],
     },
     (method) => ({

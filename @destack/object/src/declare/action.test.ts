@@ -143,7 +143,7 @@ const draft = defineObject({
     access: {
         permissions: { write: none() },
     },
-    traits: [trashable({ within: { days: 30 }, by: "write" })],
+    traits: [trashable({ by: "write" })],
 });
 
 /** The jobs of a device, which a controller removes once deleted. */
@@ -1872,7 +1872,7 @@ test("offer by object state", () => {
             scope: device,
             fields: { title: field.string().labeled(t`title`) },
             access: { permissions: { write: none() } },
-            traits: [archivable({ by: "write" }), trashable({ within: { days: 30 }, by: "write" })],
+            traits: [archivable({ by: "write" }), trashable({ by: "write" })],
         },
         (method) => ({ create: method.create(), update: method.update() }),
     );

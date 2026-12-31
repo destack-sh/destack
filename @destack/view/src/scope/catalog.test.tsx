@@ -907,7 +907,7 @@ const folder = defineObject(
                 write: through("scope", "write"),
             },
         },
-        traits: [trashable({ within: { days: 30 }, by: "write" })],
+        traits: [trashable({ by: "write" })],
     },
     (method) => ({
         list: method.list(),

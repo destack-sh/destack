@@ -64,7 +64,7 @@ const chore = defineObject(
         traits: [
             presentable({ properties: ["status", "mood", "effort", "size", "room"] }),
             archivable({ by: "write" }),
-            trashable({ within: { days: 30 }, by: "write" }),
+            trashable({ by: "write" }),
         ],
     },
     (method) => ({ create: method.create(), update: method.update() }),

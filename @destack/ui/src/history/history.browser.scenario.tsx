@@ -66,7 +66,7 @@ const note = defineObject(
         },
         traits: [
             tracked({ by: "write" }),
-            trashable({ by: "write", within: { days: 30 } }),
+            trashable({ by: "write" }),
             presentable({ title: "title" }),
         ],
     },

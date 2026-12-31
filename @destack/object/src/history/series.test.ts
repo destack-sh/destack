@@ -98,11 +98,7 @@ const chore = defineObject(
         access: {
             permissions: { read: through("sprint", "read"), write: through("sprint", "write") },
         },
-        traits: [
-            tracked({ by: "write" }),
-            trashable({ within: { days: 30 }, by: "write" }),
-            archivable({ by: "write" }),
-        ],
+        traits: [tracked({ by: "write" }), trashable({ by: "write" }), archivable({ by: "write" })],
     },
     (method) => ({
         create: method.create({ permission: "write" }),

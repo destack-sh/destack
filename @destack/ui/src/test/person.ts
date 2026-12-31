@@ -45,7 +45,7 @@ export const person = defineObject(
         },
         traits: [
             presentable({ title: "name" }),
-            trashable({ within: { days: 30 }, by: "write" }),
+            trashable({ by: "write" }),
             mergeable({ by: "write" }),
         ],
     },

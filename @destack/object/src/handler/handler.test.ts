@@ -87,10 +87,7 @@ const task = defineObject(
                 .labeled(t.context("label")`blocker`),
         },
         access: OWNED,
-        traits: [
-            nested({ in: list, add: "write", delete: "cascade" }),
-            trashable({ within: { days: 30 }, by: "write" }),
-        ],
+        traits: [nested({ in: list, add: "write", delete: "cascade" }), trashable({ by: "write" })],
     },
     (method) => ({ create: method.create(), update: method.update() }),
 );

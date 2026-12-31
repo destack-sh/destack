@@ -238,7 +238,7 @@ test("refuse traits on foreign tables", () => {
             access: {
                 permissions: ["delete"],
             },
-            traits: [trashable({ by: "delete", within: { days: 30 } })],
+            traits: [trashable({ by: "delete" })],
         }),
     ).toThrow(new TypeError("object 'role' over a foreign table cannot have 'trashable'"));
 });

@@ -1,4 +1,4 @@
-import { Duration, present, schema } from "@destack/schema";
+import { Duration, present, Retention, schema } from "@destack/schema";
 import { type ColumnBuilder, integer, Now, type Row, type SelectRecord } from "@destack/db";
 import { ObjectError } from "../error/error.ts";
 import type { MethodCall } from "../method/call.ts";
@@ -17,7 +17,7 @@ import {
     type TargetFields,
 } from "../method/procedure.ts";
 import { ObjectKey, type ObjectType } from "../object/object.ts";
-import { type TraitBehavior, callableTrait } from "./trait.ts";
+import { type Trait, type TraitBehavior, callableTrait } from "./trait.ts";
 
 /** The options of a trash. */
 export type TrashableDefinition<Permissions extends string = string> = {
@@ -34,6 +34,10 @@ export type TrashableDefinition<Permissions extends string = string> = {
     /** The external work a purge prepares before its transaction, such as releasing storage. */
     readonly prepared?: schema.Schema;
 };
+
+/** The options a type declares a trash with, its window a month when absent. */
+type TrashOptions = Omit<TrashableDefinition, "within"> &
+    Partial<Pick<TrashableDefinition, "within">>;
 
 /** The columns recording the deletion and the purge of a retained record's content. */
 export type DeletionBuilderMap<Deletion> = Deletion extends TrashableDefinition
@@ -179,8 +183,17 @@ const trashableTrait: TraitBehavior<TrashableDefinition> = {
     },
 };
 
-/** Delete objects to a trash, restorable within a window. */
-export const trashable = callableTrait("trashable", trashableTrait);
+/** Declare a trash with its window. */
+const declareTrash = callableTrait("trashable", trashableTrait);
+
+/** Delete objects to a trash, restorable for a month unless the type sets another window. */
+export const trashable = Object.assign(
+    <const Given extends TrashOptions>(
+        options: Given,
+    ): Trait<"trashable", NoInfer<Given> & Pick<TrashableDefinition, "within">> =>
+        declareTrash({ within: Retention.month, ...options }),
+    trashableTrait,
+);
 
 /** The procedures a trash derives besides deleting. */
 export type TrashableProcedures<Object extends ObjectType> = {

@@ -76,7 +76,7 @@ export const note = defineObject(
                 add: "write",
                 move: "manage",
             }),
-            trashable({ within: { days: 30 }, by: "manage" }),
+            trashable({ by: "manage" }),
             shareable({}),
         ],
     },
