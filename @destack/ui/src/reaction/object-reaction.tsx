@@ -9,6 +9,7 @@ import {
     createSignal,
     For,
     type JSX,
+    lazy,
     mapArray,
     Show,
     useActions,
@@ -20,15 +21,6 @@ import {
     useView,
 } from "@destack/view";
 import { Button } from "../button/index.ts";
-import {
-    EmojiPicker,
-    EmojiPickerActive,
-    EmojiPickerCategories,
-    EmojiPickerContent,
-    EmojiPickerFooter,
-    EmojiPickerSearch,
-    EmojiPickerSkinToneSelector,
-} from "../emoji-picker/index.ts";
 import { Icon } from "../icon/index.ts";
 import { Popover, PopoverContent, PopoverTrigger } from "../popover/index.ts";
 import { contentOr } from "../render/index.ts";
@@ -192,6 +184,33 @@ function ObjectReaction(properties: {
     );
 }
 
+/** Load the emoji picker when a person opens the reaction popover. */
+const ReactionEmojiPicker = lazy(async () => {
+    const {
+        EmojiPicker,
+        EmojiPickerActive,
+        EmojiPickerCategories,
+        EmojiPickerContent,
+        EmojiPickerFooter,
+        EmojiPickerSearch,
+        EmojiPickerSkinToneSelector,
+    } = await import("../emoji-picker/index.ts");
+
+    return {
+        default: (properties: { readonly onSelect: (emoji: string) => void }) => (
+            <EmojiPicker onEmojiSelect={({ emoji }) => properties.onSelect(emoji)}>
+                <EmojiPickerSearch />
+                <EmojiPickerCategories />
+                <EmojiPickerContent />
+                <EmojiPickerFooter>
+                    <EmojiPickerActive />
+                    <EmojiPickerSkinToneSelector />
+                </EmojiPickerFooter>
+            </EmojiPicker>
+        ),
+    };
+});
+
 /** Render the button that picks an emoji to react to an object with, nothing where none fit. */
 export function ObjectReactionButton(
     properties: ObjectReactionsProperties & {
@@ -224,20 +243,14 @@ export function ObjectReactionButton(
                     )}
                 />
                 <PopoverContent width="fit" align="end" xstyle={styles.picker}>
-                    <EmojiPicker
-                        onEmojiSelect={({ emoji }) => {
-                            setOpen(false);
-                            toggle(emoji);
-                        }}
-                    >
-                        <EmojiPickerSearch />
-                        <EmojiPickerCategories />
-                        <EmojiPickerContent />
-                        <EmojiPickerFooter>
-                            <EmojiPickerActive />
-                            <EmojiPickerSkinToneSelector />
-                        </EmojiPickerFooter>
-                    </EmojiPicker>
+                    <Show when={isOpen()}>
+                        <ReactionEmojiPicker
+                            onSelect={(emoji) => {
+                                setOpen(false);
+                                toggle(emoji);
+                            }}
+                        />
+                    </Show>
                 </PopoverContent>
             </Popover>
         </Show>
