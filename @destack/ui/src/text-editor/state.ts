@@ -72,7 +72,7 @@ export class TextEditorState {
     readonly marks: readonly TextEditorMark[];
     /** The keys of open toggles. */
     readonly opened: Accessor<ReadonlySet<string>>;
-    /** Whether the text takes no more edits. */
+    /** Whether the text or its page takes no more edits. */
     readonly isEnded: Accessor<boolean>;
     /** The content element, undefined before it mounts. */
     readonly content: Accessor<HTMLElement | undefined>;
@@ -135,11 +135,11 @@ export class TextEditorState {
         ];
         this.state.offer(new Set(types));
 
-        // follow the end of the text's edits
+        // follow the end of the text's edits, or of the page's
         const stopping = new AbortController();
         const [isEnded, setEnded] = createSignal(text.end.aborted, { ownedWrite: true });
         text.end.addEventListener("abort", () => setEnded(true), { signal: stopping.signal });
-        this.isEnded = isEnded;
+        this.isEnded = () => isEnded() || actions.isEnded();
 
         // read the text again after each change, and at once after each local edit
         const [changed, setChanged] = createSignal<unknown>(undefined, {
