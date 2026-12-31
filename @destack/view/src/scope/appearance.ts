@@ -79,7 +79,7 @@ export function useObjectAppearance(
     });
 
     // tell whether the homes of the object and the one titling it answered
-    const isComplete = () => found.isComplete() && titling.isComplete();
+    const isComplete = createMemo(() => found.isComplete() && titling.isComplete(), { lazy: true });
 
     // report an object the person cannot read, once per answer
     const { log } = TelemetryScope.of(import.meta.destack.package, useEnvironment().telemetry);
@@ -100,5 +100,8 @@ export function useObjectAppearance(
         },
     );
 
-    return Object.assign(() => appearance() ?? undefined, { isComplete });
+    // remember the appearance
+    const shown = createMemo(() => appearance() ?? undefined, { lazy: true });
+
+    return Object.assign(shown, { isComplete });
 }

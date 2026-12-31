@@ -214,34 +214,38 @@ export function useQuery<Value>(query: () => ObjectQuery<Value>): QueryAccessor<
     });
 
     // read the status, throwing a failure to the reader's boundary
-    const status = (): QueryStatus => {
-        const ready = readiness();
-        const refused = refusal();
+    const status = createMemo(
+        (): QueryStatus => {
+            const ready = readiness();
+            const refused = refusal();
 
-        // throw the follow's failure without a value to show
-        if (ready.status === "failed" && !follow().hasValue()) {
-            throw ready.failure;
-        }
-        // throw the remote's refusal
-        else if (refused !== undefined) {
-            throw refused.failure;
-        }
-        // failed beside the value, or while the home fails
-        else if (ready.status === "failed" || failing() !== undefined || isRefused()) {
-            return "failed";
-        }
-        // complete once the replica has the query
-        else if (ready.status === "complete") {
-            return "complete";
-        }
-        // else offline or pending as its remote is, which answers once it started
-        else {
-            const state = connection();
-            const isAway = state.status === "offline" && ViewState.of(state.failure) !== "starting";
+            // throw the follow's failure without a value to show
+            if (ready.status === "failed" && !follow().hasValue()) {
+                throw ready.failure;
+            }
+            // throw the remote's refusal
+            else if (refused !== undefined) {
+                throw refused.failure;
+            }
+            // failed beside the value, or while the home fails
+            else if (ready.status === "failed" || failing() !== undefined || isRefused()) {
+                return "failed";
+            }
+            // complete once the replica has the query
+            else if (ready.status === "complete") {
+                return "complete";
+            }
+            // else offline or pending as its remote is, which answers once it started
+            else {
+                const state = connection();
+                const isAway =
+                    state.status === "offline" && ViewState.of(state.failure) !== "starting";
 
-            return isAway ? "offline" : "pending";
-        }
-    };
+                return isAway ? "offline" : "pending";
+            }
+        },
+        { lazy: true },
+    );
 
     // lay the previews over each read
     const actions = useContext(ActionRegistryContext);
