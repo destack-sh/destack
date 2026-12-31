@@ -633,7 +633,7 @@ export class Run {
 
         // match the rows the changes alter at both sequences
         const snapshots = [after, upto].map((sequence) =>
-            this.database.log.at({ ...this.position, sequence }),
+            this.#cache.at({ ...this.position, sequence }),
         );
         const condition = rows === undefined ? undefined : (await rows(snapshots)).get(table);
 
