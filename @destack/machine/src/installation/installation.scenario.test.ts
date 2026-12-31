@@ -884,26 +884,3 @@ test("start and plan a channel installation while the registry does not answer",
         isCurrent: true,
     });
 });
-
-test("run an app under the next engine", async () => {
-    // install notes from an engine that ships it
-    const shipped = await fixtureBuild(ids.package, "2026.12.1", testHost().crypto);
-    const fixture = await TestSpace.open({ builtins: [shipped] });
-    await fixture.serve();
-    await fixture.publish(shipped);
-    const id = await installNotes(fixture, { kind: "release", version: "2026.12.1" });
-    await fixture.approve(id);
-    await fixture.serve();
-
-    // start an engine without it
-    const { logs } = fixture.simulation.telemetry;
-    const pulls = () => logs.filter(({ eventName }) => eventName === "destack.build.pulled").length;
-    const before = pulls();
-    await fixture.restart({ builtins: [] });
-    const installed = await readInstalled(fixture.database, id);
-
-    expect({ pulls: pulls() - before, progress: installation.progress(installed) }).toEqual({
-        pulls: 0,
-        progress: "current",
-    });
-});

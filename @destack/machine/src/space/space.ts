@@ -4312,11 +4312,6 @@ export class Space {
                         : `the space serves its installed set except ${failed.join(", ")}`,
                 );
             }
-
-            // copy its builds for the next engine, while a failure leaves them in the layer
-            await this.machine.cache
-                .copyUp(this.id)
-                .catch((error: unknown) => scope.captureException(error, { isEscaped: true }));
         }
 
         // retry once a build the space's forges cannot answer yet arrives, as an image pull backs off
