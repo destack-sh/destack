@@ -11,7 +11,7 @@ import { SecondWindow } from "../../demo/second";
 import { SpaceWindow } from "../../demo/browser";
 import { backupsOf, contentsOf } from "../../demo/content";
 import { Demo, DemoContext } from "../../demo/demo";
-import { NoteList, Notes, NoteState } from "../../demo/note";
+import { NoteLines, NoteList, Notes, NoteState } from "../../demo/note";
 import { Phone } from "../../demo/phone";
 import { FIRST_SCENE, isSameShot } from "../../demo/scene";
 import { Space } from "../../demo/space";
@@ -76,9 +76,10 @@ export function Stack() {
     const hasAgent = () => form() === "agent";
     const notes = new NoteState(demo, section);
 
-    // go on through the tour until the reader touches the demo
+    // go on through the tour until the reader touches the demo, waiting while on a note
     const [isTouched, setTouched] = createSignal(false, { ownedWrite: true });
-    const isWatched = () => !isReduced() && isShown() && !isTouched();
+    const isWatched = () =>
+        !isReduced() && isShown() && !isTouched() && notes.selected() === undefined;
     createEffect(
         () => [demo().tour(), form()] as const,
         () => void setTouched(false),
@@ -219,6 +220,7 @@ export function Stack() {
                     </Show>
 
                     {/* Notes on both */}
+                    <NoteLines state={notes} />
                     <Notes state={notes} />
                     <NoteList state={notes} />
                 </AssistantContext>

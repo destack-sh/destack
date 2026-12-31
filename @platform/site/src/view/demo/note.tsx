@@ -1,8 +1,8 @@
+import { Random } from "@destack/environment";
 import type { Display } from "@destack/environment/browser";
 import { argument, t } from "@destack/locale";
 import { present } from "@destack/schema";
 import * as style from "@destack/style";
-import { media } from "@destack/style/media.stylex";
 import { state } from "@destack/theme/state";
 import { text } from "@destack/theme/text";
 import { color, motion, radius, shadow, space, swatch, weight } from "@destack/theme/tokens.stylex";
@@ -23,10 +23,12 @@ import {
 import { isMotionReduced, ListTransition } from "@destack/view/motion";
 import { Timeout } from "@destack/view/primitives/timer";
 import { type Demo, useDemo } from "./demo";
-import { Marker } from "./marker";
+import { measure } from "../layout/measure.stylex";
+import { screen } from "../layout/screen.stylex";
+import { BLEED, DRAWINGS, type Ink, Marker, type Stroke } from "./marker";
 import { ContactFace, Reactions } from "./part";
 import { Rich } from "./rich";
-import { type Note, NOTE_LIMIT, notesOf } from "./comment";
+import { type Note, notesOf } from "./comment";
 
 /** The canvas line width of an arrow, the canvas's medium stroke. */
 const STROKE = 3;
@@ -53,7 +55,7 @@ const NUMBER_REACH = 16;
 const NUMBER_MARGIN = 2;
 
 /** The width from which several cards are open at once, a laptop's window. */
-const WIDE = 1024;
+const WIDE = 1280;
 
 /** The pixels a card moves along its element's side in search of room. */
 const NUDGES = [
@@ -102,11 +104,34 @@ const AIM = 24;
 /** The pixels under which the arrow of a card moved close to its element is left out. */
 const SHORTEST = 14;
 
+/** The milliseconds the pen takes to go over a line again, as long as the fill's second coat. */
+const PASS_MILLISECONDS = 500;
+
+/** The milliseconds a drawing stands while a line boils, each another time in between. */
+const BOIL_MILLISECONDS = { least: 110, most: 260 } as const;
+
+/** The pixels from an arrow at which a pointer is on it. */
+const NEAR = 9;
+
+/** The pixels the middle of an arrow is off in each drawing, the first at rest. */
+const SHAKES: readonly Point[] = [
+    { x: 0, y: 0 },
+    { x: 0.9, y: -1.3 },
+    { x: -0.9, y: 0.9 },
+    { x: 0.6, y: 1.2 },
+    { x: -0.7, y: -0.9 },
+    { x: 1.2, y: 0.3 },
+    { x: -0.3, y: 1.4 },
+];
+
+/** A reader who prefers reduced motion. */
+const REDUCED = "@media (prefers-reduced-motion: reduce)";
+
 /** The milliseconds from one card's entrance to the next. */
 const STAGGER_MILLISECONDS = 90;
 
-/** The milliseconds the first card waits, while the ones before leave. */
-const ENTRANCE_MILLISECONDS = 140;
+/** The milliseconds the notes of a new place wait, while others leave and the place settles. */
+const ARRIVAL_MILLISECONDS = 220;
 
 /** The pixels a card comes from the direction of its element. */
 const ENTRANCE_DISTANCE = 14;
@@ -249,18 +274,40 @@ type RoutedPlace = Place & {
 
 /** What the notes are on, as measured. */
 type Measure = {
+    /** The element of each note. */
+    readonly elements: ReadonlyMap<Note, Element>;
     /** The box of each note's element. */
     readonly boxes: ReadonlyMap<Note, Box>;
+    /** The line over each note's element, those with one. */
+    readonly lines: ReadonlyMap<Note, Line>;
     /** The window around. */
     readonly frame: Frame;
+};
+
+/** A line of the marker over an element: a ring around it, or a stroke below its words. */
+type Line = {
+    /** The box of the element. */
+    readonly box: Box;
+    /** The drawings, at the element's size before any zoom. */
+    readonly ink: Ink;
+    /** The zoom of the element. */
+    readonly zoom: number;
+    /** The edges to cut off, those of an element larger than its app. */
+    readonly clip: string;
 };
 
 /** The notes on what the demo shows: those whose elements are in view, and their boxes. */
 export class NoteState {
     /** The box of each note's element, once measured. */
     readonly boxes: Accessor<ReadonlyMap<Note, Box> | undefined>;
+    /** The element of each note, once measured. */
+    readonly elements: Accessor<ReadonlyMap<Note, Element> | undefined>;
+    /** The line over each note's element, once measured. */
+    readonly lines: Accessor<ReadonlyMap<Note, Line> | undefined>;
     /** The window around, once measured. */
     readonly frame: Accessor<Frame | undefined>;
+    /** The notes on the place shown, in view or not. */
+    readonly all: Accessor<readonly Note[]>;
     /** The notes shown, the most telling first. */
     readonly shown: Accessor<readonly Note[]>;
     /** The section around the demo. */
@@ -270,8 +317,20 @@ export class NoteState {
     /** Pick a note, or none. */
     readonly pick: (note: Note | undefined) => void;
 
+    /** The note a pointer is on. */
+    readonly selected: Accessor<Note | undefined>;
+    /** Select the note a pointer is on, or none. */
+    readonly select: (note: Note | undefined) => void;
+
     /** Follow a demo in a section. */
     constructor(demo: Accessor<Demo>, section: Accessor<HTMLElement | undefined>) {
+        // select nothing at first
+        const [selected, setSelected] = createSignal<Note | undefined>(undefined, {
+            ownedWrite: true,
+        });
+        this.selected = selected;
+        this.select = (note) => void setSelected(() => note);
+
         // read the notes on the place shown
         const environment = useEnvironment();
         const all = createMemo(() => notesOf(demo()), {
@@ -279,30 +338,46 @@ export class NoteState {
         });
 
         // find the box of each note's element, and leave alike boxes alone
-        const rest = new Timeout();
-        const [measure, setMeasure] = createSignal<Measure | undefined>(undefined, {
+        const timeouts = { rest: new Timeout(), arrival: new Timeout() };
+        const [latest, setMeasure] = createSignal<Measure | undefined>(undefined, {
             equals: isSameMeasure,
             ownedWrite: true,
         });
         const [picked, setPicked] = createSignal<Note | undefined>(undefined);
+        this.all = all;
         this.section = section;
         this.picked = () => this.shown().find((note) => note === picked());
         this.pick = (note) => setPicked(() => note);
-        this.boxes = () => measure()?.boxes;
-        this.frame = () => measure()?.frame;
+        this.boxes = () => latest()?.boxes;
+        this.elements = () => latest()?.elements;
+        this.lines = () => latest()?.lines;
+        this.frame = () => latest()?.frame;
         this.shown = createMemo(() => {
             const found = this.boxes();
 
-            return all()
-                .filter((note) => found === undefined || found.has(note))
-                .slice(0, NOTE_LIMIT);
+            return all().filter((note) => found === undefined || found.has(note));
         });
+
+        // follow them, once a new place has settled
+        let last: readonly Note[] | undefined;
+        const chosen = createMemo(() => this.picked());
         createEffect(
-            () => [section(), all(), this.picked()] as const,
-            ([element, notes, note]) =>
-                element === undefined
+            () => [section(), all(), chosen()] as const,
+            ([element, notes, note]) => {
+                const wait = notes === last ? 0 : ARRIVAL_MILLISECONDS;
+                last = notes;
+
+                return element === undefined
                     ? undefined
-                    : followNotes(element, notes, note, environment.display, rest, setMeasure),
+                    : followNotes(
+                          element,
+                          notes,
+                          note,
+                          environment.display,
+                          { ...timeouts, wait },
+                          setMeasure,
+                      );
+            },
         );
     }
 }
@@ -313,39 +388,60 @@ function followNotes(
     notes: readonly Note[],
     picked: Note | undefined,
     display: Display,
-    rest: Timeout,
+    {
+        rest,
+        arrival,
+        wait,
+    }: {
+        readonly rest: Timeout;
+        readonly arrival: Timeout;
+        readonly wait: number;
+    },
     onMeasure: (measure: Measure) => void,
 ): () => void {
+    // clear the highlights of the notes left
+    const kept = new Set(elementsOf(section, notes).values());
+    clearHighlights(section, kept);
+
     // measure in the next frame, once for all that changed until then
+    let isArriving = wait > 0;
     let isWaiting = false;
     let isStopped = false;
     let isResizing = false;
-    const measure = () => {
-        // stop once the notes are others
-        if (isStopped) {
+    const update = () => {
+        // stop once the notes are others, and wait for the place to settle
+        if (isStopped || isArriving) {
             return;
         }
 
         // mark the elements, only the one picked if any, and tell their boxes
-        const found = new Map([...elementsOf(section, notes)].slice(0, NOTE_LIMIT));
+        const found = elementsOf(section, notes);
         const boxes = boxesOf(section, found);
         const element = picked && found.get(picked);
-        highlight(section, notes, element ? new Map([[picked, element]]) : found, isResizing);
-        onMeasure({ boxes, frame: frameOf(section) });
+        const marked = element ? new Map([[picked, element]]) : found;
+        const lines = highlight(section, notes, marked, isResizing);
+        onMeasure({ elements: found, boxes, lines, frame: frameOf(section) });
     };
     const schedule = () => {
-        if (!isWaiting) {
+        if (!isWaiting && !isArriving) {
             isWaiting = true;
             display
                 .frame()
                 .then(() => {
                     isWaiting = false;
-                    measure();
+                    update();
                 })
                 .catch(reportError);
         }
     };
-    schedule();
+    if (isArriving) {
+        arrival.set(() => {
+            isArriving = false;
+            update();
+        }, wait);
+    } else {
+        schedule();
+    }
 
     // measure a resize before it shows, but not beside the list, whose height follows the notes
     let isObserved = false;
@@ -362,11 +458,11 @@ function followNotes(
         if (window.innerWidth < WIDE) {
             schedule();
         } else {
-            measure();
+            update();
         }
         rest.set(() => {
             isResizing = false;
-            measure();
+            update();
         }, REST_MILLISECONDS);
     };
 
@@ -384,14 +480,14 @@ function followNotes(
     section.addEventListener("transitionend", schedule);
 
     return () => {
-        // stop following, and clear the highlights
+        // stop following
         isStopped = true;
         rest.clear();
+        arrival.clear();
         sizes.disconnect();
         changes.disconnect();
         section.removeEventListener("scroll", schedule, { capture: true });
         section.removeEventListener("transitionend", schedule);
-        highlight(section, notes, new Map(), false);
     };
 }
 
@@ -407,17 +503,38 @@ function isSameMeasure(one: Measure | undefined, other: Measure | undefined): bo
         other !== undefined &&
         isSameFrame(one.frame, other.frame) &&
         one.boxes.size === other.boxes.size &&
+        one.lines.size === other.lines.size &&
+        [...one.lines].every(([note, line]) => isSameLine(line, other.lines.get(note))) &&
         [...one.boxes].every(([note, box]) => {
             const next = other.boxes.get(note);
 
             return (
+                one.elements.get(note) === other.elements.get(note) &&
                 next !== undefined &&
-                next.x === box.x &&
-                next.y === box.y &&
-                next.width === box.width &&
-                next.height === box.height
+                isSameBox(box, next)
             );
         })
+    );
+}
+
+/** Report whether two lines are the same drawing in the same place. */
+function isSameLine(one: Line, other: Line | undefined): boolean {
+    return (
+        other !== undefined &&
+        one.ink === other.ink &&
+        one.zoom === other.zoom &&
+        one.clip === other.clip &&
+        isSameBox(one.box, other.box)
+    );
+}
+
+/** Report whether two boxes are the same. */
+function isSameBox(one: Box, other: Box): boolean {
+    return (
+        one.x === other.x &&
+        one.y === other.y &&
+        one.width === other.width &&
+        one.height === other.height
     );
 }
 
@@ -436,6 +553,123 @@ function frameOf(section: HTMLElement): Frame {
     const { left, width, height } = section.getBoundingClientRect();
 
     return { left: -left, right: document.documentElement.clientWidth - left, width, height };
+}
+
+/** Draw the lines of the marker over the app, across the frame of its window or its phone. */
+export function NoteLines(properties: { readonly state: NoteState }) {
+    // follow each element, so a line is drawn once for as long as its element stands
+    const marked = createMemo(
+        () =>
+            [...(properties.state.elements() ?? [])]
+                .filter(([note]) => properties.state.lines()?.has(note) === true)
+                .map(([, element]) => element),
+        { equals: isSameElements },
+    );
+    const noteOf = (element: Element) =>
+        [...(properties.state.elements() ?? [])].find(([, each]) => each === element)?.[0];
+
+    return (
+        <div data-notes="" aria-hidden="true" {...style.attrs(styles.lines)}>
+            <For each={marked()}>
+                {(element) => {
+                    // find the line of the element's note
+                    const note = createMemo(() => noteOf(element));
+                    const line = () => {
+                        const own = note();
+
+                        return own === undefined ? undefined : properties.state.lines()?.get(own);
+                    };
+
+                    return (
+                        <Show when={line()}>
+                            {(drawn) => (
+                                <NoteLine
+                                    line={drawn()}
+                                    isSelected={properties.state.selected() === note()}
+                                    section={properties.state.section()}
+                                />
+                            )}
+                        </Show>
+                    );
+                }}
+            </For>
+        </div>
+    );
+}
+
+/** Draw the line over an element, which the pen goes over again and boils while selected. */
+function NoteLine(properties: {
+    /** The line. */
+    readonly line: Line;
+    /** Whether a pointer is on its note. */
+    readonly isSelected: boolean;
+    /** The section around. */
+    readonly section: HTMLElement | undefined;
+}) {
+    // show the drawing at rest, or another
+    const boil = useBoil(
+        () => properties.isSelected,
+        () => properties.section,
+    );
+    const drawing = (index: number) => properties.line.ink.drawings[index] ?? [];
+
+    return (
+        <svg
+            data-line=""
+            data-selected={properties.isSelected ? "" : undefined}
+            viewBox={`0 0 ${String(properties.line.ink.width)} ${String(properties.line.ink.height)}`}
+            preserveAspectRatio="none"
+            {...style.attributes([styles.ink], styleOf(properties.line))}
+        >
+            {/* At rest, which goes as the pen comes by */}
+            <g data-ink={boil().isFresh ? "going" : boil().drawing === 0 ? "rest" : "gone"}>
+                <Strokes strokes={drawing(0)} />
+            </g>
+
+            {/* Drawn again */}
+            <Show when={boil().drawing > 0}>
+                <g data-ink={boil().isFresh ? "fresh" : "boil"}>
+                    <Strokes strokes={drawing(boil().drawing)} />
+                </g>
+            </Show>
+        </svg>
+    );
+}
+
+/** Draw the strokes of a drawing, each after the one before. */
+function Strokes(properties: { readonly strokes: readonly Stroke[] }) {
+    return (
+        <For each={properties.strokes} keyed={false}>
+            {(stroke, index) => (
+                <path
+                    d={stroke().path}
+                    pathLength={1}
+                    stroke-width={stroke().width}
+                    style={{
+                        "--stroke": String(index),
+                        "--strokes": String(properties.strokes.length),
+                    }}
+                />
+            )}
+        </For>
+    );
+}
+
+/** Report whether two lists have the same elements in order. */
+function isSameElements(one: readonly Element[], other: readonly Element[]): boolean {
+    return one.length === other.length && one.every((element, index) => element === other[index]);
+}
+
+/** Place a line over its element, as large as the element with the bleed of its strokes. */
+function styleOf({ box, zoom, clip }: Line): Readonly<Record<string, string>> {
+    return {
+        "clip-path": clip,
+        height: `${String(box.height / zoom + 2 * BLEED)}px`,
+        left: `${String(box.x - BLEED * zoom)}px`,
+        top: `${String(box.y - BLEED * zoom)}px`,
+        transform: `scale(${String(zoom)})`,
+        width: `${String(box.width / zoom + 2 * BLEED)}px`,
+    };
 }
 
 /** List the notes under the demo on a phone or a tablet, each numbered as what it is on. */
@@ -594,6 +828,9 @@ export function Notes(properties: { readonly state: NoteState }) {
             : [chosen, ...sorted.filter((note) => note !== chosen)];
     };
 
+    // remember where the cards stood in each place, also while the reader is elsewhere
+    const stands = new Map<string, ReadonlyMap<Note, Place>>();
+
     // place each card that covers neither another card nor another note's element
     const places = createMemo<ReadonlyMap<Note, RoutedPlace>>((before) => {
         // leave a narrow window to the list
@@ -615,6 +852,15 @@ export function Notes(properties: { readonly state: NoteState }) {
         // place one after another, half of them on each side
         const open = notes().filter((note) => !closed().has(note));
         const left = leftOf(open, boxes(), frame.width / 2);
+
+        // leave the cards where they stood here, else where they stand
+        const visited = properties.state.all().map(keyOf).join("\n");
+        const stood = stands.get(visited) ?? new Map<Note, Place>(before);
+
+        // wait until every card is measured, so all find their places together
+        if (open.some((note) => boxes().has(note) && !sizes().has(note))) {
+            return new Map([...(before ?? [])].filter(([note]) => open.includes(note)));
+        }
         const placedIn = (order: readonly Note[]) => {
             // count what the places cost together
             const placed = new Map<Note, Place>();
@@ -633,7 +879,7 @@ export function Notes(properties: { readonly state: NoteState }) {
                     own === undefined
                         ? placeOf(box, size, {
                               ...surroundings,
-                              last: before?.get(note)?.spot,
+                              last: stood.get(note),
                               isLeft: left.has(note),
                               cards: [...placed.values()].map(({ card }) => card),
                           })
@@ -653,10 +899,15 @@ export function Notes(properties: { readonly state: NoteState }) {
             return { placed, cost };
         };
 
-        // take the order that leaves more room
-        const down = placedIn(inOrder("down"));
-        const up = placedIn(inOrder("up"));
+        // take the order that leaves more room, the cards that stood first
+        const settled = (way: "down" | "up") =>
+            inOrder(way).toSorted(
+                (one, other) => Number(stood.has(other)) - Number(stood.has(one)),
+            );
+        const down = placedIn(settled("down"));
+        const up = placedIn(settled("up"));
         const { placed } = up.cost < down.cost ? up : down;
+        stands.set(visited, new Map([...stood, ...placed]));
 
         // leave an arrow on its route through a resize
         const routes = new Map(
@@ -670,11 +921,11 @@ export function Notes(properties: { readonly state: NoteState }) {
         // run the others once every card stands
         const isRouted = placed.size > routes.size;
         const obstacles = isRouted ? [...boxesIn(section, OBSTACLES), ...textBoxesIn(section)] : [];
-        const all = [...placed.values()].map(({ card }) => card);
+        const cards = [...placed.values()].map(({ card }) => card);
 
         return new Map(
             [...placed].map(([note, place]) => {
-                const others = all.filter((card) => card !== place.card);
+                const others = cards.filter((card) => card !== place.card);
                 const route =
                     place.spot.side === MOVED
                         ? null
@@ -684,6 +935,33 @@ export function Notes(properties: { readonly state: NoteState }) {
             }),
         );
     });
+
+    // select the note under a pointer, and boil what it is on
+    const { selected } = properties.state;
+    useSelection(properties.state, places);
+    createEffect(
+        () => {
+            const selection = selected();
+
+            return {
+                section: properties.state.section(),
+                element: selection && properties.state.elements()?.get(selection),
+            };
+        },
+        ({ section, element }) => {
+            // let the others step back
+            if (section === undefined || element === undefined) {
+                return undefined;
+            }
+            section.toggleAttribute("data-selecting", true);
+            Marker.select(element, true);
+
+            return () => {
+                section.toggleAttribute("data-selecting", false);
+                Marker.select(element, false);
+            };
+        },
+    );
 
     // draw each card placed, until the motion of its leaving ends
     const cards = new ListTransition(() => inOrder().filter((note) => places().has(note)), keyOf);
@@ -726,6 +1004,7 @@ export function Notes(properties: { readonly state: NoteState }) {
                         note={note}
                         place={places().get(note)}
                         index={untrack(index)}
+                        selection={selected()}
                         attributes={cards.attributes(keyOf(note))}
                         onMove={(to) => setMoved((all) => new Map([...all, [note, to]]))}
                         onClose={() => setClosed((all) => new Set([...all, note]))}
@@ -863,6 +1142,137 @@ function useGlide(
     return shown;
 }
 
+/** Read the note a mouse or a pen is on: its card, what it is on, or its arrow. */
+function useSelection(notes: NoteState, places: Accessor<ReadonlyMap<Note, RoutedPlace>>): void {
+    const leave = () => notes.select(undefined);
+    createEffect(
+        () => ({ section: notes.section(), elements: notes.elements(), places: places() }),
+        ({ section, elements, places: placed }) => {
+            // select nothing without cards
+            if (section === undefined || elements === undefined || placed.size === 0) {
+                notes.select(undefined);
+
+                return undefined;
+            }
+
+            // follow the pointer all over the page, which the arrows leave to what is below
+            const move = (event: PointerEvent) => {
+                if (event.pointerType !== "touch") {
+                    const note = noteAt(event, section, elements, placed);
+                    notes.select(note);
+                }
+            };
+            document.addEventListener("pointermove", move, { passive: true });
+            document.documentElement.addEventListener("pointerleave", leave);
+
+            return () => {
+                document.removeEventListener("pointermove", move);
+                document.documentElement.removeEventListener("pointerleave", leave);
+            };
+        },
+    );
+}
+
+/** Find the note at a pointer: by its card, else the innermost element, else the arrow. */
+function noteAt(
+    event: PointerEvent,
+    section: HTMLElement,
+    elements: ReadonlyMap<Note, Element>,
+    places: ReadonlyMap<Note, RoutedPlace>,
+): Note | undefined {
+    // find where it is in the section
+    const origin = section.getBoundingClientRect();
+    const point = { x: event.clientX - origin.left, y: event.clientY - origin.top };
+    const target = event.target instanceof Element ? event.target : null;
+
+    // take the card under it, even one on the move
+    const card = target?.closest("[data-card]")?.getAttribute("data-card");
+    const onCard = [...places.keys()].find((note) => keyOf(note) === card);
+    if (onCard !== undefined) {
+        return onCard;
+    }
+
+    // take the innermost element around
+    const [innermost] = [...elements]
+        .filter(([note, element]) => places.has(note) && element.contains(target))
+        .toSorted(([, one], [, other]) => (one.contains(other) ? 1 : -1));
+    if (innermost !== undefined) {
+        return innermost[0];
+    }
+
+    // take an arrow close by
+    const onArrow = [...places].find(([, place]) =>
+        isNear(point, lineOf(place.card, place.box, place.route)),
+    );
+
+    return onArrow?.[0];
+}
+
+/** Report whether a point is close to an arrow. */
+function isNear(point: Point, line: ReturnType<typeof lineOf>): boolean {
+    const points = [line.start, ...pointsOf(line), line.end];
+
+    return points.slice(1).some((to, index) => {
+        // find the nearest point of each stretch
+        const from = points[index] ?? to;
+        const way = { x: to.x - from.x, y: to.y - from.y };
+        const length = Math.max(1, way.x ** 2 + way.y ** 2);
+        const along = ((point.x - from.x) * way.x + (point.y - from.y) * way.y) / length;
+        const share = Math.min(1, Math.max(0, along));
+
+        return (
+            Math.hypot(from.x + way.x * share - point.x, from.y + way.y * share - point.y) < NEAR
+        );
+    });
+}
+
+/** What a line shows: one of its drawings, fresh while the pen goes over the one at rest. */
+type Boil = { readonly drawing: number; readonly isFresh: boolean };
+
+/** The line at rest. */
+const REST: Boil = { drawing: 0, isFresh: false };
+
+/** Follow what a line shows: the drawing at rest, or while selected one after another. */
+function useBoil(
+    isSelected: Accessor<boolean>,
+    element: Accessor<HTMLElement | undefined>,
+): Accessor<Boil> {
+    // rest at first
+    const { random } = useEnvironment();
+    const timeout = new Timeout();
+    const [boil, setBoil] = createSignal(REST, { ownedWrite: true });
+
+    // show any other drawing next, for as long as it comes
+    const go = (last: number) => {
+        // pick one of those that are neither at rest nor shown
+        const step = Random.int(random, DRAWINGS - 2);
+        const drawing = ((last + step) % (DRAWINGS - 1)) + 1;
+        setBoil({ drawing, isFresh: false });
+
+        // leave it for a while
+        const { least, most } = BOIL_MILLISECONDS;
+        timeout.set(() => go(drawing), least + Random.int(random, most - least));
+    };
+    createEffect(isSelected, (isBoiling) => {
+        // rest without a selection or without motion
+        const around = untrack(element);
+        if (!isBoiling || around === undefined || isMotionReduced(around)) {
+            return undefined;
+        }
+
+        // go over the line once, then boil
+        setBoil({ drawing: 1, isFresh: true });
+        timeout.set(() => go(1), PASS_MILLISECONDS);
+
+        return () => {
+            timeout.clear();
+            setBoil(REST);
+        };
+    });
+
+    return boil;
+}
+
 /** Find how far to shift a card towards its element, where it comes from and goes back to. */
 function shiftOf({ card, box }: Place): Point {
     // aim from the middle of the card at that of the element
@@ -881,6 +1291,7 @@ function Card(properties: {
     readonly note: Note;
     readonly place: RoutedPlace | undefined;
     readonly index: number;
+    readonly selection: Note | undefined;
     readonly attributes: ReturnType<ListTransition<Note>["attributes"]>;
     readonly onMove: (to: Spot) => void;
     readonly onClose: () => void;
@@ -895,6 +1306,7 @@ function Card(properties: {
             note={properties.note}
             place={place()}
             index={properties.index}
+            selection={properties.selection}
             attributes={properties.attributes}
             onMove={properties.onMove}
             onClose={properties.onClose}
@@ -907,6 +1319,7 @@ function PlacedCard(properties: {
     readonly note: Note;
     readonly place: RoutedPlace;
     readonly index: number;
+    readonly selection: Note | undefined;
     readonly attributes: ReturnType<ListTransition<Note>["attributes"]>;
     readonly onMove: (to: Spot) => void;
     readonly onClose: () => void;
@@ -959,10 +1372,24 @@ function PlacedCard(properties: {
         return Math.hypot(end.x - start.x, end.y - start.y) < SHORTEST;
     };
 
+    // boil the arrow while selected, and let it step back for another
+    const isSelected = () => properties.selection === properties.note;
+    const isAside = () => properties.selection !== undefined && !isSelected();
+    const boil = useBoil(isSelected, card);
+    const shaken = () => {
+        const { middle, ...ends } = line();
+        const off = present(SHAKES[boil().drawing], "a drawing of the arrow");
+
+        return { ...ends, middle: { x: middle.x + off.x, y: middle.y + off.y } };
+    };
+
     // come in after the cards before it, from its element
     const isLeaving = () => properties.attributes.inert;
-    const delay = untrack(() => ENTRANCE_MILLISECONDS + properties.index * STAGGER_MILLISECONDS);
+    const delay = untrack(() => properties.index * STAGGER_MILLISECONDS);
     const shift = () => shiftOf(properties.place);
+
+    // tilt it away from what it is on
+    const isBefore = () => properties.place.card.x < properties.place.box.x;
 
     // drag the card with a mouse or a pen, a finger scrolls the page
     let grip: Point | undefined;
@@ -999,12 +1426,13 @@ function PlacedCard(properties: {
                 aria-hidden="true"
                 {...style.attrs(
                     styles.arrow,
+                    isAside() && styles.lighter,
                     isShort() && styles.short,
                     isLeaving() && styles.fading,
                 )}
             >
                 <path
-                    d={ArrowPath.line(line())}
+                    d={ArrowPath.line(shaken())}
                     pathLength={1}
                     {...style.attrs(
                         styles.stroke,
@@ -1024,6 +1452,15 @@ function PlacedCard(properties: {
                         ),
                     )}
                 />
+
+                {/* Pass of the pen */}
+                <Show when={isSelected()}>
+                    <path
+                        d={ArrowPath.line(line())}
+                        pathLength={1}
+                        {...style.attrs(styles.stroke, styles.pass)}
+                    />
+                </Show>
             </svg>
 
             {/* Card */}
@@ -1033,6 +1470,7 @@ function PlacedCard(properties: {
                     properties.attributes.ref(element);
                 }}
                 role="note"
+                data-card={keyOf(properties.note)}
                 inert={isLeaving()}
                 data-leaving={properties.attributes["data-leaving"]}
                 onPointerDown={grab}
@@ -1042,6 +1480,8 @@ function PlacedCard(properties: {
                 {...style.attrs(
                     text.base,
                     styles.card,
+                    isAside() && styles.aside,
+                    isSelected() && styles.tilted(isBefore() ? "-0.75deg" : "0.75deg"),
                     dragged() !== undefined && styles.raised,
                     styles.at(`${String(box().x)}px`, `${String(box().y)}px`),
                     styles.shift(`${String(shift().x)}px`, `${String(shift().y)}px`),
@@ -1113,27 +1553,55 @@ function elementsOf(section: HTMLElement, all: readonly Note[]): ReadonlyMap<Not
     );
 }
 
-/** Highlight the notes' elements in the section, stretching the strokes during a resize. */
+/** Clear the highlights in the section, except on some elements. */
+function clearHighlights(section: HTMLElement, except: ReadonlySet<Element>): void {
+    for (const element of section.querySelectorAll("[data-highlight]")) {
+        if (!except.has(element)) {
+            Marker.clear(element);
+        }
+    }
+}
+
+/** Highlight the notes' elements in the section, and find the lines to draw over them. */
 function highlight(
     section: HTMLElement,
     notes: readonly Note[],
     found: ReadonlyMap<Note, Element>,
     isResizing: boolean,
-): void {
+): ReadonlyMap<Note, Line> {
     // clear the elements left
-    const elements = new Set(found.values());
-    for (const element of section.querySelectorAll("[data-highlight]")) {
-        if (!elements.has(element)) {
-            Marker.clear(element);
-        }
-    }
+    clearHighlights(section, new Set(found.values()));
 
     // mark the others, each in another way than the notes beside, none for one out of view
-    for (const [note, element] of found) {
-        if (element !== section) {
-            Marker.draw(element, { seed: note.target, turn: notes.indexOf(note) }, isResizing);
-        }
-    }
+    const origin = section.getBoundingClientRect();
+
+    return new Map(
+        [...found].flatMap(([note, element]) => {
+            const drawing = { seed: note.target, turn: notes.indexOf(note) };
+            const ink = element === section ? undefined : Marker.draw(element, drawing, isResizing);
+
+            return ink === undefined ? [] : [[note, lineOver(element, ink, origin)] as const];
+        }),
+    );
+}
+
+/** Find where the line of an element lies in the section. */
+function lineOver(element: Element, ink: Ink, origin: DOMRect): Line {
+    // read the zoom around the element
+    const outer = element.getBoundingClientRect();
+    const width = element instanceof HTMLElement ? element.offsetWidth : outer.width;
+    const zoom = outer.width / Math.max(1, width);
+
+    // cut the line where the element runs out of its app
+    const page = element.closest(PAGES)?.getBoundingClientRect() ?? outer;
+    const cuts = [
+        page.top - outer.top,
+        outer.right - page.right,
+        outer.bottom - page.bottom,
+        page.left - outer.left,
+    ].map((over) => (over > 1 ? `${String(over / zoom + BLEED)}px` : "0px"));
+
+    return { box: boxIn(outer, origin), ink, zoom, clip: `inset(${cuts.join(" ")})` };
 }
 
 /** Find the boxes of the title, the switcher and your avatar, which no card covers. */
@@ -1256,8 +1724,8 @@ function leftOf(
 
 /** What stands around a card to place. */
 type Surroundings = {
-    /** The spot the card stands on, undefined for a new one. */
-    readonly last: Spot | undefined;
+    /** The place the card stands on, undefined for a new one. */
+    readonly last: Place | undefined;
     /** Whether it belongs on the left. */
     readonly isLeft: boolean;
     /** The cards placed before. */
@@ -1277,7 +1745,8 @@ type Surroundings = {
 /** Place a card near a box where it covers the least, none without room. */
 function placeOf(box: Box, size: Size, around: Surroundings): Place | undefined {
     // try each side at each offset, where the card stands before any other place
-    const { last, cards, heads, targets, areas, apps, frame } = around;
+    const { cards, heads, targets, areas, apps, frame } = around;
+    const last = around.last && spotAfter(around.last, box, size, frame);
     const spots = NUDGES.flatMap((nudge) =>
         STANDS.map((side): Spot => {
             const isAlong = side === "above" || side === "below";
@@ -1295,9 +1764,22 @@ function placeOf(box: Box, size: Size, around: Surroundings): Place | undefined 
                 ![...cards, ...heads, ...targets].some((each) => isOverlapping(card, each)),
         );
 
-    // tell the side of the window a card stands on
+    // leave a card where it stands in the same window
+    const [stand] = room;
+    const isStanding =
+        around.last !== undefined &&
+        last !== undefined &&
+        stand !== undefined &&
+        isSameFrame(around.last.frame, frame) &&
+        isSameSpot(stand.spot, last);
+    if (isStanding) {
+        return { ...stand, box, frame, cost: 0 };
+    }
+
+    // tell the side of the window a card stands on, the one it stood on before
     const middle = frame.width / 2;
     const isLeft = (card: Box) => card.x + card.width / 2 < middle;
+    const isOnLeft = around.last === undefined ? around.isLeft : isLeft(around.last.card);
 
     // take the one that covers and strays the least
     const costOf = ({ card, spot }: Pick<Place, "card" | "spot">) =>
@@ -1305,7 +1787,7 @@ function placeOf(box: Box, size: Size, around: Surroundings): Place | undefined 
         sum(apps.map((app) => overlapOf(card, app))) * COST.app +
         distanceOf(card, box) * DISTANCE_COST +
         Math.abs(card.y + card.height / 2 - (box.y + box.height / 2)) * LEVEL_COST +
-        (isLeft(card) === around.isLeft ? 0 : SIDE_COST) +
+        (isLeft(card) === isOnLeft ? 0 : SIDE_COST) +
         (last === undefined || isSameSpot(spot, last) ? 0 : MOVE_COST);
     const [best] = room
         .map((place) => ({ ...place, cost: costOf(place) }))
@@ -1314,9 +1796,31 @@ function placeOf(box: Box, size: Size, around: Surroundings): Place | undefined 
     return best === undefined ? undefined : { ...best, box, frame };
 }
 
+/** Find the spot that leaves a card where it stands as its element moves in the same window. */
+function spotAfter({ card, spot, frame: before }: Place, box: Box, size: Size, frame: Frame): Spot {
+    // follow the element in another window
+    if (spot.side === MOVED || !isSameFrame(before, frame)) {
+        return spot;
+    }
+
+    // measure from where the element is now
+    const corner = cornerAt(spot.side, box, size, frame);
+
+    return { side: spot.side, offset: { x: card.x - corner.x, y: card.y - corner.y } };
+}
+
 /** Find the box of a card on a spot by its element, inside the window from left to right. */
-function cardAt({ side, offset }: Spot, box: Box, size: Size, frame: Frame): Box {
-    // stand on a side of the element, or at an edge of the window
+function cardAt(spot: Spot, box: Box, size: Size, frame: Frame): Box {
+    // stay off the edges, but leave a card above the view there
+    const { x, y } = cornerAt(spot.side, box, size, frame);
+    const card = { ...size, x: x + spot.offset.x, y: y + spot.offset.y };
+
+    return { ...within(card, frame), y: Math.min(within(card, frame).y, card.y) };
+}
+
+/** Find the corner of a card on a side of its element, or at an edge of the window. */
+function cornerAt(side: Spot["side"], box: Box, size: Size, frame: Frame): Point {
+    // measure each side
     const across = box.x + box.width / 2 - size.width / 2;
     const down = box.y + box.height / 2 - size.height / 2;
     const corners = {
@@ -1328,12 +1832,8 @@ function cardAt({ side, offset }: Spot, box: Box, size: Size, frame: Frame): Box
         below: { x: across, y: box.y + box.height + GAP },
         moved: { x: box.x, y: box.y },
     } as const satisfies Record<Spot["side"], Point>;
-    const corner = corners[side];
 
-    // stay off the edges, but leave a card above the view there
-    const card = { ...size, x: corner.x + offset.x, y: corner.y + offset.y };
-
-    return { ...within(card, frame), y: Math.min(within(card, frame).y, card.y) };
+    return corners[side];
 }
 
 /** Move a card inside the window, off its edges. */
@@ -1372,14 +1872,14 @@ function isSameRoute(one: Route | null, other: Route | null): boolean {
     );
 }
 
-/** Report whether an arrow stays on its route: a resize moved its card, and it still fits. */
+/** Report whether an arrow stays on its route: its card stands where it stood, and it fits. */
 function isKept(last: RoutedPlace, { card, box, spot, frame }: Place): boolean {
-    return (
-        last.route !== null &&
-        isSameSpot(last.spot, spot) &&
-        !isSameFrame(last.frame, frame) &&
-        isOutward(card, box, last.route)
-    );
+    // compare the pixels in the same window, and the spots in another
+    const isStanding = isSameFrame(last.frame, frame)
+        ? last.card.x === card.x && last.card.y === card.y
+        : isSameSpot(last.spot, spot);
+
+    return last.route !== null && isStanding && isOutward(card, box, last.route);
 }
 
 /** Add numbers up. */
@@ -1618,6 +2118,12 @@ function boxIn(rectangle: Box, origin: DOMRect): Box {
 /** Draw a line in along its length. */
 const drawn = style.keyframes({ from: { strokeDashoffset: 1 }, to: { strokeDashoffset: 0 } });
 
+/** Run a short stroke along an arrow, from its start past its end. */
+const passing = style.keyframes({
+    from: { strokeDashoffset: 0.3 },
+    to: { strokeDashoffset: -1.05 },
+});
+
 /** Bring a card in from its element, a little smaller at first. */
 const entering = style.keyframes({
     from: {
@@ -1649,11 +2155,11 @@ const styles = style.create({
         backgroundColor: color.popover,
         borderRadius: radius[5],
         color: color.foreground,
-        display: { default: "none", [media.maxLg]: "grid" },
+        display: { default: "none", [screen.narrow]: "grid" },
         gap: space[3],
         gridColumn: "1 / -1",
         lineHeight: 1.4,
-        marginInline: "20px",
+        marginInline: measure.inset,
         padding: space[4],
     },
     writer: {
@@ -1680,7 +2186,7 @@ const styles = style.create({
         rowGap: space[1],
     },
     numbers: {
-        display: { default: "none", [media.maxLg]: "block" },
+        display: { default: "none", [screen.narrow]: "block" },
         inset: 0,
         pointerEvents: "none",
         position: "absolute",
@@ -1712,8 +2218,10 @@ const styles = style.create({
         margin: 0,
         position: "absolute",
     },
+    lines: { inset: 0, pointerEvents: "none", position: "absolute", zIndex: 2 },
+    ink: { display: "block", position: "absolute", transformOrigin: "0 0" },
     notes: {
-        display: { default: "block", [media.maxLg]: "none" },
+        display: { default: "block", [screen.narrow]: "none" },
         inset: 0,
         pointerEvents: "none",
         position: "absolute",
@@ -1752,7 +2260,10 @@ const styles = style.create({
         animationTimingFunction: motion.easingStandard,
         pointerEvents: "none",
     },
+    aside: { opacity: 0.85 },
+    lighter: { opacity: 0.6 },
     short: { opacity: 0 },
+    tilted: (rotate: string) => ({ rotate }),
     raised: { zIndex: 4 },
     fading: {
         animationDuration: motion.durationShort,
@@ -1776,6 +2287,9 @@ const styles = style.create({
         paddingInlineEnd: space[6],
         pointerEvents: "auto",
         position: "absolute",
+        transitionDuration: motion.durationMedium,
+        transitionProperty: "opacity, rotate",
+        transitionTimingFunction: motion.easingSpring,
         userSelect: "none",
         zIndex: 3,
     },
@@ -1823,6 +2337,15 @@ const styles = style.create({
         animationName: drawn,
         animationTimingFunction: motion.easingStandard,
         strokeDasharray: 1,
+    },
+    pass: {
+        animationDuration: motion.durationLong,
+        animationFillMode: "forwards",
+        animationName: { default: passing, [REDUCED]: "none" },
+        animationTimingFunction: motion.easingStandard,
+        strokeDasharray: "0.3 2",
+        strokeDashoffset: -1.05,
+        strokeWidth: STROKE * 1.5,
     },
     head: {
         animationDuration: motion.durationShort,

@@ -4,13 +4,14 @@
     outline-offset: 3px;
 }
 
-/* highlight what a note of the demo is on: strokes of a marker behind, or a ring drawn around */
+/* highlight what a note of the demo is on: strokes of a marker behind, and a line over the app */
 :where([data-highlight]) {
     position: relative;
 }
 
 [data-highlight] {
     --highlight: light-dark(#ffd63d, #b08a1e);
+    --highlight-twice: light-dark(#ffb800, #d9a514);
 }
 
 [data-highlight~="behind"] {
@@ -24,44 +25,92 @@
     overflow: visible !important;
 }
 
+/* draw the fill along its own strokes, and a second coat over it while the note is selected */
 [data-highlight~="behind"]::before,
-[data-highlight~="around"]::after {
+[data-highlight~="behind"]::after {
     content: "";
     position: absolute;
     /* the bleed of a marker's strokes */
     inset: -14px;
     pointer-events: none;
+    mask-image: var(--marker-fill, linear-gradient(transparent, transparent));
     mask-repeat: no-repeat;
     /* stretch the strokes with the element until they are drawn at its new size */
-    mask-size: 100% 100%;
-    animation: highlight 450ms cubic-bezier(0.3, 0, 0.2, 1);
+    mask-size: 1600% 100%;
+    z-index: -1;
 }
 
 [data-highlight~="behind"]::before {
     background-color: var(--highlight);
-    mask-image: var(--marker-behind, linear-gradient(transparent, transparent));
-    z-index: -1;
+    mask-position: 100% 0;
     opacity: 0.7;
+    transition: opacity 200ms;
+    animation: fill 500ms steps(15);
 }
 
-[data-highlight~="around"]::after {
-    background-color: var(--destack-swatch-accent-solid);
-    mask-image: var(--marker-around, linear-gradient(transparent, transparent));
+[data-highlight~="behind"]::after {
+    background-color: var(--highlight-twice);
+    mask-position: 0 0;
+    opacity: 0.45;
+    transition: mask-position 250ms steps(15);
 }
 
-@keyframes highlight {
+[data-highlight~="behind"][data-selected]::after {
+    mask-position: 100% 0;
+    transition-duration: 500ms;
+}
+
+/* draw the line over the app stroke by stroke */
+[data-line] {
+    transition: opacity 200ms;
+}
+
+[data-line] path {
+    --pass: calc(500ms / var(--strokes));
+    fill: none;
+    stroke: var(--destack-swatch-accent-solid);
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    stroke-dasharray: 1.01 2;
+    animation: ink var(--pass) cubic-bezier(0.4, 0, 0.4, 1) calc(var(--pass) * var(--stroke))
+        backwards;
+}
+
+/* go over it again: the old line leaves where the pen is */
+[data-ink="going"] path {
+    stroke-dashoffset: -1.02;
+    transition: stroke-dashoffset var(--pass) cubic-bezier(0.4, 0, 0.4, 1)
+        calc(var(--pass) * var(--stroke));
+}
+
+[data-ink="gone"] {
+    visibility: hidden;
+}
+
+/* let the others step back */
+[data-selecting] [data-highlight]:not([data-selected])::before,
+[data-selecting] [data-line]:not([data-selected]) {
+    opacity: 0.6;
+}
+
+@keyframes fill {
     from {
-        clip-path: inset(0 100% 0 0);
+        mask-position: 0 0;
     }
-    to {
-        clip-path: inset(0);
+}
+
+@keyframes ink {
+    from {
+        stroke-dashoffset: 1.02;
     }
 }
 
 @media (prefers-reduced-motion: reduce) {
     [data-highlight]::before,
-    [data-highlight]::after {
-        animation: none;
+    [data-highlight]::after,
+    [data-line] path {
+        animation: none !important;
+        transition: none !important;
     }
 }
 
