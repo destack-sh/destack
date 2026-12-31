@@ -144,7 +144,14 @@ export const relationship = new Policy(OWNER, {
     name: "relationship",
     attributes: { "object-id": "string", "object-package-id": "string" },
     relations: {
-        subject: { subjects: [principal.user, principal.machine, principal.installation] },
+        subject: {
+            subjects: [
+                principal.user,
+                principal.machine,
+                principal.installation,
+                principal.contact,
+            ],
+        },
     },
     permissions: {
         read: union(relation("subject"), readersOf("object", "relation")),
