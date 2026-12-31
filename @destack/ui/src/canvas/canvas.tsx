@@ -90,7 +90,7 @@ import {
 } from "@destack/view";
 import { Drawing } from "@destack/view/media";
 import { FileDialog } from "@destack/view/primitives/dialog";
-import type { Network } from "@destack/environment";
+import type { Environment, Network } from "@destack/environment";
 import type { Display } from "@destack/environment/browser";
 import { readClipboard, writeClipboard } from "@destack/view/primitives/clipboard";
 import { createMediaQuery } from "@destack/view/primitives/media";
@@ -136,6 +136,7 @@ import { PictureViewer } from "../viewer/index.ts";
 import { Overflow, OverflowMenuItem, useOverflow } from "../overflow/index.ts";
 import { undo } from "@destack/view/declare";
 import { Icon } from "../icon/index.ts";
+import { NearContext } from "../near/index.ts";
 import { anchor } from "../shell/bands.stylex.ts";
 import { ToolbarSeparator } from "../toolbar/index.ts";
 import { icons } from "../icon/icons.stylex.ts";
@@ -941,8 +942,7 @@ export function CanvasViewport(properties: CanvasViewportProperties): JSX.Elemen
         const dialog = new FileDialog(view.ownerDocument, environment.clock);
         const unexport = actions.handle(exportShapes, {
             isEnabled: () => canvas.exportable().length > 0,
-            run: ({ values }) =>
-                exportCanvas(canvas, values.format, view, dialog, environment.network),
+            run: ({ values }) => exportCanvas(canvas, values.format, view, dialog, environment),
         });
         const unimport = actions.handle(importShapes, {
             isEnabled: () => canvas.isEditable(),
@@ -1007,7 +1007,7 @@ export function CanvasViewport(properties: CanvasViewportProperties): JSX.Elemen
         const uncopy = actions.handle(copyImage, {
             isEnabled: () => canvas.exportable().length > 0,
             run: async () => {
-                const png = await pictureOf(canvas, view, environment.network);
+                const png = await pictureOf(canvas, view, environment);
                 await writeClipboard([new ClipboardItem({ [png.type]: png })]);
             },
         });
@@ -1649,9 +1649,11 @@ export function CanvasShapes(properties: CanvasShapesProperties): JSX.Element {
             </For>
 
             {/* Each shape by its id, kept while it moves or restyles */}
-            <For each={ordered()} keyed={(shape) => shape.id}>
-                {(shape) => <ShapeView shape={shape()} embed={properties.children} />}
-            </For>
+            <NearContext value={canvas.isWhole}>
+                <For each={ordered()} keyed={(shape) => shape.id}>
+                    {(shape) => <ShapeView shape={shape()} embed={properties.children} />}
+                </For>
+            </NearContext>
 
             {/* Path under the pen, and the line of the laser */}
             <SketchView pointer={canvas.pointer()} />
@@ -4291,7 +4293,7 @@ async function exportCanvas(
     format: "json" | "png" | "svg",
     view: HTMLElement,
     dialog: FileDialog,
-    network: Network,
+    environment: Environment,
 ): Promise<void> {
     // write the shapes
     const { name } = canvas.options;
@@ -4308,7 +4310,7 @@ async function exportCanvas(
     }
     // paint them
     else {
-        dialog.save(await pictureOf(canvas, view, network), `${name}.png`);
+        dialog.save(await pictureOf(canvas, view, environment), `${name}.png`);
     }
 }
 
@@ -4330,7 +4332,11 @@ async function imagesOf(
 }
 
 /** Paint the shapes an export takes as a PNG, with a margin around them. */
-async function pictureOf(canvas: CanvasState, view: HTMLElement, network: Network): Promise<Blob> {
+async function pictureOf(
+    canvas: CanvasState,
+    view: HTMLElement,
+    environment: Environment,
+): Promise<Blob> {
     // read the box around them
     const shapes = canvas.exportable();
     if (shapes.length === 0) {
@@ -4371,7 +4377,14 @@ async function pictureOf(canvas: CanvasState, view: HTMLElement, network: Networ
         world?.style.setProperty("transform", `translate(${String(x)}px, ${String(y)}px)`);
     };
 
-    return await Drawing.png(view, Drawing.schemeOf(view), network, adapt, extent);
+    // draw it once the pictures far from the view have loaded too
+    return await canvas.whole(async () => {
+        if (!(await Drawing.isPainted(view, environment.clock))) {
+            throw new Error("cannot draw a picture of the canvas: a part of it did not load");
+        }
+
+        return await Drawing.png(view, Drawing.schemeOf(view), environment.network, adapt, extent);
+    });
 }
 
 /** Report whether a file is JSON. */

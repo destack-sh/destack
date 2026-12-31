@@ -724,6 +724,10 @@ export class CanvasState {
     readonly selection: Accessor<readonly string[]>;
     /** The shape whose text a person edits. */
     readonly editing: Accessor<string | undefined>;
+    /** Whether every shape renders, those far from the view too, as while a picture is drawn. */
+    readonly isWhole: Accessor<boolean>;
+    /** Set whether every shape renders. */
+    readonly #setWhole: (isWhole: boolean) => void;
     /** The box a person drags out to select, in canvas pixels. */
     readonly marquee: Accessor<CanvasBox | undefined>;
     /** The look new shapes take. */
@@ -829,6 +833,7 @@ export class CanvasState {
         const [frameSize, setFrameSize] = createSignal<string | undefined>(undefined, owned);
         const [selection, setSelection] = createSignal<readonly string[]>([], owned);
         const [editing, setEditing] = createSignal<string | undefined>(undefined, owned);
+        const [isWhole, setWhole] = createSignal(false, owned);
         const [marquee, setMarquee] = createSignal<CanvasBox | undefined>(undefined, owned);
         const [drawing, setDrawing] = createSignal<CanvasStyle>(FIRST_STYLE, owned);
         const [note, setNote] = createSignal<CanvasStyle>(
@@ -871,6 +876,8 @@ export class CanvasState {
         this.frameSize = frameSize;
         this.#setFrameSize = (next) => void setFrameSize(next);
         this.editing = editing;
+        this.isWhole = isWhole;
+        this.#setWhole = (next) => void setWhole(next);
         this.marquee = marquee;
         this.style = createMemo(() => (this.tool() === "note" ? note() : drawing()), {
             equals: (one, other) => JsonValue.equals(one, other),
@@ -1420,6 +1427,17 @@ export class CanvasState {
                 return shape === undefined || shape.isLocked ? [] : [shape];
             })
             .filter((shape) => !this.isWithin(shape, selected));
+    }
+
+    /** Render every shape while some work runs, such as drawing a picture of them. */
+    async whole<Value>(work: () => Promise<Value>): Promise<Value> {
+        this.#setWhole(true);
+        flush();
+        try {
+            return await work();
+        } finally {
+            this.#setWhole(false);
+        }
     }
 
     /** Read the box around the shapes of a selection, undefined without any. */
