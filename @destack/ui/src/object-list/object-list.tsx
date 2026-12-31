@@ -205,6 +205,7 @@ const styles = style.create({
         flexGrow: 0,
         paddingInline: 0,
         paddingBlockEnd: 0,
+        "::before": { display: "none" },
         marginInlineStart: {
             default: `calc(-1 * (${space.rowInset} + ${icon.base} + ${space.rowGap}))`,
             [media.pointerCoarse]: `calc(-1 * ${space.rowInset})`,
