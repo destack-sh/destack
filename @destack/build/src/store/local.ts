@@ -1082,8 +1082,15 @@ export class LocalBuildStore
         return placing;
     }
 
-    /** Write files to paths, cloning stored blobs and the layer's files. */
-    async place(placements: readonly FilePlacement[]): Promise<void> {
+    /**
+     * Write files to paths, cloning stored blobs and the layer's files.
+     *
+     * Linked files share their bytes with the store, so nothing may write to them.
+     */
+    async place(
+        placements: readonly FilePlacement[],
+        mode: "clone" | "link" = "clone",
+    ): Promise<void> {
         // create each directory once
         const { files } = this.environment;
         const directories = new Set(placements.map(({ destination }) => dirname(destination)));
@@ -1101,17 +1108,34 @@ export class LocalBuildStore
             );
         }
 
-        // clone each file a batch at a time
+        // link whole files until the host refuses one, as between disks or owners, then clone
+        let isLinking = mode === "link";
+        const write = async (source: string, destination: string) => {
+            const isLinked =
+                isLinking &&
+                (await files.link(source, destination).then(
+                    () => true,
+                    () => false,
+                ));
+            isLinking &&= isLinked;
+            if (!isLinked) {
+                await files.copyFile(source, destination);
+            }
+        };
+
+        // write each file a batch at a time
         for (let start = 0; start < placements.length; start += PLACE_BATCH) {
             await Promise.all(
-                placements.slice(start, start + PLACE_BATCH).map(({ file, destination }) => {
+                placements.slice(start, start + PLACE_BATCH).map(async ({ file, destination }) => {
                     const location = found(located, file.digest);
-
-                    return location.kind === "layered"
-                        ? this.placeLayered(file, destination, files)
-                        : location.kind === "pooled"
-                          ? files.copyFile(location.path, destination)
-                          : this.blobs.storage.copy(location, destination);
+                    if (location.kind === "layered") {
+                        const layered = await this.layer.file(file.digest);
+                        await write(present(layered, `the layered file ${file.path}`), destination);
+                    } else if (location.kind === "pooled") {
+                        await write(location.path, destination);
+                    } else {
+                        await this.blobs.storage.copy(location, destination);
+                    }
                 }),
             );
         }

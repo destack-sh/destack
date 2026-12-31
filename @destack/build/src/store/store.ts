@@ -1,4 +1,4 @@
-import { Cache, type Environment, type FileSystem, Pipe, waitAborted } from "@destack/environment";
+import { Cache, type Environment, Pipe, waitAborted } from "@destack/environment";
 import { Digest, found, present, schema, type Version } from "@destack/schema";
 import type { BlobStorage } from "@destack/resource";
 import { ResourceError } from "@destack/resource/error";
@@ -2144,17 +2144,6 @@ export class BuildStore<
     /** List the real directories the store's layer keeps files in, which its readers read. */
     layerDirectories(): Promise<readonly string[]> {
         return this.layer.directories();
-    }
-
-    /** Clone a layered file to a path from its layer, refusing one it lacks. */
-    protected async placeLayered(
-        file: Pick<PackageFile, "path" | "digest">,
-        destination: string,
-        files: FileSystem,
-    ): Promise<void> {
-        const located = await this.layer.file(file.digest);
-        const layered = present(located, `the layered file ${file.path}`);
-        await files.copyFile(layered, destination);
     }
 
     /** Read a pooled file, which only a store pooling builds on a disk locates. */

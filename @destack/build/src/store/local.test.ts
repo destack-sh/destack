@@ -14,7 +14,7 @@ import {
 } from "@destack/package/manifest";
 import { sql } from "@destack/db";
 import { canonicalize, Digest, found, present } from "@destack/schema";
-import { expect, refusal, test } from "@destack/test";
+import { expect, onTestFinished, refusal, test, vi } from "@destack/test";
 import { Recording } from "@destack/test/scenario";
 import { testHost } from "@destack/test/host";
 import { testSimulation } from "../test/world.ts";
@@ -306,6 +306,62 @@ test("place stored and layered files", async () => {
         await files.readTextFile(placed.stored),
         await files.readTextFile(placed.layered),
     ]).toEqual(["stored", "export const answer = 42;"]);
+});
+
+test("link a run tree's files", async () => {
+    // layer a build another store wrote to a distribution
+    const environment = testSimulation().environment("test");
+    const { files, crypto } = environment;
+    const directory = await files.makeTemporaryDirectory("test-stores-");
+    await using distributor = await LocalBuildStore.temporary(environment);
+    const release = await distributor.put(
+        await written("export const answer = 42;", crypto, ANSWER),
+    );
+    const image = BuildImage.of(release);
+    await distributor.writeLayer(
+        [await distributor.putImage(image)],
+        [],
+        join(directory, "distribution"),
+        "computer",
+    );
+
+    // realize its run tree with links, then on a host that refuses them
+    const layer = await BuildLayer.open(join(directory, "distribution"), environment);
+    const realize = async (name: string) => {
+        const path = join(directory, name);
+        await using store = await LocalBuildStore.open(path, environment);
+        await using layered = await LocalBuildStore.of({
+            blobs: store.blobs,
+            directory: join(path, "layered"),
+            trees: LocalBuildStore.ownedTrees(join(path, "layered")),
+            environment,
+            layer,
+        });
+        const { directories } = await layered.tree(image, "bun");
+        const placed = present(directories["@example/answer"], "the app's directory");
+
+        return await files.readTextFile(join(placed, "src/answer.ts"));
+    };
+    const linked = await realize("linked");
+    const refused = vi.spyOn(files, "link").mockRejectedValue(new Error("refused"));
+    onTestFinished(() => refused.mockRestore());
+    const cloned = await realize("cloned");
+
+    // compare the layer's own files with their digests
+    const references = await (await distributor.contents(release)).references();
+    const digests = await Promise.all(
+        references.map(async ({ path, digest }) => {
+            const bytes = await files.readFile(present(await layer.file(digest), path));
+
+            return await Digest.of(bytes, crypto);
+        }),
+    );
+    expect({ linked, cloned, isRefused: refused.mock.calls.length > 0, digests }).toEqual({
+        linked: "export const answer = 42;",
+        cloned: "export const answer = 42;",
+        isRefused: true,
+        digests: references.map(({ digest }) => digest),
+    });
 });
 
 test("read external files from the toolchain", async () => {

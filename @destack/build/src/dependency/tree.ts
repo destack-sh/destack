@@ -600,12 +600,13 @@ export class BuildTree {
             await files.mkdir(dirname(target), { recursive: true });
             await files.copy(await store.pool(reader), target);
         }
-        // place the files a run loads
+        // place the files a run loads, without those the tree writes itself
         else {
             const built = await BuildTree.#placed(reader, scope);
+            const written = new Set(["package.json", PackageModule.path]);
             await BuildTree.#placeOutput(
                 store,
-                built.filter((file) => file.path !== "package.json"),
+                built.filter((file) => !written.has(file.path)),
                 (path) => join(target, path),
             );
         }
@@ -619,7 +620,10 @@ export class BuildTree {
     ): Promise<void> {
         const counts = { "destack.build.place.copy.count": built.length };
         await store.scope.span("destack.build.place", counts, () =>
-            store.place(built.map((file) => ({ file, destination: destination(file.path) }))),
+            store.place(
+                built.map((file) => ({ file, destination: destination(file.path) })),
+                "link",
+            ),
         );
     }
 
