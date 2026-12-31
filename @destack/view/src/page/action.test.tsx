@@ -3590,6 +3590,40 @@ test("title a declared choice at once", async () => {
     expect(titled).toEqual(markCard.choice(state, "done", localization, moment));
 });
 
+test("decide an action on given objects once", async () => {
+    // follow an action on a given card, and one on the card around it
+    const { actions, cards } = await openPage();
+    const apples = present(cards[0], "apples");
+    actions.place(() => Place.selected([apples]));
+    render(
+        () => {
+            const own = useAction(() => ({
+                action: finish,
+                element: null,
+                given: finish.on([apples]),
+            }));
+            const around = useAction(() => ({ action: finish, element: null }));
+
+            return <output>{`${String(own.isEnabled())} ${String(around.isEnabled())}`}</output>;
+        },
+        { actions },
+    );
+    flush();
+    const has = vi.spyOn(actions, "has");
+    const checks = vi.spyOn(actions, "checks");
+
+    // give the page another place
+    onTestFinished(actions.place(() => new Place()));
+    flush();
+
+    // expect only the action on the card around to be decided again
+    const again = [[finish, null, {}]];
+    expect({ has: has.mock.calls, checks: checks.mock.calls }).toEqual({
+        has: again,
+        checks: again,
+    });
+});
+
 test("title a value once while its place is given anew", async () => {
     // show the state of a card
     const { actions, cards } = await openPage();
