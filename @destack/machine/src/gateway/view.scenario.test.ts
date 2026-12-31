@@ -268,7 +268,7 @@ test("mount a trusted app in Home's page, framing the rest", async () => {
             new Request(`${tasksOrigin}/board?${BUILD_PARAMETER}=${from}`, { headers: json }),
         );
     const served = async (module: string) => [
-        (await home.fetch(`${OriginPath.chunk}/${PackageModule.file(tasks.id)}`)).status,
+        (await home.fetch(module.replace(/[^/]+$/u, PackageModule.file(tasks.id)))).status,
         (await home.fetch(module)).status,
     ];
 
@@ -688,7 +688,7 @@ test("serve a view's modules and assets", async () => {
         ...document.matchAll(/<link rel="modulepreload" href="([^"]+)" fetchpriority="low">/gu),
     ].map((match) => nth(match, 1));
 
-    // read the entry, its map and a missing chunk
+    // read the entry, files it lacks and the service worker
     const read = async (path: string) => {
         const response = await page.fetch(new Request(new URL(path, address).href));
 
@@ -697,6 +697,8 @@ test("serve a view's modules and assets", async () => {
     const script = await read(located);
     const map = await read(`${located}.map`);
     const absent = await read(`${OriginPath.chunk}/${"0".repeat(64)}.js`);
+    const lost = await read(located.replace(/\.[0-9a-f]{64}\//u, `.${"0".repeat(64)}/`));
+    const service = await read(OriginPath.service);
 
     // read the entry in each encoding
     const url = new URL(located, address).href;
@@ -735,7 +737,9 @@ test("serve a view's modules and assets", async () => {
         chunks: [located, ...preloads].map((path) => CHUNK_PATH.test(path)),
         script,
         map: map.slice(0, 2),
-        absent: absent[0],
+        absent: absent.slice(0, 2),
+        lost: lost.slice(0, 2),
+        service: service.slice(0, 2),
         codings: [gzipped.coding, refused.coding, plain.coding],
         varies: [gzipped.vary, plain.vary],
         isTagged:
@@ -750,13 +754,15 @@ test("serve a view's modules and assets", async () => {
         ],
         missing: [404, 404],
         font: [200, "public, max-age=31536000, immutable", "type"],
-        entry: [404, null],
-        chunk: [404, null],
+        entry: [404, "no-store"],
+        chunk: [404, "no-store"],
         isMapped: false,
         chunks: [true],
         script: [200, "public, max-age=31536000, immutable", "globalThis.close=()=>{};"],
-        map: [404, null],
-        absent: 404,
+        map: [404, "no-store"],
+        absent: [404, "no-store"],
+        lost: [404, "no-store"],
+        service: [200, "max-age=0, stale-if-error=31536000"],
         codings: ["gzip", null, null],
         varies: ["accept-encoding", "accept-encoding"],
         isTagged: true,
@@ -824,8 +830,8 @@ test("sign a visitor in to a checkout's view", async () => {
             /<(?:script type="module" src|link rel="stylesheet"[^>]* href)="([^"]+)"/gu,
         ),
     ];
-    expect(linked.map((match) => match[1]?.replace(/[0-9a-f]{64}/u, "<digest>"))).toEqual([
-        "/.destack/chunk/asset/<digest>/browser/greeting.css",
+    expect(linked.map((match) => match[1]?.replaceAll(/[0-9a-f]{64}/gu, "<digest>"))).toEqual([
+        "/.destack/bundle.<digest>.<digest>/asset/<digest>/browser/greeting.css",
         "/.destack/development/@id/virtual:@destack/view/view/greeting",
     ]);
 });
@@ -906,7 +912,7 @@ test("serve development scenario pages", async () => {
         loaded: [
             loaded[0],
             loaded[1] !== undefined &&
-                /^\/\.destack\/chunk\/asset\/[0-9a-f]{64}\/browser\/scenario\.css$/u.test(
+                /^\/\.destack\/bundle\.[0-9a-f]{64}\.[0-9a-f]{64}\/asset\/[0-9a-f]{64}\/browser\/scenario\.css$/u.test(
                     loaded[1],
                 ),
             loaded[2] !== undefined && CHUNK_PATH.test(loaded[2]),

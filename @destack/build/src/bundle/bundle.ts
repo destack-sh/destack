@@ -36,6 +36,9 @@ export const BUNDLE_RUNTIMES = ["browser"] as const;
 /** The directory of a bundle's assets that origins publish by name below their asset path. */
 const PUBLISHED_DIRECTORY = "published";
 
+/** The directory of the host's chunks beside a bound bundle's. */
+const CHUNK_DIRECTORY = `${OriginPath.chunk.slice(OriginPath.root.length + 1)}/`;
+
 /** The URL of the published assets relative to a chunk, as origins serve both below their root. */
 export const PUBLISHED_URL = `../${OriginPath.asset.slice(OriginPath.root.length + 1)}/`;
 
@@ -50,6 +53,12 @@ const MANIFEST_FILE = "manifest.json";
 
 /** The directory of the host modules, which re-export a host's exports by specifier. */
 const HOST_DIRECTORY = "host/";
+
+/** The path of a bound bundle's file, below its image and its host's digest. */
+const BUNDLE_FILE = new RegExp(
+    `^${RegExp.escape(OriginPath.bundle)}\\.(?<image>[0-9a-f]{64})\\.(?<host>[0-9a-f]{64})/(?<path>.+)$`,
+    "u",
+);
 
 /** The base URL of chunk imports. */
 const CHUNK_BASE = "file:///";
@@ -172,6 +181,16 @@ type BundleBlobs =
           /** The store. */
           readonly store: BuildStore;
       };
+
+/** Where a file of a bound bundle lies. */
+export interface BundleLocation {
+    /** The image the bundle links. */
+    readonly image: Digest;
+    /** The bundle it is bound to. */
+    readonly host: Digest;
+    /** The file's path in the bundle. */
+    readonly path: string;
+}
 
 /** The linked code of some images for one runtime. */
 export class BuildBundle {
@@ -394,13 +413,32 @@ export class BuildBundle {
         return `${HOST_DIRECTORY}${name}`;
     }
 
-    /** Read the address of a bundle path below a base, a published asset below the asset path. */
-    static pathname(path: string, base: string): string {
+    /**
+     * Read the address of a bundle path below a base, a published asset below the asset path.
+     *
+     * A bound bundle's files lie below its image and its host, so an address never changes.
+     * Their directory lies beside the chunks, as both read assets by a relative address.
+     */
+    pathname(path: string, base: string): string {
         const published = BuildBundle.published("");
+        if (path.startsWith(published)) {
+            return `${base}${OriginPath.asset}/${path.slice(published.length)}`;
+        } else if (this.host === undefined) {
+            return `${base}${OriginPath.chunk}/${path}`;
+        } else {
+            const [image] = this.images;
 
-        return path.startsWith(published)
-            ? `${base}${OriginPath.asset}/${path.slice(published.length)}`
-            : `${base}${OriginPath.chunk}/${path}`;
+            return `${base}${OriginPath.bundle}.${present(image, "the bound image")}.${this.host.digest}/${path}`;
+        }
+    }
+
+    /** Read the image, host and path of a bound bundle's file, absent at any other address. */
+    static locate(pathname: string): BundleLocation | undefined {
+        const { image, host, path } = BUNDLE_FILE.exec(pathname)?.groups ?? {};
+
+        return image === undefined || host === undefined || path === undefined
+            ? undefined
+            : { image: Digest.parse(image), host: Digest.parse(host), path };
     }
 
     /** Read the export key of a package file. */
@@ -650,11 +688,11 @@ export class BuildBundle {
         return new BuildBundle(this.digest, this, this.#blobs, host);
     }
 
-    /** Report whether the bundle has a chunk, a map, an asset or a host module at a path. */
+    /** Report whether the bundle has a chunk, an asset or a module of its host at a path. */
     has(path: string): boolean {
-        // answer a host module
+        // answer a module of its host
         if (BuildBundle.isHostModule(path)) {
-            return this.#hostSpecifier(path) !== undefined;
+            return this.host?.specifier(path) !== undefined;
         }
 
         // answer an asset by its path
@@ -669,15 +707,15 @@ export class BuildBundle {
 
     /** Read a file by path, absent for a path outside the bundle. */
     file(path: string): Promise<Uint8Array<ArrayBuffer>> | undefined {
-        // write a host module
+        // write a module of its host, whose chunks stand beside the bundle's directory
         if (BuildBundle.isHostModule(path)) {
-            const specifier = this.#hostSpecifier(path);
+            const { host } = this;
+            const specifier = host?.specifier(path);
+            const root = "../".repeat(path.split("/").length);
 
-            return specifier === undefined
+            return host === undefined || specifier === undefined
                 ? undefined
-                : this.#hostModule(path, specifier).then((module) =>
-                      new TextEncoder().encode(module),
-                  );
+                : host.module(specifier, `${root}${CHUNK_DIRECTORY}`);
         }
 
         // find the file's blob: an asset's, or a chunk's code
@@ -690,25 +728,27 @@ export class BuildBundle {
     }
 
     /** Find the export specifier whose host path matches a bundle path, absent for none. */
-    #hostSpecifier(path: string): string | undefined {
+    specifier(path: string): string | undefined {
         return [...this.exports.keys()].find((each) => BuildBundle.hostModule(each) === path);
     }
 
-    /** Write the module re-exporting an export at its host path, inlining pure facades. */
-    async #hostModule(path: string, specifier: string): Promise<string> {
+    /** Write the module re-exporting an export from the directory of its chunks. */
+    async module(specifier: string, directory: string): Promise<Uint8Array<ArrayBuffer>> {
         // inline a pure re-export facade so browsers skip the second-hop chunk request
         const exported = present(this.exports.get(specifier), `export '${specifier}'`);
-        const root = "../".repeat(path.split("/").length - 1);
+        const encoder = new TextEncoder();
         const code = await this.code(exported.chunk);
         if (REEXPORT_FACADE.test(code)) {
-            return code.replaceAll(/(from\s*["'])\.\//gu, `$1${root}`);
+            return encoder.encode(code.replaceAll(/(from\s*["'])\.\//gu, `$1${directory}`));
         }
 
-        // otherwise re-export its chunk's names from the bundle's root, where the chunks lie
-        const from = JSON.stringify(`${root}${exported.chunk}.js`);
+        // otherwise re-export its chunk's names
+        const from = JSON.stringify(`${directory}${exported.chunk}.js`);
         const isDefault = exported.names.includes("default");
 
-        return `export * from ${from};\n${isDefault ? `export { default } from ${from};\n` : ""}`;
+        return encoder.encode(
+            `export * from ${from};\n${isDefault ? `export { default } from ${from};\n` : ""}`,
+        );
     }
 
     /** Read a chunk's code. */
@@ -808,7 +848,6 @@ export class BuildBundle {
         const exported = present(this.exports.get(key), `export '${key}' of '${this.digest}'`);
         const { chunks: reached } = this.#reach(exported.chunk, imports);
         const { host: allHost } = this.#reach(exported.chunk, "all");
-        const chunk = (digest: Digest) => BuildBundle.pathname(`${digest}.js`, base);
 
         // map each reached host shim path directly to its host chunk for browser import maps
         const mapped =
@@ -822,8 +861,8 @@ export class BuildBundle {
                           );
 
                           return [
-                              BuildBundle.pathname(BuildBundle.hostModule(specifier), base),
-                              chunk(target.chunk),
+                              this.pathname(BuildBundle.hostModule(specifier), base),
+                              this.#host().pathname(`${target.chunk}.js`, base),
                           ] as const;
                       }),
                   );
@@ -838,13 +877,14 @@ export class BuildBundle {
                 : [];
 
         return {
-            script: chunk(exported.chunk),
-            preloads: [...reached.keys()]
-                .filter((digest) => digest !== exported.chunk)
-                .map((digest) => chunk(digest)),
-            stylesheets: [...exported.stylesheets, ...this.#hostStylesheets(allHost)].map((path) =>
-                BuildBundle.pathname(path, base),
-            ),
+            script: this.pathname(`${exported.chunk}.js`, base),
+            preloads: [...reached]
+                .filter(([digest]) => digest !== exported.chunk)
+                .map(([digest, bundle]) => bundle.pathname(`${digest}.js`, base)),
+            stylesheets: [
+                ...exported.stylesheets.map((path) => this.pathname(path, base)),
+                ...this.#hostStylesheets(allHost).map((path) => this.#host().pathname(path, base)),
+            ],
             ...(mapped === undefined ? {} : { imports: mapped }),
             ...(catalogs.length === 0 ? {} : { catalogs }),
         };

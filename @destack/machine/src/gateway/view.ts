@@ -1,13 +1,13 @@
-import { BuildBundle } from "@destack/build/bundle";
+import { BuildBundle, type BundleLocation } from "@destack/build/bundle";
 import { copyRequest, type Telemetry } from "@destack/environment";
-import { OriginPath } from "@destack/package";
-import type { PackageFile } from "@destack/package/file";
+import { OriginPath, PackageModule } from "@destack/package";
+import { MediaType, PackageFile } from "@destack/package/file";
 import { BuildManifest, type ViewDescription } from "@destack/package/manifest";
 import { InstallationOrigin } from "@destack/account/address";
 import { Failure } from "@destack/error";
 import { CallError } from "@destack/object";
 import { Catalog } from "@destack/locale";
-import type { Digest } from "@destack/schema";
+import { type Digest, present } from "@destack/schema";
 import {
     FrameFailure,
     HOST_PARAMETER,
@@ -18,16 +18,19 @@ import {
 import { FailurePage } from "@destack/view/static/failure";
 import { MachineError } from "../error/index.ts";
 import type { Space } from "../space/space.ts";
-import { type BundleFile, BundleFiles } from "./file.ts";
+import { OriginFile } from "./file.ts";
 import { Memo } from "./memo.ts";
 import type { ViewMount } from "./origin.ts";
+
+/** The platform's module that runs as the pages' service worker. */
+const SERVICE_MODULE = "@destack/view/service";
 
 /** Serves view bundle assets, heads and origin path helpers. */
 export class OriginView {
     /** The space whose machine cache and builds back view assets. */
     readonly #space: Space;
-    /** The files of the bundles pages load. */
-    readonly files: BundleFiles;
+    /** The files of bundles by bundle and path, absent where it lacks one. */
+    readonly #files = new Memo<OriginFile | undefined>();
     /** The catalogs pages load, by image and entry. */
     readonly #catalogs = new Memo<Pick<PackageFile, "path" | "digest">[]>();
     /** Memoized page heads by image, base, path and preloaded imports. */
@@ -36,16 +39,13 @@ export class OriginView {
     /** Create an origin view asset server bound to a space. */
     constructor(space: Space) {
         this.#space = space;
-        this.files = new BundleFiles(space.machine.environment);
     }
 
     /** Find a file of an image's bundle or its host, absent when neither has it. */
-    find(image: Digest, path: string): Promise<BundleFile | undefined> {
+    find(image: Digest, path: string): Promise<OriginFile | undefined> {
         const { store } = this.#space.machine.cache;
 
-        return this.files.describe(image, path, async () =>
-            (await store.bundle(image, "browser")).stack(),
-        );
+        return this.#read(image, path, async () => (await store.bundle(image, "browser")).stack());
     }
 
     /** Describe a bundle file from a page's image, those it mounts, or what those replaced. */
@@ -54,20 +54,17 @@ export class OriginView {
         path: string,
         mounts: () => Promise<readonly { readonly image: Digest }[]>,
         revisions: () => Promise<readonly { readonly image: Digest }[]>,
-    ): Promise<BundleFile> {
+    ): Promise<OriginFile> {
         // find the file in the page's image, then in each image it mounts
-        const { store } = this.#space.machine.cache;
         let file = await this.find(image, path);
         for (const each of file === undefined ? await mounts() : []) {
             file ??= await this.find(each.image, path);
         }
 
-        // find it in the platform's earlier bundles, then in each image the space ran
-        for (const { digest } of file === undefined ? store.layer.history : []) {
-            file ??= await this.files.describe(digest, path, async () => [
-                await BuildBundle.layered(digest, store.layer, store.environment.crypto),
-            ]);
-        }
+        // find it in the platform's earlier bundles
+        file ??= await this.platform(path);
+
+        // find it in each image the space ran
         for (const each of file === undefined ? await revisions() : []) {
             file ??= await this.find(each.image, path);
         }
@@ -78,6 +75,103 @@ export class OriginView {
         }
 
         return file;
+    }
+
+    /** Find a file of the platform's bundle or its earlier ones, absent when none has it. */
+    async platform(path: string): Promise<OriginFile | undefined> {
+        // find the platform's bundle
+        const { store } = this.#space.machine.cache;
+        const { digest: current } = await store.platform("browser");
+
+        // find the file in it, then in each earlier one
+        let file: OriginFile | undefined;
+        for (const digest of [current, ...store.layer.history.map((each) => each.digest)]) {
+            file ??= await this.#read(digest, path, async () => [
+                await BuildBundle.layered(digest, store.layer, store.environment.crypto),
+            ]);
+        }
+
+        return file;
+    }
+
+    /** Find a file of a bound bundle, absent when the machine lacks its platform. */
+    async bundled({ image, host, path }: BundleLocation): Promise<OriginFile | undefined> {
+        // read the module of the image's package from its build
+        const { machine, builds } = this.#space;
+        const { store } = machine.cache;
+        if (PackageModule.isFile(path)) {
+            const reader = await builds.contents((await machine.builds.image(image)).root);
+            const { id } = BuildManifest.package(reader.manifest);
+            const file = await reader.file(PackageModule.path);
+
+            return path === PackageModule.file(id)
+                ? new OriginFile(file, () => reader.load(file.path))
+                : undefined;
+        }
+
+        // refuse a platform the machine lacks
+        const { digest: current } = await store.platform("browser");
+        const isKnown =
+            host === current || store.layer.history.some(({ digest }) => digest === host);
+        if (!isKnown) {
+            return undefined;
+        }
+
+        // read any other from the bundle bound to that platform
+        return await this.#read(`${image} ${host}`, path, async () => {
+            const bundle = await store.bundle(image, "browser");
+            const platform = await BuildBundle.layered(host, store.layer, store.environment.crypto);
+
+            return [bundle.bind(platform)];
+        });
+    }
+
+    /** Read a file of the bundles under a key once, absent when they lack it. */
+    #read(
+        key: string,
+        path: string,
+        stack: () => Promise<readonly BuildBundle[]>,
+    ): Promise<OriginFile | undefined> {
+        return this.#files.read(`${key} ${path}`, async () => {
+            // locate the file across the stack
+            const bundle = (await stack()).find((each) => each.has(path));
+            if (bundle === undefined) {
+                return undefined;
+            }
+
+            // describe the file once
+            const load = async () => present(bundle.file(path), `file '${path}'`);
+            const { crypto } = this.#space.machine.environment;
+            const file = await PackageFile.describe(path, MediaType.of(path), await load(), crypto);
+
+            return new OriginFile(file, load);
+        });
+    }
+
+    /** Describe the pages' service worker, a module of the platform's views. */
+    async service(): Promise<OriginFile> {
+        // write the module beside the platform's chunks
+        const bundle = await this.#space.machine.cache.store.platform("browser");
+        const { crypto } = this.#space.machine.environment;
+        const directory = `.${OriginPath.chunk.slice(OriginPath.root.length)}/`;
+        const module = await bundle.module(SERVICE_MODULE, directory);
+
+        // describe it
+        const path = OriginPath.service.slice(1);
+        const file = await PackageFile.describe(path, MediaType.of(path), module, crypto);
+
+        return new OriginFile(file, async () => module);
+    }
+
+    /** Read the path of the platform's chunk that a request reads, absent for any other. */
+    static chunk(request: Request): string | undefined {
+        // read the path below the chunks
+        const { pathname } = new URL(request.url);
+        const isRead = request.method === "GET" || request.method === "HEAD";
+        const path = pathname.slice(`${OriginPath.chunk}/`.length);
+        const isChunk = pathname.startsWith(`${OriginPath.chunk}/`);
+
+        return isRead && isChunk && !path.startsWith(BuildBundle.published("")) ? path : undefined;
     }
 
     /** Read a page's head below a base from its bundle, once. */
@@ -147,6 +241,7 @@ export class OriginView {
         // answer a call with its error, by who ended it
         const ended = CallError.end(error, request.signal);
         const refusal = CallError.response(ended, telemetry);
+        refusal.headers.set("cache-control", "no-store");
         const navigation = ViewState.navigation(request);
         if (navigation === undefined) {
             return refusal;

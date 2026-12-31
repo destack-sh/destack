@@ -1,7 +1,7 @@
 import { Failure } from "@destack/error";
 import { Catalog, Locale, SOURCE_LOCALE } from "@destack/locale";
 import * as accountObject from "@destack/account/object";
-import { OriginPath, PackageId, PackageModule, Sandbox, SessionToken } from "@destack/package";
+import { OriginPath, PackageId, Sandbox, SessionToken } from "@destack/package";
 import { FileResponse, type PackageFile, VERSION_PARAMETER } from "@destack/package/file";
 import { Digest, schema, type Identifier, present, Uuid } from "@destack/schema";
 import { InstallationOrigin, SpaceAddress, SpaceOrigin } from "@destack/account/address";
@@ -116,7 +116,7 @@ const SIGN_IN_SECONDS = 10 * 60;
 const ORIGIN_SCOPES = ["openid", "profile"];
 
 import { LINK_COOKIE, OriginSigner } from "./signer.ts";
-import { type BundleFile, BundleFiles } from "./file.ts";
+import { OriginFile } from "./file.ts";
 import { OriginView } from "./view.ts";
 export { LINK_COOKIE };
 
@@ -313,25 +313,15 @@ export class Origin {
             return refused;
         }
     }
-    /** Read the build of the package module a path names: the page's own, else a mount's. */
-    async #package(page: Page, pathname: string): Promise<BuildReader | undefined> {
-        // read package module files alone
-        const prefix = `${OriginPath.chunk}/`;
-        const name = pathname.slice(prefix.length);
-        if (!pathname.startsWith(prefix) || !PackageModule.isFile(name)) {
-            return undefined;
-        }
+    /** Report whether a page runs an image: its own, one it mounts, or one those ran. */
+    async #runs(page: Page, image: Digest): Promise<boolean> {
+        const isSame = (each: { readonly image: Digest }) => each.image === image;
 
-        // read the page's own
-        if (name === PackageModule.file(page.installation.packageId)) {
-            return page.reader;
-        }
-        // read a mounted installation's
-        else {
-            const mounts = await this.#mounts(page);
-
-            return mounts.find((each) => name === PackageModule.file(each.packageId))?.reader;
-        }
+        return (
+            isSame(page) ||
+            (await this.#mounts(page)).some(isSame) ||
+            (await this.#revisions(page)).some(isSame)
+        );
     }
 
     /** Read the space's installations a page runs in itself, with their images and readers. */
@@ -1584,7 +1574,9 @@ export class Origin {
         // serve a route's visitors and static chunk reads anonymously, else the cookie's person
         const isChunk =
             (request.method === "GET" || request.method === "HEAD") &&
-            url.pathname.startsWith(`${OriginPath.chunk}/`);
+            [`${OriginPath.chunk}/`, `${OriginPath.bundle}.`].some((path) =>
+                url.pathname.startsWith(path),
+            );
         const isAnonymous = isRoute(mount) || isChunk;
         const { token, sender } = Origin.#sessionsOf(request, url, mount);
         const visitor = isAnonymous
@@ -2167,14 +2159,9 @@ export class Origin {
             file.mediaType === MODULE_TYPE
                 ? { rewrite: (code: string) => resolution.rewrite(code, url) }
                 : undefined;
+        const served = new OriginFile(file, () => build.load(file.path));
 
-        return this.#views.files.answer(
-            request,
-            file,
-            () => build.load(file.path),
-            headers,
-            rewritten,
-        );
+        return await served.answer(request, headers, this.#space.machine.environment, rewritten);
     }
 
     /** Serve a page's development path from its checkout's development server, uncached. */
@@ -2263,31 +2250,30 @@ export class Origin {
             return await this.#developmentFile(request, url, found, policy);
         }
 
-        // serve the release's package module, else a mounted one's
-        const chunk = BundleFiles.path(request);
-        const moduleReader = await this.#package(page, pathname);
-        if (moduleReader !== undefined) {
-            const file = await moduleReader.file(PackageModule.path);
+        // serve the service worker, which a browser reads again at its one address
+        const chunk = OriginView.chunk(request);
+        const address = BuildBundle.locate(pathname);
+        if (pathname === OriginPath.service) {
+            const file = await this.#views.service();
 
-            return this.#views.files.answer(request, file, () => moduleReader.load(file.path), {
-                "cache-control": REVALIDATE,
-                "permissions-policy": policy,
-            });
-        }
-        // serve a bundle's file, a published asset at the asset path alone
-        else if (chunk !== undefined) {
-            const { file, load } = await this.#views.describe(
-                page.image,
-                chunk,
-                () => this.#mounts(page),
-                () => this.#revisions(page),
+            return await file.answer(
+                request,
+                { "cache-control": REVALIDATE },
+                this.#space.machine.environment,
             );
+        }
+        // serve a file of the platform's bundle
+        else if (chunk !== undefined) {
+            const file = await this.#views.platform(chunk);
 
-            // revalidate a host module, which follows the machine's platform
-            return this.#views.files.answer(request, file, load, {
-                "cache-control": BuildBundle.isHostModule(chunk) ? REVALIDATE : IMMUTABLE,
-                "permissions-policy": policy,
-            });
+            return await this.#bundled(request, pathname, file, policy);
+        }
+        // serve a file of an app's bundle
+        else if (address !== undefined) {
+            const isRun = await this.#runs(page, address.image);
+            const file = isRun ? await this.#views.bundled(address) : undefined;
+
+            return await this.#bundled(request, pathname, file, policy);
         }
 
         // serve a file of a dependency build the installation's import map reaches, unchanging under its digest
@@ -2343,10 +2329,10 @@ export class Origin {
         if (published !== undefined) {
             const { reader: emitter, file: emitted } = published;
 
-            return this.#views.files.answer(request, emitted, () => emitter.load(emitted.path), {
-                "cache-control": IMMUTABLE,
-                "permissions-policy": policy,
-            });
+            const asset = new OriginFile(emitted, () => emitter.load(emitted.path));
+            const headers = { "cache-control": IMMUTABLE, "permissions-policy": policy };
+
+            return await asset.answer(request, headers, this.#space.machine.environment);
         }
 
         // read the view a route serves
@@ -2380,7 +2366,9 @@ export class Origin {
                 ? files.get(pathname.slice(1))
                 : undefined;
         if (file !== undefined) {
-            return this.#views.files.answer(request, file, () => reader.load(file.path), headers);
+            const catalog = new OriginFile(file, () => reader.load(file.path));
+
+            return await catalog.answer(request, headers, this.#space.machine.environment);
         }
 
         // read the static site's headers for the path
@@ -2402,7 +2390,7 @@ export class Origin {
                 );
             }
 
-            return this.#views.files.answer(request, served.file, served.load, revalidated);
+            return await served.answer(request, revalidated, this.#space.machine.environment);
         }
         // serve the catalogs a page asks for together
         else if (pathname === OriginPath.catalog) {
@@ -2411,9 +2399,9 @@ export class Origin {
             const isCurrent = searchParams.get(VERSION_PARAMETER) === together.file.digest;
 
             // keep the ones the address gives by their digest for good
-            return this.#views.files.answer(request, together.file, together.load, {
-                "cache-control": isCurrent ? IMMUTABLE : revalidated["cache-control"],
-            });
+            const cached = { "cache-control": isCurrent ? IMMUTABLE : REVALIDATE };
+
+            return await together.answer(request, cached, this.#space.machine.environment);
         }
 
         // answer a development build's scenario page at its reserved path
@@ -2482,14 +2470,16 @@ export class Origin {
         // serve the static site's page or asset, or send to its canonical path
         if (resolved?.kind === "file") {
             const { file: asset } = resolved;
-            const load = () => reader.load(asset.path);
+            const isPage = asset.path.endsWith(".html");
+            const rewritten = isPage ? { rewrite: linked, version: page.image } : undefined;
+            const served = new OriginFile(asset, () => reader.load(asset.path));
 
-            return asset.path.endsWith(".html")
-                ? this.#views.files.answer(request, asset, load, siteHeaders, {
-                      rewrite: linked,
-                      version: page.image,
-                  })
-                : this.#views.files.answer(request, asset, load, siteHeaders);
+            return await served.answer(
+                request,
+                siteHeaders,
+                this.#space.machine.environment,
+                rewritten,
+            );
         } else if (resolved?.kind === "redirect") {
             const location = OriginView.location(`${base}${resolved.path}${url.search}`);
 
@@ -2505,19 +2495,16 @@ export class Origin {
                       .find((each) => each !== undefined)
                 : undefined;
         if (publicFile !== undefined) {
-            return this.#views.files.answer(
-                request,
-                publicFile,
-                () => reader.load(publicFile.path),
-                headers,
-            );
+            const served = new OriginFile(publicFile, () => reader.load(publicFile.path));
+
+            return await served.answer(request, headers, this.#space.machine.environment);
         }
 
         // answer a site's not-found page for a path no mounted view serves
         if (!isMounted && missing !== undefined) {
-            const load = () => reader.load(missing.path);
+            const served = new OriginFile(missing, () => reader.load(missing.path));
 
-            return this.#views.files.answer(request, missing, load, siteHeaders, {
+            return await served.answer(request, siteHeaders, this.#space.machine.environment, {
                 rewrite: linked,
                 version: page.image,
                 status: 404,
@@ -2811,6 +2798,23 @@ export class Origin {
         return request.method === "HEAD" ? new Response(null, answered) : answered;
     }
 
+    /** Serve a bundle's file, unchanging at its address, refusing one the space lacks. */
+    async #bundled(
+        request: Request,
+        pathname: string,
+        bundled: OriginFile | undefined,
+        policy: string,
+    ): Promise<Response> {
+        // refuse a file no bundle has
+        if (bundled === undefined) {
+            throw MachineError.of("VIEW_NOT_FOUND", `file '${pathname}' of the pages not found`);
+        }
+
+        const headers = { "cache-control": IMMUTABLE, "permissions-policy": policy };
+
+        return await bundled.answer(request, headers, this.#space.machine.environment);
+    }
+
     /** Serve an asset a released page's bundles publish by name, unchanging under its name. */
     async #asset(
         request: Request,
@@ -2820,7 +2824,7 @@ export class Origin {
     ): Promise<Response> {
         // read the asset by its name from the bundles
         const name = pathname.slice(`${OriginPath.asset}/`.length);
-        const { file, load } = await this.#views.describe(
+        const asset = await this.#views.describe(
             page.image,
             BuildBundle.published(name),
             () => this.#mounts(page),
@@ -2828,11 +2832,11 @@ export class Origin {
         );
         const headers = { "cache-control": IMMUTABLE, "permissions-policy": policy };
 
-        return this.#views.files.answer(request, file, load, headers);
+        return await asset.answer(request, headers, this.#space.machine.environment);
     }
 
     /** Find a catalog of a page: its own, a package's its views import, or an app's beside it. */
-    async #catalog(page: Page, path: string): Promise<BundleFile | undefined> {
+    async #catalog(page: Page, path: string): Promise<OriginFile | undefined> {
         // take the page's own
         const at = Catalog.at(path);
         if (at === undefined) {
@@ -2841,7 +2845,7 @@ export class Origin {
             const { reader } = page;
             const own = (await reader.files()).find((each) => each.path === path);
 
-            return own && { file: own, load: () => reader.load(own.path) };
+            return own && new OriginFile(own, () => reader.load(own.path));
         }
 
         // take a package's from the page's bundle
@@ -2859,27 +2863,27 @@ export class Origin {
         const listed = Catalog.path({ package: dependency, locale }, dependency);
         const served = (await app?.files())?.find((each) => each.path === listed);
 
-        return app && served && { file: served, load: () => app.load(served.path) };
+        return app && served && new OriginFile(served, () => app.load(served.path));
     }
 
     /** Write the catalogs a page asks for as one JSON array. */
-    async #catalogsAt(page: Page, paths: readonly string[]): Promise<BundleFile> {
+    async #catalogsAt(page: Page, paths: readonly string[]): Promise<OriginFile> {
         // read each catalog
         const listed = await Promise.all(
             paths.map(async (path) => ({ path, found: await this.#catalog(page, path) })),
         );
         const found = listed.flatMap(({ path, found: each }) =>
-            each === undefined ? [] : [{ ...each, path }],
+            each === undefined ? [] : [{ path, served: each }],
         );
         const decoder = new TextDecoder();
         const texts = await Promise.all(
-            found.map(async ({ load }) => decoder.decode(await load())),
+            found.map(async ({ served }) => decoder.decode(await served.load())),
         );
 
         // describe them as one file by the digest its address gives
         const bytes = new TextEncoder().encode(`[${texts.join(",")}]`);
         const digest = await CatalogSet.digest(
-            found.map(({ path, file }) => ({ path, digest: file.digest })),
+            found.map(({ path, served }) => ({ path, digest: served.file.digest })),
             this.#space.machine.environment.crypto,
         );
         const file = {
@@ -2889,7 +2893,7 @@ export class Origin {
             digest,
         };
 
-        return { file, load: async () => bytes };
+        return new OriginFile(file, async () => bytes);
     }
 
     /** List the catalogs of the space's apps, whose messages its shell shows. */

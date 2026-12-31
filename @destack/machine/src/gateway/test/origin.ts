@@ -1289,4 +1289,5 @@ export async function launch(
 export const MODULE_PREFIX = /^\/\.destack\/module\/[0-9a-f]{64}\.[0-9a-f]{16}\//u;
 
 /** The path of a bundle's chunk at an origin. */
-export const CHUNK_PATH = /^\/\.destack\/chunk\/[0-9a-f]{64}\.js$/u;
+export const CHUNK_PATH =
+    /^\/\.destack\/(?:chunk|bundle\.[0-9a-f]{64}\.[0-9a-f]{64})\/[0-9a-f]{64}\.js$/u;

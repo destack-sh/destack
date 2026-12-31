@@ -15,15 +15,12 @@ import { Catalog } from "@destack/locale";
 /** The headers of the bundles' chunks and assets, immutable under their names. */
 const IMMUTABLE_HEADERS = `  Cache-Control: ${FileResponse.cacheControl("immutable", "public")}`;
 
-/** The headers of the package module, its name kept across releases. */
-const PACKAGE_MODULE_HEADERS = `  ! Cache-Control\n  Cache-Control: ${FileResponse.cacheControl("revalidate")}`;
-
 /** The files whose text refers to other files of the site: pages and stylesheets. */
 const REFERRING = new Set([".html", ".css"]);
 
 /** A disk path, asset path or module path a page or stylesheet loads. */
 const REFERENCE =
-    /(?:\b(?:href|src)=["']|url\(["']?)(file:\/\/[^"'\s)<>]+|\/\.destack\/(?:asset|chunk)\/[^"'\s)<>?#]+)/gu;
+    /(?:\b(?:href|src)=["']|url\(["']?)(file:\/\/[^"'\s)<>]+|\/\.destack\/(?:asset\/|chunk\/|bundle\.)[^"'\s)<>?#]+)/gu;
 
 /** A released static view written out as files. */
 export class StaticExport {
@@ -108,7 +105,7 @@ export class StaticExport {
         if (await reader.has(PackageModule.path)) {
             const file = await reader.file(PackageModule.path);
             const moduleFile = PackageModule.file(BuildManifest.package(reader.manifest).id);
-            await this.#copy(reader, file, `${OriginPath.chunk}/${moduleFile}`);
+            await this.#copy(reader, file, bundle.pathname(moduleFile, ""));
         }
 
         // refuse a page or stylesheet referring to a disk path, or to a file the site lacks
@@ -127,7 +124,7 @@ export class StaticExport {
 
     /** Write a bundle's file at its address, once. */
     async #take(path: string, bundle: BuildBundle): Promise<void> {
-        const pathname = BuildBundle.pathname(path, "");
+        const pathname = bundle.pathname(path, "");
         if (!this.#paths.has(pathname)) {
             const bytes = await present(bundle.file(path), `file '${path}' of the bundle`);
             await this.#write(pathname, bytes, MediaType.of(path));
@@ -192,7 +189,7 @@ export class StaticExport {
             `/*\n  Permissions-Policy: ${policy}`,
             `${OriginPath.chunk}/*\n${IMMUTABLE_HEADERS}`,
             `${OriginPath.asset}/*\n${IMMUTABLE_HEADERS}`,
-            `${OriginPath.chunk}/${PackageModule.file("*")}\n${PACKAGE_MODULE_HEADERS}`,
+            `${OriginPath.bundle}.*\n${IMMUTABLE_HEADERS}`,
             ...types,
         ];
         const text = [...(own === undefined ? [] : [own.trimEnd()]), ...rules].join("\n");
