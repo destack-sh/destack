@@ -2718,7 +2718,7 @@ export class DeviceReplica<
 
             // list the best matches, each with its excerpt
             const hits = matched.slice(0, options.limit).map(({ type, row, relevance }): Hit => {
-                const excerpt = excerptOf(type, search, row);
+                const excerpt = type.excerpt(row, search) ?? startOf(type, row);
 
                 return {
                     reference: type.reference(this.$scope, schema.string().parse(row["id"])),
@@ -4545,24 +4545,10 @@ function changedOf(type: ObjectType): Expression {
         : Expression.literal(0);
 }
 
-/** Cut the passage of an object's searched long texts a search matches, else their start. */
-function excerptOf(type: ObjectType, search: Search, row: JsonObject): TextSpan[] | undefined {
-    // read each searched long text with its nodes
-    const texts = type.text
-        .filter((each) => type.search?.text.includes(each) === true)
-        .map((name) => schema.array(TextSpan).parse(row[name] ?? []));
-
-    // cut the first matched line
-    for (const spans of texts) {
-        const excerpt = search.excerpt(TextSpan.lines(spans));
-        if (excerpt !== undefined) {
-            return TextSpan.excerpt(excerpt, TextSpan.nodes(spans));
-        }
-    }
-
-    // cut the start of the first text with words where none matches
-    for (const spans of texts) {
-        const start = TextSpan.start(spans);
+/** Cut the start of the first of an object's searched long texts with words. */
+function startOf(type: ObjectType, row: JsonObject): TextSpan[] | undefined {
+    for (const name of type.text.filter((each) => type.search?.text.includes(each) === true)) {
+        const start = TextSpan.start(schema.array(TextSpan).parse(row[name] ?? []));
         if (start !== undefined) {
             return start;
         }

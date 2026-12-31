@@ -81,6 +81,7 @@ import {
     Table,
     type TreeColumns,
     type RecordImage,
+    type Search,
     type SelectRecord,
     type TableCondition,
     type TableStorage,
@@ -321,7 +322,7 @@ import { type ConstraintColumn, ObjectTable, type TraitOf, type TraitTable } fro
 import { FormerKey } from "./former.ts";
 import type { ObjectConstraint } from "./constraint.ts";
 
-import type { TextSpan } from "../sequence/index.ts";
+import { TextSpan } from "../sequence/index.ts";
 
 /** The methods callers call, by name, with the schema parts they share. */
 interface MethodDescriptions {
@@ -6169,6 +6170,29 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
     /** Whether the objects' own table searches their text, as a searchable type's does. */
     get isTextSearched(): boolean {
         return this.table[TABLE].fullText !== undefined;
+    }
+
+    /** Cut the passage of a row's searched texts but its title that a search matches, if any. */
+    excerpt(row: JsonObject, search: Search, length?: number): TextSpan[] | undefined {
+        const names = this.search?.text.filter((name) => name !== this.presentation.title) ?? [];
+        for (const name of names) {
+            // read a long text with its nodes, and a plain one as it is
+            const value = row[name] ?? [];
+            const spans =
+                typeof value === "string"
+                    ? [{ text: value }]
+                    : this.text.includes(name)
+                      ? schema.array(TextSpan).parse(value)
+                      : [];
+
+            // cut the first match
+            const excerpt = search.excerpt(TextSpan.lines(spans), length);
+            if (excerpt !== undefined) {
+                return TextSpan.excerpt(excerpt, TextSpan.nodes(spans));
+            }
+        }
+
+        return undefined;
     }
 
     /** Decide whether the type stores records: its record trait, outside the event log. */

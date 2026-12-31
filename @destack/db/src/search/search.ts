@@ -6,7 +6,7 @@ import { type FoldedText, Tokenizer } from "./tokenizer.ts";
 const MAX_WORDS = 32;
 
 /** The characters of an excerpt, two lines of a list. */
-const EXCERPT_LENGTH = 132;
+export const EXCERPT_LENGTH = 132;
 
 /** A stretch of a line an excerpt is cut from, to a space where there is one. */
 const STRETCH = /.{1,400}(?:\s|$)|.{1,400}/gu;

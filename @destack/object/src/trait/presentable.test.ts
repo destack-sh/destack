@@ -22,7 +22,7 @@ import {
     through,
     union,
 } from "@destack/access";
-import { defineDatabase, TABLE } from "@destack/db";
+import { defineDatabase, Search, TABLE } from "@destack/db";
 import { TestDatabase } from "@destack/db/test";
 import { schema } from "@destack/schema";
 import { RequestId, Scope } from "@destack/sync";
@@ -478,6 +478,38 @@ test("present a member of a struct", () => {
         valueType: { kind: "text", form: "plain" },
         value: "Mira",
     });
+});
+
+test("cut the passage a search matches", () => {
+    // search a long text and a plain one, the title alone, and a word that none has
+    const story = defineObject({
+        name: "story",
+        plural: "stories",
+        title: t`${plural(argument("count"), { one: "story", other: "stories" })}`,
+        scope: space,
+        fields: {
+            title: field.string().labeled(t.context("label")`title`),
+            body: field.text().labeled(t.context("label")`body`),
+            note: field.string().labeled(t.context("label")`note`),
+        },
+        traits: [
+            presentable({ subtitle: "body" }),
+            searchable({ text: ["title", "body", "note"] }),
+        ],
+    });
+    const body = [{ text: "Monday\nSend the press kit" }];
+    const row = { title: "Launch", body, note: "Call the printer" };
+
+    expect(
+        ["press", "printer", "launch", "harbour"].map((text) =>
+            story.excerpt(row, Search.of(text)),
+        ),
+    ).toEqual([
+        [{ text: "Send the press kit" }],
+        [{ text: "Call the printer" }],
+        undefined,
+        undefined,
+    ]);
 });
 
 test("title an object by the object it refers to", () => {
