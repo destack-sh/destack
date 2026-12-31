@@ -1,3 +1,4 @@
+import { principal } from "@destack/access";
 import { Chunk, type ObjectType, TextSpan } from "@destack/object";
 import { Markdown } from "@destack/object/markdown";
 import type { DeclarationReference } from "@destack/package/declare";
@@ -87,15 +88,15 @@ export class RecordMapping {
                 ? this.#markdown(name, value)
                 : await replace(value, async (each) => {
                       // replace an object reference by a record key
-                      const reference = ObjectReference.safeParse(each);
-                      if (!reference.success) {
+                      const reference = referenceOf(each);
+                      if (reference === undefined) {
                           return undefined;
                       }
-                      const key = await lookup.key(reference.data.id);
+                      const key = await lookup.key(reference.id);
                       if (key === undefined) {
                           throw BridgeError.of(
                               "RECORD_INVALID",
-                              `value is invalid: refers to a ${reference.data.type} that the provider does not have`,
+                              `value is invalid: refers to a ${reference.type} that the provider does not have`,
                           );
                       }
 
@@ -123,12 +124,12 @@ export class RecordMapping {
     async objects(values: JsonObject): Promise<readonly string[]> {
         const ids: string[] = [];
         await replace(pick(values, this.fields), async (each) => {
-            const reference = ObjectReference.safeParse(each);
-            if (reference.success) {
-                ids.push(reference.data.id);
+            const reference = referenceOf(each);
+            if (reference !== undefined) {
+                ids.push(reference.id);
             }
 
-            return reference.success ? null : undefined;
+            return reference === undefined ? undefined : null;
         });
 
         return ids;
@@ -181,6 +182,13 @@ export class RecordMapping {
     #format(name: string): NonNullable<ObjectType["fields"][string]["textSchema"]> {
         return present(this.object.fields[name]?.textSchema, `the text of '${name}'`);
     }
+}
+
+/** Read a value as an object reference, absent for a contact, which both sides know. */
+function referenceOf(value: JsonValue): ObjectReference | undefined {
+    const { data } = ObjectReference.safeParse(value);
+
+    return data === undefined || principal.contact.is(data) ? undefined : data;
 }
 
 /** Read the values of an object with its texts. */
