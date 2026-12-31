@@ -291,14 +291,12 @@ export class BrowserScreen {
     async requireClean(): Promise<void> {
         // read the faults of the page and of each framed page
         const frames = [this.page.mainFrame(), ...this.#framed()];
-        const found = await Promise.all(
-            frames.map(async (frame) => {
-                // wait for each frame's current document to draw
-                await this.#untilError(BrowserScreen.ready(frame));
+        const found = await BrowserScreen.#attached(frames, async (frame) => {
+            // wait for each frame's current document to draw
+            await this.#untilError(BrowserScreen.ready(frame));
 
-                return await this.#call(frame, "screen", "faults", []);
-            }),
-        ).catch((error: unknown) => {
+            return await this.#call(frame, "screen", "faults", []);
+        }).catch((error: unknown) => {
             // refuse the page's error first, as it tells why a frame cannot answer
             this.#requireErrorless();
             throw error;
@@ -422,14 +420,15 @@ export class BrowserScreen {
         // read the page's markup, then each framed page's after a comment with its frame's title
         else if ("markup" in observation) {
             const markup = schema.string();
-            const parts = [markup.parse(await this.call("screen", "observe", observation))];
-            for (const frame of this.#framed()) {
+            const page = markup.parse(await this.call("screen", "observe", observation));
+            const framed = await BrowserScreen.#attached(this.#framed(), async (frame) => {
                 const title = await this.#frameTitle(frame);
-                const framed = await this.#call(frame, "screen", "observe", [observation]);
-                parts.push(`<!-- frame '${title}' -->`, markup.parse(framed));
-            }
+                const observed = await this.#call(frame, "screen", "observe", [observation]);
 
-            return parts.join("\n");
+                return `<!-- frame '${title}' -->\n${markup.parse(observed)}`;
+            });
+
+            return [page, ...framed].join("\n");
         }
 
         // read the other observations in the page of the locator
@@ -543,22 +542,20 @@ export class BrowserScreen {
         // settle every framed scenario page in parallel, by its frame's title
         const framed = this.#framed();
         if (framed.length > 0) {
-            await Promise.all(
-                framed.map(async (frame) => {
-                    const title = await this.#frameTitle(frame);
-                    await span(
-                        "destack.test.screen.settle",
-                        { "destack.test.frame": title },
-                        async () => {
-                            if (!this.#readyFrames.has(frame)) {
-                                await this.#untilError(BrowserScreen.ready(frame));
-                                this.#readyFrames.add(frame);
-                            }
-                            await this.#settle(frame, isPaused ? "finish" : undefined);
-                        },
-                    );
-                }),
-            );
+            await BrowserScreen.#attached(framed, async (frame) => {
+                const title = await this.#frameTitle(frame);
+                await span(
+                    "destack.test.screen.settle",
+                    { "destack.test.frame": title },
+                    async () => {
+                        if (!this.#readyFrames.has(frame)) {
+                            await this.#untilError(BrowserScreen.ready(frame));
+                            this.#readyFrames.add(frame);
+                        }
+                        await this.#settle(frame, isPaused ? "finish" : undefined);
+                    },
+                );
+            });
 
             // settle the page again for messages from the framed pages, finishing paused animations
             await span("destack.test.screen.settle", page, async () =>
@@ -573,9 +570,10 @@ export class BrowserScreen {
         if (unchecked.length > 0) {
             await span("destack.test.screen.fonts", {}, async (fonts) => {
                 // read the faces of each unchecked frame
-                const faces = (
-                    await Promise.all(unchecked.map((frame) => BrowserScreen.#faces(frame)))
-                ).flat();
+                const read = await BrowserScreen.#attached(unchecked, (frame) =>
+                    BrowserScreen.#faces(frame),
+                );
+                const faces = read.flat();
                 fonts.setAttribute(
                     "destack.test.fonts",
                     faces.map(
@@ -635,15 +633,13 @@ export class BrowserScreen {
     async take(): Promise<readonly (readonly [string, PageTelemetry])[]> {
         // take the page's own, then each frame's
         const page = PageTelemetry.parse(await this.call("telemetry", "take"));
-        const framed = await Promise.all(
-            this.#framed().map(async (frame) => {
-                // wait for the frame to start
-                await this.#untilError(BrowserScreen.ready(frame));
-                const taken = await this.#call(frame, "telemetry", "take", []);
+        const framed = await BrowserScreen.#attached(this.#framed(), async (frame) => {
+            // wait for the frame to start
+            await this.#untilError(BrowserScreen.ready(frame));
+            const taken = await this.#call(frame, "telemetry", "take", []);
 
-                return [frame.url(), PageTelemetry.parse(taken)] as const;
-            }),
-        );
+            return [frame.url(), PageTelemetry.parse(taken)] as const;
+        });
 
         return [["page", page], ...framed];
     }
@@ -676,6 +672,29 @@ export class BrowserScreen {
             .frames()
             .slice(1)
             .filter((frame) => URL.parse(frame.url())?.pathname === OriginPath.scenario);
+    }
+
+    /** Read each frame, leaving out one that the page removes meanwhile. */
+    static async #attached<Result>(
+        frames: readonly Frame[],
+        read: (frame: Frame) => Promise<Result>,
+    ): Promise<Result[]> {
+        const results = await Promise.all(
+            frames.map(async (frame) => {
+                try {
+                    return [await read(frame)];
+                } catch (error) {
+                    // fail for a frame still in the page
+                    if (!frame.isDetached()) {
+                        throw error;
+                    }
+
+                    return [];
+                }
+            }),
+        );
+
+        return results.flat();
     }
 
     /** Call a verb of an object a frame of the page exposes. */
