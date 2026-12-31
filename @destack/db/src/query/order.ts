@@ -299,15 +299,15 @@ export const Order = {
     },
 
     /** Merge ordered rows of several tables with their list names. */
-    merge<Listed extends Row>(
+    merge<Value extends Row>(
         order: Order,
         lists: readonly {
             readonly name: string;
             readonly table: Table;
-            readonly rows: readonly Listed[];
+            readonly rows: readonly Value[];
         }[],
         limit: number,
-    ): { readonly name: string; readonly row: Listed }[] {
+    ): { readonly name: string; readonly row: Value }[] {
         // take every row with its list name and key
         const entries = lists.flatMap(({ name, table, rows }) =>
             rows.map((row) => ({ name, table, row, key: Key.name(table, Key.of(table, row)) })),
