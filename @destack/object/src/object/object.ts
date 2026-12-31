@@ -7477,11 +7477,11 @@ export interface AttachedReference {
 export type MethodsOf<Definition extends ObjectDefinition> = Definition extends {
     readonly mapping: { readonly table: Table };
 }
-    ? MethodBuilder<ForeignTable<Definition>, string, Listed<DeclaredPermissions<Definition>>>
+    ? MethodBuilder<ForeignTable<Definition>, string, NameOf<DeclaredPermissions<Definition>>>
     : MethodBuilder<
           DefinedTable<Definition>,
           CreateField<DefinedFields<Definition>>,
-          Listed<DefinedPermissions<Definition>>,
+          NameOf<DefinedPermissions<Definition>>,
           UpdateField<DefinedFields<Definition>>,
           CreateField<DefinedFields<Definition>> | FillField<DefinedFields<Definition>>
       >;
@@ -7515,7 +7515,7 @@ type Option<Definition, Key extends PropertyKey, Default = undefined> = Key exte
     : Default;
 
 /** Write a union of names out by its members, as messages list them. */
-type Listed<Union extends string> = `${Union}`;
+type NameOf<Union extends string> = `${Union}`;
 
 /** The permission names a definition declares. */
 type DeclaredPermissions<Definition> = Definition extends {

@@ -553,8 +553,8 @@ const named = (name: string, pluralName: string) =>
     );
 
 /** A listing of titled objects. */
-const Listed = schema.looseObject({
-    /** The listed objects. */
+const List = schema.looseObject({
+    /** The objects. */
     items: schema.array(schema.looseObject({ title: schema.string() })),
 });
 
@@ -679,7 +679,7 @@ test("serve two packages from one store", async () => {
 
     // read both packages' objects through the one store
     const list = async (type: ObjectType) =>
-        Listed.parse(await store.query(caller, type.call("list", type.in(spaceId)))).items.map(
+        List.parse(await store.query(caller, type.call("list", type.in(spaceId)))).items.map(
             (item) => item.title,
         );
     expect({

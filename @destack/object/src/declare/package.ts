@@ -124,10 +124,10 @@ export interface Package<Options extends PackageOptions = PackageOptions> extend
     /** The mounts serving protocols others define below the package, by name. */
     readonly mounts: ByName<Options["mounts"]>;
     /** The resources the package uses, by name. */
-    readonly resources: Keyed<ResourceOf<Listed<Options["resources"]>>>;
+    readonly resources: Keyed<ResourceOf<ElementOf<Options["resources"]>>>;
     /** The secrets the package reads, by name. */
     readonly secrets: Keyed<
-        Exclude<Listed<Options["resources"]>, ResourceOf<Listed<Options["resources"]>>>
+        Exclude<ElementOf<Options["resources"]>, ResourceOf<ElementOf<Options["resources"]>>>
     >;
     /** What its installations can do, by name, its main capability among them. */
     readonly capabilities: Readonly<Record<string, Capability>>;
@@ -141,7 +141,7 @@ type ByName<List> = List extends readonly { readonly name: string }[]
     : Readonly<Record<string, never>>;
 
 /** The declarations a package lists of one kind, none when it leaves the kind out. */
-type Listed<List> = List extends readonly (infer Each)[] ? Each : never;
+type ElementOf<List> = List extends readonly (infer Each)[] ? Each : never;
 
 /** The listed declarations whose kind providers may provision, which bind as resources. */
 type ResourceOf<Each> = Each extends { readonly kind: { readonly provisioned: infer Provisioned } }
@@ -304,13 +304,18 @@ function handleOf<const Options extends PackageOptions, Identity extends object>
         views: mapValues<typeof views, ByName<Options["views"]>>(views, (each) => each),
         actions: mapValues<typeof actions, ByName<Options["actions"]>>(actions, (each) => each),
         mounts: mapValues<typeof mounts, ByName<Options["mounts"]>>(mounts, (each) => each),
-        resources: mapValues<typeof resources, Keyed<ResourceOf<Listed<Options["resources"]>>>>(
+        resources: mapValues<typeof resources, Keyed<ResourceOf<ElementOf<Options["resources"]>>>>(
             resources,
             (each) => each,
         ),
         secrets: mapValues<
             typeof secrets,
-            Keyed<Exclude<Listed<Options["resources"]>, ResourceOf<Listed<Options["resources"]>>>>
+            Keyed<
+                Exclude<
+                    ElementOf<Options["resources"]>,
+                    ResourceOf<ElementOf<Options["resources"]>>
+                >
+            >
         >(secrets, (each) => each),
         capabilities:
             reason === undefined ? declaredOf(options) : capabilitiesOf(options, objects, reason),

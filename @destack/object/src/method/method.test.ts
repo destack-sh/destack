@@ -941,15 +941,15 @@ test("page invitations", async () => {
     );
 
     // read a page of 100 with a cursor, then the last one
-    const Listed = schema.object({
+    const List = schema.object({
         items: schema.array(
             schema.looseObject({ subject: schema.looseObject({ id: schema.string() }) }),
         ),
         cursor: schema.string().nullable(),
     });
     const where = { object: { id: created.id } };
-    const first = Listed.parse(await invite("list", { where, limit: 100 }));
-    const last = Listed.parse(
+    const first = List.parse(await invite("list", { where, limit: 100 }));
+    const last = List.parse(
         await invite("list", {
             where,
             limit: 100,
