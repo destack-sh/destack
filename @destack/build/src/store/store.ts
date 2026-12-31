@@ -1988,99 +1988,79 @@ export class BuildStore<
             return;
         }
 
-        // list each build's objects, each image's own record and each file, of the roots the store has
-        const unique = [...new Map(roots.map((root) => [root.digest, root])).values()];
-        const heads = await Promise.all(
-            unique
-                .filter((root) => root.kind !== "file")
-                .map(async (root) => ({ ...root, head: await this.#head(root.digest) })),
-        );
-        const blobs = unique.flatMap((root): BuildObject[] => {
-            const size = root.kind === "file" ? this.layer.size(root.digest) : undefined;
+        // list the builds and images the store has, with the builds of each image
+        const digests = (kind: BuildObject["kind"]) =>
+            roots.filter((root) => root.kind === kind).map((root) => root.digest);
+        const images = await this.#heads(digests("image"));
+        const contents = await Promise.all(images.map(({ digest }) => this.image(digest)));
+        const builds = await this.#heads([
+            ...digests("manifest"),
+            ...contents.flatMap((image) => BuildImage.builds(image)),
+        ]);
 
-            return size === undefined ? [] : [{ kind: "file", digest: root.digest, size }];
-        });
-        const listed = heads.filter((root) => root.kind === "manifest" && root.head !== undefined);
-        const complete = await this.#complete(
-            listed.map((root) => root.digest),
-            isNull(buildManifest.layer),
-        );
-        const builds = listed.filter((root) => !complete.has(root.digest));
-        const images = heads.flatMap((root): BuildObject[] =>
-            root.kind === "image" && root.head !== undefined
-                ? [{ kind: "image", digest: root.digest, size: root.head.size }]
-                : [],
-        );
-        const objects = [...(await BuildObject.of(this, builds)), ...images, ...blobs];
+        // select those that rely on the layer
+        const relying = await this.#relying([...builds, ...images].map(({ digest }) => digest));
+        const subjects = [
+            ...builds.map((file) => ({ kind: "manifest" as const, ...file })),
+            ...images.map((file) => ({ kind: "image" as const, ...file })),
+        ].filter(({ digest }) => relying.has(digest));
 
-        // find the layered objects the store lacks: files without a pack, records not complete
-        const layered = objects.filter((object) =>
-            object.kind === "file"
-                ? this.layer.size(object.digest) !== undefined
-                : this.layer.head(object.digest) !== undefined,
+        // store them with the files of the builds, as far as the layer has them
+        const objects = await BuildObject.of(
+            this,
+            subjects.filter(({ kind }) => kind === "manifest"),
         );
-        const files = layered
-            .filter((object) => object.kind === "file")
-            .map((object) => object.digest);
-        const packed = new Set((await this.blobs.placements(files)).map(({ digest }) => digest));
-        const records = layered
-            .filter((object) => object.kind !== "file")
-            .map((object) => object.digest);
-        const rows = await this.#complete(records, isNull(buildManifest.layer));
-        const copied = layered.filter((object) =>
-            object.kind === "file" ? !packed.has(object.digest) : !rows.has(object.digest),
-        );
-
-        // store the files from the layer, prefetching up to PACK_BYTES
-        const copiedFiles = copied.filter((object) => object.kind === "file");
-        const prefetched = new Map<
-            number,
-            { readonly size: number; readonly read: Promise<Uint8Array<ArrayBuffer>> }
-        >();
-        let prefetchedBytes = 0;
-        let nextPrefetch = 0;
-        const fillPrefetch = (): void => {
-            while (nextPrefetch < copiedFiles.length) {
-                const item = copiedFiles[nextPrefetch];
-                if (item === undefined) {
-                    break;
-                }
-                const size = present(
-                    this.layer.size(item.digest),
-                    `the layered blob ${item.digest}`,
-                );
-                if (prefetched.size > 0 && prefetchedBytes + size > PACK_BYTES) {
-                    break;
-                }
-                prefetched.set(nextPrefetch, {
-                    size,
-                    read: present(this.layer.read(item.digest), `the layered blob ${item.digest}`),
-                });
-                prefetchedBytes += size;
-                nextPrefetch += 1;
-            }
-        };
+        const layered = [
+            ...digests("file"),
+            ...[...objects, ...subjects].map(({ digest }) => digest),
+        ];
         await this.blobs.put(
-            copiedFiles.map(({ digest }, index) => ({
-                digest,
-                size: present(this.layer.size(digest), `the layered blob ${digest}`),
-                open: async () => {
-                    // keep the prefetch window full up to PACK_BYTES ahead of the pack writer
-                    fillPrefetch();
-                    const entry = found(prefetched, index);
-                    const bytes = await entry.read;
-                    prefetched.delete(index);
-                    prefetchedBytes -= entry.size;
+            [...new Set(layered)].flatMap((digest) => {
+                const size = this.layer.size(digest);
+                const open = async () =>
+                    BuildStore.#chunks(
+                        await present(this.layer.read(digest), `the layered blob ${digest}`),
+                    );
 
-                    return BuildStore.#chunks(bytes);
-                },
-            })),
+                return size === undefined ? [] : [{ digest, size, open }];
+            }),
             this.#lease,
         );
 
-        // record the manifests and images from the layer, trusted as the host's own
-        const recorded = copied.filter((object) => object.kind !== "file");
-        await this.#pack(this.#readLayered(recorded), "trust", BuildOrigin.machine);
+        // record them without the layer
+        await this.#recordObjects(subjects, new Map());
+    }
+
+    /** Describe the builds and images the store has, each once. */
+    async #heads(digests: readonly Digest[]): Promise<readonly PackageFile[]> {
+        const heads = await Promise.all([...new Set(digests)].map((digest) => this.#head(digest)));
+
+        return heads.filter((head) => head !== undefined);
+    }
+
+    /** Find which builds and images rely on the layer: by a row over it, or without a row. */
+    async #relying(digests: readonly Digest[]): Promise<ReadonlySet<Digest>> {
+        // read each row with whether it or one of its outputs relies on a layer
+        const rows = new Map<Digest, boolean>();
+        for (let start = 0; start < digests.length; start += BATCH_ROWS) {
+            const batch = await this.database
+                .select({
+                    digest: buildManifest.digest,
+                    layer: buildManifest.layer,
+                    isComplete: buildManifest.isComplete,
+                    output: buildOutput.layer,
+                })
+                .from(buildManifest)
+                .leftJoin(buildOutput, eq(buildOutput.manifest, buildManifest.digest))
+                .where(inArray(buildManifest.digest, digests.slice(start, start + BATCH_ROWS)));
+            for (const row of batch) {
+                const isShipped = !row.isComplete && this.layer.head(row.digest) !== undefined;
+                const isRelying = isShipped || (row.isComplete ? row.layer : row.output) !== null;
+                rows.set(row.digest, isRelying || rows.get(row.digest) === true);
+            }
+        }
+
+        return new Set(digests.filter((digest) => rows.get(digest) ?? true));
     }
 
     /** Find which of some manifests and images the store records complete, by an accepted row. */
