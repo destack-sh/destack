@@ -614,6 +614,7 @@ function countView(done: Promise<never>) {
             {
                 groups: (options) => client.card.groups(options),
                 facet: (options) => client.card.facet(options),
+                countBy: (options) => client.card.countBy(options),
                 totals: (options) => {
                     const { object, options: asked, connection } = client.card.totals(options);
                     const never = Subscription.from<ObjectTotals>({

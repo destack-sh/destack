@@ -404,6 +404,14 @@ export interface LayoutSource<Row extends ObjectRow> {
         readonly phase?: QueryPhase;
         readonly window?: TimeScale;
     }) => ObjectQuery<ObjectFacet>;
+    /** Count the objects a layout shows in each bucket of a number or time, by its start. */
+    readonly countBy: (options: {
+        readonly layout: Layout;
+        readonly name: string;
+        readonly starts: readonly number[];
+        readonly where: JsonCondition;
+        readonly phase?: QueryPhase;
+    }) => ObjectQuery<ReadonlyMap<number, number>>;
 }
 
 /** Read the objects of a type known only at run time, in the view's scope or a given one. */
@@ -623,6 +631,21 @@ export class LayoutQuery<Row extends ObjectRow> {
                 ...this.#phased(),
             })
             .map((totals) => totals.count());
+    }
+
+    /** Count the objects within that meet a filter in each bucket, none before the first. */
+    countBy(
+        name: string,
+        starts: readonly number[],
+        filter: JsonCondition,
+    ): ObjectQuery<ReadonlyMap<number, number>> {
+        return this.#source.countBy({
+            layout: this.#queryLayout(),
+            name,
+            starts,
+            where: { AND: [filter, this.#properties.within] },
+            ...this.#phased(),
+        });
     }
 
     /** Show the objects in a time, as a calendar reports it moving. */
