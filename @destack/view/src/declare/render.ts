@@ -1,5 +1,6 @@
 import { LocaleTag } from "@destack/locale";
 import { schema } from "@destack/schema";
+import { planet } from "@destack/theme/planet";
 import { CONTEXT_ELEMENT, HOST_PARAMETER, ViewContext } from "./context.ts";
 import { ViewError } from "../error/error.ts";
 import { OUTAGE_RETRY, OUTAGE_WAIT } from "@destack/environment";
@@ -153,6 +154,16 @@ export const THEME_SCRIPT = `try {
         document.documentElement.style.setProperty(name, value);
     }
 } catch {}`;
+
+/** The mark on its tile as a browser tab shows it, one step lighter in a dark browser. */
+const ICON = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
+<style>@media (prefers-color-scheme: dark) { rect { fill: #24224a; } }</style>
+<rect width="32" height="32" rx="7" fill="#18172b"/>
+${planet.draw({ size: "tiny", place: "tile", ring: "#f6eedf", globe: "#f4713f", night: "#8f3319", id: "mark" })}
+</svg>`;
+
+/** The link to Destack's icon, which a page shows until its view sets one. */
+export const ICON_LINK = `<link rel="icon" href="data:image/svg+xml,${encodeURIComponent(ICON)}">`;
 
 /**
  * The style of a page until its view renders: the theme's background, and a turning ring at 1 s.
@@ -325,7 +336,7 @@ export const PageHead = Object.assign(pageHead, {
 <meta name="color-scheme" content="light dark">
 <script>${THEME_SCRIPT}</script>
 <style>${START_STYLE}</style>
-<link rel="icon" href="data:,">
+${ICON_LINK}
 <script type="application/json" id="${CONTEXT_ELEMENT}">${json}</script>${mount}
 ${domain === null ? "" : PageHead.speculation(domain)}
 ${templates}

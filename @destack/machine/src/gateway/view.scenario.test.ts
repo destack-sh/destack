@@ -911,7 +911,7 @@ test("serve development scenario pages", async () => {
                 ?.replace(/\/\/[^ ]*notes[^ ]*/u, "//<notes>"),
         ),
         loaded: [
-            loaded[0],
+            loaded[0]?.startsWith("data:image/svg+xml,"),
             loaded[1] !== undefined &&
                 /^\/\.destack\/bundle\.[0-9a-f]{64}\.[0-9a-f]{64}\/asset\/[0-9a-f]{64}\/browser\/scenario\.css$/u.test(
                     loaded[1],
@@ -926,7 +926,7 @@ test("serve development scenario pages", async () => {
             "frame-ancestors 'self' http://<notes>",
             "frame-ancestors 'self'",
         ],
-        loaded: ["data:,", true, true],
+        loaded: [true, true, true],
         refused: answered(
             "NOT_FOUND",
             "VIEW_NOT_FOUND",

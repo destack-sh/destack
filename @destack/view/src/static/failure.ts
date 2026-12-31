@@ -17,7 +17,7 @@ import fr from "../../locale/fr.json" with { type: "json" };
 import it from "../../locale/it.json" with { type: "json" };
 import nl from "../../locale/nl.json" with { type: "json" };
 import pt from "../../locale/pt.json" with { type: "json" };
-import { FAILURE_TEMPLATES, PageHead, THEME_SCRIPT } from "../declare/render.ts";
+import { FAILURE_TEMPLATES, ICON_LINK, PageHead, THEME_SCRIPT } from "../declare/render.ts";
 import { LOWEST_ASSURANCE, ViewState } from "../declare/state.ts";
 
 /** The translations of the package, which a server renders without a build to read. */
@@ -138,7 +138,7 @@ export const FailurePage = {
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark">${refresh}
 <script>${THEME_SCRIPT}</script>
-<link rel="icon" href="data:,">
+${ICON_LINK}
 <title>${title}</title>
 <style>${FAILURE_STYLE}</style>
 </head>
