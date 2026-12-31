@@ -4,10 +4,11 @@ import { LogPosition, type SelectRecord } from "@destack/db";
 import type { Snapshot } from "@destack/db/database";
 import { deviceSetting, type DeviceSettingValue } from "./device-setting.ts";
 import { Scope } from "@destack/sync";
+import { principal } from "@destack/access";
 import { Setting } from "../setting/setting.ts";
 import { SettingPlacement, SettingSelection } from "../setting/placement.ts";
 import { DeviceValue, SettingResolution } from "../setting/resolution.ts";
-import { EVERY_SCOPE, defineObject, field, declarable, propagated } from "@destack/object";
+import { EVERY_SCOPE, defineObject, field, declarable, propagated, tracked } from "@destack/object";
 import {
     Subscription,
     Observable,
@@ -72,9 +73,20 @@ export const setting = defineObject(
         },
         access: {
             attributes: { "package-id": "string", installation: "string" },
-            permissions: ["read", "write"],
+            permissions: ["read", "write", "revert"],
+            reserved: ["revert"],
         },
-        traits: [propagated({}), declarable(["edition"])],
+        traits: [
+            propagated({}),
+            declarable(["edition"]),
+            tracked({
+                by: "revert",
+                where: { scope: { startsWith: `${principal.space.name}-` } },
+                isRetained: true,
+                isSilent: true,
+                except: ["package", "space", "edition"],
+            }),
+        ],
     },
     (method) => ({
         /** Place a setting's first value at its place, as a stack declares one. */

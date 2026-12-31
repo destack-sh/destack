@@ -12,6 +12,7 @@ import {
 } from "../../tests/fixture/value.ts";
 import { editor, lineNumbers, SETTINGS } from "../../tests/fixture/setting/index.ts";
 import { openSettingStore } from "../test/index.ts";
+import { revision } from "@destack/object";
 import { PackageId } from "@destack/package";
 import { schema } from "@destack/schema";
 
@@ -154,6 +155,58 @@ test("set values per place", async () => {
     expect(rows.map((row) => [row.installation, row.value, row.revision])).toEqual([
         [installation, "vim", 1],
         [null, "standard", 2],
+    ]);
+});
+
+test("record the values of a space alone", async () => {
+    // set, change and delete a value of a space, and set one of Alice's
+    await using served = await openSettingStore({ settings: SETTINGS, owners: [aliceUser] });
+    const values = served.as(alice).client(settingPackage).setting;
+    const { scope } = served;
+    const placed = { scope, ...named(editor), mode: "recommend", edition: 1 } as const;
+    const { id } = await values.create({ ...placed, value: "vim" });
+    await values.delete({ scope, id });
+    await using personal = await openSettingStore({ settings: SETTINGS, scope: aliceUser });
+    await personal
+        .as(alice)
+        .client(settingPackage)
+        .setting.create({ ...placed, scope: alice, mode: "set", value: "vim" });
+
+    // read the revisions of both
+    const read = async (store: typeof served) =>
+        await store.database
+            .snapshot()
+            .read(revision.table)
+            .findMany({ where: { parent: { type: "setting" } }, orderBy: { id: "asc" } });
+    const last = { ...named(editor), mode: "recommend", value: "vim" };
+    const recorded = await read(served);
+    expect([
+        recorded.map(({ kind, caller, fields }) => ({ kind, caller, fields })),
+        await read(personal),
+    ]).toEqual([
+        [
+            {
+                kind: "create",
+                caller: Subject.object(aliceUser),
+                fields: Object.fromEntries(
+                    Object.entries(last).map(([name, after]) => [name, { before: null, after }]),
+                ),
+            },
+            {
+                kind: "update",
+                caller: Subject.object(aliceUser),
+                fields: {
+                    ...Object.fromEntries(
+                        Object.entries(last).map(([name, before]) => [
+                            name,
+                            { before, after: null },
+                        ]),
+                    ),
+                    deletedAt: { before: null, after: recorded[1]?.removedAt },
+                },
+            },
+        ],
+        [],
     ]);
 });
 
