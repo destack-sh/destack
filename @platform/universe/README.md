@@ -24,18 +24,18 @@ just local universe
 
 ### Platform
 
-`PLATFORM` declares the organization that operates the universe, and the Home every space installs.
+`PLATFORM` declares the organization that operates the universe, and the apps every space installs.
 `PLATFORM.reserved` lists the handles no account may take.
 
-| Field        | What it holds                                                                |
-| ------------ | ---------------------------------------------------------------------------- |
-| `name`       | the display name, `"Destack"`                                                |
-| `handle`     | the organization's handle, `"destack"`                                       |
-| `regionId`   | the region its own data lives in, `"eu"`                                     |
-| `publishers` | the handles that publish the platform's packages                             |
-| `clients`    | the release workflow, which publishes through GitHub's OIDC tokens           |
-| `reserved`   | platform nouns, staff roles, sign-in words, special-use names and npm scopes |
-| `home`       | the Home every space installs, following its latest release                  |
+| Field           | What it holds                                                                            |
+| --------------- | ---------------------------------------------------------------------------------------- |
+| `name`          | the display name, `"Destack"`                                                            |
+| `handle`        | the organization's handle, `"destack"`                                                   |
+| `regionId`      | the region its own data lives in, `"eu"`                                                 |
+| `publishers`    | the handles that publish the platform's packages                                         |
+| `clients`       | the release workflow, which publishes through GitHub's OIDC tokens                       |
+| `reserved`      | platform nouns, staff roles, sign-in words, special-use names and npm scopes             |
+| `installations` | the forge and observability of the distribution, Home, and the apps every space installs |
 
 `REGIONS` lists the regions people choose for their data, each with one managed machine.
 
