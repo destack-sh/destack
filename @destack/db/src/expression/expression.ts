@@ -15,6 +15,7 @@ const KINDS: Readonly<Partial<Record<ColumnKind, Kind>>> = {
     integer: "integer",
     real: "real",
     text: "text",
+    boolean: "boolean",
     json: "json",
 };
 
@@ -47,7 +48,7 @@ function readSelectedNumber(value: unknown): number {
 }
 
 /** The kinds an expression yields. */
-type Kind = "integer" | "real" | "text" | "json";
+type Kind = "integer" | "real" | "text" | "boolean" | "json";
 
 /** The kinds a JSON scalar reads as. */
 export const ScalarKind = schema.enum(["integer", "real", "text"]);
@@ -583,7 +584,7 @@ export const Expression = {
 
         // require arithmetic over numbers, and a number or text result
         const kind = kindOf(expression, table, namespace);
-        if (kind === undefined) {
+        if (kind === undefined || kind === "boolean") {
             throw DatabaseError.of(
                 "QUERY_INVALID",
                 "expression is invalid: mixes numbers with other values",
@@ -1011,8 +1012,8 @@ function renderReplace(
 /** Render a column read by the kind. */
 function renderColumn(expression: ExpressionOf<"column">, kind: Kind, table: Table): SQL {
     const column = table[TABLE].column(expression.name);
-    // read text as it is
-    if (kind === "text") {
+    // read text and booleans as they are
+    if (kind === "text" || kind === "boolean") {
         return sql`${column}`;
     }
     // read JSON as JSON
@@ -1030,6 +1031,15 @@ function renderLiteral(expression: ExpressionOf<"literal">, kind: Kind): SQL {
     // type text literals as text
     if (kind === "text") {
         return sql`CAST(${expression.value} AS TEXT)`;
+    }
+    // type boolean literals as each dialect stores them
+    else if (kind === "boolean") {
+        const { value } = expression;
+
+        return dialectSQL({
+            sqlite: sql`CAST(${value === null ? null : Number(value)} AS INTEGER)`,
+            postgresql: sql`CAST(${value} AS BOOLEAN)`,
+        });
     }
     // type JSON literals as JSON
     else if (kind === "json") {
@@ -1054,7 +1064,7 @@ function kindOfCase(
             "QUERY_INVALID",
             "expression is invalid: JSON compared in a case, so read a scalar from it",
         );
-    } else if (compared === undefined) {
+    } else if (compared === undefined || compared === "boolean") {
         return undefined;
     }
 
@@ -1090,7 +1100,7 @@ function kindOfArithmetic(
     kinds.delete("null");
 
     // refuse operands without a numeric kind
-    if (kinds.has(undefined) || kinds.has("text") || kinds.has("json")) {
+    if ([...kinds].some((kind) => kind !== "integer" && kind !== "real")) {
         return undefined;
     }
     // yield reals from a real operand or a division
@@ -1227,8 +1237,8 @@ function arithmetic(
     }
 }
 
-/** Read the kind a literal yields: integer, real, text or null, absent for a boolean. */
-function literalKind(value: Scalar): Kind | "null" | undefined {
+/** Read the kind a literal yields. */
+function literalKind(value: Scalar): Kind | "null" {
     // read numbers as integers or reals
     if (typeof value === "number") {
         return Number.isInteger(value) ? "integer" : "real";
@@ -1241,9 +1251,9 @@ function literalKind(value: Scalar): Kind | "null" | undefined {
     else if (value === null) {
         return "null";
     }
-    // leave a boolean without a kind
+    // read a boolean
     else {
-        return undefined;
+        return "boolean";
     }
 }
 

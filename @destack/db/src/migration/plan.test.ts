@@ -1,6 +1,7 @@
 import { expect, onTestFinished, refusal, test } from "@destack/test";
 import {
     blob,
+    boolean,
     defineTable,
     index,
     integer,
@@ -1789,6 +1790,55 @@ test("fill a real column with a whole number", async () => {
 
     expect(await database.select().from(taskWeighed)).toEqual([
         { id: "a", scope: "inbox", title: "Plan", urgent: 1, weight: 1, dueAt: null },
+    ]);
+});
+
+/** Preferences whose second edition says whether vim's keys apply, for a mode alone. */
+const preferenceKeys = defineTable(
+    "preference",
+    {
+        id: text("id").primaryKey(),
+        mode: text("mode"),
+        isModal: boolean("is_modal"),
+    },
+    {
+        convert: {
+            2: {
+                isModal: Expression.case(
+                    Expression.column("mode"),
+                    [
+                        { when: "vim", then: Expression.literal(true) },
+                        { when: "standard", then: Expression.literal(false) },
+                    ],
+                    Expression.literal(null),
+                ),
+            },
+        },
+    },
+    NEXT_RELEASE,
+);
+
+/** Preferences before their second edition. */
+const preferenceModes = defineTable(
+    "preference",
+    { id: text("id").primaryKey(), mode: text("mode") },
+    {},
+    CURRENT_RELEASE,
+);
+
+test("fill a boolean column by conversion", async () => {
+    // store both modes and none
+    const database = await open([preferenceKeys]);
+    await database.migrate([preferenceModes], { scope: TEST_SCOPE });
+    await database.run(
+        sql`INSERT INTO ${sql.relation(table(preferenceModes))} (id, mode) VALUES ('a', 'vim'), ('b', 'standard'), ('c', NULL)`,
+    );
+    await database.migrate([preferenceKeys], { scope: TEST_SCOPE });
+
+    expect(await database.select().from(preferenceKeys).orderBy(preferenceKeys.id)).toEqual([
+        { id: "a", mode: "vim", isModal: true },
+        { id: "b", mode: "standard", isModal: false },
+        { id: "c", mode: null, isModal: null },
     ]);
 });
 
