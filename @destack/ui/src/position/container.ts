@@ -1,4 +1,4 @@
-import { type Accessor, createSignal, onSettled } from "@destack/view";
+import { type Accessor, createSignal, onFlush } from "@destack/view";
 
 /** The parent of a mounted element. */
 export interface Container {
@@ -10,12 +10,13 @@ export interface Container {
 
 /** Follow the parent of a mounted element. */
 export function createContainer(): Container {
-    // read the parent after the mount
     const [element, setElement] = createSignal<HTMLElement | undefined>(undefined, {
         ownedWrite: true,
     });
-    let mounted: HTMLElement | undefined;
-    onSettled(() => void setElement(mounted?.parentElement ?? undefined));
 
-    return { element, attach: (each) => (mounted = each) };
+    // read the parent once the element is in it
+    const attach = (mounted: HTMLElement): void =>
+        onFlush(() => void setElement(mounted.parentElement ?? undefined));
+
+    return { element, attach };
 }

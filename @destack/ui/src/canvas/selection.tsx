@@ -12,8 +12,9 @@ import {
     createSignal,
     For,
     type JSX,
-    onSettled,
+    onFlush,
     Show,
+    untrack,
     useAction,
     useActions,
     useContext,
@@ -342,11 +343,9 @@ function SelectionChoice<Inputs extends ActionInputs>(properties: {
     readonly action: Action<Inputs>;
 }): JSX.Element {
     // move the choices into the menu where the button does not fit
-    let element: HTMLElement | undefined;
     const [button, setButton] = createSignal<HTMLElement | undefined>(undefined, {
         ownedWrite: true,
     });
-    onSettled(() => void setButton(element));
     const own = useAction(() => ({
         action: properties.action,
         element: button() ?? null,
@@ -354,7 +353,7 @@ function SelectionChoice<Inputs extends ActionInputs>(properties: {
     }));
     useOverflow().add({
         kind: "item",
-        element: () => element,
+        element: () => untrack(button),
         menu: () => <MenuActionInput action={properties.action} />,
     });
 
@@ -367,7 +366,7 @@ function SelectionChoice<Inputs extends ActionInputs>(properties: {
                         title={properties.action.title}
                         icon={properties.action.icon}
                         isDisabled={button() !== undefined && !own.isEnabled()}
-                        onCreate={(created) => (element = created)}
+                        onCreate={(created) => onFlush(() => void setButton(created))}
                     />
                 )}
             />

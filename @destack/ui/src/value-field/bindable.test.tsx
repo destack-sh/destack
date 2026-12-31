@@ -2,7 +2,7 @@ import { type Duration, type JsonValue, present } from "@destack/schema";
 import type { Bindable } from "@destack/style";
 import { expect, test } from "@destack/test";
 import { createSignal, flush, type JSX } from "@destack/view";
-import { render, stubPopovers } from "@destack/view/test";
+import { render, stubPopovers, wait } from "@destack/view/test";
 import {
     ColorInput,
     DimensionInput,
@@ -62,9 +62,10 @@ test("bind a length to a token", () => {
     ]);
 });
 
-test("list matching tokens first", () => {
+test("list matching tokens first", async () => {
     stubPopovers();
     const { click } = draw({ value: 6, unit: "px" }, DimensionInput);
+    await wait(0);
     click("Bind to token");
     const matching = [...document.querySelectorAll("[data-value^=Matching]")].map((item) =>
         item.getAttribute("data-value"),
@@ -73,14 +74,15 @@ test("list matching tokens first", () => {
     expect(matching).toEqual(["Matching {radius.2}"]);
 });
 
-test("detach a token", () => {
+test("detach a token", async () => {
     const { given, click } = draw("{radius.2}", DimensionInput);
+    await wait(0);
     click("Detach from token");
 
     expect(given).toEqual([{ value: 6, unit: "px" }]);
 });
 
-test("offer binding again", () => {
+test("offer binding again", async () => {
     // detach a length, a color, fonts and a duration, then look for each field's bind button
     stubPopovers();
     const cases = [
@@ -91,6 +93,7 @@ test("offer binding again", () => {
             <TimeInput {...properties} icon="timer" />
         )),
     ];
+    await wait(0);
     const after = cases.map(({ container, click }) => {
         click("Detach from token");
 

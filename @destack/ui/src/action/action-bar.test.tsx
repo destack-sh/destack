@@ -55,6 +55,7 @@ test("act on the selected items", async () => {
         { actions },
     );
     flush();
+    await wait(0);
     container.querySelector("button")?.click();
     await wait(0);
 

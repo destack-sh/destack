@@ -569,6 +569,11 @@ export const canvasToolbar = defineScenario({
             click: { role: "button", name: "Fill", within: SELECTED },
             then: [{ count: { css: "[data-slot=menu-choice]" }, is: 2 }],
         },
+        { press: "Escape" },
+        {
+            click: { role: "button", name: "Group", within: SELECTED },
+            then: [{ count: { role: "button", name: "Ungroup", within: SELECTED }, is: 1 }],
+        },
     ],
 });
 

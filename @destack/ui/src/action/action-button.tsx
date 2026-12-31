@@ -9,7 +9,7 @@ import {
     For,
     type JSX,
     omit,
-    onSettled,
+    onFlush,
     Show,
     untrack,
     useAction,
@@ -86,11 +86,6 @@ export function ActionButton<Inputs extends ActionInputs>(
             ? (properties.element ?? null)
             : actions.placeOf(properties.action, own);
     };
-    let created: HTMLElement | undefined;
-    onSettled(() => {
-        // look for what runs it once it is in the page
-        setButton(created);
-    });
     const own = useAction(() => ({
         action: properties.action,
         element: place(),
@@ -135,7 +130,7 @@ export function ActionButton<Inputs extends ActionInputs>(
         <Button
             {...mergeProperties(
                 mergeProperties(attributes, {
-                    ref: (element: HTMLElement) => (created = element),
+                    ref: (element: HTMLElement) => onFlush(() => void setButton(element)),
                     "data-slot": "action-button",
                 }),
                 rest,
