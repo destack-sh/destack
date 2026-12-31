@@ -861,7 +861,7 @@ export class ActionRegistry {
     has(action: Action, focus: Element | null, given: JsonObject = {}): boolean {
         // take a handled action, else one calling a method on a type a scope of the page opens
         const key = DeclarationReference.key(action.reference);
-        const places = this.places(focus);
+        const places = () => this.places(focus);
         this.#revision();
 
         return (
@@ -900,7 +900,7 @@ export class ActionRegistry {
         const handled = [...this.#actions].flatMap(([key, action]) => {
             const handling = this.#find(key, focus, path);
 
-            return handling === undefined || !isGiven(action, places, {})
+            return handling === undefined || !isGiven(action, () => places, {})
                 ? []
                 : [{ action, depth: depthOf(handling.element) }];
         });
@@ -911,7 +911,7 @@ export class ActionRegistry {
             (action) =>
                 action.call !== undefined &&
                 this.#client(action.call) !== undefined &&
-                isGiven(action, places, {}),
+                isGiven(action, () => places, {}),
         );
 
         // put creations last, those a nearer place starts its type's objects in first,
@@ -2088,20 +2088,23 @@ export class ActionRegistry {
 
         // check the method's permission on each target whose access a scope of the page decides
         const { object } = call;
-        const { values } = this.#resolve(action, element, given);
         if (call.target !== undefined) {
+            // read the places around only without given targets
+            const targets =
+                given[call.target] ?? this.#resolve(action, element, given).values[call.target];
             const { permission } = object.method(call.method);
             const change = {
                 method: call.method,
                 ...(call.field === undefined ? {} : { field: call.field }),
             };
 
-            return this.#opened(ActionRegistry.#referencesOf(values[call.target]))
+            return this.#opened(ActionRegistry.#referencesOf(targets))
                 .filter((target) => this.#host?.clients.has(object.governingScope(target)) === true)
                 .map((target) => ({ ...target, permission, ...change }));
         }
 
         // check adding to each parent an attachment or a nested object goes under
+        const { values } = this.#resolve(action, element, given);
         const parent = call.parent ?? (object.parent === undefined ? undefined : "parent");
         const references = parent === undefined ? [] : ActionRegistry.#referencesOf(values[parent]);
         const isAdding = call.parent !== undefined || call.isCreation;
@@ -2529,8 +2532,15 @@ export class ActionRegistry {
 
     /** List what the elements around an element give, the innermost first, the page last. */
     #targets(element: Element | null): ActionTarget[] {
+        // follow the places of each element, and take those that give any
+        const giving = this.#path(element).filter((given) => {
+            given.follow();
+
+            return given.places.length > 0 || given.linked() !== undefined;
+        });
+
         // take a later place of an element before an earlier one
-        const path = this.#path(element).map((given) => ({
+        const path = giving.map((given) => ({
             element: given.element,
             places: given.places.toReversed().map((at) => at(element)),
             linked: given.linked(),
@@ -2550,27 +2560,22 @@ export class ActionRegistry {
         });
     }
 
-    /** List what the element and those around it give the actions, innermost first, page last. */
+    /** List the element and those around it, innermost first, page last. */
     #path(element: Element | null): ActionElement[] {
-        // follow each element up to the page, taking those that give anything
+        // list each element up to the page
         const path: ActionElement[] = [];
-        let root: ActionElement | undefined;
         for (let each = element; each !== null; each = each.parentElement) {
-            root = this.#upsert(each);
-            root.follow();
-            if (!root.isEmpty || root.linked() !== undefined) {
-                path.push(root);
-            }
+            path.push(this.#upsert(each));
         }
-        this.#page.follow();
-        path.push(this.#page);
 
         // read the path anew once a detached element joins the page
+        const root = path.at(-1);
         if (element !== null && !element.isConnected && root !== undefined) {
+            root.follow();
             this.#wait(root);
         }
 
-        return path;
+        return [...path, this.#page];
     }
 
     /** Tell the readers of a detached root once it joins the page. */
@@ -4155,12 +4160,12 @@ export class ActionRegistry {
     #creator(action: Action, element: Element | null): ActionPage | undefined {
         // stay in the panel for an action on an object, or at an element with places
         const page = this.#around;
-        const isPlaced = this.places(element).length > this.places(null).length;
-        if (page === undefined || action.call?.isCreation !== true || isPlaced) {
+        if (page === undefined || action.call?.isCreation !== true) {
             return undefined;
         }
+        const isPlaced = this.places(element).length > this.places(null).length;
 
-        return page.isEnabled(action.reference) ? page : undefined;
+        return !isPlaced && page.isEnabled(action.reference) ? page : undefined;
     }
 
     /** Report whether an action calls a method on a type that a scope of the page opens. */
@@ -4172,12 +4177,12 @@ export class ActionRegistry {
 }
 
 /** Report whether the given values or the places give what an action acts on. */
-function isGiven({ target }: Action, places: readonly Place[], given: JsonObject): boolean {
+function isGiven({ target }: Action, places: () => readonly Place[], given: JsonObject): boolean {
     return (
         target === undefined ||
         target.presence !== "required" ||
         given[target.name] !== undefined ||
-        target.shown(places) !== undefined
+        target.shown(places()) !== undefined
     );
 }
 
