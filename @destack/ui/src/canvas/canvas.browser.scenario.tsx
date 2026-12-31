@@ -40,6 +40,41 @@ export const canvasPaste = defineScenario({
     ],
 });
 
+/** Draw a loop freehand and fill it, then keep the box tool in hand for two boxes. */
+export const canvasFill = defineScenario({
+    of: Canvas,
+    interaction: viewInteraction,
+    name: "fill",
+    layout: "fullscreen",
+    render: () => <Plan />,
+    when: [
+        // draw a loop
+        { focus: PLANE },
+        { press: "d" },
+        { pointerMove: PLANE, position: { x: 1010, y: 520 } },
+        { pointerDown: {} },
+        { pointerMove: PLANE, position: { x: 1200, y: 540 } },
+        { pointerMove: PLANE, position: { x: 1180, y: 680 } },
+        { pointerMove: PLANE, position: { x: 1030, y: 660 } },
+        { pointerMove: PLANE, position: { x: 1012, y: 524 } },
+        { pointerUp: {} },
+
+        // fill it
+        { press: "v" },
+        { click: PLANE, position: { x: 1105, y: 530 } },
+        { click: { role: "button", name: "Fill" } },
+        { click: { role: "menuitemradio", name: "Solid" } },
+
+        // keep the box tool for two boxes
+        { focus: PLANE },
+        { press: "q" },
+        { press: "r" },
+        { click: PLANE, position: { x: 160, y: 700 } },
+        { click: PLANE, position: { x: 400, y: 700 } },
+        { press: "Escape", then: [{ count: { css: "[data-shape=shape-3]" }, is: 1 }] },
+    ],
+});
+
 /** Press a tool's key while the shapes are on their way. */
 export const canvasLoad = defineScenario({
     of: Canvas,
