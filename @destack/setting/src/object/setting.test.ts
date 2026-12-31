@@ -1,4 +1,11 @@
-import { Subject } from "@destack/sync";
+import { principal, universe } from "@destack/access";
+import { TestAccess } from "@destack/access/test";
+import { TestDatabase } from "@destack/db/test";
+import { TaskGroup } from "@destack/environment";
+import { Observable, ObjectRemote, Subscription } from "@destack/object/client";
+import { DeviceReplica } from "@destack/object/device";
+import { Scope, Subject } from "@destack/sync";
+import { SyncError } from "@destack/sync/error";
 import { expect, onTestFinished, refusal, test } from "@destack/test";
 import { deviceSetting, setting, SettingValue } from "./index.ts";
 import settingPackage from "../package.ts";
@@ -7,14 +14,15 @@ import {
     aliceUser,
     installation,
     named,
+    required,
     selection,
     space,
 } from "../../tests/fixture/value.ts";
 import { editor, lineNumbers, SETTINGS } from "../../tests/fixture/setting/index.ts";
 import { openSettingStore } from "../test/index.ts";
-import { revision } from "@destack/object";
+import { ObjectConnectionState, revision } from "@destack/object";
 import { PackageId } from "@destack/package";
-import { schema } from "@destack/schema";
+import { present, schema } from "@destack/schema";
 
 test("write declared values", async () => {
     // serve Alice's personal scope, writing as her
@@ -340,5 +348,99 @@ test("read the values of one place and package alone", async () => {
     expect([await read(editor.reference.packageId), await read(other)]).toEqual([
         [everywhere.id, inSpace.id, inInstallation.id].toSorted(),
         [],
+    ]);
+});
+
+test("follow scope values after an offline start", async () => {
+    // set the editor mode in a space of Alice's, and above it
+    await using served = await openSettingStore({ settings: SETTINGS, owners: [aliceUser] });
+    const { scope } = served;
+    const created = await served
+        .as(alice)
+        .client(settingPackage)
+        .setting.create({ scope, ...named(editor), mode: "recommend", value: "vim", edition: 1 });
+    const access = new TestAccess(served.database, served.environment);
+    await access.replicateOwner(
+        universe.reference(Scope.universe.id, Scope.universe.id),
+        aliceUser,
+        0,
+    );
+    const above: SettingValue = { ...required, scope: Scope.universe.id };
+    await served.database.commit(async (transaction) => {
+        await transaction.write({ table: setting.table, before: null, after: above });
+    });
+
+    // reach the home only once the network returns
+    const returned = Promise.withResolvers<void>();
+    const lost = SyncError.of("CONNECTION_UNAVAILABLE", "connection is unavailable: no network");
+    const connection = new Observable(ObjectConnectionState.offline(lost));
+    const { handle } = present(served.type(setting.typeReference), "the setting package's server");
+    const home = served.as(aliceUser).connect(handle, { scope });
+    const remote: ObjectRemote = {
+        ...ObjectRemote.unanswered(),
+        connection,
+        caller: async (...call) => {
+            await returned.promise;
+
+            return await home.caller(...call);
+        },
+        request: async (...call) => {
+            await returned.promise;
+
+            return await home.request(...call);
+        },
+        stream: async function* (...call) {
+            await returned.promise;
+            yield* home.stream(...call);
+        },
+    };
+
+    // open the space on a new device, which has none of its rows
+    const { environment } = served;
+    const objects = { setting, deviceSetting };
+    const storage = await TestDatabase.create(DeviceReplica.tables(objects), {
+        environment,
+        dialect: "sqlite",
+        isMigrated: false,
+    });
+    await DeviceReplica.migrate(storage.database, scope, objects);
+    const replica = await DeviceReplica.open({
+        environment,
+        database: storage.database,
+        objects,
+        scope,
+        caller: aliceUser,
+        device: principal.device.reference(
+            Scope.universe.id,
+            schema.identifier("device").parse("device-019f5530-8000-7000-8000-000000000031"),
+        ),
+        remote,
+    });
+    const stopping = new AbortController();
+    const tasks = new TaskGroup(stopping.signal);
+    tasks.run((signal) => replica.$run(signal));
+    served.defer(async () => {
+        stopping.abort();
+        await tasks.join();
+        await replica.$close();
+        await storage.close();
+    });
+
+    // follow its values while offline, then with the network
+    const live = SettingValue.values(replica, editor.reference.packageId, { scope }).subscribe();
+    served.defer(() => live.close());
+    const values = Subscription.values(live, stopping.signal);
+    const offline = await values.next();
+    connection.set(ObjectConnectionState.online);
+    returned.resolve();
+    let online = await values.next();
+    while (online.done !== true && online.value.values.length < 2) {
+        online = await values.next();
+    }
+
+    // expect the space alone without values, then the values of its whole chain
+    expect([offline.value, online.value]).toEqual([
+        { chain: [scope], values: [], device: [] },
+        { chain: [scope, Scope.universe.id], values: [above, created], device: [] },
     ]);
 });

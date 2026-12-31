@@ -1,3 +1,5 @@
+import { abortable } from "@destack/environment";
+import { Failure } from "@destack/error";
 import { SettingError } from "../error/index.ts";
 import { DeclarationReference } from "@destack/package/declare";
 import { LogPosition, type SelectRecord } from "@destack/db";
@@ -8,7 +10,15 @@ import { principal } from "@destack/access";
 import { Setting } from "../setting/setting.ts";
 import { SettingPlacement, SettingSelection } from "../setting/placement.ts";
 import { DeviceValue, SettingResolution } from "../setting/resolution.ts";
-import { EVERY_SCOPE, defineObject, field, declarable, propagated, tracked } from "@destack/object";
+import {
+    EVERY_SCOPE,
+    ObjectConnectionState,
+    defineObject,
+    field,
+    declarable,
+    propagated,
+    tracked,
+} from "@destack/object";
 import {
     Subscription,
     Observable,
@@ -234,38 +244,80 @@ export const SettingValue = {
         const places = device === undefined ? [scope] : [scope, device];
         const placing = { scope: EVERY_SCOPE, where: { ...where, scope: { in: places } } };
 
+        // open the values of a chain
+        const follow = (chain: readonly string[]): Subscription<SettingChain> => {
+            // follow the values the chain places, and the device's own
+            const values = node
+                .$collection(setting)
+                .findMany({ scope: EVERY_SCOPE, where: { ...where, scope: { in: [...chain] } } })
+                .subscribe();
+            const devices =
+                device === undefined
+                    ? undefined
+                    : node
+                          .$collection(deviceSetting)
+                          .findMany({ where: { scope: device, packageId } })
+                          .subscribe();
+            const followed = devices === undefined ? [values] : [values, devices];
+            const read = async (): Promise<SettingChain> => ({
+                chain: [...chain],
+                values: [...(await values.read())],
+                device: devices === undefined ? [] : [...(await devices.read())],
+            });
+
+            return Subscription.from({
+                ready: Promise.all(followed.map((live) => live.ready)).then(() => {}),
+                read,
+                latest: () => undefined,
+                watch: (signal) => watchChain(followed, read, signal),
+                close: async () => {
+                    await Promise.all(followed.map((live) => live.close()));
+                },
+            });
+        };
+
         return ObjectQuery.of(setting, placing, node.$source.connection, () =>
             Subscription.defer(async () => {
-                // read the chain once the caller's access rows arrive
-                await node.$ready;
-                const chain = [...(await node.$chain(scope))];
+                // follow the chain of a scope that the device has
+                const chain = await readChain(node, scope);
+                if (chain !== undefined) {
+                    return follow(chain);
+                }
 
-                // follow the values the chain places, and the device's own
-                const values = node
-                    .$collection(setting)
-                    .findMany({ scope: EVERY_SCOPE, where: { ...where, scope: { in: chain } } })
-                    .subscribe();
-                const devices =
-                    device === undefined
-                        ? undefined
-                        : node
-                              .$collection(deviceSetting)
-                              .findMany({ where: { scope: device, packageId } })
-                              .subscribe();
-                const followed = devices === undefined ? [values] : [values, devices];
-                const read = async (): Promise<SettingChain> => ({
-                    chain,
-                    values: [...(await values.read())],
-                    device: devices === undefined ? [] : [...(await devices.read())],
+                // follow the scope alone while offline, then its chain once the access rows arrive
+                const alone = follow([scope]);
+                const closing = new AbortController();
+                const whole = Subscription.defer(async () => {
+                    await abortable(node.$ready, closing.signal);
+
+                    return follow(await node.$chain(scope));
                 });
+                const arrived = new AbortController();
+                whole.ready.catch(() => undefined).finally(() => arrived.abort());
 
                 return Subscription.from({
-                    ready: Promise.all(followed.map((live) => live.ready)).then(() => {}),
-                    read,
+                    ready: whole.ready,
+                    read: async () => await (arrived.signal.aborted ? whole : alone).read(),
                     latest: () => undefined,
-                    watch: (signal) => watchChain(followed, read, signal),
+                    watch: async function* (signal) {
+                        // follow the scope until its chain arrives
+                        const waiting = AbortSignal.any([signal, arrived.signal]);
+                        try {
+                            for await (const snapshot of Subscription.watch(alone, waiting)) {
+                                yield { ...snapshot, isComplete: false };
+                            }
+                        } catch (error) {
+                            if (!arrived.signal.aborted) {
+                                throw error;
+                            }
+                        }
+
+                        // follow the chain
+                        yield* Subscription.watch(whole, signal);
+                    },
                     close: async () => {
-                        await Promise.all(followed.map((live) => live.close()));
+                        closing.abort();
+                        await Promise.all([alone.close(), whole.close()]);
                     },
                 });
             }),
@@ -300,6 +352,32 @@ function matchOverride<Id extends string>(
     id: Id | undefined,
 ): { OR: ({ isNull: true } | { eq: Id })[] } {
     return { OR: [{ isNull: true }, ...(id === undefined ? [] : [{ eq: id }])] };
+}
+
+/** Read a scope's chain, absent while offline on a device that lacks it. */
+async function readChain(
+    node: ObjectReplica,
+    scope: string,
+): Promise<readonly string[] | undefined> {
+    // wait for the caller's access rows, unless the connection goes offline first
+    const waiting = new AbortController();
+    const offline = node.$source.connection
+        .until((state) => ObjectConnectionState.isOffline(state), waiting.signal)
+        .then(
+            () => true,
+            () => false,
+        );
+    const isOffline = await Promise.race([node.$ready.then(() => false), offline]).finally(() =>
+        waiting.abort(),
+    );
+
+    // read the chain
+    return await node.$chain(scope).catch((error: unknown) => {
+        if (isOffline && Failure.of(error).reason === "SCOPE_NOT_FOUND") {
+            return undefined;
+        }
+        throw error;
+    });
 }
 
 /** Yield a chain's values at each change. */
