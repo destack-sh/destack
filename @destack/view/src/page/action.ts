@@ -2078,17 +2078,22 @@ export class ActionRegistry {
             const client = host.clients.get(scope) ?? (await host.open(scope, stopping));
             await client.$declare([call.object.typeReference]);
 
-            // pick the targets' type, else the parents' type
+            // pick the targets' type or that of the parents' pairs, else the parents' type
+            const isPairing = call.isPairing(input);
             const type =
-                call.target === undefined
+                call.target === undefined && !isPairing
                     ? client.$type(ActionRegistry.#parentType(call))
                     : call.object;
-            const where = { id: { in: references.map(({ id }) => id) } };
+            const some = { id: { in: references.map(({ id }) => id) } };
+            const where = isPairing ? { parent: some } : some;
             const query = { where, ...type.scopeRead(scope) };
             const followed = client.$collection(type).findMany(query).subscribe();
 
-            // wait until every object is read
-            const whole = Subscription.whole(followed, (rows) => rows.length === references.length);
+            // wait until every object is read, or the whole query of pairs
+            const whole = Subscription.whole(
+                followed,
+                (rows) => !isPairing && rows.length === references.length,
+            );
             const live = Subscription.counted(whole, client.$environment.scheduler);
             try {
                 for await (const rows of Subscription.values(live, stopping)) {
