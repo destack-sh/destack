@@ -10,6 +10,7 @@ import {
 } from "@destack/object";
 import { Subject } from "@destack/sync";
 import { usePeriod, Value } from "../value-field/index.ts";
+import { transition } from "@destack/theme/motion";
 import { swatches } from "@destack/theme/swatch";
 import type { Hue } from "@destack/style";
 import { media } from "@destack/style/media.stylex";
@@ -497,7 +498,7 @@ export function ActivityWords(properties: ActivityElementProperties<HTMLSpanElem
 export function ActivityActions(
     properties: ActivityElementProperties<HTMLDivElement>,
 ): JSX.Element {
-    return renderElement("div", "activity-actions", properties, styles.corner);
+    return renderElement("div", "activity-actions", properties, [styles.corner, transition.reveal]);
 }
 
 /** How an item's card looks: framed as a post, or plain as something said. */

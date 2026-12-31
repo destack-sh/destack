@@ -14,6 +14,7 @@ import { canonicalize, present } from "@destack/schema";
 import * as style from "@destack/style";
 import { media } from "@destack/style/media.stylex";
 import { ObjectReference, ObjectTypeReference } from "@destack/sync";
+import { transition } from "@destack/theme/motion";
 import { color, icon, radius, size, space, weight } from "@destack/theme/tokens.stylex";
 import {
     type Accessor,
@@ -598,7 +599,7 @@ export function FacetBar(): JSX.Element {
     const share = () => state.count / Math.max(state.most, 1);
 
     return (
-        <span aria-hidden="true" {...style.attrs(styles.track, styles.resting)}>
+        <span aria-hidden="true" {...style.attrs(styles.track, styles.resting, transition.reveal)}>
             <span {...style.attrs(styles.bar, styles.share(share()))} />
         </span>
     );
@@ -628,7 +629,11 @@ export function FacetActions(properties: {
     const locale = useLocale();
     const digits = () => locale().number(state.total).length;
 
-    return <div {...style.attrs(styles.actions(digits()))}>{properties.children}</div>;
+    return (
+        <div {...style.attrs(styles.actions(digits()), transition.reveal)}>
+            {properties.children}
+        </div>
+    );
 }
 
 /** Render an action of a row as an icon with a hint. */

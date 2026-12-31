@@ -24,6 +24,7 @@ import { ObjectReference } from "@destack/sync";
 import * as style from "@destack/style";
 import { media } from "@destack/style/media.stylex";
 import { HUES, SwatchName } from "@destack/style";
+import { transition } from "@destack/theme/motion";
 import { text } from "@destack/theme/text";
 import { color, radius, size, space, stroke, weight } from "@destack/theme/tokens.stylex";
 import {
@@ -2109,7 +2110,11 @@ export function ObjectPropertyActions(properties: {
     readonly children: JSX.Element;
 }): JSX.Element {
     return (
-        <div data-slot="object-property-actions" data-edge="end" {...style.attrs(styles.actions)}>
+        <div
+            data-slot="object-property-actions"
+            data-edge="end"
+            {...style.attrs(styles.actions, transition.reveal)}
+        >
             {properties.children}
         </div>
     );

@@ -12,6 +12,7 @@ import { JsonValue, present } from "@destack/schema";
 import * as style from "@destack/style";
 import { media } from "@destack/style/media.stylex";
 import { ObjectReference } from "@destack/sync";
+import { transition } from "@destack/theme/motion";
 import { text } from "@destack/theme/text";
 import { color, icon, size, space, swatch } from "@destack/theme/tokens.stylex";
 import {
@@ -496,7 +497,11 @@ export function RevisionUndo(properties: {
     return (
         <span
             data-slot="revision-undo"
-            {...style.attrs(styles.undo, properties.isLasting === true && styles.lasting)}
+            {...style.attrs(
+                styles.undo,
+                transition.reveal,
+                properties.isLasting === true && styles.lasting,
+            )}
         >
             {properties.children}
         </span>

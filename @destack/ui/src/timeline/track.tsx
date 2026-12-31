@@ -1,3 +1,4 @@
+import { transition } from "@destack/theme/motion";
 import { swatches } from "@destack/theme/swatch";
 import { t } from "@destack/locale";
 import * as style from "@destack/style";
@@ -430,7 +431,10 @@ function UndatedTrack(properties: {
         >
             {/* The hint on a hovered or focused row, before any sweep */}
             <Show when={sweep.span() === undefined && state.options.onItemsChange !== undefined}>
-                <span data-slot="timeline-undated-hint" {...style.attrs(text.xs, styles.hint)}>
+                <span
+                    data-slot="timeline-undated-hint"
+                    {...style.attrs(text.xs, styles.hint, transition.reveal)}
+                >
                     {locale().render(t`Drag to set dates`)}
                 </span>
             </Show>

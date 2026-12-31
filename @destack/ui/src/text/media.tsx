@@ -11,6 +11,7 @@ import { present } from "@destack/schema";
 import { ObjectReference } from "@destack/sync";
 import * as style from "@destack/style";
 import { media } from "@destack/style/media.stylex";
+import { transition } from "@destack/theme/motion";
 import { surface } from "@destack/theme/surface";
 import { color, radius, space, stroke } from "@destack/theme/tokens.stylex";
 import {
@@ -392,7 +393,7 @@ function TextEmbedPicture(properties: {
             {/* Tools and open button, shown on hover and focus */}
             <Toolbar
                 aria-label={locale().render(t.context("label")`Image`)}
-                xstyle={[surface.overlay, styles.tools]}
+                xstyle={[surface.overlay, styles.tools, transition.reveal]}
             >
                 {properties.tools}
                 <ToolbarButton
@@ -493,7 +494,7 @@ function TextEmbedHandle(properties: {
 
     return (
         <div
-            {...style.attrs(styles.handle)}
+            {...style.attrs(styles.handle, transition.reveal)}
             role="slider"
             tabindex="0"
             aria-label={locale().render(t.context("label")`Width`)}

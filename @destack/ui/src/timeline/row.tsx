@@ -1,3 +1,4 @@
+import { transition } from "@destack/theme/motion";
 import { state } from "@destack/theme/state";
 import { Icon } from "@destack/ui/icon";
 import { nth } from "@destack/schema";
@@ -291,7 +292,7 @@ export function TimelineRowGrip(properties: TimelineElementProperties): JSX.Elem
         "span",
         "timeline-row-grip",
         properties,
-        [text.xs, state.hoverText, styles.grip],
+        [text.xs, state.hoverText, styles.grip, transition.reveal],
         mergeProperties(
             mergeProperties({ ref: (created: HTMLElement) => (element = created) }, grip),
             {

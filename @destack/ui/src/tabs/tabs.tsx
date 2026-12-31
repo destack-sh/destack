@@ -1,6 +1,7 @@
 import { field } from "@destack/object";
 import type { ObjectReference } from "@destack/sync";
 import { t } from "@destack/locale";
+import { transition } from "@destack/theme/motion";
 import { state } from "@destack/theme/state";
 import * as style from "@destack/style";
 import { surface } from "@destack/theme/surface";
@@ -1033,15 +1034,29 @@ export function TabsClose(
                 // show the cross in place of what is there at rest
                 return "children" in properties ? (
                     <span {...style.attributes([styles.closeFaces])}>
-                        <span {...style.attributes([styles.closeFace, styles.rest])}>
+                        <span
+                            {...style.attributes([
+                                styles.closeFace,
+                                styles.rest,
+                                transition.reveal,
+                            ])}
+                        >
                             {properties.children}
                         </span>
-                        <span {...style.attributes([styles.closeFace, styles.over])}>
+                        <span
+                            {...style.attributes([
+                                styles.closeFace,
+                                styles.over,
+                                transition.reveal,
+                            ])}
+                        >
                             <Icon icon="x" />
                         </span>
                     </span>
                 ) : (
-                    <span {...style.attributes([styles.closeFace, styles.cross])}>
+                    <span
+                        {...style.attributes([styles.closeFace, styles.cross, transition.reveal])}
+                    >
                         <Icon icon="x" />
                     </span>
                 );

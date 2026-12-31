@@ -1,3 +1,4 @@
+import { transition } from "@destack/theme/motion";
 import { state } from "@destack/theme/state";
 import * as style from "@destack/style";
 import { media } from "@destack/style/media.stylex";
@@ -2034,7 +2035,7 @@ export function BoardColumnHandle(properties: SortableHandleProperties): JSX.Ele
         <SortableHandle
             data-slot="board-column-handle"
             {...properties}
-            xstyle={[styles.grip, properties.xstyle]}
+            xstyle={[styles.grip, transition.reveal, properties.xstyle]}
         />
     );
 }

@@ -1,5 +1,6 @@
 import { type Direction, t } from "@destack/locale";
 import * as style from "@destack/style";
+import { transition } from "@destack/theme/motion";
 import { state } from "@destack/theme/state";
 import { radius, space, stroke, swatch } from "@destack/theme/tokens.stylex";
 import { type JSX, omit, Show, untrack, useLocale } from "@destack/view";
@@ -134,14 +135,14 @@ const EDGES = {
         edge: "start",
         drag: (drags: TimelineBarDrags) => drags.linkStart,
         label: (item: string) => t`Link from the start of ${item}`,
-        xstyle: [styles.connector, styles.connectorStart, styles.beforeBar],
+        xstyle: [styles.connector, transition.reveal, styles.connectorStart, styles.beforeBar],
     },
     "link-end": {
         slot: "timeline-bar-connector",
         edge: "end",
         drag: (drags: TimelineBarDrags) => drags.linkEnd,
         label: (item: string) => t`Link from the end of ${item}`,
-        xstyle: [styles.connector, styles.connectorEnd, styles.afterBar],
+        xstyle: [styles.connector, transition.reveal, styles.connectorEnd, styles.afterBar],
     },
 } as const;
 
@@ -198,7 +199,7 @@ function ProgressHandle(properties: TimelineBarHandleProperties): JSX.Element {
         "span",
         "timeline-bar-progress-grip",
         rest,
-        () => [state.touch, styles.grip, places.at(bar.progress() ?? 0)],
+        () => [state.touch, styles.grip, transition.reveal, places.at(bar.progress() ?? 0)],
         mergeProperties(mergeProperties(bar.progressDrag, { onKeyDown }), {
             role: "slider" as const,
             tabindex: -1,

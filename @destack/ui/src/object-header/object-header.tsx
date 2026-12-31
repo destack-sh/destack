@@ -370,7 +370,7 @@ export function ObjectHeader(properties: ObjectHeaderProperties): JSX.Element {
                                 />
                             </Show>
                         </Show>
-                        <span {...style.attrs(styles.react)}>
+                        <span {...style.attrs(styles.react, transition.reveal)}>
                             <Show when={reactions()}>
                                 {(rows) => (
                                     <ObjectReactionButton

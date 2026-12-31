@@ -1,5 +1,6 @@
 import * as style from "@destack/style";
 import { media } from "@destack/style/media.stylex";
+import { transition } from "@destack/theme/motion";
 import { text } from "@destack/theme/text";
 import { color, icon, size, space, swatch, weight } from "@destack/theme/tokens.stylex";
 import { t } from "@destack/locale";
@@ -392,7 +393,7 @@ export function ObjectListItemUnread(): JSX.Element {
             data-slot="object-list-item-unread"
             role="img"
             aria-label={locale().render(t.context("label")`Unread`)}
-            {...style.attrs(styles.unread)}
+            {...style.attrs(styles.unread, transition.reveal)}
         >
             <CounterBadge
                 aria-hidden="true"

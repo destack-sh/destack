@@ -3,6 +3,7 @@ import { field } from "@destack/object";
 import type { Clock } from "@destack/environment";
 import { media } from "@destack/style/media.stylex";
 import * as style from "@destack/style";
+import { transition } from "@destack/theme/motion";
 import * as typography from "@destack/theme/text";
 import {
     color,
@@ -572,7 +573,7 @@ export const MessageToolbar = defineComponent({
                 data-slot="message-toolbar"
                 {...rest}
                 xstyle={[
-                    properties.autohide !== "never" && styles.actions,
+                    properties.autohide !== "never" && [styles.actions, transition.reveal],
                     properties.autohide === "not-last" && styles.last,
                     properties.placement === "float" && [surface.popover, styles.float],
                     properties.placement === "float" && align() === "end" && styles.floatEnd,
