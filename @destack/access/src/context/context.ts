@@ -1,5 +1,5 @@
 import { type Identifier, Instant, JsonValue, schema } from "@destack/schema";
-import { PackageId } from "@destack/package";
+import { PackageId, PackageVersion } from "@destack/package";
 import { Scope, Subject, SyncError, Watermark } from "@destack/sync";
 import type { Scalar } from "@destack/db";
 import { AccessError } from "../error/index.ts";
@@ -134,6 +134,8 @@ const credentialSchema = schema.object({
             }),
         )
         .exactOptional(),
+    /** The published release that the installation calling runs, absent for one not stated. */
+    release: PackageVersion.exactOptional(),
     /** Trusted attributes access policies read, such as IAM's condition keys. */
     attributes: schema.record(schema.string(), Attribute).exactOptional(),
     /** The log positions its grants were written at, which decisions under it wait for. */

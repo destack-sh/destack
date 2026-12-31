@@ -1,7 +1,7 @@
 import type { Crypto, Environment } from "@destack/environment";
 import type { DatabaseConnection } from "@destack/db/database";
 import { IdentityError, Jws, Jwt, type JwtClaims, PublicKey } from "@destack/identity";
-import type { PackageId } from "@destack/package";
+import { type PackageId, PackageVersion } from "@destack/package";
 import { Digest, schema, Uuid } from "@destack/schema";
 import type { Subject } from "@destack/sync";
 import {
@@ -24,6 +24,12 @@ export const ASSERTION_LIFETIME_MILLISECONDS = 300_000;
 
 /** How long a signed assertion lives by default: a minute, one request and its retries. */
 const SIGNED_LIFETIME_MILLISECONDS = 60_000;
+
+/** What an assertion states about its principal. */
+const StatedClaims = schema.looseObject({
+    /** The published release that an installation runs, absent for one not stated. */
+    release: PackageVersion.exactOptional(),
+});
 
 /** A principal's published key that signs its assertions. */
 export interface AssertionKey {
@@ -146,13 +152,27 @@ export class AssertionVerifier {
             );
         }
 
+        // read the release an installation's space states
+        const stated = StatedClaims.safeParse(claims);
+        if (!stated.success) {
+            throw AccessError.of(
+                "ASSERTION_UNAUTHENTICATED",
+                "authentication required: assertion does not verify",
+            );
+        }
+
         // spend it once under its key, refusing one spent before, and answer the key's principal
         const expiresAt = exp * 1000;
         const digest = await Digest.of(JSON.stringify([key.id, jti]), this.options.crypto);
         await new Nonce(digest, expiresAt).spend(this.options.database, now);
 
         return {
-            authentication: asserted(key, sub, this.options.audience, now, expiresAt),
+            authentication: asserted(key, sub, {
+                audience: this.options.audience,
+                now,
+                expiresAt,
+                release: stated.data.release,
+            }),
             claims,
         };
     }
@@ -178,14 +198,22 @@ export interface AssertionVerifierOptions {
 function asserted(
     key: AssertionKey,
     sub: string,
-    audience: PackageId,
-    now: number,
-    expiresAt: number,
+    context: {
+        /** The package serving the token endpoint. */
+        readonly audience: PackageId;
+        /** The time of the verification. */
+        readonly now: number;
+        /** The time the assertion expires. */
+        readonly expiresAt: number;
+        /** The release that the installation runs, absent for one not stated. */
+        readonly release: PackageVersion | undefined;
+    },
 ): Authentication {
     // take the key's machine or space, or an installation its space signs for
     const subject = assertedSubject(key, sub);
     const isMachine = principal.machine.is(subject);
     const isSpace = principal.space.is(subject);
+    const { audience, now, expiresAt, release } = context;
 
     return {
         caller: Caller.of(subject),
@@ -195,6 +223,7 @@ function asserted(
             audience,
             // bind an installation to its space, while a machine or a space acts as itself
             ...(isMachine || isSpace ? {} : { scope: subject.scope }),
+            ...(isMachine || isSpace || release === undefined ? {} : { release }),
             verifiedAt: now,
             expiresAt,
             assurance: { level: KEY_ASSURANCE, authenticatedAt: now },
