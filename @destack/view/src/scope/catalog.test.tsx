@@ -924,8 +924,8 @@ async function openFolder(owner: ObjectReference) {
     }): JSX.Element => {
         attempts += 1;
         const client = useClient({ folder });
-        const id = folder.identifier(properties.parameters.folder.id);
-        const shown = useQuery(() => client.folder.findFirst({ where: { id } }));
+        const id = () => folder.identifier(properties.parameters.folder.id);
+        const shown = useQuery(() => client.folder.findFirst({ where: { id: id() } }));
 
         return (
             <Show when={shown()} fallback={<NotFound object={properties.parameters.folder} />}>

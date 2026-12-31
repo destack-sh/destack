@@ -2,7 +2,7 @@ import { t } from "@destack/locale";
 import { present, schema } from "@destack/schema";
 import { ObjectReference } from "@destack/sync";
 import { expect, test } from "@destack/test";
-import { createMemo, createSignal, flush } from "../solid/reactive.ts";
+import { createMemo, createSignal, flush, untrack } from "../solid/reactive.ts";
 import { For, Show } from "../solid/flow.ts";
 import { Loading } from "../solid/loading.ts";
 import { defineRoute, defineView } from "../declare/view.ts";
@@ -278,6 +278,48 @@ test("keep the shown route's parameters while the next one loads", async () => {
 
     // expect the folder's name at each step
     expect({ waiting, named }).toEqual({ waiting: "drafts", named: ["drafts", "drafts"] });
+});
+
+test("follow parameters in a page", async () => {
+    // show a search by its text, counting its mounts
+    const mounted: string[] = [];
+    const search = defineRoute("/search/:text", {
+        title: t`Search`,
+        parameters: { text: schema.string() },
+        component: async () => ({
+            default: (properties: { readonly parameters: { readonly text: string } }) => {
+                mounted.push(untrack(() => properties.parameters.text));
+
+                return <p>{properties.parameters.text}</p>;
+            },
+        }),
+    });
+    const notes = defineView({
+        name: "notes",
+        title: t`Notes`,
+        routes: [search],
+        component: async () => ({ default: () => <Outlet view={notes} /> }),
+        render: {
+            mode: "static",
+            origin: "https://example.test",
+            pages: async () => ({ paths: ["/search/a"] }),
+        },
+    });
+    await notes.preload();
+    const environment = testBrowser();
+    environment.navigation.replace("https://example.test/search/a");
+    const { container } = render(() => <ViewContent view={notes} />, { environment });
+    const shown = () => container.querySelector("p")?.textContent;
+    await expect.poll(shown).toBe("a");
+    const page = container.querySelector("p");
+
+    // type on, and expect the same page with the new text
+    environment.navigation.replace("https://example.test/search/ab");
+    await expect.poll(shown).toBe("ab");
+    expect({ mounted, isSame: container.querySelector("p") === page }).toEqual({
+        mounted: ["a"],
+        isSame: true,
+    });
 });
 
 /** Render notes at Start, with an archive link around the outlet and one in the route. */

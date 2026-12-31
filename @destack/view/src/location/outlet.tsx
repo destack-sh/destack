@@ -327,6 +327,12 @@ function RouteOutlet<State extends schema.Object>(
                     const component = routeComponent(untrack(location).route.component);
                     log.info("destack.view.route.show", { "url.path": path });
 
+                    // follow the parameters until another route or object shows
+                    const shownParameters = createMemo(
+                        (before: Readonly<Record<string, unknown>> | undefined) =>
+                            before === undefined || shownKey() === key ? parameters() : before,
+                    );
+
                     // store the covers of the objects it shows as they change
                     if (queue !== null) {
                         for (const { type } of mount().covers) {
@@ -347,7 +353,11 @@ function RouteOutlet<State extends schema.Object>(
                             }
                         },
                         get children() {
-                            return createComponent(component, { parameters: parameters() });
+                            return createComponent(component, {
+                                get parameters() {
+                                    return shownParameters();
+                                },
+                            });
                         },
                     });
                 });
@@ -409,7 +419,7 @@ export function NotFound(properties: {
     /** The object's type, and its identifier or the word. */
     readonly object: Pick<ObjectReference, "type" | "id">;
 }): JSX.Element {
-    const { type, id } = properties.object;
+    const { type, id } = untrack(() => properties.object);
     throw ViewError.of("OBJECT_NOT_FOUND", `${type} '${id}' not found`);
 }
 
