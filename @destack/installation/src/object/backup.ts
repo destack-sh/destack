@@ -1,7 +1,16 @@
 import { none, role, through } from "@destack/access";
 import { sudo } from "@destack/account/authentication";
 import { space } from "@destack/account/object";
-import { Condition, type SelectRecord } from "@destack/db";
+import {
+    blob,
+    Condition,
+    defineTable,
+    Expression,
+    index,
+    integer,
+    type SelectRecord,
+    text,
+} from "@destack/db";
 import type { Snapshot } from "@destack/db/database";
 import { CatalogIconName } from "@destack/icon";
 import { argument, BYTES, Message, plural, t } from "@destack/locale";
@@ -510,8 +519,8 @@ export const backup = defineObject(
             omitted: field.json(schema.array(BackupOmission)).default([]).hidden(),
             /** The digest of the space's snapshot, absent until copied. */
             snapshot: field.string(Digest).optional().guard({ read: "control" }).hidden(),
-            /** The blobs of the snapshot, which stay stored with the backup. */
-            blobs: field.blobs().default([]).guard({ read: "control" }).hidden(),
+            /** The order among the backups of the space, absent until copied. */
+            sequence: field.integer().optional().guard({ read: "control" }).hidden(),
 
             /** The backup whose restore it undoes, absent for one a person made. */
             undoes: field
@@ -546,6 +555,11 @@ export const backup = defineObject(
             restore: field.json(BackupRestore).optional().hidden(),
             /** Until when the restore waits for apps that deploy, absent for none. */
             waitsUntil: field.time().optional().hidden(),
+        },
+        // expire the backups before the second edition, whose blobs are not listed
+        convert: { 2: { expiresAt: Expression.column("createdAt") } },
+        constraints: {
+            sequence: { kind: "index", on: ["scope", "sequence"] },
         },
         access: {
             permissions: {
@@ -582,7 +596,7 @@ export const backup = defineObject(
                     "file",
                     "omitted",
                     "snapshot",
-                    "blobs",
+                    "sequence",
                     "contents",
                     "size",
                     "changes",
@@ -688,6 +702,26 @@ export const backup = defineObject(
             isUndoable: false,
         }),
     }),
+);
+
+/** The blobs of backups, a row for each range of backups in sequence that have one. */
+export const backupBlob = defineTable(
+    "backup_blob",
+    {
+        /** The space. */
+        scope: text("scope").primaryKey(),
+        /** The blob. */
+        digest: blob("digest").primaryKey(),
+        /** The sequence of the first backup of the range. */
+        first: integer("first").primaryKey(),
+        /** The sequence of the last backup, absent while the latest one has the blob. */
+        last: integer("last"),
+    },
+    {
+        restore: "none",
+        log: {},
+        constraints: (table) => [index("backup_blob_digest").on(table.digest)],
+    },
 );
 
 /** A copy of a space's objects and files. */

@@ -5,6 +5,7 @@ import { defineMount, definePackage } from "@destack/object";
 import { catalog, declaration, module, symbol } from "./object/graph.ts";
 import {
     backup,
+    backupBlob,
     build,
     compile,
     deployment,
@@ -71,8 +72,8 @@ export default definePackage({
         reading,
         usage,
     ],
-    // the index of the space's builds, beside its objects
-    tables: BUILD_STORE_TABLES,
+    // the index of the space's builds and the blobs of its backups, beside its objects
+    tables: [...BUILD_STORE_TABLES, backupBlob],
     mounts: [
         defineMount({ name: "handoff", path: HANDOFF_PATH, callers: [principal.machine] }),
         defineMount({ name: "push", path: PUSH_PATH, callers: [principal.machine] }),
