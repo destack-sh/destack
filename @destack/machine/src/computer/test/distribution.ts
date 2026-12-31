@@ -143,9 +143,6 @@ const TEST_COMMIT = "0".repeat(40);
 /** How long a region home may take to serve its forge: 30 s for a fresh home's deploy. */
 const FORGE_MILLISECONDS = 30_000;
 
-/** The most bytes `TestDistribution.prebuild` retains in the shared build store: 1 GiB. */
-const PREBUILD_MAX_BYTES = 1024 * 1024 * 1024;
-
 /** The machine package's own setup module, whose base scenarios downstream packages reuse. */
 const MACHINE_SETUP = new URL("./setup.ts", import.meta.url);
 
@@ -389,10 +386,10 @@ export class TestDistribution implements ReleaseRegistry, AsyncDisposable {
             await release();
         }
 
-        // retain the current commit's built images, then evict stale commits' builds
+        // retain the current commit's built images, then evict every unretained build and stale version
         if (await TestDistribution.#retainPrebuild(host)) {
             await LocalBuildStore.collect(await LocalBuildStore.userRoot(host), host, {
-                maxBytes: PREBUILD_MAX_BYTES,
+                maxBytes: 0,
                 isForced: true,
             });
         }
