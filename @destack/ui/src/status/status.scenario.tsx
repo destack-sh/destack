@@ -110,12 +110,12 @@ export const statusBehind = defineScenario({
     render: () => (
         <Panel
             content={{
-                text: "Not up to date",
+                text: "New changes are delayed",
                 tone: "warning",
                 rows: [
                     {
-                        text: "Could not load new changes",
-                        detail: "This comes back by itself.",
+                        text: "Not available right now",
+                        detail: "Trying again…",
                     },
                 ],
             }}

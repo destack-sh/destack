@@ -1924,6 +1924,11 @@
             "locations": ["src/banner/banner.tsx"],
             "translation": "Un estado que hay que dejar antes de seguir trabajando, como la papelera."
         },
+        "1p8n1xa3h3gm6": {
+            "source": "New changes are delayed",
+            "locations": ["src/status/sync.tsx"],
+            "translation": "Los cambios nuevos se retrasan"
+        },
         "1pkje12jknyma": {
             "source": "Bind to token",
             "context": "action",
@@ -7523,17 +7528,6 @@
             "locations": ["src/object-filter/object-filter.tsx"],
             "translation": ".input {$p0 :number} .match $p0 one {{{$p0} filtro}} * {{{$p0} filtros}}"
         },
-        "3ne2qwuw33z3u": {
-            "source": "Not up to date",
-            "context": "label",
-            "locations": [
-                "src/empty/empty.tsx",
-                "src/list-box/list-box.tsx",
-                "src/section/section.tsx",
-                "src/status/sync.tsx"
-            ],
-            "translation": "Sin actualizar"
-        },
         "3njg646gzvray": {
             "source": "tags",
             "context": "label",
@@ -9887,6 +9881,15 @@
             "locations": ["src/backup/status.tsx"],
             "translation": "El espacio está cerrado para todos hasta que termine."
         },
+        "ojn7d7ednwrb": {
+            "source": "Could not load",
+            "locations": [
+                "src/empty/empty.tsx",
+                "src/list-box/list-box.tsx",
+                "src/section/section.tsx"
+            ],
+            "translation": "No se pudo cargar"
+        },
         "oncg1n0yuyau": {
             "source": "W{$p0}",
             "locations": ["src/event-calendar/state.ts"],
@@ -10163,11 +10166,6 @@
             "context": "option",
             "locations": ["src/canvas/action.ts"],
             "translation": "Rombo"
-        },
-        "rlzkrvpz6mgc": {
-            "source": "Could not load new changes",
-            "locations": ["src/status/sync.tsx"],
-            "translation": "No se pudieron cargar los cambios nuevos"
         },
         "rqqhls9qkvif": {
             "source": "How much of {$p0} is done",

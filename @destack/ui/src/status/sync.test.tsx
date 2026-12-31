@@ -66,10 +66,10 @@ test("show outdated rows", async () => {
     // expect the status and its cause
     await expect.poll(shown).toEqual([
         {
-            text: "Not up to date",
+            text: "New changes are delayed",
             icon: "triangle-exclamation-point",
             tone: "warning",
-            rows: [{ text: "Could not load new changes", detail: "This comes back by itself." }],
+            rows: [{ text: "Not available right now", detail: "Trying again…" }],
         },
     ]);
 });

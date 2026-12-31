@@ -261,18 +261,19 @@ export function SyncStatus(): JSX.Element {
         // out of date, with the cause
         else if (pulling !== undefined) {
             const cause = ViewState.of(pulling);
-            const reason =
-                ViewState.description(cause, { isRecovering: true, isOnline: isOnline() }) ??
-                ViewState.describe(cause).title;
+            const description = ViewState.description(cause, {
+                isRecovering: true,
+                isOnline: isOnline(),
+            });
 
             return {
-                text: locale().render(t.context("label")`Not up to date`),
+                text: locale().render(t`New changes are delayed`),
                 icon: "triangle-exclamation-point",
                 tone: "warning",
                 rows: [
                     {
-                        text: locale().render(t`Could not load new changes`),
-                        detail: locale().render(reason),
+                        text: locale().render(ViewState.describe(cause).title),
+                        ...(description === null ? {} : { detail: locale().render(description) }),
                     },
                 ],
             };
