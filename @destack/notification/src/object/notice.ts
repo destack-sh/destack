@@ -148,7 +148,7 @@ export const notice = defineObject(
             reserved: ["read", "write"],
         },
         on: [
-            { trait: "tracked", by: "read" },
+            { trait: "tracked", by: "read", except: "isSilent" },
             { object: grantRequest, by: "read" },
             { object: accessRequest, by: "read" },
             { object: installation, by: "read" },

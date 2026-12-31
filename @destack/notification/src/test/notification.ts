@@ -47,6 +47,7 @@ import {
     notesServer,
     openNotesBuild,
     outline,
+    shelf,
 } from "./notes.ts";
 
 /** When the fixture's world starts: Monday 28 September 2026, 10:00 UTC, noon in Zurich. */
@@ -338,8 +339,8 @@ export class TestNotification implements AsyncDisposable {
         const subjects = PEOPLE.map(
             (name) => space.universe.person(TestNotification.#email(name)).subject,
         );
-        const created = [document, folder, draft, journal, outline, meeting, agenda].map((object) =>
-            object.permission("create"),
+        const created = [document, folder, draft, journal, shelf, outline, meeting, agenda].map(
+            (object) => object.permission("create"),
         );
         await space.role("author", [account.space.permission("list"), ...created], subjects);
 
