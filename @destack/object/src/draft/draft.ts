@@ -1,5 +1,6 @@
 import { principal } from "@destack/access";
 import { argument, plural, t } from "@destack/locale";
+import { DeclarationName } from "@destack/package";
 import { schema } from "@destack/schema";
 import { field } from "../field/field.ts";
 import { defineObject } from "../object/object.ts";
@@ -7,17 +8,14 @@ import { defineObject } from "../object/object.ts";
 /** The most bytes of a draft's value in JSON, a long document's edits, as a sync page carries. */
 const DRAFT_BYTES = 64 * 1024;
 
-/** The longest draft key, an object's identifier and a short name of what it edits. */
-const KEY_LENGTH = 200;
-
-/** A draft's value: any JSON its form reads back, at most its bytes. */
+/** A draft's value: any JSON of at most its bytes. */
 const DraftValue = schema
     .json()
     .refine((value) => new TextEncoder().encode(JSON.stringify(value)).length <= DRAFT_BYTES, {
         message: `a draft takes at most ${DRAFT_BYTES} bytes`,
     });
 
-/** A person's unfinished edit in an installation, kept on all their devices. */
+/** What a person wrote on an object and did not send yet, on all their devices. */
 export const draft = defineObject(
     {
         name: "draft",
@@ -25,15 +23,21 @@ export const draft = defineObject(
         title: t`${plural(argument("count"), { one: "draft", other: "drafts" })}`,
         scope: [principal.user],
         fields: {
-            /** The installation whose view edits it. */
+            /** The installation whose view writes it. */
             installation: field.string(schema.identifier("installation")).immutable(),
-            /** What the draft edits, unique in the installation, such as a task's id and form. */
-            key: field.string(schema.string().min(1).max(KEY_LENGTH)).immutable(),
-            /** The edits so far, as the form that keeps them reads them back. */
+            /** The object it is on, the container for a new object. */
+            object: field.reference().immutable(),
+            /** What it writes on the object, such as `comment` or `title`. */
+            field: field.string(DeclarationName).immutable(),
+            /** The value so far. */
             value: field.json(DraftValue),
         },
         constraints: {
-            key: { kind: "index", on: ["scope", "installation", "key"], unique: true },
+            object: {
+                kind: "index",
+                on: ["scope", "installation", "object", "field"],
+                unique: true,
+            },
         },
         access: {
             attributes: { installation: "string" },
@@ -41,14 +45,14 @@ export const draft = defineObject(
         },
     },
     (method) => ({
-        /** Keep a draft's edits, replacing those kept before under its key. */
+        /** Write a draft, replacing the one before. */
         set: method.create({
-            onConflict: { key: "key", update: ["value"] },
+            onConflict: { key: "object", update: ["value"] },
             isUndoable: false,
         }),
-        /** Change a draft's edits. */
+        /** Change a draft's value. */
         update: method.update(),
-        /** Drop a draft once its edits are finished or given up. */
-        delete: method.delete({ isUndoable: false }),
+        /** Delete a draft, if there is one. */
+        deleteMany: method.deleteMany({ match: ["installation", "object", "field"] }),
     }),
 );
