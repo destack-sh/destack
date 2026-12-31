@@ -118,6 +118,33 @@ function rowsOf(container: HTMLElement): string[] {
     );
 }
 
+test("follow a controlled selection", () => {
+    // render rows whose owner selects one, then nothing by Escape
+    measureElements();
+    const [selected, setSelected] = createSignal<readonly string[]>([]);
+    const { container } = render(() => (
+        <Plan
+            items={TRACE}
+            selection={{ multiple: true, value: selected(), onValueChange: setSelected }}
+        />
+    ));
+    const rows = () =>
+        [...container.querySelectorAll("[data-slot=timeline-row]")].map((row) =>
+            row.getAttribute("aria-selected"),
+        );
+    setSelected(["request"]);
+    flush();
+    const chosen = rows();
+    container.querySelector<HTMLElement>("[data-slot=timeline-row]")?.focus();
+    press(container, "Escape");
+
+    expect({ chosen, cleared: rows(), selected: selected() }).toEqual({
+        chosen: ["true", "false", "false", "false"],
+        cleared: ["false", "false", "false", "false"],
+        selected: [],
+    });
+});
+
 test("nest and fold spans", () => {
     // focus the request, step into it, fold the render span and unfold it again
     measureElements();

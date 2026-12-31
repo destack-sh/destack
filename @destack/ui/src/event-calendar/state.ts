@@ -31,6 +31,7 @@ import {
     useContext,
     type useEnvironment,
     type useLocale,
+    merge,
     untrack,
     createMemo,
     createSignal,
@@ -458,7 +459,7 @@ export class EventCalendarState {
 
         // select several events at once
         this.selection = new Selection(
-            untrack(() => options.selection) ?? { multiple: true, behavior: "replace" },
+            merge(() => options.selection ?? { multiple: true, behavior: "replace" }),
         );
 
         // move the focus through the days as the calendar's date

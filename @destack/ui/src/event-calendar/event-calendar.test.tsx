@@ -164,6 +164,28 @@ function press(container: HTMLElement, key: string, options: KeyboardEventInit =
     flush();
 }
 
+test("follow a controlled selection", () => {
+    // draw a standup whose owner selects it, then nothing by Escape
+    const [selected, setSelected] = createSignal<readonly string[]>([]);
+    const start = zurich("2026-11-19", "09:00");
+    const standup = { key: "standup", title: "Standup", start, end: start + 1_800_000 };
+    const { container } = drawCalendar("en", "2026-11-19", [standup], "month", {
+        get selection() {
+            return { multiple: true as const, value: selected(), onValueChange: setSelected };
+        },
+    });
+    const chosen = () =>
+        container.querySelectorAll("[data-slot=event-calendar-event][data-selected]").length;
+    setSelected(["standup"]);
+    flush();
+    const counts = [chosen()];
+    container.querySelector<HTMLElement>("[data-slot=event-calendar-event]")?.focus();
+    press(container, "Escape");
+    counts.push(chosen());
+
+    expect({ counts, selected: selected() }).toEqual({ counts: [1, 0], selected: [] });
+});
+
 test("lay out a month by locale", () => {
     // a conference over a weekend, three more events on its first day, and a timed standup
     const { container } = drawCalendar("de-AT", "2026-11-19", [
