@@ -50,6 +50,8 @@ export type Scene = {
     readonly words: Message | null;
     /** The form it needs, null for any. */
     readonly form: Form | null;
+    /** The domain its app has to itself, null inside the space. */
+    readonly domain: string | null;
 };
 
 /** Objects of apps that ship with the space and of your own, all with the same inspector. */
@@ -62,24 +64,26 @@ const STANDARDS: readonly Shot[] = [
 
 /** The first scene. */
 export const FIRST_SCENE: Scene = {
-    name: "suite",
-    title: t.context("title")`suite`,
+    name: "all-in-one",
+    title: t.context("title")`all-in-one`,
     shot: { app: "Home" },
     tour: [],
     words: null,
     form: null,
+    domain: null,
 };
 
 /** The scenes in order: what you get, what you add, then why it stays yours. */
 export const SCENES: readonly Scene[] = [
     FIRST_SCENE,
     {
-        name: "standards",
-        title: t.context("title")`standards`,
+        name: "standardisation",
+        title: t.context("title")`standardisation`,
         shot: { app: "Tasks", object: "TASK-5" },
         tour: STANDARDS,
         words: null,
         form: null,
+        domain: null,
     },
     {
         name: "integration",
@@ -88,6 +92,7 @@ export const SCENES: readonly Scene[] = [
         tour: [],
         words: null,
         form: "apps",
+        domain: null,
     },
     {
         name: "search",
@@ -96,30 +101,43 @@ export const SCENES: readonly Scene[] = [
         tour: [],
         words: t.context("label")`planet`,
         form: null,
+        domain: null,
     },
     {
-        name: "multiplayer",
-        title: t.context("title")`multiplayer`,
+        name: "collaboration",
+        title: t.context("title")`collaboration`,
         shot: { app: "Canvas" },
         tour: [],
         words: null,
         form: null,
+        domain: null,
     },
     {
-        name: "engine",
-        title: t.context("title")`engine`,
+        name: "building",
+        title: t.context("title")`building`,
         shot: { app: "Time" },
         tour: [],
         words: null,
         form: null,
+        domain: null,
     },
     {
-        name: "forks",
-        title: t.context("title")`forks`,
+        name: "publishing",
+        title: t.context("title")`publishing`,
+        shot: { app: "Time" },
+        tour: [],
+        words: null,
+        form: null,
+        domain: "florian-time-tracker.com",
+    },
+    {
+        name: "customisation",
+        title: t.context("title")`customisation`,
         shot: { app: "Mail" },
         tour: [],
         words: null,
         form: "agent",
+        domain: null,
     },
     {
         name: "agents",
@@ -128,6 +146,7 @@ export const SCENES: readonly Scene[] = [
         tour: [],
         words: null,
         form: "agent",
+        domain: null,
     },
     {
         name: "history",
@@ -136,6 +155,7 @@ export const SCENES: readonly Scene[] = [
         tour: [],
         words: null,
         form: null,
+        domain: null,
     },
 ];
 

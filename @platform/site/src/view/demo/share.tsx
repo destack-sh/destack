@@ -44,7 +44,6 @@ import {
 import { createSignal, For, type JSX, Show, useLocale } from "@destack/view";
 import { writeClipboard } from "@destack/view/primitives/clipboard";
 import { Timeout } from "@destack/view/primitives/timer";
-import { appOf } from "./app";
 import { useDemo } from "./demo";
 import type { Role, Sharing } from "./object";
 import { Face } from "./part";
@@ -115,9 +114,7 @@ function ObjectAccess(properties: { readonly id: string }) {
     const [isCopied, setCopied] = createSignal(false);
     const timeout = new Timeout();
     const copy = async () => {
-        await writeClipboard(
-            `https://florian.destack.space${appOf(demo().app()).path}/${properties.id}`,
-        );
+        await writeClipboard(`https://${demo().host()}${demo().path()}/${properties.id}`);
         setCopied(true);
         timeout.set(() => setCopied(false), COPIED_MILLISECONDS);
     };

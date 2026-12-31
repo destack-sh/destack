@@ -58,6 +58,7 @@ export function Stack() {
                 previous?.shot() ?? FIRST_SCENE.shot,
                 backupsOf(week, contents),
                 previous?.form(),
+                previous?.picked(),
             );
         });
     });
@@ -102,8 +103,8 @@ export function Stack() {
         setTouched(true);
     };
 
-    // run the conversation about the app shown once, then stay at its end
-    const conversation = createMemo((): Conversation => conversationOf(demo().app()));
+    // run the conversation of the scene picked once, then stay at its end
+    const conversation = createMemo((): Conversation => conversationOf(demo().picked().shot.app));
     const chat = createMemo(() => conversation().tell((message) => locale().render(message)));
     const beat = createBeat(() => !isReduced() && isShown() && hasAgent(), chat);
     const played = () => Math.min(beat(), chat().length - 1);

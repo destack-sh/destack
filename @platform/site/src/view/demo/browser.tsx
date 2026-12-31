@@ -125,8 +125,8 @@ function BrowserBars() {
                     <Icon icon="lock" size={12} />
                     <span {...style.attrs(browserStyles.url)}>
                         <span data-note="address">
-                            <span {...style.attrs(browserStyles.host)}>florian.destack.space</span>
-                            {app().path}
+                            <span {...style.attrs(browserStyles.host)}>{demo().host()}</span>
+                            {demo().path()}
                         </span>
                     </span>
                     <Icon icon="star" />
@@ -183,20 +183,22 @@ export function Space() {
     return (
         <ActionRegistryContext value={actions}>
             <Shell layout={shell()} onLayoutChange={setShell} place={demo().app()}>
-                {/* Space and its apps */}
-                <AppRail
-                    open={demo().app()}
-                    unread={
-                        demo()
-                            .space.emails.all()
-                            .filter(({ isUnread }) => isUnread).length
-                    }
-                    home={home}
-                    apps={apps}
-                    ownApps={ownApps}
-                    settings={settings}
-                    onOpen={(app) => demo().show(app.name)}
-                />
+                {/* Space and its apps, none around an app on its own domain */}
+                <Show when={!demo().isStandalone()}>
+                    <AppRail
+                        open={demo().app()}
+                        unread={
+                            demo()
+                                .space.emails.all()
+                                .filter(({ isUnread }) => isUnread).length
+                        }
+                        home={home}
+                        apps={apps}
+                        ownApps={ownApps}
+                        settings={settings}
+                        onOpen={(app) => demo().show(app.name)}
+                    />
+                </Show>
 
                 {/* App shown */}
                 <Show when={demo().app()} keyed>
@@ -237,7 +239,7 @@ function SpaceBar() {
             >
                 <Icon icon="search" />
             </ShellBarItem>
-            {[home, settings].map((app) => (
+            {(demo().isStandalone() ? [] : [home, settings]).map((app) => (
                 <ShellBarItem
                     aria-label={locale().render(app.title)}
                     active={demo().app() === app.name}

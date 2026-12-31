@@ -21,10 +21,10 @@ bun run build
 ### Demo
 
 The scenes and forms are in `src/view/demo/scene.ts`, and the comments on each place are in `src/view/demo/comment.ts`.
-The page's address ends with a scene and a form, such as `destack.sh/#builder/phone`.
+The page's address ends with a scene and a form, such as `destack.sh/#building/phone`.
 
 ```sh
-open https://destack.sh/#builder/phone
+open https://destack.sh/#building/phone
 ```
 
 ### Content

@@ -28,7 +28,7 @@ import {
 import { createMediaQuery } from "@destack/view/primitives/media";
 import { measure } from "../layout/measure.stylex";
 import { useDemo } from "./demo";
-import { FIRST_SCENE, type Form, FORMS, isSameShot, type Scene, SCENES } from "./scene";
+import { FIRST_SCENE, type Form, FORMS, type Scene, SCENES } from "./scene";
 
 /** The windows too narrow for a second window beside, where the space itself is the phone. */
 export const NARROW_QUERY = "(width < 64rem)";
@@ -39,11 +39,10 @@ export function SceneSwitcher() {
     const demo = useDemo();
     const locale = useLocale();
     const { navigation } = useEnvironment();
-    const play = ({ shot, tour, words }: Scene) => {
-        demo().play(shot);
-        demo().travel(tour);
-        if (words !== null) {
-            demo().find(locale().render(words));
+    const play = (scene: Scene) => {
+        demo().pick(scene);
+        if (scene.words !== null) {
+            demo().find(locale().render(scene.words));
         }
     };
     onSettled(() => {
@@ -57,15 +56,8 @@ export function SceneSwitcher() {
         }
     });
 
-    // find the scene shown, none once the reader looks around
-    const shown = () =>
-        SCENES.find(
-            (scene) =>
-                (scene.tour.length > 0
-                    ? scene.tour === demo().tour()
-                    : demo().tour().length === 0 && isSameShot(scene.shot, demo().shot())) &&
-                (scene.form === null || scene.form === demo().form()),
-        );
+    // follow the scene the reader is in, none in an app without one
+    const shown = () => demo().scene();
     const link = (scene: Scene | undefined, picked: Form) => {
         const { name, form: own } = scene ?? FIRST_SCENE;
         const suffix = picked === (own ?? "browser") ? "" : `/${picked}`;
