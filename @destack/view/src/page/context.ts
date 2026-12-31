@@ -27,7 +27,7 @@ import type { PageAuthorization } from "../browser/authorization.ts";
 import type { ActionRegistry } from "./action.ts";
 import type { Action } from "@destack/object";
 import type { SwatchName } from "@destack/style";
-import type { Version } from "@destack/schema";
+import { present, type Version } from "@destack/schema";
 import type { PageDeclarations, PagePackage } from "./view.ts";
 import { ViewError } from "../error/error.ts";
 
@@ -282,11 +282,18 @@ export function useMount(): Accessor<ViewMount> {
     return useContext(ViewMountContext);
 }
 
-/** Follow the relations between the types the mounted view opens. */
-export function useRelations(): Accessor<RelationGraph> {
+/** Follow the relations of a type, as the replica that reads its objects has them. */
+export function useObjectRelations(object: Accessor<ObjectType>): Accessor<RelationGraph> {
     const mount = useMount();
 
-    return () => mount().relations;
+    return () => {
+        const { table, name } = object();
+        const replica = [...mount().clients().values()].find(({ $objects: objects }) =>
+            objects.value.some((each) => each.table === table),
+        );
+
+        return present(replica, `the replica of the type '${name}'`).$relations;
+    };
 }
 
 /** Follow what the host gives the mounted view. */

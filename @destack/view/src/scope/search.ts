@@ -19,13 +19,13 @@ import {
 } from "@destack/object/client";
 import { Condition, type JsonCondition, Search } from "@destack/db";
 import { Scope } from "@destack/sync";
-import { canonicalize, JsonValue, nth } from "@destack/schema";
+import { canonicalize, JsonValue, nth, present } from "@destack/schema";
 import { useContext } from "solid-js";
 import {
     ActionRegistryContext,
     useEnvironment,
-    useRelations,
     useTelemetry,
+    useObjectRelations,
 } from "../page/context.ts";
 import { useLocale } from "../page/locale.ts";
 import { createLimit } from "./limit.ts";
@@ -97,7 +97,6 @@ export function useSearch(
     const locale = useLocale();
     const telemetry = useTelemetry();
     const { clock } = useEnvironment();
-    const relations = useRelations();
     const [active, setActive] = createSignal<string | undefined>(undefined, { ownedWrite: true });
     const paused = debounce(setActive, SEARCH_PAUSE, clock);
     let isLeading = true;
@@ -262,6 +261,9 @@ export function useSearch(
 
         return (options.types ?? known).filter((type) => type.isSearchable);
     };
+
+    // relate a lone type as the replica that reads it does
+    const relations = useObjectRelations(() => present(searchable()[0], "the type it searches"));
 
     // wait for the answer to the text and the question now
     const status = (): QueryStatus => {
