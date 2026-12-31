@@ -436,10 +436,10 @@ export interface ObjectPropertyProperties {
 
 /** Render a field's label and value, unless nobody sets it and no object has one. */
 export function ObjectProperty(properties: ObjectPropertyProperties): JSX.Element {
-    // leave out what nobody sets and no object has
+    // leave out what the person does not set and no object has
+    const isSettable = useSettable(properties);
     const isShown = () =>
-        properties.object.isSettable(properties.name, properties.rows) ||
-        properties.rows.some((row) => (row[properties.name] ?? null) !== null);
+        isSettable() || properties.rows.some((row) => (row[properties.name] ?? null) !== null);
 
     // list one without a value among what a card can take, a list by its own button
     const isBrief = useIsBrief();
@@ -456,11 +456,26 @@ export function ObjectProperty(properties: ObjectPropertyProperties): JSX.Elemen
 
     return (
         <Show when={isShown()}>
-            <Show when={isAdded()} fallback={<ObjectPropertyField {...properties} />}>
-                <PanelAdd>
-                    <ObjectPropertyButton {...properties} />
-                </PanelAdd>
-            </Show>
+            <Switch fallback={<ObjectPropertyField {...properties} />}>
+                {/* The value alone, while the person does not set it */}
+                <Match when={!isSettable()}>
+                    <PropertyItem
+                        icon={properties.object.fieldIcon(properties.name)}
+                        label={
+                            <ObjectFieldLabel object={properties.object} name={properties.name} />
+                        }
+                    >
+                        <ObjectPropertyText {...properties} />
+                    </PropertyItem>
+                </Match>
+
+                {/* A button among what a card can take */}
+                <Match when={isAdded()}>
+                    <PanelAdd>
+                        <ObjectPropertyButton {...properties} />
+                    </PanelAdd>
+                </Match>
+            </Switch>
         </Show>
     );
 }
@@ -500,24 +515,29 @@ export function ObjectPropertyButton(properties: ObjectPropertyProperties): JSX.
         </>
     );
 
+    // offer it only while the person sets it
+    const isSettable = useSettable(properties);
+
     return (
-        <Show
-            when={phrase()}
-            fallback={
-                <FieldButton
-                    object={properties.object}
-                    name={properties.name}
-                    xstyle={panelAdd.item}
-                >
-                    {content()}
-                </FieldButton>
-            }
-        >
-            {(given) => (
-                <ObjectPropertyPhrase {...properties} input={given()} xstyle={panelAdd.item}>
-                    {content()}
-                </ObjectPropertyPhrase>
-            )}
+        <Show when={isSettable()}>
+            <Show
+                when={phrase()}
+                fallback={
+                    <FieldButton
+                        object={properties.object}
+                        name={properties.name}
+                        xstyle={panelAdd.item}
+                    >
+                        {content()}
+                    </FieldButton>
+                }
+            >
+                {(given) => (
+                    <ObjectPropertyPhrase {...properties} input={given()} xstyle={panelAdd.item}>
+                        {content()}
+                    </ObjectPropertyPhrase>
+                )}
+            </Show>
         </Show>
     );
 }
@@ -1065,8 +1085,9 @@ function useSettable(properties: ObjectPropertyProperties): Accessor<boolean> {
         return { action, given, isFollowed: false };
     });
 
-    // refuse while a phase of the objects or of what they are in refuses changes
+    // require a setter, and a phase of the objects and what they are in that allows changes
     return () =>
+        properties.object.isSettable(properties.name, properties.rows) &&
         !isEnclosed() &&
         setting.isPermitted() !== false &&
         !properties.rows.some((row) => properties.object.lifecycle.isLocked(row, clock.now()));
@@ -1340,15 +1361,32 @@ export interface ObjectPropertyLineProperties {
 
 /** Render a line of properties: one field beside its label, or numbers side by side. */
 export function ObjectPropertyLine(properties: ObjectPropertyLineProperties): JSX.Element {
+    // set neighbours side by side only while the person sets them
+    const isSettable = useSettable({
+        get object() {
+            return properties.object;
+        },
+        get rows() {
+            return properties.rows;
+        },
+        get name() {
+            return present(properties.names[0], "a line's field");
+        },
+    });
+
     return (
         <Show
-            when={properties.names.length > 1}
+            when={properties.names.length > 1 && isSettable()}
             fallback={
-                <ObjectProperty
-                    object={properties.object}
-                    rows={properties.rows}
-                    name={present(properties.names[0], "a line's field")}
-                />
+                <For each={properties.names}>
+                    {(name) => (
+                        <ObjectProperty
+                            object={properties.object}
+                            rows={properties.rows}
+                            name={name}
+                        />
+                    )}
+                </For>
             }
         >
             <ValueLine xstyle={styles.line}>
@@ -1370,8 +1408,15 @@ export function ObjectPropertyLine(properties: ObjectPropertyLineProperties): JS
     );
 }
 
-/** Render a field's value: the pill that sets it, or the value the objects share as it is. */
-function ObjectPropertyValue(properties: ObjectPropertyProperties): JSX.Element {
+/** Read a row for the value all objects share, none where they differ. */
+function sharedRow(properties: ObjectPropertyProperties): ObjectRow | undefined {
+    const { object, name, rows } = properties;
+
+    return Shared.isAlike(rows.map((row) => object.value(row, name))) ? rows[0] : undefined;
+}
+
+/** Render the value the objects share as it is, or that they differ. */
+function ObjectPropertyText(properties: ObjectPropertyProperties): JSX.Element {
     // show one object's value where all share it, else that they differ
     const locale = useLocale();
     const field = () =>
@@ -1381,12 +1426,26 @@ function ObjectPropertyValue(properties: ObjectPropertyProperties): JSX.Element 
                 `the label of field '${properties.name}'`,
             ),
         );
-    const shown = () => {
-        const values = properties.rows.map((row) => properties.object.value(row, properties.name));
+    const shown = () => sharedRow(properties);
 
-        return Shared.isAlike(values) ? properties.rows[0] : undefined;
-    };
+    return (
+        <span {...style.attrs(styles.shown)} title={field()}>
+            <Show when={shown()} fallback={locale().render(t.context("option")`Mixed`)}>
+                {(row) => (
+                    <ObjectFieldValue
+                        object={properties.object}
+                        row={row()}
+                        name={properties.name}
+                        properties={{}}
+                    />
+                )}
+            </Show>
+        </span>
+    );
+}
 
+/** Render a field's value as the pill that sets it. */
+function ObjectPropertyValue(properties: ObjectPropertyProperties): JSX.Element {
     // read the values its input has from the rows
     const values = () => {
         const { object, name, rows } = properties;
@@ -1405,7 +1464,7 @@ function ObjectPropertyValue(properties: ObjectPropertyProperties): JSX.Element 
     const reference = createMemo(
         () => {
             const input = properties.object.setterInput(properties.name);
-            const row = shown();
+            const row = sharedRow(properties);
 
             return row !== undefined && input?.type.kind === "object"
                 ? ObjectReference.safeParse(properties.object.value(row, properties.name)).data
@@ -1415,33 +1474,13 @@ function ObjectPropertyValue(properties: ObjectPropertyProperties): JSX.Element 
     );
 
     return (
-        <Show
-            when={properties.object.isSettable(properties.name, properties.rows)}
-            fallback={
-                <span {...style.attrs(styles.shown)} title={field()}>
-                    <Show when={shown()} fallback={locale().render(t.context("option")`Mixed`)}>
-                        {(row) => (
-                            <ObjectFieldValue
-                                object={properties.object}
-                                row={row()}
-                                name={properties.name}
-                                properties={{}}
-                            />
-                        )}
-                    </Show>
-                </span>
-            }
-        >
-            <ObjectPropertyContent>
-                <ObjectPropertySelect
-                    action={properties.object.setter(properties.name)}
-                    values={values()}
-                />
-                <Show when={reference()}>
-                    {(found) => <ObjectPropertyLink reference={found()} />}
-                </Show>
-            </ObjectPropertyContent>
-        </Show>
+        <ObjectPropertyContent>
+            <ObjectPropertySelect
+                action={properties.object.setter(properties.name)}
+                values={values()}
+            />
+            <Show when={reference()}>{(found) => <ObjectPropertyLink reference={found()} />}</Show>
+        </ObjectPropertyContent>
     );
 }
 
@@ -1823,6 +1862,8 @@ function ObjectPropertyFormat(properties: {
 export function ObjectSectionList(properties: {
     /** The objects' type, none while it loads. */
     readonly object: ObjectType | undefined;
+    /** The objects' rows. */
+    readonly rows: readonly ObjectRow[];
     /** What the sections show, whose change places each anew. */
     readonly of: string;
     /** The sections. */
@@ -1835,11 +1876,19 @@ export function ObjectSectionList(properties: {
         return type?.has(customizable) === true ? new LayoutCatalog(type) : undefined;
     });
 
+    // offer none beside a locked object
+    const { clock } = useEnvironment();
+    const isAdding = () =>
+        catalog() !== undefined &&
+        !properties.rows.some(
+            (row) => properties.object?.lifecycle.isLocked(row, clock.now()) === true,
+        );
+
     // add it where the action starts, named after its type until renamed
     const naming = createSignal<string | undefined>(undefined);
     const locale = useLocale();
     const handler = handle(addProperty, {
-        isEnabled: () => catalog() !== undefined,
+        isEnabled: isAdding,
         run: async ({ values }) => {
             // read the names taken, so the new one stands apart
             const own = present(untrack(catalog), "the properties of the type");
@@ -1863,7 +1912,7 @@ export function ObjectSectionList(properties: {
                     {properties.children}
 
                     {/* New property, last in the list of what to add */}
-                    <Show when={properties.object?.has(customizable)}>
+                    <Show when={isAdding()}>
                         <PanelAddEnd>
                             <NewPropertyButton />
                         </PanelAddEnd>

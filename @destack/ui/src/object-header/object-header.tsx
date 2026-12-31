@@ -416,7 +416,7 @@ export function ObjectHeader(properties: ObjectHeaderProperties): JSX.Element {
             {/* Details of a narrow page */}
             <Show when={isDetailed()}>
                 <AsyncBoundary>
-                    <ObjectDetails object={object} of={properties.row.id}>
+                    <ObjectDetails object={object} row={properties.row}>
                         {contentOr(properties, () => (
                             <ObjectDetailLines object={object} rows={[properties.row]} />
                         ))}

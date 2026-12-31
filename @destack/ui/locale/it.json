@@ -146,6 +146,7 @@
                 "src/history/history.browser.scenario.tsx",
                 "src/inspector/activity.browser.scenario.tsx",
                 "src/object-activity/object-activity.browser.scenario.tsx",
+                "src/object-header/phase.browser.scenario.tsx",
                 "src/object-list/object-list.scenario.tsx",
                 "src/object-mention/object-mention.browser.scenario.tsx",
                 "src/panel/sortable.browser.scenario.tsx",
@@ -507,7 +508,10 @@
         "16kgvfevgtejf": {
             "source": "New note",
             "context": "action",
-            "locations": ["src/object-list/object-list.scenario.tsx"],
+            "locations": [
+                "src/object-header/phase.browser.scenario.tsx",
+                "src/object-list/object-list.scenario.tsx"
+            ],
             "translation": "Nuova nota"
         },
         "16m40i7akarjw": {
@@ -648,6 +652,12 @@
             "source": "Go to slide {$p0}",
             "locations": ["src/carousel/carousel.tsx"],
             "translation": "Vai alla diapositiva {$p0}"
+        },
+        "18ajrk8ldqrb6": {
+            "source": "notebook",
+            "context": "label",
+            "locations": ["src/object-header/phase.browser.scenario.tsx"],
+            "translation": "taccuino"
         },
         "18fg4okc8rzcy": {
             "source": "Ellipse",
@@ -2367,6 +2377,7 @@
                 "src/inspector/activity.browser.scenario.tsx",
                 "src/object-activity/object-activity.browser.scenario.tsx",
                 "src/object-group/object-group.scenario.tsx",
+                "src/object-header/phase.browser.scenario.tsx",
                 "src/object-layout-options/object-layout-options.scenario.tsx",
                 "src/object-list/object-list.scenario.tsx",
                 "src/object-mention/object-mention.browser.scenario.tsx",
@@ -3703,6 +3714,7 @@
             "locations": [
                 "src/inspector/panel.browser.scenario.tsx",
                 "src/inspector/section.browser.scenario.tsx",
+                "src/object-header/phase.browser.scenario.tsx",
                 "src/object-header/text.browser.scenario.tsx"
             ],
             "translation": "Ispettore"
@@ -4364,6 +4376,7 @@
                 "src/object-cover/storage.browser.scenario.tsx",
                 "src/object-filter/object-filter.browser.scenario.tsx",
                 "src/object-filter/object-filter.fixture.tsx",
+                "src/object-header/phase.browser.scenario.tsx",
                 "src/object-header/text.browser.scenario.tsx",
                 "src/object-layout-options/object-layout-options.scenario.tsx",
                 "src/object-layout/actions.ts",
@@ -4525,7 +4538,10 @@
                 "one {{notebook}}",
                 "* {{notebooks}}"
             ],
-            "locations": ["src/object-list/object-list.scenario.tsx"],
+            "locations": [
+                "src/object-header/phase.browser.scenario.tsx",
+                "src/object-list/object-list.scenario.tsx"
+            ],
             "translation": [
                 ".input {$count :number}",
                 ".match $count",
@@ -7887,6 +7903,7 @@
                 "src/action/action.ts",
                 "src/diff/actions.ts",
                 "src/frame/frame.browser.scenario.tsx",
+                "src/object-header/phase.browser.scenario.tsx",
                 "src/panel/sortable.browser.scenario.tsx"
             ],
             "translation": "Navigazione"
