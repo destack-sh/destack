@@ -118,9 +118,7 @@ export const InstallationError = defineErrorFamily({
         REGISTRY_UNAVAILABLE: {},
         RELEASE_UNAVAILABLE: { description: t`The app has no release yet.` },
         RESOURCE_UNAVAILABLE: {},
-        SERVING_UNAVAILABLE: {
-            description: t`The app did not start. Destack tries again in a moment.`,
-        },
+        SERVING_UNAVAILABLE: { description: t`The app did not start.` },
     },
 });
 
