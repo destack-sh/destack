@@ -73,7 +73,7 @@ const FAILURE_MOON = `<circle class="moon" r="${planet.moon}"/>`;
 
 /** The mark's planet over a failure's words, whose moon turns while the page starts. */
 const FAILURE_PLANET = `<svg viewBox="0 0 32 32" aria-hidden="true">
-${planet.draw({ size: "large", ring: "var(--ink)", globe: "var(--planet)", night: "var(--night)", id: "planet" })}
+${planet.draw({ size: "medium", place: "alone", ring: "var(--ink)", globe: "var(--planet)", night: "var(--night)", id: "planet" })}
 <g mask="url(#behind-planet)">${FAILURE_MOON}</g>
 <g clip-path="url(#front-planet)">${FAILURE_MOON}</g>
 </svg>`;
