@@ -1,5 +1,5 @@
 import { t } from "@destack/locale";
-import { Preset } from "@destack/object";
+import { ImageAdjustment, ImageCrop, Preset } from "@destack/object";
 import { Submission } from "@destack/object/client";
 import { present } from "@destack/schema";
 import { expect, test, vi } from "@destack/test";
@@ -13,8 +13,10 @@ import {
     type CanvasDraft,
     type CanvasEdit,
     type CanvasEnd,
-    type CanvasForm,
+    CanvasForm,
+    type CanvasHandle,
     type CanvasShape,
+    type CanvasOptions,
     CanvasState,
 } from "./state.ts";
 
@@ -35,6 +37,16 @@ const LOOK = {
 /** Build a shape at the top or in a parent. */
 function shapeOf(id: string, parent: string | null, form: CanvasForm, x = 0): CanvasShape {
     return { id, parent, x, y: 0, rotation: 0, isLocked: false, style: LOOK, label: id, form };
+}
+
+/** Reference a file by the last digit of its identifier. */
+function fileOf(digit: string): ObjectReference {
+    return ObjectReference.parse({
+        packageId: "package-01996ab0-0000-7000-8000-000000000001",
+        type: "file",
+        scope: "space-01996ab0-0000-7000-8000-000000000320",
+        id: `file-01996ab0-0000-7000-8000-00000000000${digit}`,
+    });
 }
 
 /** Round a length or angle to thousandths, past the drift of turning by sines. */
@@ -84,7 +96,7 @@ function flushed(canvas: CanvasState): CanvasState {
 }
 
 /** Run a canvas over some shapes, recording each change it tells its owner, and its parts. */
-function canvasOf(shapes: readonly CanvasShape[]) {
+function canvasOf(shapes: readonly CanvasShape[], options?: Pick<CanvasOptions, "images">) {
     const writes: CanvasChange[] = [];
     const orders: [string, string | null][] = [];
     const drafts: CanvasDraft[] = [];
@@ -94,6 +106,7 @@ function canvasOf(shapes: readonly CanvasShape[]) {
     const canvas = createRoot(
         () =>
             new CanvasState({
+                ...options,
                 shapes,
                 name: "Plan",
                 newId: () => present(identifiers.shift(), "a new shape identifier"),
@@ -269,6 +282,120 @@ test("duplicate an embed with the whole reference of its object", () => {
     expect(drafts.map(({ form }) => form)).toEqual([embed]);
 });
 
+test("size a picture by its ratio and its pixels", () => {
+    // embed a picture that shows its right half, at a height rounded to a pixel, beside a card
+    const object = fileOf("2");
+    const card = CanvasForm.parse({ kind: "embed", width: 200, height: 100, object });
+    const crop = { x: 0.5, y: 0, width: 0.5, height: 1 };
+    const picture = { ...card, height: 99, crop };
+    const shapes = [shapeOf("picture", null, picture), shapeOf("card", null, card)];
+    const { canvas, changes } = canvasOf(shapes, {
+        images: new Map([["picture", { width: 800, height: 200, source: "/dusk.png" }]]),
+    });
+
+    // read whether a drag keeps the ratio, without Shift and with it
+    const ratios = shapes.map((shape) =>
+        [false, true].map((isShifted) => canvas.isProportional([shape], isShifted)),
+    );
+
+    // give both images their size in pixels
+    canvas.select(["picture", "card"]);
+    flush();
+    canvas.resetPictureSize();
+
+    expect({ ratios, changes }).toEqual({
+        ratios: [
+            [true, false],
+            [false, true],
+        ],
+        changes: [
+            { id: "picture", x: -100, y: -50, form: { ...picture, width: 400, height: 200 } },
+        ],
+    });
+});
+
+test("write a crop once it is finished, and drop one that is not", () => {
+    // embed a picture at half its size
+    const object = fileOf("2");
+    const picture = CanvasForm.parse({ kind: "embed", width: 200, height: 100, object });
+    const { canvas, writes, changes } = canvasOf([shapeOf("picture", null, picture)], {
+        images: new Map([["picture", { width: 400, height: 200, source: "/dusk.png" }]]),
+    });
+    const cropped = () => present(canvas.editingPicture(), "the picture under edit");
+    const start = () => {
+        canvas.select(["picture"]);
+        flush();
+        canvas.edit("picture");
+        flush();
+    };
+
+    // cut two sides, one after the other, and finish by leaving it
+    start();
+    canvas.crop(cropped(), "right", { x: 150, y: 0 });
+    flush();
+    canvas.crop(cropped(), "left", { x: 50, y: 0 });
+    flush();
+    const before = writes.length;
+    canvas.select([]);
+    flush();
+
+    // cut a side, and go back
+    start();
+    canvas.crop(cropped(), "top", { x: 0, y: 50 });
+    flush();
+    canvas.revert();
+    canvas.edit(undefined);
+    flush();
+
+    expect({ before, count: writes.length, changes }).toEqual({
+        before: 0,
+        count: 1,
+        changes: [
+            {
+                id: "picture",
+                x: 50,
+                form: {
+                    ...picture,
+                    width: 100,
+                    height: 100,
+                    crop: { x: 0.25, y: 0, width: 0.5, height: 1 },
+                },
+            },
+        ],
+    });
+});
+
+test("leave a locked picture whole on a double click", () => {
+    // embed a picture that is locked
+    const object = fileOf("2");
+    const picture = CanvasForm.parse({ kind: "embed", width: 200, height: 100, object });
+    const { canvas } = canvasOf([{ ...shapeOf("picture", null, picture), isLocked: true }], {
+        images: new Map([["picture", { width: 400, height: 200, source: "/dusk.png" }]]),
+    });
+    canvas.enter("picture");
+
+    expect(canvas.editing()).toBeUndefined();
+});
+
+test("replace a picture in its place", () => {
+    // embed the right half of a picture, moved, turned and rounded
+    const crop = { x: 0.5, y: 0, width: 0.5, height: 1 };
+    const form = CanvasForm.parse({
+        kind: "embed",
+        width: 200,
+        height: 100,
+        radius: 40,
+        crop,
+        object: fileOf("2"),
+    });
+    const { canvas, changes } = canvasOf([{ ...shapeOf("picture", null, form), rotation: 1 }]);
+    canvas.replace("picture", fileOf("3"));
+
+    expect(changes).toEqual([
+        { id: "picture", form: { ...form, crop: ImageCrop.whole, object: fileOf("3") } },
+    ]);
+});
+
 test("find the handle of a turned box", () => {
     // press the end corner of a box turned a quarter
     const { canvas } = canvasOf([]);
@@ -276,6 +403,35 @@ test("find the handle of a turned box", () => {
     const offset = canvas.handleOffset(box, "bottom-right", { x: 50, y: 150 }, Math.PI / 2);
 
     expect([Math.round(offset.x), Math.round(offset.y)]).toEqual([0, 0]);
+});
+
+test("flip a picture left to right and top to bottom", () => {
+    // flip a turned picture both ways, beside one that was stored without the newer fields
+    const object = fileOf("2");
+    const picture = CanvasForm.parse({ kind: "embed", width: 240, height: 80, object });
+    const { canvas, changes } = canvasOf([{ ...shapeOf("picture", null, picture), rotation: 1 }], {
+        images: new Map([["picture", { width: 480, height: 160, source: "/dusk.png" }]]),
+    });
+    canvas.select(["picture"]);
+    canvas.flip("horizontal");
+    canvas.flip("vertical");
+
+    expect({ picture, changes }).toEqual({
+        picture: {
+            kind: "embed",
+            width: 240,
+            height: 80,
+            object,
+            radius: 8,
+            crop: { x: 0, y: 0, width: 1, height: 1 },
+            isMirrored: false,
+            ...ImageAdjustment.none,
+        },
+        changes: [
+            { id: "picture", form: { ...picture, isMirrored: true }, rotation: -1 },
+            { id: "picture", form: { ...picture, isMirrored: false }, rotation: Math.PI + 1 },
+        ],
+    });
 });
 
 test("duplicate a frame with its shapes, binding a copied arrow to the copies", () => {
@@ -517,7 +673,13 @@ test("write each gesture as one change", () => {
 });
 
 test("swap the width and height of the selected shapes at their corners", () => {
-    // select a frame and an arrow
+    // select a frame, an arrow and a picture, which keeps its ratio
+    const picture = CanvasForm.parse({
+        kind: "embed",
+        width: 200,
+        height: 100,
+        object: fileOf("2"),
+    });
     const arrow: CanvasForm = {
         kind: "arrow",
         start: { kind: "free", point: { x: 0, y: 0 } },
@@ -527,11 +689,15 @@ test("swap the width and height of the selected shapes at their corners", () => 
         startHead: "none",
         endHead: "arrow",
     };
-    const { canvas, changes } = canvasOf([
-        shapeOf("frame", null, { kind: "frame", width: 390, height: 844 }, 20),
-        shapeOf("line", null, arrow),
-    ]);
-    canvas.select(["frame", "line"]);
+    const { canvas, changes } = canvasOf(
+        [
+            shapeOf("frame", null, { kind: "frame", width: 390, height: 844 }, 20),
+            shapeOf("line", null, arrow),
+            shapeOf("picture", null, picture),
+        ],
+        { images: new Map([["picture", { width: 400, height: 200, source: "/dusk.png" }]]) },
+    );
+    canvas.select(["frame", "line", "picture"]);
     canvas.swapSides();
 
     expect(changes).toEqual([{ id: "frame", form: { kind: "frame", width: 844, height: 390 } }]);

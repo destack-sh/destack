@@ -29,6 +29,11 @@ import {
     embedObject,
     exportShapes,
     flipShapes,
+    cropPicture,
+    openPicture,
+    replacePicture,
+    resetPictureSize,
+    uncropPictures,
     swapShapeSides,
     groupShapes,
     importShapes,
@@ -55,6 +60,10 @@ import { CanvasSvg } from "./svg.ts";
 import { Ink, type InkSample, InkStroke } from "./ink.ts";
 import { Outline } from "./outline.ts";
 import { CanvasPath } from "./path.ts";
+import { CanvasImages, CanvasImagesContext } from "./image.ts";
+import { CanvasPalette } from "./palette.tsx";
+import type { CanvasPicture } from "./picture.ts";
+import { CanvasSelectionToolbar } from "./selection.tsx";
 import {
     type Accessor,
     createEffect,
@@ -70,6 +79,7 @@ import {
     Show,
     Switch,
     untrack,
+    useContext,
     useActions,
     useEnvironment,
     useLocale,
@@ -92,6 +102,7 @@ import type { IconName } from "@destack/icon";
 import { Choice, Place, type Preset } from "@destack/object";
 import { ChoiceIcon } from "../choice-icon/index.ts";
 import type { ObjectReference } from "@destack/sync";
+import { ObjectEmbed } from "../object-embed/index.ts";
 import { Loader } from "../loader/index.ts";
 import { loading } from "../loader/loader.stylex.ts";
 import { ObjectTitle } from "../avatar/index.ts";
@@ -106,6 +117,7 @@ import {
     zoomOut,
     zoomToFit,
     zoomToSelection,
+    downloadItem,
 } from "../action/action.ts";
 import { OpenChange } from "../layer/index.ts";
 import { Menu, MenuContent, MenuSeparator, MenuState, useMenuSearch } from "../menu/index.ts";
@@ -120,6 +132,7 @@ import {
     DropdownMenuTrigger,
 } from "../dropdown-menu/index.ts";
 import { ActionButton, MenuAction } from "../action/index.ts";
+import { PictureViewer } from "../viewer/index.ts";
 import { Overflow, OverflowMenuItem, useOverflow } from "../overflow/index.ts";
 import { undo } from "@destack/view/declare";
 import { Icon } from "../icon/index.ts";
@@ -236,6 +249,9 @@ const HANDLES: readonly CanvasHandle[] = [
     "bottom-left",
     "left",
 ];
+
+/** The handles of a picture, whose sides cut it instead. */
+const CORNERS = HANDLES.filter((handle) => handle.includes("-"));
 
 /** The font stack of each face: the theme's text, headings and code. */
 const FACES = { sans: font.text, serif: font.display, mono: font.code } as const;
@@ -555,6 +571,28 @@ const styles = style.create({
         borderColor: swatch.accentMark,
         borderRadius: 2,
     }),
+    // show the rest of a cropped picture faint, which drags as the part does
+    uncropped: (
+        left: string,
+        top: string,
+        width: string,
+        height: string,
+        turn: string,
+        origin: string,
+        hole: string,
+    ) => ({
+        position: "absolute",
+        left,
+        top,
+        width,
+        height,
+        transform: turn,
+        transformOrigin: origin,
+        clipPath: hole,
+        opacity: 0.4,
+        cursor: "move",
+        pointerEvents: "auto",
+    }),
     // ring a shape another person selects, outside its own border
     presenceSelection: (left: string, top: string, width: string, height: string, hue: string) => ({
         position: "absolute",
@@ -741,7 +779,15 @@ export type CanvasProperties = CanvasElementProperties & CanvasOptions;
 
 /** Share a canvas's shapes, camera, tool and selection with its parts. */
 export function Canvas(properties: CanvasProperties): JSX.Element {
-    const canvas = new CanvasState(properties);
+    // edit the shapes, then read the images among them
+    const canvas = new CanvasState(
+        mergeProperties(properties, {
+            get images() {
+                return images.all();
+            },
+        }),
+    );
+    const images: CanvasImages = new CanvasImages(canvas);
     const rest = omit(
         properties,
         "shapes",
@@ -755,13 +801,16 @@ export function Canvas(properties: CanvasProperties): JSX.Element {
 
     return (
         <CanvasContext value={canvas}>
-            {renderElement("div", "canvas", rest, [surface.page, styles.canvas], {
-                role: "application" as const,
-                get "aria-busy"() {
-                    return canvas.isPartial() ? "true" : undefined;
-                },
-                ref: canvas.handleActions(),
-            })}
+            <CanvasImagesContext value={images}>
+                {renderElement("div", "canvas", rest, [surface.page, styles.canvas], {
+                    role: "application" as const,
+                    get "aria-busy"() {
+                        return canvas.isPartial() ? "true" : undefined;
+                    },
+                    ref: [canvas.handleActions(), images.handleActions()],
+                })}
+            </CanvasImagesContext>
+            <PictureViewer state={images.viewer} />
         </CanvasContext>
     );
 }
@@ -903,6 +952,25 @@ export function CanvasViewport(properties: CanvasViewportProperties): JSX.Elemen
             },
         });
 
+        // embed a picture the person chooses in place of the selected one
+        const unreplace = actions.handle(replacePicture, {
+            isEnabled: () =>
+                properties.onFiles !== undefined &&
+                canvas.isEditable() &&
+                canvas.pictures().length === 1,
+            run: async () => {
+                const [replaced] = untrack(() => canvas.pictures());
+                const files = await dialog.open({ accept: "image/*", isMultiple: false });
+                if (replaced !== undefined && files.length > 0) {
+                    properties.onFiles?.(files, ([embed]) => {
+                        if (embed !== undefined) {
+                            canvas.replace(replaced.shape.id, embed.object);
+                        }
+                    });
+                }
+            },
+        });
+
         // copy and cut from the menu, where no copy event brings the clipboard
         const uncopyShapes = actions.handle(copyShapes, {
             isEnabled: () => canvas.isCopyable(),
@@ -957,6 +1025,7 @@ export function CanvasViewport(properties: CanvasViewportProperties): JSX.Elemen
             unplace();
             unexport();
             unimport();
+            unreplace();
         };
     });
 
@@ -1227,6 +1296,14 @@ function CanvasItems(properties: {
 
 /** Render the items of a menu on the selected shapes. */
 function SelectionItems(): JSX.Element {
+    // rename the object of a lone picture
+    const images = useContext(CanvasImagesContext);
+    const named = () => {
+        const image = present(images.single(), "the picture to rename");
+
+        return present(image.object.rename, "the setter of its title").on([image.reference]);
+    };
+
     return (
         <>
             {/* Clipboard */}
@@ -1237,8 +1314,13 @@ function SelectionItems(): JSX.Element {
             <MenuSeparator />
 
             {/* Text, comment and look */}
-            <MenuAction action={editShape} />
+            <Show when={images.single() === undefined}>
+                <MenuAction action={editShape} />
+            </Show>
             <MenuAction action={commentShapes} />
+            <Show when={images.single()?.object.rename}>
+                {(rename) => <MenuAction action={rename()} given={named()} />}
+            </Show>
             <MenuAction action={copyLook} />
             <MenuAction action={pasteLook} />
             <MenuSeparator />
@@ -1250,6 +1332,12 @@ function SelectionItems(): JSX.Element {
             <MenuAction action={tidyShapes} />
             <MenuAction action={flipShapes} />
             <MenuAction action={swapShapeSides} />
+            <MenuAction action={cropPicture} />
+            <MenuAction action={uncropPictures} />
+            <MenuAction action={resetPictureSize} />
+            <MenuAction action={replacePicture} />
+            <MenuAction action={openPicture} />
+            <MenuAction action={downloadItem} />
             <MenuAction action={groupShapes} />
             <MenuAction action={ungroupShapes} />
             <MenuAction action={lockShapes} />
@@ -2136,6 +2224,59 @@ function LaserView(properties: {
     );
 }
 
+/** Render the whole of the picture a person crops, faint around the part that shows. */
+function CroppedPicture(properties: {
+    /** The picture. */
+    readonly picture: CanvasPicture;
+}): JSX.Element {
+    // place it on screen
+    const canvas = useCanvas();
+    const placed = () => {
+        // turn it around the middle of the part
+        const { picture } = properties;
+        const whole = canvas.toScreen(picture.whole);
+        const box = canvas.toScreen(picture.box);
+        const middle = CanvasState.center(box);
+
+        return styles.uncropped(
+            pixels(whole.x),
+            pixels(whole.y),
+            pixels(whole.width),
+            pixels(whole.height),
+            `rotate(${String(picture.shape.rotation)}rad)`,
+            `${pixels(middle.x - whole.x)} ${pixels(middle.y - whole.y)}`,
+            holeOf(whole, box),
+        );
+    };
+
+    return (
+        <div data-handle="crop" {...style.attrs(placed())}>
+            <ObjectEmbed
+                reference={properties.picture.form.object}
+                isMirrored={properties.picture.form.isMirrored}
+                adjustment={properties.picture.form}
+            />
+        </div>
+    );
+}
+
+/** Write the area of a box around a smaller one in it, as a clip path. */
+function holeOf(around: CanvasBox, inside: CanvasBox): string {
+    // run around the box, then around the hole
+    const [left, top] = [inside.x - around.x, inside.y - around.y];
+    const [right, bottom] = [left + inside.width, top + inside.height];
+    const outer = "0 0, 100% 0, 100% 100%, 0 100%, 0 0";
+    const inner = [
+        [left, top],
+        [right, top],
+        [right, bottom],
+        [left, bottom],
+        [left, top],
+    ].map(([x, y]) => `${pixels(x ?? 0)} ${pixels(y ?? 0)}`);
+
+    return `polygon(evenodd, ${outer}, ${inner.join(", ")})`;
+}
+
 /** Render the points of the path under edit, or the pen's, with the pulls of the picked one. */
 function PathKnobs(): JSX.Element {
     // read the path and where it starts on the canvas
@@ -2242,12 +2383,15 @@ export function CanvasSelection(): JSX.Element {
             // draw on from one box, note or embed
             const lone = single();
             const isDrawnOn =
-                lone !== undefined && ["box", "note", "embed"].includes(lone.form.kind);
+                lone !== undefined &&
+                canvas.editing() === undefined &&
+                ["box", "note", "embed"].includes(lone.form.kind);
 
             return isDrawnOn && isResizable() ? canvas.growSides(lone) : [];
         },
         { equals: (one, other) => one.join(" ") === other.join(" ") },
     );
+    const cropped = () => canvas.editingPicture();
     const box = createMemo(
         () => {
             // frame a lone turned shape in its own box, turned with it, else the box around all
@@ -2255,7 +2399,10 @@ export function CanvasSelection(): JSX.Element {
             const selected =
                 lone === undefined ? canvas.selected(canvas.selection()) : canvas.box(lone);
 
-            return selected === undefined ? undefined : frameOf(canvas.toScreen(selected));
+            // frame a crop at its edges, and leave room for the handles around the rest
+            const shown = selected === undefined ? undefined : canvas.toScreen(selected);
+
+            return shown === undefined || cropped() !== undefined ? shown : frameOf(shown);
         },
         { equals: (one, other) => CanvasState.isSame(one, other) },
     );
@@ -2290,6 +2437,9 @@ export function CanvasSelection(): JSX.Element {
 
     return (
         <div data-slot="canvas-selection" {...style.attrs(styles.overlay)}>
+            {/* What a crop leaves out of its picture */}
+            <Show when={cropped()}>{(each) => <CroppedPicture picture={each()} />}</Show>
+
             {/* Selection box */}
             <For each={frames()} keyed={() => "frame"}>
                 {(at) => (
@@ -2304,7 +2454,7 @@ export function CanvasSelection(): JSX.Element {
                             ),
                         )}
                     >
-                        <Show when={isRotatable()}>
+                        <Show when={isRotatable() && cropped() === undefined}>
                             <div
                                 data-handle="rotate"
                                 {...style.attrs(styles.rotateHandle, styles.knob, styles.round)}
@@ -2330,7 +2480,12 @@ export function CanvasSelection(): JSX.Element {
                             </For>
                         </Show>
                         <Show when={isResizable()}>
-                            <For each={handlesOf(single())}>
+                            <For
+                                each={handlesOf(
+                                    single(),
+                                    canvas.pictures().length > 0 && cropped() === undefined,
+                                )}
+                            >
                                 {(handle) => (
                                     <div
                                         data-handle={handle}
@@ -3241,12 +3396,18 @@ function pressWith(
 
     // move a point of a path, or pull its curve
     const shaped = canvas.editingPath();
+    const cropped = tool === "select" ? canvas.editingPicture() : undefined;
+    const isKnob = handle !== undefined && handle !== null;
     if (tool === "select" && shaped !== undefined && handle?.startsWith("node:") === true) {
         dragNode(event, canvas, handle, shaped, display);
     }
     // add a point where a press meets the line of the path under edit
     else if (tool === "select" && shaped !== undefined && target === shaped.shape.id) {
         addNode(canvas, shaped, start);
+    }
+    // crop the picture under edit by a side or corner, or move it within its box
+    else if (cropped !== undefined && (isKnob || target === cropped.shape.id)) {
+        cropFrom(event, canvas, cropped, handle, start, display);
     }
     // point with the laser, whose line fades behind it
     else if (tool === "laser") {
@@ -3862,6 +4023,43 @@ function dragHandle(
     );
 }
 
+/** Crop a picture by a handle, or move it within its box, until the person finishes. */
+function cropFrom(
+    event: PointerEvent & { readonly currentTarget: HTMLElement },
+    canvas: CanvasState,
+    picture: CanvasPicture,
+    handle: string | null | undefined,
+    start: CanvasPoint,
+    display: Display,
+): void {
+    // move the side under the pointer where it was pressed, else the picture
+    const side = HANDLES.find((each) => each === handle);
+    const { box } = picture;
+    const offset =
+        side === undefined
+            ? { x: 0, y: 0 }
+            : canvas.handleOffset(
+                  box,
+                  side,
+                  pointOf(event, event.currentTarget),
+                  picture.shape.rotation,
+              );
+    follow(
+        event,
+        canvas,
+        (point) => {
+            const at = canvas.toCanvas(point);
+            if (side === undefined) {
+                canvas.slide(picture, { x: at.x - start.x, y: at.y - start.y });
+            } else {
+                canvas.crop(picture, side, { x: at.x + offset.x, y: at.y + offset.y });
+            }
+        },
+        () => {},
+        display,
+    );
+}
+
 /** Turn the selection around its middle, in steps with Shift. */
 function rotateFrom(
     event: PointerEvent & { readonly currentTarget: HTMLElement },
@@ -3996,9 +4194,13 @@ function knobsOf(arrow: CanvasShape, length: number): readonly ("start" | "bend"
     return isCurve && length >= BEND_LENGTH ? ["start", "bend", "end"] : ["start", "end"];
 }
 
-/** List the handles of a selection: the sides of a text, else every side and corner. */
-function handlesOf(shape: CanvasShape | undefined): readonly CanvasHandle[] {
-    return shape?.form.kind === "text" ? ["left", "right"] : HANDLES;
+/** List the handles of a selection: a text's sides, a picture's corners, else all of both. */
+function handlesOf(shape: CanvasShape | undefined, isPicture: boolean): readonly CanvasHandle[] {
+    return shape?.form.kind === "text"
+        ? ["left", "right"]
+        : shape !== undefined && isPicture
+          ? CORNERS
+          : HANDLES;
 }
 
 /** Widen a box on screen to the room its handles need, around its middle. */
@@ -4117,7 +4319,7 @@ async function imagesOf(
     network: Network,
 ): Promise<ReadonlyMap<string, string>> {
     const images = shapes.flatMap(({ id }) => {
-        const picture = canvas.options.pictures?.get(id);
+        const picture = canvas.options.images?.get(id);
 
         return picture === undefined
             ? []

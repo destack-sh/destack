@@ -1,5 +1,5 @@
 import { argument, select, t } from "@destack/locale";
-import { defineAction, definePlaceKey, field } from "@destack/object";
+import { defineAction, definePlaceKey, field, ImageAdjustment } from "@destack/object";
 import { schema } from "@destack/schema";
 import { DIRECTIONS } from "../action/action.ts";
 import type { CanvasOutline, CanvasTool } from "./state.ts";
@@ -415,6 +415,97 @@ export const swapShapeSides = defineAction({
     name: "canvas.swapSides",
     title: t.context("action")`Swap width and height`,
     icon: "proportions",
+    category: t.context("title")`Canvas`,
+});
+
+/** Resize the selected shapes to a width or a height, in canvas pixels. */
+export const resizeShapes = defineAction({
+    name: "canvas.resizeShapes",
+    title: t.context("action")`Resize`,
+    icon: "scaling",
+    category: t.context("title")`Canvas`,
+    input: {
+        width: field
+            .number()
+            .labeled(t.context("label")`width`)
+            .optional(),
+        height: field
+            .number()
+            .labeled(t.context("label")`height`)
+            .optional(),
+    },
+});
+
+/** Round the corners of the selected shapes, in canvas pixels. */
+export const roundCorners = defineAction({
+    name: "canvas.roundCorners",
+    title: t.context("action")`Corners`,
+    icon: "square-round-corner",
+    category: t.context("title")`Canvas`,
+    input: {
+        radius: field.number(schema.number().min(0)).labeled(t.context("label")`corner radius`),
+    },
+});
+
+/** Light and color the selected pictures. */
+export const adjustPictures = defineAction({
+    name: "canvas.adjustPictures",
+    title: t.context("action")`Adjust`,
+    icon: "sliders-horizontal",
+    category: t.context("title")`Canvas`,
+    input: {
+        exposure: field
+            .number(ImageAdjustment.unwrap().shape.exposure)
+            .labeled(t.context("label")`exposure`)
+            .optional(),
+        contrast: field
+            .number(ImageAdjustment.unwrap().shape.contrast)
+            .labeled(t.context("label")`contrast`)
+            .optional(),
+        saturation: field
+            .number(ImageAdjustment.unwrap().shape.saturation)
+            .labeled(t.context("label")`saturation`)
+            .optional(),
+    },
+});
+
+/** Crop the selected picture on the canvas, or finish. */
+export const cropPicture = defineAction({
+    name: "canvas.cropPicture",
+    title: t.context("action")`Crop`,
+    icon: "crop",
+    category: t.context("title")`Canvas`,
+});
+
+/** Show the whole of the selected pictures again, at the size they are. */
+export const uncropPictures = defineAction({
+    name: "canvas.uncropPictures",
+    title: t.context("action")`Remove crop`,
+    icon: "fullscreen",
+    category: t.context("title")`Canvas`,
+});
+
+/** Show the selected picture large. */
+export const openPicture = defineAction({
+    name: "canvas.openPicture",
+    title: t.context("action")`Open`,
+    icon: "expand",
+    category: t.context("title")`Canvas`,
+});
+
+/** Embed another picture in place of the selected one. */
+export const replacePicture = defineAction({
+    name: "canvas.replacePicture",
+    title: t.context("action")`Replace`,
+    icon: "replace",
+    category: t.context("title")`Canvas`,
+});
+
+/** Size the selected pictures by their own pixels. */
+export const resetPictureSize = defineAction({
+    name: "canvas.resetPictureSize",
+    title: t.context("action")`Original size`,
+    icon: "scaling",
     category: t.context("title")`Canvas`,
 });
 
