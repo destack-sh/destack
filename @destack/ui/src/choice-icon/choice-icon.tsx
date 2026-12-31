@@ -2,7 +2,7 @@ import { swatches } from "@destack/theme/swatch";
 import { principal } from "@destack/access";
 import * as style from "@destack/style";
 import { icon, radius } from "@destack/theme/tokens.stylex";
-import { type Choice, type Icon, type ObjectAppearance, PresentableField } from "@destack/object";
+import { type Choice, type Icon, type ObjectAppearance, Presentation } from "@destack/object";
 import type { SwatchName } from "@destack/style";
 import { ObjectReference, Subject } from "@destack/sync";
 import {
@@ -149,7 +149,13 @@ function Mark(properties: {
 
                 return object === undefined
                     ? undefined
-                    : { source: lookup.address(object, PresentableField.icon, chosen.file) };
+                    : {
+                          source: lookup.address(
+                              object,
+                              Presentation.imageField(object.type.presentation),
+                              chosen.file,
+                          ),
+                      };
             }
             // refuse a stored image outside a mounted view
             else {
