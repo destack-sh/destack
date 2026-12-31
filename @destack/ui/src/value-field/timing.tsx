@@ -242,11 +242,9 @@ export function TimingInput(properties: ValueInputProperties): JSX.Element {
         const zone = locale().timeZone;
         const day = TimeZone.date(zone, at);
         const today = TimeZone.date(zone, environment.clock.now());
-        const ahead = PlainDate.daysUntil(today, day);
+        const options = { weekday: "short", month: "short", day: "numeric" } as const;
 
-        return ahead <= 1
-            ? locale().capitalize(locale().relativeDay(day, today))
-            : locale().date(at, { weekday: "short", month: "short", day: "numeric" });
+        return locale().capitalize(locale().nearDay(day, today, options));
     };
 
     return (
