@@ -2478,7 +2478,10 @@ test.each(["before", "after"])(
     },
 );
 
-test("start a slow device over once the log dropped its position", async () => {
+test.each([
+    ["the same server", 1],
+    ["a new server", 2],
+] as const)("take a task back after a compaction from %s", async (server, resets) => {
     // connect two devices of a person who sees a task through a team, sharing one evaluation
     const world = testSimulation().environment("test");
     const served = await serveTasks(world);
@@ -2502,9 +2505,14 @@ test("start a slow device over once the log dropped its position", async () => {
     const now = world.clock.now();
     await served.database.log.compact(now + 1, now);
 
-    // read on with the slow device, which cannot know the access at its position
-    await slow.read(later);
-    expect([slow.has(served.first), slow.resets]).toEqual([false, 2]);
+    // read on from the feed's memory, or start over where only the log had the changes
+    if (server === "the same server") {
+        await slow.read(later);
+    } else {
+        slow.move(await openTaskStore(served.database, world));
+        await slow.follow();
+    }
+    expect([slow.has(served.first), slow.resets]).toEqual([false, resets]);
 });
 
 test("take a task back that is lost as the space changes", async () => {
