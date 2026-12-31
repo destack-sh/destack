@@ -2189,11 +2189,23 @@ export class ControlLoop {
             return null;
         }
 
-        // read the first change past the checkpoint and whether it is placed, in one statement
+        // seek each table's first change past the checkpoint, and read whether it is placed
         const checkpoint = sql.relation(LOG_CHECKPOINT);
+        const tables = sql.join(
+            cursor.tables.map((table) => sql`(${table[TABLE].sqlName})`),
+            sql.raw(", "),
+        );
         const [row] = await this.database.all(sql`
+            WITH tables ("table") AS (VALUES ${tables})
             SELECT
-                (SELECT min(entry.changed_at) FROM ${untakenOf(cursor)}) AS first,
+                (SELECT min((
+                    SELECT entry.changed_at FROM ${sql.relation(LOG)} AS entry
+                    WHERE entry.kind = 'change'
+                        AND entry."table" = tables."table"
+                        AND entry.sequence > ${placeOf(cursor)}
+                    ORDER BY entry.sequence
+                    LIMIT 1
+                )) FROM tables) AS first,
                 (SELECT count(*) FROM ${checkpoint} AS place WHERE place.name = ${cursor.name}) AS placed
         `);
 
@@ -2215,9 +2227,19 @@ export class ControlLoop {
             return false;
         }
 
-        // count the untaken changes up to the size
+        // count the changes past the checkpoint up to the size
+        const tables = sql.join(
+            cursor.tables.map((table) => sql`${table[TABLE].sqlName}`),
+            sql.raw(", "),
+        );
         const [row] = await this.database.all(sql`
-            SELECT count(*) AS filled FROM (SELECT 1 FROM ${untakenOf(cursor)} LIMIT ${size}) AS taken
+            SELECT count(*) AS filled FROM (
+                SELECT 1 FROM ${sql.relation(LOG)} AS entry
+                WHERE entry.kind = 'change'
+                    AND entry."table" IN (${tables})
+                    AND entry.sequence > ${placeOf(cursor)}
+                LIMIT ${size}
+            ) AS untaken
         `);
 
         return LogColumn.integer(row?.["filled"]) >= size;
@@ -3475,17 +3497,10 @@ class DueQueue {
     }
 }
 
-/** Select a cursor's changes past its checkpoint as `entry`. */
-function untakenOf(cursor: Cursor): SQL {
-    const tables = sql.join(
-        cursor.tables.map((table) => sql`${table[TABLE].sqlName}`),
-        sql.raw(", "),
-    );
-
-    return sql`${sql.relation(LOG)} AS entry
-        WHERE entry."table" IN (${tables})
-            AND entry.sequence > coalesce(
-                (SELECT place.sequence FROM ${sql.relation(LOG_CHECKPOINT)} AS place WHERE place.name = ${cursor.name}),
-                -1
-            )`;
+/** Select the sequence a cursor's checkpoint is at, before every change while it is unplaced. */
+function placeOf(cursor: Cursor): SQL {
+    return sql`coalesce(
+        (SELECT place.sequence FROM ${sql.relation(LOG_CHECKPOINT)} AS place WHERE place.name = ${cursor.name}),
+        -1
+    )`;
 }
