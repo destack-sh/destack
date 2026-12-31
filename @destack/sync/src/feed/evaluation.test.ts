@@ -7,6 +7,8 @@ import { Feed } from "./feed.ts";
 import { Replica } from "../replica/replica.ts";
 import type { Page, RowChange } from "../query/page.ts";
 import { ConditionAudience } from "./test/audience.ts";
+import { Random } from "./test/random.ts";
+import { Workload } from "./test/workload.ts";
 import { SimulatedClock } from "@destack/environment/simulation";
 import { testSimulation } from "@destack/test/world";
 
@@ -579,4 +581,133 @@ test("yield between pages in collect and reshape while commits arrive", async ()
             ["n5", "Title n5"],
         ],
     });
+});
+
+/** Sort a collected row map deterministically by key. */
+function sortedEntries(view: Map<string, string>): [string, string][] {
+    return [...view.entries()].toSorted(([left], [right]) => left.localeCompare(right));
+}
+
+/** Apply row changes into a map keyed by table and row id. */
+function applyRows(view: Map<string, string>, changes: readonly RowChange[]): void {
+    for (const change of changes) {
+        const id = typeof change.row["id"] === "string" ? change.row["id"] : "";
+        const key = `${change.table}:${id}`;
+        if (change.operation === "delete") {
+            view.delete(key);
+        } else {
+            view.set(key, JSON.stringify(change.row));
+        }
+    }
+}
+
+test("decide only affected queries again", async () => {
+    for (const seed of [1, 7, 19]) {
+        // open a database whose audience invalidates single tables
+        const simulation = testSimulation({ seed, start: START });
+        const database = await open({ simulation, tables: Workload.tables });
+        const feed = new Feed(database, Workload.tables);
+        const random = new Random(seed);
+        const workload = new Workload(random, { projects: 2, tasks: 4, comments: 6 });
+        let isShowingProjects = true;
+        let isShowingTasks = true;
+        let invalidatedTables: Table[] = [];
+        const audience: Audience = {
+            ...EVERYONE,
+            async invalidates() {
+                const tables = [...invalidatedTables];
+
+                return {
+                    access: [],
+                    all: [],
+                    rows: async () => new Map(tables.map((table) => [table, {}])),
+                };
+            },
+            async visible(table, rows) {
+                if (
+                    (table === project && !isShowingProjects) ||
+                    (table === task && !isShowingTasks)
+                ) {
+                    return new Set<number>();
+                }
+
+                return new Set(rows.keys());
+            },
+        };
+        const queries = {
+            projects: { table: project, scopes: ["inbox"] },
+            ...followTasks("t0", "t1", "t2"),
+        };
+        const split = new Evaluation(feed, queries, audience);
+        const full = new Evaluation(feed, queries, audience);
+
+        // seed initial rows and hydrate both evaluations at the same position
+        await workload.seed(database, 4);
+        const startPosition = await database.log.position();
+        const hydrateAll = async (evaluation: Evaluation) => {
+            const view = new Map<string, string>();
+            const pages = await evaluation.hydrate(startPosition);
+            for (let step = await pages.next(); ; step = await pages.next()) {
+                applyRows(view, step.value.changes);
+                if (step.done === true) {
+                    break;
+                }
+            }
+
+            return view;
+        };
+        const splitView = await hydrateAll(split);
+        const fullView = await hydrateAll(full);
+
+        // compare both after each write
+        let cursor = startPosition;
+        let projectOnlySteps = 0;
+        let skippedIncludeHydrates = 0;
+        for (let step = 0; step < 25; step += 1) {
+            await workload.write(database);
+            const after = await database.log.position();
+            const read = await feed.changes(full.watches(), cursor.sequence);
+            if (read === undefined || read.changes.length === 0) {
+                cursor = after;
+                continue;
+            }
+            if (random.chance(0.4)) {
+                if (random.chance(0.5)) {
+                    isShowingProjects = !isShowingProjects;
+                }
+                invalidatedTables = [project];
+                projectOnlySteps += 1;
+            } else if (random.chance(0.5)) {
+                if (random.chance(0.5)) {
+                    isShowingTasks = !isShowingTasks;
+                }
+                invalidatedTables = random.chance(0.5) ? [task] : [task, comment];
+            } else {
+                invalidatedTables = [];
+            }
+
+            // advance one, and decide every row of the other again
+            const spanBefore = simulation.telemetry.spans.length;
+            const pages = await split.advance(cursor, true, new AbortController().signal);
+            for await (const current of pages) {
+                applyRows(splitView, current.changes);
+            }
+            if (invalidatedTables.length === 1 && invalidatedTables[0] === project) {
+                const hydrates = simulation.telemetry.spans
+                    .slice(spanBefore)
+                    .filter((span) => span.name === "destack.dataflow.hydrate").length;
+                if (hydrates === 1) {
+                    skippedIncludeHydrates += 1;
+                }
+            }
+            const fullPage = await full.redecide(cursor, after, true, read.changes);
+            applyRows(fullView, fullPage.changes);
+            cursor = after;
+
+            expect(sortedEntries(splitView)).toEqual(sortedEntries(fullView));
+        }
+
+        expect(projectOnlySteps).toBeGreaterThan(0);
+        expect(skippedIncludeHydrates).toBe(projectOnlySteps);
+    }
 });

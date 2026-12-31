@@ -474,15 +474,7 @@ export class Evaluation {
         const after = await this.collect(position);
 
         // send the difference
-        const changed = new Set(
-            changes.map((change) => Key.name(change.table, Change.image(change))),
-        );
-        const patch = Patch.difference(
-            before,
-            after,
-            this.nodes,
-            (table, key) => changed.has(key) || this.#audience.concealable(table).length > 0,
-        );
+        const patch = this.#difference(before, after, this.nodes, changes);
 
         return await patch.page(position, this.#audience, this.#feed, this.#record, {
             reset: false,
@@ -572,14 +564,13 @@ export class Evaluation {
             const before = await this.access();
             let patch: Patch | undefined;
 
-            // decide every row again on a changed access or decision, or on invalidated rows unless rowwise
+            // decide every row again on a changed access or decision
             const { access, all, rows } = await this.#audience.invalidates(changes);
             const isDecidedAnew = access.length > 0 || all.length > 0;
-            if (isDecidedAnew || (rows !== undefined && !this.isRowwise)) {
-                const reason = isDecidedAnew ? "all" : "rows";
-                const deciding = isDecidedAnew ? [...access, ...all] : changes;
+            if (isDecidedAnew) {
+                const deciding = [...access, ...all];
                 const attributes = {
-                    "destack.evaluation.reason": reason,
+                    "destack.evaluation.reason": "all",
                     "destack.evaluation.changed": [
                         ...new Set(deciding.map((each) => each.table[TABLE].sqlName)),
                     ],
@@ -594,34 +585,10 @@ export class Evaluation {
                 this.#isCollected = false;
                 patch = await this.#decideImages(previous, position, changes, rows);
             }
-            // step each query whose watched rows changed
+            // step each query over its changes, deciding one again that reads an invalidated table
             else {
-                const watched = [...this.#dataflows.values()].flatMap((each) => each.reads());
-                const isRead = changes.some((change) => Watch.matches(watched, change));
-
-                // collect the subscriber's rows before the first change
-                if (isRead && !this.#isCollected) {
-                    await this.collect(previous);
-                }
-
-                // step each query from there
-                const patches: Patch[] = [];
-                const base = this.#run(position);
-                for (const dataflow of this.#dataflows.values()) {
-                    const reads = dataflow.reads();
-                    const relevant = changes.filter((change) => Watch.matches(reads, change));
-                    // advance position directly when no change matches this query's watches
-                    if (relevant.length === 0) {
-                        dataflow.move(position);
-                    }
-                    // step only the matching changes
-                    else {
-                        const run = base.with(relevant);
-                        await dataflow.step(run);
-                        patches.push(run.patch);
-                    }
-                }
-                patch = this.#union(patches, true);
+                const snapshots = [previous, position].map((each) => this.#feed.at(each));
+                patch = await this.#step(previous, position, changes, await rows?.(snapshots));
             }
 
             // send what changed, and a changed access without rows too, as the position moves under it
@@ -754,6 +721,104 @@ export class Evaluation {
         this.#isRowwise ??= [...this.#dataflows.values()].every((dataflow) => dataflow.isRowwise);
 
         return this.#isRowwise;
+    }
+
+    /** Step each query over its changes, deciding one again that reads an invalidated table. */
+    async #step(
+        previous: LogPosition,
+        position: LogPosition,
+        changes: readonly Change[],
+        invalidated: ReadonlyMap<Table, Condition> | undefined,
+    ): Promise<Patch> {
+        // find the queries to decide again
+        const dataflows = [...this.#dataflows.values()];
+        const redecided = new Set(
+            dataflows.filter((dataflow) =>
+                dataflow.reads().some((watch) => invalidated?.has(watch.table) === true),
+            ),
+        );
+
+        // collect the subscriber's rows before the first change
+        const watched = dataflows.flatMap((each) => each.reads());
+        const isRead = changes.some((change) => Watch.matches(watched, change));
+        if ((isRead || redecided.size > 0) && !this.#isCollected) {
+            await this.collect(previous);
+        }
+
+        // decide by the access after the changes
+        if (invalidated !== undefined) {
+            await this.#refreshAudience(position);
+        }
+
+        // move each query to the position
+        const patches: Patch[] = [];
+        const base = this.#run(position);
+        for (const dataflow of dataflows) {
+            const reads = dataflow.reads();
+            const relevant = changes.filter((change) => Watch.matches(reads, change));
+            // decide every row of the query again
+            if (redecided.has(dataflow)) {
+                patches.push(await this.#redecideDataflow(dataflow, position, changes));
+            }
+            // move past changes the query does not read
+            else if (relevant.length === 0) {
+                dataflow.move(position);
+            }
+            // step the matching changes
+            else {
+                const run = base.with(relevant);
+                await dataflow.step(run);
+                patches.push(run.patch);
+            }
+        }
+
+        return this.#union(patches, true);
+    }
+
+    /** Decide every row of one query again, returning the difference. */
+    #redecideDataflow(
+        dataflow: Dataflow,
+        position: LogPosition,
+        changes: readonly Change[],
+    ): Promise<Patch> {
+        const attributes = {
+            "destack.evaluation.reason": "rows",
+            "destack.evaluation.changed": [
+                ...new Set(changes.map((each) => each.table[TABLE].sqlName)),
+            ],
+        };
+
+        return this.#scope.span("destack.evaluation.redecide", attributes, async () => {
+            // select the rows at the position
+            const before = new Map(dataflow.sink.rows());
+            dataflow.forget(position);
+            const run = this.#run(position).with();
+            const batches = await dataflow.hydrate(run);
+            while ((await batches.next()).done !== true) {
+                await this.#feed.scheduler.yield();
+            }
+
+            return this.#difference(before, run.patch, dataflow.nodes, changes);
+        });
+    }
+
+    /** Compare rows, sending a changed row and a row with concealable columns again. */
+    #difference(
+        before: Parameters<typeof Patch.difference>[0],
+        after: Patch,
+        nodes: Parameters<typeof Patch.difference>[2],
+        changes: readonly Change[],
+    ): Patch {
+        const changed = new Set(
+            changes.map((change) => Key.name(change.table, Change.image(change))),
+        );
+
+        return Patch.difference(
+            before,
+            after,
+            nodes,
+            (table, key) => changed.has(key) || this.#audience.concealable(table).length > 0,
+        );
     }
 
     /** Decide each changed or affected row by its first and last image. */
