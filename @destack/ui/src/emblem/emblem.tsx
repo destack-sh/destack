@@ -246,10 +246,11 @@ export function Emblem(properties: EmblemProperties): JSX.Element {
         },
     );
 
-    // make it again as the pointer enters or presses
-    const answer = () => {
+    // make it again on a click, and under the pointer where it stands alone
+    const answer = (event: MouseEvent) => {
         const gesture = emblem()?.gesture();
-        if (place?.isAlone === true && root !== undefined && gesture !== undefined) {
+        const isAnswered = event.type === "click" ? place !== null : place?.isAlone === true;
+        if (isAnswered && root !== undefined && gesture !== undefined) {
             play(root, gesture);
         }
     };

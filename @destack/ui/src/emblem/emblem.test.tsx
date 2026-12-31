@@ -45,10 +45,12 @@ test("move as its place opens and as something arrives", async () => {
     ));
     await expect.poll(() => container.querySelectorAll("[data-part]").length).toBe(8);
 
-    // rest, move for the place, move for the arrival, then rest as both go
+    // rest, move for the place, a click and the arrival, then rest as both go
+    const emblem = present(container.querySelector("[data-slot=emblem]"), "the emblem");
     const steps = [
         () => undefined,
         () => setOpen(true),
+        () => emblem.dispatchEvent(new Event("click", { bubbles: true })),
         () => setCount(2),
         () => {
             setOpen(false);
@@ -62,7 +64,7 @@ test("move as its place opens and as something arrives", async () => {
 
         return moved.length;
     });
-    expect(counts).toEqual([0, 8, 8, 0]);
+    expect(counts).toEqual([0, 8, 8, 8, 0]);
 });
 
 test("move on an empty state", async () => {
