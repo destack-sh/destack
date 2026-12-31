@@ -52,7 +52,7 @@ import type { PackageId } from "@destack/package";
 import type { BuildReader } from "@destack/package/manifest";
 import { packageObject } from "@destack/registry/object";
 import { KNOWN_TYPES } from "@destack/installation/stack";
-import { type ChangeCount, ResourceId } from "@destack/resource";
+import { type ChangeCount, type ContentStore, ResourceId } from "@destack/resource";
 import { Digest, type Identifier, type JsonObject, present, schema } from "@destack/schema";
 import { ObjectTypeReference, Scope, Subject } from "@destack/sync";
 import { InstallationTarget } from "../installation/target.ts";
@@ -61,7 +61,7 @@ import { ReleaseTypes } from "./database.ts";
 import { SpaceExport } from "./export.ts";
 import { BuildRow, InstallationRow } from "./installation.ts";
 import { IdentifierMap } from "./identifier.ts";
-import { cascadingBlobs, presentable, SpaceSnapshot } from "./snapshot.ts";
+import { cascadingBlobs, presentable, SpaceSnapshot, type SnapshotSource } from "./snapshot.ts";
 import type { Space } from "./space.ts";
 
 /** The types of the principals that a field gives access to. */
@@ -116,9 +116,9 @@ interface RestoreOptions {
 /** What a difference lies between. */
 export interface SpaceDifferenceOptions {
     /** The snapshot it starts from. */
-    readonly base: Digest;
+    readonly base: SnapshotSource;
     /** The snapshot it ends with. */
-    readonly wanted: Digest;
+    readonly wanted: SnapshotSource;
     /** The objects to compare, null for the whole space. */
     readonly selection: SpaceSelection | null;
     /** How a restore writes it, null to compare alone. */
@@ -329,28 +329,36 @@ export class SpaceDifference {
 
     /** Compare two snapshots, the wanted one with the identifiers that its objects have here. */
     static async of(space: Space, options: SpaceDifferenceOptions): Promise<SpaceDifference> {
-        // read both
-        const { blobs, database } = space;
+        // read both snapshots from their own stores
+        const { database } = space;
         const snapshots = {
-            base: await SpaceSnapshot.read(blobs, options.base),
-            wanted: await SpaceSnapshot.read(blobs, options.wanted),
+            base: await SpaceSnapshot.read(options.base.store, options.base.digest),
+            wanted: await SpaceSnapshot.read(options.wanted.store, options.wanted.digest),
         };
-        const base = await DatabaseSnapshot.read(blobs, snapshots.base.database);
-        const wanted = await DatabaseSnapshot.read(blobs, snapshots.wanted.database);
+        const base = await DatabaseSnapshot.read(options.base.store, snapshots.base.database);
+        const wanted = await DatabaseSnapshot.read(options.wanted.store, snapshots.wanted.database);
 
         // map the identifiers of a file, and rewrite the rows with the present ones
         const identifiers = await IdentifierMap.of(space, snapshots.wanted, wanted);
         const { isMoved } = identifiers;
+
+        // prepare a reader for each snapshot's own store
+        const baseDigests = new Set(
+            Object.values(base.tables).flatMap((pages) => pages.map(({ blob }) => blob)),
+        );
+        const wantedDigests = new Set(
+            Object.values(wanted.tables).flatMap((pages) => pages.map(({ blob }) => blob)),
+        );
+        const baseReader = await options.base.store.reader([...baseDigests]);
+        const wantedReader = await options.wanted.store.reader([...wantedDigests]);
+        const store: Pick<ContentStore, "read"> = {
+            read: (digest) =>
+                baseDigests.has(digest) ? baseReader.read(digest) : wantedReader.read(digest),
+        };
         const comparison = {
             base,
             snapshot: wanted,
-            store: await blobs.reader([
-                ...new Set(
-                    [base, wanted].flatMap(({ tables }) =>
-                        Object.values(tables).flatMap((pages) => pages.map(({ blob }) => blob)),
-                    ),
-                ),
-            ]),
+            store,
             rewrite: async (table: Table, row: Row) => identifiers.rewrite(table, row),
         };
 
@@ -1295,7 +1303,7 @@ async function additionsOf(
     // compare the snapshot that it restored with the one before it
     const restored = await SpaceDifference.of(space, {
         base: wanted,
-        wanted: restore.undone,
+        wanted: { digest: restore.undone, store: space.blobs },
         selection: null,
         restore: null,
     });

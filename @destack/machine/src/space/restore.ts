@@ -49,7 +49,12 @@ import { ResourceRecord } from "@destack/resource";
 import { type Digest, Duration, Identifier, present, Retention } from "@destack/schema";
 import type { Subject } from "@destack/sync";
 import { AccessField, SpaceDifference, type SpaceResourceDifference } from "./difference.ts";
-import { presentable, SpaceSnapshot, type StoredSnapshot } from "./snapshot.ts";
+import {
+    presentable,
+    SpaceSnapshot,
+    type SnapshotSource,
+    type StoredSnapshot,
+} from "./snapshot.ts";
 import type { Space } from "./space.ts";
 
 /** How long a restore waits for a store, a network, an app or a registry: 5 minutes. */
@@ -170,7 +175,7 @@ export class SpaceRestore {
 
     /** Compare the space with the backup, starting from a snapshot of the space. */
     async difference(
-        base: Digest,
+        base: SnapshotSource,
         {
             caller,
             requestedAt,
@@ -181,7 +186,10 @@ export class SpaceRestore {
 
         return await SpaceDifference.of(this.#space, {
             base,
-            wanted: present(snapshot, `the snapshot of '${id}'`),
+            wanted: {
+                digest: present(snapshot, `the snapshot of '${id}'`),
+                store: this.#space.blobs,
+            },
             selection,
             restore: { undone: undoesSnapshot, caller, time: requestedAt },
         });
@@ -199,7 +207,10 @@ export class SpaceRestore {
         const copy = isCopied
             ? { digest: snapshotOf(await this.#copy(restore)), blobs: [], missing: [] }
             : await SpaceSnapshot.create(this.#space, { buckets });
-        const difference = await this.difference(copy.digest, restore);
+        const difference = await this.difference(
+            { digest: copy.digest, store: this.#space.blobs },
+            restore,
+        );
         const resources = difference.resources();
 
         // write the installations with the row of the copy
@@ -249,7 +260,10 @@ export class SpaceRestore {
 
             // replace the people of another space before anyone else reads the objects
             const copy = await this.#describe(await this.#copy(restore), store);
-            const difference = await this.difference(snapshotOf(copy), restore);
+            const difference = await this.difference(
+                { digest: snapshotOf(copy), store: this.#space.blobs },
+                restore,
+            );
             const omitted = this.#backup.omitted.map((each) => ({
                 ...each,
                 id: difference.replace(each.id),
@@ -282,8 +296,8 @@ export class SpaceRestore {
         // compare the space with the copy
         const { digest } = await SpaceSnapshot.create(this.#space, { buckets });
         const difference = await SpaceDifference.of(this.#space, {
-            base: digest,
-            wanted: snapshotOf(await this.#copy(restore)),
+            base: { digest, store: this.#space.blobs },
+            wanted: { digest: snapshotOf(await this.#copy(restore)), store: this.#space.blobs },
             selection: null,
             restore: { undone: null, caller: null, time: restore.requestedAt },
         });

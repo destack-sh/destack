@@ -307,7 +307,12 @@ test("skip builds without their files", async () => {
     const { subject: caller } = fixture.owner;
     const time = fixture.environment.clock.now();
     const restore = { undone: null, caller, time };
-    const compared = await SpaceDifference.of(space, { base, wanted, selection: null, restore });
+    const compared = await SpaceDifference.of(space, {
+        base: { digest: base, store: space.blobs },
+        wanted: { digest: wanted, store: space.blobs },
+        selection: null,
+        restore,
+    });
     const difference = await compared.database([buildManifest]);
     await fixture.database.transaction((transaction) => difference.write(transaction), {
         constraints: "deferred",

@@ -22,7 +22,12 @@ const GRACE_MILLISECONDS = 60 * 60_000;
 
 /** Count what separates two snapshots of a space. */
 async function countBetween(space: Space, base: Digest, wanted: Digest) {
-    const options = { base, wanted, selection: null, restore: null };
+    const options = {
+        base: { digest: base, store: space.blobs },
+        wanted: { digest: wanted, store: space.blobs },
+        selection: null,
+        restore: null,
+    };
 
     const difference = await SpaceDifference.of(space, options);
     const { objects } = await space.store();
@@ -155,8 +160,8 @@ test("restore chosen notes", async () => {
     const tables = await DatabaseHandle.applied(fixture.database);
     const { note } = journal.objects;
     const restore = await SpaceDifference.of(space, {
-        base,
-        wanted: digest,
+        base: { digest: base, store: space.blobs },
+        wanted: { digest, store: space.blobs },
         selection: [{ ...note.typeReference, where: { id: first.id } }],
         restore: {
             undone: null,
@@ -245,8 +250,8 @@ test("select readable objects", async () => {
     const { digest: base } = await SpaceSnapshot.create(space);
     const tables = await DatabaseHandle.applied(fixture.database);
     const restore = await SpaceDifference.of(space, {
-        base,
-        wanted: chosen,
+        base: { digest: base, store: space.blobs },
+        wanted: { digest: chosen, store: space.blobs },
         selection: null,
         restore: { undone: null, caller: subject, time: fixture.environment.clock.now() },
     });

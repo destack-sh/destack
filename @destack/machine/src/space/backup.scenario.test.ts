@@ -1295,3 +1295,17 @@ test("index after a restore", async () => {
         after: ["Lighthouse", "Pier"],
     });
 });
+
+test("compare a backup without writing blobs", async () => {
+    // back up a space, and rename its note
+    const { fixture, backup, id } = await openRenamed();
+    const space = await fixture.space;
+    const blobsOf = async () =>
+        (await space.database.snapshot().read(blobTable).findMany()).map((row) => row.digest);
+    const before = await blobsOf();
+
+    // compare the backup against the live space without adding blobs to its store
+    const compared = await backup.compare({ spaceId: fixture.id, id });
+    expect(compared.changes).toHaveLength(1);
+    expect(await blobsOf()).toEqual(before);
+});
