@@ -1,5 +1,16 @@
 import { Duration, present, schema } from "@destack/schema";
-import { type ColumnBuilder, integer, Now, type Row, type SelectRecord, TABLE } from "@destack/db";
+import {
+    type ColumnBuilder,
+    Condition,
+    integer,
+    Namespace,
+    Now,
+    Predicate,
+    type Row,
+    type SelectRecord,
+    TABLE,
+    type Table,
+} from "@destack/db";
 import { ObjectError } from "../error/error.ts";
 import type { MethodCall } from "../method/call.ts";
 import { defineMethod, Method } from "../method/method.ts";
@@ -16,7 +27,8 @@ import {
     type RowSchema,
     type TargetFields,
 } from "../method/procedure.ts";
-import type { ObjectType } from "../object/object.ts";
+import { ObjectKey, type ObjectType } from "../object/object.ts";
+import type { NestedBlock } from "./nested.ts";
 import { type TraitBehavior, callableTrait } from "./trait.ts";
 
 /** The options of a trash. */
@@ -132,7 +144,7 @@ const trashableTrait: TraitBehavior<TrashableDefinition> = {
             : {}),
     }),
     // purge each scope's deletions as their windows end, a batch per mutation
-    controllers: (options, object) => {
+    controllers: (options, object, types) => {
         // find the method purging the type's objects, whatever its name
         const [purge] = present(
             Object.entries(object.methods).find(([, declared]) => declared.kind === "purge"),
@@ -158,6 +170,16 @@ const trashableTrait: TraitBehavior<TrashableDefinition> = {
                     ...(isPurgedWithParent ? { isTrashedWithParent: false } : {}),
                 },
                 by: ["scope"],
+                // leave out an object while one inside blocks its purge
+                reads: Trashable.blocks(object, types).map(({ type, where }) => ({
+                    table: type.table,
+                    on: { id: "parentId" },
+                    where,
+                    fields: [
+                        ...Predicate.fields(Condition.resolve(where, Namespace.fields(type.table))),
+                    ],
+                    isBlocking: true,
+                })),
                 call: purge,
                 batch: PURGE_ROWS,
             },
@@ -318,17 +340,21 @@ export const Trashable = {
     async restore(
         context: MethodCall<{ readonly table: TrashableTable }, unknown>,
     ): Promise<SelectRecord<TrashableTable>> {
-        // require an unpurged deletion within its window
+        // require an unpurged deletion within its window, or within that of its parent
         const { object } = context;
         const target = context.target;
+        const row: Row = object.table[TABLE].row(target);
+        const isWithParent = row["isTrashedWithParent"] === true;
         const requested = target.deletedAt;
         if (requested === null) {
             throw ObjectError.of("DELETION_BLOCKED", `cannot restore ${object.name}: not deleted`);
         } else if (Trashable.isPurged(target)) {
             throw ObjectError.of("PURGE_BLOCKED", `cannot restore ${object.name}: purged`);
         } else if (
+            !isWithParent &&
             context.now - requested >=
-            Duration.milliseconds(Trashable.readRecovery(context).within)
+                Duration.milliseconds(Trashable.readRecovery(context).within) &&
+            (await Trashable.findBlock(context)) === undefined
         ) {
             throw ObjectError.of(
                 "RECOVERY_BLOCKED",
@@ -337,7 +363,6 @@ export const Trashable = {
         }
 
         // restore it under a live parent, with the children trashed with it
-        const row: Row = context.object.table[TABLE].row(target);
         const parentId = row["parentId"];
         await context.requireParentReady(
             parentId === undefined || parentId === null ? null : schema.string().parse(parentId),
@@ -355,7 +380,7 @@ export const Trashable = {
     async purge(
         context: MethodCall<{ readonly table: TrashableTable }, unknown>,
     ): Promise<Record<string, never>> {
-        Trashable.requireTrashed(context);
+        await Trashable.requirePurgeable(context);
         await context.remove();
 
         return {};
@@ -365,20 +390,64 @@ export const Trashable = {
     async purgeRetained(
         context: MethodCall<{ readonly table: RetainedTable }, unknown>,
     ): Promise<Record<string, never>> {
-        Trashable.requireTrashed(context);
+        await Trashable.requirePurgeable(context);
         await context.update({ purgedAt: context.now });
 
         return {};
     },
 
-    /** Require an object in the trash, purged at most once. */
-    requireTrashed(context: MethodCall<{ readonly table: TrashableTable }, unknown>): void {
+    /** List the types nested in an object's type that block its purge, with the condition. */
+    blocks(
+        object: ObjectType,
+        types: readonly ObjectType[],
+    ): readonly (NestedBlock & { readonly type: ObjectType })[] {
+        return types.flatMap((type) => {
+            const { parent } = type;
+            const isInside =
+                parent !== undefined && (parent.object === "any" || parent.object.same(object));
+
+            return isInside && parent.block !== undefined ? [{ ...parent.block, type }] : [];
+        });
+    },
+
+    /** Find what blocks the purge of a call's object, absent for nothing. */
+    async findBlock(
+        context: MethodCall<{ readonly table: TrashableTable }, unknown>,
+    ): Promise<NestedBlock | undefined> {
+        const { id } = ObjectKey.parse(context.target);
+        for (const { type, where, reason } of Trashable.blocks(context.object, context.objects)) {
+            const blocking = await context
+                .read<Table>(type.table)
+                .findFirst({ where: { AND: [{ parent: { id } }, where] } });
+            if (blocking !== undefined) {
+                return { where, reason };
+            }
+        }
+
+        return undefined;
+    },
+
+    /** Require an object in the trash that nothing inside it blocks, purged at most once. */
+    async requirePurgeable(
+        context: MethodCall<{ readonly table: TrashableTable }, unknown>,
+    ): Promise<void> {
+        // require an object in the trash
         const { object } = context;
         const target = context.target;
         if (target.deletedAt === null) {
             throw ObjectError.of("DELETION_BLOCKED", `cannot purge ${object.name}: not deleted`);
         } else if (Trashable.isPurged(target)) {
             throw ObjectError.of("PURGE_BLOCKED", `cannot purge ${object.name}: already purged`);
+        }
+
+        // refuse one that an object inside blocks
+        const block = await Trashable.findBlock(context);
+        if (block !== undefined) {
+            throw ObjectError.of(
+                "PARENT_BLOCKED",
+                `cannot purge ${object.name}: an object inside blocks it`,
+                { data: { reason: block.reason } },
+            );
         }
     },
 

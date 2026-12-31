@@ -174,6 +174,14 @@ export const TransitionBlock = schema.object({
 /** A state move no transition makes. */
 export type TransitionBlock = schema.Infer<typeof TransitionBlock>;
 
+/** The objects inside a parent in the trash that block its purge. */
+export const ParentBlock = schema.object({
+    /** Why the parent stays in the trash. */
+    reason: Message,
+});
+/** The objects inside a parent in the trash that block its purge. */
+export type ParentBlock = schema.Infer<typeof ParentBlock>;
+
 /** Report whether an issue tells its cause by a code, not in words of its own. */
 function isExplained(issue: SchemaIssue): issue is schema.Issue {
     return "code" in issue && issue.code !== "custom";

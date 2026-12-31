@@ -1701,6 +1701,11 @@
             "locations": ["src/method/message.ts"],
             "translation": "Ripristinare {$objects} dall'archivio?"
         },
+        "31xayxl7tnc1f": {
+            "source": "This stays in the trash. {$reason}",
+            "locations": ["src/error/error.ts"],
+            "translation": "Questo resta nel cestino. {$reason}"
+        },
         "3241jv4qo1chf": {
             "source": "{$objects} restored",
             "locations": ["src/method/message.ts"],

@@ -430,6 +430,8 @@ await work.project.findMany({ scope: space });
 await work.project.findMany({ scope: space, archived: "only" });
 ```
 
+An object stays in the trash while an object inside meets the `block` of its `nested`, such as a change that is still to send.
+
 `customizable()` lets people add their own fields to a type in their space, and queries read them like any other field.
 
 ```ts

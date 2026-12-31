@@ -8,13 +8,14 @@ import {
     settleControl,
     testIdentity,
 } from "../test/index.ts";
-import { eq, defineDatabase } from "@destack/db";
+import { eq, defineDatabase, Now, sql } from "@destack/db";
+import { ControlLoop } from "@destack/db/database";
 import { RequestId, Scope } from "@destack/sync";
 import { testCallKey } from "@destack/object/test";
 import { TestDatabase } from "@destack/db/test";
 import { expect, refusal, onTestFinished, test } from "@destack/test";
 import { Caller, principal, relation, through, union } from "@destack/access";
-import { schema } from "@destack/schema";
+import { present, schema } from "@destack/schema";
 import {
     defineObject,
     field,
@@ -35,6 +36,7 @@ import { request, type RequestInput } from "../../tests/fixture/request.ts";
 import objectPackage from "../package.ts";
 import { argument, plural, t } from "@destack/locale";
 import { ObjectStore } from "../server/store.ts";
+import { ObjectController } from "../object/controller.ts";
 import { DeviceReplica } from "../device/index.ts";
 import { worldTelemetry } from "../test/world.ts";
 import { TaskGroup } from "@destack/environment";
@@ -755,3 +757,117 @@ function deletedAt(rows: readonly { readonly title: string; readonly deletedAt: 
         .map((row) => [row.title, row.deletedAt === null ? "live" : row.deletedAt] as const)
         .toSorted((left, right) => left[0].localeCompare(right[0]));
 }
+
+/** An order, deleted to a trash. */
+const order = defineObject(
+    {
+        name: "order",
+        plural: "orders",
+        title: t`${plural(argument("count"), { one: "order", other: "orders" })}`,
+        scope: space,
+        fields: { name: field.string(schema.string().min(1)) },
+        traits: [trashable({ within: { days: 30 }, by: "manage" }), shareable({})],
+    },
+    (method) => ({ create: method.create({ permission: "manage" }) }),
+);
+
+/** A notice about an order, which stays in the trash until the notice is sent. */
+const dispatch = defineObject(
+    {
+        name: "dispatch",
+        plural: "dispatches",
+        title: t`${plural(argument("count"), { one: "dispatch", other: "dispatches" })}`,
+        scope: space,
+        fields: { isSent: field.boolean().default(false) },
+        access: {
+            permissions: { read: through("parent", "read"), write: through("parent", "write") },
+        },
+        on: [{ object: order, by: "read" }],
+        traits: [
+            nested({
+                in: "any",
+                add: "read",
+                block: { where: { isSent: false }, reason: t`The notice is not sent yet.` },
+            }),
+        ],
+    },
+    (method) => ({
+        create: method.create({ permission: "read" }),
+        update: method.update({ permission: "write", fields: ["isSent"] }),
+    }),
+);
+
+/** Orders and their notices. */
+const ordersPackage = definePackage({ ...testIdentity, objects: [order, dispatch] });
+
+test("leave an object with an unsent notice in the trash", async () => {
+    // delete orders with an unsent notice, with a sent one and without one
+    const simulation = testSimulation();
+    await using objects = await TestObjectStore.open({
+        simulation,
+        packages: [ordersPackage],
+        scope: space.reference(Scope.universe.id, "space-01996ab0-0000-7000-8000-000000000302"),
+        owners: [principal.user.reference(Scope.universe.id, users.alice)],
+    });
+    const client = objects.as(users.alice).client(ordersPackage);
+    const { scope } = objects;
+    const input = { spaceId: scope };
+    const made = async (name: string, isSent?: boolean) => {
+        const { id } = await client.order.create({ ...input, name });
+        const notice =
+            isSent === undefined
+                ? undefined
+                : await client.dispatch.create({
+                      ...input,
+                      parent: order.reference(scope, id),
+                      isSent,
+                  });
+        await client.order.delete({ ...input, id });
+
+        return { ...input, id, notice: { ...input, id: notice?.id ?? "" } };
+    };
+    const waiting = await made("Waiting", false);
+    const restored = await made("Restored", false);
+    await made("Sent", true);
+    await made("Plain");
+
+    // purge after the window, and refuse a person's purge
+    const names = async () =>
+        (await objects.database.select().from(order.table)).map(({ name }) => name).toSorted();
+    await simulation.jump(simulation.clock.now() + 31 * 86_400_000);
+    await settleControl(objects.store);
+    const later = await names();
+    const refused = await refusal(client.order.purge({ ...input, id: waiting.id }));
+
+    // read the notices of each order in the trash by their index in SQLite
+    const { database } = objects;
+    const [purge] = order.traitControllers([order, dispatch]);
+    const trigger = ObjectController.trigger(order, present(purge, "the purge"));
+    if (database.dialect === "sqlite" && "table" in trigger) {
+        const due = new Now().minus({ days: 30 });
+        const where = ControlLoop.matching(trigger, { scope }, { [due.placeholder]: 0 });
+        const steps = await database.transaction((transaction) =>
+            transaction.execute(
+                sql`EXPLAIN QUERY PLAN SELECT * FROM ${order.table} WHERE ${where}`,
+                schema.looseObject({ detail: schema.string() }),
+            ),
+        );
+        expect(steps.at(-1)?.detail).toBe(
+            "SEARCH destack__object__dispatch USING INDEX destack__object__dispatch_parent (parent_id=?)",
+        );
+    }
+
+    // restore one past the window, and send the other's notice
+    await client.order.restore({ ...input, id: restored.id });
+    await client.dispatch.update({ ...waiting.notice, isSent: true });
+    await settleControl(objects.store);
+    expect({ later, refused, left: await names() }).toEqual({
+        later: ["Restored", "Waiting"],
+        refused: [
+            "PRECONDITION_FAILED",
+            "PARENT_BLOCKED",
+            "cannot purge order: an object inside blocks it",
+        ],
+        left: ["Restored"],
+    });
+});

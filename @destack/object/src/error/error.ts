@@ -5,6 +5,7 @@ import {
     ApprovalDenial,
     GrantDenial,
     Issues,
+    ParentBlock,
     PartitionRoute,
     ScopeMove,
     TransitionBlock,
@@ -203,6 +204,10 @@ export const ObjectError = defineErrorFamily({
         ENCLOSING_SCOPE_BLOCKED: {},
         MERGE_BLOCKED: {},
         OBJECT_BLOCKED: { description: t`This is not possible right now.` },
+        PARENT_BLOCKED: {
+            data: ParentBlock,
+            description: t`This stays in the trash. ${argument("reason")}`,
+        },
         PURGE_BLOCKED: { description: t`Already deleted forever.` },
         QUEUE_BLOCKED: {
             description: t`This cannot be sent later. Try again while you are online.`,

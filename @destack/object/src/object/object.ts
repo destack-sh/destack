@@ -207,7 +207,7 @@ import {
 import { type Progress, type Standing, Status } from "./status.ts";
 import { Declarable } from "../trait/declarable.ts";
 import { Undoable } from "../trait/undoable.ts";
-import { AttachmentOn, nested, type NestedDefinition } from "../trait/nested.ts";
+import { AttachmentOn, nested, type NestedBlock, type NestedDefinition } from "../trait/nested.ts";
 import { movable, type MoveMethodMap } from "../trait/move.ts";
 import { transitions, type TransitionMethodMap } from "../trait/transition.ts";
 import {
@@ -899,6 +899,8 @@ type ObjectParent =
           readonly add: string;
           /** Delete objects with their parent, trash them with it, or refuse deleting it. */
           readonly delete: "cascade" | "trash" | "restrict";
+          /** The objects whose parent stays in the trash, absent for none. */
+          readonly block: NestedBlock | undefined;
           /** The types a host takes with these objects, by the same permission. */
           readonly with: readonly ObjectType[];
           /** The traits whose values make these objects on any host. */
@@ -1968,10 +1970,10 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         return traits;
     }
 
-    /** List the controllers the type's traits add beside its own. */
-    traitControllers(): readonly ObjectController[] {
+    /** List the controllers the type's traits add beside its own, among the types served. */
+    traitControllers(types: readonly ObjectType[]): readonly ObjectController[] {
         return this.traits.flatMap(
-            ({ trait, options }) => trait.controllers?.(options, this) ?? [],
+            ({ trait, options }) => trait.controllers?.(options, this, types) ?? [],
         );
     }
 
@@ -7339,6 +7341,7 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
                 title: definition.nested.title ?? type.declared.title,
                 add: definition.nested.add,
                 delete: definition.nested.delete ?? "cascade",
+                block: definition.nested.block,
                 with: definition.nested.with ?? [],
                 from: definition.nested.from ?? [],
             }

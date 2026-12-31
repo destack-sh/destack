@@ -1701,6 +1701,11 @@
             "locations": ["src/method/message.ts"],
             "translation": "¿Desarchivar {$objects}?"
         },
+        "31xayxl7tnc1f": {
+            "source": "This stays in the trash. {$reason}",
+            "locations": ["src/error/error.ts"],
+            "translation": "Esto se queda en la papelera. {$reason}"
+        },
         "3241jv4qo1chf": {
             "source": "{$objects} restored",
             "locations": ["src/method/message.ts"],

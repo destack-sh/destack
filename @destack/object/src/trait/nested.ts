@@ -1,6 +1,14 @@
 import { ObjectReference, ObjectTypeReference } from "@destack/sync";
 import { Duration, type Identifier, present, schema } from "@destack/schema";
-import { boolean, type ColumnBuilder, index, Parent, TABLE, uniqueIndex } from "@destack/db";
+import {
+    boolean,
+    type ColumnBuilder,
+    index,
+    type OpenCondition,
+    Parent,
+    TABLE,
+    uniqueIndex,
+} from "@destack/db";
 import { type Message, t } from "@destack/locale";
 import type { ObjectTraits, ObjectType, PermissionOf } from "../object/object.ts";
 import { field, type FieldOf } from "../field/field.ts";
@@ -16,6 +24,14 @@ export const ParentInput = ObjectReference.extend({
 /** A parent as a call gives it, in the call's scope when it leaves the scope out. */
 export type ParentInput = schema.Infer<typeof ParentInput>;
 
+/** The nested objects whose parent stays in the trash, such as unsent records. */
+export interface NestedBlock {
+    /** The condition of the objects. */
+    readonly where: OpenCondition;
+    /** Why their parent stays, as a sentence for people. */
+    readonly reason: Message;
+}
+
 /** The options of nesting under a parent. */
 export type NestedDefinition<
     Permissions extends string = string,
@@ -29,6 +45,8 @@ export type NestedDefinition<
     readonly once?: boolean;
     /** Delete children with their parent, trash them with it, or refuse deleting it. */
     readonly delete?: "cascade" | "trash" | "restrict";
+    /** The objects whose parent stays in the trash, which no purge deletes. */
+    readonly block?: NestedBlock;
     /** The tag of the hosts that these objects outlive. */
     readonly except?: string;
     /** Whether changes of an object belong to the history of its parent of one type. */

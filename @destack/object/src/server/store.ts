@@ -5165,13 +5165,12 @@ export class ObjectStore {
     /** List the jobs of a package's types. */
     #objectControl(packageId: PackageId): ObjectControllerSet {
         // select the types
-        const selected = [...this.objects, ...this.#catalog.provisioned].filter(
-            (object) => object.package.id === packageId,
-        );
+        const types = [...this.objects, ...this.#catalog.provisioned];
+        const selected = types.filter((object) => object.package.id === packageId);
 
         // work the controllers with a condition by their rows, the ones without by key
         const declared = selected.flatMap((object) =>
-            [...object.controllers, ...object.traitControllers()].map((each) => ({
+            [...object.controllers, ...object.traitControllers(types)].map((each) => ({
                 object,
                 controller: each,
             })),
