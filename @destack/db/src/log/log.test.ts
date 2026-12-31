@@ -5,6 +5,7 @@ import { LOG_EPOCH } from "./schema.ts";
 import { expect, onTestFinished, refusal, test, testOn, vi } from "@destack/test";
 import { Recording } from "@destack/test/scenario";
 import { TestDatabase } from "../test/database.ts";
+import { planOf } from "../test/plan.ts";
 import { DatabaseError, defineTable, eq, TABLE, text } from "../index.ts";
 import type { LogCursor } from "../database.ts";
 import { DatabaseConnection } from "../database/connection.ts";
@@ -566,34 +567,11 @@ test("compact without a scan of the log", async () => {
     onTestFinished(() => void vi.restoreAllMocks());
     await database.log.compact(clock.now() + 1, clock.now());
 
-    // explain each of its statements
-    const isSqlite = database.dialect === "sqlite";
-    const statements = [...run.mock.calls, ...all.mock.calls].map(([statement]) => statement);
-    const plans: string[] = [];
-    const explain = async (connection: Pick<DatabaseConnection, "all">) => {
-        const command = isSqlite ? sql`EXPLAIN QUERY PLAN` : sql`EXPLAIN`;
-        for (const statement of statements) {
-            const rows = await connection.all(sql`${command} ${statement}`);
-            plans.push(
-                ...rows.map((row) =>
-                    schema.string().parse(row[isSqlite ? "detail" : "QUERY PLAN"]),
-                ),
-            );
-        }
-    };
-
-    // explain in PostgreSQL without its preference for scans of small tables
-    if (isSqlite) {
-        await explain(database);
-    } else {
-        await database.transaction(async (transaction) => {
-            await transaction.run(sql`SET LOCAL enable_seqscan = off`);
-            await explain(transaction);
-        });
-    }
-
     // expect a pass over the requests alone
-    const scans = plans.filter((step) => /(^SCAN|Seq Scan on) __destack_log\b/u.test(step));
+    const statements = [...run.mock.calls, ...all.mock.calls].map(([statement]) => statement);
+    const plan = await planOf(database, statements);
+    const scans = plan.filter((step) => /(^SCAN|Seq Scan on) __destack_log\b/u.test(step));
+    const isSqlite = database.dialect === "sqlite";
     expect(scans).toEqual(isSqlite ? ["SCAN __destack_log USING INDEX __destack_log_request"] : []);
 });
 
