@@ -1,3 +1,4 @@
+import { Database } from "bun:sqlite";
 import { TEST_START, testSimulation } from "@destack/test/world";
 import { join } from "node:path";
 import { expect, onTestFinished, testOn } from "@destack/test";
@@ -5,6 +6,7 @@ import { text } from "../../table/column.ts";
 import { defineTable, TABLE } from "../../table/table.ts";
 import { asc, sql } from "../../sql/index.ts";
 import { DatabaseConnection } from "../../database/connection.ts";
+import { BunClient } from "./client.ts";
 import { connectBunSqlite } from "./connection.ts";
 import { TEST_SCOPE } from "../../test/database.ts";
 
@@ -135,5 +137,36 @@ onSqlite("copy one migrated template into memory and file Bun databases", async 
         distinctLogs: 4,
         modes: ["wal", "wal"],
         counts: [1, 1, 1, 1],
+    });
+});
+
+onSqlite("share a queue between clients of a file", async () => {
+    // open two clients of one file
+    const simulation = testSimulation();
+    const environment = simulation.environment("db");
+    const directory = await environment.files.makeTemporaryDirectory("destack-client-queue-");
+    onTestFinished(() => environment.files.remove(directory, { recursive: true, force: true }));
+    const file = join(directory, "shared.db");
+    const first = new BunClient(new Database(file), environment);
+    const second = new BunClient(new Database(file), environment);
+    const sharedQueue = first.queue?.work;
+    const isShared = sharedQueue !== undefined && sharedQueue === second.queue?.work;
+
+    // close the first, and open another beside the second
+    await first.close();
+    const reopenedWhileOpen = new BunClient(new Database(file), environment);
+    const isSharedWhileOpen = sharedQueue === reopenedWhileOpen.queue?.work;
+    await reopenedWhileOpen.close();
+
+    // close the last, and open the file again
+    await second.close();
+    const reopened = new BunClient(new Database(file), environment);
+    onTestFinished(() => reopened.close());
+    const isReplacedAfterClose = sharedQueue !== reopened.queue?.work;
+
+    expect({ isShared, isSharedWhileOpen, isReplacedAfterClose }).toEqual({
+        isShared: true,
+        isSharedWhileOpen: true,
+        isReplacedAfterClose: true,
     });
 });

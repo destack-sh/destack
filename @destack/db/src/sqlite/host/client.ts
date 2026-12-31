@@ -28,8 +28,8 @@ import { present, Uuid } from "@destack/schema";
  */
 const ENFORCED = "PRAGMA foreign_keys = ON; PRAGMA legacy_alter_table = OFF";
 
-/** The work queue of each database file by its real path: one writer per file in the process. */
-const FILE_QUEUES = new Map<string, SqliteWorkQueue>();
+/** The work queue of each open database file by its real path, and its number of clients. */
+const FILE_QUEUES = new Map<string, { readonly queue: SqliteWorkQueue; count: number }>();
 
 /** A prepared Bun statement and its active safe-integers mode. */
 interface BunStatement {
@@ -158,6 +158,8 @@ export interface BunConfiguration {
 export class BunClient extends BunQuery implements SqliteImageClient, SqliteFileClient {
     /** The work queue of the database file. */
     readonly #queue: SqliteWorkQueue;
+    /** The real path of the file whose queue it shares, absent in memory and with a queue given. */
+    #file: string | undefined;
     /** The environment the client's turns wait in. */
     readonly #environment: DatabaseEnvironment;
     /** The configuration of a file database, absent for memory handles. */
@@ -172,8 +174,12 @@ export class BunClient extends BunQuery implements SqliteImageClient, SqliteFile
         database: Database,
         environment: DatabaseEnvironment,
         configuration?: BunConfiguration,
-        queue: SqliteWorkQueue = BunClient.queue(database, environment),
+        queue?: SqliteWorkQueue,
     ) {
+        // share the queue of the file, else use the given one
+        const file = queue === undefined ? BunClient.file(database) : undefined;
+        const work = queue ?? BunClient.#share(file, environment);
+
         // prepare statements on the database, each turn waited for in the environment
         super(
             database,
@@ -186,45 +192,50 @@ export class BunClient extends BunQuery implements SqliteImageClient, SqliteFile
                 (cached) => cached.statement.finalize(),
             ),
             {
-                work: queue,
+                work,
                 environment,
             },
         );
-        this.#queue = queue;
+        this.#queue = work;
+        this.#file = file;
         this.#environment = environment;
         this.#configuration = configuration;
     }
 
-    /** Read the work queue of a database's file by its real path, or a separate one in memory. */
-    static queue(database: Database, environment: DatabaseEnvironment): SqliteWorkQueue {
+    /** Share the work queue of a file, or make one for a database in memory. */
+    static #share(file: string | undefined, environment: DatabaseEnvironment): SqliteWorkQueue {
         // give each memory database a separate queue
-        const file = BunClient.file(database);
-        if (file === "") {
+        if (file === undefined) {
             return new SqliteWorkQueue(environment.telemetry, MEMORY_POOL);
         }
 
-        // share one queue per file, however its path was spelled
+        // count another client of an open file
         const known = FILE_QUEUES.get(file);
         if (known !== undefined) {
-            return known;
+            known.count += 1;
+
+            return known.queue;
         }
+
+        // open the file's queue
         const name = file.slice(file.lastIndexOf("/") + 1);
         const queue = new SqliteWorkQueue(environment.telemetry, name);
-        FILE_QUEUES.set(file, queue);
+        FILE_QUEUES.set(file, { queue, count: 1 });
 
         return queue;
     }
 
-    /** Read the real path SQLite resolved for a database's main file, empty in memory. */
-    static file(database: Database): string {
+    /** Read the real path SQLite resolved for a database's main file, absent in memory. */
+    static file(database: Database): string | undefined {
         const listed = database
             .query<{ name: string; file: string }, []>("PRAGMA database_list")
             .all();
-
-        return present(
+        const { file } = present(
             listed.find((entry) => entry.name === "main"),
             "the database's main file",
-        ).file;
+        );
+
+        return file === "" ? undefined : file;
     }
 
     /** Open an empty database in memory, enforcing foreign keys. */
@@ -239,7 +250,7 @@ export class BunClient extends BunQuery implements SqliteImageClient, SqliteFile
     reader(): BunClient | undefined {
         // leave a database that no other connection reaches
         const file = BunClient.file(this.database);
-        if (file === "") {
+        if (file === undefined) {
             return undefined;
         }
 
@@ -269,7 +280,7 @@ export class BunClient extends BunQuery implements SqliteImageClient, SqliteFile
             const file = BunClient.file(this.database);
 
             // replace an in-memory database directly
-            if (file === "") {
+            if (file === undefined) {
                 const replacement = Database.deserialize(image);
                 try {
                     replacement.run(ENFORCED);
@@ -352,7 +363,19 @@ export class BunClient extends BunQuery implements SqliteImageClient, SqliteFile
                 span.setAttribute("destack.database.finalize", finalized - started);
                 span.setAttribute("destack.database.busy", Clock.monotonic.now() - finalized);
             });
-        await this.#queue.run(close, this.#environment);
+        try {
+            await this.#queue.run(close, this.#environment);
+        } finally {
+            // remove the file's queue with its last client
+            if (this.#file !== undefined) {
+                const entry = present(FILE_QUEUES.get(this.#file), "the file's work queue");
+                entry.count -= 1;
+                if (entry.count === 0) {
+                    FILE_QUEUES.delete(this.#file);
+                }
+                this.#file = undefined;
+            }
+        }
     }
 
     /** Run work in the file's turn, with the connection to itself. */
