@@ -24,8 +24,12 @@ const LOCKED_PREFIX = "locked/";
 /** A locked pack's name: its class of days, then a whole UUID, unlike any plain pack's. */
 const LOCKED_PACK = /^pack-(\d+)d-[0-9a-f]{8}-[0-9a-f]{4}-/u;
 
-/** How a bucket locks packs: each file until a moment, or by a prefix rule per class of days. */
+/** How a bucket locks packs: never, each file until a moment, or a prefix by its class of days. */
 export type BucketLocking =
+    | {
+          /** The bucket locks no file, so only the blobs' leases refuse a deletion. */
+          readonly kind: "none";
+      }
     | {
           /** The bucket locks each file until a moment, as S3 Object Lock does. */
           readonly kind: "file";
@@ -182,10 +186,10 @@ export class BucketBlobStorage implements BlobStorage {
 
     /** Name a fresh pack: a locked one under a bucket with prefix locks by its class too. */
     #fresh(lockedUntil: number | null): string {
-        // name an unlocked pack, or one the bucket locks per file
+        // name a pack without a class
         const uuid = Uuid.v4(this.#environment.random);
         const locking = this.#locking;
-        if (lockedUntil === null || locking.kind === "file") {
+        if (lockedUntil === null || locking.kind !== "prefix") {
             return uuid;
         }
 

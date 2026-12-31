@@ -657,7 +657,7 @@ export class Space {
                                       machine.bucket,
                                       `blobs/${id}/`,
                                       environment,
-                                      { kind: "file" },
+                                      { kind: "none" },
                                   );
                         const blobs = new BlobStore({
                             storage: blobStorage,
@@ -1335,7 +1335,7 @@ export class Space {
                                   regional,
                                   `buckets/${this.id}/${target.bucketId}/`,
                                   this.machine.environment,
-                                  { kind: "file" },
+                                  { kind: "none" },
                               ),
                           graceMilliseconds: ARCHIVE_GRACE_MILLISECONDS,
                           onWrite: () => this.archive?.notify(),

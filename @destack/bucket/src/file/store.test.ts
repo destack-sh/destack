@@ -446,3 +446,21 @@ test("lock bucket packs until a moment", async () => {
         packs: [],
     });
 });
+
+test("delete a leased pack in a bucket without locks", async () => {
+    // write a blob leased for an hour
+    await using simulation = testSimulation();
+    const world = simulation.environment("host");
+    const directory = await world.files.makeTemporaryDirectory("bucket-unlocked-");
+    await using bucket = await CatalogueBucket.open(join(directory, "local"), "space-test", world);
+    const store = new BucketBlobStorage(bucket, "bucket-source/", world, { kind: "none" });
+    const until = simulation.clock.now() + LOCK_MILLISECONDS;
+    const { placements, lockedUntil } = await store.write([{ body: bytesOf("audit") }], until);
+
+    // delete its pack before the lease ends
+    await store.delete(present(placements[0], "the leased placement").pack);
+    expect({ lockedUntil, packs: await Array.fromAsync(store.packs()) }).toEqual({
+        lockedUntil: until,
+        packs: [],
+    });
+});
