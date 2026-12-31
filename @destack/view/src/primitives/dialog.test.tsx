@@ -32,6 +32,32 @@ test("open files", async () => {
     });
 });
 
+test("download a file, and refuse a failed one", async () => {
+    // answer one address, and record what is saved
+    const network = {
+        fetch: (request: Request) =>
+            Promise.resolve(
+                new Response("pixels", { status: request.url.endsWith("/a") ? 200 : 404 }),
+            ),
+    };
+    const saved: string[] = [];
+    const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function follow(
+        this: HTMLAnchorElement,
+    ) {
+        saved.push(this.download);
+    });
+    onTestFinished(() => click.mockRestore());
+    const dialog = new FileDialog(document, new SimulatedClock(0));
+
+    // download both
+    await dialog.download("https://example.com/a", "a.png", network);
+    await expect(dialog.download("https://example.com/b", "b.png", network)).rejects.toThrow(
+        new TypeError("file 'https://example.com/b' is invalid: it answers '404'"),
+    );
+
+    expect(saved).toEqual(["a.png"]);
+});
+
 test("save a file", async () => {
     // record the followed link
     const followed: { name: string; isLive: boolean }[] = [];

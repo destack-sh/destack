@@ -1,4 +1,4 @@
-import type { Clock } from "@destack/environment";
+import type { Clock, Network } from "@destack/environment";
 
 /** What a file dialog offers. */
 export interface FileDialogOptions {
@@ -34,6 +34,20 @@ export class FileDialog {
         input.click();
 
         return promise;
+    }
+
+    /** Save the file at an address, read with the page's session, to the person's downloads. */
+    async download(address: string, name: string, network: Pick<Network, "fetch">): Promise<void> {
+        // read the file
+        const response = await network.fetch(new Request(address, { credentials: "include" }));
+        if (!response.ok) {
+            throw new TypeError(
+                `file '${address}' is invalid: it answers '${String(response.status)}'`,
+            );
+        }
+
+        // save it
+        this.save(await response.blob(), name);
     }
 
     /** Save a file to the person's downloads. */
