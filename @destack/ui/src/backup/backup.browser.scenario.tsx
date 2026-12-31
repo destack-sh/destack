@@ -8,17 +8,26 @@ import {
 } from "@destack/installation/object";
 import { argument, plural, t } from "@destack/locale";
 import { type JsonObject, present } from "@destack/schema";
-import { defineObject, field, presentable, revision, tracked } from "@destack/object";
+import { defineObject, field, presentable, revision, tracked, trashable } from "@destack/object";
 import { defineScenario } from "@destack/scenario";
 import { Scope } from "@destack/sync";
-import { type JSX, Outlet, Show } from "@destack/view";
+import { type JSX, Outlet, Show, useLink } from "@destack/view";
 import { defineRoute, defineView } from "@destack/view/declare";
 import { viewInteraction } from "@destack/view/scenario";
 import { ActionButton, ActionDialog } from "../action/index.ts";
 import { Page, PageMain } from "../page/index.ts";
+import {
+    ObjectFilterAdd,
+    ObjectFilterBar,
+    ObjectFilterClear,
+    ObjectFilterList,
+} from "../object-filter/index.ts";
 import { Toaster } from "../toast/index.ts";
 import {
+    BackupCards,
     BackupHistory,
+    BackupHistoryDays,
+    BackupHistoryList,
     BackupImport,
     BackupList,
     BackupProperties,
@@ -42,7 +51,11 @@ const note = defineObject(
         access: {
             permissions: { read: through("scope", "read"), write: through("scope", "write") },
         },
-        traits: [tracked({ by: "write" }), presentable({ title: "title" })],
+        traits: [
+            tracked({ by: "write" }),
+            trashable({ by: "write", within: { days: 30 } }),
+            presentable({ title: "title" }),
+        ],
     },
     (method) => ({ create: method.create({ permission: "write" }) }),
 );
@@ -178,6 +191,12 @@ const IMPORT: BackupComparison = {
     },
 };
 
+/** The page of what a restore changes. */
+const previewRoute = defineRoute("/backup", {
+    title: t.context("title")`Backup`,
+    component: async () => ({ default: Preview }),
+});
+
 /** A diary showing its history with its backups. */
 const diary = defineView({
     name: "diary",
@@ -192,9 +211,10 @@ const diary = defineView({
             title: t.context("title")`Backups`,
             component: async () => ({ default: BackupList }),
         }),
-        defineRoute("/backup", {
-            title: t.context("title")`Backup`,
-            component: async () => ({ default: Preview }),
+        previewRoute,
+        defineRoute("/cards", {
+            title: t.context("title")`Backups`,
+            component: async () => ({ default: Cards }),
         }),
         defineRoute("/import", {
             title: t.context("title")`Import`,
@@ -217,8 +237,11 @@ const MINUTE = 60_000;
 /** The titles of the rows. */
 const TITLES = { css: "[data-slot=object-list-item-title]" } as const;
 
+/** The words for what the changes did. */
+const WORDS = { css: "[data-slot=revision-word]" } as const;
+
 /** The buttons of the rows. */
-const ACTIONS = "[data-slot=object-list-item-end] button";
+const ACTIONS = "[data-slot=revision-undo] button";
 
 /** The request of a restore. */
 const REQUEST = {
@@ -261,7 +284,7 @@ export const backupEmpty = defineScenario({
     when: [{ set: { path: "/history" } }],
 });
 
-/** List the changes without the backups. */
+/** List the changes, with each backup at its time. */
 export const backupHistory = defineScenario({
     of: diary,
     interaction: viewInteraction,
@@ -286,7 +309,34 @@ export const backupHistory = defineScenario({
         },
         observe("own"),
     ],
-    then: [{ texts: TITLES, is: ["Offsite"] }],
+    then: [{ texts: TITLES, is: ["Backup, 02:03", "Backup, 02:02", "Offsite"] }],
+});
+
+/** Filter the changes by a pressed day, then by a day without any. */
+export const backupDay = defineScenario({
+    of: diary,
+    interaction: viewInteraction,
+    name: "day",
+    from: backupHistory,
+    parameters: {},
+    when: [
+        // delete a note
+        { call: "note.create", as: "owner", input: { title: "Draft" }, bind: "draft" },
+        { wait: MINUTE },
+        { call: "note.delete", as: "owner", input: { id: "$draft" } },
+        {
+            click: { role: "button", name: "Today, 3 changes, 1 deleted" },
+            then: [
+                {
+                    texts: TITLES,
+                    is: ["Draft", "Draft", "Backup, 02:03", "Backup, 02:02", "Offsite"],
+                },
+                { texts: { css: "[data-slot=filter-item]" }, is: ["Timeis1 Oct 2026"] },
+            ],
+        },
+        { click: { role: "button", name: "Yesterday, 0 changes" } },
+    ],
+    then: [{ texts: TITLES, is: [] }],
 });
 
 /** List the backups, the latest first. */
@@ -298,6 +348,78 @@ export const backupList = defineScenario({
     parameters: {},
     when: [{ set: { path: "/backups" } }],
     then: [{ texts: TITLES, is: ["Before the move", "Automatic backup"] }],
+});
+
+/** Show no cards without a backup. */
+export const backupCards = defineScenario({
+    of: diary,
+    interaction: viewInteraction,
+    name: "cards",
+    parameters: {},
+    when: [{ set: { path: "/cards" } }],
+    then: [{ count: { css: "[data-slot=backup-cards]" }, is: 0 }],
+});
+
+/** Select a backup by its card. */
+export const backupCard = defineScenario({
+    of: diary,
+    interaction: viewInteraction,
+    name: "card",
+    from: backupCards,
+    parameters: {},
+    when: [
+        // back up by the schedule, then as a person
+        schedule("automatic"),
+        observe("automatic", { copiedAt: 1_798_592_400_000, size: 48_200_000 }),
+        { wait: MINUTE },
+        {
+            call: "backup.create",
+            as: "owner",
+            input: { title: "Before the move" },
+            bind: "own",
+        },
+        observe("own", { copiedAt: 1_798_592_400_000, size: 49_100_000 }),
+        { click: { role: "button", name: "Before the move" } },
+    ],
+    then: [
+        {
+            texts: { css: "[data-slot=backup-cards] [aria-pressed=true]" },
+            is: ["Before the move"],
+        },
+        {
+            texts: { css: "[data-slot=backup-cards] [aria-pressed=false]" },
+            is: ["Today"],
+        },
+        { count: { role: "link", name: "Restore" }, is: 2 },
+    ],
+});
+
+/** Select a backup by its line in the list. */
+export const backupLine = defineScenario({
+    of: diary,
+    interaction: viewInteraction,
+    name: "line",
+    from: backupHistory,
+    parameters: {},
+    when: [{ click: { role: "button", name: "Backup, 02:02" } }],
+    then: [
+        { texts: { css: "[aria-pressed=true]" }, is: ["Today", "Backup, 02:02"] },
+        {
+            texts: { css: "[data-slot=backup-cards] [aria-pressed=false]" },
+            is: ["Before the move"],
+        },
+    ],
+});
+
+/** Clear the selection by a second press of the backup's card. */
+export const backupCleared = defineScenario({
+    of: diary,
+    interaction: viewInteraction,
+    name: "cleared",
+    from: backupLine,
+    parameters: {},
+    when: [{ click: { css: "[data-slot=backup-cards] [aria-pressed=true]" } }],
+    then: [{ count: { css: "[aria-pressed=true]" }, is: 0 }],
 });
 
 /** Disable every restore and undo while a restore runs. */
@@ -320,9 +442,10 @@ export const backupRestoring = defineScenario({
     then: [
         {
             texts: TITLES,
-            is: ["Restoring “Before the move”", "Offsite"],
+            is: ["Before the move", "Backup, 02:03", "Backup, 02:02", "Offsite"],
         },
-        { count: { text: "Writing, 2 of 3" }, is: 1 },
+        { texts: WORDS, is: ["Restoring", "Created"] },
+        { count: { text: "Restoring, 2 of 3" }, is: 1 },
         { count: { css: `${ACTIONS}:not(:disabled):not([aria-disabled=true])` }, is: 0 },
     ],
 });
@@ -338,14 +461,14 @@ export const backupRestored = defineScenario({
     then: [
         {
             texts: TITLES,
-            is: ["Restored “Before the move”", "Offsite"],
+            is: ["Before the move", "Backup, 02:03", "Backup, 02:02", "Offsite"],
         },
         {
             texts: { css: "[data-slot=object-property]" },
-            is: ["Lastnow", "NextAfter a change, from 03:02"],
+            is: ["NextAfter a change, from 03:02"],
         },
         { count: { css: "[data-slot=banner]" }, is: 0 },
-        { count: { role: "button", name: "Undo" }, is: 1 },
+        { count: { role: "button", name: "Undo" }, is: 2 },
     ],
 });
 
@@ -360,19 +483,14 @@ export const backupUndone = defineScenario({
         { wait: MINUTE },
         { call: "backup.create", as: "owner", input: { reason: "restore" }, bind: "undo" },
         observe("undo", { copiedAt: 1_798_592_400_000, undoes: { id: "$copy" } }),
-        { pointerMove: { text: "Undone" } },
-        {
-            wait: 1000,
-            then: [{ text: { css: "[data-slot=tooltip-content]" }, is: "Example, 02:05" }],
-        },
     ],
     then: [
         {
             texts: TITLES,
-            is: ["Restored “Before the move”", "Offsite"],
+            is: ["Before the move", "Backup, 02:03", "Backup, 02:02", "Offsite"],
         },
-        { count: { text: "Undone" }, is: 1 },
-        { count: { role: "button", name: "Undo" }, is: 0 },
+        { texts: WORDS, is: ["Undone", "Created"] },
+        { count: { role: "button", name: "Undo" }, is: 1 },
         { count: { role: "button", name: "Redo" }, is: 1 },
     ],
 });
@@ -445,12 +563,32 @@ function Import(): JSX.Element {
 
 /** Render the changes, and when the space is backed up. */
 function Changes(): JSX.Element {
+    const link = useLink(diary);
+
     return (
-        <>
+        <BackupHistory>
             <ActionButton action={backup.action("create")} />
             <BackupStatus />
             <BackupProperties />
-            <BackupHistory />
-        </>
+            <BackupHistoryDays />
+            <BackupCards link={() => link({ route: previewRoute, parameters: {} })} />
+            <ObjectFilterBar>
+                <ObjectFilterAdd />
+                <ObjectFilterList />
+                <ObjectFilterClear />
+            </ObjectFilterBar>
+            <BackupHistoryList />
+        </BackupHistory>
+    );
+}
+
+/** Render the backups as cards, the pressed one selected. */
+function Cards(): JSX.Element {
+    const link = useLink(diary);
+
+    return (
+        <BackupHistory>
+            <BackupCards link={() => link({ route: previewRoute, parameters: {} })} />
+        </BackupHistory>
     );
 }

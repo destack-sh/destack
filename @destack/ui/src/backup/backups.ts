@@ -1,5 +1,6 @@
 import { backup } from "@destack/installation/object";
 import type { FindResult } from "@destack/object";
+import { TimeZone } from "@destack/schema";
 import { type Accessor, createMemo, useClient, useLocale, useNow, useQuery } from "@destack/view";
 
 /** The steps of a restore that does not fail, in order. */
@@ -15,20 +16,23 @@ export function useBackups(): Accessor<readonly BackupItem[]> {
     return useQuery(() => client.backup.findMany({ orderBy: { createdAt: "desc" } }));
 }
 
-/** Write a moment by its time, with its date on another day than today. */
+/** Write a moment by its time, with its day where that is another than today. */
 export function useDayTime(): (moment: number) => string {
     // compare the day with today, once the clock is read
     const locale = useLocale();
     const now = useNow({ minutes: 1 });
-    const day = (moment: number) => locale().date(moment, { dateStyle: "medium" });
 
-    return (moment) =>
-        locale().date(
-            moment,
-            day(moment) === day(now() ?? 0)
-                ? { timeStyle: "short" }
-                : { dateStyle: "medium", timeStyle: "short" },
-        );
+    return (moment) => {
+        // read both days in the person's time zone
+        const { timeZone } = locale();
+        const date = TimeZone.date(timeZone, moment);
+        const today = TimeZone.date(timeZone, now() ?? 0);
+        const time = locale().date(moment, { timeStyle: "short" });
+
+        return date === today
+            ? time
+            : `${locale().nearDay(date, today, { dateStyle: "medium" })}, ${time}`;
+    };
 }
 
 /** Report whether a restore of the space is under way, which closes the space to changes. */
@@ -44,4 +48,9 @@ export function copyOf<Copy extends Pick<BackupItem, "undoes">>(
     restored: { readonly id: string } | undefined,
 ): Copy | undefined {
     return rows.find(({ undoes }) => undoes !== null && undoes.id === restored?.id);
+}
+
+/** Report whether the history lists a backup: a complete one that is no copy of a restore. */
+export function isListed({ reason, copiedAt }: BackupItem): boolean {
+    return reason !== "restore" && copiedAt !== null;
 }

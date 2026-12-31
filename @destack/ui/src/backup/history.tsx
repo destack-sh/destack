@@ -1,18 +1,22 @@
+import type { JsonCondition } from "@destack/db";
 import {
     backup,
     BACKUP_INCOMPLETE,
-    BACKUP_PHASES,
-    BACKUP_STEP_TITLES,
+    installation,
     RESTORED_CONDITION,
 } from "@destack/installation/object";
-import { argument, type Localization, t } from "@destack/locale";
+import { argument, type Message, t } from "@destack/locale";
 import { revision, REVISION_TIMELINE } from "@destack/object";
+import { present } from "@destack/schema";
+import { Setting, SETTING_KIND } from "@destack/setting";
+import { setting } from "@destack/setting/object";
 import * as style from "@destack/style";
-import { media } from "@destack/style/media.stylex";
-import type { Subject } from "@destack/sync";
-import { space, swatch } from "@destack/theme/tokens.stylex";
+import { ObjectTypeReference } from "@destack/sync";
+import { text } from "@destack/theme/text";
+import { color, weight } from "@destack/theme/tokens.stylex";
 import {
     type Accessor,
+    createContext,
     createMemo,
     type JSX,
     LayoutCatalog,
@@ -20,105 +24,284 @@ import {
     omit,
     Show,
     useClient,
+    useContext,
     useLocale,
+    untrack,
+    useObject,
+    usePackages,
+    useRelations,
+    useSelection,
+    useView,
 } from "@destack/view";
-import { useSubjectTitle } from "../avatar/index.ts";
-import { AsyncBoundary } from "../boundary/index.ts";
 import { Icon } from "../icon/index.ts";
-import { Hint } from "../tooltip/index.ts";
+import { ObjectFilter, ObjectFilterDays } from "../object-filter/index.ts";
 import type { ActivitySessionRow } from "../activity/index.ts";
 import {
     ObjectListItem,
-    ObjectListItemAvatar,
-    ObjectListItemByline,
-    ObjectListItemContent,
-    ObjectListItemControl,
-    ObjectListItemLast,
+    ObjectListItemIcon,
     type ObjectListItemProperties,
-    ObjectListItemSubtitle,
     ObjectListItemTitle,
 } from "../object-list/index.ts";
-import { RevisionLayout, RevisionUndo } from "../revision/index.ts";
-import { type BackupItem, RESTORE_STEPS, useBackups, useDayTime, useRestoring } from "./backups.ts";
+import {
+    RevisionCaller,
+    RevisionLayout,
+    RevisionRow,
+    RevisionTime,
+    RevisionUndo,
+    RevisionWord,
+} from "../revision/index.ts";
+import { type BackupItem, isListed, useBackups, useDayTime, useRestoring } from "./backups.ts";
 import { BackupUndoButton } from "./restore.tsx";
 
 /** The type of the backups. */
 const { packageId, type } = backup.typeReference;
 
-/** The timeline of a space without its backups, which change nothing. */
-const TIMELINE = {
-    ...REVISION_TIMELINE,
-    NOT: { kind: "create", parent: { packageId, type } },
+/** The word for a new version of an app. */
+const UPDATED = t.context("label")`Updated`;
+
+/** The word for a value of a setting, its first one too. */
+const EDITED = t.context("label")`Edited`;
+
+/** The words for how a restore stands. */
+const RESTORE_WORDS = {
+    running: { message: t.context("label")`Restoring` },
+    failed: { message: t.context("label")`Failed`, tone: "negative" },
+    partial: { message: t.context("label")`Incomplete`, tone: "negative" },
+    undone: { message: t.context("label")`Undone` },
+    imported: { message: t.context("label")`Imported`, tone: "positive" },
+    restored: { message: t.context("label")`Restored`, tone: "positive" },
+} as const satisfies Readonly<
+    Record<string, { readonly message: Message; readonly tone?: "negative" | "positive" }>
+>;
+
+/** The title of a backup's line, by its time. */
+const LINE = t.context("title")`Backup, ${argument("time")}`;
+
+/** The backups, which are no changes of the space. */
+const BACKUPS = { kind: "create", parent: { packageId, type } } as const;
+
+/** The changes that delete an object, by the time they set. */
+const REMOVAL = {
+    where: { "fields.deletedAt.after": { isNotNull: true } },
+    title: t.context("label")`deleted`,
 } as const;
 
-/** The width of a person's name, two words of 7 characters 7 pixels wide. */
-const CALLER = "6.5rem";
+/** The height of a backup's line, lower than a change's row. */
+const LINE_HEIGHT = "1.75rem";
 
-/** The width of a list whose rows stack their values below the title. */
-const STACKED = "@container object-list (width <= 28rem)";
-
-/** The title that a person gave a backup, inside of a sentence. */
-const QUOTED = t`“${argument("title")}”`;
-
-/** What the history calls a restore, by the title of its backup or by its time. */
-const RESTORED = {
-    titled: t.context("title")`Restored ${argument("title")}`,
-    dated: t.context("title")`Restored the backup from ${argument("title")}`,
-} as const;
-
-/** What the history calls a restore under way, by the title of its backup or by its time. */
-const RESTORING = {
-    titled: t.context("title")`Restoring ${argument("title")}`,
-    dated: t.context("title")`Restoring the backup from ${argument("title")}`,
-} as const;
-
-/** What the history calls a restore that somebody undid. */
-const UNDONE = t.context("label")`Undone`;
-
-/** The styles of a restore's row. */
+/** The styles of the rows of restores and backups. */
 const styles = style.create({
-    // leave the room to the restore
-    caller: { maxWidth: { default: CALLER, [STACKED]: "none" } },
-    // read the icon and the title as one
-    title: { display: "flex", alignItems: "center", gap: space[2], minWidth: 0 },
-    failed: { color: swatch.destructiveTintText },
-    // show the undo under a finger too, before the time
-    undo: {
-        display: "inline-flex",
-        position: { default: "static", [media.hover]: "absolute" },
-        opacity: {
-            default: 1,
-            [media.hover]: {
-                default: 1,
-                ":is([role=row]:not(:hover):not(:focus-within) *)": 0,
-            },
-        },
+    // write a backup between the changes, as quiet as a time
+    line: { minHeight: LINE_HEIGHT, paddingBlock: 0, color: color.mutedForeground },
+    label: { color: "inherit", fontWeight: weight.regular },
+    selected: { color: color.foreground, fontWeight: weight.medium },
+    // cover the row, so a press anywhere on it selects the backup
+    press: {
+        all: "unset",
+        "::after": { content: "''", position: "absolute", inset: 0 },
     },
-    // end a long title in an ellipsis
-    words: { minWidth: 0, overflow: "hidden", textOverflow: "ellipsis" },
 });
 
-/** Render the history of a space, whose restores and imports are one change each. */
-export function BackupHistory(): JSX.Element {
-    // read the changes, and the backups once for all rows
-    const client = useClient({ revision });
-    const query = new LayoutQuery(client.revision, {
-        catalog: new LayoutCatalog(revision),
-        within: TIMELINE,
-    });
+/** The history of a space, which its parts read. */
+interface BackupHistoryState {
+    /** The changes, as the person filters them. */
+    readonly query: LayoutQuery<ActivitySessionRow>;
+    /** The backups, the latest first. */
+    readonly backups: Accessor<readonly BackupItem[]>;
+    /** Report whether a backup is the selected object of the page. */
+    readonly isSelected: (id: string) => boolean;
+    /** Select a backup alone, or clear the selection at a second press. */
+    readonly select: (id: string) => void;
+}
+
+/** The history around a part. */
+const BackupHistoryContext = createContext<BackupHistoryState | null>(null);
+
+/** Read the history around a part. */
+export function useBackupHistory(): BackupHistoryState {
+    return present(useContext(BackupHistoryContext), "a backup history around the part");
+}
+
+/** Follow the history of a space, as a person filters it, for the parts inside. */
+export function BackupHistory(properties: {
+    /** The parts. */
+    readonly children: JSX.Element;
+}): JSX.Element {
+    // read the changes, whose counts leave out the backups
     const backups = useBackups();
+    const listed = createMemo(() => backups().flatMap((row) => (isListed(row) ? [row.id] : [])), {
+        equals: (one, other) => one.join() === other.join(),
+    });
+    const client = useClient({ revision });
+    const query: LayoutQuery<ActivitySessionRow> = new LayoutQuery(client.revision, {
+        catalog: new LayoutCatalog(revision),
+        within: { ...REVISION_TIMELINE, NOT: BACKUPS },
+        get beside() {
+            // list the backups between them, unless a filter selects some changes of a day
+            const { parent, kind } = BACKUPS;
+
+            return isPeriod(query.filter())
+                ? { kind, parent: { ...parent, id: { in: [...listed()] } } }
+                : undefined;
+        },
+    });
+
+    // select a backup as the page's object, which its inspector shows
+    const view = useView();
+    const selection = useSelection();
+    const isSelected = (id: string) =>
+        selection
+            .items()
+            .some(
+                (item) => ObjectTypeReference.isSame(item, backup.typeReference) && item.id === id,
+            );
+    const select = (id: string) => {
+        const reference = backup.reference(view().space, backup.identifier(id));
+        selection.select(untrack(() => isSelected(id)) ? [] : [reference]);
+    };
+    const state = { query, backups, isSelected, select };
+
+    // filter by the fields of a change
+    const relations = useRelations();
+
+    return (
+        <BackupHistoryContext value={state}>
+            <ObjectFilter
+                filters={revision.filters({}, relations())}
+                value={query.filter()}
+                onValueChange={(value) => query.setFilter(value)}
+            >
+                {properties.children}
+            </ObjectFilter>
+        </BackupHistoryContext>
+    );
+}
+
+/** Report whether a filter selects nothing but a period, as an empty one does. */
+function isPeriod(filter: JsonCondition): boolean {
+    return Object.entries(filter).every(
+        ([name, value]) =>
+            name === "endedAt" ||
+            (name === "AND" &&
+                [value].flat().every((each) => typeof each === "object" && isPeriod(each))),
+    );
+}
+
+/** Render the latest days of the history, the deletions in red and the backups marked. */
+export function BackupHistoryDays(): JSX.Element {
+    const { query, backups } = useBackupHistory();
+    const marks = createMemo(
+        () => backups().flatMap((row) => (isListed(row) ? [row.createdAt] : [])),
+        { equals: (one, other) => one.join() === other.join() },
+    );
+
+    return (
+        <ObjectFilterDays
+            object={revision}
+            field="endedAt"
+            count={(filter) => query.countWhere(filter)}
+            removal={REMOVAL}
+            marks={marks()}
+        />
+    );
+}
+
+/** Render the changes of the history, whose restores and imports are one change each. */
+export function BackupHistoryList(): JSX.Element {
+    const { query, backups, isSelected, select } = useBackupHistory();
     const isRestoring = useRestoring();
 
     return (
         <RevisionLayout
             query={query}
-            row={(item) =>
-                item.item.parent.packageId === packageId && item.item.parent.type === type ? (
-                    <RestoreRow {...item} backups={backups} />
-                ) : undefined
-            }
+            row={(item) => {
+                // write a new version of an app, and a setting by its title
+                const { parent, kind, fields } = item.item;
+                if (installation.isTypeOf(parent) && fields["desired"] !== undefined) {
+                    return <RevisionRow {...item} act={UPDATED} />;
+                } else if (setting.isTypeOf(parent)) {
+                    return <SettingRow {...item} />;
+                }
+                // write a backup and a restore, and leave another change to its own row
+                else if (!backup.isTypeOf(parent)) {
+                    return undefined;
+                } else if (kind === "create") {
+                    return (
+                        <BackupLine
+                            {...item}
+                            isMarked={isSelected(parent.id)}
+                            onSelect={() => select(parent.id)}
+                        />
+                    );
+                } else {
+                    return <RestoreRow {...item} backups={backups} />;
+                }
+            }}
             isReadOnly={isRestoring()}
         />
+    );
+}
+
+/** Render a change of a setting by the title its package declares. */
+function SettingRow(properties: ObjectListItemProperties<ActivitySessionRow>): JSX.Element {
+    // read the setting that the value is of
+    const locale = useLocale();
+    const packages = usePackages();
+    const value = useObject(() => ({
+        ...properties.item.parent,
+        scope: properties.item.scope,
+    }));
+    const title = createMemo(() => {
+        // find its latest declaration
+        const row = value()?.row;
+        const declared = packages().flatMap((each) => each.declarations(SETTING_KIND) ?? []);
+        const settings = Setting.newest(declared.map((each) => Setting.of(each.description)));
+        const found = settings.find(
+            (each) => each.package.id === row?.["packageId"] && each.name === row["name"],
+        );
+
+        return found && locale().render(found.definition.title);
+    });
+
+    // write its first value as an edit
+    const act = () => (properties.item.kind === "create" ? EDITED : undefined);
+
+    return <RevisionRow {...properties} heading={title()} act={act()} />;
+}
+
+/** Render a backup between the changes before and after it, which a press selects. */
+function BackupLine(
+    properties: ObjectListItemProperties<ActivitySessionRow> & {
+        /** Whether its backup is the selected one. */
+        readonly isMarked: boolean;
+        /** Select its backup. */
+        readonly onSelect: () => void;
+    },
+): JSX.Element {
+    const locale = useLocale();
+    const time = () => locale().date(properties.item.endedAt, { timeStyle: "short" });
+
+    return (
+        <ObjectListItem
+            {...omit(properties, "isMarked", "onSelect")}
+            xstyle={[text.xs, styles.line]}
+        >
+            <ObjectListItemIcon>
+                <Icon icon="database-backup" size="xs" />
+            </ObjectListItemIcon>
+            <ObjectListItemTitle
+                xstyle={[text.xs, styles.label, properties.isMarked && styles.selected]}
+            >
+                <button
+                    type="button"
+                    aria-pressed={properties.isMarked ? "true" : "false"}
+                    onClick={() => properties.onSelect()}
+                    {...style.attrs(styles.press)}
+                >
+                    {locale().render(LINE, { time: time() })}
+                </button>
+            </ObjectListItemTitle>
+        </ObjectListItem>
     );
 }
 
@@ -135,12 +318,6 @@ function RestoreRow(
     const find = (id: string | undefined) => properties.backups().find((row) => row.id === id);
     const copies = () => copiesOf(properties.backups(), properties.item.parent.id);
     const restored = createMemo(() => find(copies()[0]?.undoes?.id));
-    const value = (name: string) => ({
-        object: revision,
-        row: properties.item,
-        name,
-        properties: {},
-    });
 
     // find the step of the last one while it is under way, and its failure
     const last = () => copies().at(-1);
@@ -149,29 +326,23 @@ function RestoreRow(
 
         return running?.requestId === last()?.requestId ? running?.step : undefined;
     };
-    const failure = () => {
-        const condition = last()?.conditions[RESTORED_CONDITION];
-
-        return condition?.status === "false"
-            ? BACKUP_PHASES[condition.reason === BACKUP_INCOMPLETE ? "partial" : "restoreFailed"]
-            : undefined;
-    };
 
     // report it as undone after an undo, and as restored after another
     const isUndone = () => copies().length % 2 === 0;
-    const state = () => {
-        // write the step, else how it ended
-        const running = step();
-        const failed = failure();
-        if (running !== undefined) {
-            return progressOf(running, locale());
-        } else if (failed !== undefined) {
-            return locale().render(failed.title);
+    const state = (): keyof typeof RESTORE_WORDS => {
+        const condition = last()?.conditions[RESTORED_CONDITION];
+        if (step() !== undefined) {
+            return "running";
+        } else if (condition?.status === "false") {
+            return condition.reason === BACKUP_INCOMPLETE ? "partial" : "failed";
+        } else if (isUndone()) {
+            return "undone";
         } else {
-            return undefined;
+            return restored()?.reason === "import" ? "imported" : "restored";
         }
     };
-    const undo = () => (state() === undefined && isUndone() ? last() : undefined);
+    const word = (): { readonly message: Message; readonly tone?: "negative" | "positive" } =>
+        RESTORE_WORDS[state()];
 
     // offer the undo of the last restore alone, as an earlier one would lose later changes
     const undoable = () => {
@@ -185,91 +356,33 @@ function RestoreRow(
             : undefined;
     };
 
-    // write what the restore did
+    // call the backup by its title, else by its time
     const title = () => {
-        // call the backup by its title, else by its time
         const row = restored();
         if (row === undefined) {
-            return locale().render(t.context("title")`Restored a backup`);
+            return locale().render(t.context("title")`Backup`);
         }
-        const isTitled = row.title !== null;
-        const values = {
-            title: isTitled ? locale().render(QUOTED, { title: row.title }) : write(row.createdAt),
-        };
 
-        // write the restore under way, an import, or a restore
-        if (step() !== undefined && copies().length === 1) {
-            return locale().render(isTitled ? RESTORING.titled : RESTORING.dated, values);
-        } else if (row.reason === "import") {
-            return locale().render(t.context("title")`Imported ${argument("title")}`, values);
-        } else {
-            return locale().render(isTitled ? RESTORED.titled : RESTORED.dated, values);
-        }
+        return row.title ?? locale().render(LINE, { time: write(row.createdAt) });
     };
 
     return (
         <ObjectListItem {...omit(properties, "backups")}>
-            <ObjectListItemControl />
-            <ObjectListItemAvatar {...value("caller")} />
-            <ObjectListItemContent>
-                <ObjectListItemByline {...value("caller")} xstyle={styles.caller} />
-                <ObjectListItemTitle xstyle={[styles.title, failure() && styles.failed]}>
-                    <Icon icon={restored()?.reason === "import" ? "upload" : "history"} />
-                    <span {...style.attrs(styles.words)}>{title()}</span>
-                </ObjectListItemTitle>
-                <Show when={state()}>
-                    {(shown) => (
-                        <ObjectListItemSubtitle>
-                            {locale().capitalize(shown())}
-                        </ObjectListItemSubtitle>
-                    )}
-                </Show>
-                <Show when={undo()}>
-                    {(copy) => (
-                        <ObjectListItemSubtitle>
-                            <AsyncBoundary fallback={locale().render(UNDONE)}>
-                                <Show when={copy().createdBy} fallback={locale().render(UNDONE)}>
-                                    {(subject) => (
-                                        <UndoneLabel subject={subject()} time={copy().createdAt} />
-                                    )}
-                                </Show>
-                            </AsyncBoundary>
-                        </ObjectListItemSubtitle>
-                    )}
-                </Show>
-                <Show when={undoable()}>
-                    {(row) => (
-                        <RevisionUndo xstyle={styles.undo}>
-                            <BackupUndoButton row={row()} isRedo={isUndone()} isIconOnly />
-                        </RevisionUndo>
-                    )}
-                </Show>
-                <ObjectListItemLast {...value("endedAt")} />
-            </ObjectListItemContent>
+            <ObjectListItemIcon>
+                <Icon icon={restored()?.reason === "import" ? "upload" : "history"} />
+            </ObjectListItemIcon>
+            <ObjectListItemTitle>{title()}</ObjectListItemTitle>
+            <Show when={undoable()}>
+                {(row) => (
+                    <RevisionUndo isLasting>
+                        <BackupUndoButton row={row()} isRedo={isUndone()} isIconOnly />
+                    </RevisionUndo>
+                )}
+            </Show>
+            <RevisionWord tone={word().tone}>{locale().render(word().message)}</RevisionWord>
+            <RevisionCaller row={properties.item} />
+            <RevisionTime row={properties.item} />
         </ObjectListItem>
-    );
-}
-
-/** Render that a restore is undone, with who undid it and when in a hint. */
-function UndoneLabel(properties: {
-    /** The person. */
-    readonly subject: Subject;
-    /** When, in Unix milliseconds. */
-    readonly time: number;
-}): JSX.Element {
-    // wait for the person's name
-    const locale = useLocale();
-    const write = useDayTime();
-    const person = useSubjectTitle(() => properties.subject);
-
-    return (
-        <Show when={person()} fallback={locale().render(UNDONE)}>
-            {(name) => (
-                <Hint text={`${name()}, ${write(properties.time)}`}>
-                    {(hint) => <span {...hint}>{locale().render(UNDONE)}</span>}
-                </Hint>
-            )}
-        </Show>
     );
 }
 
@@ -293,14 +406,4 @@ function copiesOf(rows: readonly BackupItem[], id: string): readonly BackupItem[
     }
 
     return chain;
-}
-
-/** Write the step of a restore and its place, such as "writing, 2 of 3". */
-function progressOf(step: keyof typeof BACKUP_STEP_TITLES, locale: Localization): string {
-    // write the place among the steps of a restore that does not fail
-    const title = locale.render(BACKUP_STEP_TITLES[step]);
-    const values = { place: RESTORE_STEPS.indexOf(step) + 1, count: RESTORE_STEPS.length };
-    const place = t.context("label")`${argument("place")} of ${argument("count")}`;
-
-    return values.place === 0 ? title : `${title}, ${locale.render(place, values)}`;
 }
