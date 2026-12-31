@@ -2153,6 +2153,9 @@ test("share a device between tabs", async () => {
         notebookHits.map((hit) => [hit.reference.type, hit.row["name"]]),
         isHeld(),
     ]).toEqual([false, [["notebook", "Travel"]], true]);
+
+    // relate the notebooks to the notes that their note count reads
+    expect(edits.$relations.missingRollup()).toBeUndefined();
     await edits.$close();
 
     // hand the device over once the leading tab closes, and go on writing through the second

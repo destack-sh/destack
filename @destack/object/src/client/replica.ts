@@ -7,6 +7,7 @@ import type { ActionArguments } from "../declare/call.ts";
 import type { ActionContext } from "../declare/template.ts";
 import type { ActionInputs } from "../declare/variable.ts";
 import type { ObjectType, PermissionOf } from "../object/object.ts";
+import type { RelationGraph } from "../query/query.ts";
 import { type MutationContext, Submission } from "./submission.ts";
 import { type SearchOptions, type SearchResult } from "./search.ts";
 import type { ObjectCollection, ObjectSource } from "./collection.ts";
@@ -29,6 +30,8 @@ export interface ObjectReplica<
     readonly $party: string;
     /** The object types the replica holds, followed as declarations add more. */
     readonly $objects: Observable<readonly ObjectType[]>;
+    /** The relations between its object types, those that their rollups read included. */
+    readonly $relations: RelationGraph;
     /** Find one of the replica's types by its reference, refusing one it lacks. */
     readonly $type: (reference: ObjectTypeReference) => ObjectType;
     /** The environment the replica runs in: its clock, network and randomness. */

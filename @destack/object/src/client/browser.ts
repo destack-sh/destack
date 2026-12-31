@@ -54,6 +54,8 @@ export class ChannelReplica<
     readonly #remote: ObjectChannel;
     /** What the tab tells of each mutation it writes. */
     readonly #listeners = new Set<(mutation: string) => void>();
+    /** The relations between the tab's object types. */
+    #relations: RelationGraph;
     /** The page's election of the device. */
     readonly #election: DeviceElection;
     /** The installation acting for the person, absent for the page's own. */
@@ -102,6 +104,7 @@ export class ChannelReplica<
         this.$objects = new Observable<readonly ObjectType[]>(
             RelationGraph.withExtensions(Object.values(options.objects)),
         );
+        this.#relations = new RelationGraph(this.$objects.value);
 
         // add the tab's types and their references to the page's pool
         const objects = Object.values(options.objects);
@@ -349,6 +352,11 @@ export class ChannelReplica<
         return await ObjectStoreDescription.read(this.#remote, scope, this.$objects.value);
     }
 
+    /** The relations between the tab's object types. */
+    get $relations(): RelationGraph {
+        return this.#relations;
+    }
+
     /** Find one of the replica's types by its reference, refusing one it lacks. */
     $type(reference: ObjectTypeReference): ObjectType {
         return present(
@@ -388,9 +396,9 @@ export class ChannelReplica<
         pool.declare(descriptions.filter((each) => !pool.objects.has(ObjectDescription.key(each))));
 
         // list the types the tab lacks
-        const added = [...types, ...descriptions.map((each) => ObjectDescription.reference(each))];
+        const listed = [...types, ...descriptions.map((each) => ObjectDescription.reference(each))];
         const lacking = this.#lacking([
-            ...new Map(added.map((each) => [ObjectTypeReference.key(each), each])).values(),
+            ...new Map(listed.map((each) => [ObjectTypeReference.key(each), each])).values(),
         ]);
         if (lacking.length === 0) {
             return;
@@ -399,8 +407,16 @@ export class ChannelReplica<
             (reference) => pool.objects.get(ObjectTypeReference.key(reference)) ?? [],
         );
 
-        // tell the tab's readers, with the types' extensions
-        this.$objects.set(RelationGraph.withExtensions([...this.$objects.value, ...declared]));
+        // add the types their rollups read, which another tab of the page may have declared
+        const known = this.$objects.value;
+        const added = new RelationGraph([...pool.objects.values()])
+            .withRollups(declared)
+            .filter((type) => declared.includes(type) || !known.some((each) => each.same(type)));
+
+        // relate them with their extensions, then tell the tab's readers
+        const objects = RelationGraph.withExtensions([...known, ...added]);
+        this.#relations = new RelationGraph(objects);
+        this.$objects.set(objects);
 
         // refuse a type the home lacks
         const [unknown] = this.#lacking(lacking);

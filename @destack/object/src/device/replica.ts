@@ -748,6 +748,11 @@ export class DeviceReplica<
         return DeviceReplica.#collected(client);
     }
 
+    /** The relations between the client's object types. */
+    get $relations(): RelationGraph {
+        return this.#relations;
+    }
+
     /** Find one of the replica's types by its reference, refusing one it lacks. */
     $type(reference: sync.ObjectTypeReference): ObjectType {
         return present(

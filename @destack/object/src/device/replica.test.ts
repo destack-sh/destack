@@ -1409,6 +1409,57 @@ test("count a match the server lacks", async () => {
     await expect.poll(() => found.at(-1)).toEqual([["Travel", "Research"], { notebook: 2 }]);
 });
 
+test("relate a type in two scopes", async () => {
+    // open a page over alice's own scope, and a tab of the space over it
+    const simulation = testSimulation();
+    const world = simulation.environment("test");
+    const { connection } = await serveNotes({ simulation, node: "browser" });
+    const alice = Identifier.create("user", world);
+    const environment = new BrowserSimulation(simulation).environment("browser");
+    const objects = { draft };
+    const caller = principal.user.reference("universe", alice);
+    const election = openElection(
+        deviceWorker({
+            database: await deviceDatabase(objects, environment),
+            objects,
+            caller,
+            device: principal.device.reference("universe", Identifier.create("device", world)),
+            scope: alice,
+            remote: (scope: string) => connection(alice).at(scope),
+            environment,
+        }),
+        environment,
+    );
+    const page = ChannelReplica.open({
+        package: import.meta.destack.package.id,
+        actor: undefined,
+        environment,
+        name: "notes",
+        objects,
+        scope: alice,
+        caller,
+        election,
+    });
+    onTestFinished(() => page.$close());
+    const tab = page.$at(spaceId, objects);
+
+    // declare the notebooks in one after the other, whose note count reads the notes
+    const related = [];
+    for (const each of [tab, page]) {
+        await each.$declare([notebook.typeReference]);
+        related.push([
+            each.$objects.value.map(({ name }) => name).toSorted(),
+            each.$relations.missingRollup(),
+        ]);
+    }
+
+    // expect the notes beside the notebooks in both, the space where the device first describes it
+    expect(related).toEqual([
+        [["draft", "note", "notebook", "space"], undefined],
+        [["draft", "note", "notebook"], undefined],
+    ]);
+});
+
 test("open another scope over a party", async () => {
     // open the space's tab, and a second tab of it over the first one's party
     const simulation = testSimulation();
