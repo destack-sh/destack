@@ -23,7 +23,6 @@ import {
     type ObjectFollowing,
     type ObjectReconciliation,
     type ObjectServer,
-    type ObjectWatch,
     Provisioned,
     Report,
     SYNCED,
@@ -42,7 +41,7 @@ import {
     type Relation,
     Table,
 } from "@destack/db";
-import type { DatabaseConnection } from "@destack/db/database";
+import type { DatabaseConnection, Watch } from "@destack/db/database";
 import { type PackageId, type Kind, type Provisioning } from "@destack/package";
 import {
     type Digest,
@@ -84,7 +83,7 @@ const INSTALLATION_DEPLOYMENTS: Relation = {
 };
 
 /** The start and the end of a restore of the space. */
-const RESTORE: ObjectWatch = {
+const RESTORE: Watch = {
     table: backup.table,
     fields: ["restore"],
     on: { scope: "scope" },
@@ -217,7 +216,7 @@ export function instanceServer(options: DeploymentOptions): ObjectServer<typeof 
                     RESTORE,
 
                     // see each change of a resource of the space, and each of its provisioner's decisions
-                    ...options.providers.objects().map((object): ObjectWatch => ({
+                    ...options.providers.objects().map((object): Watch => ({
                         table: object.table,
                         fields: ["spec", "reference", "provider", "generation", "conditions"],
                         on: { scope: "scope" },
@@ -225,7 +224,7 @@ export function instanceServer(options: DeploymentOptions): ObjectServer<typeof 
                     })),
 
                     // see each settled state of a resource of the space
-                    ...options.providers.objects().flatMap((object): ObjectWatch[] => {
+                    ...options.providers.objects().flatMap((object): Watch[] => {
                         const type = Provisioned.states(object);
 
                         return type === undefined
