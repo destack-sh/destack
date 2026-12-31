@@ -52,7 +52,7 @@ import {
     place,
 } from "./action.ts";
 import { reload, undo } from "../declare/action.ts";
-import { none, principal, relation, through } from "@destack/access";
+import { intersection, none, principal, relation, through } from "@destack/access";
 import type { JsonCondition } from "@destack/db";
 import { TestDatabase } from "@destack/db/test";
 import { TestObjectStore, testIdentity } from "@destack/object/test";
@@ -2219,12 +2219,30 @@ test("check a nested object by its parent, any possible one until it is chosen",
     }
 });
 
-test("refuse changes of an object in the trash", async () => {
-    // define trays with coins under them, and notes that refer to one
+test("refuse changes of an object out of use", async () => {
+    // define trays with coins under them, a person's bells on them, and notes that refer to one
     const access = {
         permissions: { read: relation("owner"), write: relation("owner") },
         reserved: ["read", "write"],
     } as const;
+    const bell = defineObject(
+        {
+            name: "bell",
+            plural: "bells",
+            title: t`${plural(argument("count"), { one: "bell", other: "bells" })}`,
+            scope: board,
+            fields: { owner: field.reference(principal.user).caller() },
+            access: {
+                permissions: {
+                    read: relation("owner"),
+                    write: intersection(relation("owner"), through("parent", "ring")),
+                },
+                reserved: ["read", "write"],
+            },
+            traits: [nested({ in: "any", add: "ring" })],
+        },
+        (method) => ({ list: method.list(), create: method.create({ title: t`New bell` }) }),
+    );
     const tray = defineObject(
         {
             name: "tray",
@@ -2235,6 +2253,7 @@ test("refuse changes of an object in the trash", async () => {
                 owner: field.reference(principal.user).caller(),
                 title: field.string().labeled(t.context("label")`title`),
             },
+            attachments: [bell.attach({ by: "read" })],
             traits: [trashable({ within: { days: 30 }, by: "write" }), archivable({ by: "write" })],
             access,
         },
@@ -2275,7 +2294,7 @@ test("refuse changes of an object in the trash", async () => {
         },
         (method) => ({ list: method.list(), create: method.create({ title: t`New note` }) }),
     );
-    const [client] = await openBoards({ tray, coin, note });
+    const [client] = await openBoards({ tray, coin, bell, note });
     const actions = new ActionRegistry();
     const attaching = new AbortController();
     onTestFinished(() => attaching.abort());
@@ -2305,6 +2324,7 @@ test("refuse changes of an object in the trash", async () => {
             update: actions.checks(tray.action("update"), null, { id: reference }),
             restore: actions.checks(tray.action("restore"), null, { id: reference }),
             coin: actions.checks(coin.action("create"), null, { parent: reference }),
+            bell: actions.checks(bell.action("create"), null, { parent: reference }),
             note: actions.checks(note.action("create"), null, { tray: reference }),
         };
         const reading = new AbortController();
@@ -2344,9 +2364,9 @@ test("refuse changes of an object in the trash", async () => {
         page: actions.checks(create, button),
         app: listed.filter((action) => action === create).length,
     }).toEqual({
-        live: { update: true, restore: false, coin: true, note: true },
-        archived: { update: false, restore: false, coin: false, note: true },
-        trashed: { update: false, restore: true, coin: false, note: false },
+        live: { update: true, restore: false, coin: true, bell: true, note: true },
+        archived: { update: false, restore: false, coin: false, bell: true, note: true },
+        trashed: { update: false, restore: true, coin: false, bell: false, note: false },
         page: false,
         app: 1,
     });

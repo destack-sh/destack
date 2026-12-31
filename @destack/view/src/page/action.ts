@@ -476,7 +476,7 @@ export class ActionHost {
         // allow a child, a reference and a method only in the phases that do
         const { lifecycle } = object;
         const isFit = (phase: ObjectPhase): boolean =>
-            (child === undefined || lifecycle.allowsChild(phase)) &&
+            (child === undefined || object.allowsChild(client.$type(child), phase)) &&
             (isReferred !== true || lifecycle.allowsReference(phase)) &&
             (method === undefined || lifecycle.allows(object.method(method), phase));
 
@@ -2225,7 +2225,10 @@ export class ActionRegistry {
         }
         const { values, initial } = this.#resolve(action, element, given);
 
-        return Object.values({ ...initial, ...values })
+        // leave its parent to the check of a new child
+        const { parent: _parent, ...referred } = { ...initial, ...values };
+
+        return Object.values(referred)
             .flatMap((value) => ActionRegistry.#referencesOf(value))
             .some((each) => refusals.some((refusal) => ObjectReference.isSame(each, refusal)));
     }
