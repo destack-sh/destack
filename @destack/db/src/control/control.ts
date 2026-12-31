@@ -1671,23 +1671,29 @@ export class ControlLoop {
 
     /** Read the key fields of the rows that a blocking change reaches and no watch blocks now. */
     async #freed(compiled: Compiled, watch: Watch, change: Change): Promise<readonly KeyFields[]> {
-        // read the reached rows with work
+        // leave a change of a row that blocked nothing, or still blocks the same rows
+        const before = Change.before(change);
+        const after = Change.after(change);
+        const images = ControlLoop.#images(watch, change);
+        const reached = Object.entries(watch.on ?? {});
+        const isBlocking =
+            after !== null &&
+            images.includes(after) &&
+            reached.every(([, column]) => before?.[column] === after[column]);
+        if (before === null || !images.includes(before) || isBlocking) {
+            return [];
+        }
+
+        // read the rows with work that it blocked
         const { controller, key } = compiled;
         const placeholders = this.#bound(compiled, this.#clock.now());
-        const freed: Row[] = [];
-        for (const image of ControlLoop.#images(watch, change)) {
-            // match the job's rows that the image reaches
-            const fields = Object.entries(watch.on ?? {}).map(([name, column]) => [
-                name,
-                image[column],
-            ]);
-            const where = ControlLoop.matching(
-                controller,
-                KEY_FIELDS.parse(Object.fromEntries(fields)),
-                placeholders,
-            );
-            freed.push(...(await this.database.select().from(controller.table).where(where)));
-        }
+        const fields = reached.map(([name, column]) => [name, before[column]]);
+        const where = ControlLoop.matching(
+            controller,
+            KEY_FIELDS.parse(Object.fromEntries(fields)),
+            placeholders,
+        );
+        const freed = await this.database.select().from(controller.table).where(where);
 
         // read their keys
         return freed.map((row) =>
