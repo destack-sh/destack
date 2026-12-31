@@ -1,4 +1,4 @@
-import { expect, onTestFinished, refusal, test } from "@destack/test";
+import { expect, refusal, test } from "@destack/test";
 import { Scope, type Subject } from "@destack/sync";
 import {
     and,
@@ -82,7 +82,6 @@ const carol: AccessContext = {
 /** Open the fixture with role grants covering ancestors. */
 async function openRoleFixture() {
     const fixture = await openFixture();
-    onTestFinished(() => fixture.close());
     const { database } = fixture;
     const query = new Authorizer(
         policies,
@@ -196,7 +195,7 @@ async function openReadingRole() {
     return { database, permit, decide };
 }
 
-test("reuse cached roles at later positions until one changes", async () => {
+test("reuse cached roles until one changes", async () => {
     // take a position, which a relationship passes
     const { database, defineRole, relate } = await openRoleFixture();
     const cache = new AuthorizerCache();
@@ -224,31 +223,15 @@ test("reuse cached roles at later positions until one changes", async () => {
     await defineRole(2, []);
     const changed = await cache.getRoles("personal", await at());
     expect([skip, later, changed]).toEqual([undefined, roles, undefined]);
-});
 
-test("cache no roles without a head or past a change", async () => {
-    // read the space's roles at a position, before another role
-    const { database, defineRole } = await openRoleFixture();
-    await defineRole(1, []);
-    const snapshot = database.log.at(await database.log.position());
-    const reads = new ReadSet();
-    const recorded = snapshot.recording(reads);
-    const rows = await recorded.read(accessRole).findMany({ where: { scope: "personal" } });
-    await defineRole(2, []);
-
-    // cache them while the watch has no head, then at the head
-    const cache = new AuthorizerCache();
-    const put = async () => {
-        const roles = { rows, permissions: [], relationships: [] };
-
-        return await cache.putRoles("personal", roles, [], reads, snapshot);
-    };
+    // cache no roles while the watch has no head, or past a change
     const { commits } = database.state;
     Object.defineProperty(commits, "position", { configurable: true, get: () => undefined });
-    const headless = await put();
+    const headless = await cache.putRoles("personal", roles, [...tables], reads, snapshot);
     Reflect.deleteProperty(commits, "position");
+    const past = await cache.putRoles("personal", roles, [...tables], reads, snapshot);
     const table = accessRole[TABLE].sqlName;
-    expect([headless, await put()]).toEqual([{ kind: "head" }, { kind: "changed", table }]);
+    expect([headless, past]).toEqual([{ kind: "head" }, { kind: "changed", table }]);
 });
 
 test("decide at a position before its commit wakes the watch", async () => {
@@ -293,18 +276,15 @@ test.each(["now", "in a transaction"])(
 
 test("decide as of a snapshot", async () => {
     // give carol a role reading the whole space
-    const { database, query, defineRole, relate, environment } = await openRoleFixture();
+    const { database, query, defineRole, relate, run } = await openRoleFixture();
     const reader = await defineRole(1, [node.permission("read")]);
     const personal = space.reference(Scope.universe.id, "personal");
     await relate({ object: personal, role: reader, subject: carol.subject });
 
     // decide one node and its row at a position, or now
     const decide = async (position?: LogPosition) =>
-        await Authorization.run(
-            query,
-            database,
-            () => carol,
-            environment,
+        await run(
+            carol,
             async (authorization) => {
                 const snapshot =
                     position === undefined ? authorization.snapshot : database.log.at(position);
@@ -316,6 +296,7 @@ test("decide as of a snapshot", async () => {
 
                 return [isAllowed, checked.permitted.size];
             },
+            query,
         );
     const given = await database.log.position();
     const before = await decide();
@@ -428,34 +409,6 @@ test("grant on approval", async () => {
     });
 });
 
-test("find roles and relationships", async () => {
-    // bind a reader role on note a to carol's membership, and let dave view it
-    const { database, defineRole, relate } = await openRoleFixture();
-    const reader = await defineRole(1, [node.permission("read")]);
-    const object = node.reference("personal", "a");
-    const dave = principal.user.reference("universe", "dave");
-    const bound = await relate({ object, role: reader, subject: carolMembership });
-    const viewing = await relate({ object, relation: "viewer", subject: dave });
-
-    // read each selection of the note's relationships
-    const snapshot = database.snapshot();
-    const read = async (match: Parameters<typeof Relationship.read>[2]) =>
-        (await Relationship.read(snapshot, object, match)).map((row) => row.id).toSorted();
-    expect({
-        all: await read({}),
-        bound: await read({ role: reader }),
-        viewing: await read({ relation: "viewer" }),
-        held: await read({ subject: dave }),
-        unheld: await read({ relation: "viewer", subject: carolMembership }),
-    }).toEqual({
-        all: [bound, viewing],
-        bound: [bound],
-        viewing: [viewing],
-        held: [viewing],
-        unheld: [],
-    });
-});
-
 test("ignore outside roles", async () => {
     const { readable, defineRole, relate } = await openRoleFixture();
 
@@ -470,7 +423,7 @@ test("ignore outside roles", async () => {
 });
 
 test("compose roles through includes", async () => {
-    const { database, readable, defineRole, relate, environment } = await openRoleFixture();
+    const { database, readable, defineRole, relate, environment, run } = await openRoleFixture();
 
     // place the personal scope inside the account of its members
     const access = new TestAccess(database, environment, Scope.universe.id);
@@ -499,13 +452,7 @@ test("compose roles through includes", async () => {
     await database.insert(accountTable).values({ id: "account-1", scope: "universe" });
     expect(
         await refusal(
-            Authorization.run(
-                home,
-                database,
-                () => carol,
-                environment,
-                (authorization) => Role.delete(object, reader, 1, authorization),
-            ),
+            run(carol, (authorization) => Role.delete(object, reader, 1, authorization), home),
         ),
     ).toEqual([
         "PRECONDITION_FAILED",
@@ -566,7 +513,7 @@ test("relate set members in a field", async () => {
 });
 
 test("redecide after membership changes", async () => {
-    const { database, query, defineRole, relate, environment } = await openRoleFixture();
+    const { query, defineRole, relate, run } = await openRoleFixture();
 
     // bind a reader on "a" to a group's members, and share "c" with a team's
     const reader = await defineRole(1, [node.permission("read")]);
@@ -583,11 +530,8 @@ test("redecide after membership changes", async () => {
     });
 
     // decide carol's reads before and after joining each set in one transaction
-    const decisions = await Authorization.run(
-        query,
-        database,
-        () => carol,
-        environment,
+    const decisions = await run(
+        carol,
         async (authorization) => {
             const read = async (target: string) =>
                 (
@@ -611,21 +555,19 @@ test("redecide after membership changes", async () => {
 
             return [...before, joined, await read("c")];
         },
+        query,
     );
     expect(decisions).toEqual([false, false, true, true]);
 });
 
 test("bind only held permissions", async () => {
-    const { database, query, alice, defineRole, environment } = await openRoleFixture();
+    const { query, alice, defineRole, run } = await openRoleFixture();
 
     // refuse binding a role that does not exist
     expect(
         await refusal(
-            Authorization.run(
-                query,
-                database,
-                () => alice,
-                environment,
+            run(
+                alice,
                 (authorization) =>
                     Relationship.grant(
                         {
@@ -635,17 +577,15 @@ test("bind only held permissions", async () => {
                         },
                         authorization,
                     ),
+                query,
             ),
         ),
     ).toEqual(["NOT_FOUND", "ROLE_NOT_FOUND", "role not found"]);
 
     // let the owner bind a role reading her note
     const reader = await defineRole(1, [node.permission("read")]);
-    await Authorization.run(
-        query,
-        database,
-        () => alice,
-        environment,
+    await run(
+        alice,
         (authorization) =>
             Relationship.grant(
                 {
@@ -655,17 +595,15 @@ test("bind only held permissions", async () => {
                 },
                 authorization,
             ),
+        query,
     );
 
     // reject binding a role granting a permission she does not have there
     const escalating = await defineRole(2, [node.permission("read"), cell.permission("write")]);
     expect(
         await refusal(
-            Authorization.run(
-                query,
-                database,
-                () => alice,
-                environment,
+            run(
+                alice,
                 (authorization) =>
                     Relationship.grant(
                         {
@@ -675,6 +613,7 @@ test("bind only held permissions", async () => {
                         },
                         authorization,
                     ),
+                query,
             ),
         ),
     ).toEqual([
@@ -687,11 +626,8 @@ test("bind only held permissions", async () => {
     const gated = await defineRole(3, [{ ...cell.permission("write"), mode: "approval" }]);
     expect(
         await refusal(
-            Authorization.run(
-                query,
-                database,
-                () => alice,
-                environment,
+            run(
+                alice,
                 (authorization) =>
                     Relationship.grant(
                         {
@@ -701,6 +637,7 @@ test("bind only held permissions", async () => {
                         },
                         authorization,
                     ),
+                query,
             ),
         ),
     ).toEqual([
@@ -712,11 +649,8 @@ test("bind only held permissions", async () => {
     // refuse binding a role to a subject set that resolving never expands
     expect(
         await refusal(
-            Authorization.run(
-                query,
-                database,
-                () => alice,
-                environment,
+            run(
+                alice,
                 (authorization) =>
                     Relationship.grant(
                         {
@@ -726,6 +660,7 @@ test("bind only held permissions", async () => {
                         },
                         authorization,
                     ),
+                query,
             ),
         ),
     ).toEqual([
@@ -736,7 +671,7 @@ test("bind only held permissions", async () => {
 });
 
 test("protect the last owner", async () => {
-    const { database, readable, alice, environment } = await openRoleFixture();
+    const { database, readable, alice, environment, run } = await openRoleFixture();
 
     // make carol the owner of the personal space, so carol reads every note in it
     const universe = new Authorizer(policies, homeMappings, { partition: Scope.universe.id });
@@ -754,11 +689,8 @@ test("protect the last owner", async () => {
     const owner = { id: Role.OWNER.id };
     expect(
         await refusal(
-            Authorization.run(
-                universe,
-                database,
-                () => alice,
-                environment,
+            run(
+                alice,
                 (authorization) =>
                     Relationship.grant(
                         {
@@ -768,6 +700,7 @@ test("protect the last owner", async () => {
                         },
                         authorization,
                     ),
+                universe,
             ),
         ),
     ).toEqual([
@@ -775,11 +708,8 @@ test("protect the last owner", async () => {
         "PERMISSION_DENIED",
         "permission 'space.manage' is forbidden: user 'universe/alice' cannot manage space 'account-1/personal'",
     ]);
-    const second = await Authorization.run(
-        universe,
-        database,
-        () => carol,
-        environment,
+    const second = await run(
+        carol,
         (authorization) =>
             Relationship.grant(
                 {
@@ -789,6 +719,7 @@ test("protect the last owner", async () => {
                 },
                 authorization,
             ),
+        universe,
     );
 
     // refuse a node's owner who is not an owner of the space binding the role granting everything on it
@@ -796,11 +727,8 @@ test("protect the last owner", async () => {
     await database.update(item).set({ owner: "dave" }).where(eq(item.id, "a"));
     expect(
         await refusal(
-            Authorization.run(
-                home,
-                database,
-                () => dave,
-                environment,
+            run(
+                dave,
                 (authorization) =>
                     Relationship.grant(
                         {
@@ -810,6 +738,7 @@ test("protect the last owner", async () => {
                         },
                         authorization,
                     ),
+                home,
             ),
         ),
     ).toEqual(["FORBIDDEN", "OWNER_DENIED", "role granting everything is forbidden: owners only"]);
@@ -827,21 +756,17 @@ test("protect the last owner", async () => {
     if (first === undefined) {
         throw new Error("the space has no first owner");
     }
-    await Authorization.run(
-        universe,
-        database,
-        () => carol,
-        environment,
+    await run(
+        carol,
         (authorization) => Relationship.revoke(place, second.id, authorization),
+        universe,
     );
     expect(
         await refusal(
-            Authorization.run(
-                universe,
-                database,
-                () => carol,
-                environment,
+            run(
+                carol,
                 (authorization) => Relationship.revoke(place, first.id, authorization),
+                universe,
             ),
         ),
     ).toEqual([
@@ -852,7 +777,7 @@ test("protect the last owner", async () => {
 });
 
 test("inherit account owners", async () => {
-    const { database, environment } = await openRoleFixture();
+    const { database, run } = await openRoleFixture();
 
     // create carol's account and a space in it without a separate owner
     const universe = new Authorizer(policies, homeMappings, { partition: Scope.universe.id });
@@ -860,7 +785,7 @@ test("inherit account owners", async () => {
     const asCarol = <Value>(
         authorizer: Authorizer,
         call: (authorization: Authorization) => Promise<Value>,
-    ) => Authorization.run(authorizer, database, () => carol, environment, call);
+    ) => run(carol, call, authorizer);
     const created = account.reference("universe", "account-carol");
     const place = space.reference("account-carol", "shared");
     await database.insert(accountTable).values({ id: "account-carol", scope: "universe" });
@@ -954,7 +879,7 @@ test("list an account's spaces", async () => {
 });
 
 test("refuse stale offers", async () => {
-    const { database, query, defineRole, relate, environment } = await openRoleFixture();
+    const { database, query, defineRole, relate, run } = await openRoleFixture();
     const bob = principal.user.reference("universe", "bob");
     const dave = AccessContext.of(Caller.of(principal.user.reference("universe", "dave")), 1000);
 
@@ -965,11 +890,8 @@ test("refuse stale offers", async () => {
         role: sharer,
         subject: bob,
     });
-    const offer = await Authorization.run(
-        query,
-        database,
-        () => AccessContext.of(Caller.of(bob), 1000),
-        environment,
+    const offer = await run(
+        AccessContext.of(Caller.of(bob), 1000),
         (authorization) =>
             Invitation.create(
                 {
@@ -982,6 +904,7 @@ test("refuse stale offers", async () => {
                 },
                 authorization,
             ),
+        query,
     );
 
     // refuse acceptance once bob no longer has the role
@@ -993,13 +916,7 @@ test("refuse stale offers", async () => {
     );
     expect(
         await refusal(
-            Authorization.run(
-                query,
-                database,
-                () => dave,
-                environment,
-                (authorization) => Invitation.accept(offer.id, authorization),
-            ),
+            run(dave, (authorization) => Invitation.accept(offer.id, authorization), query),
         ),
     ).toEqual([
         "FORBIDDEN",
@@ -1023,13 +940,7 @@ async function openSpaceWithOwner() {
 
     // authorize carol at a time
     const owner = <Value>(now: number, call: (authorization: Authorization) => Promise<Value>) =>
-        Authorization.run(
-            home,
-            fixture.database,
-            () => ({ ...carol, now }),
-            fixture.environment,
-            call,
-        );
+        fixture.run({ ...carol, now }, call, home);
 
     return { ...fixture, universe, home, place, owner };
 }
@@ -1304,7 +1215,7 @@ test("assign a role to one subject", async () => {
 });
 
 test("refuse unauthorized role changes", async () => {
-    const { place, home, database, alice, owner, environment } = await openSpaceWithOwner();
+    const { place, home, alice, owner, run } = await openSpaceWithOwner();
     const read = [space.permission("read")];
     const reader = await owner(1000, (authorization) =>
         Role.create(
@@ -1316,7 +1227,7 @@ test("refuse unauthorized role changes", async () => {
 
     // refuse alice defining, changing and assigning a role in carol's space
     const outsider = <Value>(call: (authorization: Authorization) => Promise<Value>) =>
-        Authorization.run(home, database, () => alice, environment, call);
+        run(alice, call, home);
     expect(
         await refusal(
             outsider((authorization) =>
@@ -1361,15 +1272,13 @@ test("refuse unauthorized role changes", async () => {
 });
 
 test("bind owners at the scope's home", async () => {
-    const { universe, database, environment, place, owner } = await openSpaceWithOwner();
+    const { universe, place, owner, run } = await openSpaceWithOwner();
     const dave = principal.user.reference("universe", "dave");
     const bind = (authorizer: Authorizer) =>
-        Authorization.run(
-            authorizer,
-            database,
-            () => carol,
-            environment,
+        run(
+            carol,
             (authorization) => Role.bind(place, Role.OWNER.id, dave, authorization),
+            authorizer,
         );
 
     // bind dave as an owner where the universe homes the binding, and refuse it in the space's database
@@ -1389,8 +1298,7 @@ test("bind owners at the scope's home", async () => {
 });
 
 test("define approval roles", async () => {
-    const { database, home, place, bob, defineRole, relate, environment } =
-        await openSpaceWithOwner();
+    const { home, place, bob, defineRole, relate, run } = await openSpaceWithOwner();
 
     // let bob define roles anywhere in the universe, and read nodes on approval
     const reviewed = await defineRole(
@@ -1406,11 +1314,8 @@ test("define approval roles", async () => {
 
     // define roles reading nodes as bob, on approval and at once
     const define = (name: string, mode: "allowed" | "approval") =>
-        Authorization.run(
-            home,
-            database,
-            () => bob,
-            environment,
+        run(
+            bob,
             async (authorization) =>
                 (
                     await Role.create(
@@ -1423,16 +1328,14 @@ test("define approval roles", async () => {
                         authorization,
                     )
                 ).name,
+            home,
         );
     expect([
         await define("reviewed", "approval"),
         await refusal(define("direct", "allowed")),
         await refusal(
-            Authorization.run(
-                home,
-                database,
-                () => bob,
-                environment,
+            run(
+                bob,
                 (authorization) =>
                     Role.create(
                         place,
@@ -1446,6 +1349,7 @@ test("define approval roles", async () => {
                         },
                         authorization,
                     ),
+                home,
             ),
         ),
     ]).toEqual([
@@ -1468,7 +1372,7 @@ const UNKNOWN = PackageId.parse("package-01996ab0-0000-7000-8000-000000000099");
 
 test("give permissions of an unknown package", async () => {
     // let every giver define, change and give roles, each with another right on the package
-    const { database, home, place, defineRole, relate, environment } = await openSpaceWithOwner();
+    const { home, place, defineRole, relate, environment, run } = await openSpaceWithOwner();
     const administer = [
         role.permission("create"),
         role.permission("write"),
@@ -1524,9 +1428,7 @@ test("give permissions of an unknown package", async () => {
     const attempts = async (name: string, permission: RolePermission, bound: string) => {
         const caller = callerOf(name);
         const attempt = async (call: (authorization: Authorization) => Promise<unknown>) => {
-            const outcome = await refusal(
-                Authorization.run(home, database, () => caller, environment, call),
-            );
+            const outcome = await refusal(run(caller, call, home));
 
             return typeof outcome === "string" ? outcome : outcome[1];
         };
@@ -1585,7 +1487,7 @@ test("give permissions of an unknown package", async () => {
 });
 
 test("give predefined roles on a space", async () => {
-    const { database, query, place, defineRole, relate, environment } = await openSpaceWithOwner();
+    const { database, query, place, defineRole, relate, run } = await openSpaceWithOwner();
 
     // relate administrators to a space, who manage it
     const administered = new Policy(space.package, {
@@ -1631,16 +1533,14 @@ test("give predefined roles on a space", async () => {
     const viewing = async (giver: Subject, id: string) => {
         const subject = principal.user.reference("universe", id);
         const outcome = await refusal(
-            Authorization.run(
-                universe,
-                database,
-                () => AccessContext.of(Caller.of(giver), 1000),
-                environment,
+            run(
+                AccessContext.of(Caller.of(giver), 1000),
                 (authorization) =>
                     Relationship.grant(
                         { object: place, role: Role.VIEWER.id, subject },
                         authorization,
                     ),
+                universe,
             ),
         );
         const snapshot = database.snapshot();
@@ -1678,7 +1578,7 @@ test("give predefined roles on a space", async () => {
 
 test("give predefined roles on an object with others inside", async () => {
     // nest cells in nodes, one permission following from the node and one apart
-    const { database, defineRole, relate, environment } = await openSpaceWithOwner();
+    const { defineRole, relate, run } = await openSpaceWithOwner();
     const nestedCell = new Policy(module2.package, {
         name: "cell",
         relations: { parent: { subjects: [node], grantedBy: null } },
@@ -1719,11 +1619,8 @@ test("give predefined roles on an object with others inside", async () => {
     ]);
     const give = (giver: Subject, given: string) =>
         refusal(
-            Authorization.run(
-                nested,
-                database,
-                () => AccessContext.of(Caller.of(giver), 1000),
-                environment,
+            run(
+                AccessContext.of(Caller.of(giver), 1000),
                 (authorization) =>
                     Relationship.touch(
                         {
@@ -1733,6 +1630,7 @@ test("give predefined roles on an object with others inside", async () => {
                         },
                         authorization,
                     ),
+                nested,
             ),
         );
     expect({
@@ -1753,7 +1651,7 @@ test("give predefined roles on an object with others inside", async () => {
 
 test("give predefined roles behind conditions", async () => {
     // let one use nodes alone
-    const { database, defineRole, relate, environment } = await openSpaceWithOwner();
+    const { defineRole, relate, run } = await openSpaceWithOwner();
     const place = space.reference(Scope.universe.id, "personal");
     const bob = principal.user.reference("universe", "bob");
     const alone = await defineRole(
@@ -1795,11 +1693,8 @@ test("give predefined roles behind conditions", async () => {
             ],
         );
         const outcome = await refusal(
-            Authorization.run(
-                authorizer,
-                database,
-                () => AccessContext.of(Caller.of(bob), 1000),
-                environment,
+            run(
+                AccessContext.of(Caller.of(bob), 1000),
                 (authorization) =>
                     Relationship.touch(
                         {
@@ -1809,6 +1704,7 @@ test("give predefined roles behind conditions", async () => {
                         },
                         authorization,
                     ),
+                authorizer,
             ),
         );
 

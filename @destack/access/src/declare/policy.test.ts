@@ -16,6 +16,15 @@ function names(policies: readonly { readonly name: string }[]): string[] {
     return policies.map((policy) => policy.name);
 }
 
+/** Declare a document its viewers read, as each build loading it does. */
+function viewedDocument(): Policy {
+    return new Policy(module1.package, {
+        name: "document",
+        relations: { viewer: { subjects: [principal.user] } },
+        permissions: { read: relation("viewer") },
+    });
+}
+
 test("include referenced policies", () => {
     // declare notes viewed by groups of accounts, whose residents are regions' servers
     const authorizer = new Authorizer([node, team]);
@@ -26,6 +35,13 @@ test("include referenced policies", () => {
     );
     expect(authorizer.schema.policy(account.reference("universe", "account-1"))).toBe(account);
     expect(authorizer.schema.policy(group.reference("space-1", "group-1"))).toBe(group);
+
+    // declare one document type twice, as two builds load it
+    const [document, copy] = [viewedDocument(), viewedDocument()];
+
+    // keep one policy for both copies, by the package and name they declare
+    const both = new Authorizer([document, copy]);
+    expect(both.schema.policy({ packageId: module1.package.id, type: "document" })).toBe(document);
 });
 
 test("prefer a package's principal policy", () => {
@@ -47,26 +63,6 @@ test("prefer a package's principal policy", () => {
     expect(
         new Authorizer([document]).schema.policy(principal.user.reference("universe", "u")),
     ).toBe(user);
-});
-
-/** Declare a document its viewers read, as each build loading it does. */
-function viewedDocument(): Policy {
-    return new Policy(module1.package, {
-        name: "document",
-        relations: { viewer: { subjects: [principal.user] } },
-        permissions: { read: relation("viewer") },
-    });
-}
-
-test("merge policy copies", () => {
-    // declare one document type twice, as two builds load it
-    const [document, copy] = [viewedDocument(), viewedDocument()];
-
-    // keep one policy for both copies, by the package and name they declare
-    const authorizer = new Authorizer([document, copy]);
-    expect(authorizer.schema.policy({ packageId: module1.package.id, type: "document" })).toBe(
-        document,
-    );
 });
 
 test("grant relations by permission", () => {

@@ -1,8 +1,6 @@
-import { testSimulation } from "@destack/test/world";
-import { expect, onTestFinished, test } from "@destack/test";
+import { expect, test } from "@destack/test";
 import { defineTable, text, type Table } from "@destack/db";
 import type { DatabaseConnection } from "@destack/db/database";
-import { TestDatabase } from "@destack/db/test";
 import type { AuthorizationEnvironment } from "../authorizer/authorization.ts";
 import { type ObjectReference, Scope } from "@destack/sync";
 import {
@@ -26,6 +24,7 @@ import { accessTables } from "../replica/replica.ts";
 import { module1, space } from "../test/fixture.ts";
 import { TestAccess } from "../test/access.ts";
 import { isListed, listRows } from "../test/listing.ts";
+import { openTables } from "../test/database.ts";
 
 /** Pages their owners read and write. */
 const page = new Policy(module1.package, {
@@ -218,19 +217,14 @@ async function delegated(
 }
 
 test("allow derived permissions", async () => {
-    await using simulation = testSimulation();
-    const environment = simulation.environment("access");
-    const storage = await TestDatabase.create(
-        [pageTable, sheetTable, pieceTable, ...accessTables],
-        { environment: environment, isMigrated: true },
-    );
-    onTestFinished(() => storage.close());
-    const database = storage.database;
+    const { environment, database, access } = await openTables([
+        pageTable,
+        sheetTable,
+        pieceTable,
+        ...accessTables,
+    ]);
     const authorizer = new Authorizer([page, sheet, piece], mappings);
-    await new TestAccess(database, environment).replicateScope(
-        space.reference(Scope.universe.id, "personal"),
-        space,
-    );
+    await access.replicateScope(space.reference(Scope.universe.id, "personal"), space);
 
     // insert two pages and a sheet of alice's, with one piece of text each
     await database.insert(pageTable).values([
@@ -308,25 +302,14 @@ test("allow derived permissions", async () => {
 });
 
 test("allow through other scopes", async () => {
-    await using simulation = testSimulation();
-    const environment = simulation.environment("access");
-    const storage = await TestDatabase.create(
-        [pageTable, noteTable, commentTable, ...accessTables],
-        {
-            environment,
-            isMigrated: true,
-        },
-    );
-    onTestFinished(() => storage.close());
-    const database = storage.database;
-    await new TestAccess(database, environment).replicateScope(
-        space.reference(Scope.universe.id, "personal"),
-        space,
-    );
-    await new TestAccess(database, environment).replicateScope(
-        space.reference(Scope.universe.id, "shared"),
-        space,
-    );
+    const { environment, database, access } = await openTables([
+        pageTable,
+        noteTable,
+        commentTable,
+        ...accessTables,
+    ]);
+    await access.replicateScope(space.reference(Scope.universe.id, "personal"), space);
+    await access.replicateScope(space.reference(Scope.universe.id, "shared"), space);
     const authorizer = new Authorizer(
         [page, note, comment],
         [
@@ -375,7 +358,7 @@ test("allow through other scopes", async () => {
     // allow the note on page one and its comment under the grant anywhere, none where a scope is unprovable
     const snapshot = database.snapshot();
     const allowed = async (context: AccessContext) => {
-        const access = await authorizer.resolve(snapshot, "shared", context);
+        const resolved = await authorizer.resolve(snapshot, "shared", context);
         const targets = [
             ...["on-one", "on-two"].map((id) => note.reference("shared", id)),
             ...["reply-one", "reply-two"].map((id) => comment.reference("shared", id)),
@@ -383,7 +366,7 @@ test("allow through other scopes", async () => {
         const checked: string[] = [];
         for (const target of targets) {
             const reading = { packageId: target.packageId, type: target.type, name: "read" };
-            if ((await authorizer.check(snapshot, reading, target, access)).isAllowed) {
+            if ((await authorizer.check(snapshot, reading, target, resolved)).isAllowed) {
                 checked.push(target.id);
             }
         }
@@ -394,16 +377,9 @@ test("allow through other scopes", async () => {
 });
 
 test("cap permissions by grant", async () => {
-    await using simulation = testSimulation();
-    const environment = simulation.environment("access");
     const tables = [pageTable, profileTable, personTable, ...accessTables];
-    const storage = await TestDatabase.create(tables, { environment, isMigrated: true });
-    onTestFinished(() => storage.close());
-    const database = storage.database;
-    await new TestAccess(database, environment).replicateScope(
-        space.reference(Scope.universe.id, "personal"),
-        space,
-    );
+    const { database, access } = await openTables(tables);
+    await access.replicateScope(space.reference(Scope.universe.id, "personal"), space);
     const authorizer = new Authorizer(
         [page, profile, person],
         [
@@ -422,10 +398,7 @@ test("cap permissions by grant", async () => {
         { id: "bob", scope: universe, owner: "bob" },
     ]);
     for (const id of ["alice", "bob"]) {
-        await new TestAccess(database, environment).replicateScope(
-            person.reference(universe, id),
-            person,
-        );
+        await access.replicateScope(person.reference(universe, id), person);
     }
 
     // grant alice's token reading her pages and, in every scope, reading people
@@ -435,11 +408,7 @@ test("cap permissions by grant", async () => {
         { permission: page.permission("read"), scope: "personal" },
         { permission: person.permission("read") },
     ];
-    const granted = await new TestAccess(database, environment).replicateGrant(
-        alice,
-        client,
-        gives,
-    );
+    const granted = await access.replicateGrant(alice, client, gives);
     const context: AccessContext = {
         subject: alice,
         groups: [],
@@ -493,17 +462,10 @@ test("cap permissions by grant", async () => {
 });
 
 test("limit a person to listed permissions", async () => {
-    await using simulation = testSimulation();
-    const environment = simulation.environment("access");
     const tables = [pageTable, sheetTable, pieceTable, ...accessTables];
-    const storage = await TestDatabase.create(tables, { environment, isMigrated: true });
-    onTestFinished(() => storage.close());
-    const database = storage.database;
+    const { database, access } = await openTables(tables);
     const authorizer = new Authorizer([page, sheet, piece], mappings);
-    await new TestAccess(database, environment).replicateScope(
-        space.reference(Scope.universe.id, "personal"),
-        space,
-    );
+    await access.replicateScope(space.reference(Scope.universe.id, "personal"), space);
 
     // insert two pages of alice's and one of bob's, with one piece of text each
     const pages = [
@@ -633,7 +595,7 @@ test("include wider permissions", () => {
     });
 });
 
-test("intersect grants", () => {
+test("intersect and bound grants", () => {
     const pageType = { packageId: module1.package.id, type: "page" };
     const read = { permission: { ...pageType, name: "read" }, scope: "space-1" };
     const write = { permission: { ...pageType, name: "write" }, scope: "space-1" };
@@ -662,15 +624,8 @@ test("intersect grants", () => {
         [{ ...read, assurance: { level: 1, authenticatedAt: 1000 } }],
         [read],
     ]);
-});
 
-test("narrow grants within a bound", () => {
-    const pageType = { packageId: module1.package.id, type: "page" };
-    const read = { permission: { ...pageType, name: "read" }, scope: "space-1" };
-    const write = { permission: { ...pageType, name: "write" }, scope: "space-1" };
-    const strong = { level: 3, authenticatedAt: 1000 };
-    const weak = { level: 1, authenticatedAt: 2000 };
-
+    // narrow a grant within a bound
     expect([
         GrantPermission.within([{ ...read, objectId: "page-1" }, write], [read]),
         GrantPermission.within([read], []),
@@ -712,23 +667,7 @@ test("lapse grants", () => {
     });
 });
 
-test("bind grants to methods", () => {
-    const pages = { packageId: module1.package.id, type: "page" };
-    const read = { permission: { ...pages, name: "read" }, scope: "space-1" };
-    const sheets = { packageId: module1.package.id, type: "sheet" };
-    const loan: GrantPermission[] = [{ ...read, method: "get" }];
-
-    expect([
-        GrantPermission.allowsMethod(pages, "space-1", "get", loan),
-        GrantPermission.allowsMethod(pages, "space-1", "list", loan),
-        GrantPermission.allowsMethod(pages, "space-2", "get", loan),
-        GrantPermission.allowsMethod(sheets, "space-1", "get", loan),
-        GrantPermission.allowsMethod(pages, "space-1", "list", [read]),
-        GrantPermission.allowsMethod(pages, "space-1", "list", undefined),
-    ]).toEqual([true, false, true, true, true, true]);
-});
-
-test("give scope-less grants everywhere", () => {
+test("give grants by scope and method", () => {
     const pages = { packageId: module1.package.id, type: "page" };
     const read = { ...pages, name: "read" };
     const anywhere: GrantPermission = { permission: read };
@@ -742,6 +681,18 @@ test("give scope-less grants everywhere", () => {
         GrantPermission.intersect([anywhere], [here]),
         GrantPermission.intersect([here], [{ permission: read, scope: "space-2" }]),
     ]).toEqual([true, true, false, true, [here], []]);
+
+    // allow the methods of a grant bound to one, on its type and in its scope alone
+    const sheets = { ...pages, type: "sheet" };
+    const loan = [{ ...here, method: "get" }];
+    expect([
+        GrantPermission.allowsMethod(pages, "space-1", "get", loan),
+        GrantPermission.allowsMethod(pages, "space-1", "list", loan),
+        GrantPermission.allowsMethod(pages, "space-2", "get", loan),
+        GrantPermission.allowsMethod(sheets, "space-1", "get", loan),
+        GrantPermission.allowsMethod(pages, "space-1", "list", [here]),
+        GrantPermission.allowsMethod(pages, "space-1", "list", undefined),
+    ]).toEqual([true, false, true, true, true, true]);
 });
 
 test("give the wildcard of a scope", () => {
@@ -826,18 +777,8 @@ test("give PRESENT on every type", () => {
 });
 
 test("narrow grants by condition", async () => {
-    await using simulation = testSimulation();
-    const environment = simulation.environment("access");
-    const storage = await TestDatabase.create([memoTable, ...accessTables], {
-        environment,
-        isMigrated: true,
-    });
-    onTestFinished(() => storage.close());
-    const database = storage.database;
-    await new TestAccess(database, environment).replicateScope(
-        space.reference(Scope.universe.id, "personal"),
-        space,
-    );
+    const { environment, database, access } = await openTables([memoTable, ...accessTables]);
+    await access.replicateScope(space.reference(Scope.universe.id, "personal"), space);
     const authorizer = new Authorizer(
         [memo],
         [{ ...ownerMapping(memo, memoTable), attributes: { app: "app" } }],
@@ -857,15 +798,15 @@ test("narrow grants by condition", async () => {
 
     // check each memo and list them
     const snapshot = database.snapshot();
-    const access = await authorizer.resolve(snapshot, "personal", context);
+    const resolved = await authorizer.resolve(snapshot, "personal", context);
     const checked = await Promise.all(
         ["noted", "tasked"].map(
             async (id) =>
-                (await authorizer.check(snapshot, read, memo.reference("personal", id), access))
+                (await authorizer.check(snapshot, read, memo.reference("personal", id), resolved))
                     .isAllowed,
         ),
     );
-    const listed = await listRows(authorizer, snapshot, read, access, memoTable);
+    const listed = await listRows(authorizer, snapshot, read, resolved, memoTable);
 
     // allow only notes' memo
     const notes = { permission: read, scope: "personal", where: { app: "notes" } };

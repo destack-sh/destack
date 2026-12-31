@@ -1,5 +1,5 @@
 import { FOLLOWER_REVISION } from "@destack/sync/test";
-import { expect, onTestFinished, refusal, test } from "@destack/test";
+import { expect, refusal, test } from "@destack/test";
 import { asc, eq } from "@destack/db";
 import type { DatabaseConnection } from "@destack/db/database";
 import { Scope, type Subscription } from "@destack/sync";
@@ -10,7 +10,6 @@ import {
     Caller,
     principal,
     accessRelationship,
-    Authorization,
     Relationship,
     Role,
 } from "../index.ts";
@@ -18,17 +17,14 @@ import { Authorizer } from "../authorizer.ts";
 import { accessTables, CHAIN_PUBLICATION } from "./replica.ts";
 import {
     account,
-    accountTable,
     item,
-    homeMappings,
     mappings,
     node,
     policies,
     policyTable,
-    space,
     spaceTable,
 } from "../test/fixture.ts";
-import { homePositions, openDatabase, openFixture } from "../test/database.ts";
+import { homePositions, openDatabase, openFixture, openHome } from "../test/database.ts";
 import { listRows } from "../test/listing.ts";
 
 /** The owner of the account and the space. */
@@ -85,22 +81,14 @@ function universeOf(authorizer: Authorizer, chain: readonly string[]) {
 
 test("relay account access to apps", async () => {
     // open the universe's database with accounts and spaces, the space's, and an app's with notes
-    const global = await openDatabase();
+    const global = await openHome(alice.now);
+    const { owner, object } = global;
     const regional = await openDatabase("personal", global.simulation);
     const app = await openFixture("app", global.simulation);
-    onTestFinished(async () => {
-        await Promise.all([global.close(), regional.close(), app.close()]);
-    });
-    const accounts = new Authorizer(policies, homeMappings, { partition: Scope.universe.id });
     const spaces = new Authorizer(policies, mappings);
     const notes = app.authorizer;
 
-    // create the account of alice, with a reader role bound to its members
-    await global.database.insert(accountTable).values({ id: "account-1", scope: "universe" });
-    const object = account.reference("universe", "account-1");
-    const owner = <Value>(call: (authorization: Authorization) => Promise<Value>) =>
-        Authorization.run(accounts, global.database, () => alice, app.environment, call);
-    await owner((authorization) => authorization.create(object, { owner: alice.subject }));
+    // bind a reader role to the account's members
     const reader = await owner((authorization) =>
         Role.create(
             object,
@@ -123,13 +111,6 @@ test("relay account access to apps", async () => {
         ),
     );
 
-    // create the space in the universe beside its account
-    await global.database.insert(spaceTable).values({ id: "personal", account: "account-1" });
-    await owner((authorization) =>
-        authorization.create(space.reference("account-1", "personal"), {
-            owner: alice.subject,
-        }),
-    );
     const accountFeed = new Feed(global.database, [...accessTables, policyTable], {});
 
     // relay the universe, the account and the space through the space's database into the app's, where carol reads every note
@@ -224,11 +205,8 @@ test("relay account access to apps", async () => {
     // refuse writing the account's access in the app's replica
     expect(
         await refusal(
-            Authorization.run(
-                notes,
-                app.database,
-                () => alice,
-                app.environment,
+            app.run(
+                alice,
                 (authorization) =>
                     Relationship.grant(
                         {
@@ -238,6 +216,7 @@ test("relay account access to apps", async () => {
                         },
                         authorization,
                     ),
+                notes,
             ),
         ),
     ).toEqual([
@@ -259,35 +238,19 @@ test("relay account access to apps", async () => {
 
 test("store and replicate space access", async () => {
     // create an account and its space of alice in the universe, which stores the space's row and owners
-    const global = await openDatabase();
+    const global = await openHome(alice.now);
+    const { authorizer: accounts, place: personal } = global;
     const home = await openDatabase(Scope.universe.id, global.simulation);
-    onTestFinished(async () => {
-        await Promise.all([global.close(), home.close()]);
-    });
-    const accounts = new Authorizer(policies, homeMappings, { partition: Scope.universe.id });
     const spaces = new Authorizer(policies, mappings, { partition: "personal" });
-    const owner = <Value>(call: (authorization: Authorization) => Promise<Value>) =>
-        Authorization.run(accounts, global.database, () => alice, home.environment, call);
-    await global.database.insert(accountTable).values({ id: "account-1", scope: "universe" });
-    await owner((authorization) =>
-        authorization.create(account.reference("universe", "account-1"), {
-            owner: alice.subject,
-        }),
-    );
-    await global.database.insert(spaceTable).values({ id: "personal", account: "account-1" });
-    const personal = space.reference("account-1", "personal");
-    await owner((authorization) => authorization.create(personal, { owner: alice.subject }));
 
     // replicate the home's chain, store its row, and receive it
     const feed = new Feed(global.database, [...accessTables, policyTable], {});
     await replicate(home.database, chainOf(spaces, "account-1", "personal"), feed);
     await home.database.insert(spaceTable).values({ id: "personal", account: "account-1" });
-    await Authorization.run(
-        spaces,
-        home.database,
-        () => alice,
-        home.environment,
+    await home.run(
+        alice,
         (authorization) => authorization.receive(personal, ["account-1"]),
+        spaces,
     );
 
     // bind alice to the owner role in the universe, which the home replicates
@@ -302,12 +265,9 @@ test("store and replicate space access", async () => {
     });
 
     // grant on the space in the universe, and refuse it at its home
-    const grant = (authorizer: Authorizer, database: DatabaseConnection) =>
-        Authorization.run(
-            authorizer,
-            database,
-            () => alice,
-            home.environment,
+    const grant = (opened: typeof home, authorizer: Authorizer) =>
+        opened.run(
+            alice,
             (authorization) =>
                 Relationship.grant(
                     {
@@ -317,9 +277,10 @@ test("store and replicate space access", async () => {
                     },
                     authorization,
                 ),
+            authorizer,
         );
-    await grant(accounts, global.database);
-    expect(await refusal(grant(spaces, home.database))).toEqual([
+    await grant(global, accounts);
+    expect(await refusal(grant(home, spaces))).toEqual([
         "FORBIDDEN",
         "ACCESS_DENIED",
         "access of space 'personal' is forbidden: this database has a replica of scope 'account-1'",

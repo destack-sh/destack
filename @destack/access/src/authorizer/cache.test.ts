@@ -1,9 +1,8 @@
-import { testSimulation } from "@destack/test/world";
-import { expect, onTestFinished, test } from "@destack/test";
+import { expect, test } from "@destack/test";
 import { defineDatabase, defineTable, text } from "@destack/db";
 import { ReadSet } from "@destack/db/database";
-import { TestDatabase } from "@destack/db/test";
 import { AuthorizerCache } from "./cache.ts";
+import { openTables } from "../test/database.ts";
 
 /** One table, as a cache reads a database's commits alone. */
 const definition = defineDatabase({
@@ -13,11 +12,8 @@ const definition = defineDatabase({
 
 test("drop the least recently read roles past the limit", async () => {
     // open a cache over a database without a commit
-    await using simulation = testSimulation();
-    const environment = simulation.environment("access");
-    const storage = await TestDatabase.create(definition, { environment, isMigrated: true });
-    onTestFinished(() => storage.close());
-    const snapshot = storage.database.snapshot();
+    const { database } = await openTables(definition);
+    const snapshot = database.snapshot();
     const cache = new AuthorizerCache();
     const put = (scope: string) =>
         cache.putRoles(

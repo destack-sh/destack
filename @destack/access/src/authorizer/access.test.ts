@@ -1,8 +1,7 @@
-import { expect, onTestFinished, test } from "@destack/test";
+import { expect, test } from "@destack/test";
 import { nth } from "@destack/schema";
 import type { Access } from "./access.ts";
 import { account, item, node, rows, space } from "../test/fixture.ts";
-import { TestAccess } from "../test/access.ts";
 import { openFixture, userSubject } from "../test/database.ts";
 
 /** Describe a caller's resolved access in a scope. */
@@ -24,15 +23,12 @@ function describe(access: Access | undefined) {
 
 test("resolve across enclosed scopes", async () => {
     // place three spaces below an account and one below another
-    const fixture = await openFixture();
-    onTestFinished(() => fixture.close());
-    const { database, authorizer, bob, environment } = fixture;
-    const access = new TestAccess(database, environment);
+    const { database, authorizer, bob, access } = await openFixture();
     await access.replicateScope(account.reference("universe", "near"), account);
     await access.replicateScope(account.reference("universe", "far"), account);
     const spaces = ["plain", "shared", "suspended"].map((id) => space.reference("near", id));
     for (const scope of [...spaces, space.reference("far", "outside")]) {
-        await new TestAccess(database, environment).replicateScope(scope, space);
+        await access.replicateScope(scope, space);
     }
 
     // let bob read the nodes of two spaces through a role, and suspend one of them

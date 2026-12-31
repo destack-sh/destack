@@ -70,24 +70,7 @@ test("accept grantable scopes", () => {
     ]).toEqual([true, [["unrecognized_keys", "space"]]]);
 });
 
-test("merge grant declarations", () => {
-    // ask for the settings in two declarations and the profile in one
-    const settings = { packageId: NOTES, type: "setting", name: "read" };
-    const profile = { packageId: NOTES, type: "user", name: "read" };
-    const notesWrite = { packageId: NOTES, type: "note", name: "write" };
-
-    expect(
-        GrantDeclaration.merge([
-            GrantDeclaration.parse({ user: { home: [settings] }, space: { space: [notesWrite] } }),
-            GrantDeclaration.parse({ user: { home: [settings], universe: [profile] } }),
-        ]),
-    ).toEqual({
-        space: { space: [notesWrite] },
-        user: { universe: [profile], home: [settings] },
-    });
-});
-
-test("ask for the wildcard of a scope", () => {
+test("merge declarations and grant the wildcard of a scope", () => {
     // ask each user for the space's wildcard, and for one permission in their home
     const packageId = NOTES;
     const notification = { packageId, type: "notification", name: "read" };
@@ -119,6 +102,21 @@ test("ask for the wildcard of a scope", () => {
         (each) => GrantDeclaration.safeParse(each).success,
     );
     expect(refused).toEqual([false, false]);
+
+    // merge the settings of two declarations and the profile of one
+    const settings = { packageId: NOTES, type: "setting", name: "read" };
+    const profile = { packageId: NOTES, type: "user", name: "read" };
+    const notesWrite = { packageId: NOTES, type: "note", name: "write" };
+
+    expect(
+        GrantDeclaration.merge([
+            GrantDeclaration.parse({ user: { home: [settings] }, space: { space: [notesWrite] } }),
+            GrantDeclaration.parse({ user: { home: [settings], universe: [profile] } }),
+        ]),
+    ).toEqual({
+        space: { space: [notesWrite] },
+        user: { universe: [profile], home: [settings] },
+    });
 });
 
 test("bind condition placeholders", () => {

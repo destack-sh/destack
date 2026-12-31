@@ -589,7 +589,6 @@ test("find an intersection by its relation alone", async () => {
     const environment = simulation.environment("access");
     const definition = defineDatabase({ name: "lookup", tables: stored });
     const storage = await TestDatabase.create(definition, { environment, isMigrated: true });
-    onTestFinished(() => storage.close());
     const { database } = storage;
     const snapshot = database.snapshot();
     await new TestAccess(database, environment).replicateScope(
@@ -626,7 +625,6 @@ test("match every row of an owner's space without a walk", async () => {
     const environment = simulation.environment("access");
     const definition = defineDatabase({ name: "lookup", tables: stored });
     const storage = await TestDatabase.create(definition, { environment, isMigrated: true });
-    onTestFinished(() => storage.close());
     const { database } = storage;
     const recorded = new TestAccess(database, environment);
     const personal = space.reference(Scope.universe.id, "personal");
@@ -671,7 +669,6 @@ test("walk along any number of types in one compound", async () => {
     const environment = simulation.environment("access");
     const definition = defineDatabase({ name: "lookup", tables: stored });
     const storage = await TestDatabase.create(definition, { environment, isMigrated: true });
-    onTestFinished(() => storage.close());
     const { database } = storage;
     const snapshot = database.snapshot();
     await new TestAccess(database, environment).replicateScope(

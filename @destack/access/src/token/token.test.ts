@@ -17,10 +17,13 @@ import { PackageId } from "@destack/package";
 import { schema } from "@destack/schema";
 import { BearerProtocol } from "@destack/environment";
 
-/** Verify signed identity and reject cross-package, cross-partition and stale authority. */
-test("verify scoped tokens", async () => {
-    await using simulation = testSimulation();
-    const world = simulation.environment("test");
+/** The issuer every test's tokens name. */
+const ISSUER = "https://account.example";
+
+/** Open a world with a signing key, its issuer's authority, and a verifier trusting it. */
+async function openIssuer(name = ISSUER) {
+    // publish the key
+    const world = testSimulation().environment("test");
     const keys = await world.crypto.generateKeyPair({ name: "ECDSA", namedCurve: "P-256" }, true, [
         "sign",
         "verify",
@@ -30,13 +33,39 @@ test("verify scoped tokens", async () => {
         kid: "current",
         alg: "ES256",
     };
-    const issuer = "https://account.example";
+
+    // sign with the key, or with another one or header
+    const sign = async (
+        payload: JwtClaims,
+        header: { readonly typ: string } = { typ: ACCESS_TOKEN_TYPE },
+        key = keys.privateKey,
+    ) => Jwt.sign(payload, { alg: "ES256", kid: "current", ...header }, key, world.crypto);
+
+    // trust the issuer with an authority
+    const verifierOf = (authority: ConstructorParameters<typeof TokenIssuer>[0]["authority"]) =>
+        new TokenVerifier({
+            issuers: async (issuer) =>
+                issuer === name ? { authority, keys: { keys: [publicKey] } } : undefined,
+            environment: world,
+        });
+
+    return {
+        world,
+        sign,
+        verifierOf,
+        verifier: verifierOf({ kind: "universe" }),
+        authority: new TokenIssuer({ authority: { kind: "universe" }, issuer: name, sign }),
+    };
+}
+
+test("verify scoped tokens", async () => {
+    const { world, sign, verifierOf, verifier, authority } = await openIssuer();
     const audience = PackageId.parse("package-019f7480-0000-7000-8000-000000000001");
     const spaceId = schema.identifier("space").parse("space-019f7480-0000-7000-8000-000000000002");
     const subject: Subject = principal.user.reference("universe", "user-example");
     const issuedAt = Math.floor(TEST_START / 1000);
     const claims = {
-        iss: issuer,
+        iss: ISSUER,
         aud: PackageId.resource(audience),
         sub: subject.id,
         iat: issuedAt,
@@ -51,61 +80,26 @@ test("verify scoped tokens", async () => {
             contacts: [],
         },
     };
-    const verifier = new TokenVerifier({
-        issuers: async (name) =>
-            name === issuer
-                ? {
-                      authority: { kind: "universe" },
-                      keys: { keys: [publicKey] },
-                  }
-                : undefined,
-        environment: world,
-    });
-    const signed = await Jwt.sign(
-        claims,
-        { alg: "ES256", kid: "current", typ: ACCESS_TOKEN_TYPE },
-        keys.privateKey,
-        world.crypto,
-    );
-    const request = new Request("https://notes.example", {
-        headers: { authorization: `Bearer ${signed}` },
-    });
-    const authentication = await verifier.authenticate(request, {
-        audience: audience,
-        now: issuedAt * 1000,
-        partition: spaceId,
-    });
-    expect(current(authentication, audience, issuedAt * 1000, spaceId).subject).toEqual(subject);
-    expect(() => current(authentication, audience, issuedAt * 1000, "another-space")).toThrow(
+    const now = issuedAt * 1000;
+    const signed = await sign(claims);
+    const authenticate = (token: string, by = verifier, at = now) =>
+        by.authenticate(
+            new Request("https://notes.example", {
+                headers: { authorization: `Bearer ${token}` },
+            }),
+            { audience, now: at, partition: spaceId },
+        );
+    const authentication = await authenticate(signed);
+    expect(current(authentication, audience, now, spaceId).subject).toEqual(subject);
+    expect(() => current(authentication, audience, now, "another-space")).toThrow(
         "authentication required: caller authentication has a different audience or scope",
     );
 
     // accept an administrator impersonating a user and reject other impersonations
     const administrator: Subject = principal.user.reference("universe", "user-administrator");
     const impersonate = async (impersonator: Subject) =>
-        verifier.authenticate(
-            new Request(request, {
-                headers: {
-                    authorization: `Bearer ${await Jwt.sign(
-                        { ...claims, act: [impersonator] },
-                        {
-                            alg: "ES256",
-                            kid: "current",
-                            typ: ACCESS_TOKEN_TYPE,
-                        },
-                        keys.privateKey,
-                        world.crypto,
-                    )}`,
-                },
-            }),
-            { audience: audience, now: issuedAt * 1000, partition: spaceId },
-        );
-    const impersonated = current(
-        await impersonate(administrator),
-        audience,
-        issuedAt * 1000,
-        spaceId,
-    );
+        await authenticate(await sign({ ...claims, act: [impersonator] }));
+    const impersonated = current(await impersonate(administrator), audience, now, spaceId);
     expect([impersonated.subject, impersonated.actors]).toEqual([subject, [administrator]]);
     for (const impersonator of [
         subject,
@@ -138,20 +132,8 @@ test("verify scoped tokens", async () => {
         { partition: "space-019f7480-0000-7000-8000-000000000003" },
         { space: "space-019f7480-0000-7000-8000-000000000002" },
     ]) {
-        const token = await Jwt.sign(
-            { ...claims, ...changed },
-            { alg: "ES256", kid: "current", typ: ACCESS_TOKEN_TYPE },
-            keys.privateKey,
-            world.crypto,
-        );
-        changedRefusals.push(
-            await refusal(
-                verifier.authenticate(
-                    new Request(request, { headers: { authorization: `Bearer ${token}` } }),
-                    { audience: audience, now: issuedAt * 1000, partition: spaceId },
-                ),
-            ),
-        );
+        const token = await sign({ ...claims, ...changed });
+        changedRefusals.push(await refusal(authenticate(token)));
     }
     // refuse the issuer, the audiences and the issue time by verifying the token, the rest by its claims
     const unverified = ["UNAUTHORIZED", "TOKEN_UNAUTHENTICATED", "invalid access token"];
@@ -177,14 +159,7 @@ test("verify scoped tokens", async () => {
 
     // accept the audience among several, bound to the user's client, and refuse an untyped token
     const typed = async (payload: JwtClaims, typ: string) =>
-        verifier.authenticate(
-            new Request(request, {
-                headers: {
-                    authorization: `Bearer ${await Jwt.sign(payload, { alg: "ES256", kid: "current", typ }, keys.privateKey, world.crypto)}`,
-                },
-            }),
-            { audience: audience, now: issuedAt * 1000, partition: spaceId },
-        );
+        await authenticate(await sign(payload, { typ }));
     const several = await typed(
         { ...claims, aud: [PackageId.resource(audience), "urn:destack:package:other"] },
         ACCESS_TOKEN_TYPE,
@@ -202,41 +177,20 @@ test("verify scoped tokens", async () => {
         true,
         ["sign", "verify"],
     );
-    const forged = await Jwt.sign(
-        claims,
-        { alg: "ES256", kid: "current", typ: ACCESS_TOKEN_TYPE },
-        attacker.privateKey,
-        world.crypto,
-    );
-    expect(
-        await refusal(
-            verifier.authenticate(
-                new Request(request, { headers: { authorization: `Bearer ${forged}` } }),
-                { audience: audience, now: TEST_START, partition: spaceId },
-            ),
-        ),
-    ).toEqual(["UNAUTHORIZED", "TOKEN_UNAUTHENTICATED", "invalid access token"]);
-    expect(
-        await refusal(
-            verifier.authenticate(request, {
-                audience: audience,
-                now: (issuedAt + 60) * 1000,
-                partition: spaceId,
-            }),
-        ),
-    ).toEqual([
+    const forged = await sign(claims, { typ: ACCESS_TOKEN_TYPE }, attacker.privateKey);
+    expect(await refusal(authenticate(forged))).toEqual([
+        "UNAUTHORIZED",
+        "TOKEN_UNAUTHENTICATED",
+        "invalid access token",
+    ]);
+    expect(await refusal(authenticate(signed, verifier, (issuedAt + 60) * 1000))).toEqual([
         "UNAUTHORIZED",
         "CREDENTIAL_UNAUTHENTICATED",
         "authentication required: caller authentication is not current",
     ]);
 
     // refuse another token past the clock tolerance as a lapse too, which a fresh one cures
-    const late = await Jwt.sign(
-        { ...claims, jti: "late" },
-        { alg: "ES256", kid: "current", typ: ACCESS_TOKEN_TYPE },
-        keys.privateKey,
-        world.crypto,
-    );
+    const late = await sign({ ...claims, jti: "late" });
     const verification = { audience, now: (issuedAt + 600) * 1000, partition: spaceId };
     expect(await refusal(verifier.verify(late, verification))).toEqual([
         "UNAUTHORIZED",
@@ -268,29 +222,12 @@ test("verify scoped tokens", async () => {
         credential: {
             ...authentication.credential,
             runs: [{ subject: actor, id: deploymentId }],
-            assurance: { level: 2, authenticatedAt: issuedAt * 1000 },
+            assurance: { level: 2, authenticatedAt: now },
         },
     };
-    const signing = {
-        authority: { kind: "universe" as const },
-        issuer,
-        sign: async (payload: JwtClaims, header: { readonly typ: string }) =>
-            Jwt.sign(
-                payload,
-                { alg: "ES256", kid: "current", ...header },
-                keys.privateKey,
-                world.crypto,
-            ),
-    };
-    const authority = new TokenIssuer(signing);
-    const issued = await authority.issue(delegated, issuedAt * 1000, world);
-    const represented = await verifier.authenticate(
-        new Request(request, {
-            headers: { authorization: `Bearer ${issued.accessToken}` },
-        }),
-        { audience: audience, now: issuedAt * 1000, partition: spaceId },
-    );
-    const access = current(represented, audience, issuedAt * 1000, spaceId);
+    const issued = await authority.issue(delegated, now, world);
+    const represented = await authenticate(issued.accessToken);
+    const access = current(represented, audience, now, spaceId);
     expect({
         runs: represented.credential.runs,
         actors: access.actors,
@@ -305,7 +242,7 @@ test("verify scoped tokens", async () => {
         grants: [grant],
         permissions,
         principal: actor,
-        assurance: { level: 2, authenticatedAt: issuedAt * 1000 },
+        assurance: { level: 2, authenticatedAt: now },
         contacts: [],
     });
 
@@ -324,14 +261,9 @@ test("verify scoped tokens", async () => {
             ],
         },
     };
-    const chained = await authority.issue(chain, issuedAt * 1000, world);
-    const chainedCaller = await verifier.authenticate(
-        new Request(request, {
-            headers: { authorization: `Bearer ${chained.accessToken}` },
-        }),
-        { audience: audience, now: issuedAt * 1000, partition: spaceId },
-    );
-    const chainedAccess = current(chainedCaller, audience, issuedAt * 1000, spaceId);
+    const chained = await authority.issue(chain, now, world);
+    const chainedCaller = await authenticate(chained.accessToken);
+    const chainedAccess = current(chainedCaller, audience, now, spaceId);
     expect([
         chainedCaller.credential.runs,
         chainedAccess.actors,
@@ -350,7 +282,7 @@ test("verify scoped tokens", async () => {
                         ],
                     },
                 },
-                issuedAt * 1000,
+                now,
                 world,
             ),
         ),
@@ -369,31 +301,19 @@ test("verify scoped tokens", async () => {
         [{ ...actor, type: "space" }],
         [secondActor],
     ]) {
-        const token = await signing.sign(
-            {
-                ...claims,
-                exp: issuedAt + 30,
-                act,
-                caller: {
-                    ...claims.caller,
-                    credential: {
-                        ...claims.caller.credential,
-                        runs: [{ subject: actor, id: deploymentId }],
-                    },
+        const token = await sign({
+            ...claims,
+            exp: issuedAt + 30,
+            act,
+            caller: {
+                ...claims.caller,
+                credential: {
+                    ...claims.caller.credential,
+                    runs: [{ subject: actor, id: deploymentId }],
                 },
             },
-            { typ: ACCESS_TOKEN_TYPE },
-        );
-        chainRefusals.push(
-            await refusal(
-                verifier.authenticate(
-                    new Request(request, {
-                        headers: { authorization: `Bearer ${token}` },
-                    }),
-                    { audience: audience, now: issuedAt * 1000, partition: spaceId },
-                ),
-            ),
-        );
+        });
+        chainRefusals.push(await refusal(authenticate(token)));
     }
     // refuse an empty chain by its claims, a repeated or self chain as a delegation, and an unexpected actor as identity
     const delegation = [
@@ -419,31 +339,18 @@ test("verify scoped tokens", async () => {
     ]);
 
     // reject space authorities delegating for global users
-    const local = new TokenIssuer({ ...signing, authority: { kind: "space", space: spaceId } });
-    expect(await refusal(local.issue(delegated, issuedAt * 1000, world))).toEqual([
+    const local = new TokenIssuer({
+        authority: { kind: "space", space: spaceId },
+        issuer: ISSUER,
+        sign,
+    });
+    expect(await refusal(local.issue(delegated, now, world))).toEqual([
         "UNAUTHORIZED",
         "TOKEN_OUTSIDE_AUTHORITY_UNAUTHENTICATED",
         "authentication required: token exceeds issuer authority",
     ]);
-    const localVerifier = new TokenVerifier({
-        issuers: async (name) =>
-            name === issuer
-                ? {
-                      authority: { kind: "space", space: spaceId },
-                      keys: { keys: [publicKey] },
-                  }
-                : undefined,
-        environment: world,
-    });
-    expect(
-        await refusal(
-            localVerifier.authenticate(request, {
-                audience: audience,
-                now: issuedAt * 1000,
-                partition: spaceId,
-            }),
-        ),
-    ).toEqual([
+    const localVerifier = verifierOf({ kind: "space", space: spaceId });
+    expect(await refusal(authenticate(signed, localVerifier))).toEqual([
         "UNAUTHORIZED",
         "TOKEN_OUTSIDE_AUTHORITY_UNAUTHENTICATED",
         "authentication required: token exceeds issuer authority",
@@ -459,18 +366,13 @@ test("verify scoped tokens", async () => {
             runs: [{ subject: actor, id: deploymentId }],
         },
     };
-    const workloadToken = await local.issue(workload, issuedAt * 1000, world);
-    const received = await localVerifier.authenticate(
-        new Request(request, {
-            headers: { authorization: `Bearer ${workloadToken.accessToken}` },
-        }),
-        { audience: audience, now: issuedAt * 1000, partition: spaceId },
-    );
+    const workloadToken = await local.issue(workload, now, world);
+    const received = await authenticate(workloadToken.accessToken, localVerifier);
     expect(received.caller.subject).toEqual(actor);
     expect(received.credential.runs).toEqual([{ subject: actor, id: deploymentId }]);
     const { runs: _runs, ...undeployed } = workload.credential;
     const withoutDeployments = { ...workload, credential: undeployed };
-    expect(await refusal(local.issue(withoutDeployments, issuedAt * 1000, world))).toEqual([
+    expect(await refusal(local.issue(withoutDeployments, now, world))).toEqual([
         "UNAUTHORIZED",
         "WORKLOAD_IDENTITY_UNAUTHENTICATED",
         "authentication required: workload token identity must bind each workload to one deployment or revision",
@@ -485,11 +387,8 @@ test("verify scoped tokens", async () => {
             id: "installation-key-example",
         },
     };
-    const keyedToken = await local.issue(keyed, issuedAt * 1000, world);
-    const keyedCaller = await localVerifier.authenticate(
-        new Request(request, { headers: { authorization: `Bearer ${keyedToken.accessToken}` } }),
-        { audience: audience, now: issuedAt * 1000, partition: spaceId },
-    );
+    const keyedToken = await local.issue(keyed, now, world);
+    const keyedCaller = await authenticate(keyedToken.accessToken, localVerifier);
     expect([keyedCaller.caller.subject, keyedCaller.credential.runs]).toEqual([actor, undefined]);
     expect(
         await refusal(
@@ -501,7 +400,7 @@ test("verify scoped tokens", async () => {
                         runs: [{ subject: actor, id: deploymentId }],
                     },
                 },
-                issuedAt * 1000,
+                now,
                 world,
             ),
         ),
@@ -516,13 +415,8 @@ test("verify scoped tokens", async () => {
         ...withoutDeployments,
         credential: { ...undeployed, kind: SPACE_KEY, id: spaceId },
     };
-    const spaceKeyedToken = await local.issue(spaceKeyed, issuedAt * 1000, world);
-    const spaceKeyedCaller = await localVerifier.authenticate(
-        new Request(request, {
-            headers: { authorization: `Bearer ${spaceKeyedToken.accessToken}` },
-        }),
-        { audience: audience, now: issuedAt * 1000, partition: spaceId },
-    );
+    const spaceKeyedToken = await local.issue(spaceKeyed, now, world);
+    const spaceKeyedCaller = await authenticate(spaceKeyedToken.accessToken, localVerifier);
     expect([spaceKeyedCaller.caller.subject, spaceKeyedCaller.credential.runs]).toEqual([
         actor,
         undefined,
@@ -531,30 +425,8 @@ test("verify scoped tokens", async () => {
 
 test("issue universe tokens", async () => {
     // sign as the universe's authority
-    await using simulation = testSimulation();
-    const world = simulation.environment("test");
-    const keys = await world.crypto.generateKeyPair({ name: "ECDSA", namedCurve: "P-256" }, true, [
-        "sign",
-        "verify",
-    ]);
-    const publicKey = {
-        ...(await Jwk.export(keys.publicKey, world.crypto)),
-        kid: "current",
-        alg: "ES256",
-    };
-    const issuer = "https://account.example";
+    const { world, authority, verifier } = await openIssuer();
     const audience = PackageId.parse("package-019f7480-0000-7000-8000-000000000001");
-    const authority = new TokenIssuer({
-        authority: { kind: "universe" },
-        issuer,
-        sign: async (payload: JwtClaims, header: { readonly typ: string }) =>
-            Jwt.sign(
-                payload,
-                { alg: "ES256", kid: "current", ...header },
-                keys.privateKey,
-                world.crypto,
-            ),
-    });
 
     // issue a token to the universe calling a package as itself
     const now = TEST_START;
@@ -575,52 +447,13 @@ test("issue universe tokens", async () => {
     );
 
     // verify it as the universe with no separate client
-    const verifier = new TokenVerifier({
-        issuers: async (name) =>
-            name === issuer
-                ? {
-                      authority: { kind: "universe" },
-                      keys: { keys: [publicKey] },
-                  }
-                : undefined,
-        environment: world,
-    });
-    const verified = await verifier.verify(issued.accessToken, { audience: audience, now: now });
+    const verified = await verifier.verify(issued.accessToken, { audience: audience, now });
     expect([verified.caller.subject, verified.credential.client]).toEqual([subject, undefined]);
 });
 
 test("fit a delegated token in a socket's header", async () => {
     // sign tokens with a test key the verifier trusts
-    await using simulation = testSimulation();
-    const world = simulation.environment("test");
-    const keys = await world.crypto.generateKeyPair({ name: "ECDSA", namedCurve: "P-256" }, true, [
-        "sign",
-        "verify",
-    ]);
-    const publicKey = {
-        ...(await Jwk.export(keys.publicKey, world.crypto)),
-        kid: "current",
-        alg: "ES256",
-    };
-    const issuer = "https://account.example";
-    const authority = new TokenIssuer({
-        authority: { kind: "universe" },
-        issuer,
-        sign: async (payload: JwtClaims, header: { readonly typ: string }) =>
-            Jwt.sign(
-                payload,
-                { alg: "ES256", kid: "current", ...header },
-                keys.privateKey,
-                world.crypto,
-            ),
-    });
-    const verifier = new TokenVerifier({
-        issuers: async (name) =>
-            name === issuer
-                ? { authority: { kind: "universe" }, keys: { keys: [publicKey] } }
-                : undefined,
-        environment: world,
-    });
+    const { world, authority, verifier } = await openIssuer();
 
     // let two installations act for a person, with 20 permissions in each of three packages
     const spaceId = schema.identifier("space").parse("space-019f7480-0000-7000-8000-000000000002");
@@ -712,33 +545,7 @@ test("fit a delegated token in a socket's header", async () => {
 
 test("limit a person's token to permissions", async () => {
     // sign tokens with a test key the verifier trusts
-    await using simulation = testSimulation();
-    const world = simulation.environment("test");
-    const keys = await world.crypto.generateKeyPair({ name: "ECDSA", namedCurve: "P-256" }, true, [
-        "sign",
-        "verify",
-    ]);
-    const publicKey = {
-        ...(await Jwk.export(keys.publicKey, world.crypto)),
-        kid: "current",
-        alg: "ES256",
-    };
-    const issuer = "https://account.example";
-    const sign = async (payload: JwtClaims, header: { readonly typ: string }) =>
-        Jwt.sign(
-            payload,
-            { alg: "ES256", kid: "current", ...header },
-            keys.privateKey,
-            world.crypto,
-        );
-    const authority = new TokenIssuer({ authority: { kind: "universe" }, issuer, sign });
-    const verifier = new TokenVerifier({
-        issuers: async (name) =>
-            name === issuer
-                ? { authority: { kind: "universe" }, keys: { keys: [publicKey] } }
-                : undefined,
-        environment: world,
-    });
+    const { world, sign, authority, verifier } = await openIssuer();
 
     // let a person decide one approval in one space for a minute
     const now = TEST_START;
@@ -771,7 +578,7 @@ test("limit a person's token to permissions", async () => {
     // issue it with an empty list, and with an actor under no grant
     const emptying = new TokenIssuer({
         authority: { kind: "universe" },
-        issuer,
+        issuer: ISSUER,
         sign: async (payload, header) => sign({ ...payload, authorization_details: [] }, header),
     });
     const empty = await emptying.issue(authentication, now, world);
@@ -815,48 +622,25 @@ test("limit a person's token to permissions", async () => {
 
 test("verify an access token addressed to an RFC 8707 resource URL", async () => {
     // sign a token whose aud claim is a space MCP resource URL
-    await using simulation = testSimulation();
-    const world = simulation.environment("test");
-    const issuer = "https://auth.example";
+    const { sign, verifier } = await openIssuer("https://auth.example");
     const audience = PackageId.parse("package-019f7480-0000-7000-8000-000000000001");
     const mcpResource = "https://home--alice.destack.space/mcp";
     const subject: Subject = principal.user.reference("universe", "user-alice");
-    const keys = await world.crypto.generateKeyPair({ name: "ECDSA", namedCurve: "P-256" }, true, [
-        "sign",
-        "verify",
-    ]);
-    const publicKey = {
-        ...(await Jwk.export(keys.publicKey, world.crypto)),
-        kid: "current",
-        alg: "ES256",
-    };
     const issuedAt = Math.floor(TEST_START / 1000);
-    const token = await Jwt.sign(
-        {
-            iss: issuer,
-            sub: subject.id,
-            aud: mcpResource,
-            iat: issuedAt,
-            exp: issuedAt + 60,
-            jti: "token-mcp-resource",
-            client_id: "https://client.example/oauth-client.json",
-            caller: {
-                credential: { kind: "session", id: "session-example" },
-                subject,
-                groups: [],
-                contacts: [],
-            },
+    const token = await sign({
+        iss: "https://auth.example",
+        sub: subject.id,
+        aud: mcpResource,
+        iat: issuedAt,
+        exp: issuedAt + 60,
+        jti: "token-mcp-resource",
+        client_id: "https://client.example/oauth-client.json",
+        caller: {
+            credential: { kind: "session", id: "session-example" },
+            subject,
+            groups: [],
+            contacts: [],
         },
-        { alg: "ES256", kid: "current", typ: ACCESS_TOKEN_TYPE },
-        keys.privateKey,
-        world.crypto,
-    );
-    const verifier = new TokenVerifier({
-        issuers: async (name) =>
-            name === issuer
-                ? { authority: { kind: "universe" }, keys: { keys: [publicKey] } }
-                : undefined,
-        environment: world,
     });
 
     // accept the token when resource includes its URL and refuse when it does not
@@ -875,30 +659,7 @@ test("verify an access token addressed to an RFC 8707 resource URL", async () =>
 
 test("verify a bound token in its partition alone", async () => {
     // sign one token bound to a space and one bound to none
-    await using simulation = testSimulation();
-    const world = simulation.environment("test");
-    const keys = await world.crypto.generateKeyPair({ name: "ECDSA", namedCurve: "P-256" }, true, [
-        "sign",
-        "verify",
-    ]);
-    const publicKey = {
-        ...(await Jwk.export(keys.publicKey, world.crypto)),
-        kid: "current",
-        alg: "ES256",
-    };
-    const issuer = "https://account.example";
-    const trust = { authority: { kind: "universe" as const }, keys: { keys: [publicKey] } };
-    const authority = new TokenIssuer({
-        authority: { kind: "universe" },
-        issuer,
-        sign: async (payload: JwtClaims, header: { readonly typ: string }) =>
-            Jwt.sign(
-                payload,
-                { alg: "ES256", kid: "current", ...header },
-                keys.privateKey,
-                world.crypto,
-            ),
-    });
+    const { world, authority, verifier } = await openIssuer();
     const now = TEST_START;
     const audience = PackageId.parse("package-019f7480-0000-7000-8000-000000000001");
     const [own, other] = ["2", "3"].map((digit) =>
@@ -921,10 +682,6 @@ test("verify a bound token in its partition alone", async () => {
     const tokens = [await issue(own), await issue()];
 
     // verify each for the space, for another and for none, twice as the second reuses the first
-    const verifier = new TokenVerifier({
-        issuers: async (name) => (name === issuer ? trust : undefined),
-        environment: world,
-    });
     const outcomes = [];
     for (const token of [...tokens, ...tokens]) {
         for (const partition of [own, other, undefined]) {

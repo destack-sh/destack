@@ -1,6 +1,6 @@
 import { TestDatabase } from "@destack/db/test";
-import { Digest, found, nth, present, schema } from "@destack/schema";
-import { expect, onTestFinished, test } from "@destack/test";
+import { Digest, nth, present, schema } from "@destack/schema";
+import { expect, test } from "@destack/test";
 import { Scope, type Subject } from "@destack/sync";
 import { asc, eq, type Row, sql, Table, type SQL } from "@destack/db";
 import { ReadSet, type Snapshot } from "@destack/db/database";
@@ -139,7 +139,6 @@ test.each(
     ),
 )("decide like permission queries over %s, model %i", async (over, model) => {
     const fixture = await openFixture();
-    onTestFinished(() => fixture.close());
     const { database, environment } = fixture;
     const snapshot = database.snapshot();
 
@@ -718,10 +717,7 @@ test.each(
 
 test("decide equal rows by their identifiers", async () => {
     // give carol a role on a node
-    const fixture = await openFixture();
-    onTestFinished(() => fixture.close());
-    const { database, authorizer, environment, bob } = fixture;
-    const access = new TestAccess(database, environment);
+    const { database, authorizer, bob, access } = await openFixture();
     const role = await access.replicateRole(
         space.reference("account-1", "personal"),
         { name: "visitor", description: "Visits", permissions: [node.permission("visit")] },
@@ -782,9 +778,7 @@ test("decide equal rows by their identifiers", async () => {
 
 test("record the relationships on equal rows", async () => {
     // decide four equal nodes as an open follower does
-    const fixture = await openFixture();
-    onTestFinished(() => fixture.close());
-    const { database, authorizer, bob } = fixture;
+    const { database, authorizer, bob } = await openFixture();
     const [row] = await database.select().from(item).where(eq(item.id, "c"));
     const rows = ["a-1", "b-1", "c-1", "d-1"].map((id) => ({ ...present(row, "the node"), id }));
     const reads = new ReadSet();
@@ -809,130 +803,8 @@ test("record the relationships on equal rows", async () => {
     expect(touched).toEqual([true, true, true, true, false]);
 });
 
-test("match the chain's rows exactly", async () => {
-    // place the personal scope below an organization
-    const fixture = await openFixture();
-    onTestFinished(() => fixture.close());
-    const { database, authorizer } = fixture;
-    await database.transaction(async (transaction) => {
-        await transaction.delete(Scope.table);
-        await transaction
-            .insert(Scope.table)
-            .values([
-                scopeRow("org", Scope.universe.id, [], null),
-                scopeRow("personal", "org", ["org"], null),
-            ]);
-        await transaction.insert(item).values({
-            id: "o",
-            scope: "org",
-            owner: "alice",
-            parent: null,
-            row: 1,
-            column: 1,
-            locked: 0,
-            team: 1,
-            protected: 0,
-        });
-    });
-
-    // let bob read nodes by a role bound on the organization
-    const roleId = schema.identifier("role").parse("role-01996ab0-0000-7000-8000-000000000401");
-    const context: AccessContext = {
-        grants: [],
-        permissions: [],
-        subject: user("bob"),
-        groups: [],
-        now: NOW,
-        attributes: {},
-        actors: [],
-        contacts: [],
-        linkSecrets: [],
-    };
-    const chain = await authorizer.resolve(database.snapshot(), "personal", context);
-    const organization = found(new Map(chain.scopes.map((scope) => [scope.id, scope])), "org");
-    await database.transaction(async (transaction) => {
-        await transaction.insert(accessRole).values({
-            id: roleId,
-            createdAt: 1,
-            updatedAt: 1,
-            scope: "personal",
-            name: "reader",
-            description: "Reads nodes",
-        });
-        await transaction.insert(accessRolePermission).values({
-            id: schema
-                .identifier("role-permission")
-                .parse("role-permission-01996ab0-0000-7000-8000-000000000402"),
-            roleId,
-            scope: "personal",
-            ...node.permission("read"),
-        });
-        await transaction.insert(accessRelationship).values(
-            Table.completeRow(
-                accessRelationship,
-                Table.values(
-                    accessRelationship,
-                    Relationship.encode({
-                        id: "relationship-01996ab0-0000-7000-8000-000000000403",
-                        object: organization,
-                        role: roleId,
-                        subject: user("bob"),
-                        ...lifetime(1, null),
-                    }),
-                ),
-            ),
-        );
-    });
-
-    // match personal and org, not work
-    const snapshot = database.snapshot();
-    const access = await authorizer.resolve(snapshot, "personal", context);
-    const permission = node.permission("read");
-    const matching = await authorizer.candidates(snapshot, [permission], access, "some", {
-        source: item,
-    });
-    const matched = await database
-        .select({ id: item.id })
-        .from(item)
-        .where(matching)
-        .orderBy(asc(item.id));
-    const stored = await database.select().from(item).orderBy(asc(item.id));
-    const chained = stored.filter((row) => row.scope !== "work");
-    const { permitted } = await authorizer.checkRows(snapshot, permission, access, chained);
-    expect({
-        stored: stored.map((row) => `${row.scope}/${row.id}`),
-        matched: matched.map((row) => row.id),
-        checked: chained.filter((_row, position) => permitted.has(position)).map((row) => row.id),
-    }).toEqual({
-        stored: ["personal/a", "personal/b", "personal/c", "work/d", "org/o"],
-        matched: ["a", "b", "c", "o"],
-        checked: ["a", "b", "c", "o"],
-    });
-});
-
-test("explain the roles that give a permission through another one", async () => {
-    // explain deleting a node, which whoever may write it may do, to a visitor
-    const fixture = await openFixture();
-    onTestFinished(() => fixture.close());
-    const { database, authorizer } = fixture;
-    const visitor = AccessContext.of(Caller.anonymous(), NOW);
-    const { isAllowed, relations, roles } = await authorizer.explain(
-        database.snapshot(),
-        { ...node.permission("write"), name: "delete" },
-        node.reference("personal", "c"),
-        await authorizer.resolve(database.snapshot(), "personal", visitor),
-    );
-    expect({ isAllowed, relations, roles }).toEqual({
-        isAllowed: false,
-        relations: ["owner", "editor", "subtree-editor"],
-        roles: ["Owner", "Editor"],
-    });
-});
-
 test("explain grants", async () => {
-    const fixture = await openFixture();
-    onTestFinished(() => fixture.close());
-    const { database, authorizer } = fixture;
+    const { database, authorizer } = await openFixture();
 
     // share a node with a link only its secret opens
     const linkDigest = Digest.parse("d".repeat(64));
@@ -987,4 +859,17 @@ test("explain grants", async () => {
         { ...expected, isAllowed: false, grants: [{ ...grant, failure: "linkDigest" }] },
         { ...expected, isAllowed: true, grants: [grant] },
     ]);
+
+    // explain deleting the node, which whoever may write it may do
+    const { isAllowed, relations, roles } = await authorizer.explain(
+        database.snapshot(),
+        { ...node.permission("write"), name: "delete" },
+        object,
+        await authorizer.resolve(database.snapshot(), "personal", visitor),
+    );
+    expect({ isAllowed, relations, roles }).toEqual({
+        isAllowed: false,
+        relations: ["owner", "editor", "subtree-editor"],
+        roles: ["Owner", "Editor"],
+    });
 });

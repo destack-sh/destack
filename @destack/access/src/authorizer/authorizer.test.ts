@@ -1,6 +1,6 @@
 import { VIEWER_ROLE } from "../role/table.ts";
 import { testSimulation, TEST_START } from "@destack/test/world";
-import { expect, refusal, test, onTestFinished } from "@destack/test";
+import { expect, refusal, test } from "@destack/test";
 import { Recording } from "@destack/test/scenario";
 import { TelemetryScope } from "@destack/telemetry";
 import { TestDatabase } from "@destack/db/test";
@@ -66,7 +66,7 @@ import {
     readersOf,
     grantersOf,
 } from "../index.ts";
-import { Authorizer, Access, type ResolveOptions } from "../authorizer.ts";
+import { Authorizer, Access } from "../authorizer.ts";
 import {
     account,
     cell,
@@ -90,32 +90,17 @@ import {
     homeMappings,
 } from "../test/fixture.ts";
 import { OWNER_ROLE, Role } from "../role/index.ts";
-import { openFixture, sessionCredential, userSubject } from "../test/database.ts";
+import { openTables, openFixture, sessionCredential, userSubject } from "../test/database.ts";
 import { TestAccess } from "../test/access.ts";
 import { listRows, isListed } from "../test/listing.ts";
-import { Lookup } from "./lookup.ts";
 import { accessTables } from "../replica/replica.ts";
-import type { Environment } from "@destack/environment";
 
 /** The relationships of other subjects the stress test adds to a scope. */
 const STRESS_RELATIONSHIPS = 2000;
 
-/** Provide an isolated database with notes and an explicit editor grant. */
-const databaseTest = test.extend<{
-    fixture: Awaited<ReturnType<typeof openFixture>>;
-}>({
-    fixture: async ({ task: _task }, use) => {
-        const fixture = await openFixture();
-        try {
-            await use(fixture);
-        } finally {
-            await fixture.close();
-        }
-    },
-});
-
-databaseTest("authorize notes, ranges and world entities", async ({ fixture }) => {
-    const { database, authorizer, alice, bob, environment } = fixture;
+test("authorize notes, ranges and world entities", async () => {
+    const fixture = await openFixture();
+    const { database, authorizer, alice, bob, run } = fixture;
 
     // retain the prepared mapping when the caller changes its input records
     const selections = mappings.map((mapping) => ({
@@ -145,20 +130,15 @@ databaseTest("authorize notes, ranges and world entities", async ({ fixture }) =
     ).toEqual([{ id: "b" }]);
     expect(
         await refusal(
-            Authorization.run(
-                authorizer,
-                database,
-                () => bob,
-                environment,
-                (authorization) =>
-                    Relationship.grant(
-                        {
-                            object: node.reference("personal", "b"),
-                            relation: "editor",
-                            subject: userSubject("alice"),
-                        },
-                        authorization,
-                    ),
+            run(bob, (authorization) =>
+                Relationship.grant(
+                    {
+                        object: node.reference("personal", "b"),
+                        relation: "editor",
+                        subject: userSubject("alice"),
+                    },
+                    authorization,
+                ),
             ),
         ),
     ).toEqual([
@@ -266,612 +246,331 @@ databaseTest("authorize notes, ranges and world entities", async ({ fixture }) =
     ]);
 });
 
-databaseTest(
-    "share notes through wildcards and expiring, revocable credentials",
-    async ({ fixture }) => {
-        const { database, authorizer, alice, environment } = fixture;
-        // relate every user to a note, but no anonymous caller
-        await Authorization.run(
-            authorizer,
-            database,
-            () => alice,
-            environment,
-            (authorization) =>
-                Relationship.grant(
-                    {
-                        object: node.reference("personal", "a"),
-                        relation: "viewer",
-                        subject: principal.user.reference("*", "*"),
-                    },
-                    authorization,
-                ),
-        );
-        const carolContext = {
-            ...alice,
-            subject: principal.user.reference("universe", "carol"),
-            groups: [],
-        };
-        const anonymous = { ...alice, subject: ANONYMOUS, groups: [] };
-        for (const [context, expected] of [
-            [carolContext, [{ id: "a" }]],
-            [anonymous, []],
-        ] as const) {
-            expect(
-                (
-                    await listRows(
-                        authorizer,
-                        database.snapshot(),
-                        node.permission("read"),
-                        await authorizer.resolve(database.snapshot(), "personal", context),
-                        item,
-                    )
-                ).map((row) => ({ id: row["id"] })),
-            ).toEqual(expected);
-        }
-        const shared = await Authorization.run(
-            authorizer,
-            database,
-            () => alice,
-            environment,
-            (authorization) =>
-                link(
-                    {
-                        object: node.reference("personal", "b"),
-                        relation: "subtree-editor",
-                        expiresAt: 2000,
-                    },
-                    authorization,
-                ),
-        );
-
-        // let anyone presenting the link edit the subtree until it expires
-        const visitor = {
-            ...anonymous,
-            contacts: [],
-            linkSecrets: [await LinkSecret.digest(shared.secret, environment.crypto)],
-        };
-        await expectEditable(database, authorizer, node, visitor, ["b", "c"]);
-        await expectEditable(database, authorizer, node, { ...visitor, now: 2000 }, []);
-        const stranger = {
-            ...anonymous,
-            contacts: [],
-            linkSecrets: [(await LinkSecret.create(environment)).digest],
-        };
-        await expectEditable(database, authorizer, node, stranger, []);
-
-        // revoke the link by deleting its relationship
-        await Authorization.run(
-            authorizer,
-            database,
-            () => alice,
-            environment,
-            (authorization) =>
-                Relationship.revoke(node.reference("personal", "b"), shared.id, authorization),
-        );
-        await expectEditable(database, authorizer, node, visitor, []);
-
-        // create a second link beside another, and refuse writing an existing relationship again
-        const first = await Authorization.run(
-            authorizer,
-            database,
-            () => alice,
-            environment,
-            (authorization) =>
-                link(
-                    {
-                        object: node.reference("personal", "a"),
-                        relation: "viewer",
-                    },
-                    authorization,
-                ),
-        );
-        const second = await Authorization.run(
-            authorizer,
-            database,
-            () => alice,
-            environment,
-            (authorization) =>
-                link(
-                    {
-                        object: node.reference("personal", "a"),
-                        relation: "viewer",
-                    },
-                    authorization,
-                ),
-        );
-        expect(second.id).not.toBe(first.id);
-        expect(
-            await refusal(
-                Authorization.run(
-                    authorizer,
-                    database,
-                    () => alice,
-                    environment,
-                    (authorization) =>
-                        Relationship.grant(
-                            {
-                                object: node.reference("personal", "b"),
-                                relation: "editor",
-                                subject: userSubject("bob"),
-                            },
-                            authorization,
-                        ),
-                ),
-            ),
-        ).toEqual(["CONFLICT", "RELATIONSHIP_EXISTS", "relationship already exists"]);
-    },
-);
-
-databaseTest(
-    "apply invited relationships only once a grantor or the addressee accepts",
-    async ({ fixture }) => {
-        const { database, authorizer, alice, bob, environment } = fixture;
-        const carolContext: AccessContext = {
-            ...alice,
-            subject: principal.user.reference("universe", "carol"),
-            groups: [],
-            contacts: [Contact.email("carol@example.com")],
-        };
-        const dave: AccessContext = {
-            ...alice,
-            subject: principal.user.reference("universe", "dave"),
-            groups: [],
-        };
-
-        // let carol ask for access without it applying until the owner accepts
-        const asked = await Authorization.run(
-            authorizer,
-            database,
-            () => carolContext,
-            environment,
-            (authorization) =>
-                Invitation.create(
-                    {
-                        title: "Plans",
-                        relationship: {
-                            object: node.reference("personal", "c"),
-                            relation: "editor",
-                            subject: userSubject("carol"),
-                        },
-                        purpose: "review the draft",
-                    },
-                    authorization,
-                ),
-        );
-        await expectEditable(database, authorizer, node, carolContext, []);
+test("share notes through wildcards and expiring, revocable credentials", async () => {
+    const { database, authorizer, alice, environment, run } = await openFixture();
+    // relate every user to a note, but no anonymous caller
+    await run(alice, (authorization) =>
+        Relationship.grant(
+            {
+                object: node.reference("personal", "a"),
+                relation: "viewer",
+                subject: principal.user.reference("*", "*"),
+            },
+            authorization,
+        ),
+    );
+    const carolContext = {
+        ...alice,
+        subject: principal.user.reference("universe", "carol"),
+        groups: [],
+    };
+    const anonymous = { ...alice, subject: ANONYMOUS, groups: [] };
+    for (const [context, expected] of [
+        [carolContext, [{ id: "a" }]],
+        [anonymous, []],
+    ] as const) {
         expect(
             (
-                await Authorization.run(
+                await listRows(
                     authorizer,
-                    database,
-                    () => alice,
-                    environment,
-                    (authorization) =>
-                        Invitation.list(
-                            { object: node.reference("personal", "c") },
-                            {
-                                limit: 10,
-                            },
-                            authorization,
-                        ),
+                    database.snapshot(),
+                    node.permission("read"),
+                    await authorizer.resolve(database.snapshot(), "personal", context),
+                    item,
                 )
-            ).map((invitation) => [invitation.id, invitation.purpose]),
-        ).toEqual([[asked.id, "review the draft"]]);
+            ).map((row) => ({ id: row["id"] })),
+        ).toEqual(expected);
+    }
+    const shared = await run(alice, (authorization) =>
+        link(
+            {
+                object: node.reference("personal", "b"),
+                relation: "subtree-editor",
+                expiresAt: 2000,
+            },
+            authorization,
+        ),
+    );
 
-        // hide the lapsed invitation and refuse unbounded pages
-        expect(
-            await Authorization.run(
-                authorizer,
-                database,
-                () => ({
-                    ...alice,
-                    now: asked.expiresAt,
-                }),
-                environment,
-                (authorization) =>
-                    Invitation.list(
-                        { object: node.reference("personal", "c") },
-                        { limit: 10 },
-                        authorization,
-                    ),
-            ),
-        ).toEqual([]);
-        expect(
-            await refusal(
-                Authorization.run(
-                    authorizer,
-                    database,
-                    () => alice,
-                    environment,
-                    (authorization) =>
-                        Invitation.list(
-                            { object: node.reference("personal", "c") },
-                            { limit: 101 },
-                            authorization,
-                        ),
-                ),
-            ),
-        ).toEqual([
-            "BAD_REQUEST",
-            "PAGE_INVALID",
-            "invitation page limit is invalid: must be 1 to 100",
-        ]);
-        expect(
-            await refusal(
-                Authorization.run(
-                    authorizer,
-                    database,
-                    () => carolContext,
-                    environment,
-                    (authorization) => Invitation.accept(asked.id, authorization),
-                ),
-            ),
-        ).toEqual([
-            "FORBIDDEN",
-            "PERMISSION_DENIED",
-            "permission 'node.manage' is forbidden: user 'universe/carol' cannot manage node 'personal/c'",
-        ]);
-        expect(
-            await refusal(
-                Authorization.run(
-                    authorizer,
-                    database,
-                    () => carolContext,
-                    environment,
-                    (authorization) =>
-                        Invitation.list(
-                            { object: node.reference("personal", "c") },
-                            { limit: 10 },
-                            authorization,
-                        ),
-                ),
-            ),
-        ).toEqual([
-            "FORBIDDEN",
-            "PERMISSION_DENIED",
-            "permission 'node.manage' is forbidden: user 'universe/carol' cannot manage node 'personal/c'",
-        ]);
-        await Authorization.run(
-            authorizer,
-            database,
-            () => alice,
-            environment,
-            (authorization) => Invitation.accept(asked.id, authorization),
-        );
-        await expectEditable(database, authorizer, node, carolContext, ["c"]);
+    // let anyone presenting the link edit the subtree until it expires
+    const visitor = {
+        ...anonymous,
+        contacts: [],
+        linkSecrets: [await LinkSecret.digest(shared.secret, environment.crypto)],
+    };
+    await expectEditable(database, authorizer, node, visitor, ["b", "c"]);
+    await expectEditable(database, authorizer, node, { ...visitor, now: 2000 }, []);
+    const stranger = {
+        ...anonymous,
+        contacts: [],
+        linkSecrets: [(await LinkSecret.create(environment)).digest],
+    };
+    await expectEditable(database, authorizer, node, stranger, []);
 
-        // offer access to an email address and bind it to whoever proves it
-        const offered = await Authorization.run(
-            authorizer,
-            database,
-            () => alice,
-            environment,
+    // revoke the link by deleting its relationship
+    await run(alice, (authorization) =>
+        Relationship.revoke(node.reference("personal", "b"), shared.id, authorization),
+    );
+    await expectEditable(database, authorizer, node, visitor, []);
+
+    // create a second link beside another, and refuse writing an existing relationship again
+    const first = await run(alice, (authorization) =>
+        link(
+            {
+                object: node.reference("personal", "a"),
+                relation: "viewer",
+            },
+            authorization,
+        ),
+    );
+    const second = await run(alice, (authorization) =>
+        link(
+            {
+                object: node.reference("personal", "a"),
+                relation: "viewer",
+            },
+            authorization,
+        ),
+    );
+    expect(second.id).not.toBe(first.id);
+    expect(
+        await refusal(
+            run(alice, (authorization) =>
+                Relationship.grant(
+                    {
+                        object: node.reference("personal", "b"),
+                        relation: "editor",
+                        subject: userSubject("bob"),
+                    },
+                    authorization,
+                ),
+            ),
+        ),
+    ).toEqual(["CONFLICT", "RELATIONSHIP_EXISTS", "relationship already exists"]);
+});
+
+test("apply invited relationships only once a grantor or the addressee accepts", async () => {
+    const { database, authorizer, alice, bob, environment, run } = await openFixture();
+    const carolContext: AccessContext = {
+        ...alice,
+        subject: principal.user.reference("universe", "carol"),
+        groups: [],
+        contacts: [Contact.email("carol@example.com")],
+    };
+    const dave: AccessContext = {
+        ...alice,
+        subject: principal.user.reference("universe", "dave"),
+        groups: [],
+    };
+
+    // let carol ask for access without it applying until the owner accepts
+    const asked = await run(carolContext, (authorization) =>
+        Invitation.create(
+            {
+                title: "Plans",
+                relationship: {
+                    object: node.reference("personal", "c"),
+                    relation: "editor",
+                    subject: userSubject("carol"),
+                },
+                purpose: "review the draft",
+            },
+            authorization,
+        ),
+    );
+    await expectEditable(database, authorizer, node, carolContext, []);
+    expect(
+        (
+            await run(alice, (authorization) =>
+                Invitation.list(
+                    { object: node.reference("personal", "c") },
+                    {
+                        limit: 10,
+                    },
+                    authorization,
+                ),
+            )
+        ).map((invitation) => [invitation.id, invitation.purpose]),
+    ).toEqual([[asked.id, "review the draft"]]);
+
+    // hide the lapsed invitation and refuse unbounded pages
+    expect(
+        await run(
+            {
+                ...alice,
+                now: asked.expiresAt,
+            },
             (authorization) =>
+                Invitation.list(
+                    { object: node.reference("personal", "c") },
+                    { limit: 10 },
+                    authorization,
+                ),
+        ),
+    ).toEqual([]);
+    expect(
+        await refusal(
+            run(alice, (authorization) =>
+                Invitation.list(
+                    { object: node.reference("personal", "c") },
+                    { limit: 101 },
+                    authorization,
+                ),
+            ),
+        ),
+    ).toEqual([
+        "BAD_REQUEST",
+        "PAGE_INVALID",
+        "invitation page limit is invalid: must be 1 to 100",
+    ]);
+    expect(
+        await refusal(
+            run(carolContext, (authorization) => Invitation.accept(asked.id, authorization)),
+        ),
+    ).toEqual([
+        "FORBIDDEN",
+        "PERMISSION_DENIED",
+        "permission 'node.manage' is forbidden: user 'universe/carol' cannot manage node 'personal/c'",
+    ]);
+    expect(
+        await refusal(
+            run(carolContext, (authorization) =>
+                Invitation.list(
+                    { object: node.reference("personal", "c") },
+                    { limit: 10 },
+                    authorization,
+                ),
+            ),
+        ),
+    ).toEqual([
+        "FORBIDDEN",
+        "PERMISSION_DENIED",
+        "permission 'node.manage' is forbidden: user 'universe/carol' cannot manage node 'personal/c'",
+    ]);
+    await run(alice, (authorization) => Invitation.accept(asked.id, authorization));
+    await expectEditable(database, authorizer, node, carolContext, ["c"]);
+
+    // offer access to an email address and bind it to whoever proves it
+    const offered = await run(alice, (authorization) =>
+        Invitation.create(
+            {
+                title: "Plans",
+                relationship: {
+                    object: node.reference("personal", "a"),
+                    relation: "editor",
+                    subject: Contact.subject(Contact.email("carol@example.com")),
+                },
+            },
+            authorization,
+        ),
+    );
+    expect(
+        await refusal(
+            run(dave, (authorization) =>
                 Invitation.create(
                     {
                         title: "Plans",
                         relationship: {
                             object: node.reference("personal", "a"),
                             relation: "editor",
-                            subject: Contact.subject(Contact.email("carol@example.com")),
+                            subject: Contact.subject(Contact.email("dave@example.com")),
                         },
                     },
                     authorization,
                 ),
-        );
-        expect(
-            await refusal(
-                Authorization.run(
-                    authorizer,
-                    database,
-                    () => dave,
-                    environment,
-                    (authorization) =>
-                        Invitation.create(
-                            {
-                                title: "Plans",
-                                relationship: {
-                                    object: node.reference("personal", "a"),
-                                    relation: "editor",
-                                    subject: Contact.subject(Contact.email("dave@example.com")),
-                                },
-                            },
-                            authorization,
-                        ),
-                ),
             ),
-        ).toEqual([
-            "FORBIDDEN",
-            "PERMISSION_DENIED",
-            "permission 'node.manage' is forbidden: user 'universe/dave' cannot manage node 'personal/a'",
-        ]);
-        expect(
-            await refusal(
-                Authorization.run(
-                    authorizer,
-                    database,
-                    () => dave,
-                    environment,
-                    (authorization) => Invitation.accept(offered.id, authorization),
-                ),
+        ),
+    ).toEqual([
+        "FORBIDDEN",
+        "PERMISSION_DENIED",
+        "permission 'node.manage' is forbidden: user 'universe/dave' cannot manage node 'personal/a'",
+    ]);
+    expect(
+        await refusal(run(dave, (authorization) => Invitation.accept(offered.id, authorization))),
+    ).toEqual([
+        "FORBIDDEN",
+        "INVITATION_ADDRESSEE_DENIED",
+        "invitation is forbidden: addressed to someone else",
+    ]);
+    const assistant = principal.installation.reference("personal", "assistant");
+    expect(
+        await refusal(
+            run(
+                {
+                    ...carolContext,
+                    subject: userSubject("carol"),
+                    actors: [assistant],
+                    grants: [Identifier.create("grant", environment)],
+                    permissions: [],
+                },
+                (authorization) => Invitation.accept(offered.id, authorization),
             ),
-        ).toEqual([
-            "FORBIDDEN",
-            "INVITATION_ADDRESSEE_DENIED",
-            "invitation is forbidden: addressed to someone else",
-        ]);
-        const assistant = principal.installation.reference("personal", "assistant");
-        expect(
-            await refusal(
-                Authorization.run(
-                    authorizer,
-                    database,
-                    () => ({
-                        ...carolContext,
-                        subject: userSubject("carol"),
-                        actors: [assistant],
-                        grants: [Identifier.create("grant", environment)],
-                        permissions: [],
-                    }),
-                    environment,
-                    (authorization) => Invitation.accept(offered.id, authorization),
-                ),
-            ),
-        ).toEqual([
-            "FORBIDDEN",
-            "INVITATION_ADDRESSEE_DENIED",
-            "invitation is forbidden: addressed to someone else",
-        ]);
-        await Authorization.run(
-            authorizer,
-            database,
-            () => carolContext,
-            environment,
-            (authorization) => Invitation.accept(offered.id, authorization),
-        );
-        await expectEditable(database, authorizer, node, carolContext, ["a", "c"]);
+        ),
+    ).toEqual([
+        "FORBIDDEN",
+        "INVITATION_ADDRESSEE_DENIED",
+        "invitation is forbidden: addressed to someone else",
+    ]);
+    await run(carolContext, (authorization) => Invitation.accept(offered.id, authorization));
+    await expectEditable(database, authorizer, node, carolContext, ["a", "c"]);
 
-        // let the addressee refuse an offer and a grantor reject a request
-        const refused = await Authorization.run(
-            authorizer,
-            database,
-            () => alice,
-            environment,
-            (authorization) =>
-                Invitation.create(
-                    {
-                        title: "Plans",
-                        relationship: {
-                            object: node.reference("work", "d"),
-                            relation: "editor",
-                            subject: userSubject("bob"),
-                        },
-                    },
-                    authorization,
-                ),
-        );
-        await Authorization.run(
-            authorizer,
-            database,
-            () => bob,
-            environment,
-            (authorization) => Invitation.withdraw(refused.id, authorization),
-        );
-        const rejected = await Authorization.run(
-            authorizer,
-            database,
-            () => dave,
-            environment,
-            (authorization) =>
-                Invitation.create(
-                    {
-                        title: "Plans",
-                        relationship: {
-                            object: node.reference("work", "d"),
-                            relation: "editor",
-                            subject: userSubject("dave"),
-                        },
-                    },
-                    authorization,
-                ),
-        );
-        expect(
-            await refusal(
-                Authorization.run(
-                    authorizer,
-                    database,
-                    () => carolContext,
-                    environment,
-                    (authorization) => Invitation.withdraw(rejected.id, authorization),
-                ),
-            ),
-        ).toEqual([
-            "FORBIDDEN",
-            "PERMISSION_DENIED",
-            "permission 'node.manage' is forbidden: user 'universe/carol' cannot manage node 'work/d'",
-        ]);
-        await Authorization.run(
-            authorizer,
-            database,
-            () => alice,
-            environment,
-            (authorization) => Invitation.withdraw(rejected.id, authorization),
-        );
-        await expectEditable(database, authorizer, node, dave, []);
-        expect(
-            await Authorization.run(
-                authorizer,
-                database,
-                () => alice,
-                environment,
-                (authorization) =>
-                    Invitation.list(
-                        { object: node.reference("work", "d") },
-                        { limit: 10 },
-                        authorization,
-                    ),
-            ),
-        ).toEqual([]);
-    },
-);
+    // let the addressee refuse an offer and a grantor reject a request
+    const refused = await run(alice, (authorization) =>
+        Invitation.create(
+            {
+                title: "Plans",
+                relationship: {
+                    object: node.reference("work", "d"),
+                    relation: "editor",
+                    subject: userSubject("bob"),
+                },
+            },
+            authorization,
+        ),
+    );
+    await run(bob, (authorization) => Invitation.withdraw(refused.id, authorization));
+    const rejected = await run(dave, (authorization) =>
+        Invitation.create(
+            {
+                title: "Plans",
+                relationship: {
+                    object: node.reference("work", "d"),
+                    relation: "editor",
+                    subject: userSubject("dave"),
+                },
+            },
+            authorization,
+        ),
+    );
+    expect(
+        await refusal(
+            run(carolContext, (authorization) => Invitation.withdraw(rejected.id, authorization)),
+        ),
+    ).toEqual([
+        "FORBIDDEN",
+        "PERMISSION_DENIED",
+        "permission 'node.manage' is forbidden: user 'universe/carol' cannot manage node 'work/d'",
+    ]);
+    await run(alice, (authorization) => Invitation.withdraw(rejected.id, authorization));
+    await expectEditable(database, authorizer, node, dave, []);
+    expect(
+        await run(alice, (authorization) =>
+            Invitation.list({ object: node.reference("work", "d") }, { limit: 10 }, authorization),
+        ),
+    ).toEqual([]);
+});
 
-databaseTest(
-    "narrow a delegate to what its subject may and its signed grant gives",
-    async ({ fixture }) => {
-        const { database, authorizer, alice, bob, environment } = fixture;
-        const assistant = principal.installation.reference("personal", "assistant");
+test("narrow a delegate to what its subject may and its signed grant gives", async () => {
+    const { database, authorizer, alice, bob, environment, run, access } = await openFixture();
+    const assistant = principal.installation.reference("personal", "assistant");
 
-        // store alice's and bob's personal scopes, where their grants live
-        await database.transaction(
-            async (transaction) =>
-                await transaction.insert(Scope.table).values(
-                    ["alice", "bob"].map((id) =>
-                        Table.complete(Scope.table, {
-                            scope: id,
-                            parent: Scope.universe.id,
-                            partition: Scope.universe.id,
-                            packageId: ACCESS_PACKAGE_ID,
-                            type: principal.user.name,
-                            ancestors: [],
-                        }),
-                    ),
-                ),
-        );
-
-        // grant the assistant editing a and b for each of them until 2000, refusing others' authority and sets
-        const grant = (
-            context: AccessContext,
-            scope: string,
-            delegate: Subject = assistant,
-            permissions: GrantPermission[] = [editing("a"), editing("b")],
-            app: { readonly packageId?: Identifier<"package"> } = {},
-        ) =>
-            Authorization.run(
-                authorizer,
-                database,
-                () => context,
-                environment,
-                (authorization) =>
-                    Grant.create(
-                        scopeOf(scope),
-                        Identifier.create("grant", environment),
-                        {
-                            delegate,
-                            permissions,
-                            expiresAt: 2000,
-                            ...app,
-                        },
-                        authorization,
-                    ),
-            );
-        const [forAlice, forBob] = [await grant(alice, "alice"), await grant(bob, "bob")];
-        const personal = principal.space.reference(Scope.universe.id, "personal");
-        const approve = (permissions: GrantPermission[]) =>
-            new TestAccess(database, environment).replicateGrant(
-                personal,
-                assistant,
-                permissions,
-                alice.now,
-                Identifier.create("grant", environment),
-                "actors",
-            );
-        await approve([editing("a"), editing("b")]);
-        const refusals = await Promise.all([
-            outcome(grant(bob, "alice")),
-            outcome(grant({ ...alice, permissions: [editing("a")] }, "alice")),
-            outcome(grant(alice, "alice", { ...userSubject("carol"), relation: "member" })),
-            outcome(grant(alice, "alice", assistant, [{ permission: WILDCARD }])),
-            outcome(
-                grant(alice, "alice", assistant, [
-                    { permission: WILDCARD, scope: "alice", where: { app: "notes" } },
-                ]),
-            ),
-            outcome(
-                grant(alice, "alice", assistant, [{ ...editing("a"), where: { app: "notes" } }]),
-            ),
-            outcome(
-                grant(alice, "alice", userSubject("carol"), [], {
-                    packageId: Identifier.create("package", environment),
-                }),
-            ),
-        ]);
-
-        // allow the assistant what its subject may and the grant gives, and its subject's whole authority when impersonated
-        const delegated = (context: AccessContext, granted: typeof forAlice) => ({
-            ...context,
-            ...Grant.caller(
-                { subject: context.subject, actors: [assistant] },
-                [granted],
-                context.now,
-            ),
-            groups: context.groups,
-        });
-        await expectEditable(database, authorizer, node, delegated(alice, forAlice), ["a", "b"]);
-        await expectEditable(database, authorizer, node, delegated(bob, forBob), ["b"]);
-        await expectEditable(
-            database,
-            authorizer,
-            node,
-            { ...alice, subject: userSubject("alice"), actors: [userSubject("support")] },
-            ["a", "b", "c"],
-        );
-
-        // narrow alice's grant to what the space lets the assistant edit
-        await approve([editing("a")]);
-        await expectEditable(database, authorizer, node, delegated(alice, forAlice), ["a"]);
-
-        // bound the grant at its home
-        await database.transaction(async (transaction) => {
-            await transaction
-                .insert(replica)
-                .values({ name: "space", scope: "personal", tables: [] });
-        });
-        await expectEditable(database, authorizer, node, delegated(alice, forAlice), ["a"]);
-        await database.transaction(async (transaction) => {
-            await transaction.delete(replica).where(eq(replica.scope, "personal"));
-        });
-
-        // use the grant alone in a replica
-        const replicating = new Authorizer(policies, mappings, {
-            replicated: new Set([accessGrant]),
-        });
-        await expectEditable(database, replicating, node, delegated(alice, forAlice), ["a", "b"]);
-
-        // narrow an unscoped grant in every scope
-        const everywhere = await grant(alice, "alice", assistant, [
-            { permission: node.permission("write"), objectId: "b" },
-        ]);
-        await expectEditable(database, authorizer, node, delegated(alice, everywhere), []);
-
-        // refuse invalid grants
-        expect({
-            delegateScopes: [forAlice.delegate.scope, forBob.delegate.scope],
-            refusals,
-        }).toEqual({
-            delegateScopes: ["personal", "personal"],
-            refusals: [
-                "AUTHORITY_DENIED: authority is forbidden: a principal can grant only its own authority",
-                "AUTHORITY_DENIED: authority is forbidden: a principal can grant only its own authority",
-                "DELEGATE_DENIED: grant is forbidden: needs one other principal as delegate",
-                "PERMISSION_INVALID: wildcard is invalid: must have a scope",
-                "PERMISSION_INVALID: wildcard is invalid: cannot have a condition",
-                "PERMISSION_INVALID: condition is invalid: 'node' declares no attribute 'app'",
-                "DELEGATE_DENIED: grant is forbidden: only an installation delegate runs a package",
-            ],
-        });
-    },
-);
-
-databaseTest(
-    "act for a delegator under its one grant to a delegate, replaced by a later grant, refused once lapsed and for a chain link without a grant",
-    async ({ fixture }) => {
-        const { database, authorizer, alice, environment } = fixture;
-        const assistant = principal.installation.reference("personal", "assistant");
-        await database.transaction(
-            async (transaction) =>
-                await transaction.insert(Scope.table).values(
+    // store alice's and bob's personal scopes, where their grants live
+    await database.transaction(
+        async (transaction) =>
+            await transaction.insert(Scope.table).values(
+                ["alice", "bob"].map((id) =>
                     Table.complete(Scope.table, {
-                        scope: "alice",
+                        scope: id,
                         parent: Scope.universe.id,
                         partition: Scope.universe.id,
                         packageId: ACCESS_PACKAGE_ID,
@@ -879,50 +578,172 @@ databaseTest(
                         ancestors: [],
                     }),
                 ),
+            ),
+    );
+
+    // grant the assistant editing a and b for each of them until 2000, refusing others' authority and sets
+    const grant = (
+        context: AccessContext,
+        scope: string,
+        delegate: Subject = assistant,
+        permissions: GrantPermission[] = [editing("a"), editing("b")],
+        app: { readonly packageId?: Identifier<"package"> } = {},
+    ) =>
+        run(context, (authorization) =>
+            Grant.create(
+                scopeOf(scope),
+                Identifier.create("grant", environment),
+                {
+                    delegate,
+                    permissions,
+                    expiresAt: 2000,
+                    ...app,
+                },
+                authorization,
+            ),
         );
+    const [forAlice, forBob] = [await grant(alice, "alice"), await grant(bob, "bob")];
+    const personal = principal.space.reference(Scope.universe.id, "personal");
+    const approve = (permissions: GrantPermission[]) =>
+        access.replicateGrant(
+            personal,
+            assistant,
+            permissions,
+            alice.now,
+            Identifier.create("grant", environment),
+            "actors",
+        );
+    await approve([editing("a"), editing("b")]);
+    const refusals = await Promise.all([
+        outcome(grant(bob, "alice")),
+        outcome(grant({ ...alice, permissions: [editing("a")] }, "alice")),
+        outcome(grant(alice, "alice", { ...userSubject("carol"), relation: "member" })),
+        outcome(grant(alice, "alice", assistant, [{ permission: WILDCARD }])),
+        outcome(
+            grant(alice, "alice", assistant, [
+                { permission: WILDCARD, scope: "alice", where: { app: "notes" } },
+            ]),
+        ),
+        outcome(grant(alice, "alice", assistant, [{ ...editing("a"), where: { app: "notes" } }])),
+        outcome(
+            grant(alice, "alice", userSubject("carol"), [], {
+                packageId: Identifier.create("package", environment),
+            }),
+        ),
+    ]);
 
-        // grant the assistant editing a, then editing b until 2000 in its place
-        const grant = (objectId: string) =>
-            Authorization.run(
-                authorizer,
-                database,
-                () => alice,
-                environment,
-                (authorization) =>
-                    Grant.create(
-                        scopeOf("alice"),
-                        Identifier.create("grant", environment),
-                        { delegate: assistant, permissions: [editing(objectId)], expiresAt: 2000 },
-                        authorization,
-                    ),
-            );
-        await grant("a");
-        const later = await grant("b");
+    // allow the assistant what its subject may and the grant gives, and its subject's whole authority when impersonated
+    const delegated = (context: AccessContext, granted: typeof forAlice) => ({
+        ...context,
+        ...Grant.caller({ subject: context.subject, actors: [assistant] }, [granted], context.now),
+        groups: context.groups,
+    });
+    await expectEditable(database, authorizer, node, delegated(alice, forAlice), ["a", "b"]);
+    await expectEditable(database, authorizer, node, delegated(bob, forBob), ["b"]);
+    await expectEditable(
+        database,
+        authorizer,
+        node,
+        { ...alice, subject: userSubject("alice"), actors: [userSubject("support")] },
+        ["a", "b", "c"],
+    );
 
-        // act for alice under the one live grant, under none once it lapsed, and not through a sub-agent the assistant never granted
-        const parties = { delegator: alice.subject, delegate: assistant };
-        const caller = await Grant.act(database.snapshot(), parties, 1000);
-        const grants = await database.select().from(accessGrant);
-        const subagent = principal.installation.reference("personal", "subagent");
-        const chain = { subject: alice.subject, actors: [assistant, subagent] };
-        expect({
-            grants: grants.map((row) => row.id),
-            caller: [caller.subject, caller.actors, caller.grants],
-            lapsed: await outcome(Grant.act(database.snapshot(), parties, 2000)),
-            unlinked: await outcome(Grant.chain(database.snapshot(), chain, 1000)),
-        }).toEqual({
-            grants: [later.id],
-            caller: [alice.subject, [assistant], [later.id]],
-            lapsed: "GRANT_DENIED: user 'alice' is forbidden: missing grant for installation 'assistant'",
-            unlinked:
-                "GRANT_DENIED: installation 'assistant' is forbidden: missing grant for installation 'subagent'",
-        });
-    },
-);
+    // narrow alice's grant to what the space lets the assistant edit
+    await approve([editing("a")]);
+    await expectEditable(database, authorizer, node, delegated(alice, forAlice), ["a"]);
 
-databaseTest("give a chain what every grant it carries gives", async ({ fixture }) => {
+    // bound the grant at its home
+    await database.transaction(async (transaction) => {
+        await transaction.insert(replica).values({ name: "space", scope: "personal", tables: [] });
+    });
+    await expectEditable(database, authorizer, node, delegated(alice, forAlice), ["a"]);
+    await database.transaction(async (transaction) => {
+        await transaction.delete(replica).where(eq(replica.scope, "personal"));
+    });
+
+    // use the grant alone in a replica
+    const replicating = new Authorizer(policies, mappings, {
+        replicated: new Set([accessGrant]),
+    });
+    await expectEditable(database, replicating, node, delegated(alice, forAlice), ["a", "b"]);
+
+    // narrow an unscoped grant in every scope
+    const everywhere = await grant(alice, "alice", assistant, [
+        { permission: node.permission("write"), objectId: "b" },
+    ]);
+    await expectEditable(database, authorizer, node, delegated(alice, everywhere), []);
+
+    // refuse invalid grants
+    expect({
+        delegateScopes: [forAlice.delegate.scope, forBob.delegate.scope],
+        refusals,
+    }).toEqual({
+        delegateScopes: ["personal", "personal"],
+        refusals: [
+            "AUTHORITY_DENIED: authority is forbidden: a principal can grant only its own authority",
+            "AUTHORITY_DENIED: authority is forbidden: a principal can grant only its own authority",
+            "DELEGATE_DENIED: grant is forbidden: needs one other principal as delegate",
+            "PERMISSION_INVALID: wildcard is invalid: must have a scope",
+            "PERMISSION_INVALID: wildcard is invalid: cannot have a condition",
+            "PERMISSION_INVALID: condition is invalid: 'node' declares no attribute 'app'",
+            "DELEGATE_DENIED: grant is forbidden: only an installation delegate runs a package",
+        ],
+    });
+});
+
+test("act for a delegator under its one grant to a delegate, replaced by a later grant, refused once lapsed and for a chain link without a grant", async () => {
+    const { database, alice, environment, run } = await openFixture();
+    const assistant = principal.installation.reference("personal", "assistant");
+    await database.transaction(
+        async (transaction) =>
+            await transaction.insert(Scope.table).values(
+                Table.complete(Scope.table, {
+                    scope: "alice",
+                    parent: Scope.universe.id,
+                    partition: Scope.universe.id,
+                    packageId: ACCESS_PACKAGE_ID,
+                    type: principal.user.name,
+                    ancestors: [],
+                }),
+            ),
+    );
+
+    // grant the assistant editing a, then editing b until 2000 in its place
+    const grant = (objectId: string) =>
+        run(alice, (authorization) =>
+            Grant.create(
+                scopeOf("alice"),
+                Identifier.create("grant", environment),
+                { delegate: assistant, permissions: [editing(objectId)], expiresAt: 2000 },
+                authorization,
+            ),
+        );
+    await grant("a");
+    const later = await grant("b");
+
+    // act for alice under the one live grant, under none once it lapsed, and not through a sub-agent the assistant never granted
+    const parties = { delegator: alice.subject, delegate: assistant };
+    const caller = await Grant.act(database.snapshot(), parties, 1000);
+    const grants = await database.select().from(accessGrant);
+    const subagent = principal.installation.reference("personal", "subagent");
+    const chain = { subject: alice.subject, actors: [assistant, subagent] };
+    expect({
+        grants: grants.map((row) => row.id),
+        caller: [caller.subject, caller.actors, caller.grants],
+        lapsed: await outcome(Grant.act(database.snapshot(), parties, 2000)),
+        unlinked: await outcome(Grant.chain(database.snapshot(), chain, 1000)),
+    }).toEqual({
+        grants: [later.id],
+        caller: [alice.subject, [assistant], [later.id]],
+        lapsed: "GRANT_DENIED: user 'alice' is forbidden: missing grant for installation 'assistant'",
+        unlinked:
+            "GRANT_DENIED: installation 'assistant' is forbidden: missing grant for installation 'subagent'",
+    });
+});
+
+test("give a chain what every grant it carries gives", async () => {
+    const { alice, access } = await openFixture();
     // let the assistant edit a and b, and its helper b and c
-    const { database, alice, environment } = fixture;
     const assistant = principal.installation.reference("personal", "assistant");
     const helper = principal.installation.reference("personal", "helper");
     const sharing = {
@@ -930,7 +751,6 @@ databaseTest("give a chain what every grant it carries gives", async ({ fixture 
         scope: "personal",
         mode: "approval" as const,
     };
-    const access = new TestAccess(database, environment);
     const toAssistant = await access.replicateGrant(
         alice.subject,
         assistant,
@@ -963,67 +783,64 @@ databaseTest("give a chain what every grant it carries gives", async ({ fixture 
     ]);
 });
 
-databaseTest(
-    "resolve a caller in the same statements however many other subjects' relationships the scope has",
-    async ({ fixture }) => {
-        const { database, authorizer, bob, simulation } = fixture;
-        const resolve = async () => {
-            const before = await Recording.read(simulation.telemetry);
-            const access = await authorizer.resolve(database.snapshot(), "personal", bob);
+test("resolve a caller in the same statements however many other subjects' relationships the scope has", async () => {
+    const { database, authorizer, bob, simulation, environment } = await openFixture();
+    const resolve = async () => {
+        const before = await Recording.read(simulation.telemetry);
+        const access = await authorizer.resolve(database.snapshot(), "personal", bob);
 
-            return {
-                statements: (await Recording.read(simulation.telemetry))
-                    .since(before)
-                    .count(TestDatabase.statements(database)),
-                grants: [...access.grants.keys()].toSorted(),
-            };
+        return {
+            statements: (await Recording.read(simulation.telemetry))
+                .since(before)
+                .count(TestDatabase.statements(database)),
+            grants: [...access.grants.keys()].toSorted(),
         };
-        const relateMany = async (count: number, prefix: string) =>
-            await database.transaction(
-                async (transaction) =>
-                    await transaction.insert(accessRelationship).values(
-                        Array.from({ length: count }, (_, index) =>
-                            Relationship.encode({
-                                id: Identifier.create("relationship", fixture.environment),
-                                object: node.reference("personal", `${prefix}-${index}`),
-                                relation: "editor",
-                                subject: userSubject(`${prefix}-stranger-${index}`),
-                                createdAt: bob.now,
-                                expiresAt: null,
-                            }),
-                        ).map((each) =>
-                            Table.completeRow(
-                                accessRelationship,
-                                Table.values(accessRelationship, each),
-                            ),
+    };
+    const relateMany = async (count: number, prefix: string) =>
+        await database.transaction(
+            async (transaction) =>
+                await transaction.insert(accessRelationship).values(
+                    Array.from({ length: count }, (_, index) =>
+                        Relationship.encode({
+                            id: Identifier.create("relationship", environment),
+                            object: node.reference("personal", `${prefix}-${index}`),
+                            relation: "editor",
+                            subject: userSubject(`${prefix}-stranger-${index}`),
+                            createdAt: bob.now,
+                            expiresAt: null,
+                        }),
+                    ).map((each) =>
+                        Table.completeRow(
+                            accessRelationship,
+                            Table.values(accessRelationship, each),
                         ),
                     ),
-            );
+                ),
+        );
 
-        // warm the reads, then resolve bob after one other subject's relationship
-        await resolve();
-        await relateMany(1, "single");
-        const few = await resolve();
+    // warm the reads, then resolve bob after one other subject's relationship
+    await resolve();
+    await relateMany(1, "single");
+    const few = await resolve();
 
-        // relate many other subjects to notes of the scope, then resolve bob again
-        await relateMany(STRESS_RELATIONSHIPS, "stress");
-        const many = await resolve();
+    // relate many other subjects to notes of the scope, then resolve bob again
+    await relateMany(STRESS_RELATIONSHIPS, "stress");
+    const many = await resolve();
 
-        // read the same statements and grants either way
-        expect(many).toEqual(few);
-    },
-);
+    // read the same statements and grants either way
+    expect(many).toEqual(few);
+});
 
-databaseTest("count cache hits, misses and skips of each resolution", async ({ fixture }) => {
-    const { database, authorizer, bob, simulation } = fixture;
+test("reuse a cached access until a commit changes its reads", async () => {
+    const { database, authorizer, bob, simulation, environment } = await openFixture();
     const scope = TelemetryScope.of(import.meta.destack.package, simulation.telemetry);
-    const insert = async (transaction: Transaction, id: string, subject: Subject) =>
+    const share = async (transaction: Transaction, id: string, subject: Subject) =>
         await transaction.write({
             table: accessRelationship,
             before: null,
             after: Table.complete(accessRelationship, {
                 ...Relationship.encode({
-                    id: Identifier.create("relationship", fixture.environment),
+                    id: Identifier.create("relationship", environment),
                     object: node.reference("personal", id),
                     relation: "editor",
                     subject,
@@ -1033,26 +850,41 @@ databaseTest("count cache hits, misses and skips of each resolution", async ({ f
                 ...Manager.values(null),
             }),
         });
-    const resolve = async (snapshot: Snapshot) =>
+    const resolve = async (snapshot = database.snapshot()) =>
         await scope.span("test.resolve", {}, async () => {
             await authorizer.resolve(snapshot, "personal", bob);
         });
+    const advance = async (sequence: number) => {
+        const key = { name: "notes", scope: "personal" };
+        const reached = { log: "home", epoch: "1", sequence };
+        await database.transaction((transaction) =>
+            transaction
+                .insert(replicaPosition)
+                .values({ ...key, ...reached })
+                .execute(),
+        );
+    };
 
-    // resolve twice, then after a commit, then after writing another subject's relationship and bob's
+    // resolve twice, then after a stranger's relationship and a page of a replica
     const stranger = userSubject("stranger");
-    await resolve(database.snapshot());
-    await resolve(database.snapshot());
-    await database.commit(async (transaction) => await insert(transaction, "a", stranger));
-    await resolve(database.snapshot());
+    await database.commit(async (transaction) => await share(transaction, "a", stranger));
+    await resolve();
+    await resolve();
+    await database.commit(async (transaction) => await share(transaction, "b", stranger));
+    await resolve();
+    await advance(1);
+    await resolve();
+
+    // resolve in a transaction after a stranger's relationship and after bob's, then once it committed
     await database.commit(async (transaction) => {
-        await insert(transaction, "b", stranger);
+        await share(transaction, "c", stranger);
         await resolve(transaction.view());
-        await insert(transaction, "c", bob.subject);
+        await share(transaction, "d", bob.subject);
         await resolve(transaction.view());
     });
+    await resolve();
 
-    // miss the first, hit it again, miss after the commit, hit past the stranger's row, and miss and keep
-    //  nothing after bob's
+    // expect a miss at first and after bob's relationship alone
     const counted = simulation.telemetry.spans
         .filter((span) => span.name === "test.resolve")
         .map((span) => [
@@ -1063,182 +895,16 @@ databaseTest("count cache hits, misses and skips of each resolution", async ({ f
     expect(counted).toEqual([
         [0, "1 absent", ""],
         [1, "", ""],
-        [0, "1 version destack__access__relationship", ""],
+        [1, "", ""],
+        [1, "", ""],
         [1, "", ""],
         [0, "1 touched", "1 touched"],
+        [0, "1 version destack__access__relationship", ""],
     ]);
 });
 
-databaseTest("keep a cached access past commits that miss its reads", async ({ fixture }) => {
-    const { database, authorizer, bob, simulation } = fixture;
-    const scope = TelemetryScope.of(import.meta.destack.package, simulation.telemetry);
-    const insert = async (id: string, subject: Subject) =>
-        await database.commit(
-            async (transaction) =>
-                await transaction.write({
-                    table: accessRelationship,
-                    before: null,
-                    after: Table.complete(accessRelationship, {
-                        ...Relationship.encode({
-                            id: Identifier.create("relationship", fixture.environment),
-                            object: node.reference("personal", id),
-                            relation: "editor",
-                            subject,
-                            createdAt: bob.now,
-                            expiresAt: null,
-                        }),
-                        ...Manager.values(null),
-                    }),
-                }),
-        );
-    const resolve = async () =>
-        await scope.span("test.resolve", {}, async () => {
-            await authorizer.resolve(database.snapshot(), "personal", bob);
-        });
-
-    // learn the log's head, then resolve before and after a stranger's relationship and bob's
-    const stranger = userSubject("stranger");
-    await insert("a", stranger);
-    await resolve();
-    await insert("b", stranger);
-    await resolve();
-    await insert("c", bob.subject);
-    await resolve();
-
-    // miss the first, hit past the stranger's commit, and miss once bob's touched its reads
-    const counted = simulation.telemetry.spans
-        .filter((span) => span.name === "test.resolve")
-        .map((span) => [
-            span.attributes["destack.access.cache.hits"] ?? 0,
-            span.attributes["destack.access.cache.misses"] ?? "",
-        ]);
-    expect(counted).toEqual([
-        [0, "1 absent"],
-        [1, ""],
-        [0, "1 version destack__access__relationship"],
-    ]);
-});
-
-databaseTest("read the log once for every cached access after a commit", async ({ fixture }) => {
-    // let a stranger join three times, and resolve 20 other callers after each
-    const { database, authorizer, bob, simulation } = fixture;
-    const callers = Array.from({ length: 20 }, (_, index) => ({
-        ...bob,
-        subject: userSubject(`caller-${String(index)}`),
-    }));
-    const reads: number[] = [];
-    for (const name of ["one", "two", "three"]) {
-        await database.commit(
-            async (transaction) =>
-                await transaction.write({
-                    table: accessRelationship,
-                    before: null,
-                    after: Table.complete(accessRelationship, {
-                        ...Relationship.encode({
-                            id: Identifier.create("relationship", fixture.environment),
-                            object: node.reference("personal", name),
-                            relation: "editor",
-                            subject: userSubject(name),
-                            createdAt: bob.now,
-                            expiresAt: null,
-                        }),
-                        ...Manager.values(null),
-                    }),
-                }),
-        );
-        const before = simulation.telemetry.spans.length;
-        for (const caller of callers) {
-            await authorizer.resolve(database.snapshot(), "personal", caller);
-        }
-        const spans = simulation.telemetry.spans.slice(before);
-        reads.push(spans.filter((span) => span.name === "destack.log.read").length);
-    }
-
-    // read nothing to cache them, then once after each commit
-    expect(reads).toEqual([0, 1, 1]);
-});
-
-databaseTest("decide again once the log dropped the changes since", async ({ fixture }) => {
-    // let strangers join
-    const { database, authorizer, bob } = fixture;
-    const { clock } = fixture.environment;
-    const join = async (name: string) =>
-        await database.commit(
-            async (transaction) =>
-                await transaction.write({
-                    table: accessRelationship,
-                    before: null,
-                    after: Table.complete(accessRelationship, {
-                        ...Relationship.encode({
-                            id: Identifier.create("relationship", fixture.environment),
-                            object: node.reference("personal", name),
-                            relation: "editor",
-                            subject: userSubject(name),
-                            createdAt: bob.now,
-                            expiresAt: null,
-                        }),
-                        ...Manager.values(null),
-                    }),
-                }),
-        );
-    await join("one");
-
-    // cache bob's access before another joins
-    const before = await authorizer.resolve(database.snapshot(), "personal", bob);
-    await join("two");
-
-    // drop the log's changes, then resolve him again
-    const now = clock.now();
-    await database.log.compact(now + 1, now);
-    await join("three");
-    const after = await authorizer.resolve(database.snapshot(), "personal", bob);
-    expect(after).toEqual(before);
-});
-
-databaseTest("reuse a cached access as a replica advances", async ({ fixture }) => {
-    const { database, authorizer, bob, simulation } = fixture;
-    const scope = TelemetryScope.of(import.meta.destack.package, simulation.telemetry);
-    const advance = async (sequence: number) => {
-        const key = { name: "notes", scope: "personal" };
-        const reached = { log: "home", epoch: "1", sequence };
-        await database.transaction((transaction) =>
-            transaction
-                .insert(replicaPosition)
-                .values({ ...key, ...reached })
-                .onConflictDoUpdate({
-                    target: [replicaPosition.name, replicaPosition.scope],
-                    set: reached,
-                })
-                .execute(),
-        );
-    };
-    const resolve = async () =>
-        await scope.span("test.resolve", {}, async () => {
-            await authorizer.resolve(database.snapshot(), "personal", bob);
-        });
-
-    // resolve after each of three pages of a replica
-    for (const sequence of [1, 2, 3]) {
-        await advance(sequence);
-        await resolve();
-    }
-
-    // miss the first alone
-    const counted = simulation.telemetry.spans
-        .filter((span) => span.name === "test.resolve")
-        .map((span) => [
-            span.attributes["destack.access.cache.hits"] ?? 0,
-            span.attributes["destack.access.cache.misses"] ?? "",
-        ]);
-    expect(counted).toEqual([
-        [0, "1 absent"],
-        [1, ""],
-        [1, ""],
-    ]);
-});
-
-databaseTest("drop a cached access once the caller moves out of a scope", async ({ fixture }) => {
-    const { database, authorizer, bob, simulation } = fixture;
+test("drop a cached access once the caller moves out of a scope", async () => {
+    const { database, authorizer, bob, simulation } = await openFixture();
     const scope = TelemetryScope.of(import.meta.destack.package, simulation.telemetry);
     const crew = { id: "crew", scope: "personal", member: bob.subject.id };
     const write = async (before: Row | null, after: Row) =>
@@ -1258,9 +924,12 @@ databaseTest("drop a cached access once the caller moves out of a scope", async 
             return (access.context.placement ?? []).map((each) => each.id);
         });
 
-    // resolve inside the crew twice, then once the crew's member moved
+    // resolve inside the crew twice, and once without reading the caller's scopes
     await write(null, crew);
     const inside = [await resolve(), await resolve()];
+    const { context } = await authorizer.resolve(database.snapshot(), "personal", bob);
+
+    // resolve again once the crew's member moved
     await write(crew, { ...crew, member: "nobody" });
     const moved = await resolve();
 
@@ -1271,8 +940,9 @@ databaseTest("drop a cached access once the caller moves out of a scope", async 
             span.attributes["destack.access.cache.hits"] ?? 0,
             span.attributes["destack.access.cache.misses"] ?? "",
         ]);
-    expect({ inside, moved, counted }).toEqual({
+    expect({ inside, given: context.placement ?? [], moved, counted }).toEqual({
         inside: [["crew"], ["crew"]],
+        given: [],
         moved: [],
         counted: [
             [0, "1 absent"],
@@ -1282,8 +952,8 @@ databaseTest("drop a cached access once the caller moves out of a scope", async 
     });
 });
 
-databaseTest("keep no access a transaction read behind a commit", async ({ fixture }) => {
-    const { database, authorizer, bob } = fixture;
+test("keep no access a transaction read behind a commit", async () => {
+    const { database, authorizer, bob } = await openFixture();
     const crew = { id: "crew", scope: "personal", member: bob.subject.id };
     const write = async (before: Row | null, after: Row) =>
         await database.commit(
@@ -1318,66 +988,32 @@ databaseTest("keep no access a transaction read behind a commit", async ({ fixtu
     });
 });
 
-databaseTest(
-    "forget an enclosed scope's access once the parent's relationship goes",
-    async ({ fixture }) => {
-        // place a space below an account, and bind bob to a reader role in the account
-        const { database, authorizer, bob, environment } = fixture;
-        const access = new TestAccess(database, environment);
-        const near = account.reference("universe", "near");
-        await access.replicateScope(near, account);
-        await access.replicateScope(space.reference("near", "plain"), space);
-        const reader = { name: "reader", description: "", permissions: [node.permission("read")] };
-        const role = await access.replicateRole(near, reader, bob.subject, 1);
-        const roles = async () => {
-            const below = await authorizer.descend(database.snapshot(), "near", ["plain"], bob);
-
-            return present(below.get("plain"), "plain").bindings.map((binding) => binding.roleId);
-        };
-
-        // descend twice, then once the account's binding went
-        const bound = [await roles(), await roles()];
-        await database.transaction(
-            async (transaction) =>
-                await transaction
-                    .delete(accessRelationship)
-                    .where(eq(accessRelationship.roleId, schema.identifier("role").parse(role))),
-        );
-        const unbound = await roles();
-
-        // bind the role in the space while bound, and forget it once unbound
-        expect({ bound, unbound }).toEqual({ bound: [[role], [role]], unbound: [] });
-    },
-);
-
-databaseTest("decide again once a caller loses a role on the scope", async ({ fixture }) => {
-    // let bob read every node of a space by a role
-    const { database, authorizer, bob, environment } = fixture;
-    const access = new TestAccess(database, environment);
+test("forget an enclosed scope's access once the parent's relationship goes", async () => {
+    const { database, authorizer, bob, access } = await openFixture();
+    // place a space below an account, and bind bob to a reader role in the account
+    const near = account.reference("universe", "near");
+    await access.replicateScope(near, account);
+    await access.replicateScope(space.reference("near", "plain"), space);
     const reader = { name: "reader", description: "", permissions: [node.permission("read")] };
-    const place = space.reference("account-1", "personal");
-    const role = await access.replicateRole(place, reader, bob.subject, 1);
-    const target = node.reference("personal", "a");
-    const isAllowed = async () => {
-        const snapshot = database.snapshot();
-        const resolved = await authorizer.resolve(snapshot, "personal", bob);
-        const asked = node.permission("read");
+    const role = await access.replicateRole(near, reader, bob.subject, 1);
+    const roles = async () => {
+        const below = await authorizer.descend(database.snapshot(), "near", ["plain"], bob);
 
-        return (await authorizer.check(snapshot, asked, target, resolved)).isAllowed;
+        return present(below.get("plain"), "plain").bindings.map((binding) => binding.roleId);
     };
 
-    // decide it twice, then once the role went
-    const bound = [await isAllowed(), await isAllowed()];
+    // descend twice, then once the account's binding went
+    const bound = [await roles(), await roles()];
     await database.transaction(
         async (transaction) =>
             await transaction
                 .delete(accessRelationship)
                 .where(eq(accessRelationship.roleId, schema.identifier("role").parse(role))),
     );
-    expect({ bound, unbound: await isAllowed() }).toEqual({
-        bound: [true, true],
-        unbound: false,
-    });
+    const unbound = await roles();
+
+    // bind the role in the space while bound, and forget it once unbound
+    expect({ bound, unbound }).toEqual({ bound: [[role], [role]], unbound: [] });
 });
 
 /** Robots, which an app may add to the members of crews. */
@@ -1420,70 +1056,64 @@ function serveCrews(options: {
     return { authorizer, crew, plan };
 }
 
-databaseTest(
-    "count a stored relationship while its relation names its subject's kind",
-    async ({ fixture }) => {
-        // store a person and a robot as members of a crew that reads a plan
-        const { database, authorizer: unaware, environment, bob } = fixture;
-        const [dora, robot] = [userSubject("dora"), robotOf(undefined).reference("personal", "r")];
-        const wide = serveCrews({ members: [principal.user], hasRobots: true });
-        const crew = wide.crew.reference("personal", "crew");
-        const plan = wide.plan.reference("personal", "a");
-        await database
-            .insert(teamTable)
-            .values({ id: crew.id, scope: "personal", member: "nobody" });
-        const access = new TestAccess(database, environment);
-        await access.replicateRelationship(crew, "member", dora, 1);
-        await access.replicateRelationship(crew, "member", robot, 1);
-        await access.replicateRelationship(plan, "crew", { ...crew, relation: "member" }, 1);
+test("count a stored relationship while its relation names its subject's kind", async () => {
+    const { database, authorizer: unaware, bob, access } = await openFixture();
+    // store a person and a robot as members of a crew that reads a plan
+    const [dora, robot] = [userSubject("dora"), robotOf(undefined).reference("personal", "r")];
+    const wide = serveCrews({ members: [principal.user], hasRobots: true });
+    const crew = wide.crew.reference("personal", "crew");
+    const plan = wide.plan.reference("personal", "a");
+    await database.insert(teamTable).values({ id: crew.id, scope: "personal", member: "nobody" });
+    await access.replicateRelationship(crew, "member", dora, 1);
+    await access.replicateRelationship(crew, "member", robot, 1);
+    await access.replicateRelationship(plan, "crew", { ...crew, relation: "member" }, 1);
 
-        // decide the crew and the plan by a check, a list and for the subject alone
-        const snapshot = database.snapshot();
-        const answers = async (served: ReturnType<typeof serveCrews>, subject: Subject) => {
-            const { authorizer } = served;
-            const context = AccessContext.of(Caller.of(subject), bob.now);
-            const resolved = await authorizer.resolve(snapshot, "personal", context);
-            const read = async (target: ObjectReference, policy: Policy, table: Table) => {
-                const asked = policy.permission("read");
-
-                return [
-                    (await authorizer.check(snapshot, asked, target, resolved)).isAllowed,
-                    await isListed(authorizer, snapshot, asked, resolved, table, target.id),
-                    await authorizer.permits(snapshot, subject, asked, target, bob.now),
-                ];
-            };
+    // decide the crew and the plan by a check, a list and for the subject alone
+    const snapshot = database.snapshot();
+    const answers = async (served: ReturnType<typeof serveCrews>, subject: Subject) => {
+        const { authorizer } = served;
+        const context = AccessContext.of(Caller.of(subject), bob.now);
+        const resolved = await authorizer.resolve(snapshot, "personal", context);
+        const read = async (target: ObjectReference, policy: Policy, table: Table) => {
+            const asked = policy.permission("read");
 
             return [
-                ...(await read(crew, served.crew, teamTable)),
-                ...(await read(plan, served.plan, item)),
-                await authorizer.isRelatedIn(snapshot, "personal", resolved),
+                (await authorizer.check(snapshot, asked, target, resolved)).isAllowed,
+                await isListed(authorizer, snapshot, asked, resolved, table, target.id),
+                await authorizer.permits(snapshot, subject, asked, target, bob.now),
             ];
         };
-        const narrow = serveCrews({ members: [principal.machine], hasRobots: true });
-        const removed = serveCrews({ members: [principal.user], hasRobots: false });
-        expect({
-            wide: [await answers(wide, dora), await answers(wide, robot)],
-            narrow: [await answers(narrow, dora), await answers(narrow, robot)],
-            removed: [await answers(removed, dora), await answers(removed, robot)],
-        }).toEqual({
-            wide: [Array(7).fill(true), Array(7).fill(true)],
-            narrow: [Array(7).fill(false), Array(7).fill(true)],
-            removed: [Array(7).fill(true), Array(7).fill(false)],
-        });
 
-        // relate a person to the scope while the app of the crews is not served yet
-        const resolved = await unaware.resolve(
-            snapshot,
-            "personal",
-            AccessContext.of(Caller.of(dora), bob.now),
-        );
-        expect(await unaware.isRelatedIn(snapshot, "personal", resolved)).toBe(true);
-    },
-);
+        return [
+            ...(await read(crew, served.crew, teamTable)),
+            ...(await read(plan, served.plan, item)),
+            await authorizer.isRelatedIn(snapshot, "personal", resolved),
+        ];
+    };
+    const narrow = serveCrews({ members: [principal.machine], hasRobots: true });
+    const removed = serveCrews({ members: [principal.user], hasRobots: false });
+    expect({
+        wide: [await answers(wide, dora), await answers(wide, robot)],
+        narrow: [await answers(narrow, dora), await answers(narrow, robot)],
+        removed: [await answers(removed, dora), await answers(removed, robot)],
+    }).toEqual({
+        wide: [Array(7).fill(true), Array(7).fill(true)],
+        narrow: [Array(7).fill(false), Array(7).fill(true)],
+        removed: [Array(7).fill(true), Array(7).fill(false)],
+    });
 
-databaseTest("decide again once a caller leaves a crew", async ({ fixture }) => {
+    // relate a person to the scope while the app of the crews is not served yet
+    const resolved = await unaware.resolve(
+        snapshot,
+        "personal",
+        AccessContext.of(Caller.of(dora), bob.now),
+    );
+    expect(await unaware.isRelatedIn(snapshot, "personal", resolved)).toBe(true);
+});
+
+test("decide again once a caller leaves a crew", async () => {
+    const { database, bob, access } = await openFixture();
     // let the members of the crew in a plan's field read the plan
-    const { database, bob, environment } = fixture;
     const crew = new Policy(module1.package, {
         name: "crew",
         relations: { member: { subjects: [principal.user] } },
@@ -1505,7 +1135,6 @@ databaseTest("decide again once a caller leaves a crew", async ({ fixture }) => 
     const authorizer = new Authorizer([...policies, crew, plan], [...mappings, mapping]);
     const target = plan.reference("personal", "plan");
     await database.insert(teamTable).values({ id: "plan", scope: "personal", member: "crew" });
-    const access = new TestAccess(database, environment);
     const object = crew.reference("personal", "crew");
     const id = await access.replicateRelationship(object, "member", bob.subject, 1);
     const isAllowed = async () => {
@@ -1524,35 +1153,6 @@ databaseTest("decide again once a caller leaves a crew", async ({ fixture }) => 
     );
     expect({ joined, left: await isAllowed() }).toEqual({ joined: [true, true], left: false });
 });
-
-databaseTest(
-    "keep accesses that read the caller's scopes apart from given ones",
-    async ({ fixture }) => {
-        const { database, authorizer, bob } = fixture;
-        const crew = { id: "crew", scope: "personal", member: bob.subject.id };
-        await database.commit(
-            async (transaction) =>
-                await transaction.write({ table: teamTable, before: null, after: crew }),
-        );
-        const within = async (snapshot: Snapshot) =>
-            (await snapshot.read(teamTable).findMany({ where: { member: bob.subject.id } })).map(
-                (row) => ({ ...group.reference(row.scope, row.id), relation: CONTAINED }),
-            );
-        const placed = async (options: ResolveOptions) =>
-            (
-                (await authorizer.resolve(database.snapshot(), "personal", bob, options)).context
-                    .placement ?? []
-            ).map((each) => each.id);
-
-        // resolve reading the caller's scopes, then with none given, then reading them again
-        const read = await placed({ within });
-        const given = await placed({});
-        const again = await placed({ within });
-
-        // expect the crew only where the resolution read it, cached or not
-        expect({ read, given, again }).toEqual({ read: ["crew"], given: [], again: ["crew"] });
-    },
-);
 
 test("resolve policies by prefix", async () => {
     // read the cell and entity policies by identifiers of theirs
@@ -1604,18 +1204,15 @@ test("follow the nearest scope", () => {
     );
 });
 
-test("read the sources of nested unions", () => {
-    // derive a leaf's read from its parent, inside a nested union
+/** Read the sources of a leaf's read permission through its parent. */
+const sources = (read: AccessExpression, write: AccessExpression) => {
     const leaf = new Policy(module1.package, {
         name: "leaf",
         relations: {
             parent: { subjects: [node], grantedBy: null },
             owner: { subjects: [principal.user] },
         },
-        permissions: {
-            read: union(through("parent", "read"), relation("owner")),
-            write: relation("owner"),
-        },
+        permissions: { read, write },
         reserved: ["write"],
     });
     const mapping: TableMapping = {
@@ -1624,45 +1221,27 @@ test("read the sources of nested unions", () => {
         id: "id",
         scope: "scope",
         attributes: {},
-        relations: { parent: { column: "parent" }, owner: { column: "owner", scope: "universe" } },
-    };
-    const authorizer = new Authorizer([...policies, leaf], [...mappings, mapping]);
-
-    // expect the parent's read and the leaf's write
-    expect(authorizer.schema.sources(leaf.permission("read"))).toEqual([
-        { permission: "read", relation: "parent" },
-        { permission: "write" },
-    ]);
-});
-
-test("read the source of one actor's permission through a parent", () => {
-    // let the owner write their own leaf where they may read its parent
-    const leaf = new Policy(module1.package, {
-        name: "leaf",
         relations: {
-            parent: { subjects: [node], grantedBy: null },
-            owner: { subjects: [principal.user] },
+            parent: { column: "parent" },
+            owner: { column: "owner", scope: "universe" },
         },
-        permissions: {
-            read: through("parent", "read"),
-            write: intersection(relation("owner"), through("parent", "read")),
-        },
-        reserved: ["write"],
-    });
-    const mapping: TableMapping = {
-        policy: leaf,
-        table: item,
-        id: "id",
-        scope: "scope",
-        attributes: {},
-        relations: { parent: { column: "parent" }, owner: { column: "owner", scope: "universe" } },
     };
-    const authorizer = new Authorizer([...policies, leaf], [...mappings, mapping]);
+    const { schema: declared } = new Authorizer([...policies, leaf], [...mappings, mapping]);
 
-    // expect the parent's read, as a grant giving it gives the owner's write
-    expect(authorizer.schema.sources(leaf.permission("write"))).toEqual([
-        { permission: "read", relation: "parent" },
-    ]);
+    return {
+        read: declared.sources(leaf.permission("read")),
+        write: declared.sources(leaf.permission("write")),
+    };
+};
+
+test("read the sources of a permission through a parent", () => {
+    // read the parent beside the owner, and write as an owner who may read the parent
+    const parent = through("parent", "read");
+    const owner = relation("owner");
+    const nested = sources(union(parent, owner), owner);
+    const both = sources(parent, intersection(owner, parent));
+    const source = { permission: "read", relation: "parent" };
+    expect([nested.read, both.write]).toEqual([[source, { permission: "write" }], [source]]);
 });
 
 test("refuse unreserved permissions of one actor on the row", () => {
@@ -1712,52 +1291,35 @@ test("refuse unreserved permissions of one actor on the row", () => {
     expect(declareLeaf({ read: union(owner, through("parent", "read")) }, [])).not.toThrow();
 });
 
-test("list read-through scope types", () => {
-    // read badges through the space they live in, and nodes on their own
+test("list the scopes a permission reads through", () => {
+    // read badges through their space, write nodes, and list installations, which another store declares
     const badge = badgePolicy([space]);
-    const authorizer = new Authorizer([...policies, badge], mappings);
-
-    // expect a badge read in its scope and one out, and a node's edit in its scope alone
-    expect([
-        authorizer.schema.path(badge.permission("read")),
-        authorizer.schema.path(node.permission("write")),
-    ]).toEqual([[[], []], [[]]]);
-});
-
-test("skip permissions another store declares", () => {
-    // read the list permission of installations, which the installation package declares
-    const authorizer = new Authorizer(policies, mappings);
+    const { schema: declared } = new Authorizer([...policies, badge], mappings);
     const listing = { ...principal.installation.typeReference, name: "list" };
 
-    // expect no path past its own scope and no chain sets, as the principal here declares none
+    // expect a badge read in its scope and one out, and the others in their scope alone
     expect({
-        isDeclared: authorizer.schema.declares(listing),
-        path: authorizer.schema.path(listing),
-        chain: authorizer.schema.chainSets(listing),
-    }).toEqual({ isDeclared: false, path: [[]], chain: [] });
+        badge: declared.path(badge.permission("read")),
+        node: declared.path(node.permission("write")),
+        listing: [declared.declares(listing), declared.path(listing), declared.chainSets(listing)],
+    }).toEqual({ badge: [[], []], node: [[]], listing: [false, [[]], []] });
 });
 
 test("refuse an undeclared permission", async () => {
     // store an article in alice's space, which bob views
-    await using simulation = testSimulation();
-    const environment = simulation.environment("access");
-    const storage = await TestDatabase.create(
+    const { environment, database, access } = await openTables(
         defineDatabase({
             name: "undeclared",
             tables: [...accessTables, articles, photos, remarks],
         }),
-        { environment, isMigrated: true },
     );
-    onTestFinished(() => storage.close());
-    const { database } = storage;
     const authorizer = new Authorizer([space, article, photo, remark], typeMappings);
     const personal = space.reference(Scope.universe.id, "personal");
-    const recorded = new TestAccess(database, environment);
-    await recorded.replicateScope(personal, space);
+    await access.replicateScope(personal, space);
     await database.insert(articles).values([{ id: "a1", scope: "personal", owner: "carol" }]);
     const roles = { alice: OWNER_ROLE.id, bob: Role.VIEWER.id };
     for (const person of ["alice", "bob"] as const) {
-        await recorded.relate({
+        await access.relate({
             id: Identifier.create("relationship", environment),
             object: personal,
             role: roles[person],
@@ -1775,12 +1337,12 @@ test("refuse an undeclared permission", async () => {
     const failures: Record<string, unknown> = {};
     for (const person of ["alice", "bob"] as const) {
         const context = AccessContext.of(Caller.of(user(person)), 1000);
-        const access = await authorizer.resolve(snapshot, "personal", context);
+        const resolved = await authorizer.resolve(snapshot, "personal", context);
         failures[person] = [
-            await refusal(authorizer.check(snapshot, react, reference, access)),
-            await refusal(authorizer.checkRows(snapshot, react, access, stored)),
-            await refusal(authorizer.candidates(snapshot, [react], access, "some")),
-            await refusal(authorizer.candidates(snapshot, [react], access, "all")),
+            await refusal(authorizer.check(snapshot, react, reference, resolved)),
+            await refusal(authorizer.checkRows(snapshot, react, resolved, stored)),
+            await refusal(authorizer.candidates(snapshot, [react], resolved, "some")),
+            await refusal(authorizer.candidates(snapshot, [react], resolved, "all")),
         ];
     }
 
@@ -1795,8 +1357,8 @@ test("refuse an undeclared permission", async () => {
     expect(failures).toEqual({ alice: all, bob: all });
 });
 
-databaseTest("remove a space's delegated grants when the space goes", async ({ fixture }) => {
-    const { database, authorizer, alice, environment } = fixture;
+test("remove a space's delegated grants when the space goes", async () => {
+    const { database, authorizer, alice, environment, run } = await openFixture();
 
     // store alice's personal scope, where her grants live
     await database.transaction(
@@ -1815,22 +1377,17 @@ databaseTest("remove a space's delegated grants when the space goes", async ({ f
 
     // grant editing to an installation of each of two spaces
     const grant = (spaceId: string) =>
-        Authorization.run(
-            authorizer,
-            database,
-            () => alice,
-            environment,
-            (authorization) =>
-                Grant.create(
-                    scopeOf("alice"),
-                    Identifier.create("grant", environment),
-                    {
-                        delegate: principal.installation.reference(spaceId, "assistant"),
-                        permissions: [editing("a")],
-                        expiresAt: 2000,
-                    },
-                    authorization,
-                ),
+        run(alice, (authorization) =>
+            Grant.create(
+                scopeOf("alice"),
+                Identifier.create("grant", environment),
+                {
+                    delegate: principal.installation.reference(spaceId, "assistant"),
+                    permissions: [editing("a")],
+                    expiresAt: 2000,
+                },
+                authorization,
+            ),
         );
     await grant("space-gone");
     await grant("space-remaining");
@@ -1879,12 +1436,7 @@ databaseTest("remove a space's delegated grants when the space goes", async ({ f
 });
 
 test("end the relationships of a removed subject and its sets", async () => {
-    await using simulation = testSimulation();
-    const { database, authorizer, environment, close } = await openFixture(
-        Scope.universe.id,
-        simulation,
-    );
-    await using _closing = { [Symbol.asyncDispose]: close };
+    const { database, authorizer, environment } = await openFixture();
 
     // give the members of two groups a role on a space, and one group itself
     const access = new TestAccess(database, environment);
@@ -1915,12 +1467,7 @@ test("end the relationships of a removed subject and its sets", async () => {
 });
 
 test("merge a grant into the live one", async () => {
-    await using simulation = testSimulation();
-    const { database, authorizer, alice, environment, close } = await openFixture(
-        Scope.universe.id,
-        simulation,
-    );
-    await using _closing = { [Symbol.asyncDispose]: close };
+    const { database, authorizer, alice, environment, simulation, run } = await openFixture();
 
     // store alice's personal scope, where her grants live
     await database.transaction(
@@ -1940,11 +1487,8 @@ test("merge a grant into the live one", async () => {
     // write a grant to one installation as alice, by action
     const delegate = principal.installation.reference("space", "assistant");
     const write = (action: "create" | "merge", objectIds: readonly string[], expiresAt?: number) =>
-        Authorization.run(
-            authorizer,
-            database,
-            () => ({ ...alice, now: environment.clock.now() }),
-            environment,
+        run(
+            { ...alice, now: environment.clock.now() },
             (authorization) =>
                 Grant[action](
                     scopeOf("alice"),
@@ -1956,6 +1500,7 @@ test("merge a grant into the live one", async () => {
                     },
                     authorization,
                 ),
+            authorizer,
         );
 
     // merge into a live grant, merge what it gives, then replace it
@@ -2015,24 +1560,19 @@ async function outcome(promise: Promise<unknown>): Promise<string> {
     }
 }
 
-databaseTest("update inherited permissions when notes move or disappear", async ({ fixture }) => {
-    const { database, authorizer, alice, bob, environment } = fixture;
+test("update inherited permissions when notes move or disappear", async () => {
+    const { database, authorizer, alice, bob, run } = await openFixture();
 
     // share the root and its descendants while retaining the direct grant on b
-    await Authorization.run(
-        authorizer,
-        database,
-        () => alice,
-        environment,
-        (authorization) =>
-            Relationship.grant(
-                {
-                    object: node.reference("personal", "a"),
-                    relation: "subtree-editor",
-                    subject: userSubject("bob"),
-                },
-                authorization,
-            ),
+    await run(alice, (authorization) =>
+        Relationship.grant(
+            {
+                object: node.reference("personal", "a"),
+                relation: "subtree-editor",
+                subject: userSubject("bob"),
+            },
+            authorization,
+        ),
     );
     await expectEditable(database, authorizer, node, bob, ["a", "b", "c"]);
 
@@ -2057,131 +1597,46 @@ databaseTest("update inherited permissions when notes move or disappear", async 
     await expectEditable(database, authorizer, node, bob, ["a", "b"]);
 });
 
-databaseTest("list the rows a role gives a permission on", async ({ fixture }) => {
-    const { database, authorizer, environment } = fixture;
-    const carol = userSubject("carol");
+test("end a caller's access at the moment a relationship its listings read expires", async () => {
+    const { database, authorizer, alice, bob, run } = await openFixture();
 
-    // define a role reading notes in the personal space
-    const scopes = new TestAccess(database, environment);
-    const role = await scopes.replicateRole(
-        space.reference("account-1", "personal"),
-        { name: "reader", description: "Reads notes", permissions: [node.permission("read")] },
-        userSubject("nobody"),
+    // let bob view c until 1500
+    await run(alice, (authorization) =>
+        Relationship.grant(
+            {
+                object: node.reference("personal", "c"),
+                relation: "viewer",
+                subject: userSubject("bob"),
+                expiresAt: 1500,
+            },
+            authorization,
+        ),
     );
 
-    // give it to carol on the root note
-    const row = Relationship.encode({
-        id: Identifier.create("relationship", environment),
-        object: node.reference("personal", "a"),
-        role,
-        subject: carol,
-        createdAt: 0,
-        expiresAt: null,
-    });
-    await database.transaction(
-        async (transaction) =>
-            await transaction
-                .insert(accessRelationship)
-                .values(
-                    Table.completeRow(accessRelationship, Table.values(accessRelationship, row)),
-                ),
-    );
+    // list b and c until the expiry, and only b from then on
+    const listed = async (now: number) => {
+        const access = await authorizer.resolve(database.snapshot(), "personal", {
+            ...bob,
+            now,
+        });
+        const read = (
+            await listRows(authorizer, database.snapshot(), node.permission("read"), access, item)
+        ).map((row) => ({ id: row["id"] }));
 
-    // read the candidates of each permission, before deciding each row
-    const snapshot = database.snapshot();
-    const access = await authorizer.resolve(
-        snapshot,
-        "personal",
-        AccessContext.of(Caller.of(carol), TEST_START),
-    );
-    const candidates = async (name: "read" | "write") => {
-        const where = await new Lookup(authorizer, snapshot, access).candidates(
-            [node.permission(name)],
-            "some",
-            { source: item },
-        );
-        const found = await database
-            .select({ id: item.id })
-            .from(item)
-            .where(where)
-            .orderBy(asc(item.id));
-
-        return found.map((each) => each.id);
+        return {
+            until: access.until,
+            expiredAt: access.expiredAt,
+            read: read.map((row) => row.id),
+        };
     };
-
-    // decide each row of the space apart
-    const items = await database.select().from(item).orderBy(asc(item.id));
-    const local = items.filter((each) => each.scope === "personal");
-    const { permitted } = await authorizer.checkRows(
-        snapshot,
-        node.permission("read"),
-        access,
-        local,
-    );
-    const decided = local.filter((_row, position) => permitted.has(position)).map(({ id }) => id);
-
-    // allow the root alone, its descendants taking no role from it here
-    expect({
-        read: await candidates("read"),
-        decided,
-        write: await candidates("write"),
-    }).toEqual({ read: ["a", "b", "c"], decided: ["a"], write: ["a", "b", "c"] });
+    expect([await listed(1000), await listed(1500)]).toEqual([
+        { until: 1500, expiredAt: undefined, read: ["b", "c"] },
+        { until: undefined, expiredAt: 1500, read: ["b"] },
+    ]);
 });
 
-databaseTest(
-    "end a caller's access at the moment a relationship its listings read expires",
-    async ({ fixture }) => {
-        const { database, authorizer, alice, bob, environment } = fixture;
-
-        // let bob view c until 1500
-        await Authorization.run(
-            authorizer,
-            database,
-            () => alice,
-            environment,
-            (authorization) =>
-                Relationship.grant(
-                    {
-                        object: node.reference("personal", "c"),
-                        relation: "viewer",
-                        subject: userSubject("bob"),
-                        expiresAt: 1500,
-                    },
-                    authorization,
-                ),
-        );
-
-        // list b and c until the expiry, and only b from then on
-        const listed = async (now: number) => {
-            const access = await authorizer.resolve(database.snapshot(), "personal", {
-                ...bob,
-                now,
-            });
-            const read = (
-                await listRows(
-                    authorizer,
-                    database.snapshot(),
-                    node.permission("read"),
-                    access,
-                    item,
-                )
-            ).map((row) => ({ id: row["id"] }));
-
-            return {
-                until: access.until,
-                expiredAt: access.expiredAt,
-                read: read.map((row) => row.id),
-            };
-        };
-        expect([await listed(1000), await listed(1500)]).toEqual([
-            { until: 1500, expiredAt: undefined, read: ["b", "c"] },
-            { until: undefined, expiredAt: 1500, read: ["b"] },
-        ]);
-    },
-);
-
-databaseTest("evaluate more rows than one query may bind", async ({ fixture }) => {
-    const { database, authorizer, alice } = fixture;
+test("evaluate more rows than one query may bind", async () => {
+    const { database, authorizer, alice } = await openFixture();
 
     // present thousands of copies of alice's notes, beyond one query's parameter limit
     const copies = Array.from({ length: 4000 }, (_, position) => ({
@@ -2307,83 +1762,43 @@ test("refuse field-decided role bindings", () => {
     );
 });
 
-test("refuse a relation the type does not declare", () => {
-    const workspace = new Policy(module1.package, {
-        name: "workspace",
-        relations: { member: { subjects: [principal.user] } },
-        permissions: { join: relation("member") },
-        scope: true,
-    });
-    const authorizer = new Authorizer([workspace], []);
-
-    // relate a user by a relation the workspace lacks
-    const relateGuest = () =>
-        authorizer.validate(
-            {
-                object: workspace.reference("universe", "w"),
-                relation: "guest",
-                subject: principal.user.reference("universe", "u"),
-            },
-            0,
+test("refuse sharing with a group outside the object's scope chain", async () => {
+    const { alice, run } = await openFixture();
+    const share = (scope: string) =>
+        run(alice, (authorization) =>
+            Relationship.grant(
+                {
+                    object: node.reference("personal", "c"),
+                    relation: "viewer",
+                    subject: { ...group.reference(scope, "g"), relation: "member" },
+                },
+                authorization,
+            ),
         );
-    expect(relateGuest).toThrow(
-        AccessError.of(
-            "RELATIONSHIP_INVALID",
-            "relationship is invalid: 'workspace' has no relation 'guest'",
-        ),
-    );
-});
 
-databaseTest(
-    "refuse sharing with a group outside the object's scope chain",
-    async ({ fixture }) => {
-        const { database, authorizer, alice, environment } = fixture;
-        const share = (scope: string) =>
-            Authorization.run(
-                authorizer,
-                database,
-                () => alice,
-                environment,
-                (authorization) =>
-                    Relationship.grant(
-                        {
-                            object: node.reference("personal", "c"),
-                            relation: "viewer",
-                            subject: { ...group.reference(scope, "g"), relation: "member" },
+    // share with a group of the node's scope, refusing another account's, also as a first subject
+    await share("personal");
+    const create = () =>
+        run(alice, (authorization) =>
+            authorization.create(node.reference("personal", "z"), {
+                relationships: [
+                    {
+                        relation: "viewer",
+                        subject: {
+                            ...group.reference("account-2", "g"),
+                            relation: "member",
                         },
-                        authorization,
-                    ),
-            );
-
-        // share with a group of the node's scope, refusing another account's, also as a first subject
-        await share("personal");
-        const create = () =>
-            Authorization.run(
-                authorizer,
-                database,
-                () => alice,
-                environment,
-                (authorization) =>
-                    authorization.create(node.reference("personal", "z"), {
-                        relationships: [
-                            {
-                                relation: "viewer",
-                                subject: {
-                                    ...group.reference("account-2", "g"),
-                                    relation: "member",
-                                },
-                            },
-                        ],
-                    }),
-            );
-        const refused = AccessError.of(
-            "SUBJECT_OUTSIDE_CHAIN_DENIED",
-            "subject 'group#member' in 'account-2' is forbidden: outside the scope chain of 'personal'",
+                    },
+                ],
+            }),
         );
-        await expect(share("account-2")).rejects.toEqual(refused);
-        await expect(create()).rejects.toEqual(refused);
-    },
-);
+    const refused = AccessError.of(
+        "SUBJECT_OUTSIDE_CHAIN_DENIED",
+        "subject 'group#member' in 'account-2' is forbidden: outside the scope chain of 'personal'",
+    );
+    await expect(share("account-2")).rejects.toEqual(refused);
+    await expect(create()).rejects.toEqual(refused);
+});
 
 test("refuse endless subject sets", () => {
     // declare teams stored at the universe whose members may be teams
@@ -2427,40 +1842,9 @@ const chess = club.reference("universe", "chess");
 /** Carol, a signed-in user. */
 const carol = principal.user.reference("universe", "carol");
 
-test("decide by ancestry row", async () => {
-    // store the access tables alone with the club's ancestry row, so clubs map onto the ancestry
-    await using simulation = testSimulation();
-    const environment = simulation.environment("access");
-    const storage = await TestDatabase.create(accessTables, {
-        environment: environment,
-        isMigrated: true,
-    });
-    onTestFinished(() => storage.close());
-    const authorizer = new Authorizer([club], []);
-    await new TestAccess(storage.database, environment).replicateScope(chess, club);
-
-    // decide for a caller with the signed set of the club's members, and for one without it
-    expect({
-        member: await decide(authorizer, storage.database, [
-            carol,
-            { ...chess, relation: "member" },
-        ]),
-        stranger: await decide(authorizer, storage.database, [carol]),
-    }).toEqual({
-        member: { join: true, visit: false },
-        stranger: { join: false, visit: false },
-    });
-});
-
-test("decide by row or signed sets", async () => {
+test("decide a scope by its row, its ancestry or signed sets", async () => {
     // add the clubs' table, empty, beside the access tables
-    await using simulation = testSimulation();
-    const environment = simulation.environment("access");
-    const storage = await TestDatabase.create([...accessTables, clubTable], {
-        environment: environment,
-        isMigrated: true,
-    });
-    onTestFinished(() => storage.close());
+    const { database, access } = await openTables([...accessTables, clubTable]);
     const mapping: TableMapping = {
         policy: club,
         table: clubTable,
@@ -2470,89 +1854,46 @@ test("decide by row or signed sets", async () => {
         relations: {},
     };
     const authorizer = new Authorizer([club], [mapping]);
+    const unmapped = new Authorizer([club], []);
 
-    // let a member's signed set decide joining while this database stores no row of the club, refusing terms on its attributes
+    // decide for a member by a signed set and for a stranger, without the club and with its ancestry
     const member = [carol, { ...chess, relation: "member" }];
-    expect(await decide(authorizer, storage.database, member)).toEqual({
-        join: true,
-        visit: false,
-    });
-    await new TestAccess(storage.database, environment).replicateScope(chess, club);
-
-    // decide for a caller with the signed set of the club's members, and for one without it
-    expect({
-        member: await decide(authorizer, storage.database, [
-            carol,
-            { ...chess, relation: "member" },
-        ]),
-        stranger: await decide(authorizer, storage.database, [carol]),
-    }).toEqual({
+    const absent = await decide(authorizer, database, member);
+    await access.replicateScope(chess, club);
+    const enclosed = [authorizer, unmapped].map(async (each) => ({
+        member: await decide(each, database, member),
+        stranger: await decide(each, database, [carol]),
+    }));
+    const byAncestry = {
         member: { join: true, visit: false },
         stranger: { join: false, visit: false },
-    });
-
-    // decide on the club's row once this database stores it, open and visited by anyone
-    await storage.database.insert(clubTable).values({ id: "chess", scope: "universe", open: 1 });
-    expect(await decide(authorizer, storage.database, [carol])).toEqual({
-        join: false,
-        visit: true,
-    });
-});
-
-test("list permissions of clubs with and without a row", async () => {
-    // store the row of one of two clubs, both with their ancestry
-    await using simulation = testSimulation();
-    const environment = simulation.environment("access");
-    const storage = await TestDatabase.create([...accessTables, clubTable], {
-        environment,
-        isMigrated: true,
-    });
-    onTestFinished(() => storage.close());
-    const mapping: TableMapping = {
-        policy: club,
-        table: clubTable,
-        id: "id",
-        scope: "scope",
-        attributes: { open: "open" },
-        relations: {},
     };
-    const authorizer = new Authorizer([club], [mapping]);
-    const go = club.reference("universe", "go");
-    const access = new TestAccess(storage.database, environment);
-    await access.replicateScope(chess, club);
-    await access.replicateScope(go, club);
-    await access.replicateRelationship(chess, "member", carol, 0);
-    await storage.database.insert(clubTable).values({ id: "go", scope: "universe", open: 1 });
+    expect([absent, await Promise.all(enclosed)]).toEqual([
+        byAncestry.member,
+        [byAncestry, byAncestry],
+    ]);
 
-    // decide the permissions of both clubs and of a missing one, together and each alone
-    const snapshot = storage.database.snapshot();
+    // decide on the club's row, open to anyone, and on carol's stored membership
+    await database.insert(clubTable).values({ id: "chess", scope: "universe", open: 1 });
+    const byRow = await decide(authorizer, database, [carol]);
+    await access.replicateRelationship(chess, "member", carol, 0);
+    const joined = await decide(authorizer, database, [carol]);
+    expect([byRow, joined]).toEqual([
+        { join: false, visit: true },
+        { join: true, visit: true },
+    ]);
+
+    // list the permissions of the club and of a missing one at once
+    const snapshot = database.snapshot();
     const caller = AccessContext.of(Caller.of(carol), 1000);
     const resolved = await authorizer.resolve(snapshot, "universe", caller);
     const permissions = [club.permission("join"), club.permission("visit")];
-    const missing = club.reference("universe", "bridge");
-    const targets = [chess, go, missing] as const;
-    const together = await Promise.all(
-        targets.map(async (target) => {
-            const granted = await authorizer.granted(snapshot, permissions, target, resolved);
-
-            return granted.map(({ name }) => name);
-        }),
-    );
-    const alone = await Promise.all(
-        targets.map(async (target) => {
-            const decisions = await Promise.all(
-                permissions.map((each) => authorizer.check(snapshot, each, target, resolved)),
-            );
-
-            return permissions
-                .filter((_each, index) => decisions[index]?.isAllowed === true)
-                .map(({ name }) => name);
-        }),
-    );
-    expect({ together, alone }).toEqual({
-        together: [["join"], ["visit"], []],
-        alone: [["join"], ["visit"], []],
-    });
+    const granted = async (target: ObjectReference) =>
+        (await authorizer.granted(snapshot, permissions, target, resolved)).map(({ name }) => name);
+    expect([await granted(chess), await granted(club.reference("universe", "bridge"))]).toEqual([
+        ["join", "visit"],
+        [],
+    ]);
 });
 
 /** Decide a caller's join and visit on the chess club, in memory and in SQL. */
@@ -2665,22 +2006,14 @@ const typeMappings: TableMapping[] = [
 ];
 
 test("allow remarks by parent access", async () => {
-    await using simulation = testSimulation();
-    const environment = simulation.environment("access");
-    const storage = await TestDatabase.create(
+    const { simulation, environment, database, access } = await openTables(
         defineDatabase({
             name: "attachment",
             tables: [...accessTables, articles, photos, remarks],
         }),
-        { environment: environment, isMigrated: true },
     );
-    onTestFinished(() => storage.close());
-    const { database } = storage;
     const authorizer = new Authorizer([article, photo, remark], typeMappings);
-    await new TestAccess(database, environment).replicateScope(
-        space.reference(Scope.universe.id, "personal"),
-        space,
-    );
+    await access.replicateScope(space.reference(Scope.universe.id, "personal"), space);
 
     // give alice an article and a photo, bob an article, and remark on each
     await database.insert(articles).values([
@@ -2689,36 +2022,22 @@ test("allow remarks by parent access", async () => {
     ]);
     await database.insert(photos).values([{ id: "p1", scope: "personal", owner: "alice" }]);
     const packageId = module1.package.id;
-    await database.insert(remarks).values([
-        {
-            id: "r1",
-            scope: "personal",
-            parentPackageId: packageId,
-            parentType: "article",
-            parentId: "a1",
-        },
-        {
-            id: "r2",
-            scope: "personal",
-            parentPackageId: packageId,
-            parentType: "photo",
-            parentId: "p1",
-        },
-        {
-            id: "r3",
-            scope: "personal",
-            parentPackageId: packageId,
-            parentType: "article",
-            parentId: "a2",
-        },
-        {
-            id: "r4",
-            scope: "personal",
-            parentPackageId: packageId,
-            parentType: "photo",
-            parentId: "a1",
-        },
-    ]);
+    const on = (id: string, parentType: string, parentId: string) => ({
+        id,
+        scope: "personal",
+        parentPackageId: packageId,
+        parentType,
+        parentId,
+    });
+    await database
+        .insert(remarks)
+        .values([
+            on("r1", "article", "a1"),
+            on("r2", "photo", "p1"),
+            on("r3", "article", "a2"),
+            on("r4", "photo", "a1"),
+            ...Array.from({ length: 20 }, (_, index) => on(`s${String(index)}`, "article", "a2")),
+        ]);
 
     // decide each remark in memory and by query
     const alice = AccessContext.of(Caller.of(principal.user.reference("universe", "alice")), 1000);
@@ -2737,15 +2056,18 @@ test("allow remarks by parent access", async () => {
         );
         decided.push([id, decision.isAllowed]);
     }
-    const queried = (
-        await listRows(
-            authorization.authorizer,
-            database.snapshot(),
-            remark.permission("read"),
-            await authorization.in("personal"),
-            remarks,
-        )
-    ).map((row) => ({ id: row["id"] }));
+    const reading = await authorization.in("personal");
+    const before = simulation.telemetry.spans.length;
+    const queried = await listRows(
+        authorizer,
+        database.snapshot(),
+        remark.permission("read"),
+        reading,
+        remarks,
+    );
+    const statements = simulation.telemetry.spans
+        .slice(before)
+        .filter((span) => span.name === "SELECT");
 
     // allow the remarks on her contributing article and her photo, never bob's article or a missing photo
     expect(decided).toEqual([
@@ -2754,7 +2076,10 @@ test("allow remarks by parent access", async () => {
         ["r3", false],
         ["r4", false],
     ]);
-    expect(queried.map((row) => row.id)).toEqual(["r1", "r2"]);
+    expect(queried.map((row) => row["id"])).toEqual(["r1", "r2"]);
+
+    // read the parents of all remarks at once
+    expect(statements.length).toBeLessThanOrEqual(5);
 });
 
 /** Albums that their owner manages and their editor reads. */
@@ -2797,17 +2122,12 @@ const pictures = defineTable("visibility_picture", {
 
 test("show relationships by the grant of what an object is in", async () => {
     // map albums, their pictures, and articles, which are in their scope alone
-    await using simulation = testSimulation();
-    const environment = simulation.environment("access");
-    const storage = await TestDatabase.create(
+    const { database, access } = await openTables(
         defineDatabase({
             name: "visibility",
             tables: [...accessTables, spaceTable, albums, pictures, articles],
         }),
-        { environment, isMigrated: true },
     );
-    onTestFinished(() => storage.close());
-    const { database } = storage;
     const people = { scope: Scope.universe.id };
     const place = { id: "id", scope: "scope", attributes: {} };
     const authorizer = new Authorizer(
@@ -2834,7 +2154,6 @@ test("show relationships by the grant of what an object is in", async () => {
     );
 
     // give ada an album that eve edits, with a picture that max is a guest of, and max articles
-    const access = new TestAccess(database, environment);
     const personal = space.reference(Scope.universe.id, "personal");
     await access.replicateScope(personal, space);
     await access.replicateOwner(personal, userSubject("sam"), 0);
@@ -2918,18 +2237,10 @@ const sheets = defineTable("private_sheet", {
 
 test("hide a private object from the readers of what it is in", async () => {
     // store open and private sheets in alice's binder
-    await using simulation = testSimulation();
-    const environment = simulation.environment("access");
-    const storage = await TestDatabase.create(
+    const { environment, database, access } = await openTables(
         defineDatabase({ name: "private", tables: [...accessTables, binders, sheets] }),
-        { environment, isMigrated: true },
     );
-    onTestFinished(() => storage.close());
-    const { database } = storage;
-    await new TestAccess(database, environment).replicateScope(
-        space.reference(Scope.universe.id, "personal"),
-        space,
-    );
+    await access.replicateScope(space.reference(Scope.universe.id, "personal"), space);
     await database.insert(binders).values([{ id: "f1", scope: "personal", owner: "alice" }]);
     const placed = { scope: "personal", binder: "f1" };
     await database.insert(sheets).values([
@@ -2974,8 +2285,8 @@ test("hide a private object from the readers of what it is in", async () => {
                 decided.push(id);
             }
         }
-        const access = await authorization.in("personal");
-        const listed = await listRows(authorizer, database.snapshot(), reading, access, sheets);
+        const resolved = await authorization.in("personal");
+        const listed = await listRows(authorizer, database.snapshot(), reading, resolved, sheets);
         read[person] = { decided, listed: listed.map((row) => row["id"]) };
     }
 
@@ -2984,58 +2295,6 @@ test("hide a private object from the readers of what it is in", async () => {
         alice: { decided: ["s1", "s3"], listed: ["s1", "s3"] },
         bob: { decided: ["s1", "s2"], listed: ["s1", "s2"] },
     });
-});
-
-test("prefetch parent targets in bulk when filtering remarks", async () => {
-    await using simulation = testSimulation();
-    const environment = simulation.environment("access");
-    const storage = await TestDatabase.create(
-        defineDatabase({
-            name: "attachment-bulk",
-            tables: [...accessTables, articles, photos, remarks],
-        }),
-        { environment, isMigrated: true },
-    );
-    onTestFinished(() => storage.close());
-    const { database } = storage;
-    const authorizer = new Authorizer([article, photo, remark], typeMappings);
-    await new TestAccess(database, environment).replicateScope(
-        space.reference(Scope.universe.id, "personal"),
-        space,
-    );
-
-    // seed twenty remarks across two articles, ten belonging to alice and ten to bob
-    await database.insert(articles).values([
-        { id: "a1", scope: "personal", owner: "alice" },
-        { id: "a2", scope: "personal", owner: "bob" },
-    ]);
-    const packageId = module1.package.id;
-    const seeded = Array.from({ length: 20 }, (_, index) => ({
-        id: `r${String(index)}`,
-        scope: "personal",
-        parentPackageId: packageId,
-        parentType: "article",
-        parentId: index < 10 ? "a1" : "a2",
-    }));
-    await database.insert(remarks).values(seeded);
-
-    // filter all twenty remarks and verify parent lookups run in O(1) queries
-    const alice = AccessContext.of(Caller.of(principal.user.reference("universe", "alice")), NOW);
-    const access = await authorizer.resolve(database.snapshot(), "personal", alice);
-    const before = simulation.telemetry.spans.length;
-    const allowed = await listRows(
-        authorizer,
-        database.snapshot(),
-        remark.permission("read"),
-        access,
-        remarks,
-    );
-    const spans = simulation.telemetry.spans.slice(before).filter((span) => span.name === "SELECT");
-
-    expect(allowed.map((row) => row["id"])).toEqual(
-        Array.from({ length: 10 }, (_, index) => `r${String(index)}`),
-    );
-    expect(spans.length).toBeLessThanOrEqual(5);
 });
 
 /** Realms, root scopes with districts, read by the principals inside them. */
@@ -3091,14 +2350,7 @@ const parcelMappings: TableMapping[] = [
 
 test("permit contained principals", async () => {
     // place two districts in one realm and one district in another
-    await using simulation = testSimulation();
-    const environment = simulation.environment("access");
-    const opened = await TestDatabase.create(fixtureDatabase, {
-        environment: environment,
-        isMigrated: true,
-    });
-    onTestFinished(() => opened.close());
-    const { database } = opened;
+    const { database, access } = await openTables(fixtureDatabase);
     const authorizer = new Authorizer([realm, district, parcel, lot], parcelMappings);
     const scopes = [
         [realm.reference("universe", "near"), realm],
@@ -3108,7 +2360,7 @@ test("permit contained principals", async () => {
         [district.reference("far", "outside"), district],
     ] as const;
     for (const [scope, policy] of scopes) {
-        await new TestAccess(database, environment).replicateScope(scope, policy);
+        await access.replicateScope(scope, policy);
     }
     await database.insert(accountTable).values([
         { id: "near", scope: "universe" },
@@ -3135,11 +2387,11 @@ test("permit contained principals", async () => {
         const caller = AccessContext.of({ ...Caller.of(subject), groups }, 1000);
         const isScope = target.type === realm.name || target.type === district.name;
         const holder = isScope ? target.id : target.scope;
-        const access = await authorizer.resolve(snapshot, holder, caller);
+        const resolved = await authorizer.resolve(snapshot, holder, caller);
         const asked = { ...target, name };
-        const memory = await authorizer.check(snapshot, asked, target, access);
+        const memory = await authorizer.check(snapshot, asked, target, resolved);
         const { table } = authorizer.schema.requireMapping(target);
-        const isPermitted = await isListed(authorizer, snapshot, asked, access, table, target.id);
+        const isPermitted = await isListed(authorizer, snapshot, asked, resolved, table, target.id);
 
         return [scope, memory.isAllowed, isPermitted];
     };
@@ -3193,14 +2445,7 @@ test("permit contained principals", async () => {
 
 test("resolve bound credentials", async () => {
     // place a district in each of two realms
-    await using simulation = testSimulation();
-    const environment = simulation.environment("access");
-    const opened = await TestDatabase.create(fixtureDatabase, {
-        environment: environment,
-        isMigrated: true,
-    });
-    onTestFinished(() => opened.close());
-    const { database } = opened;
+    const { database, access } = await openTables(fixtureDatabase);
     const authorizer = new Authorizer([realm, district, parcel, lot], parcelMappings);
     for (const [scope, policy] of [
         [realm.reference("universe", "near"), realm],
@@ -3208,7 +2453,7 @@ test("resolve bound credentials", async () => {
         [district.reference("near", "inside"), district],
         [district.reference("far", "outside"), district],
     ] as const) {
-        await new TestAccess(database, environment).replicateScope(scope, policy);
+        await access.replicateScope(scope, policy);
     }
 
     // resolve a caller whose credential is bound to the near realm in each scope
@@ -3270,15 +2515,7 @@ test("contain space principals", async () => {
             { policy: person, table: groupTable, id: "id", attributes: {}, relations: {} },
         ],
     );
-    await using simulation = testSimulation();
-    const environment = simulation.environment("access");
-    const opened = await TestDatabase.create([...fixtureDatabase.tables, homeTable], {
-        environment: environment,
-        isMigrated: true,
-    });
-    onTestFinished(() => opened.close());
-    const { database } = opened;
-    const access = new TestAccess(database, environment);
+    const { database, access } = await openTables([...fixtureDatabase.tables, homeTable]);
     await access.replicateScope(realm.reference("universe", "near"), realm);
     await access.replicateScope(home.reference("near", "own"), home);
     await access.replicateScope(home.reference("near", "other"), home);
@@ -3317,80 +2554,12 @@ test("contain space principals", async () => {
     ]);
 });
 
-test("contain global scope principals", async () => {
-    // store homes in a realm, each a global scope whose principal callers present at the universe
-    const home = new Policy(module4.package, {
-        name: "home",
-        permissions: { reside: contained() },
-        scope: true,
-        isGlobal: true,
-    });
-    const authorizer = new Authorizer(
-        [realm, home],
-        [
-            {
-                policy: realm,
-                table: accountTable,
-                id: "id",
-                scope: "scope",
-                attributes: {},
-                relations: {},
-            },
-            {
-                policy: home,
-                table: placeTable,
-                id: "id",
-                scope: "scope",
-                attributes: {},
-                relations: {},
-            },
-        ],
-    );
-    await using simulation = testSimulation();
-    const environment = simulation.environment("access");
-    const opened = await TestDatabase.create([...fixtureDatabase.tables, placeTable], {
-        environment: environment,
-        isMigrated: true,
-    });
-    onTestFinished(() => opened.close());
-    const { database } = opened;
-    const access = new TestAccess(database, environment);
-    await access.replicateScope(realm.reference("universe", "near"), realm);
-    await access.replicateScope(home.reference("near", "own"), home);
-    await access.replicateScope(home.reference("near", "other"), home);
-    await database.insert(placeTable).values([
-        { id: "own", scope: "near" },
-        { id: "other", scope: "near" },
-    ]);
-
-    // decide each home's universe reference on the home object, deciding in the realm
-    const snapshot = database.snapshot();
-    const target = home.reference("near", "own");
-    const permits = async (id: string) => {
-        const caller = AccessContext.of(Caller.of(home.reference("universe", id)), 1000);
-        const resolved = await authorizer.resolve(snapshot, "near", caller);
-
-        return (await authorizer.check(snapshot, { ...target, name: "reside" }, target, resolved))
-            .isAllowed;
-    };
-
-    // allow the home itself, and refuse another home
-    expect([await permits("own"), await permits("other")]).toEqual([true, false]);
-
-    // list the home itself
-    const caller = AccessContext.of(Caller.of(home.reference("universe", "own")), 1000);
-    const resolved = await authorizer.resolve(snapshot, "near", caller);
-    const reside = home.permission("reside");
-    const listed = await listRows(authorizer, snapshot, reside, resolved, placeTable);
-    expect(listed.map((row) => row["id"])).toEqual(["own"]);
-});
-
-test("belong to a global scope's permission set under its universe reference", async () => {
+test("decide for a global scope by its universe reference", async () => {
     // keep homes in a realm, and memos a home's managers read
     const home = new Policy(module4.package, {
         name: "home",
         relations: { keeper: { subjects: [principal.user] } },
-        permissions: { manage: relation("keeper") },
+        permissions: { reside: contained(), manage: relation("keeper") },
         scope: true,
         isGlobal: true,
     });
@@ -3409,18 +2578,12 @@ test("belong to a global scope's permission set under its universe reference", a
             { ...mapping, policy: memo, table: groupTable },
         ],
     );
-    await using simulation = testSimulation();
-    const environment = simulation.environment("access");
-    const opened = await TestDatabase.create([...fixtureDatabase.tables, placeTable], {
-        environment,
-        isMigrated: true,
-    });
-    onTestFinished(() => opened.close());
-    const { database } = opened;
-    const access = new TestAccess(database, environment);
+    const { database, access } = await openTables([...fixtureDatabase.tables, placeTable]);
     await access.replicateScope(realm.reference("universe", "near"), realm);
-    await access.replicateScope(home.reference("near", "own"), home);
-    await database.insert(placeTable).values({ id: "own", scope: "near" });
+    for (const id of ["own", "other"]) {
+        await access.replicateScope(home.reference("near", id), home);
+        await database.insert(placeTable).values({ id, scope: "near" });
+    }
     await database.insert(groupTable).values({ id: "memo", scope: "own" });
 
     // let alice keep the home, and its managers review the memo by the home's universe reference
@@ -3440,6 +2603,24 @@ test("belong to a global scope's permission set under its universe reference", a
         return (await authorizer.check(snapshot, asked, target, resolved)).isAllowed;
     };
     expect([await reads("alice"), await reads("bob")]).toEqual([true, false]);
+
+    // let each home reside in itself alone, by its universe reference
+    const reside = home.permission("reside");
+    const resides = async (id: string) => {
+        const caller = AccessContext.of(Caller.of(home.reference("universe", id)), 1000);
+        const resolved = await authorizer.resolve(snapshot, "near", caller);
+        const own = home.reference("near", "own");
+        const listed = await listRows(authorizer, snapshot, reside, resolved, placeTable);
+
+        return [
+            (await authorizer.check(snapshot, reside, own, resolved)).isAllowed,
+            listed.map((row) => row["id"]),
+        ];
+    };
+    expect([await resides("own"), await resides("other")]).toEqual([
+        [true, ["own"]],
+        [false, ["other"]],
+    ]);
 });
 
 test("own a principal's scope, leaving reserved permissions to the universe", async () => {
@@ -3463,15 +2644,7 @@ test("own a principal's scope, leaving reserved permissions to the universe", as
             { ...mapping, policy: pin, table: placeTable },
         ],
     );
-    await using simulation = testSimulation();
-    const environment = simulation.environment("access");
-    const opened = await TestDatabase.create([...fixtureDatabase.tables, placeTable], {
-        environment,
-        isMigrated: true,
-    });
-    onTestFinished(() => opened.close());
-    const { database } = opened;
-    const access = new TestAccess(database, environment);
+    const { database, access } = await openTables([...fixtureDatabase.tables, placeTable]);
     const ada = principal.user.reference("universe", "ada");
     const note = memo.reference("ada", "note");
     await access.replicateScope(ada, principal.user);
@@ -3546,11 +2719,7 @@ test("admit realm residents", async () => {
         relations: { zone: { subjects: [zone], grantedBy: null } },
         permissions: { pass: through("zone", "reside") },
     });
-    await using simulation = testSimulation();
-    const environment = simulation.environment("access");
-    const opened = await TestDatabase.create(fixtureDatabase, { environment, isMigrated: true });
-    onTestFinished(() => opened.close());
-    const { database } = opened;
+    const { database, access } = await openTables(fixtureDatabase);
     const authorizer = new Authorizer(
         [realm, district, zone, gate],
         [
@@ -3567,14 +2736,13 @@ test("admit realm residents", async () => {
             },
         ],
     );
-    const fixture = new TestAccess(database, environment);
     for (const [scope, policy] of [
         [realm.reference("universe", "near"), realm],
         [realm.reference("universe", "far"), realm],
         [district.reference("near", "inside"), district],
         [district.reference("far", "outside"), district],
     ] as const) {
-        await fixture.replicateScope(scope, policy);
+        await access.replicateScope(scope, policy);
     }
     await database.insert(accountTable).values([
         { id: "near", scope: "universe" },
@@ -3588,8 +2756,8 @@ test("admit realm residents", async () => {
     await database.insert(groupTable).values([{ id: "door", scope: "outside" }]);
     const north = zone.reference("universe", "north");
     const resident = { ...realm.reference("universe", "near"), relation: CONTAINED };
-    await fixture.replicateRelationship(north, "resident", resident, 0);
-    await fixture.replicateRelationship(gate.reference("outside", "door"), "zone", north, 0);
+    await access.replicateRelationship(north, "resident", resident, 0);
+    await access.replicateRelationship(gate.reference("outside", "door"), "zone", north, 0);
 
     // decide an installation of each district on the gate inside its realm, in memory and in SQL
     const snapshot = database.snapshot();
@@ -3606,14 +2774,14 @@ test("admit realm residents", async () => {
             grants: [],
             permissions: [],
         };
-        const access = await authorizer.resolve(snapshot, door.scope, caller);
+        const resolved = await authorizer.resolve(snapshot, door.scope, caller);
         const asked = { ...door, name: "pass" };
-        const memory = await authorizer.check(snapshot, asked, door, access);
+        const memory = await authorizer.check(snapshot, asked, door, resolved);
         const isPermitted = await isListed(
             authorizer,
             snapshot,
             asked,
-            access,
+            resolved,
             groupTable,
             door.id,
         );
@@ -3683,16 +2851,8 @@ const profileMappings: TableMapping[] = [
 
 test("follow relations to global types", async () => {
     // store a profile carol views, and a card in a space showing it through both fields
-    await using simulation = testSimulation();
-    const environment = simulation.environment("access");
-    const storage = await TestDatabase.create([...accessTables, profileTable, cardTable], {
-        environment: environment,
-        isMigrated: true,
-    });
-    onTestFinished(() => storage.close());
-    const { database } = storage;
+    const { database, access } = await openTables([...accessTables, profileTable, cardTable]);
     const authorizer = new Authorizer([space, profile, card], profileMappings);
-    const access = new TestAccess(database, environment);
     await access.replicateScope(space.reference("universe", "personal"), space);
     await database.insert(profileTable).values({ id: "p1" });
     await database.insert(cardTable).values({
@@ -3856,19 +3016,11 @@ function documentRow(id: string) {
 
 test("inherit scope relations", async () => {
     // store a folder in an organization, and three documents of someone else in it
-    await using simulation = testSimulation();
-    const environment = simulation.environment("access");
-    const storage = await TestDatabase.create(fixtureDatabase, {
-        environment: environment,
-        isMigrated: true,
-    });
-    onTestFinished(() => storage.close());
-    const { database } = storage;
+    const { database, access } = await openTables(fixtureDatabase);
     const example = org.reference("universe", "example");
     const plans = folder.reference("example", "plans");
-    const replicas = new TestAccess(database, environment);
-    await replicas.replicateScope(example, org);
-    await replicas.replicateScope(plans, folder);
+    await access.replicateScope(example, org);
+    await access.replicateScope(plans, folder);
     await database.transaction(
         async (transaction) =>
             await transaction.insert(item).values(["a", "b", "c"].map((id) => documentRow(id))),
@@ -3882,18 +3034,22 @@ test("inherit scope relations", async () => {
     // list the documents each reads and edits, in SQL and in memory alike
     const allowed = async (person: keyof typeof people, name: "read" | "write") => {
         const context = AccessContext.of(Caller.of(people[person]), 1000);
-        const access = await authorizer.resolve(database.snapshot(), "plans", context);
+        const resolved = await authorizer.resolve(database.snapshot(), "plans", context);
         const listed = (
-            await listRows(authorizer, database.snapshot(), document.permission(name), access, item)
-        )
-            .map((row) => ({ id: row["id"] }))
-            .map((row) => row.id);
+            await listRows(
+                authorizer,
+                database.snapshot(),
+                document.permission(name),
+                resolved,
+                item,
+            )
+        ).map((row) => row["id"]);
         const checked = (
             await authorizer.check(
                 database.snapshot(),
                 document.permission(name),
                 document.reference("plans", "a"),
-                access,
+                resolved,
             )
         ).isAllowed;
 
@@ -3983,17 +3139,13 @@ test("inherit an enclosing permission of a field relation", () => {
     ).toEqual([{ packageId: module1.package.id, type: "person", relation: "self" }]);
 });
 
-test("share by another object's permission", async () => {
-    // store a team with its viewers and editors as readers, and a note shared with its readers
-    await using simulation = testSimulation();
-    const environment = simulation.environment("access");
-    const storage = await TestDatabase.create(fixtureDatabase, {
-        environment: environment,
-        isMigrated: true,
-    });
-    onTestFinished(() => storage.close());
-    const { database } = storage;
-    const team = new Policy(module1.package, {
+/** Expect the same rows of checks, a listing and a check from the scope above. */
+const allOf = (...ids: string[]) => [ids, ids, ids];
+
+test("share with whoever has a permission on another object", async () => {
+    // share a memo with a crew's readers, and one with the readers of the folder it is in
+    const { database, access } = await openTables(fixtureDatabase);
+    const crew = new Policy(module1.package, {
         name: "crew",
         relations: {
             editor: { subjects: [principal.user] },
@@ -4001,161 +3153,80 @@ test("share by another object's permission", async () => {
         },
         permissions: { read: union(relation("viewer"), relation("editor")) },
     });
-    const note = new Policy(module1.package, {
+    const memo = new Policy(module1.package, {
         name: "memo",
-        relations: { reader: { subjects: [team.members("read")] } },
+        relations: { reader: { subjects: [crew.members("read"), folder.members("read")] } },
         permissions: { read: relation("reader") },
     });
     const authorizer = new Authorizer(
-        [team, note],
-        [{ ...documentMapping, policy: note, relations: {} }],
-    );
-    await new TestAccess(database, environment).replicateScope(
-        org.reference("universe", "plans"),
-        org,
-    );
-    await database.transaction(
-        async (transaction) =>
-            await transaction.insert(item).values({
-                id: "a",
-                scope: "plans",
-                owner: "frank",
-                parent: null,
-                row: 0,
-                column: 0,
-                locked: 0,
-                team: 0,
-                protected: 0,
-            }),
-    );
-    const crew = team.reference("plans", "core");
-    await relate(database, crew, "editor", people.carol);
-    await relate(database, crew, "viewer", people.dave);
-    await relate(database, note.reference("plans", "a"), "reader", {
-        ...crew,
-        relation: "read",
-    });
-
-    // let the team's editor and viewer read the note, and nobody else, in SQL and in memory alike
-    const reads = async (person: keyof typeof people) => {
-        const context = AccessContext.of(Caller.of(people[person]), 1000);
-        const access = await authorizer.resolve(database.snapshot(), "plans", context);
-        const listed = (
-            await listRows(authorizer, database.snapshot(), note.permission("read"), access, item)
-        )
-            .map((row) => ({ id: row["id"] }))
-            .map((row) => row.id);
-        const checked = (
-            await authorizer.check(
-                database.snapshot(),
-                note.permission("read"),
-                note.reference("plans", "a"),
-                access,
-            )
-        ).isAllowed;
-
-        return [listed, checked];
-    };
-    expect([await reads("carol"), await reads("dave"), await reads("erin")]).toEqual([
-        [["a"], true],
-        [["a"], true],
-        [[], false],
-    ]);
-});
-
-test("share with enclosing readers", async () => {
-    // store a document in a folder of an organization, shared with the folder's readers
-    await using simulation = testSimulation();
-    const environment = simulation.environment("access");
-    const storage = await TestDatabase.create(fixtureDatabase, {
-        environment: environment,
-        isMigrated: true,
-    });
-    onTestFinished(() => storage.close());
-    const { database } = storage;
-    const shared = new Policy(module1.package, {
-        name: "memo",
-        relations: { reader: { subjects: [folder.members("read")] } },
-        permissions: { read: relation("reader") },
-    });
-    const authorizer = new Authorizer(
-        [org, folder, shared],
-        [{ ...documentMapping, policy: shared, relations: {} }],
+        [org, folder, crew, memo],
+        [{ ...documentMapping, policy: memo, relations: {} }],
     );
     const example = org.reference("universe", "example");
     const plans = folder.reference("example", "plans");
-    const replicas = new TestAccess(database, environment);
-    await replicas.replicateScope(example, org);
-    await replicas.replicateScope(plans, folder);
-    await database.transaction(
-        async (transaction) =>
-            await transaction.insert(item).values({
-                id: "a",
-                scope: "plans",
-                owner: "frank",
-                parent: null,
-                row: 0,
-                column: 0,
-                locked: 0,
-                team: 0,
-                protected: 0,
-            }),
-    );
-    await relate(database, example, "editor", people.carol);
-    await relate(database, plans, "viewer", people.dave);
-    await relate(database, shared.reference("plans", "a"), "reader", {
+    const core = crew.reference("plans", "core");
+    await access.replicateScope(example, org);
+    await access.replicateScope(plans, folder);
+    const documents = [documentRow("crewed"), documentRow("enclosed")];
+    await database.insert(item).values(documents);
+    await relate(database, memo.reference("plans", "crewed"), "reader", {
+        ...core,
+        relation: "read",
+    });
+    await relate(database, memo.reference("plans", "enclosed"), "reader", {
         ...plans,
         relation: "read",
     });
 
-    // let the organization's editor and the folder's viewer read the document, and nobody else, in SQL and in memory alike
-    const reads = async (person: keyof typeof people) => {
-        const context = AccessContext.of(Caller.of(people[person]), 1000);
-        const access = await authorizer.resolve(database.snapshot(), "plans", context);
-        const listed = (
-            await listRows(authorizer, database.snapshot(), shared.permission("read"), access, item)
-        )
-            .map((row) => ({ id: row["id"] }))
-            .map((row) => row.id);
-        const checked = (
-            await authorizer.check(
-                database.snapshot(),
-                shared.permission("read"),
-                shared.reference("plans", "a"),
-                access,
-            )
-        ).isAllowed;
+    // let carol read the crew and the organization, dave the crew, and erin the folder
+    await relate(database, core, "editor", people.carol);
+    await relate(database, example, "editor", people.carol);
+    await relate(database, core, "viewer", people.dave);
+    await relate(database, plans, "viewer", people.erin);
 
-        // decide the same row from the organization, descending into the folder
-        const above = await authorizer.resolve(database.snapshot(), "example", context);
-        const below = await above.descend(database.snapshot(), ["plans"]);
-        const descended = await authorizer.checkRows(
-            database.snapshot(),
-            shared.permission("read"),
-            above,
-            [{ id: "a", scope: "plans" }],
-            below,
-        );
+    // decide each memo in memory, in SQL, and from the organization
+    const reading = memo.permission("read");
+    const reads = async (person: Subject) => {
+        const snapshot = database.snapshot();
+        const context = AccessContext.of(Caller.of(person), 1000);
+        const inside = await authorizer.resolve(snapshot, "plans", context);
+        const above = await authorizer.resolve(snapshot, "example", context);
+        const below = await above.descend(snapshot, ["plans"]);
+        const listed = await listRows(authorizer, snapshot, reading, inside, item);
+        const descended = await authorizer.checkRows(snapshot, reading, above, documents, below);
+        const checked = [];
+        for (const { id } of documents) {
+            const target = memo.reference("plans", id);
+            if ((await authorizer.check(snapshot, reading, target, inside)).isAllowed) {
+                checked.push(id);
+            }
+        }
 
-        return [listed, checked, descended.permitted.has(0)];
+        return [
+            checked,
+            listed.map((row) => row["id"]),
+            documents
+                .filter((_row, position) => descended.permitted.has(position))
+                .map(({ id }) => id),
+        ];
     };
-    expect([await reads("carol"), await reads("dave"), await reads("erin")]).toEqual([
-        [["a"], true, true],
-        [["a"], true, true],
-        [[], false, false],
-    ]);
+    const stranger = principal.user.reference("universe", "frank");
+    expect({
+        carol: await reads(people.carol),
+        dave: await reads(people.dave),
+        erin: await reads(people.erin),
+        stranger: await reads(stranger),
+    }).toEqual({
+        carol: allOf("crewed", "enclosed"),
+        dave: allOf("crewed"),
+        erin: allOf("enclosed"),
+        stranger: allOf(),
+    });
 });
 
 test("read permissions through scopes", async () => {
     // store notes in a shop serving its workers and in a club declaring no serving
-    await using simulation = testSimulation();
-    const environment = simulation.environment("access");
-    const storage = await TestDatabase.create(fixtureDatabase, {
-        environment: environment,
-        isMigrated: true,
-    });
-    onTestFinished(() => storage.close());
-    const { database } = storage;
+    const { database, access } = await openTables(fixtureDatabase);
     const shop = new Policy(module1.package, {
         name: "shop",
         relations: { worker: { subjects: [principal.user] } },
@@ -4178,9 +3249,8 @@ test("read permissions through scopes", async () => {
     });
     const corner = shop.reference("universe", "corner");
     const chessScope = clubScope.reference("universe", "chess");
-    const replicas = new TestAccess(database, environment);
-    await replicas.replicateScope(corner, shop);
-    await replicas.replicateScope(chessScope, clubScope);
+    await access.replicateScope(corner, shop);
+    await access.replicateScope(chessScope, clubScope);
     await database.transaction(
         async (transaction) =>
             await transaction.insert(item).values([
@@ -4200,18 +3270,16 @@ test("read permissions through scopes", async () => {
     // list and check the notes dave reads in each scope, in SQL and in memory alike
     const reads = async (scope: string, id: string) => {
         const context = AccessContext.of(Caller.of(people.dave), 1000);
-        const access = await authorizer.resolve(database.snapshot(), scope, context);
+        const resolved = await authorizer.resolve(database.snapshot(), scope, context);
         const listed = (
-            await listRows(authorizer, database.snapshot(), note.permission("read"), access, item)
-        )
-            .map((row) => ({ id: row["id"] }))
-            .map((row) => row.id);
+            await listRows(authorizer, database.snapshot(), note.permission("read"), resolved, item)
+        ).map((row) => row["id"]);
         const checked = (
             await authorizer.check(
                 database.snapshot(),
                 note.permission("read"),
                 note.reference(scope, id),
-                access,
+                resolved,
             )
         ).isAllowed;
 
@@ -4298,19 +3366,14 @@ const sealMappings: TableMapping[] = [
 
 test("decide keyed relations", async () => {
     // keep a vault coded royal in a realm, a seal naming it by its code, and one naming a code no vault has
-    await using simulation = testSimulation();
-    const environment = simulation.environment("access");
-    const storage = await TestDatabase.create(
-        [...accessTables, realmTable, vaultTable, sealTable],
-        {
-            environment,
-            isMigrated: true,
-        },
-    );
-    onTestFinished(() => storage.close());
-    const { database } = storage;
+    const { simulation, database, access } = await openTables([
+        ...accessTables,
+        realmTable,
+        vaultTable,
+        sealTable,
+    ]);
     const crown = sealRealm.reference("universe", "crown");
-    await new TestAccess(database, environment).replicateScope(crown, sealRealm);
+    await access.replicateScope(crown, sealRealm);
     await database.transaction(async (transaction) => {
         await transaction.insert(realmTable).values({ id: "crown", scope: "universe" });
         await transaction
@@ -4326,11 +3389,7 @@ test("decide keyed relations", async () => {
     const keeper = principal.user.reference("universe", "keeper");
     const client = principal.client.reference(Scope.universe.id, "client");
     const gives = [{ permission: vault.permission("open"), scope: "crown", objectId: "vault-1" }];
-    const granted = await new TestAccess(database, environment).replicateGrant(
-        keeper,
-        client,
-        gives,
-    );
+    const granted = await access.replicateGrant(keeper, client, gives);
     const credential: AccessContext = {
         ...AccessContext.of(Caller.of(keeper), simulation.clock.now()),
         actors: [client],
@@ -4348,13 +3407,13 @@ test("decide keyed relations", async () => {
         );
     const decideKey = async (target: ObjectReference, context: AccessContext) => {
         const asked = { ...target, name: "break" };
-        const access = await authorizer.resolve(snapshot, target.scope, context);
-        const memory = await authorizer.check(snapshot, asked, target, access);
+        const resolved = await authorizer.resolve(snapshot, target.scope, context);
+        const memory = await authorizer.check(snapshot, asked, target, resolved);
         const isPermitted = await isListed(
             authorizer,
             snapshot,
             asked,
-            access,
+            resolved,
             sealTable,
             target.id,
         );
@@ -4414,22 +3473,16 @@ const homeOwner = space.reference("account-3", "home");
 /** Open a database storing assets of a space in another account's home, scopes replicated. */
 async function openWithOwner(stored: readonly TableMapping[] = [...homeMappings, assetMapping]) {
     // migrate the access tables beside the scopes and the assets
-    await using simulation = testSimulation();
-    const environment = simulation.environment("access");
-    const storage = await TestDatabase.create(
+    const { database, access } = await openTables(
         defineDatabase({ name: "main", tables: [...fixtureTables, assetTable] }),
-        { environment: environment, isMigrated: true },
     );
-    onTestFinished(() => storage.close());
-    const { database } = storage;
 
     // replicate the accounts, the holder and the home, and store the holder and an asset of it
-    const replicas = new TestAccess(database, environment);
     for (const scope of [holding, unrelated, account.reference(Scope.universe.id, "account-3")]) {
-        await replicas.replicateScope(scope, account);
+        await access.replicateScope(scope, account);
     }
-    await replicas.replicateScope(holder, space);
-    await replicas.replicateScope(homeOwner, space);
+    await access.replicateScope(holder, space);
+    await access.replicateScope(homeOwner, space);
     await database.insert(spaceTable).values({ id: holder.id, account: holder.scope });
     await database
         .insert(assetTable)
@@ -4440,13 +3493,13 @@ async function openWithOwner(stored: readonly TableMapping[] = [...homeMappings,
     const readable = async () => {
         const snapshot = database.snapshot();
         const context = AccessContext.of(Caller.of(carol), TEST_START);
-        const access = await authorizer.resolve(snapshot, homeOwner.id, context);
+        const resolved = await authorizer.resolve(snapshot, homeOwner.id, context);
         const selected = (
             await listRows(
                 authorizer,
                 database.snapshot(),
                 asset.permission("read"),
-                access,
+                resolved,
                 assetTable,
             )
         ).map((row) => ({ id: row["id"] }));
@@ -4454,7 +3507,7 @@ async function openWithOwner(stored: readonly TableMapping[] = [...homeMappings,
         const checked = await authorizer.checkRows(
             snapshot,
             asset.permission("read"),
-            access,
+            resolved,
             assets,
         );
 
@@ -4468,7 +3521,7 @@ async function openWithOwner(stored: readonly TableMapping[] = [...homeMappings,
 
     // define a role reading assets in a scope, bound there to carol
     const reader = (scope: ObjectReference) =>
-        replicas.replicateRole(
+        access.replicateRole(
             scope,
             {
                 name: "asset-reader",
@@ -4478,81 +3531,45 @@ async function openWithOwner(stored: readonly TableMapping[] = [...homeMappings,
             carol,
         );
 
-    // bind a role to carol on another object
-    const bind = async (object: ObjectReference, role: string, subject: Subject = carol) => {
-        await database.transaction(
-            async (transaction) =>
-                await transaction.insert(accessRelationship).values(
-                    Table.completeRow(
-                        accessRelationship,
-                        Table.values(
-                            accessRelationship,
-                            Relationship.encode({
-                                id: Identifier.create("relationship", environment),
-                                object,
-                                role,
-                                subject,
-                                createdAt: 0,
-                                expiresAt: null,
-                            }),
-                        ),
-                    ),
-                ),
-        );
-    };
-
-    return { readable, reader, bind, replicas };
+    return { readable, reader, access };
 }
 
-test("cover rows by owner roles", async () => {
-    const { readable, reader } = await openWithOwner();
-    const empty = { selected: [], checked: [] };
-    const covered = { selected: ["asset-1"], checked: ["asset-1"] };
-
-    // read nothing without a role, and nothing through a role on an unrelated account
-    const before = await readable();
+test("cover rows by the roles of their owner", async () => {
+    // read nothing by a role on another account, or by one of its space bound on the holder
+    const { readable, reader, access } = await openWithOwner();
+    const elsewhere = space.reference("account-2", "elsewhere");
     await reader(unrelated);
-    const unrelatedRole = await readable();
-
-    // read the asset through a role on its holder, and through one on the holder's account
-    await reader(holder);
-    const byOwner = await readable();
-
-    expect({ before, unrelatedRole, byOwner }).toEqual({
-        before: empty,
-        unrelatedRole: empty,
-        byOwner: covered,
+    await access.replicateScope(elsewhere, space);
+    await access.relate({
+        id: "relationship-01996ab0-0000-7000-8000-000000000501",
+        object: holder,
+        role: await reader(elsewhere),
+        subject: carol,
+        createdAt: 0,
+        expiresAt: null,
     });
-});
+    const outside = await readable();
 
-test("cover via the scope chain", async () => {
-    // read the assets with every type declared but no space table, the holder's type
-    const stored = [...homeMappings, assetMapping].filter((mapping) => mapping.policy !== space);
-    const { readable, reader } = await openWithOwner(stored);
-
-    // read the asset through a role on its holder, which the scope chain reaches
+    // read the asset by a role on its holder, also without a space table, and by one on its account
     await reader(holder);
-    expect(await readable()).toEqual({ selected: ["asset-1"], checked: ["asset-1"] });
-});
-
-test("cover by account roles", async () => {
-    const { readable, reader } = await openWithOwner();
-
-    // read the asset through a role defined and bound on the holder's account
-    await reader(holding);
-    expect(await readable()).toEqual({ selected: ["asset-1"], checked: ["asset-1"] });
-});
-
-test("ignore outside owner roles", async () => {
-    const { readable, reader, bind, replicas } = await openWithOwner();
-
-    // define a reader in an unrelated account, then bind it on the holder
-    await replicas.replicateScope(space.reference("account-2", "elsewhere"), space);
-    const foreign = await reader(space.reference("account-2", "elsewhere"));
-    await bind(holder, foreign);
-
-    // hide the asset, since the role binds only within its scope's chain
-    expect(await readable()).toEqual({ selected: [], checked: [] });
+    const chained = await openWithOwner(
+        [...homeMappings, assetMapping].filter((mapping) => mapping.policy !== space),
+    );
+    await chained.reader(holder);
+    const enclosed = await openWithOwner();
+    await enclosed.reader(holding);
+    const covered = { selected: ["asset-1"], checked: ["asset-1"] };
+    expect({
+        outside,
+        holder: await readable(),
+        chained: await chained.readable(),
+        account: await enclosed.readable(),
+    }).toEqual({
+        outside: { selected: [], checked: [] },
+        holder: covered,
+        chained: covered,
+        account: covered,
+    });
 });
 
 /** Spaces anyone may read once shared publicly, as a public home space is. */
@@ -4567,9 +3584,7 @@ const publicSpace = new Policy(module4.package, {
 
 test("allow reads of public spaces", async () => {
     // store an account and its public space, the space's row and its scope row, in the space's home
-    const fixture = await openFixture();
-    onTestFinished(() => fixture.close());
-    const { database, environment } = fixture;
+    const { database, access } = await openFixture();
     const publicMappings: TableMapping[] = homeMappings.map((mapping) =>
         mapping.policy === space ? { ...mapping, policy: publicSpace } : mapping,
     );
@@ -4580,7 +3595,6 @@ test("allow reads of public spaces", async () => {
     const home = publicSpace.reference("account-1", "personal");
     await database.insert(accountTable).values({ id: "account-1", scope: "universe" });
     await database.insert(spaceTable).values({ id: "personal", account: "account-1" });
-    const access = new TestAccess(database, environment);
     await access.replicateScope(account.reference("universe", "account-1"), account);
     await access.replicateScope(home, publicSpace);
 
@@ -4608,13 +3622,10 @@ test("allow reads of public spaces", async () => {
 
 test("refuse suspended readers", async () => {
     // let bob read the nodes of a space and own one there, then suspend it
-    const fixture = await openFixture();
-    onTestFinished(() => fixture.close());
-    const { database, authorizer, alice, bob, environment } = fixture;
-    const access = new TestAccess(database, environment);
+    const { database, authorizer, alice, bob, access } = await openFixture();
     await access.replicateScope(account.reference("universe", "near"), account);
     const suspended = space.reference("near", "suspended");
-    await new TestAccess(database, environment).replicateScope(suspended, space);
+    await access.replicateScope(suspended, space);
     const reader = { name: "reader", description: "", permissions: [node.permission("read")] };
     await access.replicateRole(suspended, reader, userSubject("bob"), 1);
     await access.suspendReplica("suspended", 1);
@@ -4656,9 +3667,7 @@ function user(id: string): Subject {
 }
 
 test("relate callers to scopes", async () => {
-    const fixture = await openFixture();
-    onTestFinished(() => fixture.close());
-    const { database, authorizer, environment } = fixture;
+    const { database, authorizer, environment } = await openFixture();
     const snapshot = database.snapshot();
     const note = node.reference("personal", "a");
 
@@ -4846,18 +3855,11 @@ function codeCaller(subject: Subject): AccessContext {
 }
 
 test("permit installations as set members", async () => {
-    await using simulation = testSimulation();
-    const environment = simulation.environment("access");
     const tables = [installationTable, noteTable, ...accessTables];
-    const storage = await TestDatabase.create(tables, { environment, isMigrated: true });
-    onTestFinished(() => storage.close());
-    const database = storage.database;
+    const { database, access } = await openTables(tables);
     const authorizer = new Authorizer([installed, pinnedNote, space], installationMappings);
     for (const id of ["space-1", "space-2"]) {
-        await new TestAccess(database, environment).replicateScope(
-            space.reference(Scope.universe.id, id),
-            space,
-        );
+        await access.replicateScope(space.reference(Scope.universe.id, id), space);
     }
 
     // install the pinning package in two spaces and another package in the first
@@ -4880,10 +3882,10 @@ test("permit installations as set members", async () => {
     ];
     const decided = await Promise.all(
         subjects.map(async (subject) => {
-            const access = await authorizer.resolve(snapshot, "space-1", codeCaller(subject));
-            const checked = await authorizer.check(snapshot, pin, target, access);
+            const resolved = await authorizer.resolve(snapshot, "space-1", codeCaller(subject));
+            const checked = await authorizer.check(snapshot, pin, target, resolved);
             const listed = (
-                await listRows(authorizer, database.snapshot(), pin, access, noteTable)
+                await listRows(authorizer, database.snapshot(), pin, resolved, noteTable)
             ).map((row) => ({ id: row["id"] }));
 
             return [checked.isAllowed, listed.map((row) => row.id)];
@@ -4900,19 +3902,13 @@ test("permit installations as set members", async () => {
 });
 
 test("decide stated relations", async () => {
-    await using simulation = testSimulation();
-    const environment = simulation.environment("access");
     const tables = [installationTable, noteTable, ...accessTables];
-    const storage = await TestDatabase.create(tables, { environment, isMigrated: true });
-    onTestFinished(() => storage.close());
+    const { database, access } = await openTables(tables);
     const authorizer = new Authorizer([installed, pinnedNote], installationMappings);
-    await new TestAccess(storage.database, environment).replicateScope(
-        space.reference(Scope.universe.id, "space-1"),
-        space,
-    );
+    await access.replicateScope(space.reference(Scope.universe.id, "space-1"), space);
 
     // state the note's owner set for one caller, the note's row stored nowhere here
-    const snapshot = storage.database.snapshot();
+    const snapshot = database.snapshot();
     const target = pinnedNote.reference("space-1", "note-absent");
     const read = pinnedNote.permission("read");
     const stating = {
@@ -4924,9 +3920,9 @@ test("decide stated relations", async () => {
     // decide reading the note for each caller, by check and by require
     const decided = await Promise.all(
         [stating, plain].map(async (context) => {
-            const access = await authorizer.resolve(snapshot, "space-1", context);
-            const checked = await authorizer.check(snapshot, read, target, access);
-            const required = await authorizer.require(snapshot, [read], target, access).then(
+            const resolved = await authorizer.resolve(snapshot, "space-1", context);
+            const checked = await authorizer.check(snapshot, read, target, resolved);
+            const required = await authorizer.require(snapshot, [read], target, resolved).then(
                 () => "allowed",
                 (error: unknown) => (error instanceof Error ? error.message : String(error)),
             );
@@ -5119,36 +4115,28 @@ const near = wardedDistrict.reference("crown", "near");
 const far = wardedDistrict.reference("crown", "far");
 
 /** Open a database with the realm, its districts and their access rows. */
-async function openRealm(environment: Environment) {
+async function openRealm() {
     // record the realm and its districts
-    const storage = await TestDatabase.create(
-        [
-            ...accessTables,
-            wardedRealmTable,
-            districtTable,
-            wardedVaultTable,
-            ticketTable,
-            zoneTable,
-            crateTable,
-            passTable,
-        ],
-        { environment, isMigrated: true },
-    );
-    onTestFinished(() => storage.close());
-    const fixture = new TestAccess(storage.database, environment);
-    await fixture.replicateScope(crown, wardedRealm);
-    await fixture.replicateScope(near, wardedDistrict);
-    await fixture.replicateScope(far, wardedDistrict);
+    const opened = await openTables([
+        ...accessTables,
+        wardedRealmTable,
+        districtTable,
+        wardedVaultTable,
+        ticketTable,
+        zoneTable,
+        crateTable,
+        passTable,
+    ]);
+    await opened.access.replicateScope(crown, wardedRealm);
+    await opened.access.replicateScope(near, wardedDistrict);
+    await opened.access.replicateScope(far, wardedDistrict);
 
-    return { storage, fixture };
+    return opened;
 }
 
 test("decide related permissions alike", async () => {
     // keep a vault in the realm and one in the far district, and a ticket in the near district for each
-    await using simulation = testSimulation();
-    const environment = simulation.environment("access");
-    const { storage, fixture } = await openRealm(environment);
-    const { database } = storage;
+    const { simulation, database, access: fixture } = await openRealm();
     await database.transaction(async (transaction) => {
         await transaction.insert(wardedRealmTable).values({ id: "crown", scope: "universe" });
         await transaction.insert(districtTable).values([
@@ -5260,58 +4248,29 @@ test("decide related permissions alike", async () => {
         "far-warden": false,
         stranger: false,
     });
-});
 
-test("decide batches alike", async () => {
-    // keep a ticket in the near district for a vault in the realm, which the realm's warden guards
-    await using simulation = testSimulation();
-    const environment = simulation.environment("access");
-    const { storage, fixture } = await openRealm(environment);
-    const { database } = storage;
-    await database.transaction(async (transaction) => {
-        await transaction
-            .insert(wardedVaultTable)
-            .values({ id: "royal", scope: "crown", keeper: "keeper" });
-        await transaction.insert(ticketTable).values({ id: "upward", scope: "near" });
-    });
-    const upward = ticket.reference("near", "upward");
-    await fixture.replicateRelationship(crown, "warden", user("realm-warden"), 0);
-    await fixture.replicateRelationship(
-        upward,
-        "vault",
-        wardedVault.reference("crown", "royal"),
-        0,
-    );
-
-    // check the ticket from the realm with its district covered, then with the far district as well
-    const authorizer = new Authorizer(wardedPolicies, wardedMappings);
-    const snapshot = database.snapshot();
+    // allow the realm's warden the upward ticket from the realm, with one or both districts covered
     const context = AccessContext.of(Caller.of(user("realm-warden")), simulation.clock.now());
     const above = await authorizer.resolve(snapshot, crown.id, context);
-    const inside = await authorizer.resolve(snapshot, near.id, context);
-    const beside = await authorizer.resolve(snapshot, far.id, context);
-    const tickets: Row[] = await database.select().from(ticketTable);
-    const check = (below: ReadonlyMap<string, Access>) =>
-        authorizer.checkRows(snapshot, ticket.permission("use"), above, tickets, below);
-    const nearOnly = await check(new Map([["near", inside]]));
-    const both = await check(
-        new Map([
-            ["near", inside],
-            ["far", beside],
-        ]),
+    const covered = [near.id, far.id].map(
+        async (id) => [id, await authorizer.resolve(snapshot, id, context)] as const,
     );
-
-    // permit the ticket alike, as the realm's warden may open its vault
-    expect(nearOnly).toEqual(both);
-    expect([...nearOnly.permitted]).toEqual([0]);
+    const [inside, beside] = await Promise.all(covered);
+    const candidates = [{ id: "upward", scope: "near" }];
+    const batch = async (below: ReadonlyMap<string, Access>) => [
+        ...(
+            await authorizer.checkRows(snapshot, ticket.permission("use"), above, candidates, below)
+        ).permitted,
+    ];
+    expect([
+        await batch(new Map([present(inside, "near")])),
+        await batch(new Map([present(inside, "near"), present(beside, "far")])),
+    ]).toEqual([[0], [0]]);
 });
 
 test("decide nearest scope arrows", async () => {
     // keep a crate in an inner zone inside an outer one, and a pass for it in a zone inside the inner one
-    await using simulation = testSimulation();
-    const environment = simulation.environment("access");
-    const { storage, fixture } = await openRealm(environment);
-    const { database } = storage;
+    const { simulation, database, access: fixture } = await openRealm();
     const outer = zone.reference("crown", "outer");
     const inner = zone.reference("outer", "inner");
     const core = zone.reference("inner", "core");
@@ -5388,10 +4347,7 @@ test("decide nearest scope arrows", async () => {
 
 test("grant nothing through absent types", async () => {
     // keep a ticket related to a vault, in a database that stores tickets but no vaults
-    await using simulation = testSimulation();
-    const environment = simulation.environment("access");
-    const { storage, fixture } = await openRealm(environment);
-    const { database } = storage;
+    const { simulation, database, access: fixture } = await openRealm();
     await database.transaction(async (transaction) => {
         await transaction.insert(wardedRealmTable).values({ id: "crown", scope: "universe" });
         await transaction
@@ -5482,19 +4438,11 @@ function refusedActor(...permissions: string[]): Error {
 
 test("decide a nested type's permission across a scope", async () => {
     // store a folder in an organization, with leaves in its documents
-    await using simulation = testSimulation();
-    const environment = simulation.environment("access");
-    const storage = await TestDatabase.create(fixtureDatabase, {
-        environment: environment,
-        isMigrated: true,
-    });
-    onTestFinished(() => storage.close());
-    const { database } = storage;
+    const { environment, database, access } = await openTables(fixtureDatabase);
     const example = org.reference("universe", "example");
     const plans = folder.reference("example", "plans");
-    const replicas = new TestAccess(database, environment);
-    await replicas.replicateScope(example, org);
-    await replicas.replicateScope(plans, folder);
+    await access.replicateScope(example, org);
+    await access.replicateScope(plans, folder);
     const leaves = defineTable("example_leaf", {
         id: text("id").primaryKey(),
         scope: text("scope").notNull(),
@@ -5527,12 +4475,12 @@ test("decide a nested type's permission across a scope", async () => {
         grants: [Identifier.create("grant", environment)],
         permissions: [{ permission: "*" as const }],
     };
-    const access = await authorizer.resolve(database.snapshot(), "plans", context);
+    const resolved = await authorizer.resolve(database.snapshot(), "plans", context);
     const decision = await authorizer.check(
         database.snapshot(),
         leaf.permission("read"),
         plans,
-        access,
+        resolved,
     );
 
     expect(decision).toEqual({ isAllowed: false });

@@ -1,4 +1,4 @@
-import { expect, onTestFinished, refusal, test } from "@destack/test";
+import { expect, refusal, test } from "@destack/test";
 import { type ObjectReference, Scope, Subject } from "@destack/sync";
 import { PackageId } from "@destack/package";
 import { present, schema } from "@destack/schema";
@@ -26,7 +26,6 @@ import { listRows } from "../test/listing.ts";
 test("show relationships to their granters and subjects", async () => {
     // open the fixture, where alice is the owner of node b and granted bob editing it
     const fixture = await openFixture();
-    onTestFinished(() => fixture.close());
     const authorizer = new Authorizer(policies, [...mappings, ...ACCESS_MAPPINGS]);
     const carol: AccessContext = {
         ...fixture.alice,
@@ -62,13 +61,7 @@ test("show relationships to their granters and subjects", async () => {
 
     // let carol read node b, and alice add dave as its concealed auditor
     const sharing = <Value>(call: (authorization: Authorization) => Promise<Value>) =>
-        Authorization.run(
-            authorizer,
-            fixture.database,
-            () => fixture.alice,
-            fixture.environment,
-            call,
-        );
+        fixture.run(fixture.alice, call, authorizer);
     const object = node.reference("personal", "b");
     await sharing((authorization) =>
         Relationship.grant(
@@ -105,20 +98,16 @@ test("show relationships to their granters and subjects", async () => {
 
 test("show an address to its person", async () => {
     // let alice share node b with two addresses, one of them concealed
-    const fixture = await openFixture();
-    onTestFinished(() => fixture.close());
-    const { alice, database, environment } = fixture;
+    const { alice, database, run } = await openFixture();
     const authorizer = new Authorizer(policies, [...mappings, ...ACCESS_MAPPINGS]);
     const object = node.reference("personal", "b");
     const shares = { viewer: "carol@example.com", auditor: "dave@example.com" };
     for (const [relation, address] of Object.entries(shares)) {
         const subject = Contact.subject(Contact.email(address));
-        await Authorization.run(
-            authorizer,
-            database,
-            () => alice,
-            environment,
+        await run(
+            alice,
             (authorization) => Relationship.grant({ object, relation, subject }, authorization),
+            authorizer,
         );
     }
 
@@ -159,7 +148,6 @@ test("show an address to its person", async () => {
 test("show invitations", async () => {
     // open the fixture, where alice is the owner of node b and granted bob editing it
     const fixture = await openFixture();
-    onTestFinished(() => fixture.close());
     const authorizer = new Authorizer(policies, [...mappings, ...ACCESS_MAPPINGS]);
     const as = (id: string): AccessContext => ({
         ...fixture.alice,
@@ -169,11 +157,8 @@ test("show invitations", async () => {
 
     // let carol ask to view node b, and alice offer dave viewing it
     const object = node.reference("personal", "b");
-    await Authorization.run(
-        authorizer,
-        fixture.database,
-        () => as("carol"),
-        fixture.environment,
+    await fixture.run(
+        as("carol"),
         (authorization) =>
             Invitation.create(
                 {
@@ -186,12 +171,10 @@ test("show invitations", async () => {
                 },
                 authorization,
             ),
-    );
-    await Authorization.run(
         authorizer,
-        fixture.database,
-        () => fixture.alice,
-        fixture.environment,
+    );
+    await fixture.run(
+        fixture.alice,
         (authorization) =>
             Invitation.create(
                 {
@@ -204,6 +187,7 @@ test("show invitations", async () => {
                 },
                 authorization,
             ),
+        authorizer,
     );
 
     // list the invitations each caller may read, by inviting principal and addressee
@@ -233,58 +217,32 @@ test("show invitations", async () => {
     expect(await visible(as("carol"))).toEqual([`${carol}>${carol}`]);
     expect(await visible(as("dave"))).toEqual([`${alice}>${dave}`]);
     expect(await visible(fixture.bob)).toEqual([]);
-});
 
-test("read invitations per addressee", async () => {
-    // let alice offer dave viewing node b
-    const fixture = await openFixture();
-    onTestFinished(() => fixture.close());
-    const object = node.reference("personal", "b");
-    const dave = principal.user.reference("universe", "dave");
-    await Authorization.run(
-        fixture.authorizer,
-        fixture.database,
-        () => fixture.alice,
-        fixture.environment,
-        (authorization) =>
-            Invitation.create(
-                {
-                    title: "Plans",
-                    relationship: { object, relation: "viewer", subject: dave },
-                },
-                authorization,
-            ),
-    );
-
-    // read only the offer to dave, none to bob and none to dave on node a
-    const snapshot = fixture.database.snapshot();
+    // read the offers to one addressee
     const read = async (on: ObjectReference, addressee: Subject) =>
-        (await Invitation.readOn(snapshot, on, addressee)).map((offer) => [
+        (await Invitation.readOn(fixture.database.snapshot(), on, addressee)).map((offer) => [
             offer.status,
             offer.relationship.object.id,
             offer.relationship.subject.id,
             offer.inviter?.id,
         ]);
     expect([
-        await read(object, dave),
-        await read(object, principal.user.reference("universe", "bob")),
-        await read(node.reference("personal", "a"), dave),
+        await read(object, as("dave").subject),
+        await read(object, fixture.bob.subject),
+        await read(node.reference("personal", "a"), as("dave").subject),
     ]).toEqual([[["pending", "b", "dave", "alice"]], [], []]);
 });
 
 test("touch relationships once", async () => {
     // open the fixture, where alice is the owner of node b and granted bob editing it
     const fixture = await openFixture();
-    onTestFinished(() => fixture.close());
     const authorizer = new Authorizer(policies, mappings);
     const shared = node.reference("personal", "b");
     const touch = (context: AccessContext, request: RelationshipRequest) =>
-        Authorization.run(
-            authorizer,
-            fixture.database,
-            () => context,
-            fixture.environment,
+        fixture.run(
+            context,
             (authorization) => Relationship.touch(request, authorization),
+            authorizer,
         );
     const viewer = (id: string): RelationshipRequest => ({
         object: shared,
@@ -333,14 +291,10 @@ test("touch relationships once", async () => {
 test("grant an expired relationship again", async () => {
     // let carol view node b as alice until 5000
     const fixture = await openFixture();
-    onTestFinished(() => fixture.close());
     const authorizer = new Authorizer(policies, mappings);
     const grant = (now: number, expiresAt?: number) =>
-        Authorization.run(
-            authorizer,
-            fixture.database,
-            () => ({ ...fixture.alice, now }),
-            fixture.environment,
+        fixture.run(
+            { ...fixture.alice, now },
             (authorization) =>
                 Relationship.grant(
                     {
@@ -351,6 +305,7 @@ test("grant an expired relationship again", async () => {
                     },
                     authorization,
                 ),
+            authorizer,
         );
     await grant(1000, 5000);
 
@@ -372,16 +327,9 @@ test("grant an expired relationship again", async () => {
 test("refuse an unknown relation", async () => {
     // open the fixture, where alice owns node b
     const fixture = await openFixture();
-    onTestFinished(() => fixture.close());
     const authorizer = new Authorizer(policies, mappings);
     const asAlice = <Value>(call: (authorization: Authorization) => Promise<Value>) =>
-        Authorization.run(
-            authorizer,
-            fixture.database,
-            () => fixture.alice,
-            fixture.environment,
-            call,
-        );
+        fixture.run(fixture.alice, call, authorizer);
     const request = {
         object: node.reference("personal", "b"),
         relation: "reader",
@@ -406,7 +354,6 @@ test("refuse an unknown relation", async () => {
 test("keep required relationships", async () => {
     // create account-1 with alice as its root, and make bob a root too
     const fixture = await openDatabase();
-    onTestFinished(() => fixture.close());
     const authorizer = new Authorizer(policies, homeMappings, { partition: Scope.universe.id });
     const object = account.reference("universe", "account-1");
     const stepped = {
@@ -417,7 +364,7 @@ test("keep required relationships", async () => {
         },
     };
     const asAlice = <Value>(call: (authorization: Authorization) => Promise<Value>) =>
-        Authorization.run(authorizer, fixture.database, () => stepped, fixture.environment, call);
+        fixture.run(stepped, call, authorizer);
     const root = (subject: Subject): RelationshipRequest => ({ object, relation: "root", subject });
     await fixture.database.insert(accountTable).values({ id: "account-1", scope: "universe" });
     const alice = await asAlice(async (authorization) => {
@@ -488,14 +435,12 @@ test("keep required relationships", async () => {
 
 test("refuse relating to another's object under one's own scope", async () => {
     // let alice own account-1 and bob account-2, each its root
-    const fixture = await openDatabase();
-    onTestFinished(() => fixture.close());
-    const { database, environment, alice, bob } = fixture;
+    const { database, alice, bob, run } = await openDatabase();
     const authorizer = new Authorizer(policies, homeMappings, { partition: Scope.universe.id });
     const as = <Value>(
         caller: AccessContext,
         call: (authorization: Authorization) => Promise<Value>,
-    ) => Authorization.run(authorizer, database, () => caller, environment, call);
+    ) => run(caller, call, authorizer);
     const accounts = [
         [account.reference("universe", "account-1"), alice],
         [account.reference("universe", "account-2"), bob],
@@ -542,7 +487,6 @@ test("refuse relating to another's object under one's own scope", async () => {
 test("declare a subject's relationships beside granted ones", async () => {
     // open the fixture, where bob edits node b and alice is the owner of every node
     const fixture = await openFixture();
-    onTestFinished(() => fixture.close());
     const worker = principal.installation.reference("personal", "worker");
     const stack = {
         installationId: schema
@@ -553,14 +497,7 @@ test("declare a subject's relationships beside granted ones", async () => {
     const as = <Value>(
         caller: AccessContext,
         call: (authorization: Authorization) => Promise<Value>,
-    ) =>
-        Authorization.run(
-            fixture.authorizer,
-            fixture.database,
-            () => caller,
-            fixture.environment,
-            call,
-        );
+    ) => fixture.run(caller, call);
     const declare = (ids: readonly string[], caller = fixture.alice) =>
         as(caller, (authorization) =>
             Relationship.declare(
