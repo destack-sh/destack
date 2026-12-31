@@ -39,6 +39,7 @@ import {
     shareable,
     definePackage,
     tagging,
+    tracked,
 } from "../index.ts";
 import { user } from "../../tests/fixture/schema.ts";
 import { openSpace, space, spacePrincipal } from "../test/space.ts";
@@ -906,6 +907,50 @@ test("derive announce for an attachment", () => {
                 "row",
             ),
         ),
+    ]);
+});
+
+/** Define a tracked type, silent or not. */
+function sheetOf(name: string, isSilent: boolean) {
+    return defineObject({
+        name,
+        plural: `${name}s`,
+        title: t`${plural(argument("count"), { one: "sheet", other: "sheets" })}`,
+        scope: [principal.space],
+        fields: { title: field.string().labeled(t.context("label")`title`) },
+        access: { permissions: { read: relation("owner"), write: relation("owner") } },
+        traits: [tracked({ by: "write", isSilent })],
+    });
+}
+
+test("skip a host with an excluded option", () => {
+    // attach a footnote to a tracked type, a silent one, and one it lists itself
+    const [heard, silent, listed] = [
+        sheetOf("heard", false),
+        sheetOf("silent", true),
+        sheetOf("listed", true),
+    ];
+    const footnote = defineObject({
+        name: "footnote",
+        plural: "footnotes",
+        title: t`${plural(argument("count"), { one: "footnote", other: "footnotes" })}`,
+        scope: [principal.space],
+        fields: { body: field.string().labeled(t.context("label")`body`) },
+        access: { permissions: { read: through("parent", "read") } },
+        on: [
+            { trait: "tracked", by: "read", except: "isSilent" },
+            { object: listed, by: "read" },
+        ],
+        traits: [nested({ in: "any", add: "read" })],
+    });
+
+    // expect it on the first and the last
+    const composed = ObjectType.compose([heard, silent, listed, footnote]);
+    expect(composed.map((type) => type.attachments.map(({ object }) => object.name))).toEqual([
+        ["footnote"],
+        [],
+        ["footnote"],
+        [],
     ]);
 });
 

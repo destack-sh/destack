@@ -54,6 +54,8 @@ export type AttachmentOn =
           readonly trait: keyof ObjectTraits;
           /** Attach by the host's read or grant permission, else by the trait's own permission. */
           readonly by?: "read" | "grant";
+          /** The trait's option whose hosts take none, such as `isSilent` of tracked types. */
+          readonly except?: string;
       }
     | {
           /** The hosts' type. */
@@ -67,6 +69,24 @@ export const AttachmentOn = {
     /** Read the tag of the hosts' tables: their trait, or their type's key. */
     tag(on: AttachmentOn): string {
         return "trait" in on ? on.trait : ObjectTypeReference.key(on.object.typeReference);
+    },
+
+    /** Report whether a type is one of the hosts. */
+    matches(on: AttachmentOn, host: ObjectType): boolean {
+        // compare the type
+        if ("object" in on) {
+            return on.object.same(host);
+        }
+
+        // read the trait's options, without the hosts that set the excluded one
+        const options: unknown = host.declared[on.trait];
+        const isExcluded =
+            on.except !== undefined &&
+            typeof options === "object" &&
+            options !== null &&
+            Reflect.get(options, on.except) === true;
+
+        return options !== undefined && !isExcluded;
     },
 };
 

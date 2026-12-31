@@ -207,7 +207,7 @@ import {
 import { type Progress, type Standing, Status } from "./status.ts";
 import { Declarable } from "../trait/declarable.ts";
 import { Undoable } from "../trait/undoable.ts";
-import { type AttachmentOn, nested, type NestedDefinition } from "../trait/nested.ts";
+import { AttachmentOn, nested, type NestedDefinition } from "../trait/nested.ts";
 import { movable, type MoveMethodMap } from "../trait/move.ts";
 import { transitions, type TransitionMethodMap } from "../trait/transition.ts";
 import {
@@ -7353,11 +7353,7 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
             // list the attachments the host takes
             const added = attaching.flatMap((attachment) => {
                 // skip other hosts
-                const on = attachment.on?.find((each) =>
-                    "trait" in each
-                        ? host.declared[each.trait] !== undefined
-                        : each.object.same(host),
-                );
+                const on = attachment.on?.find((each) => AttachmentOn.matches(each, host));
                 const isHosted = host.attachments.some((each) => each.object.same(attachment));
                 if (host.storage !== "durable" || on === undefined || isHosted) {
                     return [];
