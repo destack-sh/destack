@@ -58,7 +58,7 @@ import { discovery } from "@destack/object/client";
 import { type Isolation, ProcessRuntime } from "../runtime/process.ts";
 import type { Runtime } from "../runtime/runtime.ts";
 import { SeverityNumber, TelemetryScope } from "@destack/telemetry";
-import { startTelemetry } from "@destack/telemetry/bun";
+import { observeProcess, startTelemetry } from "@destack/telemetry/bun";
 import { OtlpExporter, OtlpMetricExporter } from "@destack/telemetry/otlp";
 import type { DistributionHost } from "@destack/update/server";
 import {
@@ -1748,7 +1748,8 @@ export class Computer implements AsyncDisposable {
             environment.clock,
         );
 
-        return startTelemetry(
+        // start it and observe the process's CPU time, memory and event loop
+        const telemetry = await startTelemetry(
             exporter.options(MACHINE_PACKAGE, {
                 local,
                 ratio: OtlpExporter.ratio(environment.process.variables),
@@ -1756,6 +1757,9 @@ export class Computer implements AsyncDisposable {
             }),
             environment,
         );
+        observeProcess(telemetry, MACHINE_PACKAGE, environment);
+
+        return telemetry;
     }
 
     /** Stop serving and close what the machine opened, last opened first. */
