@@ -28,7 +28,7 @@ import { PageDescription, PageHeader, PageIcon, PageTitle } from "../page/index.
 import { Progress, ProgressRange, ProgressTrack } from "../progress/index.ts";
 import { SkeletonText } from "../skeleton/index.ts";
 import { useToast } from "../toast/index.ts";
-import { type BackupItem, copyOf, RESTORE_STEPS, useBackups } from "./backups.ts";
+import { type BackupItem, copyOf, RESTORE_STEPS } from "./backups.ts";
 import { ImportContents } from "./installations.tsx";
 import { useBackupComparison } from "./restore.tsx";
 import { failureOf } from "./status.tsx";
@@ -75,10 +75,22 @@ const IMPORT_CHANGE: ActionChange = {
     message: () => t`Could not import the file`,
 };
 
+/** Read the imported files of the space and the copies made before them, the latest first. */
+function useImports(): Accessor<readonly BackupItem[]> {
+    const client = useClient({ backup });
+
+    return useQuery(() =>
+        client.backup.findMany({
+            where: { reason: { in: ["import", "restore"] } },
+            orderBy: { createdAt: "desc" },
+        }),
+    );
+}
+
 /** Read the file that a space imports, until it is imported. */
 export function useImport(): Accessor<BackupItem | undefined> {
     // read the last file, which replaces one that failed before it
-    const rows = useBackups();
+    const rows = useImports();
 
     return createMemo(() => {
         const row = rows().find(({ reason }) => reason === "import");
@@ -92,7 +104,7 @@ export function useImportToast(): void {
     // compare the file with the one before
     const locale = useLocale();
     const toaster = useToast();
-    const rows = useBackups();
+    const rows = useImports();
     const waiting = useImport();
     createEffect(
         () => ({
