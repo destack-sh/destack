@@ -129,7 +129,8 @@ const styles = style.create({
         [inset.top]: space.surfaceInset,
         padding: inset.size,
     },
-    modal: {
+    // show the page around it as it is
+    clear: {
         "::backdrop": {
             backgroundColor: "transparent",
         },
@@ -372,7 +373,7 @@ export const PopoverContent = defineComponent({
                             properties.width === "fit" && !sheet.isShown() && styles.fit,
                             properties.width === "wide" && styles.wide,
                             sheet.isShown()
-                                ? sheet.styles()
+                                ? [sheet.styles(), styles.clear]
                                 : [
                                       Position.beside(properties.side, properties.align),
                                       Position.offset(properties.side, properties.sideOffset),
@@ -460,7 +461,7 @@ export const PopoverContent = defineComponent({
                                     ? sheet.styles()
                                     : [
                                           transition.modalPopover,
-                                          styles.modal,
+                                          styles.clear,
                                           Position.area(properties.side, properties.align),
                                       ],
                                 properties.xstyle,
