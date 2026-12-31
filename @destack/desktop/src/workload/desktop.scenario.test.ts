@@ -226,7 +226,7 @@ test("notify of a failed check for updates", async () => {
         action: "banner.show",
         id: "notice.failure",
         title: "Destack could not check for updates",
-        body: "This computer tries again by itself.",
+        body: "Destack checks again later.",
         interruption: "active",
         actions: [],
     });
