@@ -36,6 +36,7 @@ import {
     type SelectRecord,
     type RecordImage,
 } from "@destack/db";
+import type { Reconciliation } from "@destack/db/database";
 import type { RowChange, Snapshot, Transaction } from "@destack/db/database";
 import type { Audience } from "@destack/sync/dataflow";
 import type { EventKeyFields, EventKind } from "@destack/event";
@@ -232,6 +233,8 @@ export class MethodCall<
     readonly writerId?: string;
     /** The request a durable mutation replays under. */
     readonly requestId?: string;
+    /** The active controller reconciliation pass, present for controller mutations. */
+    readonly reconciliation?: Reconciliation;
     /** Run another method in the call's transaction as its caller. */
     readonly run?: Run;
     /** The calls the method's expansion ran before it in its mutation. */
@@ -278,6 +281,9 @@ export class MethodCall<
         }
         if (fields.requestId !== undefined) {
             this.requestId = fields.requestId;
+        }
+        if (fields.reconciliation !== undefined) {
+            this.reconciliation = fields.reconciliation;
         }
         if (fields.run !== undefined) {
             this.run = fields.run;
@@ -3431,6 +3437,7 @@ export type MethodCallOptions<
     | "idempotencyKey"
     | "writerId"
     | "requestId"
+    | "reconciliation"
     | "run"
     | "expansion"
     | "constraints"

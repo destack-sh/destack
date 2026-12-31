@@ -352,6 +352,8 @@ type MutationRun = {
     readonly caller: AccessContext;
     /** The code making the calls for a principal's code, such as a controller's name. */
     readonly component?: string;
+    /** The active controller reconciliation pass, present for controller mutations. */
+    readonly reconciliation?: Reconciliation;
     /** The declaration the calls write for, if any. */
     readonly manager?: Manager;
     /** Whether the calls waited in a device's queue. */
@@ -412,6 +414,8 @@ export interface MutateOptions {
     readonly writerId?: string;
     /** The code making the calls for a principal's code, such as a controller's name. */
     readonly component?: string;
+    /** The active controller reconciliation pass, present for controller mutations. */
+    readonly reconciliation?: Reconciliation;
     /** The scope of the calls without one. */
     readonly scope?: string;
     /** Where the calls are made, the caller's site when absent, such as the store's steps. */
@@ -446,6 +450,8 @@ type CallOptions = {
     readonly writerId?: string;
     /** The request a durable mutation replays under. */
     readonly requestId?: string;
+    /** The active controller reconciliation pass, present for controller mutations. */
+    readonly reconciliation?: Reconciliation;
     /** The principal and actors the call records as its caller, the authorization's when absent. */
     readonly as?: Pick<Caller, "subject" | "actors">;
     /** The calls the method's expansion ran before it. */
@@ -3535,6 +3541,7 @@ export class ObjectStore {
             run.request.requestId,
             run.request,
             options.signal,
+            options.reconciliation,
         );
         const planned = { ...run, prepared };
 
@@ -3666,6 +3673,9 @@ export class ObjectStore {
         const recorded: CallOptions = {
             requestId: mutation.id,
             ...(options.component === undefined ? {} : { component: options.component }),
+            ...(options.reconciliation === undefined
+                ? {}
+                : { reconciliation: options.reconciliation }),
             ...(options.manager === undefined ? {} : { manager: options.manager }),
         };
         const results: unknown[] = [];
@@ -3776,6 +3786,9 @@ export class ObjectStore {
             scope,
             caller,
             ...(options.component === undefined ? {} : { component: options.component }),
+            ...(options.reconciliation === undefined
+                ? {}
+                : { reconciliation: options.reconciliation }),
             ...(options.manager === undefined ? {} : { manager: options.manager }),
             ...(options.observed === undefined ? {} : { observed: options.observed }),
             isQueued: options.isQueued === true,
@@ -3989,6 +4002,9 @@ export class ObjectStore {
                 ...(call.as === undefined ? {} : { as: call.as }),
                 ...(call.expansion === undefined ? {} : { expansion: call.expansion }),
                 ...(run.component === undefined ? {} : { component: run.component }),
+                ...(run.reconciliation === undefined
+                    ? {}
+                    : { reconciliation: run.reconciliation }),
                 isQueued: run.isQueued,
                 requestId: run.request.requestId,
                 request: ObjectStore.#callRequest(run, index),
@@ -5767,7 +5783,10 @@ export class ObjectStore {
         name: string,
         input: JsonObject,
         caller: AccessContext,
-        options: Pick<CallOptions, "as" | "expansion" | "requestId" | "parentId"> = {},
+        options: Pick<
+            CallOptions,
+            "as" | "expansion" | "requestId" | "parentId" | "reconciliation"
+        > = {},
     ): Promise<{
         context: MethodCall;
         method: Method;
@@ -5858,6 +5877,9 @@ export class ObjectStore {
             caller: acting,
             ...(options.expansion === undefined ? {} : { expansion: options.expansion }),
             ...(options.requestId === undefined ? {} : { requestId: options.requestId }),
+            ...(options.reconciliation === undefined
+                ? {}
+                : { reconciliation: options.reconciliation }),
             location: execution,
             relations: this.graph(object),
             replicas: this.replicas,
@@ -6286,6 +6308,7 @@ export class ObjectStore {
         requestId: string,
         request?: RequestIdentity,
         signal?: AbortSignal,
+        reconciliation?: Reconciliation,
     ): Promise<Prepared[]> {
         // skip when nothing prepares or the request executed
         const methods = calls.map((call) =>
@@ -6324,7 +6347,10 @@ export class ObjectStore {
                         entry.name,
                         entry.input,
                         caller,
-                        { requestId },
+                        {
+                            requestId,
+                            ...(reconciliation === undefined ? {} : { reconciliation }),
+                        },
                     ).catch(async (error: unknown) => {
                         throw await this.#conceal(authorization, caller, undefined, error);
                     });

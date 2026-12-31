@@ -460,6 +460,7 @@ export const ObjectController = {
                     site,
                     after: reconciliation.after,
                     signal: reconciliation.signal,
+                    reconciliation,
                 },
             );
         const observe: ObjectReconciliation["observe"] = async (observed, row, report) => {
