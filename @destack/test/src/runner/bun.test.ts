@@ -7,6 +7,9 @@ const FIXTURES = new URL("../../tests/fixture/", import.meta.url).pathname;
 /** The module that prepares a run. */
 const PRELOAD = new URL("preload.ts", import.meta.url).pathname;
 
+/** The module that transforms the packages' modules. */
+const TRANSFORM = new URL(import.meta.resolve("@destack/package/bun/preload")).pathname;
+
 /** The directory of the packages. */
 const PACKAGES = new URL("../../../", import.meta.url).pathname;
 
@@ -14,7 +17,7 @@ const PACKAGES = new URL("../../../", import.meta.url).pathname;
 const FRAMES = /^\s*(?:\d+ \||\^$|at .*(?:src\/runner|node:async_hooks))/u;
 
 test("show where hanging tests wait", async () => {
-    // run a file with a wait, a plain promise and a test that ends
+    // run a file with a wait, a plain promise, a condition and a test that ends
     expect(await run("hang.ts")).toEqual({
         code: 1,
         lines: [
@@ -28,10 +31,20 @@ test("show where hanging tests wait", async () => {
             "no recorded wait",
             "(fail) await a promise [0ms]",
             "  ^ this test timed out after 100ms.",
+            "error: test 'wait for a condition' still runs, waiting at:",
+            "1 open for 0 ms:",
+            "at until (environment/src/simulation/simulation.ts)",
+            "at <anonymous> (test/tests/fixture/hang.ts)",
+            "--",
+            "1 open for 0 ms:",
+            "at #wait (environment/src/clock/simulated.ts)",
+            "at <anonymous> (test/tests/fixture/hang.ts)",
+            "(fail) wait for a condition [0ms]",
+            "  ^ this test timed out after 100ms.",
             "(pass) end at once [0ms]",
             " 1 pass",
-            " 2 fail",
-            "Ran 3 tests across 1 file. [0ms]",
+            " 3 fail",
+            "Ran 4 tests across 1 file. [0ms]",
         ],
     });
 });
@@ -66,7 +79,8 @@ test("clean up after a test on one database", async () => {
 async function run(file: string): Promise<{ readonly code: number; readonly lines: string[] }> {
     // give it only what it needs, as Bun writes other lines on GitHub and for an agent
     const { process } = testHost();
-    const command = ["bun", "test", "--timeout=100", `--preload=${PRELOAD}`, `${FIXTURES}${file}`];
+    const preloads = [TRANSFORM, PRELOAD].map((module) => `--preload=${module}`);
+    const command = ["bun", "test", "--timeout=100", ...preloads, `${FIXTURES}${file}`];
     const variables = Object.fromEntries(
         ["PATH", "HOME", "TMPDIR"].flatMap((name) => {
             const value = process.variables[name];

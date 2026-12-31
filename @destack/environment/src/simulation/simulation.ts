@@ -22,6 +22,7 @@ import { LineExporter } from "../telemetry/line.ts";
 import type { SimulationImage } from "./image.ts";
 import type { JsonValue } from "@destack/schema";
 import { Clock } from "../clock/clock.ts";
+import { abortTrace } from "../clock/trace.ts";
 import { yieldToEventLoop } from "../clock/wait.ts";
 
 /** The node a bridged host process's requests come from. */
@@ -877,6 +878,9 @@ export class Simulation {
 
     /** Wait for idle points until a condition holds, refusing it past a timeout in milliseconds. */
     async until(condition: () => boolean | Promise<boolean>, timeout?: number): Promise<void> {
+        // record where the wait begins
+        const close = abortTrace.open(abortTrace.begin());
+
         // stop the world's time at the timeout, withdrawing it once the wait ends
         const withdrawn = new AbortController();
         let isLate = false;
@@ -898,6 +902,7 @@ export class Simulation {
                 isSettled = true;
             }
         } finally {
+            close();
             withdrawn.abort();
         }
     }
@@ -915,6 +920,9 @@ export class Simulation {
 
     /** Wait for a world's result, moving its time while the result waits on it. */
     async wait<Value>(result: PromiseLike<Value>): Promise<Value> {
+        // record where the wait begins
+        const close = abortTrace.open(abortTrace.begin());
+
         // move time until the result settles
         const began = new Error("a wait on the world");
         this.#waits.add(began);
@@ -922,6 +930,7 @@ export class Simulation {
         try {
             return await result;
         } finally {
+            close();
             this.#waits.delete(began);
         }
     }
