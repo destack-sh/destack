@@ -82,7 +82,7 @@ async function run(file: string): Promise<{ readonly code: number; readonly line
     const preloads = [TRANSFORM, PRELOAD].map((module) => `--preload=${module}`);
     const command = ["bun", "test", "--timeout=100", ...preloads, `${FIXTURES}${file}`];
     const variables = Object.fromEntries(
-        ["PATH", "HOME", "TMPDIR"].flatMap((name) => {
+        ["PATH", "HOME", "TMPDIR", "DESTACK_VERSION"].flatMap((name) => {
             const value = process.variables[name];
 
             return value === undefined ? [] : [[name, value]];
