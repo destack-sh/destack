@@ -49,6 +49,9 @@ const SHARE_COUNTS = [64, 16, 5, 2] as const;
 /** The least bytes of a chunk that few entries share, about three network packets. */
 const MIN_CHUNK_SIZE = 4_096;
 
+/** The service worker export, linked in its own pass. */
+const SERVICE_MODULE = "@destack/view/service";
+
 /** The URL prefixes of builds and modules. */
 const PREFIXES = { builds: `${OriginPath.build}/`, modules: `${OriginPath.module}/` };
 
@@ -658,7 +661,152 @@ class BuildLink {
             return BuildManifest.isPackage(imported);
         };
 
-        // bundle the entries, minified for a release
+        // link the service worker in its own pass
+        const service = this.linkage === "static" ? entries.get(SERVICE_MODULE) : undefined;
+        const shared =
+            service === undefined
+                ? entries
+                : new Map([...entries].filter(([key]) => key !== SERVICE_MODULE));
+
+        // bundle the shared entries, minified for a release
+        const primary = await this.#generate(shared, {
+            resolution,
+            installed,
+            reading,
+            isExternal,
+            isExposed,
+            splitting: this.linkage === "static" ? "tiers" : "default",
+        });
+
+        // find the packages whose catalogs translate each chunk
+        const translated = await Promise.all(
+            primary.chunks.map((chunk) => this.#packages(chunk, resolution)),
+        );
+
+        // digest the chunks
+        const digested = await scope.span("destack.build.link.address", {}, () =>
+            BuildBundle.address(
+                primary.chunks.map((chunk, index) => ({
+                    fileName: chunk.fileName,
+                    code: chunk.code,
+                    packages: nth(translated, index),
+                })),
+                isExternal,
+                crypto,
+            ),
+        );
+
+        // export each entry from its chunk
+        const byModule = new Map(
+            primary.chunks.flatMap((chunk) =>
+                chunk.facadeModuleId === null
+                    ? []
+                    : [[BuildLink.#url(chunk.facadeModuleId), chunk] as const],
+            ),
+        );
+        const copied = new Map<string, Uint8Array<ArrayBuffer>>();
+        const exports = new Map(
+            await scope.span("destack.build.link.styles", {}, () =>
+                Promise.all(
+                    [...shared, ...primary.exposures].map(async ([key, url]) => {
+                        // take the chunk, its stylesheets and assets
+                        const chunk = present(byModule.get(url), `the entry chunk of '${key}'`);
+                        const addressed = present(
+                            digested.get(chunk.fileName),
+                            `chunk '${chunk.fileName}'`,
+                        );
+                        const facade = BuildBundle.facade(addressed.code);
+                        const files = await this.#files(url, resolution, reading, copied);
+
+                        return [
+                            key,
+                            {
+                                chunk: addressed.digest,
+                                names: chunk.exports.toSorted(),
+                                ...(facade === undefined ? {} : { facade }),
+                                ...files,
+                            },
+                        ] as const;
+                    }),
+                ),
+            ),
+        );
+
+        // bundle the service worker alone into one chunk
+        if (service !== undefined) {
+            const single = await this.#generate(new Map([[SERVICE_MODULE, service]]), {
+                resolution,
+                installed,
+                reading,
+                isExternal,
+                isExposed: async () => false,
+                splitting: "none",
+            });
+            const chunk = present(single.chunks[0], "the service worker chunk");
+            const packages = await this.#packages(chunk, resolution);
+            const addressed = await BuildBundle.address(
+                [{ fileName: chunk.fileName, code: chunk.code, packages }],
+                isExternal,
+                crypto,
+            );
+            const entry = present(addressed.get(chunk.fileName), `chunk '${chunk.fileName}'`);
+            digested.set(`${entry.digest}.js`, entry);
+            exports.set(SERVICE_MODULE, {
+                chunk: entry.digest,
+                names: chunk.exports.toSorted(),
+                stylesheets: [],
+                assets: [],
+            });
+        }
+
+        // record the names imported from the host
+        const imports = await BuildLink.#imported(primary.chunks, isExternal);
+
+        // collect the assets, with the ones the builds publish by name
+        const assets = new Map([...copied, ...(await this.#published()), ...primary.assets]);
+
+        // link one stylesheet: of the whole host, else of each export
+        const keys = [...exports.keys()];
+        for (const group of this.linkage === "static" ? [keys] : keys.map((key) => [key])) {
+            await BuildLink.#mergeStylesheets(group, exports, assets, crypto);
+        }
+
+        return await BuildBundle.of(
+            {
+                runtime: this.runtime,
+                linkage: this.linkage,
+                images,
+                chunks: BuildBundle.chunked(digested),
+                exports,
+                imports,
+                assets,
+            },
+            crypto,
+        );
+    }
+
+    /** Run one Rolldown pass over a map of entries. */
+    async #generate(
+        entries: ReadonlyMap<string, string>,
+        options: {
+            readonly resolution: ModuleResolution;
+            readonly installed: ReadonlySet<string>;
+            readonly reading: ModuleReading;
+            readonly isExternal: (specifier: string) => boolean;
+            readonly isExposed: (
+                specifier: string,
+                importer: string,
+                resolved: string,
+            ) => Promise<boolean>;
+            readonly splitting: "tiers" | "default" | "none";
+        },
+    ): Promise<{
+        readonly chunks: OutputChunk[];
+        readonly assets: readonly (readonly [string, Uint8Array<ArrayBuffer>])[];
+        readonly exposures: Map<string, string>;
+    }> {
+        // map each entry url to a stable file name
+        const { resolution, installed, reading, isExternal, isExposed, splitting } = options;
         const named = new Map(
             [...new Set(entries.values())].map((url, index) => [url, `entry-${index}.js`] as const),
         );
@@ -684,7 +832,7 @@ class BuildLink {
             ],
         });
         try {
-            const generated = await scope.span("destack.build.link.rolldown", {}, () =>
+            const generated = await this.store.scope.span("destack.build.link.rolldown", {}, () =>
                 build.generate({
                     format: "esm",
                     // escape non-ASCII characters for one-byte V8 strings
@@ -698,7 +846,7 @@ class BuildLink {
                             : named.get(BuildLink.#url(chunk.facadeModuleId))) ?? "[hash].js",
                     chunkFileNames: "[hash].js",
                     assetFileNames: `${ASSET_DIRECTORY}/[name]-[hash][extname]`,
-                    ...(this.linkage === "static"
+                    ...(splitting === "tiers"
                         ? {
                               // group the modules of a build that about as many entries share
                               codeSplitting: {
@@ -716,104 +864,26 @@ class BuildLink {
                                   })),
                               },
                           }
-                        : {}),
+                        : splitting === "none"
+                          ? { codeSplitting: false }
+                          : {}),
                 }),
             );
-            const outputs = generated.output.filter((file) => file.type === "chunk");
-
-            // find the packages whose catalogs translate each chunk
-            const translated = await Promise.all(
-                outputs.map((chunk) => this.#packages(chunk, resolution)),
+            const chunks = generated.output.filter((file) => file.type === "chunk");
+            const assets = generated.output.flatMap((file) =>
+                file.type === "asset"
+                    ? [
+                          [
+                              file.fileName,
+                              typeof file.source === "string"
+                                  ? new TextEncoder().encode(file.source)
+                                  : Uint8Array.from(file.source),
+                          ] as const,
+                      ]
+                    : [],
             );
 
-            // digest the chunks
-            const digested = await scope.span("destack.build.link.address", {}, () =>
-                BuildBundle.address(
-                    outputs.map((chunk, index) => ({
-                        fileName: chunk.fileName,
-                        code: chunk.code,
-                        packages: nth(translated, index),
-                    })),
-                    isExternal,
-                    crypto,
-                ),
-            );
-
-            // export each entry from its chunk
-            const byModule = new Map(
-                outputs.flatMap((chunk) =>
-                    chunk.facadeModuleId === null
-                        ? []
-                        : [[BuildLink.#url(chunk.facadeModuleId), chunk] as const],
-                ),
-            );
-            const copied = new Map<string, Uint8Array<ArrayBuffer>>();
-            const exports = new Map(
-                await scope.span("destack.build.link.styles", {}, () =>
-                    Promise.all(
-                        [...entries, ...exposures].map(async ([key, url]) => {
-                            // take the chunk, its stylesheets and assets
-                            const chunk = present(byModule.get(url), `the entry chunk of '${key}'`);
-                            const addressed = present(
-                                digested.get(chunk.fileName),
-                                `chunk '${chunk.fileName}'`,
-                            );
-                            const facade = BuildBundle.facade(addressed.code);
-                            const files = await this.#files(url, resolution, reading, copied);
-
-                            return [
-                                key,
-                                {
-                                    chunk: addressed.digest,
-                                    names: chunk.exports.toSorted(),
-                                    ...(facade === undefined ? {} : { facade }),
-                                    ...files,
-                                },
-                            ] as const;
-                        }),
-                    ),
-                ),
-            );
-
-            // record the names imported from the host
-            const imports = await BuildLink.#imported(outputs, isExternal);
-
-            // collect the assets, with the ones the builds publish by name
-            const assets = new Map([
-                ...copied,
-                ...(await this.#published()),
-                ...generated.output.flatMap((file) =>
-                    file.type === "asset"
-                        ? [
-                              [
-                                  file.fileName,
-                                  typeof file.source === "string"
-                                      ? new TextEncoder().encode(file.source)
-                                      : Uint8Array.from(file.source),
-                              ] as const,
-                          ]
-                        : [],
-                ),
-            ]);
-
-            // link one stylesheet: of the whole host, else of each export
-            const keys = [...exports.keys()];
-            for (const group of this.linkage === "static" ? [keys] : keys.map((key) => [key])) {
-                await BuildLink.#mergeStylesheets(group, exports, assets, crypto);
-            }
-
-            return await BuildBundle.of(
-                {
-                    runtime: this.runtime,
-                    linkage: this.linkage,
-                    images,
-                    chunks: BuildBundle.chunked(digested),
-                    exports,
-                    imports,
-                    assets,
-                },
-                crypto,
-            );
+            return { chunks, assets, exposures };
         } finally {
             await build.close();
         }

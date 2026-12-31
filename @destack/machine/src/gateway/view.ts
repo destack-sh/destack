@@ -148,13 +148,20 @@ export class OriginView {
         });
     }
 
-    /** Describe the pages' service worker, a module of the platform's views. */
+    /** Describe the pages' service worker, linked alone in the platform bundle. */
     async service(): Promise<OriginFile> {
-        // write the module beside the platform's chunks
+        // serve the service worker chunk directly, refusing one with chunk imports
         const bundle = await this.#space.machine.cache.store.platform("browser");
         const { crypto } = this.#space.machine.environment;
-        const directory = `.${OriginPath.chunk.slice(OriginPath.root.length)}/`;
-        const module = await bundle.module(SERVICE_MODULE, directory);
+        const exported = present(bundle.exports.get(SERVICE_MODULE), `export '${SERVICE_MODULE}'`);
+        const chunk = present(bundle.chunks.get(exported.chunk), `chunk '${exported.chunk}'`);
+        if (chunk.imports.length > 0) {
+            throw MachineError.of(
+                "MODULE_INVALID",
+                `service worker '${SERVICE_MODULE}' is invalid: has ${chunk.imports.length} chunk imports`,
+            );
+        }
+        const module = new TextEncoder().encode(await bundle.code(exported.chunk));
 
         // describe it
         const path = OriginPath.service.slice(1);

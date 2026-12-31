@@ -42,6 +42,7 @@ const IDS: ReadonlyMap<string, PackageId> = new Map([
     ["@example/cyclic", PackageId.parse("package-00000000-0000-7000-8000-00000000b004")],
     ["@example/worker", PackageId.parse("package-00000000-0000-7000-8000-00000000b005")],
     ["@destack/environment", PackageId.parse("package-00000000-0000-7000-8000-00000000b006")],
+    ["@destack/view", PackageId.parse("package-00000000-0000-7000-8000-00000000b007")],
 ]);
 
 /** A view library's modules that import a reactive library. */
@@ -1742,5 +1743,50 @@ test("merge the stylesheets of a host", async () => {
         sheets: [".theme { color: black; }\n.ui { padding: 4px; }\n"],
         assets: stylesheets,
         empty: [],
+    });
+});
+
+test("link @destack/view/service alone without shared chunk imports", async () => {
+    // build a platform package whose service worker shares a helper with the main entry
+    await using simulation = testSimulation();
+    const environment = simulation.environment("test");
+    const { crypto } = environment;
+    await using store = await TestBuildStore.create(environment);
+    const build = await stored(
+        store,
+        {
+            name: "@destack/view",
+            version: "2026.9.0",
+            modules: {
+                "browser/shared.js": 'export const shared = "shared-value";\n',
+                "browser/index.js":
+                    'import { shared } from "./shared.js";\nexport const view = shared;\n',
+                "browser/service.js":
+                    'import { shared } from "./shared.js";\nexport const worker = shared;\n',
+            },
+            exports: { ".": "browser/index.js", "./service": "browser/service.js" },
+            imports: [],
+            stylesheets: [],
+        },
+        "library",
+        crypto,
+    );
+    const image = await store.putImage(BuildImage.of(build, { [build]: {} }));
+    const host = await new BuildLinker(store, "release").link("browser", [image], "static");
+
+    // read the service worker chunk
+    const { chunk } = found(host.exports, "@destack/view/service");
+    const { imports } = found(host.chunks, chunk);
+    const code = await host.code(chunk);
+
+    // expect one chunk with no relative chunk imports
+    expect({
+        imports,
+        hasShared: code.includes("shared-value"),
+        hasRelativeImport: /from\s*["']\.\//u.test(code),
+    }).toEqual({
+        imports: [],
+        hasShared: true,
+        hasRelativeImport: false,
     });
 });
