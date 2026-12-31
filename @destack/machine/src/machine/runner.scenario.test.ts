@@ -423,11 +423,15 @@ test("run jobs in a stored space after restart", async () => {
 
     // wait for MachineRunner to wake the stored space without any external request
     await restarted.world.simulation.until(() => restarted.machine.pool.get(spaceId) !== undefined);
+
+    // read the job with a new token, as the first one expires within a minute
+    const session = await restarted.device.session(login.id);
+    const renewed = await session.credential.token(workflowPackage.id, { partition: spaceId });
     const restartedClient = ObjectCollection.http(
         workflowPackage,
         {
             url: `${SpaceMount.url(restarted.endpoint, spaceId)}${PackageMount.path(workflowPackage.id)}`,
-            headers: { authorization: `Bearer ${token}` },
+            headers: { authorization: `Bearer ${renewed}` },
         },
         restarted.device.environment,
     );
