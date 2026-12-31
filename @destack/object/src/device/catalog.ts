@@ -190,13 +190,6 @@ export class DeviceCatalog {
         return this.#graph.withRollups(types);
     }
 
-    /** List some types with their packages' types and those all their rollups read. */
-    #withSiblings(types: readonly ObjectType[]): ObjectType[] {
-        const siblings = this.pool.siblings(types.map((type) => type.typeReference));
-
-        return this.withRollups([...new Set([...types, ...siblings])]);
-    }
-
     /** List the types a scope's clients declared, by reference. */
     async stored(scope: string): Promise<sync.ObjectTypeReference[]> {
         const rows = await this.#database
@@ -300,7 +293,7 @@ export class DeviceCatalog {
             });
         }
 
-        return this.#withSiblings(types).filter((type) => !served.some((each) => each.same(type)));
+        return this.withRollups(types).filter((type) => !served.some((each) => each.same(type)));
     }
 
     /** Delete the stored types nothing in their scope needs, and list the keys of the others. */
@@ -331,7 +324,7 @@ export class DeviceCatalog {
                             (key) => queries.has(key) || called.has(key),
                         ) || tables.has(type.sqlName),
                 );
-            const { listed } = this.#references(this.#withSiblings(types));
+            const { listed } = this.#references(this.withRollups(types));
             const keys = new Set(
                 listed.map((type) => sync.ObjectTypeReference.key(type.typeReference)),
             );

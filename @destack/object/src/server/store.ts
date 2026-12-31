@@ -1993,7 +1993,7 @@ export class ObjectStore {
         );
     }
 
-    /** Describe the types a reader lacks, with their packages' types and references. */
+    /** Describe the types a reader lacks, with those they refer to, attach and roll up. */
     types({ types, known: keys = [] }: ObjectTypeRequest = {}): ObjectDescription[] {
         // index the store's types and every type they refer to, the served ones with their attachments
         const declared = this.known.filter((declaration) => declaration instanceof ObjectType);
@@ -2005,28 +2005,15 @@ export class ObjectStore {
             ]),
         );
 
-        // select the known types the reader lacks, with their package siblings
+        // select the known types among the requested
         const loaded = ObjectTypePool.of([]);
         const known = new Set([...keys, ...loaded.objects.keys()]);
-        const lacking = (types ?? this.#catalog.declared.map((type) => type.typeReference)).filter(
-            (reference) => {
-                const key = ObjectTypeReference.key(reference);
-
-                return !known.has(key) && byKey.has(key);
-            },
+        const requested = types ?? this.#catalog.declared.map((type) => type.typeReference);
+        const pending = requested.filter((reference) =>
+            byKey.has(ObjectTypeReference.key(reference)),
         );
-        const packages = new Set(lacking.map((reference) => reference.packageId));
-        const lackingKeys = new Set(lacking.map((reference) => ObjectTypeReference.key(reference)));
-        const siblings = declared
-            .map((type) => type.typeReference)
-            .filter(
-                (reference) =>
-                    packages.has(reference.packageId) &&
-                    !lackingKeys.has(ObjectTypeReference.key(reference)),
-            );
 
-        // describe each, then its references and the attachments of its traits
-        const pending = [...siblings, ...lacking];
+        // describe each, then its references, attachments and the types its rollups read
         const described = new Map<string, ObjectDescription>();
         for (let reference = pending.pop(); reference !== undefined; reference = pending.pop()) {
             // stop at a known type
@@ -2045,8 +2032,14 @@ export class ObjectStore {
             // describe another, then go on to what it refers to
             const description = ObjectDescription.of(type);
             described.set(key, description);
-            const attached = type.attachments.map(({ object }) => object.typeReference);
-            pending.push(...loaded.references(description.definition), ...attached);
+            const read = [
+                ...type.attachments.map(({ object }) => object),
+                ...this.graph(type).withRollups([type]),
+            ];
+            pending.push(
+                ...loaded.references(description.definition),
+                ...read.map((each) => each.typeReference),
+            );
         }
 
         return [...described.values()];

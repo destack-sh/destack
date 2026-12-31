@@ -1320,7 +1320,7 @@ test("describe a hit of a type the device lacks", async () => {
         client.$objects.value.map((object) => object.name).toSorted(),
         await storage.database.select({ id: notebook.table.id }).from(notebook.table),
         worldTelemetry(environment).exceptions(),
-    ]).toEqual([["edit", "note", "notebook", "space"], [], []]);
+    ]).toEqual([["note", "notebook", "space"], [], []]);
 });
 
 test("list the newest hits first whichever the device has", async () => {
@@ -1625,7 +1625,7 @@ test("declare described types through the device", async () => {
         after: after.map((row) => row["title"]),
     }).toEqual({
         types: ["edit", "note", "notebook"],
-        held: ["draft", "edit", "note", "notebook", "relationship", "space", "user"],
+        held: ["draft", "edit", "note", "notebook", "relationship", "space"],
         isDescribed: true,
         before: [],
         after: ["Packing list"],
@@ -1708,7 +1708,7 @@ test("describe the declared types a party lacks", async () => {
         return described.map((each) => each.name).toSorted();
     };
 
-    // describe the package and its references, up to what the party knows, and nothing for a known type
+    // describe the type and those it reads, up to what the party knows, and nothing for a known type
     const [notebookKey, noteKey, spaceKey] = [notebook, note, space].map((each) =>
         ObjectTypeReference.key(each.typeReference),
     );
@@ -1718,9 +1718,9 @@ test("describe the declared types a party lacks", async () => {
         sibling: await declare([present(noteKey, "the note's key")]),
         requested: await declare([present(notebookKey, "the notebook's key")]),
     }).toEqual({
-        none: ["edit", "note", "notebook", "space"],
-        reference: ["edit", "note", "notebook"],
-        sibling: ["edit", "notebook", "space"],
+        none: ["note", "notebook", "space"],
+        reference: ["note", "notebook"],
+        sibling: ["notebook", "space"],
         requested: [],
     });
 });
@@ -2407,7 +2407,7 @@ test("refuse a local method without a handler", async () => {
     );
 });
 
-test("declare a type with its package's types", async () => {
+test("declare a type with those it reads", async () => {
     // open a device and a tab of local drafts
     const simulation = testSimulation();
     const world = simulation.environment("test");
@@ -2447,10 +2447,9 @@ test("declare a type with its package's types", async () => {
     const described = present(types["notebook"], "the described notebook");
     await tab.$declare([described.typeReference]);
 
-    // expect the whole notes package
+    // expect its notes and its space
     expect(tab.$objects.value.map((each) => each.name).toSorted()).toEqual([
         "draft",
-        "edit",
         "note",
         "notebook",
         "space",
@@ -2633,7 +2632,6 @@ test("declare the types a rollup reads", async () => {
     await other.$declare([notebook.typeReference]);
     expect(other.$objects.value.map((each) => each.name).toSorted()).toEqual([
         "draft",
-        "edit",
         "note",
         "notebook",
     ]);
@@ -2661,7 +2659,7 @@ test("declare one type in two clients at once", async () => {
     expect(notebooks.map(({ name }) => name)).toEqual(["Travel"]);
 });
 
-test("ask once for types declared together", async () => {
+test("ask once for each declared type", async () => {
     // open the notes' space, recording the types it asks its home for
     const asked: string[][] = [];
     const { client } = await openAlice((remote) => ({
@@ -2727,7 +2725,6 @@ test("declare a type after a declaration that failed", async () => {
     });
     expect(working.$objects.value.map((each) => each.name).toSorted()).toEqual([
         "draft",
-        "edit",
         "note",
         "notebook",
         "space",
@@ -3622,7 +3619,7 @@ test("write and read a text field through a tab", async () => {
         texts: [...new Set(texts)],
         divergences: rebased.filter((reason) => reason === "divergence").length,
     }).toEqual({
-        held: ["sheet", "text-chunk", "text-node", "shelf", "space"],
+        held: ["sheet", "text-chunk", "text-node", "shelf"],
         text: "Ship it",
         texts: ["Ship it"],
         divergences: 0,
@@ -4804,8 +4801,8 @@ test.for([{ followers: "kept" }, { followers: "dropped" }] as const)(
         await listed.ready;
         const names = await listed.read();
         expect({ declared, redeclared, names: names.map((row) => row["name"]) }).toEqual({
-            declared: ["draft", "edit", "note", "notebook", "space"],
-            redeclared: ["draft", "edit", "note", "notebook", "space"],
+            declared: ["draft", "note", "notebook", "space"],
+            redeclared: ["draft", "note", "notebook", "space"],
             names: ["Travel"],
         });
     },
@@ -4847,9 +4844,9 @@ test("drop unsupported types on open", async () => {
     await second.$declare([note.typeReference]);
 
     expect({ declared, kept, again: (await read()).length }).toEqual({
-        declared: 4,
+        declared: 3,
         kept: [],
-        again: 4,
+        again: 3,
     });
 });
 

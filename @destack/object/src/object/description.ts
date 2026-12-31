@@ -520,16 +520,6 @@ export class ObjectTypePool {
         return [...new Map(references).values()];
     }
 
-    /** List the known types of some types' packages, without the exported ones. */
-    siblings(types: readonly ObjectTypeReference[]): ObjectType[] {
-        const packages = new Set(types.map(({ packageId }) => packageId));
-        const exported = new Set<unknown>(this.exports.declarations());
-
-        return [...this.objects.values()].filter(
-            (type) => packages.has(type.typeReference.packageId) && !exported.has(type),
-        );
-    }
-
     /** Report whether the pool knows a type or policy by its reference. */
     has(reference: ObjectTypeReference): boolean {
         const key = ObjectTypeReference.key(reference);

@@ -862,7 +862,7 @@ export class DeviceReplica<
         return await this.#remote.types(this.$scope, request, this.#closing.signal);
     }
 
-    /** Declare the types the client lacks with their packages' types and those they roll up. */
+    /** Declare the types the client lacks with the described ones and those they roll up. */
     #declare(
         types: readonly sync.ObjectTypeReference[],
         described: readonly ObjectDescription[],
@@ -882,13 +882,10 @@ export class DeviceReplica<
             described.filter((each) => !pool.objects.has(ObjectDescription.key(each))),
         );
 
-        // take the asked and described types with the others of their packages, which a view reads next
+        // take the asked and described types
         const keys = new Set([
             ...lacking.map((reference) => sync.ObjectTypeReference.key(reference)),
             ...described.map((each) => ObjectDescription.key(each)),
-            ...pool
-                .siblings(lacking)
-                .map((type) => sync.ObjectTypeReference.key(type.typeReference)),
         ]);
         const declared = [...keys]
             .filter((key) => !known.has(key))

@@ -381,18 +381,14 @@ export class ChannelReplica<
         this.#add(lacking, descriptions);
     }
 
-    /** Add types, their descriptions and their packages' known types. */
+    /** Add types and their descriptions. */
     #add(types: readonly ObjectTypeReference[], descriptions: readonly ObjectDescription[]): void {
         // declare the descriptions the pool lacks
         const pool = this.#pool;
         pool.declare(descriptions.filter((each) => !pool.objects.has(ObjectDescription.key(each))));
 
         // take the types the tab lacks
-        const added = [
-            ...types,
-            ...descriptions.map((each) => ObjectDescription.reference(each)),
-            ...pool.siblings(types).map((each) => each.typeReference),
-        ];
+        const added = [...types, ...descriptions.map((each) => ObjectDescription.reference(each))];
         const lacking = this.#lacking([
             ...new Map(added.map((each) => [ObjectTypeReference.key(each), each])).values(),
         ]);
