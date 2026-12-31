@@ -8703,6 +8703,11 @@
             "locations": ["src/object-mention/object-mention.tsx"],
             "translation": "Agentes"
         },
+        "7m4cvin7wwxg": {
+            "source": "Not saved in {$provider}. The connection ended first.",
+            "locations": ["src/connection/details.tsx"],
+            "translation": "Não guardado em {$provider}. A ligação terminou antes."
+        },
         "7osrdixak28j": {
             "source": "Muted",
             "context": "option",

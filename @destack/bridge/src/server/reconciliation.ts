@@ -212,6 +212,12 @@ export class SourceReconciliation {
         // check the access, and show the first load
         await this.store.database.commit((transaction) => this.#authorize(transaction));
         const declaration = await SourceDeclaration.open(this.store, this.row);
+
+        // refuse what waited for a source that ended and starts again
+        const { readAt, cursor, listing } = this.row;
+        if (readAt === null && cursor === null && listing === null) {
+            await this.#refusePlanned(this.now - 1);
+        }
         const failure = this.#failure();
         if (this.row.readAt === null && failure === undefined) {
             await this.#observe({ status: "unknown", reason: LOADING }, {});
@@ -780,6 +786,56 @@ export class SourceReconciliation {
                 }
             });
         }
+        await this.#refusePlanned();
+    }
+
+    /** Refuse the planned creations that an ended source left, those until a time or all. */
+    async #refusePlanned(until?: number): Promise<void> {
+        // read which types it creates at a planned time, all without the bridge
+        const declaration = await SourceDeclaration.open(this.store, this.row).catch(
+            (error: unknown) => {
+                // throw a failure that is no problem of the source
+                const problem = SourceReconciliation.#problemOf(error);
+                if (problem === undefined) {
+                    throw error;
+                }
+
+                return undefined;
+            },
+        );
+
+        // refuse each in one commit
+        await this.store.database.commit(async (transaction) => {
+            // read the creations that wait
+            const { id, scope } = this.row;
+            const waiting = await transaction
+                .view()
+                .read(record.table)
+                .findMany({
+                    where: {
+                        scope,
+                        source: { id },
+                        changedAt: until === undefined ? { isNotNull: true } : { lte: until },
+                    },
+                });
+            const planned = waiting.filter(
+                ({ type, values }) =>
+                    values === null && (declaration?.mapping(type)?.isPlanned ?? true),
+            );
+
+            // refuse one under way as unconfirmed
+            await this.#reconciliation.mutate(
+                planned.map((row) =>
+                    record.call("replace", {
+                        ...record.target(row),
+                        ...EQUAL,
+                        refusedAt: this.now,
+                        refusedReason: row.progress === null ? "disconnected" : "unconfirmed",
+                    }),
+                ),
+                { transaction },
+            );
+        });
     }
 
     /** Reconcile one record with its current row. */

@@ -57,6 +57,7 @@ const REFUSALS: Readonly<Record<RefusalReason, Message<"provider">>> = {
     unreadable: t`Not saved in ${argument("provider")}. Destack cannot read it there.`,
     invalid: t`Not saved in ${argument("provider")}. ${argument("provider")} does not accept these details.`,
     unconfirmed: t`${argument("provider")} did not confirm this.`,
+    disconnected: t`Not saved in ${argument("provider")}. The connection ended first.`,
     unknown: t`Not saved in ${argument("provider")}. ${argument("provider")} refused the change.`,
 };
 

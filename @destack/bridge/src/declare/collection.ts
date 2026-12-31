@@ -201,6 +201,8 @@ export const RefusalReason = schema.enum([
     "invalid",
     /** The provider may have the record, but does not show it. */
     "unconfirmed",
+    /** The source ended before the planned time. */
+    "disconnected",
     /** The provider gives another reason. */
     "unknown",
 ]);

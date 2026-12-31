@@ -4401,6 +4401,29 @@ test("cancel and plan a letter again", async () => {
     expect([cancelled.there, early.there, await read()]).toEqual([[], [], SENT]);
 });
 
+test("refuse a planned letter once the source ends", async () => {
+    // end the source before the time, then connect it again
+    const { running, simulation, scope, sources, plan, wait, read } = await openLetters();
+    await using _ = running;
+    await plan(simulation.clock.now() + 10_000);
+    const [target] = await sources.findMany({ scope });
+    const { id, loan: lent } = present(target, "the source");
+    await sources.unfollow({ spaceId: scope, id });
+    await wait(10_000);
+    const ended = await read();
+    await sources.connect({ spaceId: scope, id, loan: present(lent, "the loan of the source") });
+    await wait(HOUR);
+    const left = {
+        here: [["Hello", "draft"]],
+        conversations: 1,
+        there: [],
+        drafts: 0,
+        refused: ["disconnected"],
+    };
+
+    expect({ ended, connected: await read() }).toEqual({ ended: left, connected: left });
+});
+
 test("find a letter after a lost answer", async () => {
     // lose the answer of the provider, which sends the letter
     const { running, simulation, post, plan, wait, read } = await openLetters();
