@@ -2854,13 +2854,15 @@ export class Space {
                     ? { start, key: await this.#serveStateKey() }
                     : undefined;
 
-            // specify and provision any resources declared during deploy, then continue only if the binder stayed
+            // specify and provision any resources declared during deploy, skipping provision when nothing changed
             if (row !== undefined) {
-                await binder.specify(store, this.id, {
+                const isSpecified = await binder.specify(store, this.id, {
                     installed: deployed.rows,
                     revisions: state.revisions,
                 });
-                await store.provision(this.id, reconciliation);
+                if (isSpecified) {
+                    await store.provision(this.id, reconciliation);
+                }
             }
             if (this.#own !== own) {
                 break;
