@@ -8,22 +8,43 @@ const HIGHLIGHT = "data-highlight";
 const LINE_HEIGHT = 24;
 
 /** The pixels a swipe runs over a line above and below. */
-const LAP = 2;
+const LAP = { least: 4, most: 8 } as const;
 
 /** The pixels the chisel tip leans, which slants both ends of a swipe. */
-const SLANT = 5;
+const SLANT = { least: 2, most: 9 } as const;
 
 /** The pixels between the points an edge wavers at, about a wrist's movement. */
 const STEP = 46;
 
 /** The ink of a swipe, and of the stretch gone over again, as shares. */
-const INK = { first: 0.72, again: 0.5, end: 0.3 } as const;
+const INK = { least: 0.62, most: 0.82, again: 0.45, end: 0.3 } as const;
 
 /** How round a ring's corners are, from 0 for a box to 1 for an ellipse. */
-const ROUNDING = 0.24;
+const ROUNDING = { least: 0.2, most: 0.42 } as const;
+
+/** How round a ring around a large area is, whose corners would cut its text. */
+const AREA_ROUNDING = { least: 0.12, most: 0.2 } as const;
+
+/** How many times as high as wide a column is, which has a fill of its own. */
+const COLUMN = 3;
 
 /** How round a ring around a single line of text is. */
-const LINE_ROUNDING = 0.55;
+const LINE_ROUNDING = { least: 0.45, most: 0.75 } as const;
+
+/** The ways the hand draws a ring, each beside another kind. */
+const RINGS = ["loop", "twice", "box", "open"] as const;
+
+/** The ways the hand fills words, each beside another kind. */
+const FILLS = ["underlined", "scribble", "swipe"] as const;
+
+/** The area in square pixels up to which a ring also has a fill behind. */
+const WASH = 40_000;
+
+/** The width of the tip that scribbles over an area. */
+const TIP = { least: 17, most: 27 } as const;
+
+/** The way down with each turn of a scribble, as a share of the tip: half of it leaves no gap. */
+const TURN = { least: 0.44, most: 0.6 } as const;
 
 /** The height up to which an element is a single line of text. */
 const LINE = 36;
@@ -45,8 +66,16 @@ type Box = {
 /** A point of a stroke. */
 type Point = { readonly x: number; readonly y: number };
 
-/** The strokes drawn on each element, by what they were drawn for. */
-const DRAWN = new WeakMap<Element, string>();
+/** What to draw on an element, the same for the same place and turn. */
+type Drawing = {
+    /** What the hand's motion comes from. */
+    readonly seed: string;
+    /** Which of the ways to draw is next. */
+    readonly turn: number;
+};
+
+/** What the strokes on each element were drawn for: the seed, and the size with it. */
+const DRAWN = new WeakMap<Element, { readonly seed: string; readonly key: string }>();
 
 /** A marker in one hand's motion: the same seed draws the same strokes. */
 export class Marker {
@@ -60,8 +89,13 @@ export class Marker {
             .reduce((state, byte) => Math.imul(state ^ byte, 0x01000193) >>> 0, 0x811c9dc5);
     }
 
-    /** Highlight an element: a few bare words with a fill behind, the rest with a ring around. */
-    static draw(element: Element, seed: string): void {
+    /**
+     * Highlight an element: a few bare words with a fill behind, the rest with a ring around.
+     *
+     * A small ring has a fill behind too, and some words a line below.
+     * The strokes on an element stretch with it while it resizes.
+     */
+    static draw(element: Element, { seed, turn }: Drawing, isResizing: boolean): void {
         // measure the element before any zoom around, which scales the strokes with it
         const outer = element.getBoundingClientRect();
         const width = element instanceof HTMLElement ? element.offsetWidth : outer.width;
@@ -76,25 +110,47 @@ export class Marker {
         };
 
         // keep the strokes drawn at this size, unless the element's own style replaced them
-        const key = [seed, width, height, words.x, words.width].map(String).join(" ");
+        const key = [seed, turn, width, height, words.x, words.width].map(String).join(" ");
         const isKept =
-            !(element instanceof HTMLElement) || element.style.getPropertyValue("--marker") !== "";
-        if (isKept && element.hasAttribute(HIGHLIGHT) && DRAWN.get(element) === key) {
+            !(element instanceof HTMLElement) ||
+            element.style.getPropertyValue("--marker-behind") !== "";
+        const drawn = DRAWN.get(element);
+        const isAlike = isResizing ? drawn?.seed === seed : drawn?.key === key;
+        if (isKept && element.hasAttribute(HIGHLIGHT) && isAlike) {
             return;
         }
-        DRAWN.set(element, key);
+        DRAWN.set(element, { seed, key });
 
-        // draw the strokes at its size
-        const stroke = Marker.#isRinged(element) ? "around" : "behind";
+        // draw the strokes at its size, in the way whose turn it is
         const marker = new Marker(seed);
-        const image =
-            stroke === "around" ? marker.ring(width, height) : marker.fill(width, height, words);
-        if (element instanceof HTMLElement) {
-            element.style.setProperty("--marker", image);
-        }
+        const isRinged = Marker.#isRinged(element);
+        const ring = RINGS[turn % RINGS.length] ?? "loop";
+        const fill = FILLS[turn % FILLS.length] ?? "underlined";
+        const around = isRinged
+            ? marker.ring(width, height, ring)
+            : fill === "underlined"
+              ? marker.underline(width, height, words)
+              : undefined;
+        const isBare = isRinged && (width * height >= WASH || height > width * COLUMN);
+        const area = isRinged ? { x: 0, y: 0, width, height } : words;
+        const isScribbled = isRinged || fill === "scribble";
+        const behind = isBare
+            ? undefined
+            : isScribbled
+              ? marker.scribble(width, height, area)
+              : marker.fill(width, height, words);
 
         // show them
-        element.setAttribute(HIGHLIGHT, stroke);
+        if (element instanceof HTMLElement) {
+            element.style.setProperty("--marker-behind", behind ?? "none");
+            element.style.setProperty("--marker-around", around ?? "none");
+        }
+        const strokes = [
+            ...(behind === undefined ? [] : ["behind"]),
+            ...(around === undefined ? [] : ["around"]),
+            ...(isRinged ? ["ring"] : []),
+        ];
+        element.setAttribute(HIGHLIGHT, strokes.join(" "));
     }
 
     /** Clear the highlight of an element. */
@@ -141,68 +197,175 @@ export class Marker {
 
     /** Swipe a chisel tip over the words of an element, once for each line, as a CSS image. */
     fill(width: number, height: number, words: Box): string {
-        // swipe over each line, tilted a little
+        // swipe over each line, the tip held in another way each time
         const count = Math.max(1, Math.round(words.height / LINE_HEIGHT));
         const line = words.height / count;
         const swipes = Array.from({ length: count }, (_, index) => {
             // cover the line, a little past the words
+            const above = this.#between(LAP.least, LAP.most);
+            const below = this.#between(LAP.least, LAP.most);
+            const slant = this.#between(SLANT.least, SLANT.most) * this.#sign();
             const swipe = {
-                x: BLEED + words.x + this.#between(-7, -4),
-                y: BLEED + words.y + line * index - LAP,
-                width: words.width + this.#between(9, 13),
-                height: line + 2 * LAP,
+                x: BLEED + words.x + this.#between(-9, -4),
+                y: BLEED + words.y + line * index - above,
+                width: words.width + this.#between(9, 16),
+                height: line + above + below,
             };
 
             // go over a stretch again, a little off, and rest at the end
-            const share = this.#between(0.35, 0.6);
+            const share = this.#between(0.3, 0.75);
             const again = {
-                ...swipe,
-                x: swipe.x + swipe.width * this.#between(0.04, 1 - share),
-                y: swipe.y + this.#between(1.5, 3.5),
+                x: swipe.x + swipe.width * this.#between(0.02, 1 - share),
+                y: swipe.y + this.#between(-1, 5),
                 width: swipe.width * share,
+                height: swipe.height * this.#between(0.6, 0.95),
             };
-            const end = { ...swipe, x: swipe.x + swipe.width - SLANT, width: SLANT };
+            const rest = Math.abs(slant);
+            const end = { ...swipe, x: swipe.x + swipe.width - rest, width: rest };
 
             return [
-                this.#swipe(swipe, INK.first),
-                this.#swipe(again, INK.again),
-                this.#swipe(end, INK.end),
+                this.#swipe(swipe, slant, this.#between(INK.least, INK.most)),
+                this.#swipe(again, slant, INK.again),
+                this.#swipe(end, slant, INK.end),
             ].join("");
         });
 
         return Marker.#image(width, height, swipes.join(""));
     }
 
-    /** Draw a ring around an element whose end runs past its start, as a CSS image. */
-    ring(width: number, height: number): string {
-        // walk around a rounded box from the upper left, a little further than once
+    /** Scribble back and forth over a box in one line, as a CSS image. */
+    scribble(width: number, height: number, area: Box): string {
+        // turn at each side, a little unevenly, on the way down
+        const tip = Math.min(this.#between(TIP.least, TIP.most), area.height * 0.8);
+        const top = BLEED + area.y + tip / 2 - this.#between(LAP.least, LAP.most);
+        const bottom = BLEED + area.y + area.height - tip / 2 + this.#between(LAP.least, LAP.most);
+        const step = tip * this.#between(TURN.least, TURN.most);
+        const turns = Math.max(2, Math.round((bottom - top) / step));
+        const isMirrored = this.#sign() < 0;
+        const points = Array.from({ length: turns + 1 }, (_, index) => {
+            const isLeft = (index % 2 === 0) !== isMirrored;
+            const side = isLeft ? area.x : area.x + area.width;
+
+            return {
+                x: BLEED + side + (isLeft ? 1 : -1) * this.#between(-3, 9),
+                y: top + ((bottom - top) * index) / turns + this.#between(-1.5, 1.5),
+            };
+        });
+        const line = points.map(({ x, y }) => `${x.toFixed(1)} ${y.toFixed(1)}`).join("L");
+
+        return Marker.#image(
+            width,
+            height,
+            `<path fill="none" stroke="#000" stroke-width="${tip.toFixed(1)}" stroke-linecap="round" stroke-linejoin="round" opacity="${this.#between(INK.least, INK.most).toFixed(2)}" d="M${line}"/>`,
+        );
+    }
+
+    /** Draw a line below the words, and back again under most of it, as a CSS image. */
+    underline(width: number, height: number, words: Box): string {
+        // bow the line a little, and turn back at its end
+        const left = BLEED + words.x + this.#between(-5, 1);
+        const right = BLEED + words.x + words.width + this.#between(1, 7);
+        const base = BLEED + words.y + words.height + this.#between(1, 3);
+        const points = [
+            { x: left, y: base + this.#between(-1, 1) },
+            { x: (left + right) / 2, y: base + this.#between(-2, 0) },
+            { x: right, y: base + this.#between(-1.5, 0.5) },
+            { x: (left + right) / 2, y: base + this.#between(2.5, 4) },
+            { x: left + (right - left) * this.#between(0.1, 0.4), y: base + this.#between(4, 6) },
+        ];
+
+        return Marker.#image(width, height, this.#line(points));
+    }
+
+    /** Draw a ring around an element in one of the hand's ways, as a CSS image. */
+    ring(width: number, height: number, kind: (typeof RINGS)[number]): string {
+        const line = kind === "box" ? this.#sides(width, height) : this.#loop(width, height, kind);
+
+        return Marker.#image(width, height, line);
+    }
+
+    /** Draw the four sides of a box one by one, each a little past its corners. */
+    #sides(width: number, height: number): string {
+        // stand the corners a little off
+        const corner = (x: number, y: number) => ({
+            x: BLEED + x * width + (x * 2 - 1) * this.#between(2, 7),
+            y: BLEED + y * height + (y * 2 - 1) * this.#between(2, 7),
+        });
+        const corners = [corner(0, 0), corner(1, 0), corner(1, 1), corner(0, 1)];
+
+        // run each side past both, bowed in the middle
+        return corners
+            .map((from, index) => {
+                // find the way to the next corner
+                const to = corners[(index + 1) % corners.length] ?? from;
+                const length = Math.hypot(to.x - from.x, to.y - from.y);
+                const way = { x: (to.x - from.x) / length, y: (to.y - from.y) / length };
+                const over = [this.#between(0, 5), this.#between(1, 6)] as const;
+                const bow = this.#between(-2, 2);
+
+                return this.#line([
+                    { x: from.x - way.x * over[0], y: from.y - way.y * over[0] },
+                    {
+                        x: (from.x + to.x) / 2 - way.y * bow,
+                        y: (from.y + to.y) / 2 + way.x * bow,
+                    },
+                    { x: to.x + way.x * over[1], y: to.y + way.y * over[1] },
+                ]);
+            })
+            .join("");
+    }
+
+    /** Walk around a rounded box from anywhere, either way, a bit over once or as its kind. */
+    #loop(width: number, height: number, kind: "loop" | "twice" | "open"): string {
+        // pick where it starts, which way it goes, and how far
         const middle = { x: BLEED + width / 2, y: BLEED + height / 2 };
-        const start = this.#between(-2.6, -2.1);
-        const turns = Math.PI * 2 + this.#between(0.25, 0.5);
-        const steps = 26;
-        const rounding = height > LINE ? ROUNDING : LINE_ROUNDING;
+        const start = this.#between(-Math.PI, Math.PI);
+        const way = this.#sign();
+        const further = {
+            loop: this.#between(0.2, 0.9),
+            twice: Math.PI * 2 - this.#between(0.2, 1.4),
+            open: -this.#between(0.12, 0.3),
+        }[kind];
+        const turns = Math.PI * 2 + further;
+
+        // shape the box: its corners, its lean, and two slow waves
+        const size = width * height < WASH ? ROUNDING : AREA_ROUNDING;
+        const { least, most } = height > LINE ? size : LINE_ROUNDING;
+        const rounding = this.#between(least, most);
+        const lean = this.#between(-2, 2);
+        const waves = [this.#between(0, Math.PI * 2), this.#between(0, Math.PI * 2)] as const;
+        const [near, far] =
+            this.#sign() < 0
+                ? [this.#between(1, 3), this.#between(6, 8)]
+                : [this.#between(6, 8), this.#between(1, 3)];
+        const steps = Math.round((turns / (Math.PI * 2)) * 26);
         const points = Array.from({ length: steps + 1 }, (_, index) => {
-            // drift outwards, so the end passes beside the start
-            const angle = start + (turns * index) / steps;
-            const reach = 2 + (index / steps) * 6 + this.#between(-1, 1);
+            // drift from the start's distance to the end's
+            const share = index / steps;
+            const angle = start + way * turns * share;
+            const wave = Math.sin(angle + waves[0]) + Math.sin(2 * angle + waves[1]) * 0.7;
+            const reach = near + (far - near) * share + wave + this.#between(-0.5, 0.5);
             const across = Math.sign(Math.cos(angle)) * Math.abs(Math.cos(angle)) ** rounding;
             const down = Math.sign(Math.sin(angle)) * Math.abs(Math.sin(angle)) ** rounding;
 
             return {
                 x: middle.x + across * (width / 2 + reach),
-                y: middle.y + down * (height / 2 + reach),
+                y: middle.y + down * (height / 2 + reach) + across * lean,
             };
         });
 
-        return Marker.#image(
-            width,
-            height,
-            `<path fill="none" stroke="#000" stroke-width="3.5" stroke-linecap="round" d="M${Marker.#curve(points)}"/>`,
-        );
+        return this.#line(points);
+    }
+
+    /** Draw a line through points with the pen, pressed a little differently each time. */
+    #line(points: readonly Point[]): string {
+        const pen = this.#between(2.8, 3.9).toFixed(1);
+
+        return `<path fill="none" stroke="#000" stroke-width="${pen}" stroke-linecap="round" stroke-linejoin="round" d="M${Marker.#curve(points)}"/>`;
     }
 
     /** Draw one swipe: slanted ends, and long edges that waver and bow together. */
-    #swipe({ x, y, width, height }: Box, ink: number): string {
+    #swipe({ x, y, width, height }: Box, slant: number, ink: number): string {
         // walk along both edges at once
         const count = Math.max(2, Math.round(width / STEP));
         const tilt = this.#between(-1.2, 1.2);
@@ -219,18 +382,25 @@ export class Marker {
             }));
 
         // close them with the slant of the tip
-        const upper = Marker.#curve(edge(y, SLANT));
+        const upper = Marker.#curve(edge(y, slant));
         const lower = Marker.#curve(edge(y + height, 0).toReversed());
 
-        return `<path stroke="#000" stroke-width="1.5" stroke-linejoin="round" opacity="${String(ink)}" d="M${upper}L${lower}Z"/>`;
+        return `<path stroke="#000" stroke-width="1.5" stroke-linejoin="round" opacity="${ink.toFixed(2)}" d="M${upper}L${lower}Z"/>`;
+    }
+
+    /** Take one of two ways at random, -1 or 1. */
+    #sign(): number {
+        return this.#between(0, 1) < 0.5 ? -1 : 1;
     }
 
     /** Take the next random number in a range. */
     #between(low: number, high: number): number {
-        // step a linear congruential generator, with the constants of Numerical Recipes
-        this.#state = (Math.imul(this.#state, 1_664_525) + 1_013_904_223) >>> 0;
+        // step a counter and mix its bits, as Mulberry32 does, so alike seeds draw unlike strokes
+        this.#state = (this.#state + 0x6d2b79f5) >>> 0;
+        let mix = Math.imul(this.#state ^ (this.#state >>> 15), this.#state | 1);
+        mix ^= mix + Math.imul(mix ^ (mix >>> 7), mix | 61);
 
-        return low + (this.#state / 2 ** 32) * (high - low);
+        return low + (((mix ^ (mix >>> 14)) >>> 0) / 2 ** 32) * (high - low);
     }
 
     /** Write a smooth path through points, without its first command. */

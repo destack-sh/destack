@@ -13,38 +13,40 @@
     --highlight: light-dark(#ffd63d, #b08a1e);
 }
 
-[data-highlight="behind"] {
+[data-highlight~="behind"] {
     isolation: isolate;
+    /* cut a long text short, but not the strokes behind */
+    overflow: clip !important;
+    overflow-clip-margin: 14px;
 }
 
-[data-highlight="around"] {
+[data-highlight~="ring"] {
     overflow: visible !important;
 }
 
-[data-highlight="behind"]::before,
-[data-highlight="around"]::after {
+[data-highlight~="behind"]::before,
+[data-highlight~="around"]::after {
     content: "";
     position: absolute;
     /* the bleed of a marker's strokes */
     inset: -14px;
     pointer-events: none;
-    background-color: var(--ink);
-    mask-image: var(--marker, linear-gradient(transparent, transparent));
     mask-repeat: no-repeat;
+    /* stretch the strokes with the element until they are drawn at its new size */
+    mask-size: 100% 100%;
     animation: highlight 450ms cubic-bezier(0.3, 0, 0.2, 1);
 }
 
-[data-highlight="behind"] {
-    --ink: var(--highlight);
-}
-
-[data-highlight="around"] {
-    --ink: var(--destack-swatch-accent-solid);
-}
-
-[data-highlight="behind"]::before {
+[data-highlight~="behind"]::before {
+    background-color: var(--highlight);
+    mask-image: var(--marker-behind, linear-gradient(transparent, transparent));
     z-index: -1;
     opacity: 0.7;
+}
+
+[data-highlight~="around"]::after {
+    background-color: var(--destack-swatch-accent-solid);
+    mask-image: var(--marker-around, linear-gradient(transparent, transparent));
 }
 
 @keyframes highlight {

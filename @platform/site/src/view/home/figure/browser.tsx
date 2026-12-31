@@ -96,7 +96,9 @@ export const browserStyles = style.create({
         display: "flex",
         flexGrow: 1,
         minWidth: 0,
-        overflow: "hidden",
+        overflow: "clip",
+        // leave room for a marker
+        overflowClipMargin: "14px",
         whiteSpace: "nowrap",
     },
     host: {
