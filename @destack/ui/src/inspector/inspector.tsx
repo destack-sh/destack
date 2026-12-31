@@ -804,13 +804,21 @@ function InspectorFiles(properties: { readonly object: LookupObject }): JSX.Elem
 
     // delete a file through the attached delete
     let element: HTMLDivElement | undefined;
-    const remove = (reference: ObjectReference) => {
+    const removalOf = (reference: ObjectReference) => {
         const { type, row } = properties.object;
-        const action = file.action("delete", type);
-        actions.start(action, element ?? null, {
-            [type.plural]: [type.reference(row.scope, row.id)],
-            [file.name]: reference,
-        });
+
+        return {
+            action: file.action("delete", type),
+            given: {
+                [type.plural]: [type.reference(row.scope, row.id)],
+                [file.name]: reference,
+            },
+            isFollowed: false,
+        };
+    };
+    const remove = (reference: ObjectReference) => {
+        const { action, given } = removalOf(reference);
+        actions.start(action, element ?? null, given);
     };
 
     return (
@@ -837,10 +845,18 @@ function InspectorFiles(properties: { readonly object: LookupObject }): JSX.Elem
                     >
                         <For each={files()} keyed={({ id }) => id}>
                             {(one) => {
+                                // refer to the file
                                 const reference = untrack(() =>
                                     file.reference(one().scope, one().id),
                                 );
                                 const content = () => ObjectFile.parse(one().content);
+
+                                // remove none until the permission is known
+                                const removing = useAction(() => removalOf(reference));
+                                const isRemovable = createDeferred(
+                                    () => removing.isPermitted() === true,
+                                    { loadingValue: false },
+                                );
 
                                 return (
                                     <FileItem
@@ -857,7 +873,9 @@ function InspectorFiles(properties: { readonly object: LookupObject }): JSX.Elem
                                         )}
                                         reference={reference}
                                         data-file={reference.id}
-                                        onRemove={() => remove(reference)}
+                                        onRemove={
+                                            isRemovable() ? () => remove(reference) : undefined
+                                        }
                                     >
                                         <FileItemOpen />
                                         <FileItemMedia />
