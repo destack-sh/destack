@@ -794,6 +794,17 @@ test("read a person's membership from their own home alone", async () => {
     found["without it"] = await membership();
     const share = await access.replicateRelationship(company, COLLABORATOR, member.subject);
     found["with a share"] = await membership();
+    const expiresAt = fixture.clock.now() + 1;
+    await fixture.database.transaction(
+        async (transaction) =>
+            await transaction
+                .update(accessRelationship)
+                .set({ expiresAt })
+                .where(eq(accessRelationship.id, share)),
+    );
+    found["before its end"] = await membership();
+    await fixture.simulation.jump(expiresAt);
+    found["after its end"] = await membership();
     await fixture.database.transaction(
         async (transaction) =>
             await transaction.delete(accessRelationship).where(eq(accessRelationship.id, share)),
@@ -834,6 +845,8 @@ test("read a person's membership from their own home alone", async () => {
         "with a role": "member",
         "without it": null,
         "with a share": COLLABORATOR,
+        "before its end": COLLABORATOR,
+        "after its end": null,
         "as anyone": null,
         "in a home open to anyone": null,
         "in their own home": "member",
