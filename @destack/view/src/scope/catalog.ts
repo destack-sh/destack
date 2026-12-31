@@ -423,6 +423,8 @@ export interface LayoutQueryProperties {
     readonly catalog: LayoutCatalog;
     /** The condition every object it shows meets, such as being in a project, none for all. */
     readonly within: JsonCondition;
+    /** The condition of objects it lists beside those within, which no count has. */
+    readonly beside?: JsonCondition | undefined;
     /** The scope the source reads, absent for the one the type lives in for the view. */
     readonly scope?: string;
 }
@@ -534,7 +536,7 @@ export class LayoutQuery<Row extends ObjectRow> {
         const groups = (limit: number) =>
             source.groups({
                 layout: this.#queryLayout(),
-                where: this.filtered(),
+                where: { AND: [this.filter(), this.#listed()] },
                 ...this.#phased(),
                 ...this.#windowed(),
                 ...(this.#isLimited() ? { limit } : {}),
@@ -593,7 +595,7 @@ export class LayoutQuery<Row extends ObjectRow> {
 
                 return source.groups({
                     layout: { ...shown, children: "flat", totals: {} },
-                    where: properties.within,
+                    where: this.#listed(),
                     ...this.#phased(),
                     limit: 1,
                 });
@@ -711,6 +713,13 @@ export class LayoutQuery<Row extends ObjectRow> {
     /** Read the condition of the objects within, as the person filters them. */
     filtered(): JsonCondition {
         return { AND: [this.filter(), this.#properties.within] };
+    }
+
+    /** Read the condition of the objects within and those listed beside them. */
+    #listed(): JsonCondition {
+        const { within, beside } = this.#properties;
+
+        return beside === undefined ? within : { OR: [within, beside] };
     }
 
     /** Count the objects shown. */
