@@ -5,9 +5,10 @@ import {
     anyone,
     Contact,
     principal,
+    Relationship,
     Role,
 } from "@destack/access";
-import { eq } from "@destack/db";
+import { eq, Table } from "@destack/db";
 import { TestDatabase } from "@destack/db/test";
 import { TaskGroup } from "@destack/environment";
 import installationPackage from "@destack/installation/package";
@@ -27,9 +28,9 @@ import { installation } from "@destack/installation/object";
 import { type ObjectType, relationship } from "@destack/object";
 import { DeviceReplica } from "@destack/object/device";
 import { OriginPath } from "@destack/package";
-import { present, schema } from "@destack/schema";
+import { Identifier, present, schema } from "@destack/schema";
 import { Scope, type Subject } from "@destack/sync";
-import { expect, onTestFinished, refusal, test } from "@destack/test";
+import { expect, onTestFinished, refusal, test, vi } from "@destack/test";
 import { ViewAddress } from "@destack/view/declare";
 import {
     article,
@@ -39,8 +40,10 @@ import {
     openHome,
     openPage,
     openWork,
+    task,
     TestHome,
 } from "./test/origin.ts";
+import { Space } from "../space/space.ts";
 
 /** A served home space. */
 type Served = Awaited<ReturnType<typeof openHome>>;
@@ -496,6 +499,53 @@ test("claim a share with an address at the first visit", async () => {
     await TestHome.signIn(home, person);
     await universe.simulation.idle();
     expect(await sharesOf(home, person.subject)).toEqual({ ...after, updated });
+});
+
+test("claim a share at a visit that wakes the space", async () => {
+    // share an article with an address
+    const { home, universe, person, share } = await openAddressed();
+    const shared = await share(9);
+    const { machine } = home.computer.computer;
+    const { environment } = machine;
+
+    // write a share of an app the space no longer has
+    const { database } = await machine.space(home.spaceId);
+    const left = {
+        id: Identifier.create("relationship", environment),
+        object: task.reference(home.spaceId, Identifier.create("task", environment)),
+        role: Role.VIEWER.id,
+        subject: Contact.subject(Contact.email(OTHER_EMAIL)),
+        createdAt: environment.clock.now(),
+        expiresAt: null,
+    };
+    const values = Table.values(accessRelationship, Relationship.encode(left));
+    const row = Table.completeRow(accessRelationship, values);
+    await database.transaction(
+        async (transaction) => await transaction.insert(accessRelationship).values(row),
+    );
+    await universe.simulation.idle();
+
+    // put the space to sleep
+    const idle = vi.spyOn(Space.prototype, "isIdle").mockResolvedValue(true);
+    onTestFinished(() => idle.mockRestore());
+    const isAsleep = await machine.pool.evict(home.spaceId);
+
+    // open the space, whose apps declare their types once it is awake
+    await TestHome.signIn(home, person);
+    await universe.simulation.idle();
+    const { shares } = await sharesOf(home, person.subject);
+
+    // expect the article with the person, and the other share as before
+    const awake = await machine.space(home.spaceId);
+    const kept = await awake.database
+        .snapshot()
+        .read(accessRelationship)
+        .findFirst({ where: { id: left.id } });
+    expect({ isAsleep, shares, left: kept?.subject }).toEqual({
+        isAsleep: true,
+        shares: [[shared.id, person.id]],
+        left: left.subject,
+    });
 });
 
 test("relate a space to an address until its share ends", async () => {

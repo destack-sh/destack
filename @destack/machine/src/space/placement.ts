@@ -600,6 +600,7 @@ export class SpaceProjector {
             name: "destack.space.claim",
             key: "id",
             result: "process",
+            version: store.version,
             all: [{ table: accountObject.space.table, column: "id" }],
             reads: [
                 // read the shares with addresses
@@ -649,6 +650,10 @@ export class SpaceProjector {
         });
         const people = new Map(sessions.map((session) => [session.scope, session.email]));
 
+        // leave out the types the space does not serve, as those of an app about to start
+        const { authorizer } = store;
+        const known = shared.filter(({ object }) => authorizer.schema.find(object) !== undefined);
+
         // relate each person the same way as their address
         const now = store.clock.now();
         for (const [person, email] of people) {
@@ -656,7 +661,7 @@ export class SpaceProjector {
             const contact = Contact.key(Contact.email(present(email, "the session's address")));
             const owned = await relationships.findMany({ where: { scope, subject } });
             const calls = Addressee.claim(
-                shared.filter((each) => each.subject.id === contact),
+                known.filter((each) => each.subject.id === contact),
                 { subject, owned, now },
             ).flat();
             if (calls.length > 0) {
