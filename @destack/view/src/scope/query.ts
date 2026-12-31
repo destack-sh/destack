@@ -66,6 +66,13 @@ export interface ScopeOptions {
     readonly refusals?: "page" | "caller";
 }
 
+/** The codes of the failures that hide rows: no session, no permission, or a deleted scope. */
+const HIDING_CODES: ReadonlySet<Failure["code"]> = new Set([
+    "UNAUTHORIZED",
+    "FORBIDDEN",
+    "NOT_FOUND",
+]);
+
 /** Whether a query is whole: pending, complete, offline, or failed at its home. */
 export type QueryStatus = "pending" | "complete" | "offline" | "failed";
 
@@ -170,11 +177,14 @@ export function useQuery<Value>(query: () => ObjectQuery<Value>): QueryAccessor<
     // read the failure of the query's replica
     const failing = () => ObjectConnectionState.failure(connection(), question().plain.object);
 
+    // read whether the remote refuses beside the value
+    const isRefused = () => ObjectConnectionState.refusal(connection()) !== undefined;
+
     // read the failure to throw: a refusal, or a failing home before the first value
     const refusal = createMemo((): { readonly failure: unknown } | undefined => {
-        // take the refusal
+        // take a refusal without a value to show, or one that hides it
         const refused = ObjectConnectionState.refusal(connection());
-        if (refused !== undefined) {
+        if (refused !== undefined && (!follow().hasValue() || isHiding(refused))) {
             return { failure: refused };
         }
 
@@ -207,7 +217,7 @@ export function useQuery<Value>(query: () => ObjectQuery<Value>): QueryAccessor<
             throw refused.failure;
         }
         // failed beside the value, or while the home fails
-        else if (ready.status === "failed" || failing() !== undefined) {
+        else if (ready.status === "failed" || failing() !== undefined || isRefused()) {
             return "failed";
         }
         // complete once the replica has the query
@@ -667,8 +677,8 @@ export class QueryState<Value> {
                 take(value);
             }
 
-            // complete with the first complete value
-            if (isComplete && state.readiness().status === "pending") {
+            // complete with a complete value, also after a failure beside the one before
+            if (isComplete && state.readiness().status !== "complete") {
                 state.#setReadiness({ status: "complete" });
             }
         };
@@ -680,12 +690,18 @@ export class QueryState<Value> {
         };
         offline.then(release, () => undefined);
 
-        // fail the readers and the status, unless stopped
+        // fail the status, and the readers without a value or with one the failure hides
         const fail = (error: unknown) => {
-            if (!signal.aborted) {
-                state.#set({ status: "failed", failure: error });
-                state.#setReadiness({ status: "failed", failure: error });
+            // skip a stopped follow
+            if (signal.aborted) {
+                return;
             }
+
+            // fail the readers
+            if (state.#latest === undefined || isHiding(error)) {
+                state.#set({ status: "failed", failure: error });
+            }
+            state.#setReadiness({ status: "failed", failure: error });
         };
 
         // fail a follow that never gets whole, only its status beside a value
@@ -723,6 +739,11 @@ export class QueryState<Value> {
 
         return state;
     }
+}
+
+/** Report whether a failure hides the rows on the device: one about access, or a deleted scope. */
+function isHiding(error: unknown): boolean {
+    return HIDING_CODES.has(Failure.of(error).code);
 }
 
 /** List a client's types living in an object type's scope, whose relations its reads include. */
