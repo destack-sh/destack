@@ -157,7 +157,11 @@ export class Table<
         const listed = new Set(dependents.map((dependent) => dependent.from()));
         const parented = [...tables].flatMap((child) =>
             (listed.has(child) ? [] : child[TABLE].parents)
-                .filter((parent) => tags.names.includes(parent.tag))
+                .filter(
+                    ({ tag, except }) =>
+                        tags.names.includes(tag) &&
+                        (except === undefined || !tags.names.includes(except)),
+                )
                 .map((parent) => ({
                     from: () => child,
                     key: parent.key,
@@ -1507,6 +1511,8 @@ export interface Parent {
     readonly key: string;
     /** Cascade or restrict the parent's deletion. */
     readonly onDelete: "cascade" | "restrict";
+    /** The tag of the tables whose rows it outlives, absent for none. */
+    readonly except?: string;
 }
 
 /**
