@@ -1,5 +1,5 @@
 import { t } from "@destack/locale";
-import { role } from "@destack/object";
+import { role, tag } from "@destack/object";
 import { defineSettingGroup } from "@destack/setting/declare";
 import { account } from "../object/account.ts";
 import { agent } from "../object/agent.ts";
@@ -40,6 +40,15 @@ export const rolesGroup = defineSettingGroup({
     page: "space",
     of: space,
     objects: role,
+});
+
+/** The tags of a space. */
+export const tagsGroup = defineSettingGroup({
+    name: "tags",
+    title: t.context("title")`Tags`,
+    page: "tags",
+    of: space,
+    objects: tag,
 });
 
 /** The groups of an account. */

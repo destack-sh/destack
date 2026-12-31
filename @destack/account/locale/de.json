@@ -907,6 +907,12 @@
             "locations": ["src/object/recovery-code.ts"],
             "translation": ".input {$count :number} .match $count one {{Wiederherstellungscode}} * {{Wiederherstellungscodes}}"
         },
+        "qtvfs7pcwkn2": {
+            "source": "Tags",
+            "context": "title",
+            "locations": ["src/setting/group.ts"],
+            "translation": "Tags"
+        },
         "s5imdlqjwcgw": {
             "source": "This handle is taken. Choose another.",
             "locations": ["src/error/error.ts"],
