@@ -1087,6 +1087,11 @@
             "locations": ["src/object/object.ts"],
             "translation": "Bearbeiten"
         },
+        "2845i9gqsdasm": {
+            "source": "Reload the page to get the new version.",
+            "locations": ["src/error/error.ts"],
+            "translation": "Lade die Seite neu, um die neue Version zu bekommen."
+        },
         "28pty2lpxktsq": {
             "source": "Could not move {$objects}",
             "locations": ["src/method/message.ts"],
