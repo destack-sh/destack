@@ -59,6 +59,8 @@ export class Run {
     readonly #deciding: Map<string | undefined, WeakMap<Row, Promise<void>>>;
     /** Each row's decided visibility, by the permission it is decided under. */
     readonly #visible: Map<string | undefined, WeakMap<Row, boolean>>;
+    /** The changes of the tables the audience watches since the position, by the last sequence. */
+    readonly #watched: Map<number, Promise<Change[]>>;
     /** The rows each relation-reading filter resolved in this run. */
     readonly #resolved: Map<Filter, WeakMap<Row, Row>>;
 
@@ -87,7 +89,8 @@ export class Run {
         this.presences = new Map<string, Presence>();
         this.decided = 0;
 
-        // take the decisions of a run at the same position, else start without any
+        // share the watched changes and the decisions of a run at the same position
+        this.#watched = base === undefined ? new Map<number, Promise<Change[]>>() : base.#watched;
         this.#deciding =
             base === undefined
                 ? new Map<string | undefined, WeakMap<Row, Promise<void>>>()
@@ -583,7 +586,7 @@ export class Run {
                     ? {}
                     : {
                           delta: async (after: number, upto: number) =>
-                              this.delta(node.table, await this.#watched(after, upto), after, upto),
+                              this.delta(node.table, await this.#watchedThrough(upto), after, upto),
                       }),
                 decide: this.#decide(node),
             },
@@ -591,11 +594,23 @@ export class Run {
         };
     }
 
-    /** Read the changes of the tables an audience watches between two sequences. */
-    async #watched(after: number, upto: number): Promise<Change[]> {
-        const tables = [...new Set(this.#audience.watches().map((watch) => watch.table))];
+    /** Read the changes of the tables the audience watches from the position through a sequence. */
+    #watchedThrough(upto: number): Promise<Change[]> {
+        // share the read among the run's ordered reads
+        const known = this.#watched.get(upto);
+        if (known !== undefined) {
+            return known;
+        }
 
-        return tables.length === 0 ? [] : this.database.log.range({ tables, after }, upto);
+        // read every watched table in one pass
+        const tables = [...new Set(this.#audience.watches().map((watch) => watch.table))];
+        const changes =
+            tables.length === 0
+                ? Promise.resolve([])
+                : this.database.log.range({ tables, after: this.position.sequence }, upto);
+        this.#watched.set(upto, changes);
+
+        return changes;
     }
 
     /** Match a table's rows whose visibility some changes alter. */
