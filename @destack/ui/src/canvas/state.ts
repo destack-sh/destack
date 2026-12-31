@@ -53,6 +53,7 @@ import {
     createSignal,
     flush,
     handle,
+    type QueryStatus,
     until,
     untrack,
     useContext,
@@ -623,6 +624,8 @@ export type CanvasHandle =
 export interface CanvasOptions {
     /** The shapes, back to front, which may still be on their way. */
     readonly shapes: readonly CanvasShape[];
+    /** Whether those are all of its shapes, as the query of them says, complete by default. */
+    readonly status?: QueryStatus | undefined;
     /** The name its exported files take, such as its title. */
     readonly name: string;
     /** Create the identifier of a new shape. */
@@ -1569,9 +1572,30 @@ export class CanvasState {
         this.restyle({ fill: "none" });
     }
 
-    /** Fit the shapes until the camera shows them, as they may arrive after the view has a size. */
+    /** Read the box around every shape, none on an empty canvas. */
+    extent(): CanvasBox | undefined {
+        const top = this.children().get(null) ?? [];
+
+        return top.length === 0
+            ? undefined
+            : CanvasState.union(top.map((shape) => this.bounds(shape)));
+    }
+
+    /** Whether more of the canvas's shapes are on their way. */
+    isPartial(): boolean {
+        return this.options.status === "pending";
+    }
+
+    /** Fit the shapes until all of them are here. */
     place(): void {
         if (this.#fitting === "shapes") {
+            this.fit();
+        }
+    }
+
+    /** Fit the shapes again, unless a person moved the camera. */
+    refit(): void {
+        if (this.#fitting !== "none") {
             this.fit();
         }
     }
@@ -1582,12 +1606,12 @@ export class CanvasState {
         this.#setFollowing(null);
 
         // center the camera when there is nothing to fit
-        const top = untrack(this.children).get(null) ?? [];
-        if (top.length === 0 || view.width === 0) {
+        const box = untrack(() => this.extent());
+        if (box === undefined || view.width === 0) {
             this.#setCamera({ x: view.width / 2, y: view.height / 2, zoom: 1 });
             return;
         }
-        this.show(CanvasState.union(top.map((shape) => untrack(() => this.bounds(shape)))), view);
+        this.show(box, view);
     }
 
     /** Move the camera to show a box in the middle of the view, no closer than its own size. */
@@ -1596,7 +1620,7 @@ export class CanvasState {
         this.#setFollowing(null);
 
         // fit sizes from now on, unless a person moved the camera
-        if (this.#fitting === "shapes") {
+        if (this.#fitting === "shapes" && !untrack(() => this.isPartial())) {
             this.#fitting = "sizes";
         }
 

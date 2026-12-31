@@ -742,6 +742,7 @@ export function Canvas(properties: CanvasProperties): JSX.Element {
     const rest = omit(
         properties,
         "shapes",
+        "status",
         "name",
         "newId",
         "onShapesChange",
@@ -753,6 +754,9 @@ export function Canvas(properties: CanvasProperties): JSX.Element {
         <CanvasContext value={canvas}>
             {renderElement("div", "canvas", rest, [surface.page, styles.canvas], {
                 role: "application" as const,
+                get "aria-busy"() {
+                    return canvas.isPartial() ? "true" : undefined;
+                },
                 ref: canvas.handleActions(),
             })}
         </CanvasContext>
@@ -807,9 +811,11 @@ export function CanvasViewport(properties: CanvasViewportProperties): JSX.Elemen
     // share where the pointer rests on the canvas
     const actions = useActions();
 
-    // fit the shapes once the view has a size and the shapes have arrived
+    // fit the shapes once the view has a size, until all of them are here
+    const arrived = () =>
+        canvas.isPartial() ? canvas.extent() : (canvas.children().get(null)?.length ?? 0);
     createEffect(
-        () => [canvas.view().width, canvas.children().get(null)?.length ?? 0],
+        () => [canvas.view().width, arrived()],
         () => canvas.place(),
     );
     onSettled(() => {
@@ -3013,6 +3019,17 @@ export function CanvasStylePanel(properties: CanvasElementProperties): JSX.Eleme
 /** Lay the zoom and the toolbar out in a row at the bottom, one above the other when narrow. */
 export function CanvasFooter(properties: CanvasElementProperties): JSX.Element {
     return renderElement("div", "canvas-footer", properties, styles.controls);
+}
+
+/** Fit the shapes whenever they change, until a person moves the camera. */
+export function CanvasFit(): JSX.Element {
+    const canvas = useCanvas();
+    createEffect(
+        () => canvas.extent(),
+        () => canvas.refit(),
+    );
+
+    return null;
 }
 
 /** Render the zoom buttons, except on touch screens. */

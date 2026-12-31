@@ -1,7 +1,7 @@
 import { Submission } from "@destack/object/client";
 import { present } from "@destack/schema";
 import { expect, onTestFinished, test, vi } from "@destack/test";
-import { ActionRegistry, createMemo, createSignal, flush, For } from "@destack/view";
+import { ActionRegistry, createMemo, createSignal, flush, For, type JSX } from "@destack/view";
 import { render } from "@destack/view/test";
 import { duplicateItems, removeItems } from "../action/action.ts";
 import {
@@ -17,11 +17,12 @@ import {
     lockShapes,
     nudgeShapes,
 } from "./action.ts";
-import { Canvas, CanvasSelection, CanvasShapes, CanvasViewport } from "./canvas.tsx";
+import { Canvas, CanvasFit, CanvasSelection, CanvasShapes, CanvasViewport } from "./canvas.tsx";
 import { Ink, InkStroke } from "./ink.ts";
 import {
     type CanvasChange,
     type CanvasEdit,
+    type CanvasOptions,
     type CanvasShape,
     CanvasState,
     useCanvas,
@@ -108,6 +109,69 @@ test("wait for the shapes, then edit them", async () => {
         before: { isLoading: true, isEditable: false, tools, shapes: [] },
         after: { isLoading: false, isEditable: true, tools, shapes: ["box"] },
         camera: { x: 180, y: 180, zoom: 1 },
+    });
+});
+
+/** Read the cameras of a canvas as its group arrives alone, then whole, then with a far box. */
+function camerasOf(children: () => JSX.Element): readonly unknown[] {
+    // start with the group alone, whose shapes are on their way
+    const group: CanvasShape = { ...boxAt(0), id: "group", form: { kind: "group" } };
+    const [read, setRead] = createSignal<Pick<CanvasOptions, "shapes" | "status">>({
+        shapes: [group],
+        status: "pending",
+    });
+    let canvas: CanvasState | undefined;
+    render(() => (
+        <Canvas shapes={read().shapes} status={read().status} name="Plan" newId={() => "box"}>
+            <CanvasViewport />
+            {children()}
+            {(() => {
+                canvas = useCanvas();
+
+                return null;
+            })()}
+        </Canvas>
+    ));
+    const state = present(canvas, "the canvas");
+    state.measure({ x: 0, y: 0, width: 400, height: 400 });
+    flush();
+
+    // give the rest, then a box far from it
+    const alone = state.camera();
+    const whole = [group, { ...boxAt(1000), parent: "group" }];
+    setRead({ shapes: whole, status: "complete" });
+    flush();
+    const arrived = state.camera();
+    setRead({ shapes: [...whole, { ...boxAt(2000), id: "far" }], status: "complete" });
+    flush();
+
+    return [alone, arrived, state.camera()];
+}
+
+test("mark the canvas busy until all shapes are here", () => {
+    const [status, setStatus] = createSignal<CanvasOptions["status"]>("pending");
+    const { container } = render(() => (
+        <Canvas shapes={[boxAt(0)]} status={status()} name="Plan" newId={() => "box"} />
+    ));
+    const read = () => container.querySelector("[data-slot=canvas]")?.getAttribute("aria-busy");
+    const partial = read();
+    setStatus("complete");
+    flush();
+
+    expect({ partial, whole: read() }).toEqual({ partial: "true", whole: null });
+});
+
+test("fit the shapes until all are here", () => {
+    const arrived = { x: -820, y: 180, zoom: 1 };
+    expect(camerasOf(() => null)).toEqual([{ x: 200, y: 200, zoom: 1 }, arrived, arrived]);
+});
+
+test("fit the shapes at each change", () => {
+    const [alone, arrived, grown] = camerasOf(() => <CanvasFit />);
+    expect({ alone, arrived, grown }).toEqual({
+        alone: { x: 200, y: 200, zoom: 1 },
+        arrived: { x: -820, y: 180, zoom: 1 },
+        grown: { x: 200 - 1520 * (320 / 1040), y: 200 - 20 * (320 / 1040), zoom: 320 / 1040 },
     });
 });
 
@@ -417,8 +481,8 @@ interface Touch {
     readonly expected?: readonly (readonly [number, number])[];
 }
 
-/** Open a canvas of one box with the changes it writes, and send it pointer events. */
-function openCanvas() {
+/** Open a canvas with its writes, one box on it by default, and send it pointer events. */
+function openCanvas(shapes: readonly CanvasShape[] = [boxAt(0)]) {
     // keep the canvas's state and its changes
     let canvas: CanvasState | undefined;
     const Reader = () => {
@@ -429,7 +493,7 @@ function openCanvas() {
     const writes: CanvasChange[] = [];
     const { container } = render(() => (
         <Canvas
-            shapes={[boxAt(0)]}
+            shapes={shapes}
             name="Plan"
             newId={() => "drawn"}
             onShapesChange={(change) => {
@@ -608,6 +672,32 @@ test("draw to where the pen came up", () => {
         added.map(({ form }) => (form.kind === "stroke" ? form.points.slice(-3) : [])),
     );
     expect(ends).toEqual([[60, 10, 0.5]]);
+});
+
+test("leave the camera at the first shape a person draws", () => {
+    // start on an empty canvas in a view with a size
+    const { state, writes, send } = openCanvas([]);
+    const pen = { pointerId: 1, pointerType: "pen" } as const;
+    state.measure({ x: 0, y: 0, width: 400, height: 400 });
+    state.place();
+    state.use("draw");
+    flush();
+    const before = state.camera();
+
+    // draw a line in a corner
+    send("pointerdown", { ...pen, at: [10, 10] });
+    send("pointermove", { ...pen, at: [60, 30] });
+    send("pointerup", { ...pen, at: [60, 30] });
+
+    expect({
+        camera: state.camera(),
+        shapes: state.shapes().length,
+        writes: writes.length,
+    }).toEqual({
+        camera: before,
+        shapes: 1,
+        writes: 1,
+    });
 });
 
 test("pan by a finger once a pen draws", () => {
