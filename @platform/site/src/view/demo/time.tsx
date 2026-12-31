@@ -118,6 +118,13 @@ export function TimeTracker() {
     const total = (some: readonly Entry[]) => some.reduce((sum, entry) => sum + lengthOf(entry), 0);
     const running = () => entries().find(({ end }) => end === null);
 
+    // measure it, zero while nothing runs
+    const elapsed = () => {
+        const entry = running();
+
+        return entry === undefined ? 0 : lengthOf(entry);
+    };
+
     // stop the entry that runs
     const stop = () => {
         const entry = demo().space.stopTimer(now());
@@ -197,7 +204,7 @@ export function TimeTracker() {
                         <Show
                             when={running()}
                             fallback={
-                                <span {...style.attrs(part.quiet)}>
+                                <span {...style.attrs(part.quiet, part.line)}>
                                     {locale().render(t`What are you working on?`)}
                                 </span>
                             }
@@ -225,14 +232,13 @@ export function TimeTracker() {
                     </DropdownMenuContent>
                 </DropdownMenu>
 
-                {/* Clock */}
-                <Show when={running()}>
-                    {(entry) => (
-                        <span role="timer" {...style.attrs(styles.clock)}>
-                            {clocked(lengthOf(entry()))}
-                        </span>
-                    )}
-                </Show>
+                {/* Clock, at zero while nothing runs */}
+                <span
+                    role="timer"
+                    {...style.attrs(styles.clock, running() === undefined && part.quiet)}
+                >
+                    {clocked(elapsed())}
+                </span>
                 <Button
                     isIconOnly
                     aria-label={
@@ -740,10 +746,13 @@ const styles = style.create({
         fontSize: "1.5rem",
         fontVariantNumeric: "tabular-nums",
         fontWeight: weight.semibold,
+        // stand no higher than the buttons beside
+        lineHeight: 1,
     },
     toggle: { borderRadius: "50%", flexShrink: 0 },
     // leave the clock its room, and line the task up with the page
     subject: {
+        flexShrink: 1,
         justifyContent: "start",
         marginInlineEnd: "auto",
         marginInlineStart: `calc(-1 * ${space[2]})`,
