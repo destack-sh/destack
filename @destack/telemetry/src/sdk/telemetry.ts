@@ -34,6 +34,7 @@ import {
     recordSpanDuration,
     Clock,
     type Environment,
+    type Level,
     TraceIdGenerator,
     W3C_PROPAGATOR,
 } from "@destack/environment";
@@ -84,6 +85,8 @@ export interface TelemetryOptions {
     readonly version: string;
     /** The HTTP propagator, W3C trace context and baggage by default. */
     readonly propagator?: TextMapPropagator;
+    /** The lowest level of the log records the packages emit, info by default. */
+    readonly level?: Level;
     /** Make the application's meter provider for its resource. */
     readonly meters: (resource: Resource) => TelemetryMeterProvider;
     /** Build the trace and log setup, which may count on the application's meters. */
@@ -143,6 +146,8 @@ export class Telemetry {
     readonly meters: TelemetryMeterProvider;
     /** The structured log provider. */
     readonly loggers: LoggerProvider;
+    /** The lowest level of the log records the packages emit. */
+    readonly level: Level;
     /** The clock the sessions start on and the spans and log records are stamped on. */
     readonly clock: Environment["clock"];
     /** The clock durations are measured on, the host's as the sessions' is. */
@@ -178,6 +183,7 @@ export class Telemetry {
     ) {
         // select propagation, and keep the context and the clock
         this.propagator = options.propagator ?? W3C_PROPAGATOR;
+        this.level = options.level ?? "info";
         this.context = context;
         this.report = (error) =>
             options.report(error instanceof Error ? error : new Error(String(error)));

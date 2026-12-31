@@ -152,14 +152,14 @@ export class Log {
     readonly #logger: Logger;
     /** The prefix of the package's event names: its scope, such as `destack.` for `@destack/db`. */
     readonly #prefix: string;
-    /** The context the records belong to, and the clock they are stamped on. */
-    readonly #telemetry: Pick<Environment["telemetry"], "context" | "clock">;
+    /** The context the records belong to, the clock they are stamped on, and the lowest level. */
+    readonly #telemetry: Pick<Environment["telemetry"], "context" | "clock" | "level">;
 
     /** Emit through a package's logger in a telemetry's active context, on its clock. */
     constructor(
         source: PackageVersion,
         logger: Logger,
-        telemetry: Pick<Environment["telemetry"], "context" | "clock">,
+        telemetry: Pick<Environment["telemetry"], "context" | "clock" | "level">,
     ) {
         this.#logger = logger;
         this.#prefix = `${source.name.replace(/^@/u, "").split("/")[0] ?? source.name}.`;
@@ -192,6 +192,14 @@ export class Log {
         if (!eventName.startsWith(this.#prefix)) {
             throw new TypeError(`log record names start with '${this.#prefix}': '${eventName}'`);
         }
+
+        // skip a record below the lowest level
+        const [threshold] = Level.severity(this.#telemetry.level);
+        if (severityNumber < threshold) {
+            return;
+        }
+
+        // emit it in the active context
         const { context, clock } = this.#telemetry;
         this.#logger.emit({
             eventName,
@@ -211,7 +219,7 @@ function instrument(
     tracer: Tracer,
     meter: PackageMeter,
     logger: Logger,
-    telemetry: Pick<Environment["telemetry"], "context" | "clock" | "monotonic">,
+    telemetry: Pick<Environment["telemetry"], "context" | "clock" | "level" | "monotonic">,
 ): TelemetryScope {
     // read the telemetry's context and clock
     const { context, clock } = telemetry;

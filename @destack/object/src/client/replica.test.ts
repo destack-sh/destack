@@ -1566,6 +1566,7 @@ test("get an object the device has before its home answers", async () => {
 
 test("read a narrower query offline through the followed query that contains it", async () => {
     const { connect, openDevice, simulation } = await serveNotes();
+    simulation.telemetry.level = "debug";
     const alice = connect(users.alice);
     const containments = () =>
         simulation.telemetry.logs

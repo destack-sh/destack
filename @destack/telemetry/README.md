@@ -335,7 +335,7 @@ export async function startSpace(
 }
 ```
 
-A process prints its log records and spans from the level in `"DESTACK_LOG_LEVEL"` on, `info` when absent, and exports every level.
+A process prints its log records and spans from the level in `"DESTACK_LOG_LEVEL"` on, `info` when absent, and exports those records and every span.
 The command line prints them only when the variable is set, and its live views then redraw over the printed lines.
 
 ```sh

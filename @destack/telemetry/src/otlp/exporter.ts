@@ -17,6 +17,7 @@ import {
     Backoff,
     type Clock,
     type Environment,
+    type Level,
     Random,
     RatioSampler,
     RetryPolicy,
@@ -373,6 +374,8 @@ export class OtlpExporter {
             readonly ratio?: number;
             /** The runtime's log printing every record beside the export, if any. */
             readonly local: LineExporter | undefined;
+            /** The lowest level of the packages' log records, else the local log's or info. */
+            readonly level?: Level;
             /** How long spans and records batch before an export, in milliseconds, else 5 s. */
             readonly delay?: number;
         },
@@ -380,6 +383,7 @@ export class OtlpExporter {
         return {
             name: owner.name,
             version: owner.version,
+            level: options.level ?? options.local?.level ?? "info",
             report: this.#report,
             meters: options.meters,
             signals: (meters) => {

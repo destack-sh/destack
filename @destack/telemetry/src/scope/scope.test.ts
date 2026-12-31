@@ -368,3 +368,20 @@ test("describe failures with causes", () => {
         "exception.escaped": true,
     });
 });
+
+test("skip records below the lowest level", () => {
+    // log at info, then at debug
+    const simulation = testSimulation({ seed: 1, start: Date.UTC(2026, 9, 24) });
+    const scope = TelemetryScope.of(source, simulation.telemetry);
+    scope.log.debug("example.detail", { phase: "hidden" });
+    scope.log.info("example.started", { phase: "default" });
+    simulation.telemetry.level = "debug";
+    scope.log.debug("example.detail", { phase: "shown" });
+
+    expect(
+        simulation.telemetry.logs.map(({ eventName, attributes }) => [eventName, attributes]),
+    ).toEqual([
+        ["example.started", { phase: "default" }],
+        ["example.detail", { phase: "shown" }],
+    ]);
+});
