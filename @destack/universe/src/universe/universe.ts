@@ -19,7 +19,6 @@ import {
     type UniverseLink,
     UniverseOrigin,
 } from "@destack/account/address";
-import { ApprovalRequestEndpoint } from "./approval.ts";
 import { SuppressionEndpoint } from "./suppression.ts";
 import { UniverseMcpBackend } from "./mcp.ts";
 import { Directory, Issuer, Session } from "@destack/account/client";
@@ -330,8 +329,6 @@ export class Universe implements AsyncDisposable {
     readonly #verifier: TokenVerifier;
     /** Reads the person a browser session signs in. */
     readonly #authenticator: BetterAuthAuthenticator;
-    /** Answers the approval view's reads and decisions. */
-    readonly #approvals: ApprovalRequestEndpoint;
     /** The endpoint that stops a space's emails to an address. */
     readonly #suppressions: SuppressionEndpoint;
 
@@ -370,12 +367,6 @@ export class Universe implements AsyncDisposable {
         this.#send = started.send;
         this.#verifier = started.verifier;
         this.#authenticator = started.authenticator;
-        this.#approvals = new ApprovalRequestEndpoint({
-            origin: started.origin,
-            store: started.store,
-            authenticator: started.authenticator,
-            send: started.send,
-        });
         this.#suppressions = new SuppressionEndpoint(started);
     }
 
@@ -919,8 +910,6 @@ export class Universe implements AsyncDisposable {
         const path = UniverseOrigin.path(pathname);
         if (path === "issuer") {
             return this.issuer.fetch(Universe.#withClientAddress(request));
-        } else if (path === "approval") {
-            return this.#approvals.fetch(request);
         } else if (path === "stop") {
             return this.#suppressions.fetch(request);
         } else if (link !== undefined) {
