@@ -18,6 +18,7 @@ import {
 } from "@destack/identity";
 import { TokenIssuer } from "@destack/access/token";
 import type { Fetch } from "@destack/object";
+import type { PackageVersion } from "@destack/package";
 import { present, type Digest } from "@destack/schema";
 import { Scope, type Subject } from "@destack/sync";
 import type { Rewrapper } from "@destack/resource";
@@ -197,6 +198,7 @@ export class IdentityKeystore {
             readonly issuer: string;
             readonly send: Fetch;
             readonly environment: Environment;
+            readonly release?: () => Promise<PackageVersion | undefined>;
         },
     ): Identity {
         return new Identity(this, database, subject, network);

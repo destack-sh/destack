@@ -433,6 +433,7 @@ class TokenExchange {
                 id: credential.id,
                 ...(credential.assurance === undefined ? {} : { assurance: credential.assurance }),
                 ...(credential.access === undefined ? {} : { access: credential.access }),
+                ...(credential.release === undefined ? {} : { release: credential.release }),
                 audience: this.audience,
                 verifiedAt: this.now,
                 expiresAt: lapse,
@@ -959,7 +960,13 @@ class PartitionVerification {
 
         return {
             caller: { ...caller, contacts: [...contacts] },
-            credential: { ...credential, expiresAt: Math.min(credential.expiresAt, lapse) },
+            credential: {
+                ...credential,
+                ...(verified.credential.release === undefined
+                    ? {}
+                    : { release: verified.credential.release }),
+                expiresAt: Math.min(credential.expiresAt, lapse),
+            },
         };
     }
 

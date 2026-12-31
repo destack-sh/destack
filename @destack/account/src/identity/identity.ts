@@ -4,7 +4,7 @@ import type { Environment } from "@destack/environment";
 import { type Authentication, Caller, principal, universe } from "@destack/access";
 import type { ExchangeSubject } from "@destack/access/token";
 import type { DatabaseConnection } from "@destack/db/database";
-import { PackageId } from "@destack/package";
+import { PackageId, type PackageVersion } from "@destack/package";
 import { type Fetch, SpaceMount } from "@destack/object";
 import {
     ASSERTION_TYPE,
@@ -46,6 +46,8 @@ export class Identity implements Credential, Signer {
     readonly send: Fetch;
     /** The environment the calls run in. */
     readonly environment: Environment;
+    /** Read the published release the subject runs, absent for a subject without one. */
+    readonly #release: (() => Promise<PackageVersion | undefined>) | undefined;
     /** The issuer of the subject's tokens, signed with its identity's key. */
     readonly #signing: TokenIssuer;
     /** The subject's tokens the universe's issuer grants for its assertions. */
@@ -62,6 +64,8 @@ export class Identity implements Credential, Signer {
             readonly issuer: string;
             readonly send: Fetch;
             readonly environment: Environment;
+            /** Read the published release the subject runs, absent for a subject without one. */
+            readonly release?: () => Promise<PackageVersion | undefined>;
         },
     ) {
         // store the subject, its identity's keys and its network
@@ -72,6 +76,7 @@ export class Identity implements Credential, Signer {
         this.issuer = network.issuer;
         this.send = network.send;
         this.environment = network.environment;
+        this.#release = network.release;
         this.granted = new IssuerCredential(
             this,
             network.issuer,
@@ -168,7 +173,10 @@ export class Identity implements Credential, Signer {
     }
 
     /** Sign an assertion of the subject for a token endpoint (RFC 7523). */
-    assert(endpoint: string): Promise<string> {
+    async assert(endpoint: string): Promise<string> {
+        // read the release it states
+        const release = await this.#release?.();
+
         // sign a short assertion as the identity, for itself or its installation
         const issuedAt = Math.floor(this.keystore.environment.clock.now() / SECOND_MILLISECONDS);
         const claims = {
@@ -178,9 +186,12 @@ export class Identity implements Credential, Signer {
             iat: issuedAt,
             exp: issuedAt + ASSERTION_SECONDS,
             jti: Uuid.v4(this.keystore.environment.random),
+            ...(release === undefined ? {} : { release }),
         };
 
-        return this.keystore.sign(this.database, this.identity, claims, { typ: ASSERTION_TYPE });
+        return await this.keystore.sign(this.database, this.identity, claims, {
+            typ: ASSERTION_TYPE,
+        });
     }
 
     /** Sign a request object of the subject for an issuer's authorization endpoint (RFC 9101). */
