@@ -67,6 +67,8 @@ export interface ActionDefinition<
     readonly input?: Inputs;
     /** The method it calls, reading its inputs, absent for an action the open view handles. */
     readonly call?: (variables: VariablesOf<Inputs>) => ActionTemplate;
+    /** The action whose permission it requires, such as the creation that its view leads to. */
+    readonly requires?: Action;
 }
 
 /** Where an action comes from: a property of a type, the app that writes it, or the engine. */
@@ -106,6 +108,8 @@ export class Action<Inputs extends ActionInputs = ActionInputs> {
     readonly #inputs: readonly ActionInput[] | undefined;
     /** The method it calls, absent for an action the open view handles. */
     readonly call: ActionCall | undefined;
+    /** The action whose permission it requires, absent for none. */
+    readonly requires: Action | undefined;
 
     /** Create an action of a package, refusing a name or keys editors do not write. */
     constructor(
@@ -135,6 +139,7 @@ export class Action<Inputs extends ActionInputs = ActionInputs> {
         this.isRepeated = definition.isRepeated ?? false;
         this.#inputs = inputs;
         this.call = call;
+        this.requires = definition.requires;
 
         // refuse key combinations editors do not write
         for (const keybinding of this.keybindings) {
@@ -393,6 +398,14 @@ export function defineAction<
     const template = call?.(mapValues(input ?? {}, variableOf));
     if (template !== undefined) {
         requireName(definition.name, template);
+    }
+
+    // refuse a second permission beside its call's
+    if (template !== undefined && definition.requires !== undefined) {
+        throw PackageError.of(
+            "DEFINITION_INVALID",
+            `action '${definition.name}' is invalid: requires '${definition.requires.name}' beside its call`,
+        );
     }
     const taken = Object.entries(inputs).map(([name, each]) => ActionInput.of(name, each));
 
