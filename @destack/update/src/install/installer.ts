@@ -13,6 +13,9 @@ export const PRIVATE_DIRECTORY_MODE = 0o700;
 /** The mode of a device's private files: the owner's alone. */
 const PRIVATE_FILE_MODE = 0o600;
 
+/** The mode of release pointers that unprivileged services read alongside the installer. */
+const READABLE_FILE_MODE = 0o644;
+
 /** One release identity stored in installation records. */
 const ReleaseRecord = schema
     .object({
@@ -406,7 +409,7 @@ export class Installer {
                 sha256: record.sha256,
                 ...(previous === undefined ? {} : { previous }),
             }) + "\n";
-        await this.#replace("current.json", current);
+        await this.#replace("current.json", current, READABLE_FILE_MODE);
 
         // keep the current symlink aligned with current.json, which decides, for systemd and SSM
         if (!release.target.endsWith("pc-windows-msvc")) {
@@ -545,11 +548,11 @@ export class Installer {
     }
 
     /** Replace a record of the installation directory whole, written aside and renamed in. */
-    async #replace(name: string, text: string): Promise<void> {
+    async #replace(name: string, text: string, mode = PRIVATE_FILE_MODE): Promise<void> {
         // write it under a fresh name, then rename it into place
         const { files, random } = this.environment;
         const pending = join(this.directory, `${name}.${Uuid.v4(random)}`);
-        await files.writeTextFile(pending, text, { createNew: true, mode: PRIVATE_FILE_MODE });
+        await files.writeTextFile(pending, text, { createNew: true, mode });
         await files.rename(pending, join(this.directory, name));
     }
 

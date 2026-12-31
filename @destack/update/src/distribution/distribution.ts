@@ -105,6 +105,15 @@ export class Install {
 
     /** The directory with the versioned releases and their activation records. */
     get directory(): string {
+        // read the installer root from `<root>/versions/<version>/bin/<binary>` when standalone
+        if (this.options.environment.process.runtime.isStandalone) {
+            const binary = dirname(resolve(this.options.executable));
+            const versions = dirname(dirname(binary));
+            if (basename(binary) === "bin" && basename(versions) === "versions") {
+                return dirname(versions);
+            }
+        }
+
         return join(this.options.home, "distribution");
     }
 

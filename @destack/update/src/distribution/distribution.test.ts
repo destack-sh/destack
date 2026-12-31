@@ -346,6 +346,60 @@ test("install a Mac application", async () => {
     }
 });
 
+test("find a server's previous release", async () => {
+    // lay out an installer root separate from the device home, as a server runs
+    const base = testSimulation().environment("test");
+    const environment: InstallEnvironment = {
+        ...base,
+        process: {
+            ...base.process,
+            runtime: { ...base.process.runtime, isStandalone: true },
+        },
+    };
+    const directory = await environment.files.makeTemporaryDirectory("destack-install-");
+    try {
+        const root = join(directory, "opt", "destack");
+        const home = join(directory, "var", "lib", "destack");
+        const previous = join(root, "versions", "2026.12.227-aarch64-unknown-linux-gnu", "bin");
+        const current = join(root, "versions", "2026.12.228-aarch64-unknown-linux-gnu", "bin");
+        await environment.files.mkdir(previous, { recursive: true });
+        await environment.files.mkdir(current, { recursive: true });
+        await environment.files.writeTextFile(
+            join(root, "current.json"),
+            JSON.stringify({
+                version: "2026.12.228",
+                target: "aarch64-unknown-linux-gnu",
+                sha256: "b".repeat(64),
+                previous: {
+                    version: "2026.12.227",
+                    target: "aarch64-unknown-linux-gnu",
+                    sha256: "a".repeat(64),
+                },
+            }),
+        );
+        const install = new Install({
+            home,
+            repository: new URL("https://download.destack.test/stable/"),
+            root: Install.root(),
+            running: new Release("2026.12.228", "aarch64-unknown-linux-gnu"),
+            executable: join(current, "destack"),
+            applications: join(home, "Applications"),
+            profile: new Profile("release"),
+            environment,
+        });
+
+        expect({
+            directory: install.directory,
+            previous: await install.previousResources(),
+        }).toEqual({
+            directory: root,
+            previous,
+        });
+    } finally {
+        await environment.files.remove(directory, { recursive: true });
+    }
+});
+
 /** Describe the stable distribution in a home, as a person's device keeps it. */
 function stableDistribution(home: string, environment: InstallEnvironment): Install {
     return new Install({

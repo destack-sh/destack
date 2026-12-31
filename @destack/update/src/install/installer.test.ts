@@ -203,6 +203,8 @@ test("roll back to the previous release and refuse incompatible formats", async 
         const readCurrentLink = () => world.files.readLink(join(installer.directory, "current"));
         const first = await install("2026.12.1", "v1", baseFormats);
         const linkAfterInstall = await readCurrentLink();
+        const currentMode =
+            (await world.files.stat(join(installer.directory, "current.json"))).mode & 0o777;
 
         // refuse rollback when no previous release is recorded
         const none = await refusal(installer.rollback());
@@ -234,6 +236,7 @@ test("roll back to the previous release and refuse incompatible formats", async 
 
         expect({
             none,
+            currentMode,
             preservedPrevious,
             restored,
             after,
@@ -251,6 +254,7 @@ test("roll back to the previous release and refuse incompatible formats", async 
                 "RELEASE_BLOCKED",
                 "cannot roll back: no previous release is recorded",
             ],
+            currentMode: 0o644,
             preservedPrevious: first,
             restored: first,
             after: first,
