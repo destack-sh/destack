@@ -214,6 +214,7 @@ export const relationship = defineObject(
                 const { object } = request;
                 await ObjectPolicy.requireScope(context, request);
                 await requireUntrashed(context, object);
+                await Shareable.countAddress(request.subject, context.scope, context.authorization);
 
                 // create a new link secret when asked
                 const link =
@@ -252,6 +253,7 @@ export const relationship = defineObject(
                 // create the relationship or keep the same one, as SpiceDB's touch writes it
                 const { isLink: _, ...request } = readRequest(context.input);
                 await ObjectPolicy.requireScope(context, request);
+                await Shareable.countAddress(request.subject, context.scope, context.authorization);
 
                 return Relationship.touch(request, context.authorization);
             },

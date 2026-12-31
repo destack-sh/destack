@@ -228,6 +228,9 @@ export const ObjectError = defineErrorFamily({
         RATE_EXHAUSTED: {
             description: t`Too many changes at once. Wait a moment, then try again.`,
         },
+        SHARE_EXHAUSTED: {
+            description: t`You shared with many new email addresses today. Try again tomorrow.`,
+        },
         STORAGE_EXHAUSTED: { description: t`The space has no storage left.` },
 
         // moved

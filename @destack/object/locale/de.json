@@ -2098,6 +2098,11 @@
             "locations": ["src/filter/comparison.ts"],
             "translation": "beginnt mit"
         },
+        "3idt3d95faao9": {
+            "source": "You shared with many new email addresses today. Try again tomorrow.",
+            "locations": ["src/error/error.ts"],
+            "translation": "Du hast heute mit vielen neuen E-Mail-Adressen geteilt. Versuche es morgen noch einmal."
+        },
         "3ihzseht9ad24": {
             "source": "left as {$role}",
             "locations": ["src/history/line.ts"],

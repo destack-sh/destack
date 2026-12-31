@@ -83,6 +83,11 @@ export const invitation = defineObject(
                 const { type, row } = await ObjectPolicy.requireObject(context, object, {
                     deleted: "exclude",
                 });
+                await Shareable.countAddress(
+                    relationship.subject,
+                    context.scope,
+                    context.authorization,
+                );
 
                 // title it by the object's title, else the identifier people use for it
                 const { title: titleField } = type.presentation;

@@ -1,6 +1,8 @@
 import * as access from "@destack/access";
 import {
+    accessRelationship,
     type AccessExpression,
+    type Authorization,
     intersection,
     member,
     permission,
@@ -14,13 +16,14 @@ import {
     type SharePermission,
 } from "@destack/access";
 import type { Condition } from "@destack/db";
-import type { ObjectReference } from "@destack/sync";
+import type { ObjectReference, Subject } from "@destack/sync";
 import { type Identifier, type JsonObject, schema } from "@destack/schema";
 import { t } from "@destack/locale";
 import { ObjectError } from "../error/error.ts";
 import { GrantInput } from "../access/input.ts";
 import { field } from "../field/field.ts";
 import type { MethodCall } from "../method/call.ts";
+import { Limits } from "../method/limits.ts";
 import { ObjectPolicy } from "../object/access.ts";
 import {
     ObjectPermissions,
@@ -29,6 +32,13 @@ import {
     type ObjectType,
 } from "../object/object.ts";
 import { type TraitPermission, type Erasure, type TraitBehavior, callableTrait } from "./trait.ts";
+
+/** The limit that counts the addresses a scope newly shares with. */
+const SHARE_LIMIT = "@destack/object/share";
+
+/** The addresses a scope newly shares with: a company of 100 people, invited in one day. */
+const SHARE_RATE = { count: 100, every: { days: 1 } };
+
 /** The permissions that give a role permission beside the roles: managers share. */
 const IMPLIED: Readonly<Partial<Record<SharePermission, readonly SharePermission[]>>> = {
     share: ["manage"],
@@ -371,6 +381,38 @@ export const Shareable = {
         const { data } = grant;
 
         return "role" in data ? { ...data, role: Shareable.readRole(data.role) } : data;
+    },
+
+    /** Count an email address the scope shares with for the first time, up to a day's limit. */
+    async countAddress(
+        subject: Subject,
+        scope: string,
+        authorization: Authorization,
+    ): Promise<void> {
+        // count addresses alone
+        if (!principal.contact.is(subject)) {
+            return;
+        }
+
+        // skip an address that has a share already
+        const { transaction } = authorization;
+        const [shared] = await transaction
+            .read(accessRelationship)
+            .findMany({ where: { scope, subject }, limit: 1 });
+        if (shared !== undefined) {
+            return;
+        }
+
+        // refuse an address past the limit
+        const { now } = authorization.context();
+        const wait = await Limits.take(transaction.database, SHARE_LIMIT, scope, SHARE_RATE, now);
+        if (wait !== undefined) {
+            throw ObjectError.of(
+                "SHARE_EXHAUSTED",
+                `share exceeds the limit of ${SHARE_RATE.count} new addresses a day in '${scope}'`,
+                { retryAfter: wait },
+            );
+        }
     },
 
     /** Read a role reference as its identifier, refusing a reference to another type. */
