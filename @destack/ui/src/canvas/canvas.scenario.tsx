@@ -286,7 +286,6 @@ export function Plan(properties: {
                 <CanvasZoom />
                 <CanvasToolbar />
             </CanvasFooter>
-            <CanvasStylePanel />
             {properties.children}
         </Canvas>
     );
@@ -298,7 +297,11 @@ export const canvasPlan = defineScenario({
     interaction: viewInteraction,
     name: "plan",
     layout: "fullscreen",
-    render: () => <Plan />,
+    render: () => (
+        <Plan>
+            <CanvasStylePanel />
+        </Plan>
+    ),
     then: [
         { count: { text: "Reviewed?" }, is: 1 },
         { count: { role: "toolbar", name: "Tools" }, is: 1 },
@@ -561,7 +564,11 @@ export const canvasStyle = defineScenario({
     interaction: viewInteraction,
     name: "style",
     layout: "fullscreen",
-    render: () => <Plan />,
+    render: () => (
+        <Plan>
+            <CanvasStylePanel />
+        </Plan>
+    ),
     when: [
         {
             click: { text: "How a release ships" },
@@ -586,7 +593,11 @@ export const canvasFill = defineScenario({
     interaction: viewInteraction,
     name: "fill",
     layout: "fullscreen",
-    render: () => <Plan />,
+    render: () => (
+        <Plan>
+            <CanvasStylePanel />
+        </Plan>
+    ),
     when: [
         // draw a loop
         { focus: PLANE },

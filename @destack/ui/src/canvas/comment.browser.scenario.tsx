@@ -178,11 +178,12 @@ export const canvasCommentRow = defineScenario({
         { pointerMove: { text: "Door" }, then: [{ count: MARKS, is: 6 }] },
         { click: { role: "button", name: "Zoom in" } },
         { click: { role: "button", name: "Zoom in" } },
-        ...Array.from({ length: 6 }, () => ({
+        { press: "Escape" },
+        ...Array.from({ length: 5 }, () => ({
             click: { role: "button", name: "Zoom out" } as const,
         })),
         {
-            press: "Escape",
+            click: { role: "button", name: "Zoom out" },
             then: [{ count: { css: "[data-slot=canvas-comment-count]" }, is: 4 }],
         },
     ],

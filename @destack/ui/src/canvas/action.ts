@@ -3,6 +3,7 @@ import { defineAction, definePlaceKey, field, ImageAdjustment } from "@destack/o
 import { schema } from "@destack/schema";
 import { DIRECTIONS } from "../action/action.ts";
 import type { CanvasOutline, CanvasTool } from "./state.ts";
+import { SwatchName } from "@destack/style";
 
 /** A point in canvas or screen pixels. */
 export const CanvasPoint = schema
@@ -150,6 +151,118 @@ export const snapToGrid = defineAction({
     icon: "grid-3x3",
     category: t.context("title")`Canvas`,
     keybinding: "mod+'",
+});
+
+/** Color the lines, the texts and the fills of the selected shapes. */
+export const styleColor = defineAction({
+    name: "canvas.styleColor",
+    title: t.context("action")`Color`,
+    icon: "palette",
+    category: t.context("title")`Canvas`,
+    input: { color: field.enum(SwatchName.choices).labeled(t.context("label")`color`) },
+});
+
+/** Set how much of its color fills each selected shape. */
+export const styleFill = defineAction({
+    name: "canvas.styleFill",
+    title: t.context("action")`Fill`,
+    icon: "paint-bucket",
+    category: t.context("title")`Canvas`,
+    input: {
+        fill: field
+            .enum({
+                none: { title: t.context("option")`None`, icon: "square" },
+                semi: { title: t.context("option")`Semi`, icon: "blend" },
+                solid: { title: t.context("option")`Solid`, icon: "paint-bucket" },
+            })
+            .labeled(t.context("label")`fill`),
+    },
+});
+
+/** Set how thick the edges of the selected shapes are. */
+export const styleStroke = defineAction({
+    name: "canvas.styleStroke",
+    title: t.context("action")`Thickness`,
+    icon: "pencil",
+    category: t.context("title")`Canvas`,
+    input: {
+        stroke: field
+            .enum({
+                small: { title: t.context("option")`Small` },
+                medium: { title: t.context("option")`Medium` },
+                large: { title: t.context("option")`Large` },
+            })
+            .labeled(t.context("label")`thickness`),
+    },
+});
+
+/** Set how the edges of the selected shapes are drawn. */
+export const styleDash = defineAction({
+    name: "canvas.styleDash",
+    title: t.context("action")`Edge`,
+    icon: "minus",
+    category: t.context("title")`Canvas`,
+    input: {
+        dash: field
+            .enum({
+                solid: { title: t.context("option")`Solid`, icon: "minus" },
+                dashed: { title: t.context("option")`Dashed`, icon: "ellipsis" },
+                dotted: { title: t.context("option")`Dotted`, icon: "grip-horizontal" },
+            })
+            .labeled(t.context("label")`edge`),
+    },
+});
+
+/** Set how large the texts of the selected shapes are. */
+export const styleText = defineAction({
+    name: "canvas.styleText",
+    title: t.context("action")`Text size`,
+    icon: "a-large-small",
+    category: t.context("title")`Canvas`,
+    input: {
+        text: field
+            .enum({
+                small: { title: t.context("option")`Small` },
+                medium: { title: t.context("option")`Medium` },
+                large: { title: t.context("option")`Large` },
+                huge: { title: t.context("option")`Huge` },
+            })
+            .labeled(t.context("label")`text size`),
+    },
+});
+
+/** Set the face of the selected shapes' texts. */
+export const styleFont = defineAction({
+    name: "canvas.styleFont",
+    title: t.context("action")`Font`,
+    icon: "type",
+    category: t.context("title")`Canvas`,
+    input: {
+        font: field
+            .enum({
+                sans: { title: t.context("option")`Sans` },
+                serif: { title: t.context("option")`Serif` },
+                mono: { title: t.context("option")`Mono` },
+            })
+            .labeled(t.context("label")`font`),
+    },
+});
+
+/** Set the side the selected shapes' texts line up at. */
+export const styleAlign = defineAction({
+    name: "canvas.styleAlign",
+    title: t.context("action")`Align text`,
+    icon: "text-align-center",
+    category: t.context("title")`Canvas`,
+    input: {
+        align: field
+            .enum({
+                start: { title: t.context("option")`Start`, icon: "text-align-start" },
+                center: { title: t.context("option")`Center`, icon: "text-align-center" },
+                end: { title: t.context("option")`End`, icon: "text-align-end" },
+            })
+            .labeled(t.context("label")`alignment`),
+    },
 });
 
 /** Copy the look of the selected shape. */

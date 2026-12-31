@@ -81,6 +81,8 @@ const COUNT_ZOOM = 0.5;
 const styles = style.create({
     overlay: {
         position: "absolute",
+        // order the marks among themselves
+        isolation: "isolate",
         // place the marks on their shapes in a language written from the right, as the canvas does
         direction: "ltr",
         pointerEvents: "none",

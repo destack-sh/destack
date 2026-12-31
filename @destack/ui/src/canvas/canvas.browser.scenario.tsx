@@ -533,6 +533,45 @@ export const canvasSvgPictures = defineScenario({
     ],
 });
 
+/** The toolbar beside the selection. */
+const SELECTED = { css: "[data-slot=canvas-selection-toolbar]" };
+
+/** Color a step from its toolbar, which is away while the step moves, then select several. */
+export const canvasToolbar = defineScenario({
+    of: Canvas,
+    interaction: viewInteraction,
+    name: "toolbar",
+    layout: "fullscreen",
+    render: () => <Plan />,
+    when: [
+        { click: { text: "Reviewed?" }, then: [{ count: SELECTED, is: 1 }] },
+        { click: { role: "button", name: "Color", within: SELECTED } },
+        {
+            click: { role: "button", name: "Green" },
+            then: [{ count: { role: "button", name: "Green", pressed: true }, is: 1 }],
+        },
+        { press: "Escape" },
+        { pointerMove: { text: "Reviewed?" } },
+        { pointerDown: {} },
+        {
+            pointerMove: PLANE,
+            position: { x: 340, y: 480 },
+            then: [{ count: SELECTED, is: 0 }],
+        },
+        { pointerUp: {}, then: [{ count: SELECTED, is: 1 }] },
+        { click: { role: "button", name: "Fill", within: SELECTED } },
+        { pointerMove: { role: "menuitemradio", name: "Solid" } },
+        { click: { role: "menuitemradio", name: "Solid" } },
+        { press: "ControlOrMeta+a", then: [{ count: SELECTED, is: 1 }] },
+        { click: { role: "button", name: "More", within: SELECTED } },
+        { press: "Escape" },
+        {
+            click: { role: "button", name: "Fill", within: SELECTED },
+            then: [{ count: { css: "[data-slot=menu-choice]" }, is: 2 }],
+        },
+    ],
+});
+
 /** Pick a tool from the canvas menu on a phone. */
 export const canvasPhone = defineScenario({
     of: Canvas,

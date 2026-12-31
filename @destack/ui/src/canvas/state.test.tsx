@@ -1213,7 +1213,7 @@ test("touch the shapes in a frame with a box, and the frame once the box covers 
     const frame = shapeOf("frame", null, { kind: "frame", width: 400, height: 400 });
     const { canvas } = canvasOf([frame, shapeOf("a", "frame", BOX, 100)]);
     const select = (box: CanvasBox) => {
-        canvas.drag(box, false, []);
+        canvas.encircle(box, false, []);
         return canvas.selection();
     };
 

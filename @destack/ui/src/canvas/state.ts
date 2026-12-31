@@ -49,6 +49,13 @@ import {
     resetPictureSize,
     resizeShapes,
     roundCorners,
+    styleAlign,
+    styleColor,
+    styleDash,
+    styleFill,
+    styleFont,
+    styleStroke,
+    styleText,
     uncropPictures,
     swapShapeSides,
     groupShapes,
@@ -724,12 +731,18 @@ export class CanvasState {
     readonly selection: Accessor<readonly string[]>;
     /** The shape whose text a person edits. */
     readonly editing: Accessor<string | undefined>;
+    /** Whether a person drags on the canvas, past a hand's tremor. */
+    readonly isDragging: Accessor<boolean>;
+    /** Set whether a person drags. */
+    readonly #setDragging: (isDragging: boolean) => void;
     /** Whether every shape renders, those far from the view too, as while a picture is drawn. */
     readonly isWhole: Accessor<boolean>;
     /** Set whether every shape renders. */
     readonly #setWhole: (isWhole: boolean) => void;
     /** The box a person drags out to select, in canvas pixels. */
     readonly marquee: Accessor<CanvasBox | undefined>;
+    /** The values each part of the look has on the selected shapes, besides one pointed at. */
+    readonly looks: Accessor<Readonly<Record<keyof CanvasStyle, readonly JsonValue[]>>>;
     /** The look new shapes take. */
     readonly style: Accessor<CanvasStyle>;
     /** The size of the viewport in screen pixels. */
@@ -833,6 +846,7 @@ export class CanvasState {
         const [frameSize, setFrameSize] = createSignal<string | undefined>(undefined, owned);
         const [selection, setSelection] = createSignal<readonly string[]>([], owned);
         const [editing, setEditing] = createSignal<string | undefined>(undefined, owned);
+        const [isDragging, setDragging] = createSignal(false, owned);
         const [isWhole, setWhole] = createSignal(false, owned);
         const [marquee, setMarquee] = createSignal<CanvasBox | undefined>(undefined, owned);
         const [drawing, setDrawing] = createSignal<CanvasStyle>(FIRST_STYLE, owned);
@@ -876,6 +890,8 @@ export class CanvasState {
         this.frameSize = frameSize;
         this.#setFrameSize = (next) => void setFrameSize(next);
         this.editing = editing;
+        this.isDragging = isDragging;
+        this.#setDragging = (next) => void setDragging(next);
         this.isWhole = isWhole;
         this.#setWhole = (next) => void setWhole(next);
         this.marquee = marquee;
@@ -1070,6 +1086,34 @@ export class CanvasState {
 
             return grouped;
         });
+        this.looks = createMemo(
+            () => {
+                // read each part from the stored shapes, none for one that no shape draws
+                const valuesOf = (part: keyof CanvasStyle): readonly JsonValue[] => {
+                    const looks = this.styled(part).flatMap(({ id }) => {
+                        const shape = this.#stored().get(id);
+
+                        return shape === undefined ? [] : [shape.style[part]];
+                    });
+
+                    return [...new Set(looks)];
+                };
+
+                return {
+                    color: valuesOf("color"),
+                    background: valuesOf("background"),
+                    fill: valuesOf("fill"),
+                    dash: valuesOf("dash"),
+                    stroke: valuesOf("stroke"),
+                    text: valuesOf("text"),
+                    font: valuesOf("font"),
+                    align: valuesOf("align"),
+                    verticalAlign: valuesOf("verticalAlign"),
+                    opacity: valuesOf("opacity"),
+                };
+            },
+            { equals: (one, other) => JsonValue.equals(one, other) },
+        );
     }
 
     // ================================================================================
@@ -1601,21 +1645,29 @@ export class CanvasState {
 
     /** Whether a selected shape, else the shape of the tool in hand, draws a part of a style. */
     isDrawn(part: keyof CanvasStyle): boolean {
-        // read the kinds selected, a group by the shapes in it
-        const selected = this.selection().flatMap((id) => {
-            const shape = this.byId().get(id);
-
-            return shape === undefined ? [] : this.#gather([shape]);
-        });
         const drawn = TOOL_KINDS[this.tool()];
-        const kinds =
-            selected.length > 0
-                ? selected.map((shape) => shape.form.kind)
-                : drawn === undefined
-                  ? []
-                  : [drawn];
 
-        return kinds.some((kind) => CANVAS_STYLES[kind].has(part));
+        return this.selection().length > 0 || drawn === undefined
+            ? this.styled(part).length > 0
+            : CANVAS_STYLES[drawn].has(part);
+    }
+
+    /** List the unlocked selected shapes that draw a part of a style, those in a group for it. */
+    styled(part: keyof CanvasStyle): CanvasShape[] {
+        // read the shapes under each group
+        const children = this.children();
+        const drawn = (shape: CanvasShape): CanvasShape[] =>
+            shape.isLocked
+                ? []
+                : shape.form.kind === "group"
+                  ? (children.get(shape.id) ?? []).flatMap(drawn)
+                  : [shape];
+        const shapes = this.selection().flatMap((id) => this.byId().get(id) ?? []);
+
+        // list each once, where a group is selected with a shape in it
+        return [...new Set(shapes.flatMap(drawn))].filter(({ form }) =>
+            CANVAS_STYLES[form.kind].has(part),
+        );
     }
 
     /** Report whether one of the selected shapes has a fill. */
@@ -1844,7 +1896,7 @@ export class CanvasState {
     }
 
     /** Show the box a person drags out, and select the shapes it touches. */
-    drag(marquee: CanvasBox | undefined, isAdded: boolean, before: readonly string[]): void {
+    encircle(marquee: CanvasBox | undefined, isAdded: boolean, before: readonly string[]): void {
         this.#setMarquee(marquee);
         if (marquee !== undefined) {
             const touched = untrack(() => this.#touched(marquee, null));
@@ -1947,6 +1999,21 @@ export class CanvasState {
                     }
                 },
             }),
+
+            // set a part of the look, shown while a person points at its choices
+            this.#handleLook("color", styleColor, ({ color }) =>
+                color === undefined ? {} : { color, background: color },
+            ),
+            this.#handleLook("fill", styleFill, ({ fill }) => (fill === undefined ? {} : { fill })),
+            this.#handleLook("stroke", styleStroke, ({ stroke }) =>
+                stroke === undefined ? {} : { stroke },
+            ),
+            this.#handleLook("dash", styleDash, ({ dash }) => (dash === undefined ? {} : { dash })),
+            this.#handleLook("text", styleText, ({ text }) => (text === undefined ? {} : { text })),
+            this.#handleLook("font", styleFont, ({ font }) => (font === undefined ? {} : { font })),
+            this.#handleLook("align", styleAlign, ({ align }) =>
+                align === undefined ? {} : { align },
+            ),
 
             handle(lockTool, {
                 isEnabled: () => !this.isLoading(),
@@ -2188,9 +2255,15 @@ export class CanvasState {
         };
     }
 
+    /** Drag on with the gesture under way. */
+    drag(): void {
+        this.#setDragging(true);
+    }
+
     /** End the gesture under way. */
     end(): void {
         this.#gesture = undefined;
+        this.#setDragging(false);
     }
 
     /** Drop the gesture under way: its shapes, guides, dragged box and marks. */
@@ -2542,6 +2615,38 @@ export class CanvasState {
         this.commit();
     }
 
+    /** Handle the action that sets a part of the look, showing a choice a person points at. */
+    #handleLook<Inputs extends ActionInputs>(
+        part: keyof CanvasStyle,
+        styled: Action<Inputs>,
+        read: (values: Partial<ValuesOf<Inputs>>) => Partial<CanvasStyle>,
+    ): (element: Element) => void {
+        return handle(styled, {
+            isEnabled: () => this.isEditable() && this.looks()[part].length > 0,
+            current: () => this.looks()[part],
+            run: ({ values }) => this.restyle(read(values)),
+            preview: (values) => {
+                this.#previewStyle(read(values));
+
+                return () => this.revert();
+            },
+        });
+    }
+
+    /** Show the selected shapes in another look, until the next commit. */
+    #previewStyle(change: Partial<CanvasStyle>): void {
+        // change each part on the shapes that draw it
+        const parts = new Map<string, CanvasShape>();
+        for (const part of CanvasStyle.unwrap().keyof().options) {
+            const styled = part in change ? untrack(() => this.styled(part)) : [];
+            for (const shape of styled) {
+                const { style } = parts.get(shape.id) ?? shape;
+                parts.set(shape.id, { ...shape, style: { ...style, [part]: change[part] } });
+            }
+        }
+        this.preview([...parts.values()]);
+    }
+
     /** Set the look of the selected shapes, and of new ones. */
     restyle(change: Partial<CanvasStyle>): void {
         // remember it for new notes, or for new shapes of the other kinds
@@ -2553,12 +2658,7 @@ export class CanvasState {
         this.#restyleNew(change, isNote);
 
         // set it on the selected shapes
-        for (const id of selected) {
-            const shape = untrack(this.byId).get(id);
-            if (shape !== undefined) {
-                this.preview([{ ...shape, style: { ...shape.style, ...change } }]);
-            }
-        }
+        this.#previewStyle(change);
         this.commit();
     }
 
