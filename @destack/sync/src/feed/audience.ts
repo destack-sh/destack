@@ -57,8 +57,8 @@ export const Invalidation = {
 
 /** Who a subscription serves: the rows it may have and the columns it may read. */
 export interface Audience {
-    /** List the tables whose changes decide visibility, narrowed to queried tables when given. */
-    readonly watches: (tables?: ReadonlySet<Table>) => readonly Watch[];
+    /** List the tables whose changes decide the visibility of some tables' rows. */
+    readonly watches: (tables: ReadonlySet<Table>) => readonly Watch[];
     /**
      * Match the rows that `visible` may keep, or those of them that it keeps for sure.
      *
