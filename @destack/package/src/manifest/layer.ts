@@ -255,6 +255,8 @@ export class BuildLayer {
     readonly host: BuildHost;
     /** The values read from the layer's files, which layers over the same files share. */
     readonly fileCache: BuildFileCache;
+    /** The lower layer read when this layer lacks a build or blob, absent for none. */
+    readonly lower: BuildLayer | undefined;
 
     /** Create a layer from where its files lie and its index. */
     private constructor(
@@ -265,8 +267,9 @@ export class BuildLayer {
         references: Uint8Array,
         digest: Digest | undefined,
         fileCache: BuildFileCache,
+        lower?: BuildLayer,
     ) {
-        // take where the files lie, the index, the tables, the index's digest and its host
+        // store the layer fields
         this.#source = source;
         this.#index = index;
         this.#files = files;
@@ -275,6 +278,34 @@ export class BuildLayer {
         this.digest = digest;
         this.host = new BuildHost(index.host);
         this.fileCache = fileCache;
+        this.lower = lower;
+    }
+
+    /** Compose this layer over a lower read-only layer, keeping this layer's engine identity. */
+    over(lower: BuildLayer): BuildLayer {
+        return new BuildLayer(
+            this.#source,
+            this.#index,
+            this.#files,
+            this.#external,
+            this.#references,
+            this.digest,
+            this.fileCache,
+            lower,
+        );
+    }
+
+    /** List the index digests of this layer and its lower layer, upper first. */
+    digests(): readonly Digest[] {
+        return [
+            ...(this.digest === undefined ? [] : [this.digest]),
+            ...(this.lower?.digests() ?? []),
+        ];
+    }
+
+    /** Report whether this layer or its lower layer has the given index digest. */
+    hasDigest(digest: string): boolean {
+        return this.digest === digest || (this.lower?.hasDigest(digest) ?? false);
     }
 
     /** Make a layer with its own running reads over the same files and values. */
@@ -287,6 +318,7 @@ export class BuildLayer {
             this.#references,
             this.digest,
             this.fileCache.fork(),
+            this.lower?.fork(),
         );
     }
 
@@ -443,7 +475,7 @@ export class BuildLayer {
 
     /** Report whether the layer ships no builds. */
     get isEmpty(): boolean {
-        return this.#source === undefined;
+        return this.#source === undefined && (this.lower?.isEmpty ?? true);
     }
 
     /** List the images of the releases the layer ships, each with what it runs. */
@@ -512,19 +544,19 @@ export class BuildLayer {
 
     /** List a shipped image's attached files. */
     attachments(image: Digest): readonly PackageFile[] {
-        return this.#index.attachments[image] ?? [];
+        return this.#index.attachments[image] ?? this.lower?.attachments(image) ?? [];
     }
 
     /** Read a shipped image, absent for an image outside the layer. */
     image(digest: Digest): BuildImage | undefined {
-        return this.#index.images[digest];
+        return this.#index.images[digest] ?? this.lower?.image(digest);
     }
 
     /** List the files a layered build references, absent for a build outside the layer. */
     references(build: Digest): { readonly digest: Digest; readonly size: number }[] | undefined {
-        // answer nothing outside the layer
-        if (!this.hasBuild(build)) {
-            return undefined;
+        // answer from the lower layer when this layer lacks the build
+        if (!Object.hasOwn(this.#index.builds, build)) {
+            return this.lower?.references(build);
         }
 
         // find the build's first row among the rows sorted by build
@@ -562,17 +594,21 @@ export class BuildLayer {
 
     /** List the shipped images listing a build. */
     referrers(digest: Digest): Digest[] {
-        return Object.entries(this.#index.images)
+        const own = Object.entries(this.#index.images)
             .filter(([, image]) => BuildImage.builds(image).includes(digest))
             .map(([image]) => Digest.parse(image));
+        const lower = this.lower?.referrers(digest) ?? [];
+
+        return [...new Set([...own, ...lower])];
     }
 
     /** List the real directories the layer's files lie in: its own and its blobs'. */
     async directories(): Promise<readonly string[]> {
-        // read none for an empty layer
+        // collect directories from this layer and any lower layer
+        const lower = (await this.lower?.directories()) ?? [];
         const source = this.#source;
         if (source === undefined) {
-            return [];
+            return lower;
         }
 
         // follow the layer and its blobs to where they lie, as a layer may share its blobs
@@ -580,7 +616,7 @@ export class BuildLayer {
         const paths = [source.directory, files.join(source.directory, LAYER_BLOBS)];
         const real = await Promise.all(paths.map((path) => files.realPath(path)));
 
-        return [...new Set(real)];
+        return [...new Set([...real, ...lower])];
     }
 
     /** List the layered builds' manifest digests. */
@@ -605,33 +641,34 @@ export class BuildLayer {
         return undefined;
     }
 
-    /** Report whether the layer has a build by its manifest's digest. */
+    /** Report whether this layer or its lower layer has a build by its manifest's digest. */
     hasBuild(digest: Digest): boolean {
-        return Object.hasOwn(this.#index.builds, digest);
+        return Object.hasOwn(this.#index.builds, digest) || (this.lower?.hasBuild(digest) ?? false);
     }
 
     /** Open a layered build by its manifest's digest, absent for a build outside the layer. */
     build(digest: Digest, missing?: BuildReader["stream"]): Promise<BuildReader> | undefined {
-        // answer nothing outside the layer
-        if (!this.hasBuild(digest)) {
-            return undefined;
+        // read from this layer first, then fall back to the lower layer
+        if (Object.hasOwn(this.#index.builds, digest)) {
+            return this.#open(digest, missing);
         }
-        return this.#open(digest, missing);
+
+        return this.lower?.build(digest, missing);
     }
 
     /** Find where a layered file lies on disk, absent outside the layer or off disk. */
     async file(digest: Digest): Promise<string | undefined> {
-        // take a file of a non-empty layer
+        // take a file of this layer first, else fall back to the lower layer
         const source = this.#source;
         if (source === undefined) {
-            return undefined;
+            return await this.lower?.file(digest);
         }
 
-        // find it in the layer, else in the toolchain, refusing a toolchain without it
+        // find it in the layer, else in the toolchain, else in the lower layer
         if (this.#files.find(digest) !== undefined) {
             return source.environment.files.join(source.directory, LAYER_BLOBS, digest);
         } else if (this.#external.find(digest) === undefined) {
-            return undefined;
+            return await this.lower?.file(digest);
         }
         const file = (await source.toolchain?.())?.file(digest);
         if (file === undefined) {
@@ -649,9 +686,13 @@ export class BuildLayer {
         return this.#external.files();
     }
 
-    /** Report whether a blob lies in the layer itself: a manifest's or a file's. */
+    /** Report whether a blob lies in this layer or its lower layer: a manifest's or a file's. */
     has(digest: Digest): boolean {
-        return this.hasBuild(digest) || this.#files.find(digest) !== undefined;
+        return (
+            Object.hasOwn(this.#index.builds, digest) ||
+            this.#files.find(digest) !== undefined ||
+            (this.lower?.has(digest) ?? false)
+        );
     }
 
     /** Find a file in the layer or among its external ones. */
@@ -662,24 +703,39 @@ export class BuildLayer {
     /** Describe a layered build's manifest or a layered image, absent for one outside the layer. */
     head(digest: Digest): PackageFile | undefined {
         const size =
-            this.hasBuild(digest) || Object.hasOwn(this.#index.images, digest)
+            Object.hasOwn(this.#index.builds, digest) || Object.hasOwn(this.#index.images, digest)
                 ? this.size(digest)
                 : undefined;
+        if (size !== undefined) {
+            return { path: MANIFEST_PATH, digest, size, mediaType: "application/json" };
+        }
 
-        return size === undefined
-            ? undefined
-            : { path: MANIFEST_PATH, digest, size, mediaType: "application/json" };
+        return this.lower?.head(digest);
+    }
+
+    /** Read the index digest of the layer holding a blob, upper first, absent for none. */
+    layerOf(digest: Digest): Digest | undefined {
+        if (this.#ownSize(digest) !== undefined) {
+            return this.digest;
+        }
+
+        return this.lower?.layerOf(digest);
+    }
+
+    /** Read this layer's own byte count for a blob, excluding any lower layer. */
+    #ownSize(digest: Digest): number | undefined {
+        return this.#index.sizes[digest] ?? this.#index.builds[digest] ?? this.#find(digest)?.size;
     }
 
     /** Read a layered blob's byte count: an image's, a manifest's or a file's, absent for none. */
     size(digest: Digest): number | undefined {
-        return this.#index.sizes[digest] ?? this.#index.builds[digest] ?? this.#find(digest)?.size;
+        return this.#ownSize(digest) ?? this.lower?.size(digest);
     }
 
     /** Read a layered build's manifest once, absent for a build outside the layer. */
     manifest(digest: Digest): Promise<BuildManifest> | undefined {
-        if (!this.hasBuild(digest)) {
-            return undefined;
+        if (!Object.hasOwn(this.#index.builds, digest)) {
+            return this.lower?.manifest(digest);
         }
 
         const size = present(this.size(digest), `the size of build '${digest}'`);
@@ -713,12 +769,12 @@ export class BuildLayer {
         const located = this.#find(digest);
         if (image !== undefined) {
             return Promise.resolve(BuildImage.serialize(image));
-        } else if (this.hasBuild(digest)) {
+        } else if (Object.hasOwn(this.#index.builds, digest)) {
             return this.#build(digest);
         } else if (located !== undefined) {
             return this.#read(located.digest);
         } else {
-            return undefined;
+            return this.lower?.read(digest);
         }
     }
 
@@ -780,7 +836,9 @@ export class BuildLayer {
         const source = present(this.#source, "the files of an empty layer");
         const path = `${LAYER_BLOBS}/${digest}`;
         const { files } = source.environment;
-        const file = this.hasBuild(digest) ? undefined : await this.file(digest);
+        const file = Object.hasOwn(this.#index.builds, digest)
+            ? undefined
+            : await this.file(digest);
 
         return await files.readFile(file ?? files.join(source.directory, path));
     }
