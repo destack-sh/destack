@@ -289,7 +289,7 @@ test("delete unreplicated rows", async () => {
         await simulation.wait(following);
 
         return [
-            (await local.select().from(note)).map((row) => row.id),
+            (await local.select().from(note).orderBy(asc(note.id))).map((row) => row.id),
             (await local.select().from(task)).map((row) => row.id),
         ];
     };
