@@ -6,6 +6,7 @@ import type {
     Change,
     Contact,
     Drawing,
+    Sharing,
     Book,
     Entry,
     Workout,
@@ -40,6 +41,8 @@ export type SpaceContents = {
     readonly canvases: readonly Drawing[];
     /** The shapes of every canvas, each identified as canvas/shape. */
     readonly shapes: readonly CanvasShape[];
+    /** Who has access to each object shared. */
+    readonly sharings: readonly Sharing[];
     /** The pairs of linked objects. */
     readonly links: readonly (readonly [string, string])[];
     /** The activity, oldest first. */
@@ -119,6 +122,8 @@ export class Space {
     readonly shapes: Collection<CanvasShape>;
     /** The activity, oldest first. */
     readonly changes: Collection<Change>;
+    /** Who has access to each object shared. */
+    readonly sharings: Collection<Sharing>;
     /** The pairs of linked objects. */
     readonly links: Accessor<SpaceContents["links"]>;
     /** Replace the links. */
@@ -140,6 +145,7 @@ export class Space {
         this.canvases = new Collection(contents.canvases);
         this.shapes = new Collection(contents.shapes);
         this.changes = new Collection(contents.changes);
+        this.sharings = new Collection(contents.sharings);
         const [links, setLinks] = createSignal(contents.links, { ownedWrite: true });
         this.links = links;
         this.#setLinks = (change) => void setLinks(change);
@@ -211,6 +217,8 @@ export class Space {
             type: "entry",
             id: this.newId(),
             title: task.title,
+            by: "florian",
+            project: task.project,
             task: task.id,
             start: at,
             end: null,
@@ -219,6 +227,17 @@ export class Space {
         this.link(entry.id, task.id);
 
         return entry;
+    }
+
+    /** Read who has access to an object, everyone in the space for a new one. */
+    sharing(id: string): Sharing {
+        return this.sharings.find(id) ?? { id, access: "open", link: null, grants: [] };
+    }
+
+    /** Change who has access to an object. */
+    share(id: string, fields: Partial<Sharing>): void {
+        const sharing = { ...this.sharing(id), ...fields };
+        this.sharings.change((all) => [...all.filter((each) => each.id !== id), sharing]);
     }
 
     /** Link two objects, once. */
@@ -256,6 +275,7 @@ export class Space {
             books: this.books.all(),
             canvases: this.canvases.all(),
             shapes: this.shapes.all(),
+            sharings: this.sharings.all(),
             links: this.links(),
             changes: this.changes.all(),
         };
@@ -310,6 +330,7 @@ export class Space {
         this.books.change(() => earlier.books);
         this.canvases.change(() => earlier.canvases);
         this.shapes.change(() => earlier.shapes);
+        this.sharings.change(() => earlier.sharings);
         this.changes.change(() => earlier.changes);
         this.#setLinks(() => earlier.links);
     }

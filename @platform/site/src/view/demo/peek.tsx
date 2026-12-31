@@ -6,7 +6,6 @@ import { color, radius, space, stroke, weight } from "@destack/theme/tokens.styl
 import { Button } from "@destack/ui/button";
 import {
     DropdownMenu,
-    DropdownMenuCheckboxItem,
     DropdownMenuContent,
     DropdownMenuItem,
     DropdownMenuMedia,
@@ -16,6 +15,7 @@ import { Header, HeaderIcon, HeaderTitle } from "@destack/ui/header";
 import { Icon } from "@destack/ui/icon";
 import { createSignal, For, type JSX, Show, useLocale } from "@destack/view";
 import { useDemo } from "./demo";
+import { ObjectShare } from "./share";
 import { Stars } from "./stars";
 import {
     PRIORITIES,
@@ -166,6 +166,17 @@ function ObjectFields(properties: { readonly object: SpaceObject }) {
             }
             case "entry":
                 return [
+                    [
+                        t.context("label")`Person`,
+                        demo().space.contacts.find(object.by)?.title ?? "",
+                    ],
+                    [
+                        t.context("label")`Project`,
+                        <span {...style.attrs(styles.topic)}>
+                            <TopicIcon topic={object.project} />
+                            {locale().render(TOPICS[object.project].label)}
+                        </span>,
+                    ],
                     [t.context("label")`Start`, day(object.start)],
                     [
                         t.context("label")`End`,
@@ -186,7 +197,27 @@ function ObjectFields(properties: { readonly object: SpaceObject }) {
                 return [
                     [t.context("label")`Author`, object.author],
                     [t.context("label")`Shelf`, locale().render(SHELVES[object.shelf])],
+                    [t.context("label")`Pages`, locale().number(object.pages)],
                     [t.context("label")`Rating`, <BookRating id={object.id} />],
+                    ...(object.finished === null
+                        ? []
+                        : [
+                              [
+                                  t.context("option")`Finished`,
+                                  locale().plainDate(object.finished, {
+                                      month: "short",
+                                      day: "numeric",
+                                  }),
+                              ] as const,
+                          ]),
+                    ...(object.advisor === null
+                        ? []
+                        : [
+                              [
+                                  t.context("label")`Recommended by`,
+                                  demo().space.contacts.find(object.advisor)?.title ?? "",
+                              ] as const,
+                          ]),
                 ];
             case "email":
                 return [
@@ -524,16 +555,10 @@ function ObjectActivity(properties: { readonly object: SpaceObject }) {
 }
 
 /** Draw the buttons to follow an object and to share it, the same for every type. */
-export function ObjectFollowing() {
-    // follow it, and share it with one person at first
-    const demo = useDemo();
+export function ObjectFollowing(properties: { readonly id: string }) {
+    // follow it at first
     const locale = useLocale();
     const [isFollowed, setFollowed] = createSignal(true);
-    const [shared, setShared] = createSignal<ReadonlySet<string>>(new Set(["claude"]));
-    const share = (id: string, isShared: boolean) =>
-        setShared((all) =>
-            isShared ? new Set([...all, id]) : new Set([...all].filter((each) => each !== id)),
-        );
 
     return (
         <span data-note="following" {...style.attrs(styles.following)}>
@@ -552,32 +577,7 @@ export function ObjectFollowing() {
             </Button>
 
             {/* Share */}
-            <DropdownMenu>
-                <DropdownMenuTrigger
-                    render={(attributes) => (
-                        <Button {...attributes} size="sm" variant="secondary" />
-                    )}
-                >
-                    {locale().render(t.context("action")`Share`)}
-                </DropdownMenuTrigger>
-                <DropdownMenuContent>
-                    <For
-                        each={demo()
-                            .space.contacts.all()
-                            .filter(({ id, kind }) => id !== "florian" && kind !== "company")}
-                    >
-                        {(contact) => (
-                            <DropdownMenuCheckboxItem
-                                checked={shared().has(contact.id)}
-                                onCheckedChange={(is) => share(contact.id, is)}
-                            >
-                                <Face contact={contact} />
-                                {contact.title}
-                            </DropdownMenuCheckboxItem>
-                        )}
-                    </For>
-                </DropdownMenuContent>
-            </DropdownMenu>
+            <ObjectShare id={properties.id} />
         </span>
     );
 }

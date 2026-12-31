@@ -69,10 +69,14 @@ export function Pages() {
             }}
             actions={
                 <>
-                    <span {...style.attrs(styles.following)}>
-                        <ObjectFollowing />
-                    </span>
-                    <People ids={["claude"]} />
+                    <Show when={page()}>
+                        {(shown) => (
+                            <span {...style.attrs(styles.following)}>
+                                <ObjectFollowing id={shown().id} />
+                            </span>
+                        )}
+                    </Show>
+                    <People ids={["mia", "claude"]} />
                 </>
             }
             entries={

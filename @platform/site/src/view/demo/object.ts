@@ -4,8 +4,23 @@ import type { LocalTextBuffer } from "@destack/object";
 import type { PlainDate } from "@destack/schema";
 import type { Hue } from "@destack/style";
 
-/** Who works in the space: you, or an assistant. */
-export type Author = "florian" | "claude";
+/** Who works in the space: you, someone you invited, or an assistant. */
+export type Author = "florian" | "mia" | "claude" | "chatgpt";
+
+/** What someone may do with an object they have access to. */
+export type Role = "owner" | "editor" | "commenter" | "viewer";
+
+/** Who has access to an object. */
+export type Sharing = {
+    /** The identifier of the object. */
+    readonly id: string;
+    /** Whether everyone in the space reads it, or only those listed. */
+    readonly access: "open" | "private";
+    /** What anyone with the link may do, null without a link. */
+    readonly link: Role | null;
+    /** The people and assistants besides you, each by contact or by email. */
+    readonly grants: readonly { readonly to: string; readonly role: Role }[];
+};
 
 /** What every object has. */
 type ObjectFields<Type extends string> = {
@@ -111,14 +126,18 @@ export type Contact = ObjectFields<"contact"> & {
     readonly address: string;
     /** The hue of the avatar. */
     readonly hue: Hue;
-    /** The logo of an assistant, none for a person. */
+    /** The logo of an assistant or the animal of a person, none for an initial. */
     readonly mark: IconName | null;
 };
 
-/** A stretch of work in your time tracker, the title of its task as its title. */
+/** A stretch of work in your time tracker, the title of its task or event as its title. */
 export type Entry = ObjectFields<"entry"> & {
-    /** The identifier of the task. */
-    readonly task: string;
+    /** Who worked. */
+    readonly by: Author;
+    /** The project. */
+    readonly project: Topic;
+    /** The identifier of the task, null for an event. */
+    readonly task: string | null;
     /** The instant it starts. */
     readonly start: number;
     /** The instant it ends, none while the timer runs. */
@@ -163,6 +182,11 @@ export type Art =
     | "hill"
     | "rings"
     | "stars"
+    | "whale"
+    | "shapes"
+    | "dial"
+    | "porthole"
+    | "tripod"
     | "leaf";
 
 /** A book of your shelf. */
@@ -181,6 +205,10 @@ export type Book = ObjectFields<"book"> & {
     readonly page: number;
     /** How many pages it has. */
     readonly pages: number;
+    /** The day you finished it, null before. */
+    readonly finished: PlainDate | null;
+    /** The contact who recommended it, null for your own find. */
+    readonly advisor: Author | null;
 };
 
 /** A canvas, whose shapes carry its identifier in theirs. */

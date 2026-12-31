@@ -171,7 +171,7 @@ export function AppFrame(properties: {
                     <AppHeader trail={trail()}>
                         {properties.actions}
                         <Show when={opened()}>
-                            <ObjectFollowing />
+                            {(object) => <ObjectFollowing id={object().id} />}
                         </Show>
                         <Show when={properties.trail === undefined && properties.create}>
                             {(create) => (

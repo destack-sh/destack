@@ -29,7 +29,11 @@ import { ObjectFollowing } from "./peek";
 import { ContactFace, part, People, StateIcon } from "./part";
 
 /** Who draws on the canvas with you. */
-const DRAWING = [{ person: "claude", path: "wide" }] as const;
+const DRAWING = [
+    { person: "mia", path: "note" },
+    { person: "claude", path: "wide" },
+    { person: "chatgpt", path: "task" },
+] as const;
 
 /** Draw Canvas: the list of your canvases beside the one open, every tool at hand. */
 export function Canvases() {
@@ -65,7 +69,7 @@ export function Canvases() {
             create={{ label: t.context("action")`New canvas`, run: create }}
             actions={
                 <>
-                    <ObjectFollowing />
+                    <Show when={canvas()}>{(shown) => <ObjectFollowing id={shown().id} />}</Show>
                     <People ids={DRAWING.map(({ person }) => person)} />
                 </>
             }
@@ -256,6 +260,22 @@ const wide = style.keyframes({
     "100%": { insetBlockStart: "22%", insetInlineStart: "52%" },
 });
 
+/** Move a pointer between the last planet and the note under it. */
+const note = style.keyframes({
+    "0%, 34%": { insetBlockStart: "72%", insetInlineStart: "83%" },
+    "50%, 66%": { insetBlockStart: "46%", insetInlineStart: "86%" },
+    "80%, 88%": { insetBlockStart: "62%", insetInlineStart: "70%" },
+    "100%": { insetBlockStart: "72%", insetInlineStart: "83%" },
+});
+
+/** Move a pointer around the task and the headline. */
+const task = style.keyframes({
+    "0%, 20%": { insetBlockStart: "80%", insetInlineStart: "22%" },
+    "38%, 58%": { insetBlockStart: "24%", insetInlineStart: "26%" },
+    "74%, 90%": { insetBlockStart: "66%", insetInlineStart: "32%" },
+    "100%": { insetBlockStart: "80%", insetInlineStart: "22%" },
+});
+
 /** A reader who prefers reduced motion. */
 const REDUCED = "@media (prefers-reduced-motion: reduce)";
 
@@ -267,6 +287,20 @@ const paths = style.create({
         animationTimingFunction: motion.easingStandard,
         insetBlockStart: "22%",
         insetInlineStart: "52%",
+    },
+    note: {
+        animationDuration: `calc(29 * ${motion.durationLong})`,
+        animationName: { default: note, [REDUCED]: "none" },
+        animationTimingFunction: motion.easingStandard,
+        insetBlockStart: "72%",
+        insetInlineStart: "83%",
+    },
+    task: {
+        animationDuration: `calc(34 * ${motion.durationLong})`,
+        animationName: { default: task, [REDUCED]: "none" },
+        animationTimingFunction: motion.easingStandard,
+        insetBlockStart: "80%",
+        insetInlineStart: "22%",
     },
 });
 
