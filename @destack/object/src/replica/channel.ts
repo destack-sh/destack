@@ -416,6 +416,8 @@ interface OpenSend {
     readonly fail: (reason: unknown) => void;
     /** Take the refusal of a later build's node. */
     readonly refuse: (error: unknown) => void;
+    /** Report whether a follow has a value to show. */
+    readonly hasValue: () => boolean;
 }
 
 /** The RPC system of a channel's calls, as OpenTelemetry's `rpc.system.name` reports it. */
@@ -1288,6 +1290,7 @@ export class ObjectChannel implements ObjectRemote {
                     complete.resolve();
                 }
             },
+            hasValue: () => subject.latest !== undefined,
             refuse: (error) => {
                 // fail readiness, and the observers without a value
                 first.reject(error);
@@ -1396,6 +1399,8 @@ export class ObjectChannel implements ObjectRemote {
             readonly advance?: (advance: Advance) => void;
             /** Take the refusal of a later build's node, failing by default. */
             readonly refuse?: (error: unknown) => void;
+            /** Report whether a follow has a value to show, never by default. */
+            readonly hasValue?: () => boolean;
             /** Write the verb for the next node, the same by default. */
             readonly repeat?: () => Send;
         } = {},
@@ -1420,6 +1425,7 @@ export class ObjectChannel implements ObjectRemote {
             answer: answered.resolve,
             fail: answered.reject,
             refuse: options.refuse ?? answered.reject,
+            hasValue: options.hasValue ?? (() => false),
         });
 
         // abandon it once its signal aborts
@@ -1468,9 +1474,21 @@ export class ObjectChannel implements ObjectRemote {
         }
     }
 
-    /** Fail the open sends, and the later ones until a node serves. */
+    /** Fail the open sends and the later ones until a node serves, except follows with a value. */
     fail(error: unknown): void {
-        this.#leave(error, (open) => open.fail(error));
+        // leave each follow's value to its readers
+        this.#leave(error, (open) => {
+            if (open.hasValue()) {
+                open.refuse(error);
+            } else {
+                open.fail(error);
+            }
+        });
+
+        // go offline until the next node
+        const connection = ObjectConnectionState.offline(error);
+        this.connection.set(connection);
+        this.sync.set({ ...this.sync.value, connection });
     }
 
     /** Fail the sends at a later build's node for good, except the values of follows. */
