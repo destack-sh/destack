@@ -3811,6 +3811,12 @@ export class DeviceReplica<
                     before,
                 ));
             }
+
+            // read the target of a call by its key from what it changed
+            if (method.key !== undefined && given === undefined) {
+                const first = changes.find((change) => change.table === object.table);
+                before = first?.before ?? undefined;
+            }
         }
 
         // reuse a known row before querying
