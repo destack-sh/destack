@@ -1,8 +1,18 @@
 import { expect, onTestFinished, test } from "@destack/test";
 import { Recording } from "@destack/test/scenario";
-import { TestDatabase } from "@destack/db/test";
+import { TEST_SCOPE, TestDatabase } from "@destack/db/test";
 import { type JsonObject, nth, present, schema } from "@destack/schema";
-import { DatabaseError, defineRelations, defineTable, eq, json, TABLE, text } from "@destack/db";
+import {
+    DatabaseError,
+    defineRelations,
+    defineTable,
+    eq,
+    Expression,
+    integer,
+    json,
+    TABLE,
+    text,
+} from "@destack/db";
 import { Feed } from "./feed.ts";
 import { EVERYONE, Invalidation, type Audience } from "./audience.ts";
 import { Subscription } from "../replica/publication.ts";
@@ -475,6 +485,53 @@ test("snapshot on a new epoch", async () => {
         renewed,
         1,
     ]);
+});
+
+/** Define a release of parcels, whose weight is a text and later a number. */
+function parcelOf(version: string, isLater: boolean) {
+    return defineTable(
+        "parcel",
+        {
+            id: text("id").primaryKey(),
+            scope: text("scope").notNull(),
+            weight: isLater ? integer("weight").notNull() : text("weight").notNull(),
+        },
+        {
+            log: { retention: "history" },
+            ...(isLater ? { convert: { 2: { weight: Expression.literal(1) } } } : {}),
+        },
+        { package: { ...import.meta.destack.package, version } },
+    );
+}
+
+test("start over after a conversion", async () => {
+    // send a parcel to a reader of its rows and to one of the first row
+    const former = parcelOf("2026.9.0", false);
+    const later = parcelOf("2026.9.1", true);
+    const environment = testSimulation({ seed: 1, start: START }).environment("test");
+    const storage = await TestDatabase.create([former], { environment, isMigrated: true });
+    onTestFinished(() => storage.close());
+    const { database } = storage;
+    const parcel = { id: "a", scope: "inbox", weight: "5" };
+    await commit(database, (transaction) => transaction.insert(former).values(parcel));
+    const before = await database.log.position();
+
+    // convert the parcel, and resume both readers from before it
+    await database.migrate([later], { scope: TEST_SCOPE });
+    const feed = new Feed(database, [later]);
+    const all: Query = { table: later, scopes: ["inbox"] };
+    const queries = [all, { ...all, orderBy: { weight: "asc" }, limit: 1 } satisfies Query];
+    const signal = AbortSignal.timeout(5000);
+    const resumed = await Promise.all(
+        queries.map((query) =>
+            take(feed.subscribe({ query }, before, signal), (page) => page.complete),
+        ),
+    );
+    const sent = resumed.map((pages) =>
+        pages.map(({ reset, changes }) => [reset, changes.map(({ row }) => row)]),
+    );
+    const converted = [[true, [{ ...parcel, weight: 1 }]]];
+    expect(sent).toEqual([converted, converted]);
 });
 
 test("continue past stopped readers", async () => {

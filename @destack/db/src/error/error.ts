@@ -1,4 +1,5 @@
 import { defineErrorFamily, type ReasonOf } from "@destack/error";
+import { t } from "@destack/locale";
 import { schema } from "@destack/schema";
 
 /** The codes PostgreSQL's driver and its socket fail statements with after a close. */
@@ -34,7 +35,9 @@ export type NameTable = ReadonlyMap<
 export const DatabaseError = defineErrorFamily({
     reasons: {
         // not found
-        CHANGES_NOT_FOUND: {},
+        CHANGES_NOT_FOUND: {
+            description: t`Versions from this time are no longer available.`,
+        },
 
         // exists
         ROW_EXISTS: { data: ViolatedKey.nullable() },

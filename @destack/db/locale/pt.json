@@ -1,0 +1,11 @@
+{
+    "package": "package-01a0c80b-614f-73f4-a451-d79e4b96b4d1",
+    "locale": "pt",
+    "messages": {
+        "1lctrqgvtun8o": {
+            "source": "Versions from this time are no longer available.",
+            "locations": ["src/error/error.ts"],
+            "translation": "As versões deste período já não estão disponíveis."
+        }
+    }
+}

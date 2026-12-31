@@ -95,7 +95,7 @@ import {
     present,
     schema,
 } from "@destack/schema";
-import { type JsonCondition, Moment, Search } from "@destack/db";
+import { DatabaseError, type JsonCondition, Moment, Search } from "@destack/db";
 import { ActionRegistryContext, unmounted } from "./context.ts";
 import { ShortcutSequence } from "./sequence.ts";
 import type { MenuEntry, MenuEntryOrigin, MenuEntryState } from "./menu.ts";
@@ -160,6 +160,7 @@ const BUILTIN_ERRORS: readonly PackageErrors[] = [
     ObjectError,
     AccessError,
     SyncError,
+    DatabaseError,
     OAuthError,
     ViewError,
 ];

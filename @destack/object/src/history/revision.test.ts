@@ -16,7 +16,7 @@ import { ObjectRemote } from "../client/index.ts";
 import { expect, expectTypeOf, onTestFinished, refusal, test } from "@destack/test";
 import { anyone, principal, relation, through, union, Role } from "@destack/access";
 import { asc, type Condition, defineDatabase, eq, Expression, type LogPosition } from "@destack/db";
-import { TestDatabase } from "@destack/db/test";
+import { TEST_SCOPE, TestDatabase } from "@destack/db/test";
 import { present, schema, type Identifier } from "@destack/schema";
 import {
     Revision,
@@ -38,6 +38,7 @@ import {
 } from "../index.ts";
 import type { TextEdit } from "../sequence/index.ts";
 import { user } from "../../tests/fixture/schema.ts";
+import { LANES } from "../test/lane.ts";
 import { openSpace, space, spacePrincipal } from "../test/space.ts";
 import { userContext, users } from "../../tests/fixture/user.ts";
 import { subjectContext, testCallKey, testServerContext } from "@destack/object/test";
@@ -1527,7 +1528,7 @@ test("serve relationship-decided history", async () => {
 });
 
 /** Serve pages over a new database to one user at a set time. */
-async function servePages() {
+async function servePages(added: readonly ObjectType[] = []) {
     // run in a world of its own
     const simulation = testSimulation({ start: 0 });
     const world = simulation.environment("test");
@@ -1550,23 +1551,27 @@ async function servePages() {
         textChunk,
         relationship,
     ];
-    const storage = await TestDatabase.create(
+    const databaseOf = (further: readonly ObjectType[]) =>
         defineDatabase({
             name: "main",
             ...tablesOf({
                 packages: [
                     objectPackage,
                     {
-                        objects: Object.fromEntries(objects.map((object) => [object.name, object])),
+                        objects: Object.fromEntries(
+                            [...objects, ...further].map((object) => [object.name, object]),
+                        ),
                         tables: [],
                     },
                 ],
                 follows: [],
                 tables: [],
             }),
-        }),
-        { environment: world, isMigrated: true },
-    );
+        });
+    const storage = await TestDatabase.create(databaseOf(added), {
+        environment: world,
+        isMigrated: true,
+    });
     onTestFinished(() => storage.close());
     await openSpace(storage.database, world, spaceId);
 
@@ -1575,7 +1580,7 @@ async function servePages() {
     const store = await ObjectStore.memory(space.reference(Scope.universe.id, spaceId), {
         chain: async () => undefined,
         principal: spacePrincipal(spaceId),
-        servers: serversOf(objects),
+        servers: serversOf([...objects, ...added]),
         callKey: testCallKey,
         events: await testEvents(storage.database, world),
         origin: {
@@ -1596,6 +1601,7 @@ async function servePages() {
         environment: world,
         storage,
         store,
+        tables: (further: readonly ObjectType[]) => databaseOf(further).tables,
         call: <Object extends ObjectType, Name extends CallableName<Object>>(
             object: Object,
             name: Name,
@@ -1627,6 +1633,66 @@ test("relate a board's history", () => {
         new RelationGraph([board]).history(board),
         new RelationGraph([card]).owners(card),
     ]).toEqual([[], []]);
+});
+
+/** Define a release of parcels, whose weight is a text and later a number. */
+function parcelOf(version: string, isLater: boolean) {
+    return defineObject(
+        {
+            name: "parcel",
+            plural: "parcels",
+            title: t`${plural(argument("count"), { one: "parcel", other: "parcels" })}`,
+            scope: space,
+            ...(isLater ? { convert: { 2: { weight: Expression.literal(1) } } } : {}),
+            fields: {
+                title: field.string(),
+                weight: isLater ? field.integer() : field.string(),
+            },
+            traits: [shareable({ isPublic: true }), tracked({ by: "write" })],
+        },
+        (method) => ({ create: method.create(), update: method.update() }),
+        { package: PackageVersion.parse({ ...LANES, version }) },
+    );
+}
+
+test("refuse versions from before a conversion", async () => {
+    // declare both releases
+    const former = parcelOf("2026.9.0", false);
+    const later = parcelOf("2026.9.1", true);
+
+    // change a parcel's title, then release the numbers
+    const { call, at, storage, store, tables } = await servePages([former]);
+    const { id } = await call(former, "create", { title: "Seeds", weight: "5" });
+    await at(30 * MINUTE);
+    await call(former, "update", { id, title: "Bulbs" });
+    const { items } = await call(revision, "list", {});
+    const [, titled] = items.toSorted((left, right) => left.startedAt - right.startedAt);
+    await storage.database.migrate(tables([later]), { scope: TEST_SCOPE });
+    const objects = [...store.objects.filter((each) => !each.same(former)), later];
+    store.apply(serversOf(objects), store.handlerClients);
+
+    // undo the title's change alone, then read, list and revert to before it
+    await at(90 * MINUTE);
+    await call(later, "revert", { id, of: present(titled, "the retitling").id });
+    const { title, weight } = await call(later, "get", { id });
+    const earlier = present(titled, "the retitling").from;
+    expect({
+        title,
+        weight,
+        refused: [
+            await refusal(call(later, "get", { id, at: earlier })),
+            await refusal(call(later, "list", { at: earlier })),
+            await refusal(call(later, "revert", { id, at: earlier })),
+        ],
+    }).toEqual({
+        title: "Seeds",
+        weight: 1,
+        refused: Array.from({ length: 3 }, () => [
+            "NOT_FOUND",
+            "CHANGES_NOT_FOUND",
+            `changes after '${earlier.sequence}' not found: they were compacted, so list the tables again`,
+        ]),
+    });
 });
 
 test("refuse relations to objects without history", async () => {

@@ -1,5 +1,6 @@
 import { AccessError, PermissionReference } from "@destack/access";
 import { AccountError } from "@destack/account/error";
+import { DatabaseError } from "@destack/db";
 import { Failure } from "@destack/error";
 import { InstallationError } from "@destack/installation/error";
 import { Message, t } from "@destack/locale";
@@ -25,7 +26,14 @@ const SIGN_IN_STATUS = 4;
 const INTERRUPTED_STATUS = 130;
 
 /** The failures a person meets often, each telling what to do. */
-const DESCRIBED = [CliError, ObjectError, AccessError, AccountError, InstallationError];
+const DESCRIBED = [
+    CliError,
+    ObjectError,
+    DatabaseError,
+    AccessError,
+    AccountError,
+    InstallationError,
+];
 
 /** The failures a command solves whatever caused them, by reason: the sentence and the command. */
 const SOLUTIONS: Readonly<Record<string, { readonly title: Message; readonly next: string }>> = {

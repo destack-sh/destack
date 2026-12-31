@@ -1137,7 +1137,8 @@ test("start the log of a converted table", async () => {
         await transaction.insert(boxOne).values({ id: "a", scope: "inbox", size: "5" }).execute();
         await transaction.insert(taskTwo).values(task).execute();
     });
-    const before = (await database.log.position()).sequence;
+    const earlier = await database.log.position();
+    const before = earlier.sequence;
 
     // refuse the changes before the conversion and its own, leaving those of the task
     await database.migrate([boxTwo, taskTwo], { scope: TEST_SCOPE });
@@ -1154,6 +1155,7 @@ test("start the log of a converted table", async () => {
         tasks: (await database.log.read({ tables: [taskTwo], after: 0 })).changes.map((change) =>
             Change.after(change),
         ),
+        boxes: await refusal(database.log.at(earlier).read(boxTwo).findMany({})),
     }).toEqual({
         refused: [0, before].map((sequence) => [
             "NOT_FOUND",
@@ -1162,6 +1164,11 @@ test("start the log of a converted table", async () => {
         ]),
         created: [],
         tasks: [task],
+        boxes: [
+            "NOT_FOUND",
+            "CHANGES_NOT_FOUND",
+            `changes after '${before}' not found: they were compacted, so list the tables again`,
+        ],
     });
 
     // read a later change
