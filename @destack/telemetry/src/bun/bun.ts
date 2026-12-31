@@ -1,7 +1,11 @@
 import { AsyncLocalStorageContextManager } from "@opentelemetry/context-async-hooks";
 import { ValueType } from "@opentelemetry/api";
 import type { Environment } from "@destack/environment";
-import { PROCESS_CPU_TIME, PROCESS_MEMORY_USAGE } from "../metric/index.ts";
+import {
+    PROCESS_CPU_TIME,
+    PROCESS_EVENT_LOOP_DELAY,
+    PROCESS_MEMORY_USAGE,
+} from "../metric/index.ts";
 import { OtlpExporter } from "../otlp/exporter.ts";
 import { Telemetry, type TelemetryOptions } from "../sdk/index.ts";
 
@@ -53,7 +57,7 @@ export function captureProcess(
     return () => subscription[Symbol.dispose]();
 }
 
-/** Observe a process's CPU time by mode and its resident memory as OpenTelemetry metrics. */
+/** Observe a process's CPU time, resident memory and event loop delay as OpenTelemetry metrics. */
 export function observeProcess(
     telemetry: Telemetry,
     source: Pick<TelemetryOptions, "name" | "version">,
@@ -80,6 +84,17 @@ export function observeProcess(
     });
     memory.addCallback((result) => {
         result.observe(environment.process.usage().memory);
+    });
+
+    // read the event loop's longest delay since the last collection
+    const monitor = environment.process.monitorEventLoop();
+    const delay = meter.createObservableGauge(PROCESS_EVENT_LOOP_DELAY, {
+        unit: "s",
+        description: "The longest time between two runs of a timer since the last reading.",
+        valueType: ValueType.DOUBLE,
+    });
+    delay.addCallback((result) => {
+        result.observe(monitor.reset());
     });
 }
 

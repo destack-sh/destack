@@ -11,6 +11,9 @@ import { observeProcess } from "./bun.ts";
 /** The package directory, whose preload a child process runs with. */
 const root = fileURLToPath(new URL("../..", import.meta.url));
 
+/** The time an event loop's timer runs in at least twice. */
+const TIMER_RUNS_MILLISECONDS = 60;
+
 /** A process that writes each logs export to its output and fails as its environment asks. */
 const failing = `
 import { BunEnvironment } from ${JSON.stringify(fileURLToPath(import.meta.resolve("@destack/environment/bun")))};
@@ -265,7 +268,7 @@ test("export uncaught failures", async () => {
     `);
 });
 
-test("export process CPU time and memory", async () => {
+test("export process CPU time, memory and event loop delay", async () => {
     // observe the process and export its metrics once
     const bodies: string[] = [];
     const source = { name: "@example/notes", version: "2026.9.0" };
@@ -290,23 +293,24 @@ test("export process CPU time and memory", async () => {
         environment,
     );
     observeProcess(telemetry, source, testHost());
+    await testHost().clock.sleep(TIMER_RUNS_MILLISECONDS);
     await telemetry.flush();
     await telemetry.shutdown();
 
-    // read each exported sum with its unit, temporality, attributes and whether it measured anything
+    // read each exported sum or gauge with its unit, temporality, attributes and whether it measured anything
     const exported = OtlpMetricsRequest.parse(JSON.parse(present(bodies[0], "a metrics export")));
     const metrics = exported.resourceMetrics
         .flatMap((group) => group.scopeMetrics)
         .flatMap((scoped) => scoped.metrics)
-        .map(({ name, unit, sum }) => {
-            const { aggregationTemporality, dataPoints } = present(sum, `the ${name} sum`);
+        .map(({ name, unit, sum, gauge }) => {
+            const { dataPoints } = present(sum ?? gauge, `the ${name} sum or gauge`);
             const first = present(dataPoints[0], `the first point of ${name}`);
             const value = first.asDouble ?? Number(present(first.asInt, `the value of ${name}`));
 
             return {
                 name,
                 unit,
-                temporality: aggregationTemporality,
+                temporality: sum?.aggregationTemporality,
                 attributes: dataPoints.map((point) =>
                     point.attributes.map((each) => [each.key, each.value?.stringValue]),
                 ),
@@ -314,7 +318,7 @@ test("export process CPU time and memory", async () => {
             };
         });
 
-    // expect the user and system CPU time, cumulative, and the resident memory the process uses
+    // expect the CPU time by mode, the resident memory and the event loop's delay
     expect(metrics).toEqual([
         {
             name: "process.cpu.time",
@@ -327,6 +331,13 @@ test("export process CPU time and memory", async () => {
             name: "process.memory.usage",
             unit: "By",
             temporality: 1,
+            attributes: [[]],
+            isMeasured: true,
+        },
+        {
+            name: "process.eventloop.delay.max",
+            unit: "s",
+            temporality: undefined,
             attributes: [[]],
             isMeasured: true,
         },
