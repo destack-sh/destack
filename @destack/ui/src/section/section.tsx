@@ -151,7 +151,7 @@ export function SectionEmpty(properties: SectionEmptyProperties): JSX.Element {
 
             {/* Failed */}
             <Match when={properties.status === "failed"}>
-                {line(() => locale().render(t.context("label")`Not up to date`))}
+                {line(() => locale().render(t`Could not load`))}
             </Match>
         </Switch>
     );

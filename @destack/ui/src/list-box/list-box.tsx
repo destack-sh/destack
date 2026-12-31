@@ -743,7 +743,7 @@ export function ListBoxEmpty(properties: ListBoxEmptyProperties): JSX.Element {
                                 {locale().render(t.context("title")`Offline`)}
                             </Match>
                             <Match when={properties.status === "failed"}>
-                                {locale().render(t.context("label")`Not up to date`)}
+                                {locale().render(t`Could not load`)}
                             </Match>
                         </Switch>
                     );

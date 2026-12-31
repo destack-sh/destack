@@ -1982,6 +1982,11 @@
             "locations": ["src/banner/banner.tsx"],
             "translation": "Un état à quitter avant de continuer à travailler, comme la corbeille."
         },
+        "1p8n1xa3h3gm6": {
+            "source": "New changes are delayed",
+            "locations": ["src/status/sync.tsx"],
+            "translation": "Les nouvelles modifications ont du retard"
+        },
         "1pkje12jknyma": {
             "source": "Bind to token",
             "context": "action",
@@ -7668,17 +7673,6 @@
             "locations": ["src/object-filter/object-filter.tsx"],
             "translation": ".input {$p0 :number} .match $p0 one {{{$p0} filtre}} * {{{$p0} filtres}}"
         },
-        "3ne2qwuw33z3u": {
-            "source": "Not up to date",
-            "context": "label",
-            "locations": [
-                "src/empty/empty.tsx",
-                "src/list-box/list-box.tsx",
-                "src/section/section.tsx",
-                "src/status/sync.tsx"
-            ],
-            "translation": "Pas à jour"
-        },
         "3njg646gzvray": {
             "source": "tags",
             "context": "label",
@@ -10091,6 +10085,15 @@
             "locations": ["src/backup/status.tsx"],
             "translation": "L’espace est fermé à tous jusqu’à la fin."
         },
+        "ojn7d7ednwrb": {
+            "source": "Could not load",
+            "locations": [
+                "src/empty/empty.tsx",
+                "src/list-box/list-box.tsx",
+                "src/section/section.tsx"
+            ],
+            "translation": "Chargement impossible"
+        },
         "oncg1n0yuyau": {
             "source": "W{$p0}",
             "locations": ["src/event-calendar/state.ts"],
@@ -10367,11 +10370,6 @@
             "context": "option",
             "locations": ["src/canvas/action.ts"],
             "translation": "Losange"
-        },
-        "rlzkrvpz6mgc": {
-            "source": "Could not load new changes",
-            "locations": ["src/status/sync.tsx"],
-            "translation": "Impossible de charger les nouvelles modifications"
         },
         "rqqhls9qkvif": {
             "source": "How much of {$p0} is done",

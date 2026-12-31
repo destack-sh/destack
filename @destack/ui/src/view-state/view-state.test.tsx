@@ -87,8 +87,8 @@ test("describe a recovering failure", () => {
     });
 
     expect(drawn).toEqual([
-        "Not available right nowThis comes back by itself.",
-        "Something went wrongThis comes back by itself.",
+        "Not available right nowTrying again…",
+        "Something went wrongTrying again…",
         "Not available right nowSomething stopped in your browser. Reload the page.Try again",
     ]);
 });
@@ -349,8 +349,7 @@ test("follow the network while a server does not answer", () => {
         texts.push(container.textContent);
     }
 
-    const answerless =
-        "Cannot reach DestackDestack does not answer. This page tries again by itself.Try again";
+    const answerless = "Cannot reach DestackTrying again…Try again";
     expect(texts).toEqual([
         answerless,
         "Cannot reach DestackCheck your internet connection.Try again",

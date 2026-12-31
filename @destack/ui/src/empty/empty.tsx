@@ -119,7 +119,7 @@ export function Empty(properties: EmptyProperties): JSX.Element {
     );
 }
 
-/** Render an empty state whose query is out of date. */
+/** Render an empty state whose query failed. */
 function EmptyFailure(properties: Pick<ElementProperties, "xstyle">): JSX.Element {
     const locale = useLocale();
 
@@ -129,7 +129,7 @@ function EmptyFailure(properties: Pick<ElementProperties, "xstyle">): JSX.Elemen
                 <EmptyMedia>
                     <Emblem icon="life-buoy" look="bare" />
                 </EmptyMedia>
-                <EmptyTitle>{locale().render(t.context("label")`Not up to date`)}</EmptyTitle>
+                <EmptyTitle>{locale().render(t`Could not load`)}</EmptyTitle>
             </EmptyHeader>
         </div>
     );
