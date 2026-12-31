@@ -614,6 +614,7 @@ function countView(done: Promise<never>) {
             {
                 groups: (options) => client.card.groups(options),
                 facet: (options) => client.card.facet(options),
+                countBy: (options) => client.card.countBy(options),
                 totals: (options) => {
                     const { object, options: asked, connection } = client.card.totals(options);
                     const never = Subscription.from<ObjectTotals>({
@@ -1228,4 +1229,57 @@ test("change a layout in its component, without changing the declared one", asyn
         isSame: element.querySelector("b") === mark,
         declared: canonicalize(OPEN),
     }).toEqual({ made: 1, isSame: true, declared });
+});
+
+/** Show two cards, and a third beside them that it does not count. */
+function Beside(): JSX.Element {
+    const client = useClient({ card });
+    const query = new LayoutQuery(client.card, {
+        catalog: new LayoutCatalog(card),
+        within: { title: { in: ["Milk", "Salt"] } },
+        beside: { title: "Bread" },
+    });
+    const titles = () =>
+        query.groups().flatMap((group) => group.leaves().flatMap(({ rows }) => rows));
+
+    return (
+        <Loading fallback="loading">
+            {`${titles()
+                .map(({ title }) => title)
+                .toSorted()
+                .join()} ${query.count()}`}
+        </Loading>
+    );
+}
+
+test("list cards beside those counted", async () => {
+    const view = defineView({
+        name: "beside",
+        title: t`Cards`,
+        objects: [card, layout, property],
+        routes: [
+            defineRoute("/", { title: t`Cards`, component: async () => ({ default: Beside }) }),
+        ],
+        component: async () => ({ default: () => <Outlet view={view} /> }),
+    });
+
+    // serve three cards
+    const { simulation } = testWorld();
+    const store = await TestObjectStore.open({
+        packages: [objectPackage, definePackage({ ...testIdentity, objects: [card] })],
+        scope: principal.space.reference(Scope.universe.id, SPACE_ID),
+        owners: [USER],
+        simulation,
+    });
+    onTestFinished(async () => await store[Symbol.asyncDispose]());
+    const space = await store.replicate(
+        { card, layout, property },
+        { scope: SPACE_ID, caller: USER },
+    );
+    await space.card.create({ title: "Bread" });
+    await space.card.create({ title: "Milk" });
+    await space.card.create({ title: "Salt" });
+    const element = await renderSpace(() => <Outlet view={view} />, space);
+
+    await expect.poll(() => element.textContent).toBe("Bread,Milk,Salt 2");
 });

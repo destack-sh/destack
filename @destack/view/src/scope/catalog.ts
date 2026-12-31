@@ -404,6 +404,14 @@ export interface LayoutSource<Row extends ObjectRow> {
         readonly phase?: QueryPhase;
         readonly window?: TimeScale;
     }) => ObjectQuery<ObjectFacet>;
+    /** Count the objects a layout shows in each bucket of a number or time, by its start. */
+    readonly countBy: (options: {
+        readonly layout: Layout;
+        readonly name: string;
+        readonly starts: readonly number[];
+        readonly where: JsonCondition;
+        readonly phase?: QueryPhase;
+    }) => ObjectQuery<ReadonlyMap<number, number>>;
 }
 
 /** Read the objects of a type known only at run time, in the view's scope or a given one. */
@@ -423,6 +431,8 @@ export interface LayoutQueryProperties {
     readonly catalog: LayoutCatalog;
     /** The condition every object it shows meets, such as being in a project, none for all. */
     readonly within: JsonCondition;
+    /** The condition of objects it lists beside those within, which no count has. */
+    readonly beside?: JsonCondition | undefined;
     /** The scope the source reads, absent for the one the type lives in for the view. */
     readonly scope?: string;
 }
@@ -534,7 +544,7 @@ export class LayoutQuery<Row extends ObjectRow> {
         const groups = (limit: number) =>
             source.groups({
                 layout: this.#queryLayout(),
-                where: this.filtered(),
+                where: { AND: [this.filter(), this.#listed()] },
                 ...this.#phased(),
                 ...this.#windowed(),
                 ...(this.#isLimited() ? { limit } : {}),
@@ -593,7 +603,7 @@ export class LayoutQuery<Row extends ObjectRow> {
 
                 return source.groups({
                     layout: { ...shown, children: "flat", totals: {} },
-                    where: properties.within,
+                    where: this.#listed(),
                     ...this.#phased(),
                     limit: 1,
                 });
@@ -609,6 +619,21 @@ export class LayoutQuery<Row extends ObjectRow> {
             where: { AND: [filter, this.#properties.within] },
             ...this.#phased(),
             ...this.#windowed(),
+        });
+    }
+
+    /** Count the objects within that meet a filter in each bucket, none before the first. */
+    countBy(
+        name: string,
+        starts: readonly number[],
+        filter: JsonCondition,
+    ): ObjectQuery<ReadonlyMap<number, number>> {
+        return this.#source.countBy({
+            layout: this.#queryLayout(),
+            name,
+            starts,
+            where: { AND: [filter, this.#properties.within] },
+            ...this.#phased(),
         });
     }
 
@@ -700,6 +725,13 @@ export class LayoutQuery<Row extends ObjectRow> {
     /** Read the condition of the objects within, as the person filters them. */
     filtered(): JsonCondition {
         return { AND: [this.filter(), this.#properties.within] };
+    }
+
+    /** Read the condition of the objects within and those listed beside them. */
+    #listed(): JsonCondition {
+        const { within, beside } = this.#properties;
+
+        return beside === undefined ? within : { OR: [within, beside] };
     }
 
     /** Count the objects shown. */
