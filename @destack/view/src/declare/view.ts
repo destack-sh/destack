@@ -904,10 +904,10 @@ export class View<State extends schema.Object = schema.Object> {
         return this.objects.filter((object) => object.livesInType(lives));
     }
 
-    /** Check whether a page of the view opens a scope of its context, its space always. */
+    /** Check whether a page of the view opens a scope of its context. */
     isOpening(name: ContextScope): boolean {
-        // open the space always, as search reads it
-        if (name === "space") {
+        // open the space for signed-in views, as search reads it
+        if (name === "space" && this.audience !== "anyone") {
             return true;
         }
 

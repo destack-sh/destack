@@ -481,3 +481,41 @@ test("find the route showing an object of a type", () => {
         undefined,
     ]);
 });
+
+test("skip the space in isOpening for public views without space objects", () => {
+    // declare a public view without objects, a public view with a space object, and a signed-in view
+    const publicPlain = defineView(
+        {
+            name: "sign-in",
+            title: t`Sign in`,
+            audience: "anyone",
+            component: async () => ({ default: () => <p /> }),
+        },
+        { package: notes },
+    );
+    const publicWithObjects = defineView(
+        {
+            name: "public-notes",
+            title: t`Public notes`,
+            audience: "anyone",
+            objects: [note],
+            component: async () => ({ default: () => <p /> }),
+        },
+        { package: notes },
+    );
+    const signedIn = defineView(
+        {
+            name: "command",
+            title: t`Command`,
+            component: async () => ({ default: () => <p /> }),
+        },
+        { package: notes },
+    );
+
+    // open the space for signed-in views and public views with space objects alone
+    expect([
+        publicPlain.isOpening("space"),
+        publicWithObjects.isOpening("space"),
+        signedIn.isOpening("space"),
+    ]).toEqual([false, true, true]);
+});
