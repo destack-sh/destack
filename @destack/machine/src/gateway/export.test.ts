@@ -144,6 +144,67 @@ test("export a static view", async () => {
     }
 });
 
+test("export a chunk two bundles have beside the others of each", async () => {
+    // link a site's view, and bind its bundle to itself, so both have every chunk
+    const host = testHost();
+    await using store = await TestBuildStore.create(host);
+    const site = await TestViewBuild.of(
+        PackageVersion.parse({
+            id: "package-01996ab0-0000-7000-8000-0000000000d4",
+            name: "@example/site",
+            version: "2026.9.0",
+        }),
+        {
+            site: {
+                entrypoint: "browser/assets/hydrate.js",
+                stylesheets: [],
+                sandbox: {},
+                routes: [],
+                panels: [],
+                actions: [],
+                opens: [],
+                categories: [],
+                audience: "person" as const,
+                packages: [],
+                render: { mode: "static" },
+            },
+        },
+        {
+            files: new Map([
+                [
+                    "browser/view/site/index.html",
+                    new TextEncoder().encode("<!--destack:head--><h1>Home</h1>"),
+                ],
+            ]),
+        },
+        host.crypto,
+    );
+    const image = await store.putImage(BuildImage.of(await store.put(site)));
+    const linked = await new BuildLinker(store, "release").link("browser", [image], "static");
+    const bundle = linked.bind(linked);
+
+    // export it below a fresh directory
+    const directory = await host.files.makeTemporaryDirectory("destack-export-");
+    try {
+        await new StaticExport(directory, store, host).write(image, "site", bundle);
+        const files = (await host.files.readDirectory(directory, { recursive: true }))
+            .filter((entry) => entry.kind === "file")
+            .map((entry) => entry.name);
+
+        // expect each chunk at its address in both bundles
+        const key = BuildBundle.path("@example/site", "browser/assets/hydrate.js");
+        const chunks = bundle.loads(key).filter((path) => path.endsWith(".js"));
+        const addresses = chunks.flatMap((path) =>
+            bundle.stack().map((each) => each.pathname(path, "").slice(1)),
+        );
+        expect(files.filter((path) => addresses.includes(path)).toSorted()).toEqual(
+            addresses.toSorted(),
+        );
+    } finally {
+        await host.files.remove(directory, { recursive: true, force: true });
+    }
+});
+
 test("refuse unexportable pages", async () => {
     // store two sites: one whose page preloads a font on the build's disk, one naming an asset it lacks
     const host = testHost();

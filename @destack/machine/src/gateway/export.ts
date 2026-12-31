@@ -97,8 +97,12 @@ export class StaticExport {
             path.startsWith(BuildBundle.published("")),
         );
         for (const path of new Set([...bundle.loads(key), ...published])) {
-            const holder = bundles.find((each) => each.has(path));
-            await this.#take(path, present(holder, `file '${path}' of the bundle`));
+            // write the file beside the other chunks of each bundle that has it
+            const holders = bundles.filter((each) => each.has(path));
+            present(holders[0], `file '${path}' of the bundle`);
+            for (const holder of holders) {
+                await this.#take(path, holder);
+            }
         }
 
         // write the package's module beside its chunks
