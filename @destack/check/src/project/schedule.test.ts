@@ -201,10 +201,9 @@ test("shard a heavy scenario package across multiple runners", async () => {
         await store.record("@destack/finance", file, milliseconds);
     }
 
-    // expect every file once on several runners, the longest first on each
+    // expect every file once on several runners, by name on each
     const schedule = await Schedule.of(ROOT, ["@destack/finance"], store, testHost());
     const runners = schedule.scenario.map((runner) => runner.work.flatMap((work) => work.files));
-    const timeOf = (file: string) => durations.get(file) ?? 0;
     expect({
         isSharded: schedule.scenario.length > 1,
         files: runners.flat().toSorted(),
@@ -212,9 +211,7 @@ test("shard a heavy scenario package across multiple runners", async () => {
     }).toEqual({
         isSharded: true,
         files: scenarioFiles.toSorted(),
-        runners: runners.map((files) =>
-            files.toSorted((left, right) => timeOf(right) - timeOf(left)),
-        ),
+        runners: runners.map((files) => files.toSorted()),
     });
 });
 
