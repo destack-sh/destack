@@ -1338,10 +1338,7 @@ export class Prediction {
             (table) => !transaction.state.unlogged.has(table[TABLE].sqlName),
         );
         const before =
-            after ??
-            (loggedTables.length === 0
-                ? undefined
-                : (await transaction.log.readTransaction({ tables: loggedTables })).after);
+            after ?? (loggedTables.length === 0 ? undefined : await transaction.log.lastId());
         const { calls, result, changes } = await predict(transaction);
 
         // reuse supplied changes without advancing the log cursor, so later untracked layers reread it
