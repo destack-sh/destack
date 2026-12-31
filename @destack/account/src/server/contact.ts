@@ -63,13 +63,15 @@ async function claim(
     const shared = await relationships.findMany({ where: { subject: contact } });
     const owned = await relationships.findMany({ where: { subject } });
 
+    // leave out ended shares, and relations, which follow from the shares
+    const claimed = shared.filter((row) => row.roleId !== null && ends(row) > now);
+
     // relate the person the same way, and the address no longer
-    for (const row of shared.filter((each) => ends(each) > now)) {
+    for (const row of claimed) {
         const revoke = relationship.call("delete", { ...relationship.in(row.scope), id: row.id });
         const own = owned.find(
             (each) =>
                 ObjectReference.key(each.object) === ObjectReference.key(row.object) &&
-                each.relation === row.relation &&
                 each.roleId === row.roleId,
         );
 

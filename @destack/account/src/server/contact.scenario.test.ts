@@ -1,7 +1,9 @@
 import { accessRelationship, Contact, Role } from "@destack/access";
+import { TestAccess } from "@destack/access/test";
+import { EVERY_SCOPE } from "@destack/object";
 import objectPackage from "@destack/object/package";
 import { expect, test } from "@destack/test";
-import { space } from "../object/index.ts";
+import { ADDRESSEE, space } from "../object/index.ts";
 import { OWNER_EMAIL, TestAccount } from "../test/index.ts";
 
 /** One day, in milliseconds. */
@@ -105,4 +107,60 @@ test("keep the end of a share as its role changes", async () => {
     const place = { scope: accountId, id: shared.id };
     const changed = await relationship.update({ ...place, role: Role.EDITOR });
     expect(changed.expiresAt).toBe(expiresAt);
+});
+
+test("show the addressee of a space to the address's person alone", async () => {
+    // relate the address of a member and of a guest without an account to a space
+    await using accounts = await TestAccount.open();
+    const owner = await accounts.signIn(OWNER_EMAIL);
+    const member = await accounts.signIn(MEMBER_EMAIL);
+    const { accountId, spaceId } = await accounts.createSpace(owner);
+    const object = space.reference(accountId, spaceId);
+    const access = new TestAccess(accounts.database, accounts.environment);
+    for (const email of [MEMBER_EMAIL, GUEST_EMAIL]) {
+        const subject = Contact.subject(Contact.email(email));
+        await access.replicateRelationship(object, ADDRESSEE, subject);
+    }
+
+    // make another person an editor of the space
+    const editor = await accounts.signIn("editor@example.com");
+    const { relationship } = owner.client(objectPackage);
+    await relationship.create({ object, role: Role.EDITOR, subject: editor.subject });
+    const stored = async () =>
+        await accounts.database
+            .snapshot()
+            .read(accessRelationship)
+            .findMany({ where: { object, relation: ADDRESSEE }, orderBy: { id: "asc" } });
+    const before = await stored();
+
+    // sign up with the guest's address
+    const guest = await accounts.signIn(GUEST_EMAIL);
+    await accounts.simulation.idle();
+
+    // list the addresses and the space as each person
+    const seen = async (person: typeof owner) => {
+        const where = { relation: ADDRESSEE };
+        const rows = await person
+            .client(objectPackage)
+            .relationship.findMany({ scope: EVERY_SCOPE, where });
+
+        return rows.map((row) => row.subject.id);
+    };
+    const found = {
+        owner: await seen(owner),
+        editor: await seen(editor),
+        member: await seen(member),
+        guest: await seen(guest),
+    };
+
+    // expect each address to its person alone, and the same rows as before
+    expect({ found, stored: await stored() }).toEqual({
+        found: {
+            owner: [],
+            editor: [],
+            member: [`email:${MEMBER_EMAIL}`],
+            guest: [`email:${GUEST_EMAIL}`],
+        },
+        stored: before,
+    });
 });
