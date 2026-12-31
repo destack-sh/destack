@@ -53,7 +53,7 @@ import {
     type ActionResult,
     place,
 } from "./action.ts";
-import { undo } from "../declare/action.ts";
+import { reload, undo } from "../declare/action.ts";
 import { none, principal, relation, through } from "@destack/access";
 import type { JsonCondition } from "@destack/db";
 import { TestDatabase } from "@destack/db/test";
@@ -1591,6 +1591,11 @@ async function openPage() {
     // open both boards, and attach them to the page's actions
     const [first, second] = await openBoards({ card });
     const actions = new ActionRegistry();
+
+    // end the first board's client when the test does
+    const ending = new AbortController();
+    Object.defineProperty(first, "$end", { value: ending.signal });
+
     // stop following the undo with the test
     const attaching = new AbortController();
     onTestFinished(() => attaching.abort());
@@ -1637,7 +1642,7 @@ async function openPage() {
             )
         ).map((rows) => rows.map((row) => `${row.title} ${row.status}`));
 
-    return { actions, cards, clients: [first, second] as const, state };
+    return { actions, cards, clients: [first, second] as const, ending, state };
 }
 
 test("follow whether the person may run an action", async () => {
@@ -1797,6 +1802,119 @@ test("show an action without a decision", async () => {
         ["Cards false", false],
         ["Cards undefined", undefined],
     ]);
+});
+
+test("run no change once a client ends", async () => {
+    // attach a client that ends later
+    const [client] = await openBoards({ card });
+    const ending = new AbortController();
+    Object.defineProperty(client, "$end", { value: ending.signal });
+    const registry = new ActionRegistry();
+    const attaching = new AbortController();
+    onTestFinished(() => attaching.abort());
+    registry.attach(
+        {
+            open: ActionHost.closed,
+            clients: new Map([[client.$scope, client]]),
+            scope: client.$scope,
+            installation: "installation-1",
+            person: PERSON,
+        },
+        attaching.signal,
+    );
+    registry.offer(add);
+    await client.card.create({ title: "Apples" });
+    await expect.poll(() => registry.undo().canUndo()).toBe(true);
+    const read = () => {
+        flush();
+
+        return {
+            isEnded: registry.isEnded(),
+            has: [add, undo, reload].map((action) => registry.has(action, null)),
+            isListed: registry.actions(null).includes(add),
+        };
+    };
+    const before = read();
+    ending.abort(new Error("a later page leads"));
+    expect([before, read()]).toEqual([
+        { isEnded: false, has: [true, true, true], isListed: true },
+        { isEnded: true, has: [false, false, true], isListed: false },
+    ]);
+});
+
+test("list actions once a client ends", async () => {
+    // select a card
+    const { actions, cards, clients, ending } = await openPage();
+    const [apples] = cards;
+    actions.place(() => Place.selected(apples === undefined ? [] : [apples]));
+    const read = async () => (await actions.at(null)).map(({ name }) => name);
+    const before = await read();
+    ending.abort(new Error("a later page leads"));
+    flush();
+    vi.spyOn(clients[0], "$collection").mockImplementation(() => {
+        throw new Error("the client ended");
+    });
+    const after = await read();
+
+    expect({ before, after }).toEqual({
+        before: [
+            "undo",
+            "reload",
+            "card.add",
+            "card.finish",
+            "card.follow",
+            "card.delete",
+            "card.setTitle",
+            "card.setStatus",
+        ],
+        after: ["reload"],
+    });
+});
+
+test("skip failed changes once a client ends", async () => {
+    // fail changes before and after the client ends
+    const { actions, ending } = await openPage();
+    const reports: string[] = [];
+    actions.report(({ kind, key }) => void reports.push(`${kind} ${key}`));
+    const refused = ObjectError.of("BUILD_CONFLICT", "cannot lead device: a later page runs");
+    const fail = (time: string) => {
+        actions.fail({ key: `${time}.fail`, message: () => t`Create card` }, refused);
+        actions.refuse({ key: `${time}.refuse`, message: () => t`Create card` }, refused);
+    };
+    fail("early");
+    ending.abort(new Error("a later page leads"));
+    flush();
+    fail("late");
+
+    // expect only the changes before the end
+    expect(reports).toEqual(["failed early.fail", "failed early.refuse"]);
+});
+
+test("follow an action's values once a client ends", async () => {
+    // show the state of a card
+    const { actions, cards, ending } = await openPage();
+    const [apples] = cards;
+    actions.place(() => Place.selected(apples === undefined ? [] : [apples]));
+    actions.offer(markCard);
+    const { container } = render(
+        () => {
+            const own = useAction(() => ({ action: markCard, element: null }));
+
+            return <output>{`${String(own.isEnabled())} ${titlesOf(own.current())}`}</output>;
+        },
+        { actions },
+    );
+    const read = () => {
+        flush();
+
+        return container.textContent;
+    };
+    await expect.poll(read).toBe("true open");
+
+    // end the client
+    ending.abort(new Error("a later page leads"));
+
+    expect(read()).toBe("false open");
 });
 
 test("close each check once its reader stops", async () => {

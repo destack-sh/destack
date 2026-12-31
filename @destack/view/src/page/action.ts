@@ -776,6 +776,10 @@ export class ActionRegistry {
     #sent: JsonObject | undefined;
     /** The previewed field values. */
     readonly previews = new ObjectPreview();
+    /** Whether the page accepts no more changes, as a later build serves its device. */
+    readonly isEnded: Accessor<boolean>;
+    /** Set whether the page accepts no more changes. */
+    readonly #setEnded: Setter<boolean>;
     /** The person's keyboard, Control's until keys are listened to, so a server's render agrees. */
     readonly keyboard: Accessor<Keyboard>;
     /** Replace the person's keyboard. */
@@ -809,6 +813,11 @@ export class ActionRegistry {
         const [attachments, setAttachments] = createSignal(0, { ownedWrite: true });
         this.#attachments = attachments;
         this.#setAttachments = setAttachments;
+
+        // follow the end of the page's changes
+        const [isEnded, setEnded] = createSignal(false, { ownedWrite: true });
+        this.isEnded = isEnded;
+        this.#setEnded = setEnded;
 
         // follow where the person is
         const [last, setLast] = createSignal<Element | null>(null, { ownedWrite: true });
@@ -884,6 +893,9 @@ export class ActionRegistry {
         const key = DeclarationReference.key(action.reference);
         const places = () => this.places(focus);
         this.#revision();
+        if (this.isRefused(action)) {
+            return false;
+        }
 
         return (
             (this.#handling(key, focus) !== undefined && isGiven(action, places, given)) ||
@@ -891,6 +903,11 @@ export class ActionRegistry {
                 this.#client(action.call) !== undefined &&
                 isGiven(action, places, given))
         );
+    }
+
+    /** Report whether an action changes objects of a page that accepts no more changes. */
+    isRefused({ call }: Action): boolean {
+        return this.isEnded() && call?.object.method(call.method).mutates === true;
     }
 
     /** Report whether an action runs with all its objects given. */
@@ -921,7 +938,9 @@ export class ActionRegistry {
         const handled = [...this.#actions].flatMap(([key, action]) => {
             const handling = this.#find(key, focus, path);
 
-            return handling === undefined || !isGiven(action, () => places, {})
+            return handling === undefined ||
+                this.isRefused(action) ||
+                !isGiven(action, () => places, {})
                 ? []
                 : [{ action, depth: depthOf(handling.element) }];
         });
@@ -931,6 +950,7 @@ export class ActionRegistry {
         const offered = [...this.#offers.values()].filter(
             (action) =>
                 action.call !== undefined &&
+                !this.isRefused(action) &&
                 this.#client(action.call) !== undefined &&
                 isGiven(action, () => places, {}),
         );
@@ -1075,6 +1095,11 @@ export class ActionRegistry {
         element: Element | null,
         places: readonly Place[],
     ): Promise<Action[]> {
+        // list only what calls no method on an ended page
+        if (this.isEnded()) {
+            return running.filter((action) => action.call === undefined);
+        }
+
         // read the rows of the nearest objects of each type the page opens, all types at once
         const types = new Set(
             [...(this.#host?.clients.values() ?? [])].flatMap(
@@ -2405,21 +2430,27 @@ export class ActionRegistry {
             this.#undo = pageUndo;
             pageUndo.listen(lifetime);
 
+            // end the changes with the first client that ends
+            const ends = [...host.clients.values()].map((client) => client.$end);
+            const end = () => this.#setEnded(true);
+            this.#setEnded(ends.some((each) => each.aborted));
+            ends.forEach((each) => each.addEventListener("abort", end, { signal: lifetime }));
+
             // offer the actions on types views declare later
             for (const client of host.clients.values()) {
                 const stop = client.$objects.listen(() => this.#changed());
                 lifetime.addEventListener("abort", stop, { once: true });
             }
 
-            // run undo and redo through it
+            // run undo and redo through it until the page ends
             const stops = [
                 this.handle(undo, {
                     run: async () => void (await pageUndo.undo()),
-                    isEnabled: pageUndo.canUndo,
+                    isEnabled: () => !this.isEnded() && pageUndo.canUndo(),
                 }),
                 this.handle(redo, {
                     run: async () => void (await pageUndo.redo()),
-                    isEnabled: pageUndo.canRedo,
+                    isEnabled: () => !this.isEnded() && pageUndo.canRedo(),
                 }),
                 this.handle(reload, {
                     run: async () => {
@@ -3996,8 +4027,8 @@ export class ActionRegistry {
             return;
         }
 
-        // leave a page-wide failure to the page
-        if (ViewState.isPageWide(ViewState.of(Failure.of(error)))) {
+        // leave a failure that the page shows to the page
+        if (this.#isShownByPage(error)) {
             return;
         }
 
@@ -4026,8 +4057,8 @@ export class ActionRegistry {
 
     /** Tell the person of a predicted change its home refused, without leaving the page. */
     refuse(change: ActionChange, error: unknown): void {
-        // leave a page-wide refusal to the page
-        if (ViewState.isPageWide(ViewState.of(Failure.of(error)))) {
+        // leave a refusal that the page shows to the page
+        if (this.#isShownByPage(error)) {
             return;
         }
 
@@ -4065,6 +4096,13 @@ export class ActionRegistry {
                     ? Object.fromEntries(JsonValue.entries(data))
                     : {},
         };
+    }
+
+    /** Report whether the page shows a failure itself: a page-wide one, or its own end. */
+    #isShownByPage(error: unknown): boolean {
+        const state = ViewState.of(Failure.of(error));
+
+        return ViewState.isPageWide(state) || (state === "outdated" && untrack(this.isEnded));
     }
 
     /** Request what lifts a refusal, answering whether the page left for it. */
