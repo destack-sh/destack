@@ -358,12 +358,16 @@ export function useSearch(
             const author = searchable()
                 .map((each) => each.fields["createdBy"]?.actionInput("createdBy", "optional"))
                 .find((input) => input !== undefined);
+
+            // filter by each attachment of the types once, such as tags
+            const attached = searchable().flatMap((each) => each.attachedFilters);
             const shared = [
-                app,
-                type,
-                ...(author === undefined ? [] : [author]),
-                ...RECORD_TIMES,
-            ].map((input) => new FilterField(input));
+                ...[app, type, ...(author === undefined ? [] : [author])].map(
+                    (input) => new FilterField(input),
+                ),
+                ...new Map(attached.map((filter) => [filter.input.name, filter])).values(),
+                ...RECORD_TIMES.map((input) => new FilterField(input)),
+            ];
 
             // add a lone type's own filters
             const [lone, ...others] = searchable();
