@@ -1,5 +1,5 @@
 import { Failure } from "@destack/error";
-import { expect, test } from "@destack/test";
+import { expect, test, vi } from "@destack/test";
 import { BunEnvironment } from "../bun.ts";
 import { Network } from "./network.ts";
 
@@ -74,4 +74,50 @@ test("read a closed peer as unavailable in the browser's fetch", async () => {
         "SERVICE_UNAVAILABLE",
         true,
     ]);
+});
+
+test("wait for the link without link events", async () => {
+    // read a link that a worker without its events has
+    let isOnline = true;
+    const before = Object.getOwnPropertyDescriptor(navigator, "onLine");
+    Object.defineProperty(navigator, "onLine", { configurable: true, get: () => isOnline });
+    vi.useFakeTimers();
+    try {
+        // wait for each change, and for one until aborted
+        const seen: string[] = [];
+        const aborting = new AbortController();
+        const { signal } = new AbortController();
+        const waits = [
+            Network.browser.offline(signal).then(() => seen.push("offline")),
+            Network.browser.online(signal).then(() => seen.push("online")),
+            Network.browser.offline(aborting.signal).then(() => seen.push("aborted")),
+        ];
+        aborting.abort();
+        await vi.advanceTimersByTimeAsync(5000);
+        const steady = [...seen];
+
+        // go offline, then online
+        isOnline = false;
+        await vi.advanceTimersByTimeAsync(1000);
+        const lost = [...seen];
+        isOnline = true;
+        await vi.advanceTimersByTimeAsync(1000);
+        await Promise.all(waits);
+
+        // expect each wait to settle at its own change, leaving no timer
+        expect({ steady, lost, seen, left: vi.getTimerCount() }).toEqual({
+            steady: ["aborted"],
+            lost: ["aborted", "offline"],
+            seen: ["aborted", "offline", "online"],
+            left: 0,
+        });
+    } finally {
+        // restore the clock and the link
+        vi.useRealTimers();
+        if (before === undefined) {
+            Reflect.deleteProperty(navigator, "onLine");
+        } else {
+            Object.defineProperty(navigator, "onLine", before);
+        }
+    }
 });

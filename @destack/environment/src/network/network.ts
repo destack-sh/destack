@@ -11,6 +11,9 @@ import {
 /** The null body statuses of the Fetch standard, for which Chromium still gives a stream. */
 const NULL_BODY_STATUSES: ReadonlySet<number> = new Set([204, 205, 304]);
 
+/** How often a worker without link events reads its link, 1 s, one boolean each time. */
+const LINK_MILLISECONDS = 1000;
+
 /** A TLS client certificate a request presents (RFC 8705). */
 export interface ClientCertificate {
     /** The certificate chain in PEM. */
@@ -315,7 +318,7 @@ export const Network: {
     },
 };
 
-/** Wait for the global scope's next event of a link change, or until aborted. */
+/** Wait for the global scope's next link change, or until aborted. */
 async function waitLink(change: "online" | "offline", signal: AbortSignal): Promise<void> {
     // settle at once for an aborted signal
     if (signal.aborted) {
@@ -327,7 +330,21 @@ async function waitLink(change: "online" | "offline", signal: AbortSignal): Prom
     const ended = new AbortController();
     globalThis.addEventListener(change, () => resolve(), { signal: ended.signal });
     signal.addEventListener("abort", () => resolve(), { signal: ended.signal });
+
+    // read the link itself in a Chromium worker, which has no such events
+    let isOnline = navigator.onLine;
+    const reading =
+        `on${change}` in globalThis
+            ? undefined
+            : setInterval(() => {
+                  const wasOnline = isOnline;
+                  isOnline = navigator.onLine;
+                  if (isOnline !== wasOnline && isOnline === (change === "online")) {
+                      resolve();
+                  }
+              }, LINK_MILLISECONDS);
     await promise;
+    clearInterval(reading);
     ended.abort();
 }
 
