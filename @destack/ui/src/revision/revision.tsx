@@ -240,8 +240,8 @@ export function RevisionLayout(properties: {
                 await revert(row, element);
             }
         },
+        isEnabled: () => properties.isReadOnly !== true,
         accepts: ({ items = [] }) =>
-            properties.isReadOnly !== true &&
             listed(items).some((row) => objectOf(row)?.type.inverse(row) !== undefined),
     });
 
