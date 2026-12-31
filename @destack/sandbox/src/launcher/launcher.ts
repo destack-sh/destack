@@ -21,6 +21,7 @@ import {
     type SandboxOptions,
 } from "../sandbox/message.ts";
 import { SandboxTool } from "../sandbox/tools.ts";
+import { SyscallFilter } from "./filter.ts";
 
 /** The macOS service delivering file events, which file watchers such as a bundler's read. */
 const FILE_EVENTS_SERVICE = "com.apple.FSEvents";
@@ -334,12 +335,21 @@ export async function runLauncher(
         const quoted = [options.executable, ...options.arguments].map(quote).join(" ");
         const waiting = host.os === "linux" ? relayWait() : "";
         const command = `${waiting}export NO_PROXY= no_proxy=; exec ${quoted}`;
-        const wrapped = await SandboxManager.wrapWithSandbox(
+        let wrapped = await SandboxManager.wrapWithSandbox(
             command,
             "/bin/sh",
             undefined,
             stopped.signal,
         );
+
+        // filter the system calls on Linux
+        if (host.os === "linux") {
+            const file = join(temporary, "filter.bpf");
+            await environment.files.writeFile(file, new SyscallFilter(host.architecture).encode());
+            wrapped = SyscallFilter.attach(wrapped, quote(file));
+        }
+
+        // limit the resources on a server
         if (host.os === "linux" && options.limits !== undefined) {
             cgroup = await SandboxCgroup.create(options.limits, environment, CGROUP_ROOT, scope);
         }

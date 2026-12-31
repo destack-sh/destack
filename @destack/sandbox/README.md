@@ -4,7 +4,7 @@ Launch processes with operating system filesystem and network restrictions.
 
 ## Overview
 
-`@destack/sandbox` is process isolation over `@anthropic-ai/sandbox-runtime`, with Seatbelt on macOS and bubblewrap on Linux.
+`@destack/sandbox` is process isolation over `@anthropic-ai/sandbox-runtime`, with Seatbelt on macOS and bubblewrap with a system call filter on Linux.
 You start a process that can access only what `SandboxOptions` grants.
 
 1. **Options**: grant paths, hosts and sockets with `SandboxOptions`.
