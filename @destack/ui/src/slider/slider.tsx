@@ -1,4 +1,5 @@
 import { field } from "@destack/object";
+import { isSameList } from "@destack/schema";
 import { ORIENTATION } from "../position/index.ts";
 import { type Localization, type NumberFormat, t } from "@destack/locale";
 import * as style from "@destack/style";
@@ -275,7 +276,7 @@ export class SliderState {
             onChange: (next) => properties.onValueChange?.(next),
         });
         // show a controlled slider's committed values until the owner's write settles
-        const [shown, setShown] = createOptimistic(() => values());
+        const [shown, setShown] = createOptimistic(() => values(), { equals: isSameList });
         this.#show = action(function* (next: readonly number[], write: Promise<unknown>) {
             setShown(next);
             yield write;
