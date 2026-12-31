@@ -8747,6 +8747,11 @@
             "locations": ["src/object-mention/object-mention.tsx"],
             "translation": "Agentes"
         },
+        "7m4cvin7wwxg": {
+            "source": "Not saved in {$provider}. The connection ended first.",
+            "locations": ["src/connection/details.tsx"],
+            "translation": "No se ha guardado en {$provider}. La conexión terminó antes."
+        },
         "7osrdixak28j": {
             "source": "Muted",
             "context": "option",
@@ -11029,6 +11034,11 @@
             "context": "option",
             "locations": ["src/item/item.tsx"],
             "translation": "Icono"
+        },
+        "z5jkgn4xmrfe": {
+            "source": "{$provider} did not confirm this.",
+            "locations": ["src/connection/details.tsx"],
+            "translation": "{$provider} no lo ha confirmado."
         },
         "z7xppvtjpdd5": {
             "source": "Paused",
