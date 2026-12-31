@@ -1,9 +1,12 @@
-import { accessRelationship, Contact, Role } from "@destack/access";
+import { accessRelationship, anyone, Contact, type GrantPermission, Role } from "@destack/access";
 import { TestAccess } from "@destack/access/test";
 import { EVERY_SCOPE } from "@destack/object";
 import objectPackage from "@destack/object/package";
 import { expect, test } from "@destack/test";
-import { ADDRESSEE, space } from "../object/index.ts";
+import { Credential } from "../credential/credential.ts";
+import { PERSONAL_ACCESS_TOKEN_TYPE } from "../oauth/index.ts";
+import { ADDRESSEE, COLLABORATOR, space } from "../object/index.ts";
+import accountPackage from "../package.ts";
 import { OWNER_EMAIL, TestAccount } from "../test/index.ts";
 
 /** One day, in milliseconds. */
@@ -163,4 +166,95 @@ test("show the addressee of a space to the address's person alone", async () => 
         },
         stored: before,
     });
+});
+
+test("list the spaces shared with a person by relation", async () => {
+    // relate a member to three spaces of an owner: by address, by visit and as everybody
+    await using accounts = await TestAccount.open();
+    const owner = await accounts.signIn(OWNER_EMAIL);
+    const member = await accounts.signIn(MEMBER_EMAIL);
+    const access = new TestAccess(accounts.database, accounts.environment);
+    const related = [
+        [ADDRESSEE, Contact.subject(Contact.email(MEMBER_EMAIL))],
+        [COLLABORATOR, member.subject],
+        ["guest", anyone.reference("*", "*")],
+    ] as const;
+    const spaces: string[] = [];
+    for (const [relation, subject] of related) {
+        const { accountId, spaceId } = await accounts.createSpace(owner);
+        await access.replicateRelationship(space.reference(accountId, spaceId), relation, subject);
+        spaces.push(spaceId);
+    }
+    await accounts.simulation.idle();
+
+    // list them by each permission, as the member and as the owner
+    const list = async (person: typeof owner, permission: "accept" | "visit") => {
+        const rows = await person
+            .client(accountPackage)
+            .space.findMany({ scope: EVERY_SCOPE, permission });
+
+        return rows.map(({ id }) => id);
+    };
+    const found = {
+        member: [await list(member, "accept"), await list(member, "visit")],
+        owner: [await list(owner, "accept"), await list(owner, "visit")],
+    };
+    expect(found).toEqual({
+        member: [spaces.slice(0, 1), spaces.slice(1, 2)],
+        owner: [[], []],
+    });
+});
+
+test("list a visited space through a grant of its permission alone", async () => {
+    // relate a member to a space of an owner
+    await using accounts = await TestAccount.open();
+    const owner = await accounts.signIn(OWNER_EMAIL);
+    const member = await accounts.elevate(await accounts.signIn(MEMBER_EMAIL));
+    const { accountId, spaceId } = await accounts.createSpace(owner);
+    const access = new TestAccess(accounts.database, accounts.environment);
+    await access.replicateRelationship(
+        space.reference(accountId, spaceId),
+        COLLABORATOR,
+        member.subject,
+    );
+
+    // list it by a token with everything in the member's own scope, then with one permission more
+    const expiresAt = accounts.simulation.clock.now() + DAY;
+    const list = async (name: string, permissions: readonly GrantPermission[]) => {
+        const { secret, digest } = await Credential.create(
+            "personal-access-token",
+            accounts.environment,
+        );
+        await member.client(accountPackage).client.issue({
+            scope: member.id,
+            name,
+            digest,
+            permissions: [...permissions],
+            expiresAt,
+        });
+        const { accessToken } = await accounts.issuer.exchange(
+            { token: secret, type: PERSONAL_ACCESS_TOKEN_TYPE },
+            accountPackage.id,
+            {},
+        );
+        const rows = await accounts.issuer
+            .accounts(accessToken)
+            .space.findMany({ scope: EVERY_SCOPE, permission: "visit" });
+
+        return rows.map(({ id }) => id);
+    };
+    const own: GrantPermission = { permission: "*", scope: member.id };
+    const found = {
+        own: await list("own", [own]),
+        read: await list("read", [own, { permission: space.permission("read"), scope: accountId }]),
+        accept: await list("accept", [
+            own,
+            { permission: space.permission("accept"), scope: accountId },
+        ]),
+        visit: await list("visit", [
+            own,
+            { permission: space.permission("visit"), scope: accountId },
+        ]),
+    };
+    expect(found).toEqual({ own: [], read: [], accept: [], visit: [spaceId] });
 });
