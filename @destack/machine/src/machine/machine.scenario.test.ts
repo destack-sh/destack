@@ -1,5 +1,6 @@
 import { TEST_UNIVERSE } from "@destack/universe/test";
-import { eq } from "@destack/db";
+import { accessGrant, principal } from "@destack/access";
+import { eq, Table } from "@destack/db";
 import * as accountObject from "@destack/account/object";
 import { WebSocketUpgrade } from "@destack/environment";
 import { Failure } from "@destack/error";
@@ -9,11 +10,14 @@ import {
     installationRevision,
     instance,
 } from "@destack/installation/object";
-import { PackageMount, SpaceMount } from "@destack/object";
+import installationPackage from "@destack/installation/package";
+import { PackageMount, SpaceMount, tag } from "@destack/object";
+import objectPackage from "@destack/object/package";
+import { RequestId } from "@destack/sync";
 import { MachineOrigin } from "@destack/account/address";
 import accountPackage from "@destack/account/package";
 import { ObjectCollection } from "@destack/object/client";
-import { present, schema } from "@destack/schema";
+import { Identifier, present, schema } from "@destack/schema";
 import { expect, test, vi } from "@destack/test";
 import { TestComputer } from "../computer/test/index.ts";
 import { DOCUMENT } from "../gateway/test/origin.ts";
@@ -346,5 +350,288 @@ test("keep machine readiness up when one app instance fails", async () => {
     }).toEqual({
         status: 200,
         body: "ok\n",
+    });
+});
+
+test("park a socket across idle sleep and release on alarm wake", async () => {
+    // open an on-demand space with an active WebSocket connection and a future alarm
+    const fixture = await TestSpace.open({
+        activation: { kind: "on-demand", idleMilliseconds: DEFAULT_IDLE_MILLISECONDS },
+    });
+    const connection = fixture.as(fixture.owner.subject).connect(installationPackage);
+    await connection.store.describe({});
+    const socketsBeforeSleep = (await fixture.machine.sockets.instance(ids.space).list()).length;
+    const start = fixture.machine.clock.now();
+    const dueAt = start + DEFAULT_IDLE_MILLISECONDS * 3;
+    await fixture.machine.alarm.alarm(ids.space).setAlarm(dueAt);
+
+    // jump past the idle window: the space sleeps while keeping the socket parked
+    await fixture.simulation.jump(start + DEFAULT_IDLE_MILLISECONDS * 2);
+    await fixture.simulation.idle();
+    const isAsleep = fixture.machine.pool.get(ids.space) === undefined;
+    const socketsWhileAsleep = (await fixture.machine.sockets.instance(ids.space).list()).length;
+
+    // jump past the alarm: the space wakes, releases the parked socket, and serves calls again
+    await fixture.simulation.jump(dueAt + 1_000);
+    await fixture.simulation.idle();
+    const isAwakeAfterAlarm = fixture.machine.pool.get(ids.space) !== undefined;
+    const described = await connection.store.describe({});
+
+    // jump past a second idle window: the space parks again
+    const secondStart = fixture.machine.clock.now();
+    await fixture.simulation.jump(secondStart + DEFAULT_IDLE_MILLISECONDS * 2);
+    await fixture.simulation.idle();
+    const isAsleepAgain = fixture.machine.pool.get(ids.space) === undefined;
+    const socketsWhileAsleepAgain = (await fixture.machine.sockets.instance(ids.space).list())
+        .length;
+
+    // send a call on the parked socket: it reconnects, wakes the space, and succeeds with no error
+    const afterParkedCall = await connection.store.describe({});
+    const isAwakeAfterParkedCall = fixture.machine.pool.get(ids.space) !== undefined;
+
+    expect({
+        socketsBeforeSleep,
+        isAsleep,
+        socketsWhileAsleep,
+        isAwakeAfterAlarm,
+        describedKind: described.kind,
+        isAsleepAgain,
+        socketsWhileAsleepAgain,
+        afterParkedCallKind: afterParkedCall.kind,
+        isAwakeAfterParkedCall,
+    }).toEqual({
+        socketsBeforeSleep: 1,
+        isAsleep: true,
+        socketsWhileAsleep: 1,
+        isAwakeAfterAlarm: true,
+        describedKind: "changed",
+        isAsleepAgain: true,
+        socketsWhileAsleepAgain: 1,
+        afterParkedCallKind: "changed",
+        isAwakeAfterParkedCall: true,
+    });
+});
+
+test("retry concurrent calls and a mutation on a parked socket", async () => {
+    // open an on-demand space with an active WebSocket connection
+    const fixture = await TestSpace.open({
+        activation: { kind: "on-demand", idleMilliseconds: DEFAULT_IDLE_MILLISECONDS },
+    });
+    const connection = fixture.as(fixture.owner.subject).connect(objectPackage);
+    await connection.store.describe({});
+
+    // sleep and send two calls at once on the parked socket: both succeed with no error
+    const start = fixture.machine.clock.now();
+    await fixture.simulation.jump(start + DEFAULT_IDLE_MILLISECONDS * 2);
+    await fixture.simulation.idle();
+    const isAsleepBeforeConcurrent = fixture.machine.pool.get(ids.space) === undefined;
+    const [concurrentFirst, concurrentSecond] = await Promise.all([
+        connection.store.describe({}),
+        connection.store.describe({}),
+    ]);
+
+    // sleep again and push a mutation on the parked socket: it wakes and commits once
+    const secondStart = fixture.machine.clock.now();
+    await fixture.simulation.jump(secondStart + DEFAULT_IDLE_MILLISECONDS * 2);
+    await fixture.simulation.idle();
+    await fixture.simulation.jump(fixture.machine.clock.now() + DEFAULT_IDLE_MILLISECONDS);
+    await fixture.simulation.idle();
+    const isAsleepBeforePush = fixture.machine.pool.get(ids.space) === undefined;
+    const pushed = await connection.store.push({
+        scope: ids.space,
+        isQueued: false,
+        mutations: [
+            {
+                id: RequestId.create(fixture.machine.environment),
+                calls: [
+                    {
+                        type: tag.typeReference,
+                        method: "create",
+                        release: tag.package.version,
+                        edition: 1,
+                        input: { scope: ids.space, name: "parked-tag" },
+                    },
+                ],
+            },
+        ],
+    });
+    const reopened = await fixture.machine.space(ids.space);
+    const createdTags = await reopened.database
+        .select({ name: tag.table.name })
+        .from(tag.table)
+        .where(eq(tag.table.name, "parked-tag"));
+
+    expect({
+        isAsleepBeforeConcurrent,
+        concurrentKinds: [concurrentFirst.kind, concurrentSecond.kind],
+        isAsleepBeforePush,
+        pushedHasValue: pushed.outcomes[0] !== undefined && "value" in pushed.outcomes[0].outcome,
+        createdTagCount: createdTags.length,
+    }).toEqual({
+        isAsleepBeforeConcurrent: true,
+        concurrentKinds: ["changed", "changed"],
+        isAsleepBeforePush: true,
+        pushedHasValue: true,
+        createdTagCount: 1,
+    });
+});
+
+test("release a parked socket when placement moves while asleep", async () => {
+    // open an on-demand space with an active WebSocket
+    const fixture = await TestSpace.open({
+        activation: { kind: "on-demand", idleMilliseconds: DEFAULT_IDLE_MILLISECONDS },
+    });
+    const connection = fixture.as(fixture.owner.subject).connect(installationPackage);
+    await connection.store.describe({});
+
+    // jump past idle window: space sleeps and keeps the socket parked
+    const start = fixture.machine.clock.now();
+    await fixture.simulation.jump(start + DEFAULT_IDLE_MILLISECONDS * 2);
+    await fixture.simulation.idle();
+    const isAsleepBeforeMove = fixture.machine.pool.get(ids.space) === undefined;
+    const socketsBeforeMove = (await fixture.machine.sockets.instance(ids.space).list()).length;
+
+    // update placement in the machine database while asleep: parked socket closes at once
+    const otherMachine = Identifier.create("machine", fixture.machine.environment);
+    await fixture.machine.database.transaction(async (transaction) => {
+        await transaction
+            .update(accountObject.placement.table)
+            .set({ targetId: otherMachine })
+            .where(eq(accountObject.placement.table.spaceId, ids.space));
+    });
+    await fixture.simulation.idle();
+    const isAsleepAfterMove = fixture.machine.pool.get(ids.space) === undefined;
+    const socketsAfterMove = (await fixture.machine.sockets.instance(ids.space).list()).length;
+
+    expect({
+        isAsleepBeforeMove,
+        socketsBeforeMove,
+        isAsleepAfterMove,
+        socketsAfterMove,
+    }).toEqual({
+        isAsleepBeforeMove: true,
+        socketsBeforeMove: 1,
+        isAsleepAfterMove: true,
+        socketsAfterMove: 0,
+    });
+});
+
+test("release a parked socket when a grant expires while asleep", async () => {
+    // open an on-demand space with a time-bounded grant and an active WebSocket
+    const fixture = await TestSpace.open({
+        activation: { kind: "on-demand", idleMilliseconds: DEFAULT_IDLE_MILLISECONDS },
+    });
+    const start = fixture.machine.clock.now();
+    const expiresAt = start + DEFAULT_IDLE_MILLISECONDS * 4;
+    await fixture.database.transaction(async (transaction) => {
+        await transaction.insert(accessGrant).values(
+            Table.completeRow(
+                accessGrant,
+                Table.values(accessGrant, {
+                    id: Identifier.create("grant", fixture.machine.environment),
+                    scope: ids.space,
+                    delegator: principal.user.reference("universe", fixture.owner.id),
+                    delegate: principal.space.reference("universe", ids.space),
+                    permissions: [{ scope: ids.space, action: "read" }],
+                    expiresAt,
+                    createdAt: start,
+                }),
+            ),
+        );
+    });
+    const connection = fixture.as(fixture.owner.subject).connect(installationPackage);
+    await connection.store.describe({});
+
+    // jump past idle window: space sleeps and keeps the socket parked
+    await fixture.simulation.jump(start + DEFAULT_IDLE_MILLISECONDS * 2);
+    await fixture.simulation.idle();
+    const isAsleepBeforeExpiry = fixture.machine.pool.get(ids.space) === undefined;
+    const socketsBeforeExpiry = (await fixture.machine.sockets.instance(ids.space).list()).length;
+
+    // jump past the grant's expiry: Machine.park releases the parked socket on time
+    await fixture.simulation.jump(expiresAt + 1_000);
+    await fixture.simulation.idle();
+    const socketsAfterExpiry = (await fixture.machine.sockets.instance(ids.space).list()).length;
+
+    expect({
+        isAsleepBeforeExpiry,
+        socketsBeforeExpiry,
+        socketsAfterExpiry,
+    }).toEqual({
+        isAsleepBeforeExpiry: true,
+        socketsBeforeExpiry: 1,
+        socketsAfterExpiry: 0,
+    });
+});
+
+test("keep a space open while a socket mutation is in flight", async () => {
+    // open an on-demand space with maxActive 0 so evictOverflow tries to evict it immediately
+    const fixture = await TestSpace.open({
+        activation: {
+            kind: "on-demand",
+            idleMilliseconds: DEFAULT_IDLE_MILLISECONDS,
+            maxActive: 0,
+        },
+    });
+    const connection = fixture.as(fixture.owner.subject).connect(objectPackage);
+    await connection.store.describe({});
+
+    // hold Space.receive in flight via space.start while evictOverflow runs
+    const space = await fixture.machine.space(ids.space);
+    const entered = Promise.withResolvers<void>();
+    const release = Promise.withResolvers<void>();
+    const originalStart = space.start.bind(space);
+    let isHolding = true;
+    vi.spyOn(space, "start").mockImplementation(async () => {
+        if (isHolding) {
+            isHolding = false;
+            entered.resolve();
+            await release.promise;
+        }
+
+        return await originalStart();
+    });
+    let evictedDuringCall = -1;
+    let isIdleDuringCall = true;
+
+    // start the socket mutation and attempt maxActive eviction while it is in flight
+    const pushing = connection.store.push({
+        scope: ids.space,
+        isQueued: false,
+        mutations: [
+            {
+                id: RequestId.create(fixture.machine.environment),
+                calls: [
+                    {
+                        type: tag.typeReference,
+                        method: "create",
+                        release: tag.package.version,
+                        edition: 1,
+                        input: { scope: ids.space, name: "in-flight-tag" },
+                    },
+                ],
+            },
+        ],
+    });
+    await entered.promise;
+    isIdleDuringCall = await space.isIdle();
+    evictedDuringCall = await fixture.machine.pool.evictOverflow();
+    release.resolve();
+    const pushed = await pushing;
+    const createdTags = await space.database
+        .select({ name: tag.table.name })
+        .from(tag.table)
+        .where(eq(tag.table.name, "in-flight-tag"));
+
+    expect({
+        isIdleDuringCall,
+        evictedDuringCall,
+        pushedHasValue: pushed.outcomes[0] !== undefined && "value" in pushed.outcomes[0].outcome,
+        createdTagCount: createdTags.length,
+    }).toEqual({
+        isIdleDuringCall: false,
+        evictedDuringCall: 0,
+        pushedHasValue: true,
+        createdTagCount: 1,
     });
 });

@@ -51,7 +51,7 @@ export interface SpaceEntry {
     /** Report whether this space can be evicted without dropping active work. */
     readonly isIdle?: () => boolean | Promise<boolean>;
     /** Close the space and release its resources. */
-    readonly close: () => Promise<void>;
+    readonly close: (options?: { readonly isParked?: boolean }) => Promise<void>;
     /** Close and delete the space's stored database. */
     readonly destroy: () => Promise<void>;
     /** Watch local deletion tables for an unplaced space, calling `onChange` until aborted. */
@@ -199,12 +199,17 @@ export class SpacePool<Entry extends SpaceEntry> {
     }
 
     /** Activate a space on demand, deduplicating concurrent starts. */
-    activate(space: Identifier<"space">): Promise<Entry> {
-        // touch and reuse an active or starting space
+    activate(
+        space: Identifier<"space">,
+        options?: { readonly isTouching?: boolean },
+    ): Promise<Entry> {
+        // reuse an active or starting space
         const now = this.#options.now();
         const existing = this.#spaces.get(space);
         if (existing !== undefined && existing.closing === undefined) {
-            existing.touchedAt = now;
+            if (options?.isTouching !== false) {
+                existing.touchedAt = now;
+            }
 
             return existing.starting;
         }
@@ -410,8 +415,8 @@ export class SpacePool<Entry extends SpaceEntry> {
             return false;
         }
 
-        // close the idle space while keeping its local files on disk (alarm and followers stay intact)
-        await this.#close(space, entry, active);
+        // park open sockets on idle close
+        await this.#close(space, entry, active, { isParked: true });
         this.#options.alarm?.evicted(space);
 
         return true;
@@ -516,18 +521,29 @@ export class SpacePool<Entry extends SpaceEntry> {
         return this.#spaces.get(space) === active && active.closing === undefined;
     }
 
-    /** Close a space once, removing `active` from the map when done. */
-    #close(space: Identifier<"space">, entry: Entry, active: ActiveSpace<Entry>): Promise<void> {
+    /** Close a space once and remove it from the pool. */
+    #close(
+        space: Identifier<"space">,
+        entry: Entry,
+        active: ActiveSpace<Entry>,
+        options?: { readonly isParked?: boolean },
+    ): Promise<void> {
         if (active.closing !== undefined) {
             return active.closing;
         }
         this.#stopUnplacedWatch(active);
-        const closing = entry.close().finally(() => {
-            this.#forget(space, active);
-        });
-        active.closing = closing;
 
-        return closing;
+        // mark closing before invoking close
+        const { promise, resolve, reject } = Promise.withResolvers<void>();
+        active.closing = promise;
+        entry
+            .close(options)
+            .finally(() => {
+                this.#forget(space, active);
+            })
+            .then(resolve, reject);
+
+        return promise;
     }
 
     /** Reconcile one started entry's role, destroying it if leaving. */

@@ -22,7 +22,7 @@ import { TelemetryScope } from "@destack/telemetry";
 import * as registryObject from "@destack/registry/object";
 import { findOwnerHome } from "../machine/registry.ts";
 import * as packageRuntime from "@destack/package/runtime";
-import { and, eq, isNotNull, sql, Table, TABLE, type TableState } from "@destack/db";
+import { and, eq, gt, isNotNull, min, sql, Table, TABLE, type TableState } from "@destack/db";
 import { Failure } from "@destack/error";
 import { connectBunSqlite } from "@destack/db/sqlite/host";
 import { SpaceStore } from "./store.ts";
@@ -63,6 +63,7 @@ import {
 import {
     type AccessContext,
     accessGrant,
+    accessRelationship,
     type Authentication,
     Caller,
     CONTAINED,
@@ -355,7 +356,6 @@ type SpaceIdleBlocker =
     | "in-flight"
     | "reconciling"
     | "archive-dirty"
-    | "open-sockets"
     | "running-job"
     | "role"
     | "alarm-due"
@@ -1047,8 +1047,10 @@ export class Space {
         let declared: Promise<(readonly TableState[])[]> | undefined;
         const declare = () =>
             (declared ??= Promise.all(
-                digests.map(async (digest) =>
-                    spaceSchema.describe(await this.blobs.readJson(digest, ReleaseTypes)),
+                digests.map((digest) =>
+                    spaceSchema.describeDigest(digest, () =>
+                        this.blobs.readJson(digest, ReleaseTypes),
+                    ),
                 ),
             ).then((described) => spaceSchema.tables(described, database)));
 
@@ -2008,8 +2010,6 @@ export class Space {
             return "reconciling";
         } else if (this.archive?.isDirty === true) {
             return "archive-dirty";
-        } else if (this.machine.socketRegistry.hasOpen(this.id)) {
-            return "open-sockets";
         } else if (this.machine.isRunningJob(this.id)) {
             return "running-job";
         }
@@ -4090,13 +4090,19 @@ export class Space {
 
     /** Hand the space store a socket's message or close its machine's host delivered. */
     async receive(request: Request): Promise<void> {
-        // wait for a ready store, except for a close, which only ends a connection, a draining store's too
-        await this.start();
-        if (request.method !== "DELETE") {
-            await this.instance.ready();
-        }
+        // count active socket deliveries so idle eviction never closes mid-call
+        this.#inFlight += 1;
+        try {
+            // wait for a ready store, except for a close, which only ends a connection, a draining store's too
+            await this.start();
+            if (request.method !== "DELETE") {
+                await this.instance.ready();
+            }
 
-        return this.#sockets.receive(request, this.instance.sockets);
+            return await this.#sockets.receive(request, this.instance.sockets);
+        } finally {
+            this.#inFlight -= 1;
+        }
     }
 
     /** Serve a request to the space: its health's probes, else through its gateway. */
@@ -4162,16 +4168,27 @@ export class Space {
             });
     }
 
-    /** Stop the space's workload, then release what the machine opened for it. */
-    close(): Promise<void> {
-        // close the space in its span
+    /** Close the space, optionally parking open sockets at the host. */
+    async close(options?: { readonly isParked?: boolean }): Promise<void> {
+        // read earliest expiry before checking in-flight activity
+        const shouldPark = options?.isParked === true;
+        const until = shouldPark ? await this.#parkUntil() : undefined;
+
+        // park synchronously only when zero requests or socket calls are in flight
+        const isParked = shouldPark && this.#inFlight === 0;
+        if (isParked) {
+            this.machine.park(this.id, until);
+        }
+
         return this.machine.scope.span(
             "destack.space.close",
             { "destack.space.id": this.id },
             async () => {
                 try {
-                    // release the store's sockets first, their clients resuming elsewhere
-                    this.machine.sockets.release(this.id);
+                    // release sockets on non-park closes
+                    if (!isParked) {
+                        this.machine.sockets.release(this.id);
+                    }
 
                     // stop the store's controllers, then the instances they ran, telemetry receivers last
                     const { scope } = this.machine;
@@ -4242,6 +4259,29 @@ export class Space {
                 }
             },
         );
+    }
+
+    /** Read the earliest future expiry across active credentials, grants, and relationships. */
+    async #parkUntil(): Promise<number | undefined> {
+        // query the minimum future expiry from SQL and active credentials
+        const now = this.machine.clock.now();
+        const [[grantRow], [relationshipRow]] = await Promise.all([
+            this.database
+                .select({ earliest: min(accessGrant.expiresAt) })
+                .from(accessGrant)
+                .where(gt(accessGrant.expiresAt, now)),
+            this.database
+                .select({ earliest: min(accessRelationship.expiresAt) })
+                .from(accessRelationship)
+                .where(gt(accessRelationship.expiresAt, now)),
+        ]);
+        const candidates = [
+            this.#instance?.earliestExpiry(),
+            grantRow?.earliest ?? undefined,
+            relationshipRow?.earliest ?? undefined,
+        ].filter((value): value is number => value !== undefined);
+
+        return candidates.length === 0 ? undefined : Math.min(...candidates);
     }
 
     /** Wake the closed spaces that follow this one after each commit. */

@@ -1183,6 +1183,65 @@ test("reconcile an unplaced space on deletion", async () => {
     });
 });
 
+test("evict passes isParked to close", async () => {
+    // configure an on-demand pool recording close options
+    const environment = testHost();
+    const spaceId = Identifier.create("space", environment);
+    const machineId = Identifier.create("machine", environment);
+    const health = new Health(machineId, environment.telemetry);
+    health.set("up", "enabled");
+    let now = 1_000;
+    const parked: (boolean | undefined)[] = [];
+    let isWaitingDuringClose = false;
+    const pool = new SpacePool<SpaceEntry>({
+        machineId,
+        health,
+        policy: { kind: "on-demand", idleMilliseconds: 60_000 },
+        list: async () => [spaceId],
+        open: async (id) => ({
+            id,
+            start: async () => {},
+            restartIfRoleChanged: async () => "primary",
+            isIdle: () => true,
+            close: async (options) => {
+                parked.push(options?.isParked);
+                if (options?.isParked === true) {
+                    const controller = new AbortController();
+                    let isResolved = false;
+                    void pool.waitActive(id, controller.signal).then(() => {
+                        isResolved = true;
+                    });
+                    await Promise.resolve();
+                    isWaitingDuringClose = !isResolved;
+                    controller.abort();
+                }
+            },
+            destroy: async () => {},
+            watchDeletion: async (_onChange, signal) => {
+                await waitAborted(signal);
+            },
+        }),
+        prune: async () => {},
+        unplaced: () => {},
+        capture: (error) => {
+            throw error;
+        },
+        now: () => now,
+    });
+
+    // idle eviction sets isParked and marks closing before waitActive
+    await pool.activate(spaceId);
+    now += 60_000;
+    await pool.evictIdle(now);
+    await pool.activate(spaceId);
+    await pool.close(spaceId);
+
+    expect({ parked, isWaitingDuringClose }).toEqual({
+        parked: [true, undefined],
+        isWaitingDuringClose: true,
+    });
+});
+
 test("compute defaultMaxActive from host memory", () => {
     const gib = 1024 * 1024 * 1024;
 

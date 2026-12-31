@@ -338,6 +338,8 @@ export class Machine implements AsyncDisposable {
     readonly alarm: MachineAlarm;
     /** Local space follower delivery tracker for waking closed followers. */
     readonly followers: SpaceFollower;
+    /** Active wake watchers for sleeping spaces with parked sockets, by space identifier. */
+    readonly #parked = new Map<Identifier<"space">, AbortController>();
     /** Resources opened by Machine.open, disposed when the machine disposes. */
     readonly #lifetime = new AsyncDisposableStack();
     /** Import an export of an image's root into the machine's process, absent for none. */
@@ -485,6 +487,7 @@ export class Machine implements AsyncDisposable {
                 activation: options.activation ?? {
                     kind: "on-demand",
                     idleMilliseconds: DEFAULT_IDLE_MILLISECONDS,
+                    maxActive: SpacePool.defaultMaxActive(options.environment.host.memory),
                 },
             }),
         );
@@ -1520,11 +1523,11 @@ export class Machine implements AsyncDisposable {
             ...(isOwn
                 ? {
                       network: this.sockets.network(async (request) => {
-                          // call the space's package below its mount
+                          // call the space package with touch suppressed
                           const { pathname } = new URL(request.url);
                           const below = pathname.slice(new URL(mounted).pathname.length);
                           const called = new Request(`http://space${below}`, request);
-                          const space = await this.space(spaceId);
+                          const space = await this.pool.activate(spaceId, { isTouching: false });
 
                           return space.call(handle.id, called, async () => this.#self(handle.id));
                       }),
@@ -1963,6 +1966,65 @@ export class Machine implements AsyncDisposable {
         return copyRequest(request, {}, url.href);
     }
 
+    /** Park open sockets for an idle space. */
+    park(spaceId: Identifier<"space">, until: number | undefined): void {
+        // skip when the space has no open sockets
+        if (!this.sockets.park(spaceId)) {
+            return;
+        }
+        this.#parked.get(spaceId)?.abort();
+        const controller = new AbortController();
+        this.#parked.set(spaceId, controller);
+        const { signal } = controller;
+
+        // watch for activation, placement move, or right expiry
+        this.#watchParked(spaceId, until, controller).catch((error: unknown) => {
+            if (!signal.aborted) {
+                this.#capture(error);
+            }
+        });
+    }
+
+    /** Wait for a parked space wake, move, or expiry, then release sockets. */
+    async #watchParked(
+        spaceId: Identifier<"space">,
+        until: number | undefined,
+        controller: AbortController,
+    ): Promise<void> {
+        const { signal } = controller;
+        let isWake = false;
+        try {
+            const initial = await this.#placement(spaceId);
+            const from = initial === undefined ? undefined : JSON.stringify(initial);
+            const moved = this.database.log.waitUntil(
+                async () => {
+                    const next = await this.#placement(spaceId);
+
+                    return (next === undefined ? undefined : JSON.stringify(next)) !== from;
+                },
+                signal,
+                { tables: [accountObject.placement.table] },
+            );
+            const racers: Promise<unknown>[] = [
+                this.pool.waitActive(spaceId, signal).then(() => {
+                    isWake = true;
+                }),
+                moved,
+            ];
+            if (until !== undefined) {
+                const delay = Math.max(0, until - this.clock.now());
+                racers.push(this.clock.sleep(delay, signal));
+            }
+            await Promise.race(racers);
+        } finally {
+            if (this.#parked.get(spaceId) === controller) {
+                this.#parked.delete(spaceId);
+                this.sockets.releaseParked(spaceId, isWake);
+            }
+            controller.abort();
+        }
+    }
+
     /** Authenticate this machine calling its own spaces, for one call's latency. */
     #self(audience: PackageId = installationPackage.id): Authentication {
         const now = this.clock.now();
@@ -2056,8 +2118,14 @@ export class Machine implements AsyncDisposable {
         this.#universeConnections.clear();
     }
 
-    /** Stop the alarm scheduler and close every active space. */
+    /** Stop the alarm scheduler, release parked sockets, and close every active space. */
     async #closeSpaces(): Promise<void> {
+        // release parked space watchers first
+        for (const [spaceId, controller] of this.#parked) {
+            controller.abort();
+            this.sockets.release(spaceId);
+        }
+        this.#parked.clear();
         await this.alarm.stop();
         await this.pool.closeAll();
     }
