@@ -1,5 +1,6 @@
 import { nth, present, Uuid } from "@destack/schema";
 import { useShell } from "@destack/view/frame";
+import { autofocus } from "@destack/view/primitives/focus";
 import {
     Keybinding,
     type TextBlock,
@@ -184,6 +185,7 @@ export function TextEditorContent(properties: TextEditorContentProperties): JSX.
     // read only as asked, or once the text takes no more edits
     const editor = useTextEditor();
     const isReadonly = () => properties.readonly === true || editor.isEnded();
+    const focus = autofocus();
 
     // track the DOM selection, and restore it after each change while focused
     const shell = useShell();
@@ -789,7 +791,10 @@ export function TextEditorContent(properties: TextEditorContentProperties): JSX.
                         value,
                     )
                 }
-                ref={editor.setContent}
+                ref={(element: HTMLElement) => {
+                    editor.setContent(element);
+                    focus(element);
+                }}
                 contenteditable={isReadonly() ? "false" : "true"}
                 role="textbox"
                 aria-readonly={isReadonly() ? "true" : undefined}
