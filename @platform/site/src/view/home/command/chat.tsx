@@ -692,7 +692,10 @@ function ApprovalView(properties: {
     const locale = useLocale();
 
     return (
-        <span {...style.attrs(styles.approval, !properties.isDeciding && styles.approved)}>
+        <span
+            data-note="approval"
+            {...style.attrs(styles.approval, !properties.isDeciding && styles.approved)}
+        >
             {/* the question while you decide, then the question above its outcome */}
             {properties.isDeciding ? (
                 <span>{`${properties.assistant} ${properties.item.text}`}</span>

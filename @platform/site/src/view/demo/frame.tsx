@@ -264,6 +264,7 @@ function Sidebar(properties: {
                         isIconOnly
                         size="sm"
                         variant="ghost"
+                        data-note="settings"
                         aria-label={locale().render(t.context("title")`Settings`)}
                         onClick={() => demo().show("Settings")}
                     >

@@ -50,6 +50,7 @@ export function AppRail(properties: {
                 {/* Your space under Destack's mark, its apps below it */}
                 <RailTile>
                     <RailItem
+                        data-app={properties.home.name}
                         aria-label={locale().render(properties.home.title)}
                         active={properties.open === properties.home.name}
                         onClick={() => properties.onOpen(properties.home)}
