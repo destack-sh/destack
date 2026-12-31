@@ -11,6 +11,7 @@ import {
     accessInvitation,
     accessRelationship,
     Authorization,
+    Contact,
     Invitation,
     type RelationshipRequest,
     Relationship,
@@ -100,6 +101,59 @@ test("show relationships to their granters and subjects", async () => {
     expect(await visible(carol)).toEqual(["b:carol"]);
     expect(await visible(fixture.bob)).toEqual(["b:bob"]);
     expect(await visible(dave)).toEqual(["b:dave"]);
+});
+
+test("show relationships with an address to its person", async () => {
+    // let alice share node b with two addresses, one of them concealed
+    const fixture = await openFixture();
+    onTestFinished(() => fixture.close());
+    const { alice, database, environment } = fixture;
+    const authorizer = new Authorizer(policies, [...mappings, ...ACCESS_MAPPINGS]);
+    const object = node.reference("personal", "b");
+    const shares = { viewer: "carol@example.com", auditor: "dave@example.com" };
+    for (const [relation, address] of Object.entries(shares)) {
+        const subject = Contact.subject(Contact.email(address));
+        await Authorization.run(
+            authorizer,
+            database,
+            () => alice,
+            environment,
+            (authorization) => Relationship.grant({ object, relation, subject }, authorization),
+        );
+    }
+
+    // list the relationships a person with some proven addresses may read
+    const visible = async (id: string, addresses: readonly string[]) => {
+        const access = await authorizer.resolve(database.snapshot(), "personal", {
+            ...alice,
+            subject: principal.user.reference("universe", id),
+            groups: [],
+            contacts: addresses.map((address) => Contact.email(address)),
+        });
+        const read = relationship.permission("read");
+        const rows = await listRows(
+            authorizer,
+            database.snapshot(),
+            read,
+            access,
+            accessRelationship,
+        );
+
+        return rows.map((row) => row["subjectId"]);
+    };
+
+    // expect each person to read the share with their own address alone
+    expect({
+        carol: await visible("carol", [shares.viewer]),
+        dave: await visible("dave", [shares.auditor]),
+        unproven: await visible("dave", []),
+        other: await visible("erin", ["erin@example.com"]),
+    }).toEqual({
+        carol: [`email:${shares.viewer}`],
+        dave: [`email:${shares.auditor}`],
+        unproven: [],
+        other: [],
+    });
 });
 
 test("show invitations", async () => {

@@ -107,6 +107,7 @@ const NODE = {
         viewer: {
             subjects: [
                 principal.user,
+                principal.contact,
                 principal.user.all(),
                 group.members("member"),
                 "team#member",
@@ -123,7 +124,7 @@ const NODE = {
             ],
         },
         "subtree-editor": { subjects: [principal.user, anyone.all()] },
-        auditor: { subjects: [principal.user], concealed: true },
+        auditor: { subjects: [principal.user, principal.contact], concealed: true },
     },
     permissions: {
         manage: relation("owner"),
