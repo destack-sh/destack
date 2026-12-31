@@ -7,7 +7,7 @@ import type { Encoding } from "./sink.ts";
 export class Memo<Value> {
     /** The most sequences stored. */
     readonly #sequences: number;
-    /** The values by sequence and key. */
+    /** The values by sequence and key, the least recently taken sequence first. */
     readonly #values: Map<number, Map<string, Value>>;
 
     /** Store the values of some recent sequences. */
@@ -20,30 +20,28 @@ export class Memo<Value> {
 
     /** Compute a value once per sequence and key, forgetting a failed read. */
     take(sequence: number, key: string, compute: () => Value): Value {
-        // reuse the value of the same sequence and key
-        let values = this.#values.get(sequence);
-        const known = values?.get(key);
-        if (known !== undefined) {
-            return known;
+        // move the sequence behind the others, and drop the first beyond the stored number
+        const values = this.#values.get(sequence) ?? new Map<string, Value>();
+        this.#values.delete(sequence);
+        this.#values.set(sequence, values);
+        const [oldest] = this.#values.keys();
+        if (oldest !== undefined && this.#values.size > this.#sequences) {
+            this.#values.delete(oldest);
         }
 
-        // start the sequence's values and drop the oldest beyond the stored number
-        if (values === undefined) {
-            values = new Map<string, Value>();
-            this.#values.set(sequence, values);
-            if (this.#values.size > this.#sequences) {
-                this.#values.delete(Math.min(...this.#values.keys()));
-            }
+        // reuse the value of the same sequence and key
+        const known = values.get(key);
+        if (known !== undefined) {
+            return known;
         }
 
         // compute and forget a failed read
         const value = compute();
         values.set(key, value);
         if (value instanceof Promise) {
-            const shared = values;
             value.catch(() => {
-                if (shared.get(key) === value) {
-                    shared.delete(key);
+                if (values.get(key) === value) {
+                    values.delete(key);
                 }
             });
         }
