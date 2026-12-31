@@ -103,6 +103,22 @@ class EndedText extends LocalTextBuffer {
     override readonly end = this.ending.signal;
 }
 
+test("focus the content by autofocus", () => {
+    // render an editor with the attribute
+    stubPopovers();
+    render(() => (
+        <TextEditor
+            text={new LocalTextBuffer(TextSchema.of(...RICH_TEXT))}
+            kinds={TEXT_EDITOR_BLOCKS}
+            marks={TEXT_EDITOR_MARKS}
+        >
+            <TextEditorContent aria-label="Reply" autofocus />
+        </TextEditor>
+    ));
+    flush();
+    expect(document.activeElement?.getAttribute("aria-label")).toBe("Reply");
+});
+
 test("read only once the text takes no more edits", () => {
     // edit a line, then end the edits
     stubPopovers();
