@@ -30,6 +30,7 @@ import { installNotes, main, notesBuild, recordBuild } from "../test/deployment.
 import { ids } from "../test/index.ts";
 import { TestRuntime } from "../test/runtime.ts";
 import { TestSpace } from "../test/space.ts";
+import { BackupIndex } from "./blobs.ts";
 import { SpaceDifference } from "./difference.ts";
 import { SpaceExport } from "./export.ts";
 import { SpaceRestore } from "./restore.ts";
@@ -117,6 +118,15 @@ async function copiesOf(fixture: TestSpace) {
         );
 }
 
+/** List the blobs of a backup. */
+async function backupBlobs(fixture: TestSpace, id: Identifier<"backup">): Promise<Digest[]> {
+    const { table } = object.backup;
+    const [row] = await fixture.database.select().from(table).where(eq(table.id, id));
+    const sequence = present(row?.sequence, "the sequence of the backup");
+
+    return await new BackupIndex(await fixture.space).list(fixture.database, sequence);
+}
+
 /** Collect blobs past the leases of a copy and the grace. */
 async function collect(fixture: TestSpace): Promise<void> {
     const { blobs } = await fixture.space;
@@ -125,6 +135,42 @@ async function collect(fixture: TestSpace): Promise<void> {
         await blobs.collect();
     }
 }
+
+test("free the files of a deleted backup", async () => {
+    // back up a build that no installation runs
+    const { fixture } = await openSpace();
+    const { id: spaceId, environment } = fixture;
+    const { build: built } = await fixture.recordBuild(
+        await notesBuild([main], environment.crypto),
+    );
+    const { backup } = fixture.as(fixture.owner.subject).stepUp().client(installationPackage);
+    await backup.create({ spaceId, title: "Before the trip" });
+    await fixture.simulation.idle();
+
+    // expire the build, whose image stays
+    const { table } = object.build;
+    const [found] = await fixture.database.select().from(table).where(eq(table.id, built));
+    const image = present(found?.image, "the image of the build");
+    await fixture.database.transaction(async (transaction) => {
+        await transaction
+            .update(table)
+            .set({ expiredAt: environment.clock.now() })
+            .where(eq(table.id, built));
+    });
+    await collect(fixture);
+    expect(await (await fixture.space).blobs.missing([image])).toEqual([]);
+
+    // delete the backup and the automatic one since, whose files go
+    const { backup: row, backupBlob } = object;
+    expect(await fixture.database.select().from(backupBlob)).not.toEqual([]);
+    for (const each of await fixture.database.select({ id: row.table.id }).from(row.table)) {
+        await backup.delete({ spaceId, id: each.id });
+    }
+    await fixture.simulation.idle();
+    expect(await fixture.database.select().from(backupBlob)).toEqual([]);
+    await collect(fixture);
+    expect(await (await fixture.space).blobs.missing([image])).toEqual([image]);
+});
 
 /** Install an app from a build, back it up, and purge it after two more builds. */
 async function openExpired() {
@@ -243,6 +289,39 @@ test("restore an app whose source was built again", async () => {
     });
     expect((await buildOf()).expiredAt).toBe(expired.expiredAt);
     expect(fixture.takeRefusals()).toEqual([]);
+});
+
+test("record a backup with its blobs", async () => {
+    // back a space up
+    const { fixture } = await openSpace();
+    const { id: spaceId } = fixture;
+    const { backup } = fixture.as(fixture.owner.subject).stepUp().client(installationPackage);
+    await backup.create({ spaceId, title: "First" });
+    await fixture.simulation.idle();
+    const before = await fixture.database.select().from(object.backupBlob);
+
+    // stop the next one after its blobs are written
+    const index = new BackupIndex(await fixture.space);
+    const add = index.add.bind(index);
+    const stopped = vi
+        .spyOn(BackupIndex.prototype, "add")
+        .mockImplementation(async (transaction, blobs) => {
+            await add(transaction, blobs);
+            throw new Error("stopped");
+        });
+    const { id } = await backup.create({ spaceId, title: "Second" });
+    await fixture.simulation.idle();
+    stopped.mockRestore();
+    const captured = fixture.telemetry.take().map(({ message }) => message);
+
+    // expect the blobs of the first backup alone
+    const { table } = object.backup;
+    const [row] = await fixture.database.select().from(table).where(eq(table.id, id));
+    expect({
+        captured,
+        sequence: row?.sequence,
+        blobs: await fixture.database.select().from(object.backupBlob),
+    }).toEqual({ captured: ["stopped"], sequence: null, blobs: before });
 });
 
 test("back up and restore a space", async () => {
@@ -494,6 +573,7 @@ test("count missing files", async () => {
     const row = present(made, "the backup");
     const exported = new SpaceExport(await fixture.space);
     const { header } = await exported.read(exported.write(row));
+    const retained = await backupBlobs(fixture, id);
 
     // restore it, which copies the space before
     await backup.restore({ spaceId, id });
@@ -505,7 +585,7 @@ test("count missing files", async () => {
     const missing = [{ kind: "file", id: sqlName, title: "note", count: 1 }];
     expect({
         ready: row.conditions["ready"]?.status,
-        copied: row.blobs.filter((digest) => cover.parts.includes(digest)),
+        copied: retained.filter((digest) => cover.parts.includes(digest)),
         backup: row.omitted,
         file: header.omitted,
         copy: copy?.omitted,
@@ -700,7 +780,7 @@ test("undo a failed restore", async () => {
     const { read } = BlobStore.prototype;
     const readRow = async () =>
         (await fixture.database.select().from(table).where(eq(table.id, id))).at(0);
-    const lost = new Set(present(await readRow(), "the backup").blobs).difference(new Set(current));
+    const lost = new Set(await backupBlobs(fixture, id)).difference(new Set(current));
 
     // lose them in one step until the restore gives up
     for (const [index, step] of ["write", "record"].entries()) {

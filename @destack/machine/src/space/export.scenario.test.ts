@@ -24,7 +24,9 @@ import { secret, secretVersion, vault } from "@destack/vault/object";
 import vaultPackage from "@destack/vault/package";
 import { contentOf, differencesOf, openSpace } from "../../tests/fixture/content.ts";
 import { fill, journal, JOURNAL_PACKAGE } from "../../tests/fixture/journal.ts";
+import { BackupIndex } from "./blobs.ts";
 import { SpaceExport } from "./export.ts";
+import { SpaceSnapshot } from "./snapshot.ts";
 
 test("import a file into an empty machine", async () => {
     // write objects, a file, a repository and a secret
@@ -82,7 +84,11 @@ test("import a file into an empty machine", async () => {
     expect(referenced.size).toBeGreaterThan(0);
 
     // miss the images of the apps alone, which come from their releases
-    const listed = new Set<string>(backup.blobs);
+    const needed = await SpaceSnapshot.blobs(
+        await fixture.space,
+        present(backup.snapshot, "the snapshot"),
+    );
+    const listed = new Set<string>(needed);
     const images = await fixture.database.select().from(object.build.table);
     expect(referenced.difference(listed)).toEqual(new Set(images.map(({ image }) => image)));
 
@@ -170,7 +176,6 @@ test("import a file into an empty machine", async () => {
             updatedAt: now,
             reason: "import",
             snapshot: digest,
-            blobs,
             restore: {
                 requestId: RequestId.create(other.environment),
                 requestedAt: now,
@@ -181,10 +186,11 @@ test("import a file into an empty machine", async () => {
                 selection: null,
             },
         };
+        const index = new BackupIndex(await other.space);
         await other.database.transaction(async (transaction) => {
-            await transaction
-                .insert(table)
-                .values(Table.completeRow(table, Table.values(table, imported)));
+            const sequence = await index.add(transaction, blobs);
+            const values = Table.values(table, { ...imported, sequence });
+            await transaction.insert(table).values(Table.completeRow(table, values));
         });
         await other.simulation.idle();
         const [ended] = await other.database.select().from(table).where(eq(table.id, imported.id));

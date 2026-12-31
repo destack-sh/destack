@@ -78,8 +78,10 @@ export type SpaceSnapshot = schema.Infer<typeof snapshotSchema>;
 export interface StoredSnapshot {
     /** Its digest. */
     readonly digest: Digest;
-    /** The blobs that it needs. */
+    /** The blobs to retain, without the files that a build among them retains. */
     readonly blobs: Digest[];
+    /** The bytes of all blobs that it needs. */
+    readonly size: number;
     /** The blobs that the space lacks, by table, and the events that only its log has, by kind. */
     readonly missing: BackupOmission[];
 }
@@ -350,12 +352,30 @@ export const SpaceSnapshot = Object.assign(snapshotSchema, {
 
         // list the blobs, and count the missing ones
         const { stored, missing } = await retained.find(space, types);
+        const used = stored.filter((each) => retained.isUsed(each));
 
         return {
             digest,
-            blobs: [...blobs.union(new Set(stored))],
+            blobs: [...blobs.union(new Set(used))],
+            size: await space.blobs.size([...blobs.union(new Set(stored))]),
             missing: [...backlog, ...missing],
         };
+    },
+
+    /** List every blob that a snapshot needs and the space has. */
+    async blobs(space: Space, digest: Digest): Promise<Digest[]> {
+        // list the pages, and the content of the resources
+        const snapshot = await SpaceSnapshot.read(space.blobs, digest);
+        const rows = await DatabaseSnapshot.read(space.blobs, snapshot.database);
+        const tables = DatabaseHandle.copied(await DatabaseHandle.applied(space.database));
+        const pages = Object.values(rows.tables).flatMap((each) => each.map(({ blob }) => blob));
+        const contents = await contentOf(space, snapshot.resources);
+
+        // add the blobs of the rows
+        const retained = await retainedOf(space, rows, tables);
+        const { stored } = await retained.find(space, snapshot.types);
+
+        return [...new Set([digest, snapshot.database, ...pages, ...contents, ...stored])];
     },
 
     /** Cut a snapshot to selected objects, without those that a person cannot read. */
@@ -385,30 +405,13 @@ export const SpaceSnapshot = Object.assign(snapshotSchema, {
         const cut = { ...written, tables: Object.fromEntries(known) };
 
         // list the blobs of the rows
-        const retained = new RetainedBlobs();
-        for (const table of tables) {
-            const hasBlobs = table[TABLE].entries.some(([, { definition }]) => definition.blob);
-            const { environment } = database.state;
-            const read = hasBlobs
-                ? DatabaseSnapshot.rows(space.blobs, cut, table, environment)
-                : [];
-            for await (const page of read) {
-                page.forEach((row) => {
-                    retained.add(table, row);
-                });
-            }
-        }
+        const retained = await retainedOf(space, cut, tables);
         const { stored: found, missing } = await retained.find(space, snapshot.types);
 
         // list the pages, and the content of the resources of a whole space
         const pages = Object.values(cut.tables).flatMap((each) => each.map(({ blob }) => blob));
         const resources = selection === null ? snapshot.resources : [];
-        const contents = await Promise.all(
-            resources.map(async (each) => [
-                each.blobs,
-                ...(await space.blobs.readJson(each.blobs, schema.array(Digest))),
-            ]),
-        );
+        const contents = await contentOf(space, resources);
 
         // store the cut
         const omitted = [...selected.omitted.values()].reduce((total, each) => total + each, 0);
@@ -419,9 +422,9 @@ export const SpaceSnapshot = Object.assign(snapshotSchema, {
             selection,
             omitted,
         });
-        const all = [...blobs, ...pages, ...contents.flat(), ...found];
+        const all = [...new Set([...blobs, ...pages, ...contents, ...found])];
 
-        return { digest: stored, blobs: [...new Set(all)], missing };
+        return { digest: stored, blobs: all, size: await space.blobs.size(all), missing };
     },
 
     /** Count the objects of each type outside the trash, with the counts of another snapshot. */
@@ -608,6 +611,45 @@ function typesOf(tables: readonly Table[]): SpaceSnapshot["types"] {
     );
 }
 
+/** List the blobs of the content of a snapshot's resources. */
+async function contentOf(
+    { blobs }: Space,
+    resources: SpaceSnapshot["resources"],
+): Promise<Digest[]> {
+    const lists = await Promise.all(
+        resources.map(async (each) => [
+            each.blobs,
+            ...(await blobs.readJson(each.blobs, schema.array(Digest))),
+        ]),
+    );
+
+    return lists.flat();
+}
+
+/** Read the blobs that the rows of a snapshot retain. */
+async function retainedOf(
+    { blobs, database }: Space,
+    snapshot: DatabaseSnapshot,
+    tables: readonly Table[],
+): Promise<RetainedBlobs> {
+    // read the tables with blobs alone
+    const retained = new RetainedBlobs();
+    const { environment } = database.state;
+    for (const table of tables) {
+        const hasBlobs = table[TABLE].entries.some(([, { definition }]) => definition.blob);
+        const isCopied = snapshot.tables[table[TABLE].sqlName] !== undefined;
+        const read =
+            hasBlobs && isCopied ? DatabaseSnapshot.rows(blobs, snapshot, table, environment) : [];
+        for await (const page of read) {
+            page.forEach((row) => {
+                retained.add(table, row);
+            });
+        }
+    }
+
+    return retained;
+}
+
 /** A file that a row retains, of one or more blobs. */
 interface RetainedFile {
     /** The SQL name of the row's table. */
@@ -665,6 +707,11 @@ class RetainedBlobs {
             others.push(...retained);
             this.#dependent.set(owner, others);
         }
+    }
+
+    /** Report whether a row retains a blob, false for one that only another blob needs. */
+    isUsed(digest: Digest): boolean {
+        return this.#used.has(digest);
     }
 
     /** Find them in a space, and count the files with missing ones by table. */

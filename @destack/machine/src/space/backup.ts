@@ -1,16 +1,23 @@
 import { SpaceAddress } from "@destack/account/address";
 import { type AccessContext, principal } from "@destack/access";
-import { now } from "@destack/db";
+import { eq, now } from "@destack/db";
 import type { DatabaseConnection } from "@destack/db/database";
 import { Failure } from "@destack/error";
 import { InstallationError } from "@destack/installation/error";
-import { type Backup, backup, CREATE_CONTROLLER, installation } from "@destack/installation/object";
+import {
+    type Backup,
+    backup,
+    CREATE_CONTROLLER,
+    installation,
+    READY_CONDITION,
+} from "@destack/installation/object";
 import { EXPORT_EXTENSION } from "@destack/installation/package";
 import {
     ObjectController,
     ObjectFile,
     type ObjectReconciliation,
     type ObjectServer,
+    Report,
 } from "@destack/object";
 import type { MountFetch } from "@destack/object/server";
 import {
@@ -24,6 +31,7 @@ import {
 } from "@destack/schema";
 import { Subject } from "@destack/sync";
 import { MachineError } from "../error/index.ts";
+import { BackupIndex } from "./blobs.ts";
 import { SpaceExport } from "./export.ts";
 import { SpaceDifference } from "./difference.ts";
 import { READY, SpaceRestore, WAIT_MILLISECONDS } from "./restore.ts";
@@ -253,8 +261,30 @@ export function exportMount(space: Space): MountFetch {
 /** Copy the space for a backup, recording an error that stays. */
 async function create(
     space: Space,
-    { rows, database, store, signal, observe }: ObjectReconciliation<typeof backup>,
+    { rows, database, store, signal, mutate, observe }: ObjectReconciliation<typeof backup>,
 ): Promise<void | "waiting"> {
+    // finish a backup, and index its blobs
+    const index = new BackupIndex(space);
+    const finish = async (
+        row: Backup,
+        blobs: readonly Digest[],
+        fields: NonNullable<Report["fields"]>,
+    ) => {
+        await store.database.commit(async (transaction) => {
+            // report the copy
+            const report = { decision: READY, fields };
+            await mutate([Report.call(backup, row, report, READY_CONDITION)], { transaction });
+
+            // index its blobs in the same commit
+            const { table } = backup;
+            transaction.record(async (committing) => {
+                const sequence = await index.add(committing, blobs);
+                await committing.update(table).set({ sequence }).where(eq(table.id, row.id));
+            });
+        });
+    };
+
+    // copy the space for each backup
     let outcome: "waiting" | undefined;
     for (const row of rows) {
         // leave a backup that failed, whose time has passed
@@ -268,29 +298,22 @@ async function create(
             if (row.file !== null) {
                 const file = ObjectFile.read(row.file, space.blobs);
                 const { header, digest, blobs } = await new SpaceExport(space).read(file);
-                await observe(backup, row, {
-                    decision: READY,
-                    fields: {
-                        title: row.title ?? header.title,
-                        copiedAt: header.createdAt,
-                        omitted: header.omitted,
-                        file: null,
-                        snapshot: digest,
-                        blobs,
-                        contents: presentable(
-                            await SpaceSnapshot.contents(space, digest),
-                            store.objects,
-                            space,
-                        ),
-                        size: row.file.size,
-                    },
+                const counts = await SpaceSnapshot.contents(space, digest);
+                await finish(row, blobs, {
+                    title: row.title ?? header.title,
+                    copiedAt: header.createdAt,
+                    omitted: header.omitted,
+                    file: null,
+                    snapshot: digest,
+                    contents: presentable(counts, store.objects, space),
+                    size: row.file.size,
                 });
                 continue;
             }
 
             // copy the space, and find the backup before
             const copiedAt = database.state.environment.clock.now();
-            const { digest, blobs, missing } = await SpaceSnapshot.create(space);
+            const { digest, blobs, size, missing } = await SpaceSnapshot.create(space);
             const before = await database
                 .snapshot()
                 .read(backup.table)
@@ -331,18 +354,13 @@ async function create(
                 store.objects,
                 space,
             );
-            const size = await space.blobs.size(blobs);
-            await observe(backup, row, {
-                decision: READY,
-                fields: {
-                    copiedAt,
-                    omitted: missing,
-                    snapshot: digest,
-                    blobs,
-                    contents,
-                    size,
-                    changes,
-                },
+            await finish(row, blobs, {
+                copiedAt,
+                omitted: missing,
+                snapshot: digest,
+                contents,
+                size,
+                changes,
             });
         } catch (error) {
             // show that the registry does not answer, until the import ends
@@ -377,10 +395,18 @@ async function create(
     return outcome;
 }
 
-/** Read the snapshot of a backup, refusing one without any. */
-function requireFinished({ id, snapshot }: Backup): Digest {
+/** Read the snapshot of a backup, refusing one without any or of another version. */
+function requireFinished({ id, snapshot, sequence }: Backup): Digest {
     if (snapshot === null) {
         throw InstallationError.of("BACKUP_BLOCKED", `cannot restore backup '${id}': not finished`);
+    }
+
+    // refuse one whose blobs are not listed
+    if (sequence === null) {
+        throw InstallationError.of(
+            "BACKUP_UNSUPPORTED",
+            `backup '${id}' is not supported: has no list of its files`,
+        );
     }
 
     return snapshot;

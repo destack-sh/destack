@@ -139,10 +139,7 @@ export class SpaceExport {
 
     /** Write a finished backup as a compressed file. */
     write(
-        backup: Pick<
-            Backup,
-            "id" | "title" | "createdAt" | "copiedAt" | "omitted" | "snapshot" | "blobs"
-        >,
+        backup: Pick<Backup, "id" | "title" | "createdAt" | "copiedAt" | "omitted" | "snapshot">,
     ): ReadableStream<Uint8Array<ArrayBuffer>> {
         const { compression } = this.#space.database.state.environment;
 
@@ -578,6 +575,7 @@ export class SpaceExport {
             ...snapshot
         } = await SpaceSnapshot.read(blobs, digest);
         const stored = await DatabaseSnapshot.read(blobs, rows);
+        const listed = await SpaceSnapshot.blobs(this.#space, digest);
         const { position, tables } = stored;
         const states = await DatabaseHandle.states(database);
         const applied = new Map(states.map((state) => [state.table.name, Table.describe(state)]));
@@ -590,7 +588,7 @@ export class SpaceExport {
             ancestors,
             title: backup.title,
             createdAt: backup.copiedAt ?? backup.createdAt,
-            size: await blobs.size(backup.blobs),
+            size: await blobs.size(listed),
             ...(await this.#contentOf(snapshot, {
                 ...stored,
                 tables: Object.fromEntries(
@@ -648,7 +646,7 @@ export class SpaceExport {
         }
 
         // write the other blobs as they are
-        const others = backup.blobs.filter((each) => !replaced.has(each));
+        const others = listed.filter((each) => !replaced.has(each));
         for (let start = 0; start < others.length; start += BATCH_BLOBS) {
             const batch = blobs.batch(others.slice(start, start + BATCH_BLOBS));
             for await (const { digest: each, size, body } of batch) {

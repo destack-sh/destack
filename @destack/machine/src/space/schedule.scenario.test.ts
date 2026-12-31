@@ -1,16 +1,17 @@
 import { Account } from "@destack/account/object";
-import { eq } from "@destack/db";
+import { eq, DatabaseState, sql, TABLE } from "@destack/db";
 import * as object from "@destack/installation/object";
 import installationPackage from "@destack/installation/package";
 import { backupSchedule } from "@destack/installation/setting";
 import settingPackage from "@destack/setting/package";
 import { Worktree } from "@destack/git/test";
 import { InstallationError } from "@destack/installation/error";
-import { canonicalize, Duration, present, Retention } from "@destack/schema";
+import { canonicalize, Duration, present, Retention, schema } from "@destack/schema";
 import { expect, refusal, test, vi } from "@destack/test";
 import { openHome, openSpace } from "../../tests/fixture/content.ts";
 import { fill, journal, JOURNAL_PACKAGE } from "../../tests/fixture/journal.ts";
 import { CONNECTION, FORGE, FORGE_HOME_OPTIONS, VAULT } from "../test/home.ts";
+import { installNotes } from "../test/deployment.ts";
 import { ids, TestSpace } from "../test/index.ts";
 import { TestPackage } from "../test/package.ts";
 import { SpaceSnapshot } from "./snapshot.ts";
@@ -240,4 +241,83 @@ test("back a space up after a backup of another format", async () => {
     const [, next] = await rowsOf();
     const { contents, changes } = present(next, "the next backup");
     expect({ contents, changes }).toEqual({ contents: former?.contents, changes: null });
+});
+
+/** Report whether a column or index exists without the sequence. */
+function isEarlier(each: unknown): boolean {
+    return !JSON.stringify(each).includes("sequence");
+}
+
+/** Migrate a stopped space to an engine that listed the blobs of a backup in its row. */
+async function stageListedBlobs(fixture: TestSpace): Promise<void> {
+    // describe the engine's tables
+    const { machine } = await fixture.space;
+    const { main } = machine.schema;
+    const described = DatabaseState.of(main.tables, { replicated: new Set(main.replicated) });
+    await fixture.stop();
+
+    // forget the conversion, which the earlier engine did not have
+    const { sqlName } = object.backup.table[TABLE];
+    await fixture.database.all(
+        sql`UPDATE ${sql.relation("__destack_state")} SET state = json_remove(state, '$.conversions') WHERE "table" = ${sqlName}`,
+    );
+
+    // list the blobs in the row in place of the sequence
+    const earlier = described.tables.sqlite.map((state) => {
+        if (state.table.name !== sqlName) {
+            return state;
+        }
+        const { conversions: _conversions, ...unconverted } = state;
+        const { columns, indexes } = state.table;
+        const omitted = columns.filter(({ name }) => name === "omitted");
+
+        return {
+            ...unconverted,
+            table: {
+                ...state.table,
+                columns: [
+                    ...columns.filter(isEarlier),
+                    ...omitted.map((column) => ({ ...column, name: "blobs" })),
+                ],
+                indexes: indexes.filter(isEarlier),
+            },
+        };
+    });
+    await fixture.database.migrate([], { states: [earlier], scope: fixture.id });
+}
+
+test("delete the backups of an earlier engine", async () => {
+    // back a space up under an engine that listed the blobs in the row
+    const fixture = await TestSpace.open();
+    const { simulation, id: spaceId } = fixture;
+    await fixture.serve();
+    await installNotes(fixture);
+    const { backup } = fixture.as(fixture.owner.subject).stepUp().client(installationPackage);
+    const { id } = await backup.create({ spaceId, title: "Before" });
+    await simulation.idle();
+    const { table } = object.backup;
+    await stageListedBlobs(fixture);
+    const columns = async () => {
+        const [row] = await fixture.database.all(sql`SELECT * FROM ${table}`);
+
+        return ["blobs", "sequence"].filter((name) => name in schema.looseObject({}).parse(row));
+    };
+    expect(await columns()).toEqual(["blobs"]);
+
+    // start this engine, which serves the space and deletes the backup
+    await fixture.restart({});
+    await simulation.idle();
+    const { health } = await fixture.space;
+    expect(health.reason).toBe("the space serves its installed set");
+    expect(await fixture.database.select().from(table).where(eq(table.id, id))).toEqual([]);
+
+    // back the space up on the hour
+    await simulation.jump(simulation.clock.now() + 2 * HOUR);
+    await simulation.idle();
+    const rows = await fixture.database.select().from(table);
+    expect(rows.map((row) => [row.reason, object.backup.progress(row)])).toEqual([
+        ["schedule", "current"],
+    ]);
+    expect(await columns()).toEqual(["sequence"]);
+    expect(fixture.takeRefusals()).toEqual([]);
 });

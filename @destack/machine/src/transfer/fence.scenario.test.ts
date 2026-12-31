@@ -448,11 +448,11 @@ test("collect snapshot blobs", async () => {
     const revisions = await database
         .select({ declarations: object.installationRevision.table.declarations })
         .from(object.installationRevision.table);
-    const backups = await database.select().from(object.backup.table);
+    const retained = await database.select().from(object.backupBlob);
     const kept = await packsOf([
         ...states.map((each) => each.state),
         ...revisions.map((revision) => revision.declarations),
-        ...backups.flatMap((backup) => backup.blobs),
+        ...retained.map(({ digest }) => digest),
     ]);
     expect({
         leased: leased.toSorted(),

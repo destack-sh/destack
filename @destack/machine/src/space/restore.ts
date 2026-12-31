@@ -55,6 +55,7 @@ import { type ObjectStore, TrackedHistory } from "@destack/object/server";
 import { ResourceRecord } from "@destack/resource";
 import { type Digest, Duration, Identifier, present, Retention } from "@destack/schema";
 import type { Subject } from "@destack/sync";
+import { BackupIndex } from "./blobs.ts";
 import {
     AccessField,
     SpaceDifference,
@@ -211,7 +212,7 @@ export class SpaceRestore {
         const { database } = this.#space;
         const isCopied = restore.step !== "copy";
         const copy = isCopied
-            ? { digest: snapshotOf(await this.#copy(restore)), blobs: [], missing: [] }
+            ? { digest: snapshotOf(await this.#copy(restore)), blobs: [], size: 0, missing: [] }
             : await SpaceSnapshot.create(this.#space, { buckets });
         const difference = await this.difference(copy.digest, restore);
         const resources = difference.resources();
@@ -529,7 +530,7 @@ export class SpaceRestore {
     /** Insert the copy of the space as a backup that undoes this restore. */
     async #insertCopy(
         transaction: DatabaseConnection,
-        { digest, blobs, missing }: StoredSnapshot,
+        { digest, blobs, size, missing }: StoredSnapshot,
         { requestId, caller, requestedAt: time }: BackupRestore,
         from: LogPosition,
     ): Promise<void> {
@@ -543,8 +544,13 @@ export class SpaceRestore {
             .limit(1);
         const isUndo = last?.id === this.#backup.id;
 
+        // index its blobs with those of the restored backup, which an undo compares with
+        const { id, scope, snapshot: undoesSnapshot, sequence: restored } = this.#backup;
+        const index = new BackupIndex(this.#space);
+        const others = await index.list(transaction, present(restored, `the sequence of '${id}'`));
+        const sequence = await index.add(transaction, [...blobs, ...others]);
+
         // number the copy
-        const { id, scope, snapshot: undoesSnapshot, blobs: others } = this.#backup;
         const numbered = await Numbered.insert(backup, { scope }, transaction);
         const copy = {
             ...numbered,
@@ -559,7 +565,8 @@ export class SpaceRestore {
             omitted: missing,
             snapshot: digest,
             undoesSnapshot,
-            blobs: [...new Set([...blobs, ...others])],
+            sequence,
+            size,
             undoes: { id },
             requestId,
             conditions: { [READY_CONDITION]: Condition.of(undefined, READY, 1, time) },
@@ -582,20 +589,19 @@ export class SpaceRestore {
             return copy;
         }
 
-        // count its objects from those of the backup, and its bytes
-        const { blobs, database } = this.#space;
+        // count its objects from those of the backup
+        const { database } = this.#space;
         const { contents: known, snapshot } = this.#backup;
         const former =
             known === null || snapshot === null ? undefined : { snapshot, contents: known };
         const counts = await SpaceSnapshot.contents(this.#space, snapshotOf(copy), former);
         const contents = presentable(counts, store.objects, this.#space);
-        const size = await blobs.size(copy.blobs);
         const { table } = backup;
         await database.transaction(async (transaction) => {
-            await transaction.update(table).set({ contents, size }).where(eq(table.id, copy.id));
+            await transaction.update(table).set({ contents }).where(eq(table.id, copy.id));
         });
 
-        return { ...copy, contents, size };
+        return { ...copy, contents };
     }
 
     /** Declare the applied tables, so that the log has what the restore writes. */

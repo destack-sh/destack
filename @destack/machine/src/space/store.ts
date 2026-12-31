@@ -54,6 +54,7 @@ import { handoffMount } from "../transfer/handoff.ts";
 import { buildServer, pushMount } from "../installation/build.ts";
 import { compileServer } from "../installation/compile.ts";
 import { backupServer, exportMount } from "./backup.ts";
+import { BackupIndex } from "./blobs.ts";
 import type { Space, SpaceStart } from "./space.ts";
 import { handlerMount } from "../installation/handler.ts";
 import type { SocketRegistry } from "./socket.ts";
@@ -377,6 +378,7 @@ export class SpaceStore {
                       projector.claims(store),
                       projector.collaborators(store, start.remote),
                       projector.guests(store),
+                      new BackupIndex(space).projection(),
                   ]
                 : [],
             cursors: start.cursors.map((cursor) => cursor(store)),
