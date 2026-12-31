@@ -15,7 +15,8 @@ import {
 import { Chunk, createGroups, TextChunk } from "./flow.tsx";
 import { TextHeading } from "./outline.ts";
 import { useAnchorReveal } from "../scroll-area/anchor.ts";
-import { TextPictures, TextPictureViewer } from "./picture.tsx";
+import { PictureViewer } from "../viewer/index.ts";
+import { TextPictures } from "./picture.tsx";
 
 /** The properties of rich text, with the native element's attributes. */
 export type TextProperties = Omit<JSX.HTMLAttributes<HTMLDivElement>, "class" | "children"> &
@@ -135,7 +136,7 @@ export function Text(properties: TextProperties): JSX.Element {
             </Prose>
 
             {/* Viewer over the pictures */}
-            <TextPictureViewer pictures={pictures} />
+            <PictureViewer state={pictures.viewer} />
         </TextContext>
     );
 }
