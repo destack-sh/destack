@@ -622,17 +622,6 @@ export class LayoutQuery<Row extends ObjectRow> {
         });
     }
 
-    /** Count the objects within that meet the given filter. */
-    countWhere(filter: JsonCondition): ObjectQuery<number> {
-        return this.#source
-            .totals({
-                layout: this.#queryLayout(),
-                where: { AND: [filter, this.#properties.within] },
-                ...this.#phased(),
-            })
-            .map((totals) => totals.count());
-    }
-
     /** Count the objects within that meet a filter in each bucket, none before the first. */
     countBy(
         name: string,
