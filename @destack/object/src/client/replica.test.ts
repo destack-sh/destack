@@ -1977,6 +1977,60 @@ test.each([
     expect(device.errors).toEqual([]);
 });
 
+test("count notes by day within access", async () => {
+    // write a note a day in a notebook bob views, and one in another
+    const simulation = testSimulation();
+    const { connect, access, openDevice } = await serveNotes({ simulation });
+    const alice = connect(users.alice);
+    const travel = await alice.notebook.create({ spaceId, name: "Travel" });
+    const work = await alice.notebook.create({ spaceId, name: "Work" });
+    await access(users.alice).relationship.create({
+        object: notebook.reference(spaceId, travel.id),
+        role: Role.VIEWER,
+        subject: principal.user.reference("universe", users.bob),
+    });
+    const createdAt: number[] = [];
+    for (const title of ["Packing", "Tickets", "Hotel"]) {
+        const written = await alice.note.create({ spaceId, parent: { id: travel.id }, title });
+        await alice.note.create({ spaceId, parent: { id: work.id }, title });
+        createdAt.push(written.createdAt);
+        await simulation.sleep(Duration.milliseconds({ days: 1 }));
+    }
+
+    // count from the second day on, for each reader
+    const starts = createdAt.slice(1);
+    const layout = present(note.layouts[0], "the first layout of notes");
+    const counts = async (user: typeof users.alice) => {
+        const device = await openDevice(user);
+        device.online();
+        const query = device.client.note.countBy({ layout, name: "createdAt", starts });
+        const live = query.subscribe();
+        await live.ready;
+
+        return { live, read: async () => [...(await live.read()).entries()].toSorted(byStart) };
+    };
+    const [all, seen] = [await counts(users.alice), await counts(users.bob)];
+    const [second = 0, third = 0] = starts;
+    expect([await all.read(), await seen.read()]).toEqual([
+        [
+            [second, 2],
+            [third, 2],
+        ],
+        [
+            [second, 1],
+            [third, 1],
+        ],
+    ]);
+
+    // count a later note on the last day
+    await alice.note.create({ spaceId, parent: { id: travel.id }, title: "Museum" });
+    await expect.poll(seen.read).toEqual([
+        [second, 1],
+        [third, 2],
+    ]);
+    await Promise.all([all.live.close(), seen.live.close()]);
+});
+
 test("share a device between tabs", async () => {
     const simulation = testSimulation();
     const { connect, connection } = await serveNotes({ simulation, node: "browser" });
@@ -4463,3 +4517,8 @@ test("refuse an app's change without its session, and send the page's after it",
         ["Travel"],
     ]);
 });
+
+/** Order counts by the start of their day. */
+function byStart([one]: readonly [number, number], [other]: readonly [number, number]): number {
+    return one - other;
+}

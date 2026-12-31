@@ -1,6 +1,7 @@
 import { ActionContext } from "../declare/template.ts";
 import {
     Composite,
+    Expression,
     type Extras,
     type LogPosition,
     type Moment,
@@ -757,13 +758,42 @@ class Collection<Object extends ObjectType, Objects extends ObjectType> {
         return counted.map((groups) => new ObjectFacet(object, layout, name, groups));
     }
 
+    /** Count a layout's objects by the start of their bucket, those before the first left out. */
+    countBy(
+        options: {
+            readonly name: string;
+            readonly starts: readonly number[];
+            readonly where?: ConditionOf<Object, Objects>;
+        } & ReadOptions & { readonly layout: Layout },
+    ): ObjectQuery<ReadonlyMap<number, number>> {
+        // group the objects by the start of their bucket
+        const { name, starts, ...narrowed } = options;
+        const counted = this.aggregate({
+            ...narrowed,
+            extras: { bucket: Expression.bucket(Expression.column(name), starts) },
+            groupBy: ["bucket"],
+            values: { count: { function: "count" } },
+        });
+
+        // leave out the objects before the first bucket
+        return counted.map(
+            (groups) =>
+                new Map(
+                    groups.flatMap(({ group, values }): [number, number][] =>
+                        typeof group.bucket === "number" ? [[group.bucket, values.count]] : [],
+                    ),
+                ),
+        );
+    }
+
     /** Measure the objects per group, narrowed by a layout when given. */
     aggregate<const Options extends AggregateOptions<Object, Objects>>(
-        options: Options & ReadOptions,
+        options: Options & ReadOptions & { readonly extras?: Extras },
     ): ObjectQuery<readonly ObjectAggregateGroup<Options>[]> {
         // measure the groups the options ask for, within the layout's objects
-        const opened: AggregateOptions<ObjectType, ObjectType> & ReadOptions = options;
-        const { scope, layout, window, phase, where, ...aggregate } = opened;
+        const opened: AggregateOptions<ObjectType, ObjectType> &
+            ReadOptions & { readonly extras?: Extras } = options;
+        const { scope, layout, window, phase, where, extras, ...aggregate } = opened;
         const narrowed = this.#narrowed({
             ...(where === undefined ? {} : { where }),
             ...(scope === undefined ? {} : { scope }),
@@ -776,6 +806,7 @@ class Collection<Object extends ObjectType, Objects extends ObjectType> {
             ...(narrowed.where === undefined ? {} : { where: narrowed.where }),
             ...(scope === undefined ? {} : { scope }),
             ...(phase === undefined ? {} : QueryPhase.only(phase)),
+            ...(extras === undefined ? {} : { extras }),
             aggregate: { ...aggregate, groupBy: object.stored(groupBy) },
         };
 
