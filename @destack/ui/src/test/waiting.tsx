@@ -26,6 +26,7 @@ export default function Waiting(): JSX.Element {
             ),
         totals: (options) => client.session.totals(options),
         facet: (options) => client.session.facet(options),
+        countBy: (options) => client.session.countBy(options),
     };
 
     return <SessionLayout source={source} />;
