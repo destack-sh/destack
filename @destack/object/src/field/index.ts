@@ -20,4 +20,7 @@ export {
     PART_BYTES,
     ObjectFilePart,
 } from "../file/file.ts";
+export { ImageAdjustment } from "../file/adjustment.ts";
+export { ImageCrop } from "../file/crop.ts";
+export { ImageSize } from "../file/image.ts";
 export * from "./list.ts";
