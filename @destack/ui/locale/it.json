@@ -2967,7 +2967,7 @@
         "22c9eb8cf8ixw": {
             "source": "List",
             "context": "option",
-            "locations": ["src/list-box/list-box.tsx"],
+            "locations": ["src/list-box/list-box.tsx", "src/page/page.tsx"],
             "translation": "Elenco"
         },
         "22d6f49erzx8f": {
@@ -5485,6 +5485,11 @@
             "locations": ["src/cropper/cropper.tsx"],
             "translation": "Ruota a destra"
         },
+        "2w0fc1dnzf1m": {
+            "source": "As little as a list leaves under a bar.",
+            "locations": ["src/page/page.tsx"],
+            "translation": "Quanto poco ne lascia un elenco sotto una barra."
+        },
         "2w2b88upkggz8": {
             "source": "Refuses choices where the place cannot change now.",
             "locations": ["src/alignment-field/alignment-field.tsx"],
@@ -6613,6 +6618,11 @@
             ],
             "translation": "Cronologia"
         },
+        "3aji97vhjfftl": {
+            "source": "How much room stays above the page's content.",
+            "locations": ["src/page/page.tsx"],
+            "translation": "Quanto spazio resta sopra il contenuto della pagina."
+        },
         "3akpbdixtevq8": {
             "source": "Whether the field shows its frame.",
             "locations": ["src/input/input.tsx", "src/tag-field/tag-field.tsx"],
@@ -6827,6 +6837,11 @@
                 "src/object-table/object-table.scenario.tsx"
             ],
             "translation": "Fatta"
+        },
+        "3clxc3ewp47ux": {
+            "source": "As much as a document leaves above its title.",
+            "locations": ["src/page/page.tsx"],
+            "translation": "Quanto ne lascia un documento sopra il titolo."
         },
         "3cme081al8kn3": {
             "source": "Both ends",
@@ -10981,6 +10996,12 @@
             "context": "title",
             "locations": ["src/sortable/sortable.tsx"],
             "translation": "elenco"
+        },
+        "y6bndt3tvpd": {
+            "source": "margin",
+            "context": "label",
+            "locations": ["src/page/page.tsx"],
+            "translation": "margine"
         },
         "y6s6hjbdvnwz": {
             "source": "Add object",

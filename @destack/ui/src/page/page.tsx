@@ -30,12 +30,29 @@ const PAGE_WIDTHS = {
     },
 };
 
+/** The room above a page's content: a document's, or a list's under a bar. */
+const PAGE_MARGINS = {
+    page: {
+        title: t.context("option")`Page`,
+        description: t`As much as a document leaves above its title.`,
+    },
+    list: {
+        title: t.context("option")`List`,
+        description: t`As little as a list leaves under a bar.`,
+    },
+};
+
 /** The properties people change in a page's controls and inspector. */
 const PAGE_MAIN_PROPERTIES = {
     width: field
         .enum(PAGE_WIDTHS)
         .labeled(t.context("label")`width`)
         .described(t`How wide the page's column runs.`)
+        .default("page"),
+    margin: field
+        .enum(PAGE_MARGINS)
+        .labeled(t.context("label")`margin`)
+        .described(t`How much room stays above the page's content.`)
         .default("page"),
 };
 
@@ -60,6 +77,8 @@ const styles = style.create({
         paddingInline: bleed.margin,
         containerType: "inline-size",
     },
+    // start as close to a bar as a list's rows
+    list: { paddingBlockStart: space[2] },
     // centre the column beside the aside at a readable width, with gaps between its children
     //  as tall as the page, so an empty state stands in its middle
     column: {
@@ -165,7 +184,7 @@ export const PageMain = defineComponent({
         const [scroller, setScroller] = createSignal<HTMLElement | undefined>(undefined, {
             ownedWrite: true,
         });
-        const rest = omit(properties, "width");
+        const rest = omit(properties, "width", "margin");
 
         // keep where the page is scrolled to in its entry
         const reveals = useEntryScroll(scroller);
@@ -175,7 +194,7 @@ export const PageMain = defineComponent({
                 data-slot="page-main"
                 {...{ [ANCHOR_SCROLLER]: "" }}
                 ref={setScroller}
-                {...style.attrs(styles.main)}
+                {...style.attrs(styles.main, properties.margin === "list" && styles.list)}
             >
                 <ScrollerContext value={scroller}>
                     <AnchorContext value={reveals}>
