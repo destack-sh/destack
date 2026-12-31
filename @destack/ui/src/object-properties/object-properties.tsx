@@ -982,6 +982,7 @@ function ObjectPropertyInput(
 
     // write a change
     const setter = useSetter(properties, element);
+    const isSettable = useSettable(properties);
     const { clock } = useEnvironment();
     const set = (value: JsonValue | undefined) => {
         // give each object that takes another kind of period the days it had
@@ -1031,6 +1032,7 @@ function ObjectPropertyInput(
                 onHighlightChange={(value) => setter.preview(value)}
                 label={isVariant() ? properties.input.title(locale()) : undefined}
                 layout={isVariant() ? "fieldset" : "control"}
+                disabled={!isSettable()}
                 aria-label={properties.input.title(locale())}
                 icon={properties.input.icon}
                 required={isPreset() || properties.isRequired === true}
@@ -1039,6 +1041,33 @@ function ObjectPropertyInput(
             </ValueField>
         </span>
     );
+}
+
+/** Whether the objects around a property lock it, as an archived canvas does with its shapes. */
+export const PropertyLockContext = createContext<Accessor<boolean>>(() => false);
+
+/** Follow whether the person sets a property of some objects now. */
+function useSettable(properties: ObjectPropertyProperties): Accessor<boolean> {
+    // require the permission of the action that sets it
+    const { clock } = useEnvironment();
+    const isEnclosed = useContext(PropertyLockContext);
+    const setting = useAction(() => {
+        // set nothing without objects
+        const { object, name, rows } = properties;
+        if (rows.length === 0 || !object.isSettable(name, rows)) {
+            return undefined;
+        }
+        const action = object.setter(name);
+        const given = action.on(rows.map((row) => object.reference(row.scope, row.id)));
+
+        return { action, given, isFollowed: false };
+    });
+
+    // refuse while a phase of the objects or of what they are in refuses changes
+    return () =>
+        !isEnclosed() &&
+        setting.isPermitted() !== false &&
+        !properties.rows.some((row) => properties.object.lifecycle.isLocked(row, clock.now()));
 }
 
 /** Write and preview a property through its setter. */
