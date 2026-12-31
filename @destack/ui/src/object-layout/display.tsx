@@ -170,6 +170,7 @@ import { OpenChange } from "../layer/index.ts";
 import { Popover, PopoverContent, PopoverState } from "../popover/index.ts";
 import { SkeletonText } from "../skeleton/index.ts";
 import { ObjectFieldValue, usePeriod, writeValue } from "../value-field/index.ts";
+import { SearchContext } from "../highlight/index.ts";
 import { LineText } from "../line-text/index.ts";
 
 /** An object of any type as a client reads it. */
@@ -390,6 +391,9 @@ export function ObjectLayoutDisplay<Row extends ObjectRow>(
     );
     const select = (ids: readonly string[]) => selection.select(ids.map(reference));
 
+    // mark what the objects are searched for
+    const search = createMemo(() => query.search());
+
     // measure the display
     const container = createContainer();
     const isNarrow = createNarrow(container.element);
@@ -417,7 +421,9 @@ export function ObjectLayoutDisplay<Row extends ObjectRow>(
     return (
         <ObjectLayoutDisplayContext value={state}>
             <span hidden ref={container.attach} />
-            <ObjectLayoutParts>{properties.children}</ObjectLayoutParts>
+            <SearchContext value={search}>
+                <ObjectLayoutParts>{properties.children}</ObjectLayoutParts>
+            </SearchContext>
             <ObjectLayoutActionBar />
         </ObjectLayoutDisplayContext>
     );

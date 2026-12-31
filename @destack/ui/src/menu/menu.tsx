@@ -48,7 +48,7 @@ import {
 import { type Direction, t } from "@destack/locale";
 import { field } from "@destack/object";
 import {
-    AutocompleteContext,
+    Autocomplete,
     type AutocompleteProperties,
     AutocompleteState,
     AutocompleteInput,
@@ -1215,9 +1215,7 @@ function MenuEntries(properties: {
     // give them the menu's own search alone, not the page's around it
     return (
         <MenuSearchContext value={null}>
-            <AutocompleteContext value={menu.search ?? null}>
-                {properties.children}
-            </AutocompleteContext>
+            <Autocomplete state={menu.search ?? null}>{properties.children}</Autocomplete>
         </MenuSearchContext>
     );
 }

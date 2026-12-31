@@ -12,6 +12,7 @@ import {
     useLocale,
 } from "@destack/view";
 import type { Focus } from "../focus/index.ts";
+import { SearchContext } from "../highlight/context.ts";
 import { Input, type InputProperties, type Verbatim, verbatim } from "../input/index.ts";
 import { CollectionBuilder } from "../collection/index.ts";
 
@@ -231,13 +232,22 @@ export function useAutocomplete(): AutocompleteState {
     return state;
 }
 
-/** Keep the search that drives the one collection inside. */
+/** Keep the search that drives the one collection inside, whose matches the texts mark. */
 export function Autocomplete(
-    properties: AutocompleteProperties & { readonly children?: JSX.Element },
+    properties: AutocompleteProperties & {
+        /** The state, its own by default, null for a collection without a search. */
+        readonly state?: AutocompleteState | null;
+        readonly children?: JSX.Element;
+    },
 ): JSX.Element {
+    const given = untrack(() => properties.state);
+    const state = given === undefined ? new AutocompleteState(properties) : given;
+
     return (
-        <AutocompleteContext value={new AutocompleteState(properties)}>
-            {properties.children}
+        <AutocompleteContext value={state}>
+            <SearchContext value={state === null ? null : () => state.search()}>
+                {properties.children}
+            </SearchContext>
         </AutocompleteContext>
     );
 }

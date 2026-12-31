@@ -26,11 +26,12 @@ import {
     useLocale,
 } from "@destack/view";
 import { OverlayBoundary } from "../overlay-failure/index.ts";
-import { AutocompleteContext, AutocompleteState } from "../autocomplete/index.ts";
+import { Autocomplete, AutocompleteState } from "../autocomplete/index.ts";
 import { Badge } from "../badge/index.ts";
 import { CollectionBuilder } from "../collection/index.ts";
 import { type InputProperties, verbatim } from "../input/index.ts";
 import { InputGroup, InputGroupAddon, InputGroupInput } from "../input-group/index.ts";
+import { SearchContext } from "../highlight/context.ts";
 import { OpenChange, type OpenProperties, OpenState, Overlay, TopLayer } from "../layer/index.ts";
 import {
     ListBox,
@@ -409,9 +410,9 @@ export function Combobox(given: ComboboxProperties): JSX.Element {
 
     return (
         <ComboboxContext value={combobox}>
-            <AutocompleteContext value={combobox.autocomplete}>
+            <Autocomplete state={combobox.autocomplete}>
                 <ListBoxContext value={combobox.list}>{properties.children}</ListBoxContext>
-            </AutocompleteContext>
+            </Autocomplete>
         </ComboboxContext>
     );
 }
@@ -522,27 +523,29 @@ export function ComboboxContent(properties: ComboboxContentProperties): JSX.Elem
 
     return (
         <Overlay state={combobox.state}>
-            <ListBox
-                state={combobox.list}
-                popover="manual"
-                data-slot="combobox-content"
-                data-side="bottom"
-                data-align="start"
-                {...rest}
-                ref={(element) => {
-                    TopLayer.of(element).watch(element, scheduler);
-                    combobox.setContent(element);
-                }}
-                xstyle={[
-                    text.sm,
-                    surface.overlay,
-                    styles.content,
-                    Position.beside("bottom", "start"),
-                    properties.xstyle,
-                ]}
-            >
-                <OverlayBoundary>{properties.children}</OverlayBoundary>
-            </ListBox>
+            <SearchContext value={() => combobox.autocomplete.search()}>
+                <ListBox
+                    state={combobox.list}
+                    popover="manual"
+                    data-slot="combobox-content"
+                    data-side="bottom"
+                    data-align="start"
+                    {...rest}
+                    ref={(element) => {
+                        TopLayer.of(element).watch(element, scheduler);
+                        combobox.setContent(element);
+                    }}
+                    xstyle={[
+                        text.sm,
+                        surface.overlay,
+                        styles.content,
+                        Position.beside("bottom", "start"),
+                        properties.xstyle,
+                    ]}
+                >
+                    <OverlayBoundary>{properties.children}</OverlayBoundary>
+                </ListBox>
+            </SearchContext>
         </Overlay>
     );
 }

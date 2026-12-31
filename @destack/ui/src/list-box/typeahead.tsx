@@ -2,7 +2,7 @@ import { type Direction, t } from "@destack/locale";
 import * as style from "@destack/style";
 import { size, space } from "@destack/theme/tokens.stylex";
 import { type Accessor, createSignal, type JSX, untrack, useLocale } from "@destack/view";
-import { AutocompleteContext, AutocompleteState } from "../autocomplete/index.ts";
+import { Autocomplete, AutocompleteState } from "../autocomplete/index.ts";
 import { Popover, PopoverContent } from "../popover/index.ts";
 import type { Align, Anchor, Side } from "../position/index.ts";
 import { ListBox, ListBoxState, ListBoxEmpty } from "./list-box.tsx";
@@ -182,14 +182,14 @@ export function Typeahead(properties: TypeaheadProperties): JSX.Element {
                 aria-label={properties["aria-label"]}
                 xstyle={styles.content}
             >
-                <AutocompleteContext value={properties.state.autocomplete}>
+                <Autocomplete state={properties.state.autocomplete}>
                     <ListBox state={properties.state.list} aria-label={properties["aria-label"]}>
                         {properties.children}
                         <ListBoxEmpty status="complete">
                             {locale().render(t.context("title")`No results`)}
                         </ListBoxEmpty>
                     </ListBox>
-                </AutocompleteContext>
+                </Autocomplete>
             </PopoverContent>
         </Popover>
     );

@@ -2,8 +2,8 @@ import type { Search } from "@destack/db";
 import { type MarkdownLine, TITLE_LINE } from "@destack/object";
 import * as style from "@destack/style";
 import { color, font, radius, weight } from "@destack/theme/tokens.stylex";
-import { createMemo, For, type JSX, Show } from "@destack/view";
-import { Highlight } from "../highlight/index.ts";
+import { createMemo, For, type JSX, Show, useContext } from "@destack/view";
+import { Highlight, SearchContext } from "../highlight/index.ts";
 
 /** The styles of a line of text. */
 const styles = style.create({
@@ -28,12 +28,19 @@ export interface LineTextProperties {
     readonly text: string;
     /** The marks it allows, a title's by default. */
     readonly line?: MarkdownLine;
-    /** The search whose matches it highlights, none by default. */
+    /** The search whose matches it highlights, the one around by default. */
     readonly search?: Search | undefined;
 }
 
 /** Render one line of text with the marks it allows, such as the code in an object's title. */
 export function LineText(properties: LineTextProperties): JSX.Element {
+    // mark by its own search, else by the one around
+    const context = useContext(SearchContext);
+    const search = () => {
+        const nearest = properties.search ?? context?.();
+
+        return nearest === undefined || nearest.isEmpty ? undefined : nearest;
+    };
     const spans = createMemo(() => (properties.line ?? TITLE_LINE).spans(properties.text));
 
     return (
@@ -56,8 +63,8 @@ export function LineText(properties: LineTextProperties): JSX.Element {
                     return "text" in shown && shown.marks?.["link"] !== undefined;
                 };
                 const words = () => (
-                    <Show when={properties.search} fallback={text()}>
-                        {(search) => <Highlight text={text()} search={search()} />}
+                    <Show when={search()} fallback={text()}>
+                        {(nearest) => <Highlight text={text()} search={nearest()} />}
                     </Show>
                 );
 

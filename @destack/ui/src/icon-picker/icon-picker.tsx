@@ -19,7 +19,7 @@ import {
     useLocale,
 } from "@destack/view";
 import {
-    AutocompleteContext,
+    Autocomplete,
     AutocompleteState,
     AutocompleteInput,
     type AutocompleteInputProperties,
@@ -238,7 +238,7 @@ export const IconPicker = defineComponent({
 
         return (
             <IconPickerContext value={state}>
-                <AutocompleteContext value={autocomplete}>
+                <Autocomplete state={autocomplete}>
                     <GridListProvider state={grid}>
                         {renderElement(
                             "div",
@@ -251,7 +251,7 @@ export const IconPicker = defineComponent({
                         )}
                         {fit.render()}
                     </GridListProvider>
-                </AutocompleteContext>
+                </Autocomplete>
             </IconPickerContext>
         );
     },

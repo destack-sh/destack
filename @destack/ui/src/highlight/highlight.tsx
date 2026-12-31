@@ -3,8 +3,8 @@ import { media } from "@destack/style/media.stylex";
 import * as style from "@destack/style";
 import { color, weight } from "@destack/theme/tokens.stylex";
 import { createMemo, For, type JSX, omit, Show, useContext } from "@destack/view";
-import { AutocompleteContext } from "../autocomplete/index.ts";
 import { type ElementProperties, renderElement } from "../render/index.ts";
+import { SearchContext } from "./context.ts";
 
 /** The styles of a highlighted text. */
 const styles = style.create({
@@ -24,7 +24,7 @@ export type HighlightProperties = Omit<
     ElementProperties & {
         /** The text. */
         readonly text: string;
-        /** The search it marks, the nearest list's by default. */
+        /** The search it marks, the nearest one's by default. */
         readonly search?: Search | undefined;
     };
 
@@ -39,10 +39,10 @@ interface Run {
 /** Render a text with what a search matches in it marked. */
 export function Highlight(properties: HighlightProperties): JSX.Element {
     // read the places from the search around
-    const autocomplete = useContext(AutocompleteContext);
+    const context = useContext(SearchContext);
     const rest = omit(properties, "text", "search");
     const runs = createMemo(() => {
-        const search = properties.search ?? autocomplete?.search() ?? new Search([]);
+        const search = properties.search ?? context?.() ?? new Search([]);
 
         return runsOf(properties.text, search.ranges(properties.text));
     });

@@ -13,6 +13,7 @@ import {
     ComboboxItems,
     ComboboxItemIndicator,
 } from "./index.ts";
+import { Highlight } from "../highlight/index.ts";
 
 test("toggle options from the trigger", () => {
     // press the trigger twice without typing
@@ -182,6 +183,29 @@ test("open on input click", () => {
         input?.selectionStart,
         input?.selectionEnd,
     ]).toEqual(["true", 0, 4]);
+});
+
+test("mark the typed text in the options", () => {
+    // type into a combobox whose options show in an overlay
+    stubPopovers();
+    const { container } = render(() => (
+        <Combobox>
+            <ComboboxInput aria-label="Notebook" />
+            <ComboboxContent>
+                <ComboboxItem value="Trips">
+                    <Highlight text="Trips" />
+                </ComboboxItem>
+            </ComboboxContent>
+        </Combobox>
+    ));
+    const input = container.querySelector("input");
+    if (input !== null) {
+        input.value = "tri";
+        input.dispatchEvent(new InputEvent("input", { bubbles: true }));
+    }
+    flush();
+
+    expect(container.querySelector("mark")?.textContent).toBe("Tri");
 });
 
 test("filter data-driven items without mounting them while closed", () => {

@@ -2,7 +2,7 @@ import { Search } from "@destack/db";
 import { expect, test } from "@destack/test";
 import { flush } from "@destack/view";
 import { markup, render } from "@destack/view/test";
-import { AutocompleteContext, AutocompleteState } from "../autocomplete/index.ts";
+import { Autocomplete, AutocompleteState } from "../autocomplete/index.ts";
 import { Highlight } from "./index.ts";
 
 test("mark matches", () => {
@@ -13,9 +13,9 @@ test("mark matches", () => {
             <Highlight text="Change status" search={Search.of("sta cha")} />
             <Highlight text="Order form" search={Search.of("harbour order")} />
             <Highlight text="Change status" />
-            <AutocompleteContext value={list}>
+            <Autocomplete state={list}>
                 <Highlight text="Change status" />
-            </AutocompleteContext>
+            </Autocomplete>
         </>
     ));
     flush();

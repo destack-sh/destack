@@ -34,6 +34,7 @@ import {
     ObjectCardPicture,
     ObjectCardTitle,
 } from "../object-card/index.ts";
+import { SearchContext } from "../highlight/index.ts";
 import { LineText } from "../line-text/index.ts";
 
 /** Link and open objects and show apps' locations, on the view's own route or through the shell. */
@@ -179,28 +180,30 @@ export function ObjectChip(properties: ObjectChipProperties): JSX.Element {
     });
 
     return (
-        <HoverCard>
-            <Boundary
-                ungranted="ask"
-                fallback={() => (
-                    <ObjectChipContext value={unread("failed")}>
-                        {properties.children}
-                    </ObjectChipContext>
-                )}
-            >
-                <Loading
-                    fallback={
-                        <ObjectChipContext value={unread("waiting")}>
+        <SearchContext value={null}>
+            <HoverCard>
+                <Boundary
+                    ungranted="ask"
+                    fallback={() => (
+                        <ObjectChipContext value={unread("failed")}>
                             {properties.children}
                         </ObjectChipContext>
-                    }
+                    )}
                 >
-                    <Found reference={properties.reference} name={properties.name}>
-                        {properties.children}
-                    </Found>
-                </Loading>
-            </Boundary>
-        </HoverCard>
+                    <Loading
+                        fallback={
+                            <ObjectChipContext value={unread("waiting")}>
+                                {properties.children}
+                            </ObjectChipContext>
+                        }
+                    >
+                        <Found reference={properties.reference} name={properties.name}>
+                            {properties.children}
+                        </Found>
+                    </Loading>
+                </Boundary>
+            </HoverCard>
+        </SearchContext>
     );
 }
 

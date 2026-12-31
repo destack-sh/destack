@@ -1,5 +1,6 @@
 import { createContext, type JSX } from "@destack/view";
 import { FieldActionsContext, FieldContext } from "../field/state.ts";
+import { SearchContext } from "../highlight/context.ts";
 import { JoinContext } from "../join/index.ts";
 import type { OpenState } from "./open.ts";
 
@@ -17,7 +18,9 @@ export function Overlay(properties: {
         <OverlayContext value={properties.state}>
             <FieldContext value={null}>
                 <FieldActionsContext value={null}>
-                    <JoinContext value={() => undefined}>{properties.children}</JoinContext>
+                    <JoinContext value={() => undefined}>
+                        <SearchContext value={null}>{properties.children}</SearchContext>
+                    </JoinContext>
                 </FieldActionsContext>
             </FieldContext>
         </OverlayContext>

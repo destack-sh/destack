@@ -24,7 +24,7 @@ import {
 } from "@destack/view";
 import type { Network } from "@destack/environment";
 import {
-    AutocompleteContext,
+    Autocomplete,
     AutocompleteState,
     AutocompleteInput,
     type AutocompleteInputProperties,
@@ -303,7 +303,7 @@ export const EmojiPicker = defineComponent({
 
         return (
             <EmojiPickerContext value={picker}>
-                <AutocompleteContext value={autocomplete}>
+                <Autocomplete state={autocomplete}>
                     <GridListProvider state={grid}>
                         {renderElement(
                             "div",
@@ -316,7 +316,7 @@ export const EmojiPicker = defineComponent({
                         )}
                         {fit.render()}
                     </GridListProvider>
-                </AutocompleteContext>
+                </Autocomplete>
             </EmojiPickerContext>
         );
     },

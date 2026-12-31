@@ -40,7 +40,7 @@ import { Button } from "../button/index.ts";
 import { TOUCH } from "../interaction/index.ts";
 import { Skeleton, SkeletonText } from "../skeleton/index.ts";
 import {
-    AutocompleteContext,
+    Autocomplete,
     AutocompleteState,
     type AutocompleteProperties,
     type AutocompleteValueProperties,
@@ -632,7 +632,7 @@ export function Command(properties: CommandProperties): JSX.Element {
 
     return (
         <CommandContext value={command}>
-            <AutocompleteContext value={autocomplete}>
+            <Autocomplete state={autocomplete}>
                 <ListBoxContext value={list}>
                     {/* Inline placement for nested commands */}
                     <CommandPlacementContext value={placement}>
@@ -647,7 +647,7 @@ export function Command(properties: CommandProperties): JSX.Element {
                         </CommandHostContext>
                     </CommandPlacementContext>
                 </ListBoxContext>
-            </AutocompleteContext>
+            </Autocomplete>
         </CommandContext>
     );
 }
