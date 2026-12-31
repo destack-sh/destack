@@ -47,7 +47,10 @@ export const AccessError = defineErrorFamily({
         ASSERTION_KEY_UNAUTHENTICATED: {},
         ASSERTION_OUTSIDE_AUTHORITY_UNAUTHENTICATED: {},
         ASSERTION_UNAUTHENTICATED: {},
-        ASSURANCE_UNAUTHENTICATED: { data: AssuranceDenial },
+        ASSURANCE_UNAUTHENTICATED: {
+            data: AssuranceDenial,
+            description: t`Sign in again to do this.`,
+        },
         AUDIENCE_UNAUTHENTICATED: {},
         BEARER_UNAUTHENTICATED: {},
         CALLER_UNAUTHENTICATED: {},
