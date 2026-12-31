@@ -29,7 +29,7 @@ import {
 import { ObjectType } from "../object/object.ts";
 import { type DeviceClient, DeviceReplica } from "../device/replica.ts";
 import type { ObjectHandler } from "../declare/handler.ts";
-import type { Package } from "../declare/package.ts";
+import { Package } from "../declare/package.ts";
 import { Health } from "../server/health.ts";
 import { type PackageHandler, Server } from "../server/http.ts";
 import {
@@ -41,6 +41,7 @@ import {
 import objectServer from "../server/package.ts";
 import { testLocal } from "./server.ts";
 import { EphemeralStorage } from "../server/ephemeral.ts";
+import { TrackedHistory } from "../server/tracked.ts";
 import type { TestTelemetry } from "@destack/telemetry/test";
 import { ObjectStore } from "../server/store.ts";
 import type { ObjectHandlerClient } from "../handler/client.ts";
@@ -285,7 +286,7 @@ export class TestObjectStore implements TestScope, AsyncDisposable {
     ): Promise<TestObjectStore> {
         // serve each package as bound, else as local code, implemented or declared without code
         const { handlers = [] } = options;
-        const servers = options.packages.map((each) => {
+        const sources = options.packages.map((each) => {
             // take a package as bound, or as implemented
             if ("kind" in each) {
                 return each;
@@ -306,6 +307,18 @@ export class TestObjectStore implements TestScope, AsyncDisposable {
                 }),
             );
         });
+
+        // serve the revisions that the types record
+        const served = sources.flatMap((each) =>
+            Object.values(each.implementation.package.objects),
+        );
+        const added = TrackedHistory.types(served).filter((type) => !served.includes(type));
+        const servers = [
+            ...sources,
+            ...(added.length === 0
+                ? []
+                : [testLocal(defineServer(Package.of(objectPackage, { objects: added }), {}))]),
+        ];
         const implementations = servers.map((each) => each.implementation);
 
         // derive and migrate the database from the core and served packages and their follows, in the store's world
