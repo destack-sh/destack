@@ -481,7 +481,7 @@ interface Touch {
     readonly expected?: readonly (readonly [number, number])[];
 }
 
-/** Open a canvas with the changes it writes, one box on it by default, and send it pointer events. */
+/** Open a canvas with its writes, one box on it by default, and send it pointer events. */
 function openCanvas(shapes: readonly CanvasShape[] = [boxAt(0)]) {
     // keep the canvas's state and its changes
     let canvas: CanvasState | undefined;
