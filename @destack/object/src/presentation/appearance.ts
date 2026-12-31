@@ -152,16 +152,18 @@ export const ObjectAppearance = {
         return descriptions.find((description) => description !== undefined);
     },
 
-    /** Read an object's icon: the type's one, its choice's, or its own, else its type's if any. */
+    /** Read an object's icon: its picture, the type's, its choice's or its own, else its type's. */
     icon(type: ObjectType, row: JsonObject, localization: Localization): Icon | undefined {
         // fall back to the icon beside the type's name, none without one
         const { icon } = type.presentation;
         const typed = type.declared.icon;
         const fallback = typed === undefined ? undefined : { icon: typed };
 
-        // show the type's icon
+        // show an object that is a picture as itself, else the type's icon
         if (icon === undefined) {
-            return fallback;
+            const picture = Presentation.picture(type.presentation, row);
+
+            return picture === undefined ? fallback : { file: picture };
         }
         // show the type's one icon
         else if ("fixed" in icon) {

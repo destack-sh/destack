@@ -5,7 +5,7 @@ import { expect, test } from "@destack/test";
 import { Contact, through } from "@destack/access";
 import { Hue } from "@destack/style";
 import { now } from "@destack/db";
-import { defineObject, field, nested } from "../index.ts";
+import { defineObject, field, file, nested } from "../index.ts";
 import { space } from "../test/space.ts";
 import { ObjectAppearance } from "./appearance.ts";
 import { Layout } from "./layout.ts";
@@ -213,6 +213,29 @@ test("read the icon of an object, else of its choice", () => {
         portraits: [false, false, false, true],
         columns: ["name", "icon", "kind"],
     });
+});
+
+test("read an image file as its own icon", () => {
+    // read an image, and a document that has no picture
+    const content = {
+        parts: ["0".repeat(64)],
+        size: 4,
+        name: "dusk.png",
+        type: "image/png",
+        image: { width: 4, height: 2 },
+        signature: "AAAA",
+    };
+    const image = { id: "file-1", scope: "space-1", name: "dusk.png", content };
+    const plan = { ...image, content: { ...content, type: "text/plain", image: null } };
+
+    expect([image, plan].map((row) => ObjectAppearance.icon(file, row, SOURCE))).toEqual([
+        { file: content },
+        { icon: "file" },
+    ]);
+    expect([
+        Presentation.imageField(file.presentation),
+        Presentation.imageField(project.presentation),
+    ]).toEqual(["content", "icon"]);
 });
 
 test("read appearance and card", () => {
