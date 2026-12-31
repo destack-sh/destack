@@ -42,6 +42,8 @@ export class TestBridge {
     creates: readonly RecordType[] = [];
     /** The records at the provider. */
     records: CollectionRecord[] = [];
+    /** The deleted records, absent for a provider that deletes none. */
+    trash: CollectionRecord[] | undefined;
     /** Answer a creation, by default with the record as it is. */
     create: (record: CollectionRecord) => Busy | Write = (record) => ({ kind: "written", record });
 
@@ -52,13 +54,16 @@ export class TestBridge {
 
     /** The collection of public addresses. */
     get collection(): CollectionType {
-        const { creates } = this;
+        const { creates, trash } = this;
 
         return defineCollection(
             { name: "public", records: this.#types },
             (method) => ({
                 list: method.list(),
                 ...(creates.length === 0 ? {} : { create: method.create({ records: creates }) }),
+                ...(trash === undefined
+                    ? {}
+                    : { delete: method.delete(), restore: method.restore() }),
             }),
             PROVIDER,
         );
@@ -89,6 +94,16 @@ export class TestBridge {
         return await Promise.resolve(answer);
     }
 
+    /** Move a record with those inside from one list to the other. */
+    static #move(key: string, from: CollectionRecord[], to: CollectionRecord[]): Write {
+        // find the record, and those directly inside
+        const moved = from.filter((each) => each.key === key || each.parent?.key === key);
+        to.push(...moved);
+        from.splice(0, from.length, ...from.filter((each) => !moved.includes(each)));
+
+        return { kind: "written", record: to.find((each) => each.key === key) ?? null };
+    }
+
     /** Build the package of the provider. */
     async build(crypto: Crypto): Promise<BuildReader> {
         const { name, description } = this.collection;
@@ -99,6 +114,7 @@ export class TestBridge {
 
     /** Serve the bridge package, which lists the records for every address. */
     async package(crypto: Crypto) {
+        const { trash } = this;
         const handle = this.collection.handle({
             list: async () =>
                 await Promise.resolve({
@@ -110,6 +126,17 @@ export class TestBridge {
             ...(this.creates.length === 0
                 ? {}
                 : { create: async (input) => await this.#create(input) }),
+            ...(trash === undefined
+                ? {}
+                : {
+                      delete: async ({ key }) => {
+                          TestBridge.#move(key, this.records, trash);
+
+                          return await Promise.resolve({ kind: "written", record: null });
+                      },
+                      restore: async ({ key }) =>
+                          await Promise.resolve(TestBridge.#move(key, trash, this.records)),
+                  }),
         });
 
         return {

@@ -148,6 +148,11 @@ export const DeleteInput = UpdateInput.omit({ values: true });
 /** The input of `delete`. */
 export type DeleteInput = schema.Infer<typeof DeleteInput>;
 
+/** The input of `restore`. */
+export const RestoreInput = DeleteInput.omit({ version: true });
+/** The input of `restore`. */
+export type RestoreInput = schema.Infer<typeof RestoreInput>;
+
 /** What a watch needs to end at the provider, such as the identifier of a channel. */
 const WatchState = schema.jsonObject();
 
@@ -265,6 +270,8 @@ const CollectionMethods = schema.object({
         .exactOptional(),
     /** Delete a record. */
     delete: schema.object({}).exactOptional(),
+    /** Restore a deleted record with the records inside. */
+    restore: schema.object({}).exactOptional(),
     /** Report each change. */
     watch: schema
         .object({
@@ -278,6 +285,10 @@ export const RecordWrite = schema.discriminatedUnion("method", [
     schema.object({ method: schema.literal("create"), input: CreateInput.omit({ address: true }) }),
     schema.object({ method: schema.literal("update"), input: UpdateInput.omit({ address: true }) }),
     schema.object({ method: schema.literal("delete"), input: DeleteInput.omit({ address: true }) }),
+    schema.object({
+        method: schema.literal("restore"),
+        input: RestoreInput.omit({ address: true }),
+    }),
 ]);
 /** A change in a batch. */
 export type RecordWrite = schema.Infer<typeof RecordWrite>;
@@ -377,6 +388,8 @@ export interface CollectionHandler<Cursor = unknown> {
     readonly update?: (input: UpdateInput, context: CollectionContext) => Promise<Write | Busy>;
     /** Delete a record, or confirm that it is deleted. */
     readonly delete?: (input: DeleteInput, context: CollectionContext) => Promise<Write | Busy>;
+    /** Restore a deleted record with the records inside, or confirm that it is there. */
+    readonly restore?: (input: RestoreInput, context: CollectionContext) => Promise<Write | Busy>;
     /** Request a report of each change, until a time. */
     readonly watch?: (input: WatchInput, context: CollectionContext) => Promise<Watch | Busy>;
     /** End a watch, but none that another space may share. */
@@ -486,7 +499,7 @@ export class CollectionType<Cursor = unknown> implements Declaration {
     handle(handler: CollectionHandler<Cursor>): CollectionExport {
         // require code for exactly the declared methods
         const { name, description } = this;
-        for (const method of ["create", "update", "delete", "watch"] as const) {
+        for (const method of ["create", "update", "delete", "restore", "watch"] as const) {
             if ((description.methods[method] === undefined) !== (handler[method] === undefined)) {
                 throw new TypeError(
                     `handler of '${name}' is invalid: '${method}' must be declared`,
@@ -598,7 +611,7 @@ export class CollectionType<Cursor = unknown> implements Declaration {
         call: Parameters<CollectionExport>[1],
     ): Promise<null> {
         // run one change
-        const { create = this.#refuse, update = this.#refuse } = handler;
+        const { create = this.#refuse, update = this.#refuse, restore = this.#refuse } = handler;
         const remove = handler.delete ?? this.#refuse;
         const write = async (change: RecordWrite, index: number): Promise<BatchAnswer> => {
             const context = this.#context(address, call, index);
@@ -608,7 +621,9 @@ export class CollectionType<Cursor = unknown> implements Declaration {
                         ? await create({ address, ...change.input }, context)
                         : change.method === "update"
                           ? await update({ address, ...change.input }, context)
-                          : await remove({ address, ...change.input }, context),
+                          : change.method === "delete"
+                            ? await remove({ address, ...change.input }, context)
+                            : await restore({ address, ...change.input }, context),
                 );
 
                 // refuse a second step of another change
@@ -652,6 +667,8 @@ const METHODS = {
     update: (options: NonNullable<CollectionMethods["update"]>) => options,
     /** Delete a record. */
     delete: () => ({}),
+    /** Restore a deleted record with the records inside. */
+    restore: () => ({}),
     /** Report each change. */
     watch: ({ webhook }: { readonly webhook: Webhook }) => {
         // require a path for each source, with its own secret

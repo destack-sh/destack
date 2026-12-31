@@ -13,6 +13,7 @@ import {
     ProviderRequest,
     type ProviderResponse,
     type RecordWrite,
+    type RestoreInput,
     type UnwatchInput,
     type UpdateInput,
     Watch,
@@ -77,6 +78,11 @@ export class TestProvider {
     /** Delete a record. */
     async delete(input: Omit<DeleteInput, "address">): Promise<Write | Busy> {
         return schema.union([Write, Busy]).parse(await this.#write({ method: "delete", input }));
+    }
+
+    /** Restore a record. */
+    async restore(input: Omit<RestoreInput, "address">): Promise<Write | Busy> {
+        return schema.union([Write, Busy]).parse(await this.#write({ method: "restore", input }));
     }
 
     /** Watch the address. */

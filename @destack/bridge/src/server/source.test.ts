@@ -52,11 +52,12 @@ import {
 } from "@destack/object/test";
 import { PackageVersion } from "@destack/package";
 import { MemoryBuild } from "@destack/package/manifest";
-import { Identifier, JsonValue, nth, present, schema } from "@destack/schema";
+import { Identifier, type JsonObject, JsonValue, nth, present, schema } from "@destack/schema";
 import { type Call, type ObjectReference, RequestId, Scope } from "@destack/sync";
 import { expect, refusal, test } from "@destack/test";
 import { testSimulation } from "@destack/test/world";
 import {
+    type CollectionContext,
     type ProviderClient,
     type ProviderResponse,
     COLLECTION_KIND,
@@ -675,6 +676,84 @@ const handleLetters = letters.handle({
     },
 });
 
+/** The letters of an account with a trash, by their conversations. */
+const chats = defineCollection(
+    {
+        name: "chat",
+        records: [ConversationRecord, LetterRecord],
+        account: { issuer: "https://auth.example.org", resource: API, scopes: ["items"] },
+        paths: ["/chats/*"],
+    },
+    (method) => ({
+        list: method.list(),
+        update: method.update({ fields: ["topic"] }),
+        delete: method.delete(),
+        restore: method.restore(),
+    }),
+    FILES,
+);
+
+/** A conversation of the API. */
+const ApiChat = schema.object({
+    id: schema.string(),
+    topic: schema.string(),
+    /** The identifiers of its letters outside the trash. */
+    letters: schema.array(schema.string()),
+    /** The identifiers of its letters in the trash. */
+    trash: schema.array(schema.string()),
+});
+/** A conversation of the API. */
+type ApiChat = schema.Infer<typeof ApiChat>;
+
+/** Convert a conversation outside the trash to its records. */
+const chatOf = ({ id, topic, letters: listed }: ApiChat) =>
+    listed.length === 0
+        ? []
+        : [
+              ConversationRecord.record(`conversation/${id}`, { topic }),
+              ...listed.map((each) =>
+                  LetterRecord.record(
+                      `letter/${each}`,
+                      { text: each, state: "sent" },
+                      { parent: ConversationRecord.key(`conversation/${id}`) },
+                  ),
+              ),
+          ];
+
+/** Send a change of a conversation or a letter, and answer with its record. */
+const changeChat = async (
+    key: string,
+    body: JsonObject,
+    { provider }: CollectionContext,
+): Promise<Write> => {
+    const response = await provider.fetch(`/chats/${key.replace("/", "-")}`, {
+        method: "POST",
+        body,
+    });
+    if (response.status === 404) {
+        return { kind: "refused", reason: "unknown" };
+    }
+    const changed = ApiChat.parse(JSON.parse(provider.require("/chats", response).body));
+
+    return { kind: "written", record: chatOf(changed).find((each) => each.key === key) ?? null };
+};
+
+/** The code for conversations. */
+const handleChats = chats.handle({
+    list: async (_input, { provider }) => {
+        const listed = schema.array(ApiChat).parse((await provider.get("/chats"))?.["chats"]);
+
+        return {
+            records: listed.flatMap(chatOf),
+            deleted: "unlisted",
+            next: { kind: "later", cursor: null },
+        };
+    },
+    update: async ({ key, values }, context) => await changeChat(key, values, context),
+    delete: async ({ key }, context) => await changeChat(key, { isTrashed: true }, context),
+    restore: async ({ key }, context) => await changeChat(key, { isTrashed: false }, context),
+});
+
 /** The package with its objects. */
 const agendaPackage = Package.of(agenda.package, {
     objects: [agenda, entry, guest, conversation, letter],
@@ -709,7 +788,9 @@ async function run(
         ? handleItems
         : subpath.includes("letter")
           ? handleLetters
-          : handleEvents;
+          : subpath.includes("chat")
+            ? handleChats
+            : handleEvents;
 
     return await handle(value, async (name, given) => {
         const answer = await present(imports[name], `the import ${name}`)(given, signal);
@@ -890,6 +971,71 @@ async function open() {
         return new Response(null, { status: 204 });
     };
 
+    // serve conversations with a trash, which loses their topics
+    const chat: {
+        /** The conversations. */
+        chats: ApiChat[];
+        /** The changes received. */
+        changes: string[];
+        /** Whether nobody reaches it. */
+        isDown: boolean;
+        /** The number of answers to lose. */
+        answers: number;
+        /** What happens before the next change. */
+        onChange: (() => void) | undefined;
+    } = { chats: [], changes: [], isDown: false, answers: 0, onChange: undefined };
+    const converse = async (request: Request, pathname: string): Promise<Response> => {
+        // list the conversations
+        if (chat.isDown) {
+            return new Response(null, { status: 503 });
+        } else if (request.method === "GET") {
+            return Response.json({ chats: chat.chats });
+        }
+
+        // find the conversation, or that of a letter
+        chat.onChange?.();
+        chat.onChange = undefined;
+        const [, kind, id = ""] = /(\w+)-(\w+)$/u.exec(pathname) ?? [];
+        const isWhole = kind === "conversation";
+        const isInside = (each: ApiChat) => [...each.letters, ...each.trash].includes(id);
+        const at = chat.chats.findIndex((each) => (isWhole ? each.id === id : isInside(each)));
+        const found = chat.chats[at];
+        const body = schema
+            .object({
+                isTrashed: schema.boolean().exactOptional(),
+                topic: schema.string().exactOptional(),
+            })
+            .parse(await request.json());
+        const change =
+            body.isTrashed === undefined ? body.topic : body.isTrashed ? "trash" : "restore";
+        chat.changes.push(`${change} ${id}`);
+        if (found === undefined) {
+            return new Response(null, { status: 404 });
+        }
+
+        // move its letters, or change its topic
+        const all = [...found.letters, ...found.trash].toSorted();
+        const moved = isWhole ? all : [id];
+        const { isTrashed = false } = body;
+        const trash = isTrashed
+            ? all.filter((each) => found.trash.includes(each) || moved.includes(each))
+            : found.trash.filter((each) => body.topic !== undefined || !moved.includes(each));
+        const changed = {
+            id: found.id,
+            topic: isTrashed && isWhole ? "" : (body.topic ?? found.topic),
+            letters: all.filter((each) => !trash.includes(each)),
+            trash,
+        };
+        chat.chats[at] = changed;
+        if (chat.answers > 0) {
+            chat.answers -= 1;
+
+            return new Response(null, { status: 503 });
+        }
+
+        return Response.json(changed);
+    };
+
     // serve an API with versions, refusals and lost answers
     const api = new Map<string, ApiItem>();
     const lost: {
@@ -970,6 +1116,10 @@ async function open() {
             // read and send letters
             else if (/\/(?:letters|drafts)/u.test(pathname)) {
                 return await deliver(request, pathname);
+            }
+            // read and change conversations
+            else if (pathname.includes("/chats")) {
+                return await converse(request, pathname);
             }
             // start a watch of a week, or end one
             else if (pathname.includes("/watch")) {
@@ -1122,6 +1272,12 @@ async function open() {
             kind: COLLECTION_KIND,
             name: "letter",
             description: letters.description,
+        },
+        {
+            owner: FILES.package,
+            kind: COLLECTION_KIND,
+            name: "chat",
+            description: chats.description,
         },
         {
             owner: FILES.package,
@@ -1356,6 +1512,7 @@ async function open() {
         served,
         api,
         post,
+        chat,
         lost,
         ada,
         scope,
@@ -2026,6 +2183,7 @@ test("list installed providers", async () => {
                 ["event", true],
                 ["item", false],
                 ["letter", false],
+                ["chat", false],
             ],
         ],
     ]);
@@ -4699,4 +4857,225 @@ test("send no letter of an earlier backup", async () => {
             reasons: isKept ? [] : ["unconfirmed"],
         });
     }
+});
+
+/** Open an agenda with a conversation of two letters, whose provider has a trash. */
+async function openChat() {
+    const { ada, chat, connect, running, scope, settle, simulation } = await open();
+    const other = { id: "other", topic: "Other", letters: ["three"], trash: [] };
+    chat.chats = [{ id: "trip", topic: "Trip", letters: ["one", "two"], trash: [] }, other];
+    await connect(ADA, "chat");
+
+    // change it, and list again
+    const { conversation: conversations, letter: all } = ada.client(agendaPackage);
+    const { record: records } = ada.client(bridgePackage);
+    const trip = (await conversations.findMany({ scope })).find(({ topic }) => topic === "Trip");
+    const target = { spaceId: scope, id: present(trip, "the conversation").id };
+    const remove = async () => {
+        await conversations.delete(target);
+        await settle();
+    };
+    const restore = async () => {
+        await conversations.restore(target);
+        await settle();
+    };
+    const list = async () => {
+        await simulation.jump(simulation.clock.now() + HOUR);
+        await settle();
+    };
+
+    // change it at the provider, beside another conversation
+    const serve = (...given: readonly ApiChat[]) => {
+        chat.chats = [...given, other];
+    };
+
+    // read both sides without the other one, and the changes since the last reading
+    const read = async () => ({
+        here: [
+            (await conversations.findMany({ scope }))
+                .map(({ topic }) => topic)
+                .filter((topic) => topic !== other.topic),
+            (await all.findMany({ scope }))
+                .map(({ text }) => text)
+                .filter((text) => text !== "three")
+                .toSorted(),
+        ],
+        there: chat.chats
+            .filter(({ id }) => id !== other.id)
+            .map(({ topic, letters: listed }) => [topic, listed]),
+        changes: chat.changes.splice(0),
+        refused: (await records.findMany({ scope })).flatMap(
+            ({ refusedReason }) => refusedReason ?? [],
+        ),
+    });
+
+    return {
+        running,
+        chat,
+        scope,
+        conversations,
+        all,
+        target,
+        serve,
+        settle,
+        remove,
+        restore,
+        list,
+        read,
+    };
+}
+
+/** A conversation that both sides have. */
+const THERE = {
+    here: [["Trip"], ["one", "two"]],
+    there: [["Trip", ["one", "two"]]],
+    changes: [],
+    refused: [],
+};
+
+/** A conversation in both trashes. */
+const TRASHED = { here: [[], []], there: [["", []]], changes: [], refused: [] };
+
+test.each(["before", "after"] as const)("restore a conversation %s a listing", async (order) => {
+    // delete it, and list its letters as deleted
+    const { running, remove, restore, list, read } = await openChat();
+    await using _ = running;
+    await remove();
+    const removed = await read();
+    if (order === "after") {
+        await list();
+    }
+    const listed = await read();
+
+    // restore it with its letters
+    await restore();
+    const restored = await read();
+    await list();
+    await list();
+    expect({ removed, listed, restored, later: await read() }).toEqual({
+        removed: { ...TRASHED, changes: ["trash trip"] },
+        listed: TRASHED,
+        restored: { ...THERE, changes: ["restore trip", "Trip trip"] },
+        later: THERE,
+    });
+});
+
+test("restore a conversation from the trash of the provider", async () => {
+    // delete it at the provider, and restore it here
+    const { running, serve, remove, restore, list, read } = await openChat();
+    await using _ = running;
+    serve({ id: "trip", topic: "", letters: [], trash: ["one", "two"] });
+    await list();
+    const listed = await read();
+    await restore();
+    await list();
+    const restored = await read();
+
+    // delete it here, and restore it at the provider
+    await remove();
+    await list();
+    await read();
+    serve({ id: "trip", topic: "Trip", letters: ["one", "two"], trash: [] });
+    await list();
+    expect({ listed, restored, there: await read() }).toEqual({
+        listed: TRASHED,
+        restored: { ...THERE, changes: ["restore trip", "Trip trip"] },
+        there: THERE,
+    });
+});
+
+test("restore a conversation after a failure of the provider", async () => {
+    // lose the provider before both changes
+    const { running, chat, remove, restore, list, read } = await openChat();
+    await using _ = running;
+    chat.isDown = true;
+    await remove();
+    const waiting = await read();
+    chat.isDown = false;
+    await list();
+    const removed = await read();
+
+    // lose the answer to the restoration
+    chat.answers = 1;
+    await restore();
+    await list();
+    await list();
+    expect({ waiting, removed, restored: await read() }).toEqual({
+        waiting: { ...THERE, here: [[], []] },
+        removed: { ...TRASHED, changes: ["trash trip"] },
+        restored: { ...THERE, changes: ["restore trip", "Trip trip"] },
+    });
+});
+
+test("restore a conversation that the provider no longer has", async () => {
+    // delete it for good there
+    const { running, serve, remove, restore, list, read } = await openChat();
+    await using _ = running;
+    await remove();
+    await read();
+    serve();
+    await restore();
+    await list();
+    expect(await read()).toEqual({
+        ...THERE,
+        there: [],
+        changes: ["restore trip"],
+        refused: ["unknown"],
+    });
+});
+
+test("rename a conversation deleted at the provider", async () => {
+    // delete it at the provider between the listing and the change
+    const { running, chat, conversations, target, settle, serve, list, read } = await openChat();
+    await using _ = running;
+    chat.onChange = () => serve({ id: "trip", topic: "", letters: [], trash: ["one", "two"] });
+    await conversations.update({ ...target, topic: "Journey" });
+    await settle();
+    const renamed = await read();
+    await list();
+    const deleted = { ...TRASHED, there: [["Journey", []]] };
+    expect({ renamed, later: await read() }).toEqual({
+        renamed: { ...deleted, changes: ["Journey trip"] },
+        later: deleted,
+    });
+});
+
+test("restore a conversation without letters at the provider", async () => {
+    // lose its letters in the trash of the provider
+    const { running, serve, remove, restore, list, read } = await openChat();
+    await using _ = running;
+    await remove();
+    await read();
+    serve({ id: "trip", topic: "", letters: [], trash: [] });
+    await restore();
+    const restored = await read();
+    await list();
+    expect({ restored, later: await read() }).toEqual({
+        restored: { ...TRASHED, changes: ["restore trip"] },
+        later: TRASHED,
+    });
+});
+
+test("delete and restore one letter", async () => {
+    // delete it alone, and restore it
+    const { running, scope, all, list, read } = await openChat();
+    await using _ = running;
+    const one = present(
+        (await all.findMany({ scope })).find(({ text }) => text === "one"),
+        "the letter",
+    );
+    await all.delete({ spaceId: scope, id: one.id });
+    await list();
+    const removed = await read();
+    await all.restore({ spaceId: scope, id: one.id });
+    await list();
+    expect({ removed, restored: await read() }).toEqual({
+        removed: {
+            ...THERE,
+            here: [["Trip"], ["two"]],
+            there: [["Trip", ["two"]]],
+            changes: ["trash one"],
+        },
+        restored: { ...THERE, changes: ["restore one"] },
+    });
 });

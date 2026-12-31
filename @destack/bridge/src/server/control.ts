@@ -103,8 +103,8 @@ async function markChange(
     const declaration = await SourceDeclaration.open(store, owner);
     const lookup = new RecordLookup(view, owner, declaration, store.environment.crypto);
     const change = await RecordReconciliation.compare(row, { view, lookup, type });
-    const values = change === undefined || change.method === "delete" ? null : change.values;
-    const plannedAt = change === undefined || change.method === "delete" ? null : change.plannedAt;
+    const { values, plannedAt } =
+        change !== undefined && "values" in change ? change : { values: null, plannedAt: null };
     const isUnconfirmed =
         row.progress !== null ||
         (row.refusedReason === "unconfirmed" && (plannedAt ?? 0) <= (row.refusedAt ?? 0));

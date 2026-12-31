@@ -10,6 +10,7 @@ import type {
     CollectionRecord,
     CreateInput,
     DeleteInput,
+    RestoreInput,
     UpdateInput,
     RefusalReason,
 } from "../declare/collection.ts";
@@ -47,16 +48,18 @@ export const EQUAL = {
 /** The revision number of a row. */
 const REVISION = schema.number().int();
 
-/** A change to send, with the object's values, null for a deletion. */
+/** A change to send, with the object's values, null for a deletion or a restoration. */
 export type RecordChange = { readonly values: JsonObject | null } & (
     | { readonly method: "create"; readonly input: Omit<CreateInput, "address"> }
     | { readonly method: "update"; readonly input: Omit<UpdateInput, "address"> }
     | { readonly method: "delete"; readonly input: Omit<DeleteInput, "address"> }
+    | { readonly method: "restore"; readonly input: Omit<RestoreInput, "address"> }
 );
 
 /** The change that a record still needs. */
 type ObjectChange =
     | { readonly method: "delete" }
+    | { readonly method: "restore" }
     | {
           readonly method: "create" | "update";
           /** The values of the object. */
@@ -187,10 +190,13 @@ export class RecordReconciliation {
         const ours = await readValues(transaction.view(), type, object);
         const writable = mapping.writable(item.fields);
         const fixed = Object.keys(theirs).filter((name) => !writable.includes(name));
-        const last = isMade
-            ? // take the fields of a new record that only the provider can change
-              { ...theirs, ...pick(ours, fixed) }
-            : await mapping.objectValues(present(row.values, "the values of a record"), lookup);
+        const isRestored =
+            row.goneAt !== null && !isTrashed(object) && declaration.methods.restore !== undefined;
+        const last =
+            isMade || isRestored
+                ? // take the fields that only the provider can change
+                  { ...theirs, ...pick(ours, fixed) }
+                : await mapping.objectValues(present(row.values, "the values of a record"), lookup);
         const base = { ...last, ...sent };
         const fields = Object.keys(theirs).filter((name) => !columns.detachedFields.includes(name));
         const isLater =
@@ -263,11 +269,13 @@ export class RecordReconciliation {
         }
         // refuse a change of an unreadable record
         else if (isUnreadable) {
-            this.refuse("unreadable", change.method === "delete" ? null : change.values);
+            this.refuse("unreadable", "values" in change ? change.values : null);
 
             return undefined;
         } else if (change.method === "delete") {
             return { method: "delete", input: { key, version }, values: null };
+        } else if (change.method === "restore") {
+            return { method: "restore", input: { key }, values: null };
         }
 
         // wait for the time of a planned creation
@@ -368,6 +376,13 @@ export class RecordReconciliation {
                 : undefined;
         }
 
+        // restore a deleted record, which its parent's one brings back
+        if (row.values !== null && row.goneAt !== null && methods.restore !== undefined) {
+            const isInside = await RecordReconciliation.#isInsideDeleted(view, row, object);
+
+            return isInside ? undefined : { method: "restore" };
+        }
+
         // create the record of a new or restored object
         const ours = await readValues(view, type, object);
         const parent = ObjectReference.parse(object["parent"]);
@@ -397,6 +412,15 @@ export class RecordReconciliation {
         return Object.keys(values).length === 0
             ? undefined
             : { method: "update", values, mapping, parent, plannedAt: null };
+    }
+
+    /** Report whether the record of an object's parent is deleted. */
+    static async #isInsideDeleted(view: Snapshot, row: RecordRow, object: Row): Promise<boolean> {
+        const parent = await view.read(record.table).findFirst({
+            where: { source: { id: row.source.id }, parent: { id: parentIdOf(object) } },
+        });
+
+        return parent !== undefined && parent.goneAt !== null;
     }
 
     /** Store the provider's answer to a change, null for a deleted record. */
@@ -483,8 +507,14 @@ export class RecordReconciliation {
 
         // skip deleted and detached objects
         const type = this.#source.store.requireType(row.parent);
-        const object = await readRow(this.#step.transaction.view(), type, row.parent.id);
-        if (object === undefined || isTrashed(object) || parents.has(parentIdOf(object))) {
+        const view = this.#step.transaction.view();
+        const object = await readRow(view, type, row.parent.id);
+        if (
+            object === undefined ||
+            parents.has(parentIdOf(object)) ||
+            isTrashed(object) ||
+            (await RecordReconciliation.#isInsideDeleted(view, row, object))
+        ) {
             return;
         }
         const columns = managedBy(type, object);

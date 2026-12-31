@@ -183,12 +183,15 @@ These rules apply to the paths and the limits.
 Declare each change that the provider supports, and with an account the `paths` below its API that take changes, such as `["/items/*"]`.
 The server sends the changes, and refuses a change of any other path before it adds the credential.
 
-| Method   | What the declaration means           |
-| -------- | ------------------------------------ |
-| `create` | new objects become records           |
-| `update` | changes of `fields` go to the record |
-| `delete` | deleted objects delete their records |
-| `watch`  | the provider reports each change     |
+| Method    | What the declaration means                                 |
+| --------- | ---------------------------------------------------------- |
+| `create`  | new objects become records                                 |
+| `update`  | changes of `fields` go to the record                       |
+| `delete`  | deleted objects delete their records                       |
+| `restore` | restored objects restore their records and the ones inside |
+| `watch`   | the provider reports each change                           |
+
+Without `restore`, a restored object becomes a new record under the same key.
 
 For example, people can change the title and time of these events.
 
