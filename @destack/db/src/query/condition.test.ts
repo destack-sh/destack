@@ -32,7 +32,7 @@ const sample = defineTable("condition_sample", {
     views: bigint("views"),
     /** An instant. */
     editedAt: integer("edited_at"),
-    /** Values of the other columns under keys of one object, a key missing for a null. */
+    /** Values of the other columns by key, a null under its key or without one. */
     extra: json("extra", schema.record(schema.string(), schema.json())),
     /** A list of texts and numbers, empty, or missing. */
     tags: json("tags", schema.array(schema.union([schema.string(), schema.number()]))),
@@ -110,14 +110,14 @@ const NUMBERS = ["count", "ratio", "editedAt"] as const;
 /** The pattern operators drawn against names. */
 const PATTERN_OPERATORS = ["like", "ilike", "notLike", "notIlike"] as const;
 
-/** Draw a JSON object of present values by key. */
+/** Draw a JSON object of values by key, a null at random under its key or without one. */
 function extraOf(seed: { value: number }): Record<string, JsonValue> {
     const entries = KEYED.map((name): [string, JsonValue] => [
         name,
         pick(VALUES[name] ?? [], seed),
     ]);
 
-    return Object.fromEntries(entries.filter(([, value]) => value !== null));
+    return Object.fromEntries(entries.filter(([, value]) => value !== null || random(seed) < 0.5));
 }
 
 /** Name a column, or at random the JSON column's key holding the same kind of value. */
