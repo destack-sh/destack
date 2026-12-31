@@ -9,7 +9,7 @@ import {
 } from "@destack/object";
 import { principal } from "@destack/access";
 import { Observable, Subscription } from "@destack/object/client";
-import { canonicalize, present, schema } from "@destack/schema";
+import { canonicalize, isSameList, present, schema } from "@destack/schema";
 import { ObjectReference, ObjectTypeReference, Scope } from "@destack/sync";
 import { useContext } from "solid-js";
 import type { Localization } from "@destack/locale";
@@ -298,10 +298,18 @@ export function useObjects(references: Accessor<readonly ObjectReference[]>): Ob
         keyed: (reference: ObjectReference) => ObjectReference.key(reference),
     });
 
-    return Object.assign(() => reads().flatMap(({ answer }) => answer().object ?? []), {
-        isComplete: () => reads().every(({ answer }) => answer().isSettled),
-        loaded: () => reads().flatMap(({ loaded }) => loaded() ?? []),
+    // read each once for all readers
+    const options = { equals: isSameList, lazy: true };
+    const objects = createMemo(
+        () => reads().flatMap(({ answer }) => answer().object ?? []),
+        options,
+    );
+    const isComplete = createMemo(() => reads().every(({ answer }) => answer().isSettled), {
+        lazy: true,
     });
+    const loaded = createMemo(() => reads().flatMap((read) => read.loaded() ?? []), options);
+
+    return Object.assign(() => objects(), { isComplete, loaded });
 }
 
 /** Follow which objects allow new ones in them, unlike one in the trash. */
