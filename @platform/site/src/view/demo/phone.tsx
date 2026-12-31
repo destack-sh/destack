@@ -1,7 +1,6 @@
 import * as style from "@destack/style";
 import { text } from "@destack/theme/text";
-import { color, shadow, weight } from "@destack/theme/tokens.stylex";
-import { Icon } from "@destack/ui/icon";
+import { color, shadow } from "@destack/theme/tokens.stylex";
 import {
     createEffect,
     createMemo,
@@ -9,13 +8,13 @@ import {
     PageWindow,
     PageWindowContext,
     untrack,
-    useLocale,
 } from "@destack/view";
 import { palette } from "../palette.stylex";
 import { Space } from "./browser";
 import { Create } from "./create";
 import { Demo, DemoContext, useDemo } from "./demo";
 import { Search } from "./search";
+import { PhoneStatus } from "./status";
 
 /** The points of an iPhone's screen with its bezel of 12 points around. */
 const DEVICE = { width: 417, height: 876 } as const;
@@ -24,15 +23,18 @@ const DEVICE = { width: 417, height: 876 } as const;
 export function Phone() {
     // open the space a second time, on the phone's own screen
     const demo = useDemo();
-    const locale = useLocale();
     const pocket = createMemo(() => {
         const { space, story, backups } = demo();
 
         return untrack(() => new Demo(space, story, demo().shot(), backups()));
     });
     createEffect(
-        () => [pocket(), demo().shot()] as const,
-        ([phone, shot]) => untrack(() => phone.play(shot)),
+        () => [pocket(), demo().picked(), demo().shot()] as const,
+        ([phone, scene, shot]) =>
+            untrack(() => {
+                phone.pick(scene);
+                phone.play(shot);
+            }),
     );
     const pageWindow = new PageWindow(
         () => "compact",
@@ -60,15 +62,6 @@ export function Phone() {
         return () => observer.disconnect();
     });
 
-    // write the time as the phone's clock shows it
-    const time = () =>
-        locale().date(demo().story.now, {
-            hour: "numeric",
-            minute: "2-digit",
-            hourCycle: "h23",
-            timeZone: demo().story.zone,
-        });
-
     return (
         <div ref={setRoom} {...style.attrs(styles.room)}>
             <div
@@ -82,15 +75,7 @@ export function Phone() {
                 {/* Screen */}
                 <div {...style.attrs(styles.screen)}>
                     {/* Clock, camera and signal */}
-                    <div {...style.attrs(text.base, styles.status)}>
-                        <span>{time()}</span>
-                        <span {...style.attrs(styles.camera)} />
-                        <span data-note="signal" {...style.attrs(styles.signal)}>
-                            <Icon icon="signal" size={18} />
-                            <Icon icon="wifi" size={18} />
-                            <Icon icon="battery-full" size={22} />
-                        </span>
-                    </div>
+                    <PhoneStatus xstyle={text.base} />
 
                     {/* App */}
                     <div data-component="SitePage" {...style.attrs(styles.app)}>
@@ -156,21 +141,6 @@ const styles = style.create({
         gridTemplateRows: "54px minmax(0, 1fr) 26px",
         overflow: "clip",
     },
-    status: {
-        alignItems: "center",
-        display: "grid",
-        fontWeight: weight.semibold,
-        gridTemplateColumns: "1fr auto 1fr",
-        paddingBlockStart: "10px",
-        textAlign: "center",
-    },
-    camera: {
-        backgroundColor: palette.bezel,
-        blockSize: "35px",
-        borderRadius: "999px",
-        inlineSize: "122px",
-    },
-    signal: { display: "inline-flex", gap: "5px", justifySelf: "center" },
     app: {
         containerType: "size",
         minBlockSize: 0,

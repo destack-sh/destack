@@ -3,6 +3,7 @@ import { present } from "@destack/schema";
 import * as style from "@destack/style";
 import { surfaces } from "@destack/theme/surface.stylex";
 import { swatches } from "@destack/theme/swatch";
+import { text } from "@destack/theme/text";
 import { swatch } from "@destack/theme/tokens.stylex";
 import { Icon } from "@destack/ui/icon";
 import { Mark } from "@destack/ui/mark";
@@ -37,6 +38,7 @@ import { Workouts } from "./workouts";
 import { Pages } from "./pages";
 import { Search } from "./search";
 import { Settings } from "./settings";
+import { PhoneStatus } from "./status";
 import { Tasks } from "./tasks";
 
 /** The sizes of the sidebar and the inspector in the smaller window, in pixels. */
@@ -63,8 +65,24 @@ export function SpaceWindow() {
     const isDesktop = () => demo().form() === "desktop";
 
     return (
-        <Cast>
-            <div data-component="Browser" {...style.attrs(browserStyles.browser)}>
+        <Cast xstyle={browserStyles.cast}>
+            <div
+                data-component="Browser"
+                {...style.attrs(browserStyles.browser, browserStyles.phone)}
+            >
+                {/* Status bar on a phone, over the address of an app on its own domain */}
+                <div {...style.attrs(text.sm, browserStyles.status)}>
+                    <PhoneStatus xstyle={browserStyles.clock} />
+                    <Show when={demo().isStandalone()}>
+                        <span {...style.attrs(browserStyles.site)}>
+                            <Icon icon="lock" size={12} />
+                            <span data-note="address" {...style.attrs(browserStyles.host)}>
+                                {demo().host()}
+                            </span>
+                        </span>
+                    </Show>
+                </div>
+
                 {/* Tabs and address of a browser, or the buttons of the desktop app */}
                 <Show when={isDesktop()} fallback={<BrowserBars />}>
                     <span {...style.attrs(browserStyles.lights)}>

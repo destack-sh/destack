@@ -1,0 +1,54 @@
+import * as style from "@destack/style";
+import { weight } from "@destack/theme/tokens.stylex";
+import { Icon } from "@destack/ui/icon";
+import { useLocale } from "@destack/view";
+import { palette } from "../palette.stylex";
+import { useDemo } from "./demo";
+
+/** Draw the status bar of a phone: its clock, its camera and its signals. */
+export function PhoneStatus(properties: {
+    /** The styles of the place it stands in. */
+    readonly xstyle?: style.Styles;
+}) {
+    // write the time as the phone's clock shows it
+    const demo = useDemo();
+    const locale = useLocale();
+    const time = () =>
+        locale().date(demo().story.now, {
+            hour: "numeric",
+            minute: "2-digit",
+            hourCycle: "h23",
+            timeZone: demo().story.zone,
+        });
+
+    return (
+        <div {...style.attrs(styles.status, properties.xstyle)}>
+            <span>{time()}</span>
+            <span {...style.attrs(styles.camera)} />
+            <span data-note="signal" {...style.attrs(styles.signal)}>
+                <Icon icon="signal" size={18} />
+                <Icon icon="wifi" size={18} />
+                <Icon icon="battery-full" size={22} />
+            </span>
+        </div>
+    );
+}
+
+/** The styles of the status bar. */
+const styles = style.create({
+    status: {
+        alignItems: "center",
+        display: "grid",
+        fontWeight: weight.semibold,
+        gridTemplateColumns: "1fr auto 1fr",
+        paddingBlockStart: "10px",
+        textAlign: "center",
+    },
+    camera: {
+        backgroundColor: palette.bezel,
+        blockSize: "1.9em",
+        borderRadius: "999px",
+        inlineSize: "6.5em",
+    },
+    signal: { display: "inline-flex", gap: "5px", justifySelf: "center" },
+});

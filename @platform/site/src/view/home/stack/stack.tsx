@@ -20,6 +20,7 @@ import { NARROW_QUERY, SceneSwitcher } from "../../demo/switcher";
 import { Terminal } from "../../demo/terminal";
 import { measure } from "../../layout/measure.stylex";
 import { lattice } from "../../layout/lattice.stylex";
+import { screen } from "../../layout/screen.stylex";
 import { Heading, type SectionHeading } from "../heading/heading";
 import { type Assistant, AssistantContext, assistants } from "../figure/agent";
 import { AgentChat, AssistantItems, createBeat, Dock, DockDivider } from "../command/chat";
@@ -27,6 +28,9 @@ import { type Conversation, conversationOf } from "./scene";
 
 /** The milliseconds a tour stays on an object, time to compare it with the last. */
 const TOUR_PERIOD = 4000;
+
+/** The height of the app over the notes: a phone of 600px on a screen of 844px. */
+const NARROW_HEIGHT = "clamp(30rem, 100svh - 15rem, 46rem)";
 
 /** The passage of the title drawn underlined. */
 const OWN = t.context("title")`own`;
@@ -243,14 +247,14 @@ const styles = style.create({
         textAlign: "center",
     },
     section: {
-        gridTemplateRows: { default: "auto auto minmax(0, 1fr) auto", [media.maxLg]: "auto" },
-        height: { default: `max(${measure.section}, 44rem)`, [media.maxLg]: "auto" },
+        gridTemplateRows: { default: "auto auto minmax(0, 1fr) auto", [screen.narrow]: "auto" },
+        height: { default: `max(${measure.section}, 44rem)`, [screen.narrow]: "auto" },
     },
     // leave room for a note on each side of both windows
     flanked: {
         maxWidth: {
             default: "clamp(46rem, 100vw - 34rem, 76rem)",
-            [media.maxLg]: measure.width,
+            [screen.narrow]: measure.width,
         },
     },
     scenes: {
@@ -268,13 +272,13 @@ const styles = style.create({
     },
     stage: {
         containerType: "inline-size",
-        gridTemplateRows: { default: "minmax(0, 1fr)", [media.maxLg]: "27rem" },
+        gridTemplateRows: { default: "minmax(0, 1fr)", [screen.narrow]: NARROW_HEIGHT },
     },
     // stand in the middle, room for notes on both sides
     whole: {
         boxSizing: "border-box",
         gridColumn: "1 / -1",
-        inlineSize: { default: "clamp(46rem, 100vw - 34rem, 76rem)", [media.maxLg]: "100%" },
+        inlineSize: { default: "clamp(46rem, 100vw - 34rem, 76rem)", [screen.narrow]: "100%" },
         justifySelf: "center",
         paddingInlineEnd: { default: "1.25rem", [media.maxLg]: measure.inset },
         paddingInlineStart: { default: "1.25rem", [media.maxLg]: measure.inset },
@@ -295,7 +299,7 @@ const styles = style.create({
     },
     side: {
         gridColumn: { default: "7 / -1", [media.maxLg]: "1 / -1" },
-        gridTemplateRows: { default: "minmax(0, 1fr)", [media.maxLg]: "27rem" },
+        gridTemplateRows: { default: "minmax(0, 1fr)", [screen.narrow]: NARROW_HEIGHT },
         paddingInlineEnd: { default: "1.25rem", [media.maxLg]: measure.inset },
         position: "relative",
     },

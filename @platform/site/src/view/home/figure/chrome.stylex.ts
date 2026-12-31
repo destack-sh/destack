@@ -4,6 +4,8 @@ import * as style from "@destack/style";
 export const chrome = style.defineConsts({
     /** The corner radius of a window. */
     radius: "10px",
+    /** The corner radius of a phone. */
+    phone: "44px",
     /** The height of a browser's toolbar, its address bar. */
     toolbar: "2.75rem",
 });

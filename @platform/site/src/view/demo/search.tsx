@@ -355,7 +355,18 @@ function SearchPalette() {
                         onSearchChange={(typed) => demo().find(typed)}
                         close={() => demo().closeSearch()}
                     >
-                        <PaletteField />
+                        <PaletteField>
+                            <Button
+                                isIconOnly
+                                size="sm"
+                                variant="ghost"
+                                aria-label={locale().render(t.context("action")`Close`)}
+                                xstyle={styles.close}
+                                onClick={() => demo().closeSearch()}
+                            >
+                                <Icon icon="x" />
+                            </Button>
+                        </PaletteField>
                         <PaletteTabs>
                             <TypeFilter types={types()} onToggle={toggle} />
                         </PaletteTabs>
@@ -520,6 +531,9 @@ function ObjectDetail(properties: { readonly object: SpaceObject }) {
     );
 }
 
+/** A space as narrow as a phone, which the search fills. */
+const NARROW = "@container (width < 36rem)";
+
 /** Raise the palette into place. */
 const raised = style.keyframes({
     from: { opacity: 0, transform: "translateY(6px)" },
@@ -534,8 +548,8 @@ const styles = style.create({
         display: "grid",
         inset: 0,
         justifyItems: "center",
-        paddingBlock: space[6],
-        paddingInline: space[4],
+        paddingBlock: { default: space[6], [NARROW]: 0 },
+        paddingInline: { default: space[4], [NARROW]: 0 },
         position: "absolute",
         zIndex: 5,
     },
@@ -545,13 +559,15 @@ const styles = style.create({
         animationName: raised,
         animationTimingFunction: motion.easingStandard,
         backgroundColor: color.popover,
-        borderRadius: radius[5],
-        boxShadow: shadow.overlay,
+        borderRadius: { default: radius[5], [NARROW]: 0 },
+        boxShadow: { default: shadow.overlay, [NARROW]: "none" },
         display: "flex",
         inlineSize: "min(46rem, 100%)",
-        blockSize: "min(27rem, 100%)",
+        blockSize: { default: "min(27rem, 100%)", [NARROW]: "100%" },
         overflow: "hidden",
     },
+    // close from a narrow space, where nothing around can be tapped
+    close: { display: { default: "none", [NARROW]: "inline-flex" } },
     // fill the panel, which a short browser cuts
     window: { height: "100%" },
     detail: { display: "flex", flexDirection: "column", gap: space[3] },

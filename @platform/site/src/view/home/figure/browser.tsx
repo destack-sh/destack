@@ -2,6 +2,7 @@ import * as style from "@destack/style";
 import { media } from "@destack/style/media.stylex";
 import { color, stroke } from "@destack/theme/tokens.stylex";
 
+import { palette } from "../../palette.stylex";
 import { chrome } from "./chrome.stylex";
 import { surfaces } from "@destack/theme/surface.stylex";
 
@@ -10,20 +11,46 @@ export const browserStyles = style.create({
     browser: {
         // paint the page area in the page colour, as a browser shows the site's background
         backgroundColor: surfaces.ground,
-        borderBlockWidth: stroke.border,
         borderColor: color.border,
-        // square the window on phones, where it runs edge to edge
-        borderInlineWidth: { default: stroke.border, [media.maxMd]: 0 },
-        borderRadius: { default: chrome.radius, [media.maxMd]: 0 },
+        borderRadius: chrome.radius,
         borderStyle: "solid",
+        borderWidth: stroke.border,
         color: color.foreground,
         display: "grid",
         fontSize: "0.8125rem",
         gridTemplateColumns: "minmax(0, 1fr)",
-        gridTemplateRows: { default: "auto minmax(0, 1fr)", [media.maxMd]: "minmax(0, 1fr)" },
+        gridTemplateRows: "auto minmax(0, 1fr)",
         height: "100%",
         minHeight: 0,
         overflow: "hidden",
+    },
+    // frame your space on a phone in its bezel
+    phone: {
+        borderColor: { default: color.border, [media.maxMd]: palette.bezel },
+        borderRadius: { default: chrome.radius, [media.maxMd]: chrome.phone },
+        borderWidth: { default: stroke.border, [media.maxMd]: "7px" },
+    },
+    // round the shadow with the window
+    cast: { borderRadius: { default: chrome.radius, [media.maxMd]: chrome.phone } },
+    // stand over the app on a phone alone
+    status: {
+        display: { default: "none", [media.maxMd]: "block" },
+        gridColumn: "1 / -1",
+        gridRow: "1",
+    },
+    clock: { blockSize: "44px" },
+    // show the address in the middle, as the browser of a phone does
+    site: {
+        alignItems: "center",
+        backgroundColor: color.muted,
+        borderRadius: "999px",
+        color: color.mutedForeground,
+        display: "flex",
+        gap: "0.5rem",
+        height: "2.25rem",
+        justifyContent: "center",
+        marginBlock: "0.25rem",
+        marginInline: "1rem",
     },
     // drop the browser on phones, where the app fills the screen
     bars: { display: { default: "block", [media.maxMd]: "none" }, minWidth: 0 },
@@ -108,12 +135,12 @@ export const browserStyles = style.create({
     native: {
         "--titlebar-area-height": { default: "2.5rem", [media.maxMd]: "0px" },
         "--titlebar-area-x": { default: "4.5rem", [media.maxMd]: "0px" },
-        gridRow: "1 / -1",
+        gridRow: { default: "1 / -1", [media.maxMd]: "2" },
     },
     // measure the space inside as its size container
     viewport: {
         gridColumn: "1 / -1",
-        gridRow: { default: "2", [media.maxMd]: "1" },
+        gridRow: "2",
         containerType: "size",
         minHeight: 0,
         overflow: "clip",
