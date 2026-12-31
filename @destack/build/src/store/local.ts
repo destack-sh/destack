@@ -71,6 +71,9 @@ const PLACE_BATCH = 64;
 /** The file every process using a store locks shared. */
 const STORE_LOCK = "store.lock";
 
+/** The extension of the record of a realized tree. */
+const RECORD_EXTENSION = ".json";
+
 /** The file with what a store's last collection found. */
 const COLLECTION_FILE = "collection.json";
 
@@ -994,7 +997,10 @@ export class LocalBuildStore
             runtime,
             ...(this.layer.digest === undefined ? {} : { layer: this.layer.digest }),
         };
-        const record = join(this.realized, `${await Digest.json(inputs, crypto)}.json`);
+        const record = join(
+            this.realized,
+            `${await Digest.json(inputs, crypto)}${RECORD_EXTENSION}`,
+        );
         const text = await files.readTextFile(record).catch(FileSystemError.absent);
         const recorded =
             text === undefined ? undefined : RealizedTree.safeParse(JSON.parse(text)).data;
@@ -1245,9 +1251,21 @@ export class LocalBuildStore
 
     /** Delete what nothing retains, with the trees and pooled copies of dropped builds. */
     override async prune(): Promise<void> {
-        // delete the blobs nothing retains
+        // delete the blobs nothing retains, then the directories
         await super.prune();
+        await this.clean();
 
+        // delete the records that interrupted writes left
+        const { files } = this.environment;
+        for (const name of await LocalBuildStore.#entries(this.realized, files)) {
+            if (!name.endsWith(RECORD_EXTENSION)) {
+                await this.#removeRecord(name);
+            }
+        }
+    }
+
+    /** Delete the trees and pooled copies of dropped builds, also while builds are written. */
+    override async clean(): Promise<void> {
         // delete its own trees of the builds whose manifests the store no longer has, whole or in part
         const { files } = this.environment;
         const entries = this.#pruning === "owned" ? await files.readDirectory(this.trees) : [];
@@ -1269,27 +1287,23 @@ export class LocalBuildStore
             }
         }
 
-        // delete interrupted records, records of earlier formats, and those whose directories are gone
-        for (const name of await LocalBuildStore.#entries(this.realized, files)) {
+        // delete records of earlier formats, and those whose directories are missing
+        const names = await LocalBuildStore.#entries(this.realized, files);
+        for (const name of names.filter((each) => each.endsWith(RECORD_EXTENSION))) {
             const path = join(this.realized, name);
-            const recorded = name.endsWith(".json")
-                ? RealizedTree.safeParse(JSON.parse(await files.readTextFile(path))).data
-                : undefined;
+            const text = await files.readTextFile(path);
+            const recorded = RealizedTree.safeParse(JSON.parse(text)).data;
             const isWhole = await Promise.all(
                 Object.values(recorded?.packages ?? {}).map((entry) =>
                     files.exists(resolve(this.directory, entry.directory)),
                 ),
             );
             if (recorded === undefined || isWhole.includes(false)) {
-                this.scope.log.info("destack.build.store.removed", {
-                    "destack.build.path": path,
-                    "destack.build.reason": "stale_realized_tree",
-                });
-                await files.remove(path, { force: true });
+                await this.#removeRecord(name);
             }
         }
 
-        // delete the pooled builds the store no longer has, and what interrupted writes left
+        // delete the pooled builds the store no longer has
         const pooled = (await LocalBuildStore.#entries(this.pooled, files)).map((name) => ({
             name,
             digest: Digest.safeParse(name).data,
@@ -1305,6 +1319,16 @@ export class LocalBuildStore
                 await this.#remove(path);
             }
         }
+    }
+
+    /** Remove the record of a realized tree. */
+    async #removeRecord(name: string): Promise<void> {
+        const path = join(this.realized, name);
+        this.scope.log.info("destack.build.store.removed", {
+            "destack.build.path": path,
+            "destack.build.reason": "stale_realized_tree",
+        });
+        await this.environment.files.remove(path, { force: true });
     }
 
     /** Remove a directory whose name counts as whole, moving it away first. */

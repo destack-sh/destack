@@ -1667,6 +1667,9 @@ export class BuildStore<
         await this.blobs.collect(0);
     }
 
+    /** Delete the directories of dropped builds, none for a store without directories. */
+    async clean(): Promise<void> {}
+
     /** Store a build's content under a release, a new manifest over the same lists and files. */
     async release(
         digest: Digest,

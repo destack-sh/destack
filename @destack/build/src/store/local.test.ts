@@ -203,6 +203,43 @@ test("evict a build with its pooled copy and its tree", async () => {
     }).toEqual({ stored: [false, true], pooled: [newer], isTreeKept: false, size });
 });
 
+test("delete the directories of dropped builds", async () => {
+    // pool two builds with their trees, one of them rooted
+    const simulation = testSimulation();
+    const environment = simulation.environment("test");
+    const { files } = environment;
+    const directory = await files.makeTemporaryDirectory("test-stores-");
+    await using store = await LocalBuildStore.open(directory, environment);
+    const move = async (text: string) => {
+        const source = await written(text, environment.crypto);
+        const manifest = await store.move(await writtenDirectory(store, source));
+        await files.mkdir(join(store.trees, manifest), { recursive: true });
+
+        return manifest;
+    };
+    const used = await move("export const answer = 1;");
+    const unused = await move("export const answer = 2;");
+    await store.retain("space", new Set([used]));
+
+    // write a record beside it, and delete the blobs of the other build
+    const writing = join(store.realized, "record.json.writing");
+    await files.mkdir(store.realized, { recursive: true });
+    await files.writeTextFile(writing, "");
+    await store.blobs.release(await store.blobs.leases({ until: Number.MAX_SAFE_INTEGER }));
+    await store.blobs.collect(0);
+    await store.clean();
+
+    // expect the directories of the rooted build alone
+    const names = async (path: string) =>
+        (await files.readDirectory(path)).map(({ name }) => name).toSorted();
+    expect({
+        isDropped: !(await store.contains(unused)),
+        pooled: await names(store.pooled),
+        trees: await names(store.trees),
+        isWriting: await files.exists(writing),
+    }).toEqual({ isDropped: true, pooled: [used], trees: [used], isWriting: true });
+});
+
 test("evict what the last run alone wrote before what every run uses", async () => {
     // cache a build in a first run
     const simulation = testSimulation();
