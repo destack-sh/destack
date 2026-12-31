@@ -224,6 +224,12 @@ export const Order = {
         namespace: Namespace = { extras: {} },
         isPresent = false,
     ): SQL {
+        // compare the keys as one row where they allow it, which an index seeks to
+        const compared = compareRow(order, table, row, namespace);
+        if (compared !== undefined) {
+            return compared;
+        }
+
         // match the leading keys and follow on the next
         const alternatives = order.map((key, position) =>
             combine(
@@ -482,6 +488,31 @@ function equal(table: Table, key: OrderKey, row: Row, namespace: Namespace): SQL
     return value === null || value === undefined
         ? sql`${field} IS NULL`
         : sql`${field} = ${bindSortKey(table, field, key, value)}`;
+}
+
+/** Match rows after a row by one comparison, absent for mixed directions or optional keys. */
+function compareRow(order: Order, table: Table, row: Row, namespace: Namespace): SQL | undefined {
+    // require several columns without nulls in one direction
+    const [first] = order;
+    const fields = order.map((key) => Order.sortKey(table, key, namespace));
+    const isComparable =
+        order.length > 1 &&
+        order.every((key) => key.direction === first?.direction) &&
+        fields.every(isRequired);
+    if (first === undefined || !isComparable) {
+        return undefined;
+    }
+
+    // bind the row's values as each field reads them
+    const values = order.map((key, index) => {
+        const field = present(fields[index], `the field of '${key.column}'`);
+        const value = present(row[key.column], `the value of '${key.column}'`);
+
+        return bindSortKey(table, field, key, value);
+    });
+    const comparison = sql.raw(first.direction === "asc" ? ">" : "<");
+
+    return sql`(${sql.join(fields, sql.raw(", "))}) ${comparison} (${sql.join(values, sql.raw(", "))})`;
 }
 
 /** Match rows after a row's value of one key. */
