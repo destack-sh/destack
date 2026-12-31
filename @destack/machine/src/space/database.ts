@@ -96,6 +96,9 @@ export const ReleaseTypes = schema.object({
 /** The types a release stores in its space's main database. */
 export type ReleaseTypes = schema.Infer<typeof ReleaseTypes>;
 
+/** Release description cache cap: 13 default apps times ~20 release versions (~2 MiB). */
+const MAX_DESCRIBED = 256;
+
 /** A space's main database definition: kernel tables, replicas, events and ephemeral types. */
 export class SpaceDatabase {
     /** The main database every space stores. */
@@ -106,6 +109,10 @@ export class SpaceDatabase {
     readonly kinds: readonly EventKind[];
     /** The servers' ephemeral object types. */
     readonly ephemeral: readonly ObjectType[];
+    /** Described release states cached by immutable content digest across spaces. */
+    readonly #described = new Map<Digest, Promise<DatabaseState>>();
+    /** Cached replica table state shared across every space open. */
+    #replicatedState: DatabaseState | undefined;
 
     /** Set the tables, replicas, event kinds and ephemeral types of spaces. */
     constructor(fields: Pick<SpaceDatabase, "main" | "replicated" | "kinds" | "ephemeral">) {
@@ -277,15 +284,47 @@ export class SpaceDatabase {
         return { tables: { sqlite: list("sqlite"), postgresql: list("postgresql") } };
     }
 
+    /** Describe a release's tables once per content digest, bounded to recent digests. */
+    describeDigest(digest: Digest, read: () => Promise<ReleaseTypes>): Promise<DatabaseState> {
+        // reuse a cached digest description
+        const cached = this.#described.get(digest);
+        if (cached !== undefined) {
+            this.#described.delete(digest);
+            this.#described.set(digest, cached);
+
+            return cached;
+        }
+
+        // evict the oldest entry when at capacity
+        if (this.#described.size >= MAX_DESCRIBED) {
+            const oldest = this.#described.keys().next().value;
+            if (oldest !== undefined) {
+                this.#described.delete(oldest);
+            }
+        }
+        const pending = read()
+            .then((types) => this.describe(types))
+            .catch((error: unknown) => {
+                this.#described.delete(digest);
+                throw error;
+            });
+        this.#described.set(digest, pending);
+
+        return pending;
+    }
+
     /** List the replicas and the tables of a main database's states. */
     tables(
         states: readonly DatabaseState[],
         { dialect }: Pick<DatabaseConnection, "dialect">,
     ): (readonly TableState[])[] {
-        const names = new Set(this.replicated.map((table) => table[TABLE].sqlName));
-        const replicas = DatabaseState.of(this.replicated, { replicated: names });
+        // build the replicated kernel state once per machine
+        if (this.#replicatedState === undefined) {
+            const names = new Set(this.replicated.map((table) => table[TABLE].sqlName));
+            this.#replicatedState = DatabaseState.of(this.replicated, { replicated: names });
+        }
 
-        return [replicas, ...states].map((state) => state.tables[dialect]);
+        return [this.#replicatedState, ...states].map((state) => state.tables[dialect]);
     }
 
     /** Digest a release's build and states, or the tables a checkout declares, as their stamp. */
