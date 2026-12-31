@@ -134,6 +134,9 @@ import { OriginView } from "../gateway/view.ts";
 /** How long the machine's and its spaces' services drain accepted requests at a stop. */
 export const DRAIN_TIMEOUT_MILLISECONDS = 10000;
 
+/** How often it deletes the directories of dropped builds: hourly, as the grace of their blobs. */
+const CLEAN_MILLISECONDS = 60 * 60_000;
+
 /** How often it purges the expired copies in its bucket: daily. */
 const PURGE_MILLISECONDS = 24 * 60 * 60_000;
 
@@ -1824,6 +1827,10 @@ export class Machine implements AsyncDisposable {
                 }
             });
         });
+
+        // delete the directories of dropped builds
+        const milliseconds = CLEAN_MILLISECONDS;
+        tasks.repeat(() => this.builds.clean(), { milliseconds, clock, report });
 
         // close the idle spaces
         const { idleInterval } = this.pool;
