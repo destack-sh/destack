@@ -936,17 +936,13 @@ export class ProcessRuntime implements Runtime {
 
     /** Refuse an image whose builds Bun loads run a native addon. */
     async #requireNoAddon(image: BuildImage): Promise<void> {
-        // read each build in the closure once and scan its run files in parallel
-        const readers = new Map<Digest, Promise<BuildReader>>();
-        const read = (needed: Digest): Promise<BuildReader> => {
-            let reader = readers.get(needed);
-            if (reader === undefined) {
-                reader = this.#packages.contents(needed);
-                readers.set(needed, reader);
-            }
-
-            return reader;
-        };
+        // open the image's builds in one batch and scan its run files in parallel
+        const readers = await this.#packages.readers(BuildImage.builds(image), [
+            "outputs",
+            "exports",
+        ]);
+        const read = (needed: Digest): Promise<BuildReader> =>
+            Promise.resolve(present(readers.get(needed), `build '${needed}'`));
         const loaded = await BuildImage.loads(image, BUN_RUNTIME, read);
         const found = await Promise.all(
             [...loaded].map(async (build) => {

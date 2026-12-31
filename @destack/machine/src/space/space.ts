@@ -1927,12 +1927,17 @@ export class Space {
             // link the image's builtins, as its tree does
             const hosted = await this.builds.host(await this.builds.image(image));
 
-            // read the image's builds and map their exports
-            const builds = { "destack.build.count": BuildImage.builds(hosted).length };
+            // open the image's builds in one batch and map their exports
+            const imageBuilds = BuildImage.builds(hosted);
+            const builds = { "destack.build.count": imageBuilds.length };
 
-            return await this.machine.scope.span("destack.build.imports", builds, () =>
-                BuildImage.imports(hosted, runtime, base, (digest) => this.builds.contents(digest)),
-            );
+            return await this.machine.scope.span("destack.build.imports", builds, async () => {
+                const readers = await this.builds.readers(imageBuilds, ["exports"]);
+
+                return await BuildImage.imports(hosted, runtime, base, (digest) =>
+                    Promise.resolve(present(readers.get(digest), `build '${digest}'`)),
+                );
+            });
         });
     }
 
