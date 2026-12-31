@@ -118,6 +118,8 @@ export interface InspectorFieldProperties {
     readonly name: string;
     /** The member of a structured field, the whole field by default. */
     readonly member?: string;
+    /** The action that sets the member by an input of its name, the field's setter by default. */
+    readonly action?: Action;
 }
 
 /** Render a field of the inspected objects with its mark inside, such as a width. */
@@ -143,6 +145,7 @@ export function InspectorField(properties: InspectorFieldProperties): JSX.Elemen
                             rows={rows()}
                             name={properties.name}
                             member={member()}
+                            action={properties.action}
                         />
                     )}
                 </Show>
