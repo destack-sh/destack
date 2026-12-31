@@ -22,13 +22,11 @@ import {
 } from "@destack/schema";
 import { space, AccountReference } from "@destack/account/object";
 import { Failure } from "@destack/error";
-import { installationRevision } from "./revision.ts";
+import { installation } from "./installation.ts";
+import { InstallationRevision } from "./revision.ts";
 import { InstallationError } from "../error/index.ts";
 import { argument, plural, t } from "@destack/locale";
 import { defineJob, defineWorkflow } from "@destack/workflow";
-
-/** The succeeded builds a space retains per package source: ten builds of about 1 MB keep 10 MB. */
-export const RETAINED_BUILDS = 10;
 
 /** Where a build stands: compiling, or finished one of three ways. */
 export const BUILD_STATES = ["running", "succeeded", "failed", "cancelled"] as const;
@@ -257,17 +255,6 @@ export type BuildState =
 /** One recorded build: a succeeded build has its image, a failed build its failure. */
 export type Build = Omit<SelectRecord<typeof build.table>, keyof BuildState> & BuildState;
 
-/** What build retention retains and drops. */
-export interface BuildRetention {
-    /** The images of the retained builds, releases among them. */
-    readonly retained: ReadonlySet<Digest>;
-    /** The unexpired builds retention drops. */
-    readonly expired: readonly {
-        readonly id: Identifier<"build">;
-        readonly scope: Identifier<"space">;
-    }[];
-}
-
 /** The builds a space has: compiled from a commit, or pulled as a release. */
 export const Build = {
     /** Narrow a build row by its state, failing on a row the table's checks refuse. */
@@ -419,23 +406,27 @@ export const Build = {
         return Build.require(reader, spaceId, id);
     },
 
-    /** Read the latest builds of each source that retention retains. */
-    async retention(database: DatabaseConnection, count: number): Promise<BuildRetention> {
-        // read each build revisions apply once
-        const revisions = await database
-            .selectDistinct({ build: installationRevision.table.buildId })
-            .from(installationRevision.table);
-        const appliedBuilds = new Set(revisions.map((revision) => revision.build));
-        const retained = new Set<Digest>();
+    /** Find the builds that no installation needs and that are not the latest of their source. */
+    async unused(
+        database: DatabaseConnection,
+    ): Promise<{ readonly id: Identifier<"build">; readonly scope: Identifier<"space"> }[]> {
+        // read the builds that installations run or ran last
+        const revisions = await InstallationRevision.recent(database);
+        const used = new Set<string>(revisions.map((revision) => revision.build));
 
-        // group the unexpired builds by space and package source, newest first
+        // add the builds that installations select
+        const { versionType, versionId } = installation.table;
+        const selected = await database
+            .select({ build: versionId })
+            .from(installation.table)
+            .where(eq(versionType, build.name));
+        for (const row of selected) {
+            used.add(present(row.build, "a selected build"));
+        }
+
+        // group the stored builds by space and source, the latest first
         const builds = await database
-            .select({
-                id: build.table.id,
-                scope: build.table.scope,
-                source: build.table.source,
-                image: build.table.image,
-            })
+            .select({ id: build.table.id, scope: build.table.scope, source: build.table.source })
             .from(build.table)
             .where(and(eq(build.table.state, "succeeded"), isNull(build.table.expiredAt)))
             .orderBy(desc(build.table.finishedAt), desc(build.table.id));
@@ -443,22 +434,14 @@ export const Build = {
             JSON.stringify([row.scope, sourcePackage(row.source)]),
         );
 
-        // retain each group's latest builds
-        const expired: { readonly id: Identifier<"build">; readonly scope: Identifier<"space"> }[] =
-            [];
-        for (const rows of groups.values()) {
-            for (const [position, row] of rows.entries()) {
-                // retain the latest builds and every applied one, and expire the rest
-                const id = schema.identifier("build").parse(row.id);
-                if (position < count || appliedBuilds.has(id)) {
-                    retained.add(present(row.image, "a succeeded build's image"));
-                } else {
-                    expired.push({ id, scope: schema.identifier("space").parse(row.scope) });
-                }
-            }
-        }
-
-        return { retained, expired };
+        return [...groups.values()].flatMap(([, ...earlier]) =>
+            earlier
+                .filter(({ id }) => !used.has(id))
+                .map(({ id, scope }) => ({
+                    id: schema.identifier("build").parse(id),
+                    scope: schema.identifier("space").parse(scope),
+                })),
+        );
     },
 };
 

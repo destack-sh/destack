@@ -23,9 +23,9 @@ import { RequestId, Scope, Subject } from "@destack/sync";
 import {
     build,
     Build,
-    RETAINED_BUILDS,
     BuildSource,
     compile,
+    installation,
     installationRevision,
 } from "@destack/installation/object";
 import { InstallationError } from "@destack/installation/error";
@@ -100,18 +100,18 @@ export function pushMount(builds: BuildStore): MountFetch {
     };
 }
 
-/** Expire the builds retention drops, and leave their blobs to garbage collection. */
+/** Expire the unused builds, and leave their blobs to garbage collection. */
 async function expireBuilds(
     objects: Pick<ObjectStore, "database" | "as" | "mutate" | "environment">,
     now: number,
 ): Promise<void> {
-    const { expired } = await Build.retention(objects.database, RETAINED_BUILDS);
-    if (expired.length > 0) {
+    const unused = await Build.unused(objects.database);
+    if (unused.length > 0) {
         await objects.mutate(
             objects.as(build),
             {
                 id: RequestId.create(objects.environment),
-                calls: expired.map((row) =>
+                calls: unused.map((row) =>
                     build.call("update", { ...build.target(row), expiredAt: now }),
                 ),
             },
@@ -125,10 +125,17 @@ export function buildServer(options: BuildOptions): ObjectServer<typeof build> {
     return {
         controllers: [
             {
-                // expire a space's builds past its retention
+                // expire the unused builds of a space
                 name: "expire",
                 by: ["scope"],
-                reads: [{ table: installationRevision.table, fields: [], on: { scope: "scope" } }],
+                reads: [
+                    { table: installationRevision.table, fields: [], on: { scope: "scope" } },
+                    {
+                        table: installation.table,
+                        fields: ["desiredId", "deployedId", "currentId", "previousId", "versionId"],
+                        on: { scope: "scope" },
+                    },
+                ],
                 reconcile: ({ store }) => expireBuilds(store, store.clock.now()),
             },
         ],

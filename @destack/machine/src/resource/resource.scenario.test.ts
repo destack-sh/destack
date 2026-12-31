@@ -195,8 +195,8 @@ test("retry failed provisioning", async () => {
     expect(failure).toEqual(null);
 });
 
-/** The builds of a source a space retains by default, the build retention setting's default. */
-const RETAINED = 10;
+/** The builds of a source that stay without an installation: the latest one. */
+const RETAINED = 1;
 
 /** How long a build store leases what it stores for a root to retain: half an hour. */
 const LEASE_MILLISECONDS = 30 * 60_000;
@@ -208,7 +208,7 @@ const GRACE_MILLISECONDS = 60 * 60_000;
 const WEEK_MILLISECONDS = 7 * 24 * 60 * 60_000;
 
 test("collect expired builds", async () => {
-    // record one build more of the fixture's checkout than the space retains by default, a millisecond apart
+    // record one build more of the fixture's checkout than stays, a millisecond apart
     const fixture = await TestSpace.open();
     const { simulation } = fixture;
     const { clock } = simulation;

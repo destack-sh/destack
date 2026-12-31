@@ -428,7 +428,7 @@ test("skip images outside the space", async () => {
     await fixture.database.transaction(async (transaction) => {
         for (const [key, source, image] of [
             ["layer", commit, shipped.image],
-            ["lost", commit, lost],
+            ["lost", { ...commit, directory: "lost" }, lost],
             ["pulled", release, pulled],
         ] as const) {
             const id = Identifier.create("build", environment);

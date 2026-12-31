@@ -1,10 +1,17 @@
 import { Scope } from "@destack/sync";
 import { Failure } from "@destack/error";
-import { Commit, Identifier, schema, Digest, present } from "@destack/schema";
+import { Commit, Identifier, Digest, present } from "@destack/schema";
 import { expect, test, refusal } from "@destack/test";
+import { eq } from "@destack/db";
 import { Recording } from "@destack/test/scenario";
 import { TestDatabase } from "@destack/db/test";
-import { Build, build, installationRevision, BuildSource } from "@destack/installation/object";
+import {
+    Build,
+    build,
+    installation,
+    installationRevision,
+    BuildSource,
+} from "@destack/installation/object";
 import {
     NOTES_RELEASE,
     fixtureBuild,
@@ -30,7 +37,7 @@ const STRESS_BUILDS = 2000;
 /** The directories the stress test builds from, each a source of its own. */
 const STRESS_SOURCES = 4;
 
-test("retain builds by source", async () => {
+test("expire unused builds", async () => {
     const fixture = await TestSpace.open();
     const { database } = fixture;
     const now = fixture.machine.clock.now();
@@ -71,13 +78,13 @@ test("retain builds by source", async () => {
         return id;
     };
     const oldest = await record(".", Digest.parse("a".repeat(64)), now - 4000);
-    const dropped = await record(".", Digest.parse("b".repeat(64)), now - 3000);
-    await record(".", Digest.parse("c".repeat(64)), now - 2000);
+    const second = await record(".", Digest.parse("b".repeat(64)), now - 3000);
+    const third = await record(".", Digest.parse("c".repeat(64)), now - 2000);
     await record(".", null, now - 1500);
     await record(".", Digest.parse("d".repeat(64)), now - 1000);
     await record("tools", Digest.parse("e".repeat(64)), now - 5000);
 
-    // apply the oldest build in a revision, as the rows retention reads record it
+    // run the oldest build
     await insertInstallation(
         database,
         {
@@ -91,12 +98,11 @@ test("retain builds by source", async () => {
         },
         now,
     );
+    const revisionId = Identifier.create("installation-revision", fixture.environment);
     await database.transaction(
         async (transaction) =>
             await transaction.insert(installationRevision.table).values({
-                id: schema
-                    .identifier("installation-revision")
-                    .parse("installation-revision-01996ab0-0000-7000-8000-0000000000f1"),
+                id: revisionId,
                 scope: ids.space,
                 installationId: ids.notes,
                 buildId: oldest,
@@ -112,24 +118,24 @@ test("retain builds by source", async () => {
                 updatedAt: now,
             }),
     );
+    await database.transaction(
+        async (transaction) =>
+            await transaction
+                .update(installation.table)
+                .set({
+                    currentId: revisionId,
+                })
+                .where(eq(installation.table.id, ids.notes)),
+    );
 
-    // retain two builds of each source
-    const { retained, expired } = await Build.retention(database, 2);
-
-    // retain the builds the retention keeps and Home's, and expire the dropped one
-    expect([[...retained].toSorted(), expired]).toEqual([
-        [
-            Digest.parse("a".repeat(64)),
-            Digest.parse("c".repeat(64)),
-            Digest.parse("d".repeat(64)),
-            fixture.images.home,
-            Digest.parse("e".repeat(64)),
-        ].toSorted(),
-        [{ id: dropped, scope: ids.space }],
+    // find the builds that nothing runs, but for the latest of each source
+    expect(await Build.unused(database)).toEqual([
+        { id: third, scope: ids.space },
+        { id: second, scope: ids.space },
     ]);
 });
 
-test("decide retention in bulk", async () => {
+test("find unused builds in bulk", async () => {
     // record many builds of a few directories in one space, its machine stopped so no job reads beside
     const fixture = await TestSpace.open();
     await fixture.stop();
@@ -170,25 +176,18 @@ test("decide retention in bulk", async () => {
             ),
     );
 
-    // retain two builds of each source, counting the statements
+    // find the unused builds, counting the statements
     const before = await Recording.read(fixture.simulation.telemetry);
-    const { retained, expired } = await Build.retention(database, 2);
+    const unused = await Build.unused(database);
     const statements = (await Recording.read(fixture.simulation.telemetry))
         .since(before)
         .count(TestDatabase.statements(database));
 
-    // retain the latest two of each source and expire the rest
-    expect({
-        retained: retained.size,
-        expired: expired.length,
-    }).toEqual({
-        // the latest two of each source, and the build the stack's revision applies
-        retained: 2 * STRESS_SOURCES + 1,
-        expired: STRESS_BUILDS - 2 * STRESS_SOURCES,
-    });
+    // find all but the latest of each source
+    expect(unused.length).toBe(STRESS_BUILDS - STRESS_SOURCES);
 
-    // read the builds once and the applied ones at most once, as the connection may still hold them
-    expect(statements).toBeLessThanOrEqual(2);
+    // read the used, the selected and the stored builds once each
+    expect(statements).toBe(3);
 });
 
 /** The output the builds compile. */

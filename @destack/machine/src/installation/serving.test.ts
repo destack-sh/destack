@@ -1,12 +1,14 @@
 import { principal } from "@destack/access";
 import {
     build,
+    installation,
     Installation,
     InstallationRevision,
     installationRevision,
 } from "@destack/installation/object";
+import { and, eq } from "@destack/db";
 import type { DatabaseConnection } from "@destack/db/database";
-import { Digest, Identifier } from "@destack/schema";
+import { Digest, Identifier, present } from "@destack/schema";
 import { Scope } from "@destack/sync";
 import { expect, refusal, test } from "@destack/test";
 import { ids, insertInstallation, NOTES_RELEASE, openSpaceDatabase } from "../test/index.ts";
@@ -60,12 +62,12 @@ function imageOf(digit: string): Digest {
     return Digest.parse(digit.repeat(64));
 }
 
-/** Record a revision of an installation at a time, of a build with an image or a cancelled one. */
+/** Record a revision of an installation at a time, of a build with an image. */
 async function insertRevision(
     database: DatabaseConnection,
     installationId: Identifier<"installation">,
     createdAt: number,
-    image: Digest | null,
+    image: Digest,
 ): Promise<void> {
     // describe the build of a release of the hour
     const { environment } = database.state;
@@ -75,7 +77,7 @@ async function insertRevision(
         kind: "release",
         version: "2026.9.0",
         package: ids.package,
-        image: image ?? imageOf("0"),
+        image,
     } as const;
     const key = `${installationId} ${String(createdAt)}`;
 
@@ -86,8 +88,8 @@ async function insertRevision(
             id: buildId,
             source,
             key,
-            outputs: image === null ? null : ["browser"],
-            state: image === null ? "cancelled" : "succeeded",
+            outputs: ["browser"],
+            state: "succeeded",
             image,
             startedAt: createdAt,
             finishedAt: createdAt,
@@ -109,8 +111,8 @@ async function insertRevision(
     });
 }
 
-test("list the images a space ran since a time", async () => {
-    // install two apps, whose revisions ran at given hours, one of them never built
+test("list the builds an installation runs and ran before", async () => {
+    // install two apps, whose revisions ran at given hours
     const { database } = await openSpaceDatabase();
     const HOUR = 60 * 60_000;
     const board = Identifier.create("installation", database.state.environment);
@@ -129,23 +131,45 @@ test("list the images a space ran since a time", async () => {
     for (const [installationId, hour, built] of [
         [ids.notes, 1, "a"],
         [ids.notes, 2, "b"],
-        [ids.notes, 3, null],
-        [ids.notes, 11, "c"],
-        [ids.notes, 12, "d"],
+        [ids.notes, 3, "c"],
+        [ids.notes, 4, "d"],
         [board, 1, "e"],
-        [board, 2, "f"],
     ] as const) {
-        const at = hour * HOUR;
-        await insertRevision(database, installationId, at, built === null ? null : imageOf(built));
+        await insertRevision(database, installationId, hour * HOUR, imageOf(built));
     }
 
-    // expect those since the tenth hour, and each app's last built one before
-    const ran = await InstallationRevision.since(database, ids.space, 10 * HOUR);
+    // run the first build of each, with another before it
+    const { table } = installationRevision;
+    const revisionOf = async (installationId: Identifier<"installation">, hour: number) => {
+        const [row] = await database
+            .select({ id: table.id })
+            .from(table)
+            .where(and(eq(table.installationId, installationId), eq(table.createdAt, hour * HOUR)));
+
+        return present(row, "the revision").id;
+    };
+    const notes = {
+        currentId: await revisionOf(ids.notes, 1),
+        previousId: await revisionOf(ids.notes, 3),
+    };
+    const first = await revisionOf(board, 1);
+    await database.transaction(async (transaction) => {
+        await transaction
+            .update(installation.table)
+            .set(notes)
+            .where(eq(installation.table.id, ids.notes));
+        await transaction
+            .update(installation.table)
+            .set({ currentId: first })
+            .where(eq(installation.table.id, board));
+    });
+
+    // expect the build that runs, and the one before
+    const ran = await InstallationRevision.recent(database);
     const listed = ran.map((each) => [each.installationId === board, each.image]);
     expect(listed.toSorted((left, right) => String(left).localeCompare(String(right)))).toEqual([
-        [false, imageOf("b")],
+        [false, imageOf("a")],
         [false, imageOf("c")],
-        [false, imageOf("d")],
-        [true, imageOf("f")],
+        [true, imageOf("e")],
     ]);
 });

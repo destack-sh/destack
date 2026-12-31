@@ -1,6 +1,6 @@
 import { installation } from "./installation.ts";
 import { none, through } from "@destack/access";
-import { and, eq, gte, isNotNull, isNull, lt, max, or, type SelectRecord } from "@destack/db";
+import { and, eq, isNotNull, isNull, or, type SelectRecord } from "@destack/db";
 import type { DatabaseConnection, Snapshot } from "@destack/db/database";
 import { Decision, defineObject, field, type ObjectOf, presentable } from "@destack/object";
 import { PackageId, PackageBuild } from "@destack/package";
@@ -164,42 +164,38 @@ export const InstallationRevision = {
         return builds.root(packageId, built.image);
     },
 
-    /** List the images a space ran since a time, with the one each installation ran then. */
-    async since(
-        database: DatabaseConnection,
-        spaceId: Identifier<"space">,
-        time: number,
-    ): Promise<{ readonly installationId: Identifier<"installation">; readonly image: Digest }[]> {
-        // find the last built revision of each installation before the time, which it ran then
-        const { installationId, createdAt, scope, buildId } = installationRevision.table;
-        const built = and(
-            eq(scope, spaceId),
-            isNull(build.table.expiredAt),
-            isNotNull(build.table.image),
-        );
-        const before = await database
-            .select({ installationId, createdAt: max(createdAt) })
-            .from(installationRevision.table)
-            .innerJoin(build.table, eq(build.table.id, buildId))
-            .where(and(built, lt(createdAt, time)))
-            .groupBy(installationId);
-
-        // read its image and those of every revision since
-        const ran = before.map((each) =>
-            and(
-                eq(installationId, each.installationId),
-                eq(createdAt, present(each.createdAt, "a time")),
-            ),
-        );
+    /** List the stored builds that installations run, are about to run or ran before. */
+    async recent(database: DatabaseConnection): Promise<
+        {
+            readonly installationId: Identifier<"installation">;
+            readonly build: Identifier<"build">;
+            readonly image: Digest;
+        }[]
+    > {
+        // read the builds of the revisions that installations refer to
+        const { id, installationId, buildId } = installationRevision.table;
+        const { desiredId, deployedId, currentId, previousId } = installation.table;
         const revisions = await database
-            .selectDistinct({ installationId, image: build.table.image })
+            .select({ installationId, build: buildId, image: build.table.image })
             .from(installationRevision.table)
+            .innerJoin(installation.table, eq(installation.table.id, installationId))
             .innerJoin(build.table, eq(build.table.id, buildId))
-            .where(and(built, or(gte(createdAt, time), ...ran)));
+            .where(
+                and(
+                    or(
+                        eq(id, desiredId),
+                        eq(id, deployedId),
+                        eq(id, currentId),
+                        eq(id, previousId),
+                    ),
+                    isNull(build.table.expiredAt),
+                    isNotNull(build.table.image),
+                ),
+            );
 
         return revisions.map((revision) => ({
-            installationId: revision.installationId,
-            image: present(revision.image, "a built revision's image"),
+            ...revision,
+            image: present(revision.image, "the image of a revision's build"),
         }));
     },
 

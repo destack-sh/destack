@@ -109,13 +109,7 @@ import {
     type WorkloadContext,
     WorkloadInstance,
 } from "@destack/object/workload";
-import {
-    BuildImage,
-    BuildManifest,
-    BuildReader,
-    type ImportMap,
-    PAGE_MILLISECONDS,
-} from "@destack/package/manifest";
+import { BuildImage, BuildManifest, BuildReader, type ImportMap } from "@destack/package/manifest";
 import {
     type Connector,
     EGRESS_PROVIDER,
@@ -4237,7 +4231,7 @@ export class Space {
         installed: readonly InstallationBuild[],
         unavailable: readonly Digest[],
     ): Promise<void> {
-        // read the images it runs, and those open pages may run
+        // read the images it runs and ran before
         const images = installed.flatMap((each) =>
             each.previous === undefined ? [each.image] : [each.image, each.previous.image],
         );
@@ -4246,11 +4240,10 @@ export class Space {
         await this.machine.cache.retain(this.id, [...images, ...unavailable, ...ran]);
     }
 
-    /** List the images open pages of the space may run, those the machine still has. */
-    async revisions(): ReturnType<typeof InstallationRevision.since> {
+    /** List the images that the space runs or ran before, those that the machine still has. */
+    async revisions(): ReturnType<typeof InstallationRevision.recent> {
         // read what the space ran, then leave out the images the machine deleted since
-        const since = this.machine.clock.now() - PAGE_MILLISECONDS;
-        const images = await InstallationRevision.since(this.database, this.id, since);
+        const images = await InstallationRevision.recent(this.database);
         const { builds } = this.machine;
         const stores = await Promise.all(
             images.map(({ image }) =>
