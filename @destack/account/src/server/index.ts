@@ -1,6 +1,7 @@
 export * from "./server.ts";
 export * from "./account.ts";
 export * from "./client.ts";
+export * from "./contact.ts";
 export * from "./domain.ts";
 export * from "./hostname.ts";
 export * from "./group.ts";

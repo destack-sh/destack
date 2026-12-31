@@ -1,6 +1,7 @@
-import { accessRelationship, Contact, principal } from "@destack/access";
+import { accessRelationship, Contact, principal, Relationship } from "@destack/access";
+import type { RecordImage } from "@destack/db";
 import { type ObjectController, type ObjectReconciliation, relationship } from "@destack/object";
-import { ObjectReference, Scope } from "@destack/sync";
+import { type Call, ObjectReference, Scope, type Subject } from "@destack/sync";
 import { type User, user } from "../object/user.ts";
 
 /** The relationships of contacts. */
@@ -8,7 +9,7 @@ const CONTACTS = { subjectType: principal.contact.name };
 
 /** Relate each person to what others shared with their verified email address. */
 export const contactControllers: readonly ObjectController<typeof user>[] = [
-    // take each address something is shared with
+    // select each address with a share
     {
         name: "claim",
         by: ["id"],
@@ -30,7 +31,7 @@ export const contactControllers: readonly ObjectController<typeof user>[] = [
             await claim(person, reconciliation);
         },
     },
-    // take each person whose address changes
+    // select each person with a changed address
     // NOTE #Performance: a new release reads every user once
     {
         name: "verify",
@@ -63,36 +64,48 @@ async function claim(
     const shared = await relationships.findMany({ where: { subject: contact } });
     const owned = await relationships.findMany({ where: { subject } });
 
-    // leave out ended shares, and relations, which follow from the shares
-    const claimed = shared.filter((row) => row.roleId !== null && ends(row) > now);
-
-    // relate the person the same way, and the address no longer
-    for (const row of claimed) {
-        const revoke = relationship.call("delete", { ...relationship.in(row.scope), id: row.id });
-        const own = owned.find(
-            (each) =>
-                ObjectReference.key(each.object) === ObjectReference.key(row.object) &&
-                each.roleId === row.roleId,
-        );
-
-        // keep the person's own where it lasts as long
-        if (own !== undefined && ends(own) >= ends(row)) {
-            await mutate([revoke]);
-        }
-        // move it to the person otherwise, in place of their own
-        else {
-            const place = relationship.in(row.scope);
-            await mutate([
-                ...(own === undefined
-                    ? []
-                    : [relationship.call("delete", { ...place, id: own.id })]),
-                relationship.call("claim", { ...place, id: row.id, subject }),
-            ]);
-        }
+    // relate the person the same way, one share at a time
+    for (const calls of Addressee.claim(shared, owned, subject, now)) {
+        await mutate(calls);
     }
 }
 
-/** Read when a relationship ends, infinity for one without an expiry. */
-function ends(row: { readonly expiresAt: number | null }): number {
-    return row.expiresAt ?? Infinity;
-}
+/** An address that something is shared with, until its person claims it. */
+export const Addressee = {
+    /** List the calls that replace an address by its person, for each current share with it. */
+    claim(
+        shared: readonly RecordImage<typeof accessRelationship>[],
+        owned: readonly RecordImage<typeof accessRelationship>[],
+        subject: Subject,
+        now: number,
+    ): Call[][] {
+        // skip expired shares, and relations, which follow from the shares
+        const current = shared.filter(
+            (row) => row.roleId !== null && Relationship.until(row) > now,
+        );
+
+        return current.map((row) => {
+            // find the person's own share
+            const place = relationship.in(row.scope);
+            const own = owned.find(
+                (each) =>
+                    ObjectReference.key(each.object) === ObjectReference.key(row.object) &&
+                    each.roleId === row.roleId,
+            );
+
+            // leave the person's own where it lasts as long
+            if (own !== undefined && Relationship.until(own) >= Relationship.until(row)) {
+                return [relationship.call("delete", { ...place, id: row.id })];
+            }
+            // move it to the person otherwise, in place of their own
+            else {
+                const replaced = own === undefined ? [] : [own];
+
+                return [
+                    ...replaced.map(({ id }) => relationship.call("delete", { ...place, id })),
+                    relationship.call("claim", { ...place, id: row.id, subject }),
+                ];
+            }
+        });
+    },
+};
