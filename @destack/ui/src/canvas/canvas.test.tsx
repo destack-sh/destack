@@ -481,8 +481,8 @@ interface Touch {
     readonly expected?: readonly (readonly [number, number])[];
 }
 
-/** Open a canvas of one box with the changes it writes, and send it pointer events. */
-function openCanvas() {
+/** Open a canvas with the changes it writes, one box on it by default, and send it pointer events. */
+function openCanvas(shapes: readonly CanvasShape[] = [boxAt(0)]) {
     // keep the canvas's state and its changes
     let canvas: CanvasState | undefined;
     const Reader = () => {
@@ -493,7 +493,7 @@ function openCanvas() {
     const writes: CanvasChange[] = [];
     const { container } = render(() => (
         <Canvas
-            shapes={[boxAt(0)]}
+            shapes={shapes}
             name="Plan"
             newId={() => "drawn"}
             onShapesChange={(change) => {
@@ -672,6 +672,32 @@ test("draw to where the pen came up", () => {
         added.map(({ form }) => (form.kind === "stroke" ? form.points.slice(-3) : [])),
     );
     expect(ends).toEqual([[60, 10, 0.5]]);
+});
+
+test("leave the camera at the first shape a person draws", () => {
+    // start on an empty canvas in a view with a size
+    const { state, writes, send } = openCanvas([]);
+    const pen = { pointerId: 1, pointerType: "pen" } as const;
+    state.measure({ x: 0, y: 0, width: 400, height: 400 });
+    state.place();
+    state.use("draw");
+    flush();
+    const before = state.camera();
+
+    // draw a line in a corner
+    send("pointerdown", { ...pen, at: [10, 10] });
+    send("pointermove", { ...pen, at: [60, 30] });
+    send("pointerup", { ...pen, at: [60, 30] });
+
+    expect({
+        camera: state.camera(),
+        shapes: state.shapes().length,
+        writes: writes.length,
+    }).toEqual({
+        camera: before,
+        shapes: 1,
+        writes: 1,
+    });
 });
 
 test("pan by a finger once a pen draws", () => {
