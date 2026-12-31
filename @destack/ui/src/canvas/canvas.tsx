@@ -571,6 +571,27 @@ const styles = style.create({
         borderColor: swatch.accentMark,
         borderRadius: 2,
     }),
+    // divide a crop in thirds, visible on light and dark pictures
+    thirds: {
+        position: "absolute",
+        borderStyle: "solid",
+        borderColor: "white",
+        boxShadow: "0 0 0 0.5px color-mix(in srgb, black 40%, transparent)",
+        pointerEvents: "none",
+    },
+    columns: {
+        insetBlock: "-1px",
+        insetInline: "calc(100% / 3)",
+        borderBlockWidth: 0,
+        borderInlineWidth: "1px",
+    },
+    rows: {
+        insetBlock: "calc(100% / 3)",
+        insetInline: "-1px",
+        borderBlockWidth: "1px",
+        borderInlineWidth: 0,
+    },
+    divided: { position: "absolute", inset: 0, overflow: "hidden", pointerEvents: "none" },
     // show the rest of a cropped picture faint, which drags as the part does
     uncropped: (
         left: string,
@@ -2442,6 +2463,13 @@ export function CanvasSelection(): JSX.Element {
                             ),
                         )}
                     >
+                        {/* Thirds of a crop on the move */}
+                        <Show when={cropped() !== undefined && canvas.isDragging()}>
+                            <div data-slot="canvas-thirds" {...style.attrs(styles.divided)}>
+                                <div {...style.attrs(styles.thirds, styles.columns)} />
+                                <div {...style.attrs(styles.thirds, styles.rows)} />
+                            </div>
+                        </Show>
                         <Show when={isRotatable() && cropped() === undefined}>
                             <div
                                 data-handle="rotate"
