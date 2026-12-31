@@ -40,13 +40,13 @@ export const lattice = style.create({
         minWidth: 0,
     },
 
-    /** A figure cell of a ruled band, unrendered off screen. */
+    /** A figure cell of a ruled band. */
     figureCell: {
-        containIntrinsicSize: "auto 32rem",
-        contentVisibility: { default: "auto", ":is([data-near] *)": "visible" },
         display: "grid",
         gap: "0.75rem",
         gridTemplateRows: "minmax(0, 1fr)",
+        // keep what a figure stacks below the notes over it
+        isolation: "isolate",
         minHeight: 0,
         paddingBlockEnd: measure.inset,
         // space figures one inset apart and one inset from the section's edge
