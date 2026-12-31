@@ -1510,7 +1510,9 @@ export class Computer implements AsyncDisposable {
                     pid: environment.process.id,
                     startedAt: environment.clock.now(),
                 },
-                ...(isStandalone ? { distribution: installed } : {}),
+                ...(isStandalone && configuration.machine === undefined
+                    ? { distribution: installed }
+                    : {}),
                 toolchain,
                 shutdown: () => stopping.abort(),
             };
