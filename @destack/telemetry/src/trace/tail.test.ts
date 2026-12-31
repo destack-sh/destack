@@ -79,6 +79,7 @@ async function exportThroughTail(
         {
             name: source.name,
             version: source.version,
+            level: "debug",
             signals: (meters) => {
                 const tail = new TailSampler(
                     new BatchSpanProcessor({ exporter: exporter.traces }),
