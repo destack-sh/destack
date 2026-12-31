@@ -162,13 +162,19 @@
         "11znuk1qty2ip": {
             "source": "Dashed",
             "context": "option",
-            "locations": ["src/canvas/canvas.tsx"],
+            "locations": ["src/canvas/action.ts"],
             "translation": "Tratteggiato"
         },
         "128a0lror2wds": {
             "source": "The shape of the frame, a circle as of a profile picture.",
             "locations": ["src/cropper/cropper.tsx"],
             "translation": "La forma della cornice, un cerchio come per una foto profilo."
+        },
+        "128a347o7jrl9": {
+            "source": "Start at this view",
+            "context": "action",
+            "locations": ["src/canvas/action.ts"],
+            "translation": "Inizia da questa vista"
         },
         "12bbd9hogvjzq": {
             "source": "No time zones",
@@ -260,6 +266,12 @@
             "context": "option",
             "locations": ["src/input-group/input-group.tsx"],
             "translation": "Fine riga"
+        },
+        "13i7gl63xc6y5": {
+            "source": "Thickness",
+            "context": "action",
+            "locations": ["src/canvas/action.ts"],
+            "translation": "Spessore"
         },
         "13j9sr620l0e7": {
             "source": "Removed {$p0}",
@@ -377,6 +389,12 @@
             "source": "Pictures are not loaded.",
             "locations": ["src/html-frame/html-frame.tsx"],
             "translation": "Le immagini non sono caricate."
+        },
+        "151sseno4vayg": {
+            "source": "Font",
+            "context": "action",
+            "locations": ["src/canvas/action.ts"],
+            "translation": "Carattere"
         },
         "152cgb4zunq4a": {
             "source": "Bottom right",
@@ -669,6 +687,12 @@
             ],
             "translation": "Può commentare"
         },
+        "19adwa3qdhqyn": {
+            "source": "Original size",
+            "context": "action",
+            "locations": ["src/canvas/action.ts"],
+            "translation": "Dimensioni originali"
+        },
         "19cp2egryhlf8": {
             "source": "Quiet",
             "context": "option",
@@ -690,6 +714,12 @@
             "source": "Collapse {$p0}",
             "locations": ["src/board/board.tsx"],
             "translation": "Comprimi {$p0}"
+        },
+        "19ntrk41721au": {
+            "source": "Exposure",
+            "context": "label",
+            "locations": ["src/canvas/selection.tsx"],
+            "translation": "Esposizione"
         },
         "19r64qhrveqv1": {
             "source": "Not used",
@@ -930,6 +960,12 @@
             "locations": ["src/connection/details.tsx"],
             "translation": ".input {$count :number} .match $count one {{Lettura, {$count} elemento finora}} * {{Lettura, {$count} elementi finora}}"
         },
+        "1cgfm7re7ljso": {
+            "source": "height",
+            "context": "label",
+            "locations": ["src/canvas/action.ts"],
+            "translation": "altezza"
+        },
         "1ckmjwcra00l": {
             "source": "Cloud",
             "context": "option",
@@ -1057,6 +1093,12 @@
             ],
             "translation": ".input {$count :number} .match $count one {{guida}} * {{guide}}"
         },
+        "1edn3z4r38z1f": {
+            "source": "saturation",
+            "context": "label",
+            "locations": ["src/canvas/action.ts"],
+            "translation": "saturazione"
+        },
         "1edoy6d5tfrho": {
             "source": "Move “{$p0}”?",
             "context": "title",
@@ -1124,7 +1166,7 @@
             "source": "Start",
             "context": "option",
             "locations": [
-                "src/canvas/canvas.tsx",
+                "src/canvas/action.ts",
                 "src/cluster/cluster.tsx",
                 "src/composer/composer.tsx",
                 "src/data-list/data-list.tsx",
@@ -1362,7 +1404,7 @@
         "1illq530essex": {
             "source": "Serif",
             "context": "option",
-            "locations": ["src/canvas/canvas.tsx"],
+            "locations": ["src/canvas/action.ts"],
             "translation": "Serif"
         },
         "1in3uxut7hcwc": {
@@ -1518,6 +1560,7 @@
             "source": "Reset",
             "context": "action",
             "locations": [
+                "src/canvas/selection.tsx",
                 "src/object-layout-options/object-layout-options.scenario.tsx",
                 "src/object-layout-options/object-layout-options.tsx",
                 "src/value-field/keybindings.tsx"
@@ -1575,6 +1618,12 @@
             "context": "title",
             "locations": ["src/value-field/bindable.tsx"],
             "translation": "Corrispondenti"
+        },
+        "1lnv0erpsqsdv": {
+            "source": "Huge",
+            "context": "option",
+            "locations": ["src/canvas/action.ts"],
+            "translation": "Enorme"
         },
         "1lrjzcbp0prpr": {
             "source": "Title",
@@ -1675,6 +1724,12 @@
             "locations": ["src/timeline/drag.ts"],
             "translation": "{$p0}, fine"
         },
+        "1mr6bjqc5ct4p": {
+            "source": "Align text",
+            "context": "action",
+            "locations": ["src/canvas/action.ts"],
+            "translation": "Allinea testo"
+        },
         "1mspb2s8a1kn2": {
             "source": "Share",
             "context": "label",
@@ -1698,7 +1753,6 @@
             "context": "option",
             "locations": [
                 "src/canvas/action.ts",
-                "src/canvas/canvas.tsx",
                 "src/cluster/cluster.tsx",
                 "src/data-list/data-list.tsx",
                 "src/position/position.ts",
@@ -1884,7 +1938,11 @@
         "1oowtgrqulo5t": {
             "source": "Open",
             "context": "action",
-            "locations": ["src/action/action.ts", "src/frame/pane.browser.scenario.tsx"],
+            "locations": [
+                "src/action/action.ts",
+                "src/canvas/action.ts",
+                "src/frame/pane.browser.scenario.tsx"
+            ],
             "translation": "Apri"
         },
         "1opx2bmnqagb4": {
@@ -2060,6 +2118,12 @@
             "locations": ["src/cluster/cluster.tsx", "src/data-list/data-list.tsx"],
             "translation": "Estendi"
         },
+        "1r2qrigoc82lt": {
+            "source": "contrast",
+            "context": "label",
+            "locations": ["src/canvas/action.ts"],
+            "translation": "contrasto"
+        },
         "1r39lwy9gak1w": {
             "source": "very light",
             "context": "option",
@@ -2179,6 +2243,12 @@
             "context": "option",
             "locations": ["src/text-editor/block.tsx"],
             "translation": "Divisore"
+        },
+        "1sx472nvbig5a": {
+            "source": "fill",
+            "context": "label",
+            "locations": ["src/canvas/action.ts", "src/canvas/inspector.tsx"],
+            "translation": "riempimento"
         },
         "1sxojnumjno87": {
             "source": "Length",
@@ -2364,6 +2434,12 @@
             "locations": ["src/value-field/duration.tsx"],
             "translation": "Anni"
         },
+        "1vekwndw3x6x4": {
+            "source": "With background",
+            "context": "option",
+            "locations": ["src/canvas/action.ts"],
+            "translation": "Con sfondo"
+        },
         "1vg4smmh91252": {
             "source": "Close others",
             "context": "action",
@@ -2397,6 +2473,12 @@
             "context": "option",
             "locations": ["src/value-field/recurrence.tsx", "src/value-field/timing.tsx"],
             "translation": ".input {$count :number} .match $count one {{giorno}} * {{giorni}}"
+        },
+        "1w5ypx5cbzd37": {
+            "source": "Selection",
+            "context": "label",
+            "locations": ["src/canvas/selection.tsx"],
+            "translation": "Selezione"
         },
         "1w7vf27c1ri2c": {
             "source": "icon only",
@@ -2436,7 +2518,7 @@
         "1wryqygiq9ovn": {
             "source": "Solid",
             "context": "option",
-            "locations": ["src/canvas/canvas.tsx", "src/fill/fill.ts"],
+            "locations": ["src/canvas/action.ts", "src/fill/fill.ts"],
             "translation": "Pieno"
         },
         "1wsclo1a41gik": {
@@ -2482,7 +2564,7 @@
         "1xa0vvr9kjbwj": {
             "source": "Mono",
             "context": "option",
-            "locations": ["src/canvas/canvas.tsx"],
+            "locations": ["src/canvas/action.ts"],
             "translation": "Mono"
         },
         "1xeuk9osoysrm": {
@@ -2720,6 +2802,12 @@
             "locations": ["src/object-mention/object-mention.tsx"],
             "translation": "Nessun accesso"
         },
+        "20im09edvx0q3": {
+            "source": "Text size",
+            "context": "action",
+            "locations": ["src/canvas/action.ts"],
+            "translation": "Dimensione del testo"
+        },
         "20jrw3285vb8q": {
             "source": "Select all",
             "context": "action",
@@ -2934,6 +3022,12 @@
             ],
             "translation": "Azioni"
         },
+        "22zzhulambhce": {
+            "source": "font",
+            "context": "label",
+            "locations": ["src/canvas/action.ts"],
+            "translation": "carattere"
+        },
         "232rqoij36ly3": {
             "source": "Square",
             "context": "option",
@@ -2995,6 +3089,12 @@
             "context": "label",
             "locations": ["src/action/action-menu.scenario.tsx"],
             "translation": "scaffale"
+        },
+        "24cwz7gzo4nrq": {
+            "source": "Adjust",
+            "context": "action",
+            "locations": ["src/canvas/action.ts"],
+            "translation": "Regola"
         },
         "24dc7ojhzeyb0": {
             "source": "Shows a spinner in place of the label while its action runs.",
@@ -3113,12 +3213,6 @@
             "context": "label",
             "locations": ["src/calendar/calendar.tsx"],
             "translation": "mesi"
-        },
-        "25xcihfpr5a3z": {
-            "source": "Thickness",
-            "context": "label",
-            "locations": ["src/canvas/canvas.tsx"],
-            "translation": "Spessore"
         },
         "265qg7ogn74mz": {
             "source": "Sub-grouping",
@@ -3573,6 +3667,12 @@
             ],
             "translation": "Ispettore"
         },
+        "2awta3u2lhxez": {
+            "source": "Replace",
+            "context": "action",
+            "locations": ["src/canvas/action.ts"],
+            "translation": "Sostituisci"
+        },
         "2aypf0pi8xcm4": {
             "source": "Block end",
             "context": "option",
@@ -3835,6 +3935,12 @@
             "locations": ["src/field/field.tsx"],
             "translation": "non valido"
         },
+        "2e2cno0xg3duo": {
+            "source": "Color",
+            "context": "action",
+            "locations": ["src/canvas/action.ts"],
+            "translation": "Colore"
+        },
         "2e7kge77tx9c6": {
             "source": "{$p0}, to",
             "locations": ["src/object-filter/object-filter.tsx"],
@@ -3850,6 +3956,12 @@
             "source": "Forward 10 seconds",
             "locations": ["src/player/actions.ts"],
             "translation": "Avanti di 10 secondi"
+        },
+        "2eiqsxowgi6zo": {
+            "source": "Edge",
+            "context": "action",
+            "locations": ["src/canvas/action.ts"],
+            "translation": "Bordo"
         },
         "2ej08yqnfx24l": {
             "source": "Trips",
@@ -3910,7 +4022,7 @@
         "2f4223vgugthf": {
             "source": "Saturation",
             "context": "label",
-            "locations": ["src/color-picker/state.ts"],
+            "locations": ["src/canvas/selection.tsx", "src/color-picker/state.ts"],
             "translation": "Saturazione"
         },
         "2f4oxyiddelo7": {
@@ -4011,11 +4123,7 @@
         "2g7t3g6vmh6hq": {
             "source": "Fill",
             "context": "label",
-            "locations": [
-                "src/canvas/canvas.tsx",
-                "src/motion-field/animation.tsx",
-                "src/value-field/design.scenario.tsx"
-            ],
+            "locations": ["src/motion-field/animation.tsx", "src/value-field/design.scenario.tsx"],
             "translation": "Riempimento"
         },
         "2g91tj477jhbo": {
@@ -4023,6 +4131,12 @@
             "context": "title",
             "locations": ["src/text-editor/actions.ts"],
             "translation": "Formato"
+        },
+        "2gennmby4162g": {
+            "source": "corner radius",
+            "context": "label",
+            "locations": ["src/canvas/action.ts"],
+            "translation": "raggio degli angoli"
         },
         "2gig2qk6se76k": {
             "source": "Refuses the number and the unit, so the length cannot change now.",
@@ -4184,11 +4298,23 @@
             "locations": ["src/diff/diff.tsx"],
             "translation": "Unificato"
         },
+        "2hwtn80p7i2pi": {
+            "source": "exposure",
+            "context": "label",
+            "locations": ["src/canvas/action.ts"],
+            "translation": "esposizione"
+        },
         "2hy9spw7n01lk": {
             "source": "Follow",
             "context": "action",
             "locations": ["src/object-presence/action.ts"],
             "translation": "Segui"
+        },
+        "2hyzzixdbd54j": {
+            "source": "Medium",
+            "context": "option",
+            "locations": ["src/canvas/action.ts"],
+            "translation": "Medio"
         },
         "2i0tviouidp9r": {
             "source": "title",
@@ -4353,6 +4479,12 @@
             "locations": ["src/tag-field/tag-field.tsx"],
             "translation": "Rimuovi tutto"
         },
+        "2k7wp1e51zbrp": {
+            "source": "export",
+            "context": "label",
+            "locations": ["src/canvas/inspector.tsx"],
+            "translation": "esportazione"
+        },
         "2kdqoxsivhznq": {
             "source": "Before {$p0}",
             "locations": ["src/tree/drop.ts"],
@@ -4504,7 +4636,7 @@
             "source": "End",
             "context": "option",
             "locations": [
-                "src/canvas/canvas.tsx",
+                "src/canvas/action.ts",
                 "src/cluster/cluster.tsx",
                 "src/composer/composer.tsx",
                 "src/data-list/data-list.tsx",
@@ -4697,12 +4829,6 @@
             "source": "Could not import the file",
             "locations": ["src/backup/import.tsx"],
             "translation": "Impossibile importare il file"
-        },
-        "2ofp6d5l7wga6": {
-            "source": "Font",
-            "context": "label",
-            "locations": ["src/canvas/canvas.tsx"],
-            "translation": "Carattere"
         },
         "2ofrohgytrx9c": {
             "source": "Refuses the thumbs where the value cannot change now, as its field does when absent.",
@@ -4897,6 +5023,7 @@
             "source": "Resize",
             "context": "action",
             "locations": [
+                "src/canvas/action.ts",
                 "src/floating-panel/sides.tsx",
                 "src/pane/pane.tsx",
                 "src/shell/shell.tsx"
@@ -5177,12 +5304,6 @@
             "locations": ["src/activity/activity.tsx", "src/backup/object.tsx"],
             "translation": "Modificato"
         },
-        "2ucdtvjw9hsep": {
-            "source": "Text size",
-            "context": "label",
-            "locations": ["src/canvas/canvas.tsx"],
-            "translation": "Dimensione del testo"
-        },
         "2uef6xrboaqvb": {
             "source": "seats",
             "context": "label",
@@ -5360,7 +5481,7 @@
             "source": "None",
             "context": "option",
             "locations": [
-                "src/canvas/canvas.tsx",
+                "src/canvas/action.ts",
                 "src/motion-field/animation.tsx",
                 "src/object-layout-options/object-layout-options.tsx",
                 "src/value-field/input.tsx"
@@ -5500,7 +5621,7 @@
         "2yk7sb0juhwpu": {
             "source": "Semi",
             "context": "option",
-            "locations": ["src/canvas/canvas.tsx"],
+            "locations": ["src/canvas/action.ts"],
             "translation": "Semi"
         },
         "2yncof4virg31": {
@@ -5662,6 +5783,12 @@
             "context": "label",
             "locations": ["src/object-layout-options/object-layout-options.tsx"],
             "translation": "Data"
+        },
+        "30r801f6fs5vg": {
+            "source": "Without background",
+            "context": "option",
+            "locations": ["src/canvas/action.ts"],
+            "translation": "Senza sfondo"
         },
         "30y2mwr34l3rp": {
             "source": "Show more",
@@ -5915,6 +6042,12 @@
             "source": "Whether the item stands bare, outlined or on a muted fill.",
             "locations": ["src/item/item.tsx"],
             "translation": "Se l'elemento sta senza cornice, bordato o su un fondo attenuato."
+        },
+        "34bpx21yvxmof": {
+            "source": "thickness",
+            "context": "label",
+            "locations": ["src/canvas/action.ts"],
+            "translation": "spessore"
         },
         "34i4c1zsxwgmn": {
             "source": "sketch",
@@ -6266,6 +6399,12 @@
             "locations": ["src/object-verification/object-verification.tsx"],
             "translation": "Scaduta"
         },
+        "38qlwbju8t3ip": {
+            "source": "Contrast",
+            "context": "label",
+            "locations": ["src/canvas/selection.tsx"],
+            "translation": "Contrasto"
+        },
         "38rfrreh7gfg1": {
             "source": "Default",
             "context": "option",
@@ -6514,6 +6653,12 @@
             "context": "label",
             "locations": ["src/value-field/bindable.tsx"],
             "translation": "Cerca token"
+        },
+        "3bexz367712m5": {
+            "source": "Alt text",
+            "context": "label",
+            "locations": ["src/canvas/selection.tsx"],
+            "translation": "Testo alternativo"
         },
         "3bii52j4bbak": {
             "source": "Refuses the option where it cannot be chosen now.",
@@ -6874,7 +7019,7 @@
         "3g9sca76vwvwp": {
             "source": "width",
             "context": "label",
-            "locations": ["src/page/page.tsx", "src/popover/popover.tsx"],
+            "locations": ["src/canvas/action.ts", "src/page/page.tsx", "src/popover/popover.tsx"],
             "translation": "larghezza"
         },
         "3g9wbsp3casca": {
@@ -7109,7 +7254,7 @@
         "3iixjrnjt6ix3": {
             "source": "Sans",
             "context": "option",
-            "locations": ["src/canvas/canvas.tsx"],
+            "locations": ["src/canvas/action.ts"],
             "translation": "Sans"
         },
         "3ipfimnoulopg": {
@@ -7574,7 +7719,7 @@
         "3o4y15akzns2g": {
             "source": "Style",
             "context": "label",
-            "locations": ["src/canvas/canvas.tsx", "src/value-field/stroke.tsx"],
+            "locations": ["src/value-field/stroke.tsx"],
             "translation": "Stile"
         },
         "3o6opcl2f78rr": {
@@ -7744,11 +7889,7 @@
         "3ps2pc8f7xils": {
             "source": "Alignment",
             "context": "label",
-            "locations": [
-                "src/canvas/canvas.tsx",
-                "src/text/media.tsx",
-                "src/value-field/auto-layout.tsx"
-            ],
+            "locations": ["src/text/media.tsx", "src/value-field/auto-layout.tsx"],
             "translation": "Allineamento"
         },
         "3pwn2f5w0vz7u": {
@@ -8030,7 +8171,11 @@
         "3ta9l0u32d2dk": {
             "source": "More",
             "context": "action",
-            "locations": ["src/action/action-dialog.tsx", "src/overflow/overflow.tsx"],
+            "locations": [
+                "src/action/action-dialog.tsx",
+                "src/canvas/selection.tsx",
+                "src/overflow/overflow.tsx"
+            ],
             "translation": "Altro"
         },
         "3tdw5fxt3xblb": {
@@ -8060,7 +8205,7 @@
         "3tk9j4yz1necr": {
             "source": "background",
             "context": "label",
-            "locations": ["src/text-editor/actions.ts"],
+            "locations": ["src/canvas/action.ts", "src/text-editor/actions.ts"],
             "translation": "sfondo"
         },
         "3tkk423ylcmmk": {
@@ -8345,6 +8490,12 @@
             "locations": ["src/icon-picker/icon-picker.tsx"],
             "translation": "Natura e meteo"
         },
+        "52vkedk52w27": {
+            "source": "Crop",
+            "context": "action",
+            "locations": ["src/canvas/action.ts"],
+            "translation": "Ritaglia"
+        },
         "538iv7owa180": {
             "source": "No comments yet",
             "locations": ["src/object-activity/object-activity.tsx"],
@@ -8473,6 +8624,12 @@
             ],
             "translation": "Vista"
         },
+        "6mpha1z275cy": {
+            "source": "edge",
+            "context": "label",
+            "locations": ["src/canvas/action.ts"],
+            "translation": "bordo"
+        },
         "6nyx2mfycrnk": {
             "source": "Cannot reach {$provider}.",
             "locations": ["src/connection/connection.tsx"],
@@ -8500,6 +8657,12 @@
             "locations": ["src/icon-picker/icon-picker.tsx"],
             "translation": "Oggetti e lavoro"
         },
+        "6zo4owavoeyd": {
+            "source": "Remove crop",
+            "context": "action",
+            "locations": ["src/canvas/action.ts"],
+            "translation": "Rimuovi ritaglio"
+        },
         "7331nmem26oi": {
             "source": "Setting up…",
             "context": "label",
@@ -8510,6 +8673,12 @@
             "source": "The month's name.",
             "locations": ["src/calendar/calendar.tsx"],
             "translation": "Il nome del mese."
+        },
+        "7adcem97of1t": {
+            "source": "text size",
+            "context": "label",
+            "locations": ["src/canvas/action.ts"],
+            "translation": "dimensione del testo"
         },
         "7buxtzzoazsm": {
             "source": "Placement",
@@ -8539,6 +8708,12 @@
             "context": "option",
             "locations": ["src/composer/composer.tsx", "src/item/item.tsx"],
             "translation": "Attenuato"
+        },
+        "7qxzwggm8y41": {
+            "source": "Corners",
+            "context": "action",
+            "locations": ["src/canvas/action.ts"],
+            "translation": "Angoli"
         },
         "7rcz2p7nq1cr": {
             "source": "Dismiss",
@@ -8614,6 +8789,7 @@
             "context": "option",
             "locations": [
                 "src/action/action-select.tsx",
+                "src/menu/pick.tsx",
                 "src/object-properties/object-properties.tsx",
                 "src/value-field/input.tsx",
                 "src/value-field/period.tsx"
@@ -8770,6 +8946,12 @@
             "locations": ["src/pane/pane.tsx"],
             "translation": "Nessuna scheda aperta"
         },
+        "acs5o7o35m87": {
+            "source": "stroke",
+            "context": "label",
+            "locations": ["src/canvas/inspector.tsx"],
+            "translation": "tratto"
+        },
         "actvelx2x32q": {
             "source": "axis",
             "context": "label",
@@ -8797,6 +8979,12 @@
             "locations": ["src/status/sync.tsx"],
             "translation": ".input {$p0 :number} .match $p0 one {{{$p0} modifica non ancora salvata}} * {{{$p0} modifiche non ancora salvate}}"
         },
+        "ay56bf8ka9ts": {
+            "source": "text",
+            "context": "label",
+            "locations": ["src/canvas/inspector.tsx"],
+            "translation": "testo"
+        },
         "b0h86nchweva": {
             "source": "Whether the items stand apart or run as rows in one box.",
             "locations": ["src/item/item.tsx"],
@@ -8813,6 +9001,12 @@
             "locations": ["src/emoji-picker/emoji-picker.tsx", "src/icon-picker/icon-picker.tsx"],
             "translation": "Bandiere"
         },
+        "b7r86efxfh0g": {
+            "source": "Fill",
+            "context": "action",
+            "locations": ["src/canvas/action.ts"],
+            "translation": "Riempimento"
+        },
         "b9bjf9nrk1x2": {
             "source": "color",
             "context": "label",
@@ -8820,6 +9014,8 @@
                 "src/avatar/avatar.tsx",
                 "src/badge/badge.tsx",
                 "src/bubble/bubble.tsx",
+                "src/canvas/action.ts",
+                "src/canvas/inspector.tsx",
                 "src/color-picker/color-picker.tsx",
                 "src/object-properties/object-properties.scenario.tsx"
             ],
@@ -8862,11 +9058,7 @@
         "buj5ahftatg4": {
             "source": "Opacity",
             "context": "label",
-            "locations": [
-                "src/canvas/canvas.tsx",
-                "src/color-picker/state.ts",
-                "src/value-field/design.scenario.tsx"
-            ],
+            "locations": ["src/color-picker/state.ts", "src/value-field/design.scenario.tsx"],
             "translation": "Opacità"
         },
         "by2rlb6www4n": {
@@ -9326,6 +9518,12 @@
             ],
             "translation": "Valore"
         },
+        "grcjlwkor6qa": {
+            "source": "start view",
+            "context": "label",
+            "locations": ["src/canvas/inspector.tsx"],
+            "translation": "vista iniziale"
+        },
         "grulbwdps87x": {
             "source": "Action",
             "context": "label",
@@ -9763,6 +9961,12 @@
             "locations": ["src/popover/popover.tsx"],
             "translation": "popover"
         },
+        "nhzxzwdu0axq": {
+            "source": "Start with everything",
+            "context": "action",
+            "locations": ["src/canvas/action.ts"],
+            "translation": "Inizia con tutto"
+        },
         "nkyyvis5ztbt": {
             "source": "Archived",
             "context": "label",
@@ -9873,7 +10077,7 @@
         "ohubqvnsnvq4": {
             "source": "Dotted",
             "context": "option",
-            "locations": ["src/canvas/canvas.tsx"],
+            "locations": ["src/canvas/action.ts"],
             "translation": "Punteggiato"
         },
         "oik2pf1mpnea": {
@@ -10326,12 +10530,6 @@
             "context": "label",
             "locations": ["src/value-field/typography.tsx"],
             "translation": "Famiglia di caratteri"
-        },
-        "txednkzd5vpe": {
-            "source": "Edge",
-            "context": "label",
-            "locations": ["src/canvas/canvas.tsx"],
-            "translation": "Bordo"
         },
         "u13dnwz86lpn": {
             "source": "Edit",
