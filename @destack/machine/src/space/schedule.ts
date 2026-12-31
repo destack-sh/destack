@@ -12,13 +12,17 @@ import { RequestId } from "@destack/sync";
 import { SpaceSnapshot } from "./snapshot.ts";
 import type { Space } from "./space.ts";
 
-/** How long the first change waits for a backup: the shortest interval of a schedule. */
-const DELAY_MILLISECONDS = 60 * 60_000;
+/** The longest that a change waits for a backup: the shortest interval of a schedule. */
+const MAX_DELAY_MILLISECONDS = 60 * 60_000;
+
+/** The last digits of an identifier, which are random. */
+const DELAY_DIGITS = 8;
 
 /** Back a space up after changes, as often as its setting says, with its builtin tables. */
 export function backupCursor(space: Space, store: ObjectStore, builtin: readonly Table[]): Cursor {
     // read the changes of what a restore brings back, without the revisions, which backups have too
     const { database } = space;
+    const delay = delayOf(space.id);
     const tables = new Map(
         [...builtin, ...store.objects.map(({ table }) => table)].map((table) => [
             table[TABLE].sqlName,
@@ -35,8 +39,8 @@ export function backupCursor(space: Space, store: ObjectStore, builtin: readonly
 
     return {
         ...cursor,
-        batch: { age: DELAY_MILLISECONDS },
-        interval: DELAY_MILLISECONDS,
+        batch: { age: delay },
+        interval: delay,
         take: async () => {
             // let a new space fill before its first backup
             const now = store.clock.now();
@@ -44,7 +48,7 @@ export function backupCursor(space: Space, store: ObjectStore, builtin: readonly
             if (checkpoint === undefined) {
                 await database.log.place(cursor, 0);
 
-                return now + DELAY_MILLISECONDS;
+                return now + delay;
             }
 
             // read the schedule and the backups it made
@@ -71,7 +75,7 @@ export function backupCursor(space: Space, store: ObjectStore, builtin: readonly
             const [last] = rows;
             const copied = last?.snapshot;
             if (copied === null) {
-                return now + DELAY_MILLISECONDS;
+                return now + delay;
             }
 
             // skip a space without a change since then, comparing the marks of its resources
@@ -108,9 +112,16 @@ export function backupCursor(space: Space, store: ObjectStore, builtin: readonly
                 });
             }
 
-            return now + DELAY_MILLISECONDS;
+            return now + delay;
         },
     };
+}
+
+/** Read how long the changes of a space wait: 30 to 60 minutes, by its identifier. */
+function delayOf(id: Space["id"]): number {
+    const share = Number.parseInt(id.slice(-DELAY_DIGITS), 16) / 16 ** DELAY_DIGITS;
+
+    return Math.floor((MAX_DELAY_MILLISECONDS * (1 + share)) / 2);
 }
 
 /** Advance a cursor past the changes that a backup has, and report whether there are others. */

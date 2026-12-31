@@ -8,7 +8,7 @@ import { Worktree } from "@destack/git/test";
 import { InstallationError } from "@destack/installation/error";
 import { canonicalize, Duration, present, Retention } from "@destack/schema";
 import { expect, refusal, test, vi } from "@destack/test";
-import { openSpace } from "../../tests/fixture/content.ts";
+import { openHome, openSpace } from "../../tests/fixture/content.ts";
 import { fill, journal, JOURNAL_PACKAGE } from "../../tests/fixture/journal.ts";
 import { CONNECTION, FORGE, FORGE_HOME_OPTIONS, VAULT } from "../test/home.ts";
 import { ids, TestSpace } from "../test/index.ts";
@@ -17,6 +17,9 @@ import { SpaceSnapshot } from "./snapshot.ts";
 
 /** An hour in milliseconds. */
 const HOUR = 3_600_000;
+
+/** A minute in milliseconds. */
+const MINUTE = 60_000;
 
 /** A backup that the schedule made in an hour. */
 const made = (hour: number) => ({ hour, reason: "schedule", progress: "current" });
@@ -73,6 +76,31 @@ test("back a space up after changes", async () => {
         changed: [made(1), made(6)],
         daily: [made(1), made(30)],
     });
+});
+
+test("back the spaces of a machine up apart", async () => {
+    // open five spaces of one machine
+    const { fixture } = await openSpace();
+    const { simulation } = fixture;
+    const spaces = [fixture];
+    for (const name of ["ada", "bob", "cleo", "dora"]) {
+        spaces.push((await openHome(fixture, `${name}@example.org`)).fixture);
+    }
+    await simulation.idle();
+
+    // pass an hour, then read the minute of each first backup
+    const started = simulation.clock.now();
+    await simulation.sleep(HOUR);
+    await simulation.idle();
+    const { table } = object.backup;
+    const minutes = await Promise.all(
+        spaces.map(async ({ database }) => {
+            const rows = await database.select().from(table).orderBy(table.createdAt);
+
+            return rows.map((row) => Math.floor((row.createdAt - started) / MINUTE));
+        }),
+    );
+    expect(minutes).toEqual([[30], [57], [39], [37], [51]]);
 });
 
 test("back a quiet space up after a failure", async () => {
