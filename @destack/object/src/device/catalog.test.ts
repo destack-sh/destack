@@ -8,14 +8,15 @@ import { mutation, ObjectTypeReference } from "@destack/sync";
 import { serveNotes, spaceId } from "../../tests/fixture/device.ts";
 import { draft } from "../../tests/fixture/local.ts";
 import { ObjectDescription } from "../object/description.ts";
-import { note, notebook } from "../test/note.ts";
+import type { ObjectType } from "../object/object.ts";
+import { edit, note, notebook } from "../test/note.ts";
 import { space } from "../test/space.ts";
 import { testSimulation } from "../test/index.ts";
 import { typeDeclaration } from "./catalog.ts";
 import { DeviceReplica } from "./index.ts";
 
 /** Serve Alice's notes, and open her device of drafts over one database, as often as asked. */
-async function openNotes() {
+async function openNotes(objects: Readonly<Record<string, ObjectType>> = { draft }) {
     // serve her space and create the device's tables
     const simulation = testSimulation();
     const alice = Identifier.create("user", simulation.environment("test"));
@@ -23,13 +24,13 @@ async function openNotes() {
     const storage = await TestDatabase.create([], { environment, dialect: "sqlite" });
     onTestFinished(() => storage.close());
     const { database } = storage;
-    await DeviceReplica.migrate(database, spaceId, { draft });
+    await DeviceReplica.migrate(database, spaceId, objects);
 
     // open the device without pushing, or run it until its stack closes
     const options = {
         environment,
         database,
-        objects: { draft },
+        objects,
         scope: spaceId,
         caller: principal.user.reference("universe", alice),
         remote: connection(alice).at(spaceId),
@@ -49,6 +50,22 @@ async function openNotes() {
 function names({ $objects }: Pick<DeviceReplica, "$objects">): string[] {
     return $objects.value.map((type) => type.name).toSorted();
 }
+
+test("store the references of a known type", async () => {
+    // open a device that has notes from its code, without the notebook and space they refer to
+    const { database, open } = await openNotes({ note });
+    const client = await open();
+    onTestFinished(() => client.$close());
+
+    // declare the edits, which refer to notes
+    await client.$declare([edit.typeReference]);
+    const stored = await database.select({ key: typeDeclaration.key }).from(typeDeclaration);
+    const references = [edit, note, notebook, space].map((type) =>
+        ObjectTypeReference.key(type.typeReference),
+    );
+
+    expect(stored.map(({ key }) => key).toSorted()).toEqual(references.toSorted());
+});
 
 test("compile the stored types once on opening", async () => {
     // open a device for the first time, then with the notes it declared

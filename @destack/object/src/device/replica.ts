@@ -854,9 +854,8 @@ export class DeviceReplica<
             return [];
         }
 
-        // request them without the known ones
-        const { objects } = this.#catalog.pool;
-        const known = [...this.#known()].filter((key) => objects.has(key));
+        // request them without the known ones that lack no reference
+        const known = this.#catalog.complete([...this.#known()]);
         const request = { types: missing, known: [...known, ...requested] };
 
         return await this.#remote.types(this.$scope, request, this.#closing.signal);
