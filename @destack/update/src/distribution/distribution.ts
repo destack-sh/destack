@@ -505,8 +505,30 @@ export class Install {
             : join(application, "Contents", "Frameworks");
     }
 
+    /** Find the previous installed release's resources directory, absent when none exists. */
+    async previousResources(): Promise<string | undefined> {
+        // read the previous installed release, absent before an update
+        const previous = await this.installer().previous();
+        if (previous === undefined) {
+            return undefined;
+        }
+
+        // locate its resources using the same layout as this host
+        const { host, files } = this.options.environment;
+        const executable =
+            host.os === "darwin" && (await this.record())?.method === "application"
+                ? Install.bundled(
+                      join(previous.directory, `${this.options.profile.title}.app`),
+                      Release.executable("darwin"),
+                  )
+                : join(previous.directory, "bin", Release.executable(host.os));
+        const resources = Install.resources(executable);
+
+        return (await files.exists(resources)) ? resources : undefined;
+    }
+
     /** Find the toolchain: the source workspace's, else the release's, checked out once. */
-    async toolchain(): Promise<Toolchain> {
+    async toolchain(resources?: string): Promise<Toolchain> {
         // take the workspace's when running from source
         const { environment, executable, home } = this.options;
         if (!environment.process.runtime.isStandalone) {
@@ -516,7 +538,7 @@ export class Install {
         // read the toolchain's manifest from the resources
         const { files, crypto } = environment;
         const text = await files.readTextFile(
-            join(Install.resources(executable), TOOLCHAIN_MANIFEST),
+            join(resources ?? Install.resources(executable), TOOLCHAIN_MANIFEST),
         );
         const manifest = Manifest.parse(text);
         const paths = new Map(manifest.files.map((file) => [file.digest, file.path]));
