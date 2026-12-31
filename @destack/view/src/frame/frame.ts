@@ -822,9 +822,9 @@ export class Frame {
         return isFocused && isListed;
     }
 
-    /** Report whether the app's page runs an action now, following it while the caller lives. */
-    isEnabled(action: DeclarationReference): boolean {
-        return this.#running.status(action).isEnabled;
+    /** Read what an action does on the app's page, following it while the caller lives. */
+    status(action: DeclarationReference): ActionStatus {
+        return this.#running.status(action);
     }
 
     /** Preview an action's input on the app's page, null to stop. */

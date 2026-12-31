@@ -488,7 +488,7 @@ test("follow an app's action on a new channel", async () => {
     const [isRead, setRead] = createSignal(true, { ownedWrite: true });
     const dispose = createRoot((stop) => {
         createEffect(
-            () => isRead() && frame.isEnabled(action),
+            () => isRead() && frame.status(action).isEnabled,
             (isEnabled) => void read.push(isEnabled),
         );
 

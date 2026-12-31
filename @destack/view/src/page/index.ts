@@ -53,6 +53,7 @@ export {
     type ActionParent,
     ActionQuestion,
     ActionRegistry,
+    ActionStatus,
     type ActionTarget,
     handle,
     isTextField,
