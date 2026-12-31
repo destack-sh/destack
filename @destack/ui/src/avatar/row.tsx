@@ -1,9 +1,11 @@
 import type { ObjectRow, ObjectType } from "@destack/object";
 import { AsyncBoundary } from "../boundary/index.ts";
-import type { ObjectReference } from "@destack/sync";
+import { ObjectReference } from "@destack/sync";
 import * as style from "@destack/style";
 import {
+    type Accessor,
     createContext,
+    createMemo,
     type JSX,
     Match,
     Show,
@@ -39,6 +41,20 @@ export type ObjectProblemReader = (object: ObjectType, row: ObjectRow) => string
 /** The problems that an app reports on its objects, for every listing. */
 export const ObjectProblemContext = createContext<ObjectProblemReader | null>(null);
 
+/** Follow the object whose title a row shows, none for a row with a title of its own. */
+export function useTitleReference(
+    row: Accessor<ObjectRowProperties | undefined>,
+): Accessor<ObjectReference | undefined> {
+    return createMemo(
+        () => {
+            const shown = row();
+
+            return shown?.object.titleReference(shown.row);
+        },
+        { equals: (one, other) => ObjectReference.isSame(one, other) },
+    );
+}
+
 /** Render an object's icon by its row, or the icon of the object whose title it shows. */
 export function ObjectRowIcon(properties: ObjectRowProperties): JSX.Element {
     // show its own until the other object is read
@@ -50,6 +66,9 @@ export function ObjectRowIcon(properties: ObjectRowProperties): JSX.Element {
         />
     );
 
+    // follow the object whose title it shows
+    const reference = useTitleReference(() => properties);
+
     // show a problem in its place where the app reports one
     const problems = useContext(ObjectProblemContext);
     const problem = () => problems?.(properties.object, properties.row);
@@ -57,10 +76,10 @@ export function ObjectRowIcon(properties: ObjectRowProperties): JSX.Element {
     return (
         <Switch fallback={own()}>
             <Match when={problem()}>{(text) => <ProblemIcon text={text()} />}</Match>
-            <Match when={properties.object.titleReference(properties.row)}>
-                {(reference) => (
+            <Match when={reference()}>
+                {(titling) => (
                     <AsyncBoundary fallback={own()} failure={own}>
-                        <ReferenceIcon reference={reference()} />
+                        <ReferenceIcon reference={titling()} />
                     </AsyncBoundary>
                 )}
             </Match>
@@ -95,13 +114,11 @@ function ProblemIcon(properties: {
 /** Render an object's title by its row, or the title of the object it refers to. */
 export function ObjectRowTitle(properties: ObjectRowProperties): JSX.Element {
     const appearance = useAppearance(untrack(() => properties.object));
+    const reference = useTitleReference(() => properties);
 
     return (
-        <Show
-            when={properties.object.titleReference(properties.row)}
-            fallback={<LineText text={appearance(properties.row).title} />}
-        >
-            {(reference) => <ObjectTitle reference={reference()} />}
+        <Show when={reference()} fallback={<LineText text={appearance(properties.row).title} />}>
+            {(titling) => <ObjectTitle reference={titling()} />}
         </Show>
     );
 }

@@ -3,7 +3,6 @@ import { ObjectReference } from "@destack/sync";
 import {
     createContext,
     createDeferred,
-    createMemo,
     createProjection,
     createSignal,
     handle,
@@ -15,7 +14,7 @@ import {
     useObject,
 } from "@destack/view";
 import { renameItem } from "../action/action.ts";
-import { ObjectRowTitle, type ObjectRowProperties } from "../avatar/index.ts";
+import { ObjectRowTitle, type ObjectRowProperties, useTitleReference } from "../avatar/index.ts";
 import { ObjectTitleInput } from "./title.tsx";
 import { useWritable } from "./writable.ts";
 
@@ -50,14 +49,7 @@ export class ObjectItemEditor {
 
         // follow the item the person is on, and the object that titles it
         const [current, setCurrent] = createSignal<ObjectRowProperties | undefined>();
-        const reference = createMemo(
-            () => {
-                const row = current();
-
-                return row?.object.titleReference(row.row);
-            },
-            { equals: isSameReference },
-        );
+        const reference = useTitleReference(current);
         const other = useObject(reference);
         const titled = (): ObjectRowProperties | undefined => {
             const found = other();
@@ -135,16 +127,6 @@ export function ObjectItemTitle(properties: ObjectRowProperties): JSX.Element {
             )}
         </Show>
     );
-}
-
-/** Report whether two rows show the title of the same object. */
-function isSameReference(
-    first: ObjectReference | undefined,
-    second: ObjectReference | undefined,
-): boolean {
-    return first === undefined || second === undefined
-        ? first === second
-        : ObjectReference.isSame(first, second);
 }
 
 /** Read the key of a row's object. */

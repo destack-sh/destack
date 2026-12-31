@@ -32,7 +32,7 @@ import * as style from "@destack/style";
 import { isFocusFree } from "@destack/view/primitives/focus";
 import { debounce } from "@destack/view/primitives/scheduled";
 import { color } from "@destack/theme/tokens.stylex";
-import { ObjectTitle } from "../avatar/index.ts";
+import { ObjectTitle, useTitleReference } from "../avatar/index.ts";
 import { AsyncBoundary } from "../boundary/index.ts";
 import { TextEditor, TextEditorContent, useTextEditor } from "../text-editor/index.ts";
 import { headerMarker } from "../header/marker.stylex.ts";
@@ -161,12 +161,11 @@ interface TitleField {
 
 /** Render an object's title, edited in place in the object whose text field stores it. */
 export function ObjectTitleInput(properties: ObjectTitleInputProperties): JSX.Element {
+    const reference = useTitleReference(() => properties);
+
     return (
-        <Show
-            when={properties.object.titleReference(properties.row)}
-            fallback={<OwnTitleInput {...properties} />}
-        >
-            {(reference) => <ReferenceTitleInput {...properties} reference={reference()} />}
+        <Show when={reference()} fallback={<OwnTitleInput {...properties} />}>
+            {(titling) => <ReferenceTitleInput {...properties} reference={titling()} />}
         </Show>
     );
 }

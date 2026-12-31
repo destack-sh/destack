@@ -44,7 +44,7 @@ import {
     useDocument,
     useSelection,
 } from "@destack/view";
-import { ObjectRowIcon } from "../avatar/index.ts";
+import { ObjectRowIcon, useTitleReference } from "../avatar/index.ts";
 import { text } from "@destack/theme/text";
 import { FieldSizeContext } from "../field/index.ts";
 import { FrameHeader } from "../frame/index.ts";
@@ -227,11 +227,13 @@ export function InspectorHeader(properties: {
     });
 
     // find the object titling a single one, such as an embedded file
-    const titling = () => {
+    const titling = useTitleReference(() => {
         const [first, ...rest] = found();
 
-        return rest.length === 0 ? first?.type.titleReference(first.row) : undefined;
-    };
+        return first === undefined || rest.length > 0
+            ? undefined
+            : { object: first.type, row: first.row };
+    });
 
     // build the toggles anew for other objects, as the title is
     const key = () => properties.objects.map((object) => object.id).join(" ");
