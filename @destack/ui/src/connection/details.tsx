@@ -2,7 +2,7 @@ import type { RefusalReason, SourceType } from "@destack/bridge/declare";
 import { record, source } from "@destack/bridge/object";
 import { argument, type Localization, type Message, plural, t } from "@destack/locale";
 import { type FindResult, Place } from "@destack/object";
-import { PanelRow } from "../panel/index.ts";
+import { PanelActions } from "../panel/index.ts";
 import * as style from "@destack/style";
 import { space } from "@destack/theme/tokens.stylex";
 import type { ObjectReference } from "@destack/sync";
@@ -209,7 +209,7 @@ function ConnectionDetailsSource(properties: {
                     </Show>
 
                     {/* The actions of its state */}
-                    <PanelRow>
+                    <PanelActions>
                         <Switch fallback={<SourceButton action={source.action("refresh")} />}>
                             <Match when={properties.source.endedAt !== null}>
                                 <SourceButton
@@ -235,7 +235,7 @@ function ConnectionDetailsSource(properties: {
                         <Show when={isStoppable()}>
                             <SourceButton action={UNFOLLOW} />
                         </Show>
-                    </PanelRow>
+                    </PanelActions>
                 </ObjectSummary>
             </div>
         </ObjectProperties>

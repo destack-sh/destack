@@ -371,9 +371,9 @@ function PanelAddList(properties: {
 }
 
 /** Render a list of buttons, such as the actions of a connection. */
-export function PanelRow(properties: { readonly children: JSX.Element }): JSX.Element {
+export function PanelActions(properties: { readonly children: JSX.Element }): JSX.Element {
     return (
-        <div data-slot="panel-row" {...style.attrs(text.sm, styles.row)}>
+        <div data-slot="panel-actions" {...style.attrs(text.sm, styles.row)}>
             {properties.children}
         </div>
     );
