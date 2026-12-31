@@ -219,7 +219,14 @@ export class SourceReconciliation {
         if (object === undefined || !isTrashed(object)) {
             return object;
         }
-        await this.#observe(undefined, { dueAt: this.now + SHORTEST_INTERVAL });
+
+        // wait for its restoration, unless a purge deleted the source with it
+        await this.store.database.commit(async (transaction) => {
+            if ((await this.#current(transaction)) !== undefined) {
+                const dueAt = this.now + SHORTEST_INTERVAL;
+                await this.#observe(undefined, { dueAt }, transaction);
+            }
+        });
 
         return undefined;
     }
