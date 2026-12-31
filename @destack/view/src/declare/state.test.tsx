@@ -95,7 +95,7 @@ test("read the state of an outage", () => {
 });
 
 test("describe a server without an answer", () => {
-    // read the words with and without a network, as the page tries again by itself or not
+    // read the words with and without a network, as the page tries again or not
     const described = [false, true].flatMap((isOnline) =>
         [false, true].map(
             (isRecovering) =>
@@ -106,7 +106,7 @@ test("describe a server without an answer", () => {
     expect(described).toEqual([
         "Check your internet connection.",
         "Check your internet connection.",
-        "Destack does not answer. Try again in a moment.",
-        "Destack does not answer. This page tries again by itself.",
+        "Try again in a moment.",
+        "Trying again…",
     ]);
 });

@@ -171,11 +171,6 @@
             "locations": ["src/setting/display.ts"],
             "translation": "Inter"
         },
-        "2805dmk0q0xwc": {
-            "source": "Destack does not answer. This page tries again by itself.",
-            "locations": ["src/declare/state.ts"],
-            "translation": "Destack reageert niet. Deze pagina probeert het vanzelf opnieuw."
-        },
         "281tq0zsf8l1z": {
             "source": "Edit",
             "context": "title",
@@ -223,6 +218,12 @@
             "locations": ["src/setting/display.ts"],
             "translation": "Middel"
         },
+        "2iqlaqve5tbs8": {
+            "source": "Trying again…",
+            "context": "label",
+            "locations": ["src/declare/state.ts"],
+            "translation": "Nieuwe poging…"
+        },
         "2j10d3zfhzdsv": {
             "source": "Make text and lines stand out more.",
             "locations": ["src/setting/display.ts"],
@@ -233,11 +234,6 @@
             "context": "title",
             "locations": ["src/palette/setting.ts"],
             "translation": "Sneltoets van het opdrachtenpalet"
-        },
-        "2lhlpe1tdkhst": {
-            "source": "This comes back by itself.",
-            "locations": ["src/declare/state.ts"],
-            "translation": "Dit komt vanzelf terug."
         },
         "2py48jfgyqkdy": {
             "source": "Layouts",
@@ -285,11 +281,6 @@
             "context": "title",
             "locations": ["src/setting/layout.ts"],
             "translation": "Secties"
-        },
-        "2yxsuvpy59q91": {
-            "source": "Destack does not answer. Try again in a moment.",
-            "locations": ["src/declare/state.ts"],
-            "translation": "Destack reageert niet. Probeer het zo nog eens."
         },
         "31oipoblimnv9": {
             "source": "Sections open as you left them.",
