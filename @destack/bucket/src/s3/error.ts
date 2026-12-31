@@ -10,6 +10,7 @@ const S3_ERROR_STATUS = {
     BadDigest: 400,
     BadRequest: 400,
     IncompleteBody: 400,
+    InternalError: 500,
     InvalidAccessKeyId: 403,
     InvalidArgument: 400,
     InvalidDigest: 400,
@@ -31,9 +32,11 @@ const S3_ERROR_STATUS = {
     NoSuchUpload: 404,
     NotImplemented: 501,
     PreconditionFailed: 412,
+    RequestTimeout: 408,
     RequestTimeTooSkewed: 403,
     ServiceUnavailable: 503,
     SignatureDoesNotMatch: 403,
+    SlowDown: 503,
     XAmzContentSHA256Mismatch: 400,
 } as const;
 
@@ -74,11 +77,14 @@ const S3_ERROR_CODE: Partial<Record<BucketReason, S3ErrorCode>> = {
 };
 
 /** The failure each S3 error code reads back as, all but a failed precondition. */
-const S3_FAILURES: ReadonlyMap<string, ReadReason> = new Map(
-    Object.entries(S3_ERROR_CODE).flatMap(([reason, code]) =>
-        isReadReason(reason) ? [[code, reason] as const] : [],
+const S3_FAILURES: ReadonlyMap<string, ReadReason> = new Map([
+    ...Object.entries(S3_ERROR_CODE).flatMap(([reason, code]) =>
+        isReadReason(reason) ? ([[code, reason]] as const) : [],
     ),
-);
+    ["InternalError", "BUCKET_UNAVAILABLE"],
+    ["SlowDown", "BUCKET_UNAVAILABLE"],
+    ["RequestTimeout", "BUCKET_UNAVAILABLE"],
+]);
 
 /** The S3 error code of each status of a document-less answer, such as HEAD's. */
 const STATUS_ERROR_CODES: Readonly<Record<number, S3ErrorCode>> = {
@@ -86,9 +92,14 @@ const STATUS_ERROR_CODES: Readonly<Record<number, S3ErrorCode>> = {
     403: "AccessDenied",
     404: "NoSuchKey",
     405: "MethodNotAllowed",
+    408: "RequestTimeout",
     416: "InvalidRange",
+    429: "SlowDown",
+    500: "InternalError",
     501: "NotImplemented",
+    502: "ServiceUnavailable",
     503: "ServiceUnavailable",
+    504: "ServiceUnavailable",
 };
 
 /** The reasons S3 error documents read back as, all but a failed precondition. */

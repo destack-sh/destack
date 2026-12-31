@@ -1,7 +1,16 @@
 import { type Connector, ResourceBinding } from "@destack/resource";
 import { Failure } from "@destack/error";
 import { TelemetryScope } from "@destack/telemetry";
-import { copyRequest, type Crypto, type Environment, Pipe } from "@destack/environment";
+import {
+    Backoff,
+    type Clock,
+    copyRequest,
+    type Crypto,
+    type Environment,
+    type Network,
+    Pipe,
+    RetryPolicy,
+} from "@destack/environment";
 import {
     type Bucket,
     type BucketBody,
@@ -45,6 +54,28 @@ const ANSWERED_HEADERS = ["etag", "x-amz-version-id", "last-modified"] as const;
 
 /** The fetch options reading a body as stored, never decoded by its stored content encoding. */
 const STORED = { decompress: false } as const;
+
+/**
+ * Retry policy for transient S3 failures.
+ *
+ * Four attempts with full jitter: waits up to 0.5, 1 and 2 s (3.5 s total).
+ */
+const S3_RETRY = RetryPolicy.of({
+    initialInterval: 500,
+    maximumInterval: 2000,
+    maximumAttempts: 4,
+    jitter: "full",
+});
+
+/** One S3 answer, any refusal already read from it, and the attempt count. */
+interface S3Result {
+    /** The HTTP response. */
+    readonly response: Response;
+    /** The failure read from a non-ok or in-body error response, absent on success. */
+    readonly failure: Error | undefined;
+    /** How many attempts were sent to obtain this answer. */
+    readonly attempts: number;
+}
 
 /** One S3 request on the bucket. */
 interface S3Call {
@@ -119,6 +150,10 @@ export class S3Client implements Bucket {
     readonly url: string;
     /** Send one request to the bucket. */
     readonly #fetch: (request: Request) => Promise<Response>;
+    /** The clock pacing retries. */
+    readonly #clock: Clock;
+    /** The network waking retries when connectivity returns. */
+    readonly #network: Pick<Network, "online">;
     /** The crypto checksumming request documents. */
     readonly #crypto: Pick<Crypto, "digest">;
     /** The spans and durations of the calls. */
@@ -128,11 +163,13 @@ export class S3Client implements Bucket {
     constructor(
         url: string,
         fetch: (request: Request) => Promise<Response>,
-        environment: Pick<Environment, "crypto" | "telemetry">,
+        environment: Pick<Environment, "clock" | "crypto" | "network" | "telemetry">,
     ) {
-        // keep the address, the fetch, the crypto and the scope
+        // store the address, fetch, retry dependencies, crypto and scope
         this.url = url.replace(/\/$/u, "");
         this.#fetch = fetch;
+        this.#clock = environment.clock;
+        this.#network = environment.network;
         this.#crypto = environment.crypto;
         this.#scope = TelemetryScope.of(import.meta.destack.package, environment.telemetry);
     }
@@ -142,16 +179,21 @@ export class S3Client implements Bucket {
         // read the file's headers with its checksums
         BucketKey.check(key);
         const headers = new Headers({ [CHECKSUM_MODE_HEADER]: "ENABLED" });
-        const answer = await this.#send({ action: "HeadObject", method: "HEAD", key, headers });
+        const { response, failure } = await this.#send({
+            action: "HeadObject",
+            method: "HEAD",
+            key,
+            headers,
+        });
 
-        // answer nothing for a missing file, and refuse any other failure by its status
-        if (answer.status === 404) {
+        // answer nothing for a missing file, and refuse any other failure
+        if (response.status === 404) {
             return null;
-        } else if (!answer.ok) {
-            throw S3Answer.readStatus(answer.status, `reading ${key} answered ${answer.status}`);
+        } else if (failure !== undefined) {
+            throw failure;
         }
 
-        return S3Headers.read(key, sizeOf(answer.headers), answer.headers);
+        return S3Headers.read(key, sizeOf(response.headers), response.headers);
     }
 
     /** Read a file, null when the key does not exist. */
@@ -165,13 +207,17 @@ export class S3Client implements Bucket {
         }
         writeCondition(headers, options.onlyIf);
         writeCustomerKey(headers, options.ssecKey);
-        const answer = await this.#send({ action: "GetObject", method: "GET", key, headers });
+        const { response, failure } = await this.#send({
+            action: "GetObject",
+            method: "GET",
+            key,
+            headers,
+        });
 
         // refuse a failed precondition with the current file, and answer nothing for a missing one
-        if (answer.status === 304 || answer.status === 412) {
+        if (response.status === 304 || response.status === 412) {
             throw preconditionFailed(await this.head(key));
-        } else if (!answer.ok) {
-            const failure = await refusal(answer);
+        } else if (failure !== undefined) {
             if (BucketError.is(failure, "KEY_NOT_FOUND")) {
                 return null;
             }
@@ -179,23 +225,23 @@ export class S3Client implements Bucket {
         }
 
         // refuse a whole object as the answer to a range
-        if (options.range !== undefined && answer.status !== 206) {
-            await answer.body?.cancel();
+        if (options.range !== undefined && response.status !== 206) {
+            await response.body?.cancel();
             throw BucketError.of(
                 "OPERATION_UNSUPPORTED",
-                `range read of '${key}' is not supported: answered ${answer.status} instead of 206`,
+                `range read of '${key}' is not supported: answered ${response.status} instead of 206`,
             );
         }
 
         // keep the body with the file and the range it returns
-        const size = trySizeOf(answer.headers) ?? (await this.head(key))?.size;
+        const size = trySizeOf(response.headers) ?? (await this.head(key))?.size;
         if (size === undefined) {
             throw new TypeError("the response has no content length");
         }
-        const file = S3Headers.read(key, size, answer.headers);
-        const body = answer.body ?? new ReadableStream({ start: (empty) => empty.close() });
+        const file = S3Headers.read(key, size, response.headers);
+        const body = response.body ?? new ReadableStream({ start: (empty) => empty.close() });
 
-        return new BucketFileBody(file, body, rangeOf(answer.headers));
+        return new BucketFileBody(file, body, rangeOf(response.headers));
     }
 
     /** Store a complete file, atomically replacing any previous one. */
@@ -221,7 +267,16 @@ export class S3Client implements Bucket {
             }
         }
         const sent = counted(body);
-        const answer = await this.#send({
+        const isConditional =
+            options.onlyIf !== undefined && !(sent.body instanceof ReadableStream);
+        let expectedSha256: string | undefined;
+        if (isConditional) {
+            expectedSha256 = await bodySha256(sent.body, this.#crypto);
+            if (!headers.has("x-amz-checksum-sha256")) {
+                headers.set("x-amz-checksum-sha256", base64(expectedSha256));
+            }
+        }
+        const { response, failure, attempts } = await this.#send({
             action: "PutObject",
             method: "PUT",
             key,
@@ -229,11 +284,19 @@ export class S3Client implements Bucket {
             body: sent.body,
         });
 
-        // refuse a failed precondition with the current file, absent for a missing If-Match target
-        if (answer.status === 412) {
-            throw preconditionFailed(await this.head(key));
-        } else if (!answer.ok) {
-            const failure = await refusal(answer);
+        // reconcile a retried 412 when the stored object matches what we sent, else refuse
+        if (response.status === 412) {
+            const stored = await this.head(key);
+            if (
+                attempts > 1 &&
+                expectedSha256 !== undefined &&
+                stored?.digest.sha256 !== undefined &&
+                new Uint8Array(stored.digest.sha256).toHex() === expectedSha256
+            ) {
+                return stored;
+            }
+            throw preconditionFailed(stored);
+        } else if (failure !== undefined) {
             const isMissing = BucketError.is(failure, "KEY_NOT_FOUND");
             throw isMissing && options.onlyIf?.etagMatches !== undefined
                 ? preconditionFailed(null)
@@ -242,7 +305,7 @@ export class S3Client implements Bucket {
 
         // read the stored file from the answer, or with a HEAD where the answer has only the entity tag, as S3's does
         // NOTE #Robustness: a concurrent write of the key between the two requests answers that write's file
-        if (answer.headers.get("last-modified") === null) {
+        if (response.headers.get("last-modified") === null) {
             const stored = await this.head(key);
             if (stored === null) {
                 throw new TypeError(`the file '${key}' is missing right after its write`);
@@ -251,7 +314,7 @@ export class S3Client implements Bucket {
             return stored;
         }
 
-        return written(key, sent.size(), headers, answer.headers);
+        return written(key, sent.size(), headers, response.headers);
     }
 
     /** Delete up to 1000 files; absent keys remain absent. */
@@ -445,24 +508,17 @@ export class S3Client implements Bucket {
         return file;
     }
 
-    /** Send one request to the bucket or one of its keys. */
-    #send(call: S3Call): Promise<Response> {
+    /** Send one request to the bucket or one of its keys, retrying transient failures. */
+    #send(call: S3Call): Promise<S3Result> {
         // address the key path-style below the bucket, with the query encoded as S3 signs it
         const path = call.key === undefined ? "" : `/${encodeUri(call.key, true)}`;
         const query = Object.entries(call.query ?? {}).flatMap(([name, value]) =>
             value === undefined ? [] : [`${encodeUri(name, false)}=${encodeUri(value, false)}`],
         );
         const url = `${this.url}${path}${query.length === 0 ? "" : `?${query.join("&")}`}`;
+        const isReplayable = !(call.body instanceof ReadableStream);
 
-        // stream a body of unknown length once
-        const request = new Request(url, {
-            method: call.method,
-            headers: call.headers ?? new Headers(),
-            body: call.body ?? null,
-            ...(call.body instanceof ReadableStream ? { duplex: "half" } : {}),
-        });
-
-        // send it in the action's span, its duration by the status it answers
+        // send it in the action's span, its duration by the final status it answers
         const attributes = S3Action.attributes(call.action);
         const key = call.key === undefined ? {} : { "aws.s3.key": call.key };
         let status: number | undefined;
@@ -475,12 +531,39 @@ export class S3Client implements Bucket {
             `S3/${call.action}`,
             { ...attributes, ...key },
             async (span) => {
-                // send the request, noting the status it answers
-                const response = await this.#fetch(request);
-                status = response.status;
-                span.setAttribute("http.response.status_code", status);
+                // retry transient failures on replayable bodies through Backoff
+                const backoff = new Backoff(S3_RETRY, this.#clock, this.#network, (failures) =>
+                    RetryPolicy.draw(`${call.action} ${call.key ?? ""} ${failures}`),
+                );
+                let attempts = 0;
+                for (;;) {
+                    attempts += 1;
+                    const outcome = await this.#attempt(url, call, isReplayable);
+                    if (outcome.kind === "error") {
+                        if (
+                            isReplayable &&
+                            Failure.isTransient(Failure.of(outcome.error)) &&
+                            backoff.fail()
+                        ) {
+                            await backoff.wait();
+                            continue;
+                        }
+                        throw outcome.error;
+                    }
+                    status = outcome.response.status;
+                    span.setAttribute("http.response.status_code", status);
+                    if (
+                        outcome.failure !== undefined &&
+                        isReplayable &&
+                        BucketError.is(outcome.failure, "BUCKET_UNAVAILABLE") &&
+                        backoff.fail()
+                    ) {
+                        await backoff.wait();
+                        continue;
+                    }
 
-                return response;
+                    return { response: outcome.response, failure: outcome.failure, attempts };
+                }
             },
             {
                 kind: "client",
@@ -489,39 +572,82 @@ export class S3Client implements Bucket {
         );
     }
 
+    /** Send one S3 HTTP attempt and read any refusal without retrying. */
+    async #attempt(
+        url: string,
+        call: S3Call,
+        isReplayable: boolean,
+    ): Promise<
+        | {
+              readonly kind: "response";
+              readonly response: Response;
+              readonly failure: Error | undefined;
+          }
+        | { readonly kind: "error"; readonly error: unknown }
+    > {
+        const request = new Request(url, {
+            method: call.method,
+            headers: new Headers(call.headers),
+            body: call.body ?? null,
+            ...(isReplayable ? {} : { duplex: "half" }),
+        });
+        try {
+            const response = await this.#fetch(request);
+            const failure = await refusal(response, call);
+
+            return { kind: "response", response, failure };
+        } catch (error) {
+            return { kind: "error", error };
+        }
+    }
+
     /** Require a successful answer, refusing as the bucket or its host refused. */
-    async #expect(answer: Response, key?: string): Promise<Response> {
+    async #expect(result: S3Result, key?: string): Promise<Response> {
         // refuse a failed precondition with the file the key holds now
-        if (answer.status === 412 && key !== undefined) {
-            await answer.body?.cancel();
+        if (result.response.status === 412 && key !== undefined) {
+            await result.response.body?.cancel();
             throw preconditionFailed(await this.head(key));
         }
         // refuse any other failure as the bucket or its host refused
-        else if (!answer.ok) {
-            throw await refusal(answer);
+        else if (result.failure !== undefined) {
+            throw result.failure;
         }
 
-        return answer;
+        return result.response;
     }
 
     /** Read the XML document of a successful answer. */
-    async #document(answer: Response, key?: string): Promise<XmlNode> {
-        return XmlNode.parse(await (await this.#expect(answer, key)).text());
+    async #document(result: S3Result, key?: string): Promise<XmlNode> {
+        return XmlNode.parse(await (await this.#expect(result, key)).text());
     }
 }
 
-/** Read an answer's refusal. */
-async function refusal(answer: Response): Promise<Error> {
-    // read an S3 error document
-    const text = await answer.text();
-    if (answer.headers.get("content-type") === "application/xml") {
-        return readFailure(XmlNode.parse(text));
+/** Read an answer's refusal, returning undefined for a good or precondition answer. */
+async function refusal(answer: Response, call: S3Call): Promise<Error | undefined> {
+    // check CompleteMultipartUpload 200 bodies for S3's in-body XML errors
+    if (call.action === "CompleteMultipartUpload" && answer.ok) {
+        const parsed = XmlNode.parse(await answer.text());
+
+        return parsed.name === "Error" ? readFailure(parsed) : undefined;
+    }
+    // leave successful and precondition answers untouched
+    else if (answer.ok || answer.status === 304 || answer.status === 412) {
+        return undefined;
     }
 
-    // read the refusal of the host in front of the bucket
-    const refused = Failure.strip().parse(JSON.parse(text));
+    // read an S3 error document or the host's JSON failure
+    const text = await answer.text();
+    if (text.trim() === "") {
+        const subject = call.key === undefined ? "request" : `reading ${call.key}`;
 
-    return Failure.error(refused);
+        return S3Answer.readStatus(answer.status, `${subject} answered ${answer.status}`);
+    } else if (answer.headers.get("content-type")?.includes("application/xml") === true) {
+        return readFailure(XmlNode.parse(text));
+    } else {
+        const refused = Failure.strip().parse(JSON.parse(text));
+
+        return Failure.error(refused);
+    }
 }
 
 /** Read the storage failure of an S3 error element, else the S3 error itself. */
@@ -736,4 +862,22 @@ async function sha256(document: string, crypto: Pick<Crypto, "digest">): Promise
     const digest = await crypto.digest("SHA-256", new TextEncoder().encode(document));
 
     return new Uint8Array(digest).toBase64();
+}
+
+/** Compute the lowercase hex SHA-256 checksum of a replayable request body. */
+async function bodySha256(
+    body: Exclude<S3Call["body"], ReadableStream<Uint8Array> | undefined>,
+    crypto: Pick<Crypto, "digest">,
+): Promise<string> {
+    // normalize the replayable body to bytes
+    const bytes =
+        typeof body === "string"
+            ? new TextEncoder().encode(body)
+            : body instanceof Blob
+              ? new Uint8Array(await body.arrayBuffer())
+              : ArrayBuffer.isView(body)
+                ? new Uint8Array(body.buffer, body.byteOffset, body.byteLength)
+                : new Uint8Array(body);
+
+    return new Uint8Array(await crypto.digest("SHA-256", bytes)).toHex();
 }
