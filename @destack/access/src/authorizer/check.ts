@@ -67,6 +67,8 @@ export class Check {
     readonly #steps = new Map<string, readonly Step[]>();
     /** The objects read so far, by type, key column, scope and key. */
     readonly #rows = new Map<string, readonly Row[]>();
+    /** The relationships on each object read so far. */
+    readonly #relationships = new Map<string, readonly RecordImage<typeof accessRelationship>[]>();
     /** When the relationships on the way next start or end. */
     readonly #moments: (number | undefined)[] = [];
 
@@ -94,21 +96,12 @@ export class Check {
                 TableMapping.scope(mapping, nth(rows, position)) !== this.#access.scope,
         );
 
-        // answer each row that the rules tell apart, and every object that they lead to, once
-        const question: Question = { kind: "row", permission, mapping };
-        const groups = await this.#alike(
-            question,
+        // answer every object that the others lead to once
+        const { permitted: allowed, until } = await this.#decide(
+            { kind: "row", permission, mapping },
             open.map((position) => nth(rows, position)),
         );
-        const { permitted: allowed, until } = await this.#decide(
-            question,
-            groups.map((group) => nth(rows, nth(open, nth(group, 0)))),
-        );
-        const refused = new Set(
-            groups.flatMap((group, index) =>
-                allowed.has(index) ? [] : group.map((position) => nth(open, position)),
-            ),
-        );
+        const refused = new Set(open.filter((_position, index) => !allowed.has(index)));
         const permitted = new Set([...rows.keys()].filter((position) => !refused.has(position)));
 
         // hold until the caller's access, or a relationship on the way, changes
@@ -135,11 +128,19 @@ export class Check {
 
     /** Group the positions of the rows that the access rules cannot tell apart. */
     async #alike(question: Question, rows: readonly Row[]): Promise<readonly number[][]> {
-        // group the rows by the columns that the rules and their steps read
+        // decide rows that lead to no other object apart, as one statement answers them all
         const { mapping } = question;
+        const steps = this.#stepsOf(question);
+        const isScope = mapping.policy.definition.scope === true;
+        const apart = Array.from(rows.keys(), (position) => [position]);
+        if (steps.length === 0 || isScope) {
+            return apart;
+        }
+
+        // group the others by the columns that the rules and their steps read
         const columns = new Set([
             ...Check.#columns(mapping),
-            ...this.#stepsOf(question).flatMap(({ arrow }) => [
+            ...steps.flatMap(({ arrow }) => [
                 ...(arrow.link === undefined ? [arrow.id] : []),
                 ...Object.values(arrow.type ?? {}),
                 ...(arrow.relation === undefined ? [] : [arrow.relation.column]),
@@ -153,34 +154,28 @@ export class Check {
             return JSON.stringify(mapping.table[TABLE].encode(values));
         });
 
-        // decide each scope apart, as others are inside it, and rows without an equal one
-        const isScope = mapping.policy.definition.scope === true;
-        if (isScope || groups.size === rows.length) {
-            return Array.from(rows.keys(), (position) => [position]);
+        // stop without equal rows
+        if (groups.size === rows.length) {
+            return apart;
         }
 
         // find the rows that a relationship or the caller's access refers to
-        const ids = rows.map((row) => TableMapping.text(row, mapping.id));
-        const { packageId, type } = mapping.policy.typeReference;
+        const objects = rows.map((row) => Check.#object({ question, row }));
         const equal = [...groups.values()].filter((group) => group.length > 1).flat();
-        const related = await this.#snapshot.select(
-            accessRelationship,
-            ["objectPackageId", "objectType", "objectScope", "objectId"],
-            equal.map((position) => {
-                const scope = TableMapping.scope(mapping, nth(rows, position));
-
-                return [packageId, type, scope, nth(ids, position)];
-            }),
+        const relationships = await this.#relationshipsOn(
+            equal.map((position) => nth(objects, position)),
         );
-        const named = new Set([
-            ...related.map((relationship) => relationship.objectId),
-            ...this.#access.objectIds,
-        ]);
+        const ids = new Set(this.#access.objectIds);
+        const isNamed = (position: number) => {
+            const object = nth(objects, position);
+
+            return ids.has(object.id) || relationships.has(ObjectReference.key(object));
+        };
 
         // decide those apart
         return [...groups.values()].flatMap((group) => {
-            const alone = group.filter((position) => named.has(nth(ids, position)));
-            const alike = group.filter((position) => !named.has(nth(ids, position)));
+            const alone = group.filter((position) => isNamed(position));
+            const alike = group.filter((position) => !isNamed(position));
 
             return [...alone.map((position) => [position]), ...(alike.length > 0 ? [alike] : [])];
         });
@@ -194,15 +189,27 @@ export class Check {
             await this.#answerAlone(own);
         }
 
-        // read everything the others lead to, and answer from the outermost objects in
-        await this.#answerAll(
-            await this.#above(own.filter(({ isAllowed }) => isAllowed === undefined)),
+        // read what the first of each group of others leads to, and answer from the outermost in
+        const open = [...own.keys()].filter(
+            (position) => nth(own, position).isAllowed === undefined,
         );
+        const groups = await this.#alike(
+            question,
+            open.map((position) => nth(rows, position)),
+        );
+        const firsts = groups.map((group) => nth(own, nth(open, nth(group, 0))));
+        await this.#answerAll(await this.#above(firsts));
 
-        // take the allowed rows
-        const permitted = new Set(
-            own.flatMap(({ isAllowed }, position) => (isAllowed === true ? [position] : [])),
+        // take the allowed rows, and those that the rules cannot tell apart from an allowed one
+        const alike = groups.flatMap((group, index) =>
+            nth(firsts, index).isAllowed === true
+                ? group.map((position) => nth(open, position))
+                : [],
         );
+        const permitted = new Set([
+            ...[...own.keys()].filter((position) => nth(own, position).isAllowed === true),
+            ...alike,
+        ]);
         const until = earliest(this.#moments);
 
         return { permitted, ...(until === undefined ? {} : { until }) };
@@ -535,26 +542,37 @@ export class Check {
         objects: readonly ObjectReference[],
     ): Promise<ReadonlyMap<string, readonly RecordImage<typeof accessRelationship>[]>> {
         // read each object once, by the columns that the index of relationships starts with
+        const known = this.#relationships;
         const distinct = new Map(objects.map((object) => [ObjectReference.key(object), object]));
+        const unread = [...distinct].filter(([key]) => !known.has(key));
         const rows = await this.#snapshot.select(
             accessRelationship,
             ["objectPackageId", "objectType", "objectScope", "objectId"],
-            [...distinct.values()].map(({ packageId, type, scope, id }) => [
-                packageId,
-                type,
-                scope,
-                id,
-            ]),
+            unread.map(([, { packageId, type, scope, id }]) => [packageId, type, scope, id]),
         );
-
-        return Map.groupBy(
+        const read = Map.groupBy(
             rows.map((row) => Table.record(accessRelationship, row)),
             ({ object }) => ObjectReference.key(object),
+        );
+        for (const [key] of unread) {
+            known.set(key, read.get(key) ?? []);
+        }
+
+        // answer those with some
+        return new Map(
+            [...distinct.keys()].flatMap((key) => {
+                const relationships = known.get(key) ?? [];
+
+                return relationships.length === 0 ? [] : [[key, relationships] as const];
+            }),
         );
     }
 
     /** Refer to the object of an entry. */
-    static #object({ question: { mapping }, row }: Entry): ObjectReference {
+    static #object({
+        question: { mapping },
+        row,
+    }: Pick<Entry, "question" | "row">): ObjectReference {
         const { packageId, name } = mapping.policy.definition;
 
         return {
