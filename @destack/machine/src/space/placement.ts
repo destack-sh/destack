@@ -56,18 +56,6 @@ const ASSIGNMENT_PLACEMENT: Relation = {
     on: { kind: "key", column: "id", parent: "placementId" },
 };
 
-/** A guest of an installation. */
-interface Guest {
-    /** The installation. */
-    readonly id: Identifier<"installation">;
-    /** Whom an object of its package is shared with. */
-    readonly subject: Subject;
-    /** The digest of the link the share needs, null without one. */
-    readonly linkDigest: string | null;
-    /** When the last share expires, infinite for one that does not. */
-    readonly until: number;
-}
-
 /** A space's role on a machine: placed here, moving here, or leaving. */
 export type SpaceRole = "primary" | "standby" | "leaving";
 
@@ -606,13 +594,13 @@ export class SpaceProjector {
                 // read the relationships on its objects
                 {
                     table: relationship.table,
-                    fields: ["relation", "subjectType", "subjectId"],
+                    fields: ["relation", "roleId", "subjectType", "subjectId", "expiresAt"],
                     on: { id: "objectScope" },
                 },
                 // read the relationships on the space
                 {
                     table: relationship.table,
-                    fields: ["relation", "subjectType", "subjectId"],
+                    fields: ["relation", "subjectType", "subjectId", "expiresAt"],
                     on: { id: "objectId" },
                 },
             ],
@@ -650,7 +638,8 @@ export class SpaceProjector {
                 roleId !== null &&
                 declared.accepts({ object, relation: accountObject.COLLABORATOR, subject }),
         );
-        const wanted = new Set(shared.map((each) => each.subject.id));
+        const now = store.clock.now();
+        const wanted = SpaceProjector.#latest(shared, ({ subject }) => subject.id, now);
 
         // read the space's collaborators
         const collaborators = await reader.read(relationship.table).findMany({
@@ -660,16 +649,19 @@ export class SpaceProjector {
                 subject: { type: user },
             },
         });
-        const known = new Set(collaborators.map((each) => each.subject.id));
+        const known = new Map(collaborators.map((each) => [each.subject.id, each]));
 
-        // add each new person
-        const added = [...wanted.difference(known)].map((subjectId) =>
-            relationship.call("touch", {
-                object,
-                relation: accountObject.COLLABORATOR,
-                subject: principal.user.reference(Scope.universe.id, subjectId),
-            }),
-        );
+        // add each new person or changed end
+        const added = [...wanted]
+            .filter(([id, { until }]) => SpaceProjector.#untilOf(known.get(id)) !== until)
+            .map(([id, { until }]) =>
+                relationship.call("touch", {
+                    object,
+                    relation: accountObject.COLLABORATOR,
+                    subject: principal.user.reference(Scope.universe.id, id),
+                    ...(Number.isFinite(until) ? { expiresAt: until } : {}),
+                }),
+            );
 
         // remove each person without a share
         const removed = collaborators
@@ -722,8 +714,34 @@ export class SpaceProjector {
         };
     }
 
+    /** Read when a relationship ends, infinite for one that does not, absent without one. */
+    static #untilOf(row: { readonly expiresAt: number | null } | undefined): number | undefined {
+        return row === undefined ? undefined : (row.expiresAt ?? Number.POSITIVE_INFINITY);
+    }
+
+    /** Select the current share of each key that ends last. */
+    static #latest<Share extends { readonly expiresAt: number | null }>(
+        shares: readonly Share[],
+        keyOf: (share: Share) => string,
+        now: number,
+    ): Map<string, Share & { readonly until: number }> {
+        const latest = new Map<string, Share & { readonly until: number }>();
+        for (const share of shares) {
+            const key = keyOf(share);
+            const until = share.expiresAt ?? Number.POSITIVE_INFINITY;
+            if (until > (latest.get(key)?.until ?? now)) {
+                latest.set(key, { ...share, until });
+            }
+        }
+
+        return latest;
+    }
+
     /** Key a guest by the installation, the subject and the link. */
-    static #key(id: string, share: Pick<Guest, "subject" | "linkDigest">): string {
+    static #key(
+        id: string,
+        share: { readonly subject: Subject; readonly linkDigest: string | null },
+    ): string {
         return `${id} ${Subject.key(share.subject)} ${share.linkDigest ?? ""}`;
     }
 
@@ -754,20 +772,19 @@ export class SpaceProjector {
 
             return store.authorizer.schema.accepts({ object, relation: GUEST, subject });
         };
-        const wanted = new Map<string, Guest>();
-        for (const { object, roleId, subject, linkDigest, expiresAt } of related) {
-            // take a current share of an installed package's object
+        const shares = related.flatMap(({ object, roleId, subject, linkDigest, expiresAt }) => {
+            // skip an object without an installation, and a subject that the relation refuses
             const id = packages.get(object.packageId);
-            const until = expiresAt ?? Number.POSITIVE_INFINITY;
-            const isShare = roleId !== null && until > now;
 
-            // want its subject, unless the relation refuses it, until the latest expiry
-            if (id !== undefined && isShare && accepts(id, subject)) {
-                const guest = SpaceProjector.#key(id, { subject, linkDigest });
-                const latest = Math.max(until, wanted.get(guest)?.until ?? until);
-                wanted.set(guest, { id, subject, linkDigest, until: latest });
-            }
-        }
+            return id === undefined || roleId === null || !accepts(id, subject)
+                ? []
+                : [{ id, subject, linkDigest, expiresAt }];
+        });
+        const wanted = SpaceProjector.#latest(
+            shares,
+            (share) => SpaceProjector.#key(share.id, share),
+            now,
+        );
 
         // read the guests by the same key
         const guests = new Map(
@@ -777,11 +794,9 @@ export class SpaceProjector {
         );
 
         // relate each new guest or changed expiry, and remove each without a share
-        const changed = [...wanted].filter(([guest, { until }]) => {
-            const known = guests.get(guest);
-
-            return known === undefined || (known.expiresAt ?? Number.POSITIVE_INFINITY) !== until;
-        });
+        const changed = [...wanted].filter(
+            ([guest, { until }]) => SpaceProjector.#untilOf(guests.get(guest)) !== until,
+        );
         const removed = [...guests].filter(([guest]) => !wanted.has(guest));
         if (changed.length + removed.length === 0) {
             return;

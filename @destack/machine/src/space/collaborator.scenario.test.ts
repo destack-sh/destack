@@ -2,7 +2,7 @@ import type { Package } from "@destack/object";
 import { PackageMount, role, SpaceMount, TITLE_LINE } from "@destack/object";
 import { principal, Caller, Contact, accessGrant, accessRelationship, Role } from "@destack/access";
 import { user } from "@destack/account/object";
-import { present, Identifier, schema } from "@destack/schema";
+import { canonicalize, present, Identifier, schema } from "@destack/schema";
 import { Scope } from "@destack/sync";
 import { expect, refusal, test } from "@destack/test";
 import { installation } from "@destack/installation/object";
@@ -256,38 +256,73 @@ test("match a space's collaborators to its shares", async () => {
     // read the space's collaborators
     const { database } = await source.computer.machine.space(source.space);
     const collaborators = async () =>
-        (
-            await database
-                .select({ subjectId: accessRelationship.subjectId })
-                .from(accessRelationship)
-                .where(
-                    and(
-                        eq(accessRelationship.objectId, source.space),
-                        eq(accessRelationship.relation, "collaborator"),
-                        eq(accessRelationship.subjectType, principal.user.name),
-                    ),
-                )
-        ).map((row) => row.subjectId);
+        await database
+            .select({
+                subjectId: accessRelationship.subjectId,
+                expiresAt: accessRelationship.expiresAt,
+            })
+            .from(accessRelationship)
+            .where(
+                and(
+                    eq(accessRelationship.objectId, source.space),
+                    eq(accessRelationship.relation, "collaborator"),
+                    eq(accessRelationship.subjectType, principal.user.name),
+                ),
+            );
 
-    // share a card with the stranger
+    // share a card with the stranger, until a time or without an end
     const client = spaceClient(source, world.owner, boardPackage);
     const objects = spaceClient(source, world.owner, objectPackage);
     const spaceId = source.space;
-    const created = await client.card.create({ spaceId, title: "Launch" });
-    const granted = await objects.relationship.create({
-        object: card.reference(spaceId, created.id),
-        role: Role.VIEWER,
-        subject: principal.user.reference(Scope.universe.id, stranger.id),
-    });
-    await source.computer.waitUntil(database, async () => (await collaborators()).length === 1);
-    const shared = await collaborators();
+    const share = async (title: string, expiresAt?: number) => {
+        const created = await client.card.create({ spaceId, title });
 
-    // revoke the share
-    await objects.relationship.delete({ scope: spaceId, id: granted.id });
-    await source.computer.waitUntil(database, async () => (await collaborators()).length === 0);
+        return await objects.relationship.create({
+            object: card.reference(spaceId, created.id),
+            role: Role.VIEWER,
+            subject: principal.user.reference(Scope.universe.id, stranger.id),
+            ...(expiresAt === undefined ? {} : { expiresAt }),
+        });
+    };
+    const revoke = async ({ id }: { readonly id: string }) =>
+        await objects.relationship.delete({ scope: spaceId, id });
 
-    expect({ shared, revoked: await collaborators() }).toEqual({
-        shared: [stranger.id],
+    // wait until the space's collaborators end at some times, null for never
+    const until = async (...ends: (number | null)[]) => {
+        await source.computer.waitUntil(database, async () => {
+            const found = (await collaborators()).map((row) => row.expiresAt);
+
+            return canonicalize(found) === canonicalize(ends);
+        });
+
+        return await collaborators();
+    };
+
+    // share cards that end sooner, later and never, then revoke them from the last end
+    const now = source.computer.clock.now();
+    const [sooner, later] = [now + 3_600_000, now + 7_200_000];
+    const first = await share("Launch", later);
+    const alone = await until(later);
+    const second = await share("Review", sooner);
+    await source.computer.world.simulation.idle();
+    const both = await collaborators();
+    const third = await share("Retro");
+    const endless = await until(null);
+    await revoke(third);
+    const ending = await until(later);
+    await revoke(first);
+    const shortened = await until(sooner);
+    await revoke(second);
+    const revoked = await until();
+
+    // expect the latest end each time, and nobody without a share
+    const subjectId = stranger.id;
+    expect({ alone, both, endless, ending, shortened, revoked }).toEqual({
+        alone: [{ subjectId, expiresAt: later }],
+        both: [{ subjectId, expiresAt: later }],
+        endless: [{ subjectId, expiresAt: null }],
+        ending: [{ subjectId, expiresAt: later }],
+        shortened: [{ subjectId, expiresAt: sooner }],
         revoked: [],
     });
 });
