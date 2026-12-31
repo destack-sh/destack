@@ -135,6 +135,8 @@ export interface Watch<Watched extends Table = Table> {
     readonly fields: readonly ((keyof RowImage<Watched> & string) | JsonKeyOf<RowImage<Watched>>)[];
     /** Whether observations of its rows wake keys too, as an owner waits for what it owns. */
     readonly isObserving?: boolean;
+    /** Whether matching rows leave out the job's rows they reach, such as unsent records. */
+    readonly isBlocking?: boolean;
 }
 
 /** What a controller does with the rows matching its condition: converge them, or follow them. */
@@ -686,6 +688,19 @@ export class ControlLoop {
 
         // check each table it watches
         for (const read of job.reads ?? []) {
+            // refuse a blocking watch that no subquery of a controller's rows can test
+            const isTested =
+                "table" in job &&
+                read.table !== job.table &&
+                read.on !== undefined &&
+                read.path === undefined &&
+                read.matches === undefined;
+            if (read.isBlocking === true && !isTested) {
+                throw new TypeError(
+                    `job '${job.name}' cannot leave out rows by '${read.table[TABLE].sqlName}': must be a controller watching another table by 'on' alone`,
+                );
+            }
+
             // refuse stored conditions along a path, which match the changed row alone
             if (read.matches !== undefined && read.path !== undefined) {
                 throw new TypeError(`job '${job.name}' matches stored conditions along a path`);
@@ -1636,12 +1651,15 @@ export class ControlLoop {
                     await this.#list(job, "watch");
                 }
             }
-            // take the keys reached
+            // take the keys reached, or those of the rows with work that nothing blocks now
             else {
-                const reached = await this.#reached(watch, change, {
-                    fields,
-                    ...ControlLoop.#keysOf(definition, watch),
-                });
+                const reached =
+                    watch.isBlocking === true
+                        ? await this.#freed(present(job.compiled, job.name), watch, change)
+                        : await this.#reached(watch, change, {
+                              fields,
+                              ...ControlLoop.#keysOf(definition, watch),
+                          });
                 for (const keyFields of reached) {
                     const key = keyOf(keyFields);
                     this.#notify(job, key);
@@ -1649,6 +1667,32 @@ export class ControlLoop {
                 }
             }
         }
+    }
+
+    /** Read the key fields of the rows that a blocking change reaches and no watch blocks now. */
+    async #freed(compiled: Compiled, watch: Watch, change: Change): Promise<readonly KeyFields[]> {
+        // read the reached rows with work
+        const { controller, key } = compiled;
+        const placeholders = this.#bound(compiled, this.#clock.now());
+        const freed: Row[] = [];
+        for (const image of ControlLoop.#images(watch, change)) {
+            // match the job's rows that the image reaches
+            const fields = Object.entries(watch.on ?? {}).map(([name, column]) => [
+                name,
+                image[column],
+            ]);
+            const where = ControlLoop.matching(
+                controller,
+                KEY_FIELDS.parse(Object.fromEntries(fields)),
+                placeholders,
+            );
+            freed.push(...(await this.database.select().from(controller.table).where(where)));
+        }
+
+        // read their keys
+        return freed.map((row) =>
+            KEY_FIELDS.parse(Object.fromEntries(key.map((field) => [field, row[field]]))),
+        );
     }
 
     /** Read the key fields a watched change reaches: its rows before and after, along the path. */
@@ -2796,18 +2840,45 @@ export class ControlLoop {
     /** Read a key's matching rows at the loop's time. */
     async #rows(compiled: Compiled, key: string): Promise<Select<Table>[]> {
         // match the rows of the key's fields at the loop's time
-        const { table } = compiled.controller;
+        const { controller } = compiled;
         const fields = KEY_FIELDS.parse(JSON.parse(key));
         const placeholders = this.#bound(compiled, this.#clock.now());
-        const condition: Condition = {
-            AND: [compiled.controller.when, Condition.equal(fields)],
-        };
-        const where = Predicate.render(
+        const where = ControlLoop.matching(controller, fields, placeholders);
+
+        return this.database.select().from(controller.table).where(where).limit(KEY_ROWS);
+    }
+
+    /** Build the condition of a key's rows, without those that a blocking watch leaves out. */
+    static matching(
+        controller: Pick<Controller, "table" | "when" | "reads">,
+        fields: KeyFields,
+        placeholders: Readonly<Record<string, Scalar>>,
+    ): SQL | undefined {
+        // match the rows of the key's fields
+        const { table } = controller;
+        const condition: Condition = { AND: [controller.when, Condition.equal(fields)] };
+        const matches = Predicate.render(
             Condition.resolve(condition, Namespace.fields(table)),
             Predicate.bind(table, placeholders),
         );
 
-        return this.database.select().from(table).where(where).limit(KEY_ROWS);
+        // leave out the rows that a matching row of a blocking watch reaches
+        const blocking = (controller.reads ?? []).filter((watch) => watch.isBlocking === true);
+        const left = blocking.map((watch) => {
+            // match its reference to the job's row
+            const watched = watch.table[TABLE];
+            const reached = Object.entries(watch.on ?? {}).map(([name, column]) =>
+                eq(watched.column(column), table[TABLE].column(name)),
+            );
+            const blocks = Predicate.render(
+                Condition.resolve(watch.where ?? {}, Namespace.fields(watch.table)),
+                Predicate.bind(watch.table, {}),
+            );
+
+            return sql`NOT EXISTS (SELECT 1 FROM ${watch.table} WHERE ${and(blocks, ...reached)})`;
+        });
+
+        return and(matches, ...left);
     }
 
     /** Run a job's pass over a key in its span, recording its lock wait, duration and failure. */

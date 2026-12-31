@@ -13,6 +13,8 @@ import {
     type Table,
     text,
     lock,
+    sql,
+    uniqueIndex,
 } from "../index.ts";
 import { Composite } from "../table/composite.ts";
 import { schema } from "@destack/schema";
@@ -111,6 +113,20 @@ const note = defineTable(
         scope: text("scope").notNull(),
     },
     { log: {} },
+);
+
+/** Messages about jobs, found by their job. */
+const message = defineTable(
+    "controller_message",
+    {
+        /** The message's name. */
+        id: text("id").primaryKey(),
+        /** The job it is about. */
+        job: text("job").notNull(),
+        /** Whether the message is sent. */
+        text: text("text").notNull(),
+    },
+    { log: {}, constraints: (table) => [uniqueIndex("controller_message_job").on(table.job)] },
 );
 
 /** Logged orders, an update leaving their generation being status. */
@@ -3597,6 +3613,119 @@ test("list a set again once a release adds a table to its position", async () =>
     await second.idle();
 
     expect(reconciled).toEqual(["existing"]);
+});
+
+test("leave out rows that a blocking watch reaches", async () => {
+    // fill a page with blocked jobs, before five free ones
+    await using simulation = testSimulation();
+    const { database, write } = await openJobs(simulation, [job, message, lock]);
+    const ids = Array.from({ length: 1005 }, (_, index) => `job-${String(index).padStart(4, "0")}`);
+    await write(ids.map((id) => ({ id, status: "open", dueAt: 0 })));
+    const blocked = ids.slice(0, 1000);
+    await database.transaction((transaction) =>
+        transaction
+            .insert(message)
+            .values(blocked.map((id) => ({ id: `message-${id}`, job: id, text: "unsent" })))
+            .execute(),
+    );
+
+    // finish the open jobs of the space
+    const passes: number[] = [];
+    const controller: Controller<typeof job> = {
+        name: "job",
+        table: job,
+        when: { status: "open" },
+        by: ["scope"],
+        reads: [
+            {
+                table: message,
+                on: { id: "job" },
+                where: { text: "unsent" },
+                fields: ["text"],
+                isBlocking: true,
+            },
+        ],
+        reconcile: async (rows) => {
+            passes.push(rows.length);
+            const finished = rows.map(({ id }) => id);
+            await database.transaction((transaction) =>
+                transaction
+                    .update(job)
+                    .set({ status: "done" })
+                    .where(inArray(job.id, finished))
+                    .execute(),
+            );
+        },
+    };
+    const loop = new ControlLoop(database, [
+        { controllers: [controller], projections: [], cursors: [] },
+    ]);
+    running(loop);
+    await loop.idle();
+    const free = [...passes];
+
+    // free one by a change, and one by a removal
+    await database.transaction((transaction) =>
+        transaction
+            .update(message)
+            .set({ text: "sent" })
+            .where(eq(message.job, nth(blocked, 0)))
+            .execute(),
+    );
+    await loop.idle();
+    await database.transaction((transaction) =>
+        transaction
+            .delete(message)
+            .where(eq(message.job, nth(blocked, 1)))
+            .execute(),
+    );
+    await loop.idle();
+    expect({ free, passes }).toEqual({ free: [5], passes: [5, 1, 1] });
+
+    // read the messages of each job by their index in SQLite
+    if (database.dialect === "sqlite") {
+        const where = ControlLoop.matching(controller, { scope: "space" }, {});
+        const steps = await database.transaction((transaction) =>
+            transaction.execute(
+                sql`EXPLAIN QUERY PLAN SELECT * FROM ${job} WHERE ${where}`,
+                schema.looseObject({ detail: schema.string() }),
+            ),
+        );
+        expect(steps.at(-1)?.detail).toBe(
+            "SEARCH destack__db__controller_message USING INDEX destack__db__controller_message_job (job=?)",
+        );
+    }
+});
+
+test("refuse a blocking watch without a direct reference", async () => {
+    // declare a controller of jobs that such a watch blocks
+    await using simulation = testSimulation();
+    const { database } = await openJobs(simulation, [job, message, lock]);
+    const declare = (watch: Partial<Watch>) => () =>
+        new ControlLoop(database, [
+            {
+                projections: [],
+                controllers: [
+                    {
+                        name: "job",
+                        table: job,
+                        when: { status: "open" },
+                        reads: [{ table: message, fields: [], isBlocking: true, ...watch }],
+                        reconcile: async () => {},
+                    },
+                ],
+                cursors: [],
+            },
+        ]);
+
+    // refuse one without keys, and one of the same table
+    expect(declare({})).toThrow(
+        "job 'job' cannot leave out rows by 'destack__db__controller_message': must be a controller watching another table by 'on' alone",
+    );
+    expect(declare({ table: job, on: { id: "id" } })).toThrow(
+        "job 'job' cannot leave out rows by 'destack__db__controller_job': must be a controller watching another table by 'on' alone",
+    );
+    expect(declare({ on: { id: "job" } })).not.toThrow();
 });
 
 test("refuse a watch of a missing column", async () => {
