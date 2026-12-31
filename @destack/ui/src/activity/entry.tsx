@@ -62,6 +62,7 @@ import { ObjectAvatar } from "../avatar/index.ts";
 import { icons } from "../icon/icons.stylex.ts";
 import { Icon } from "../icon/index.ts";
 import { DisclosureCaret, indicator } from "../disclosure/index.ts";
+import { Excerpt } from "../excerpt/index.ts";
 import { ObjectItemMedia } from "../object-item/index.ts";
 import { ObjectReactionButton, ObjectReactions, type ReactionRow } from "../reaction/index.ts";
 import { TextEditorGlyphMenu } from "../text-editor/index.ts";
@@ -443,7 +444,9 @@ export function ActivityThread(properties: {
                                     xstyle={styles.excerpt}
                                 >
                                     <span {...style.attrs(styles.words)}>
-                                        {TextSpan.plain(properties.first.body)}
+                                        <Excerpt
+                                            spans={TextSpan.start(properties.first.body) ?? []}
+                                        />
                                     </span>
                                     <span
                                         aria-hidden="true"

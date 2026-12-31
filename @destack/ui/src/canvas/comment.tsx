@@ -708,7 +708,11 @@ function CanvasMarks(properties: {
                                             data-slot="canvas-comment"
                                             aria-label={locale().render(
                                                 t.context("label")`Comment: ${argument("text")}`,
-                                                { text: TextSpan.plain(thread().body) },
+                                                {
+                                                    text: TextSpan.plain(
+                                                        TextSpan.start(thread().body) ?? [],
+                                                    ),
+                                                },
                                             )}
                                             onClick={() => open(thread())}
                                             {...style.attrs(

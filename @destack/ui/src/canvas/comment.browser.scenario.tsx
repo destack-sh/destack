@@ -396,7 +396,11 @@ export const canvasCommentPoints = defineScenario({
             as: "owner",
             input: {
                 parent: "$booth.reference",
-                body: [{ text: "Plant here" }],
+                body: [
+                    { text: "Plant here" },
+                    { node: { type: "paragraph", value: null, depth: 0 } },
+                    { text: "Beside the lamp" },
+                ],
                 selection: { kind: "point", x: 160, y: 200 },
             },
         },
@@ -450,7 +454,12 @@ export const canvasCommentPoints = defineScenario({
         { press: "Escape", then: [{ count: THREAD, is: 0 }] },
         {
             click: { role: "button", name: "Comment: Plant here" },
-            then: [{ text: { css: "[role=dialog] [data-slot=activity-text]" }, is: "Plant here" }],
+            then: [
+                {
+                    text: { css: "[role=dialog] [data-slot=activity-text]" },
+                    is: "Plant hereBeside the lamp",
+                },
+            ],
         },
         { click: { css: "[data-slot=canvas-viewport]" }, then: [{ count: THREAD, is: 0 }] },
     ],
