@@ -2094,6 +2094,11 @@
             "locations": ["src/filter/comparison.ts"],
             "translation": "begint met"
         },
+        "3idt3d95faao9": {
+            "source": "You shared with many new email addresses today. Try again tomorrow.",
+            "locations": ["src/error/error.ts"],
+            "translation": "Je hebt vandaag met veel nieuwe e-mailadressen gedeeld. Probeer het morgen opnieuw."
+        },
         "3ihzseht9ad24": {
             "source": "left as {$role}",
             "locations": ["src/history/line.ts"],
