@@ -464,6 +464,8 @@ type CallOptions = {
     readonly manager?: Manager;
     /** Whether the call waited in a device's queue. */
     readonly isQueued?: boolean;
+    /** Whether the call takes an earlier one back, as in an undo. */
+    readonly isReverting?: boolean;
     /** The call running this one inside its transaction, absent for a call sent to the store. */
     readonly parentId?: Identifier<"call">;
     /** The steps of the request's mutating calls, in start order. */
@@ -5785,7 +5787,7 @@ export class ObjectStore {
         caller: AccessContext,
         options: Pick<
             CallOptions,
-            "as" | "expansion" | "requestId" | "parentId" | "reconciliation"
+            "as" | "expansion" | "requestId" | "parentId" | "isReverting" | "reconciliation"
         > = {},
     ): Promise<{
         context: MethodCall;
@@ -5877,6 +5879,7 @@ export class ObjectStore {
             caller: acting,
             ...(options.expansion === undefined ? {} : { expansion: options.expansion }),
             ...(options.requestId === undefined ? {} : { requestId: options.requestId }),
+            ...(options.isReverting === undefined ? {} : { isReverting: options.isReverting }),
             ...(options.reconciliation === undefined
                 ? {}
                 : { reconciliation: options.reconciliation }),
@@ -5907,7 +5910,7 @@ export class ObjectStore {
         nested: NestedCall[],
     ): Run {
         const runner =
-            (isNested: boolean): Run =>
+            (parent?: MethodCall): Run =>
             async (entry, caller, _effect, site) => {
                 // resolve the call's type and method
                 const { object, name, input } = ObjectType.resolve(
@@ -5917,6 +5920,7 @@ export class ObjectStore {
                     site,
                 );
                 const method = object.method(name);
+                const isNested = parent !== undefined;
 
                 // leave an unpredicted call to its home
                 if (!method.isPredicted && !isNested) {
@@ -5930,7 +5934,7 @@ export class ObjectStore {
                 }
                 // execute a predicted one over the replica, leaving the caller's access to its home
                 else {
-                    const context = await this.#predictedContext(
+                    const predicted = await this.#predictedContext(
                         transaction,
                         this.served(object),
                         name,
@@ -5939,11 +5943,15 @@ export class ObjectStore {
                         requestId,
                         given,
                     );
+                    const context =
+                        parent?.reverts === true
+                            ? predicted.with({ isReverting: true })
+                            : predicted;
 
                     // run the call, recording a nested one at its start
                     const at = nested.length;
                     const before: Row | undefined = context.target;
-                    const result = await method.execute(context.with({ run: runner(true) }));
+                    const result = await method.execute(context.with({ run: runner(context) }));
                     if (isNested) {
                         const isRow = method.result === "object" && result !== undefined;
                         const after = isRow
@@ -5956,7 +5964,7 @@ export class ObjectStore {
                 }
             };
 
-        return runner(false);
+        return runner();
     }
 
     /** Build a predicted call's context over the replica. */
@@ -6712,6 +6720,7 @@ export class ObjectStore {
             ...(writerId === undefined ? {} : { writerId }),
             ...(requestId === undefined ? {} : { requestId }),
             ...(component === undefined ? {} : { component }),
+            ...(parent.reverts ? { isReverting: true } : {}),
             parentId,
         };
         const recorded = steps === undefined ? cascaded : { ...cascaded, steps };

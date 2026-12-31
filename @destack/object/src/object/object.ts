@@ -3258,6 +3258,44 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         return { packageId: parent.policy.definition.packageId, type: parent.name, id };
     }
 
+    /** Whether only its owner writes an object, such as a person's reminder. */
+    get isOwned(): boolean {
+        const isOwner = this.terms("write").some(
+            (term) => term.kind === "relation" && term.name === "owner",
+        );
+
+        return isOwner && this.#isOwners(this.policy.definition.permissions["write"]);
+    }
+
+    /** Report whether every way to an expression leads through the object's owner. */
+    #isOwners(expression: AccessExpression | undefined): boolean {
+        // follow the permission another names
+        if (expression?.kind === "permission") {
+            return this.#isOwners(this.policy.definition.permissions[expression.name]);
+        }
+        // require the owner in every branch of a union, and in one of an intersection
+        else if (expression?.kind === "union") {
+            return expression.expressions.every((each) => this.#isOwners(each));
+        } else if (expression?.kind === "intersection") {
+            return expression.expressions.some((each) => this.#isOwners(each));
+        }
+        // read the owner relation itself, and nobody
+        else {
+            const isOwner = expression?.kind === "relation" && expression.name === "owner";
+
+            return isOwner || expression?.kind === "none";
+        }
+    }
+
+    /** Report whether an object in a phase allows a new child: in the archive its owner's alone. */
+    allowsChild(child: ObjectType, phase: ObjectPhase): boolean {
+        return (
+            this.lifecycle.allowsChild(phase) ||
+            child.storage === "ephemeral" ||
+            (phase === "archived" && child.isOwned)
+        );
+    }
+
     /** Reference the parent of a row, undefined for a type without one or a row at the top. */
     parentReference(row: Readonly<Record<string, unknown>>): ObjectReference | undefined {
         return this.parent === undefined

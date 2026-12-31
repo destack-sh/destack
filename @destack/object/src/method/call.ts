@@ -241,6 +241,8 @@ export class MethodCall<
     readonly expansion?: readonly BranchEntry[];
     /** Whether the call checks its references per write or once its caller wrote them all. */
     readonly constraints?: "immediate" | "deferred";
+    /** Whether the call takes an earlier one back, as in an undo. */
+    readonly isReverting?: boolean;
     /** Who created and last changed the object a creation writes, its caller when absent. */
     readonly authors?: Authors;
     /** The fields the call was made of, which replicates change. */
@@ -293,6 +295,9 @@ export class MethodCall<
         }
         if (fields.constraints !== undefined) {
             this.constraints = fields.constraints;
+        }
+        if (fields.isReverting !== undefined) {
+            this.isReverting = fields.isReverting;
         }
         if (fields.authors !== undefined) {
             this.authors = fields.authors;
@@ -714,8 +719,9 @@ export class MethodCall<
             }),
         );
 
-        // write a prediction as it is, leaving reference checks and removed access to the home
+        // write a prediction, leaving missing references and removed access to the home
         if (location.isPredicted) {
+            await this.#requireReferable(constrained);
             await transaction.write(...constrained);
 
             return;
@@ -723,7 +729,8 @@ export class MethodCall<
 
         // require the objects the changes refer to, unless the caller checks them later
         if (this.constraints !== "deferred") {
-            await this.requireTargets(constrained);
+            const known = await this.#requireReferable(constrained);
+            await this.requireTargets(constrained, known);
         }
         await transaction.write(...constrained);
 
@@ -748,28 +755,154 @@ export class MethodCall<
     }
 
     /** Require the objects the changes refer to anew in the store's space to exist. */
-    async requireTargets(changes: readonly RowChange[]): Promise<void> {
-        // collect every newly referenced target across the changed rows
-        const location = this.execution;
-        const all = changes.flatMap(
+    async requireTargets(
+        changes: readonly RowChange[],
+        known: ReadonlyMap<string, boolean> = new Map(),
+    ): Promise<void> {
+        // read those no foreign key checks, without the ones already read
+        const started = this.#started(changes);
+        const targets = started
+            .filter(({ field }) => !field.isForeignKey)
+            .map(({ target }) => target)
+            .filter((target) => !known.has(ObjectReference.key(target)));
+        const { store, transaction } = this.execution;
+        const missing =
+            targets.length === 0
+                ? []
+                : await MethodCall.#missingTargets(
+                      targets,
+                      this.objects,
+                      store.space,
+                      transaction.view(),
+                      transaction.changes,
+                  );
+
+        // refuse the first one missing
+        const absent = new Set(missing.map((target) => ObjectReference.key(target)));
+        const target = started
+            .map((each) => each.target)
+            .find((each) => {
+                const key = ObjectReference.key(each);
+
+                return absent.has(key) || known.get(key) === false;
+            });
+        if (target !== undefined) {
+            throw ObjectError.of("REFERENCE_NOT_FOUND", `${target.type} '${target.id}' not found`);
+        }
+    }
+
+    /** List the objects the call's input refers to by its fields. */
+    #referred(): ObjectReference[] {
+        const input: JsonObject = this.input;
+
+        return Object.entries(this.object.fields).flatMap(([name, { target, types }]) => {
+            // skip other fields, and a reference left out
+            const isReference = target !== undefined || types !== undefined;
+            const isGiven = isReference && input[name] !== undefined && input[name] !== null;
+            const reference = isGiven ? this.referenced(name) : undefined;
+
+            return reference === undefined ? [] : [reference];
+        });
+    }
+
+    /** List the objects some changes start to refer to. */
+    #started(changes: readonly RowChange[]): ReturnType<ObjectType["targets"]> {
+        return changes.flatMap(
             (change) =>
                 this.objects.find((object) => object.table === change.table)?.targets(change) ?? [],
         );
+    }
 
-        // skip the references a foreign key checks
-        const targets = all.filter(({ field }) => !field.isForeignKey).map(({ target }) => target);
-        if (targets.length === 0) {
-            return;
+    /** Refuse new references into the trash, answering by key which other targets exist. */
+    async #requireReferable(changes: readonly RowChange[]): Promise<ReadonlyMap<string, boolean>> {
+        // read what the call's own objects refer to, without their parent and the caller itself
+        const own = changes.filter(({ table }) => table === this.object.table);
+        const given = this.#started(own).filter(
+            ({ name, field }) => name !== "parent" && field.fill !== "caller",
+        );
+
+        // leave out a copy's references, and a call that writes in every phase
+        const isCopying = this.constraints === "deferred";
+        if (given.length === 0 || isCopying || this.#isInEveryPhase) {
+            return new Map();
         }
 
-        // check that each target in the store's space exists
-        await MethodCall.#requireTargets(
-            targets,
-            this.objects,
-            location.store.space,
-            location.transaction.view(),
-            location.transaction.changes,
+        // read the phases of the targets of each type with a trash together
+        const targets = given.map(({ target }) => target);
+        const read = await Promise.all(
+            [...Map.groupBy(targets, (target) => ObjectTypeReference.key(target)).values()].map(
+                async (each) => {
+                    const type = this.objects.find((object) => object.policy.is(nth(each, 0)));
+                    const isChecked =
+                        type?.storage === "durable" &&
+                        type.lifecycle.phases.some(
+                            (phase) => !type.lifecycle.allowsReference(phase),
+                        );
+
+                    return isChecked ? await this.#phasesOf(type, each) : [];
+                },
+            ),
         );
+        const phased = read.flat();
+
+        // leave out a missing one that these changes create, and one no foreign key checks
+        const isLeft = (target: ObjectReference): boolean =>
+            own.some(({ after }) => after?.["id"] === target.id) ||
+            given.some((each) => each.target === target && !each.field.isForeignKey);
+        const checked = phased.filter(
+            ({ target, phase }) => phase !== undefined || !isLeft(target),
+        );
+
+        // refuse one in the trash that the caller reads
+        const known = new Map(
+            checked.map(({ target, phase }) => [ObjectReference.key(target), phase !== undefined]),
+        );
+        for (const { type, target, phase } of checked) {
+            if (phase === undefined || type.lifecycle.allowsReference(phase)) {
+                continue;
+            }
+            const { reading } = type;
+            const isSeen =
+                this.isPredicted ||
+                (reading !== undefined &&
+                    (await this.authorization.check(reading, target)).isAllowed);
+            if (isSeen) {
+                const detail = PHASE_REASONS[phase];
+                throw ObjectError.of(
+                    "OBJECT_BLOCKED",
+                    `cannot refer to ${type.name} '${target.id}': ${detail}`,
+                );
+            }
+
+            // leave any other to the check of the missing ones
+            known.set(ObjectReference.key(target), false);
+        }
+
+        return known;
+    }
+
+    /** Read the phases of objects of a type in one read, absent for those its store lacks. */
+    async #phasesOf(
+        type: ObjectType,
+        targets: readonly ObjectReference[],
+    ): Promise<
+        {
+            readonly type: ObjectType;
+            readonly target: ObjectReference;
+            readonly phase: ObjectPhase | undefined;
+        }[]
+    > {
+        // read the rows not read before together, as the transaction has them
+        const ids = [...new Set(targets.map(({ id }) => id))];
+        const rows = await this.read<Table>(type.table).findMany({ where: { id: { in: ids } } });
+        const phases = new Map(
+            rows.map((row): [string, ObjectPhase] => [
+                RowRevision.parse(row).id,
+                type.lifecycle.phase(row, this.now),
+            ]),
+        );
+
+        return targets.map((target) => ({ type, target, phase: phases.get(target.id) }));
     }
 
     /** Clear references to deleted objects, leaving out the changes that require one. */
@@ -827,21 +960,6 @@ export class MethodCall<
 
             return { ...change, after: { ...change.after, ...Object.fromEntries(cleared) } };
         });
-    }
-
-    /** Require the objects references point at in a space to exist, as a foreign key does. */
-    static async #requireTargets(
-        targets: readonly ObjectReference[],
-        objects: readonly ObjectType[],
-        space: string | undefined,
-        view: Pick<Snapshot, "read" | "select">,
-        changes?: { readonly change: (table: Table, key: Row) => RowChange | undefined },
-    ): Promise<void> {
-        // refuse the first one missing
-        const [target] = await MethodCall.#missingTargets(targets, objects, space, view, changes);
-        if (target !== undefined) {
-            throw ObjectError.of("REFERENCE_NOT_FOUND", `${target.type} '${target.id}' not found`);
-        }
     }
 
     /** List the references to objects that a space lacks. */
@@ -1056,6 +1174,20 @@ export class MethodCall<
         }
 
         return location.isPredicted ? null : location.authorization.manager;
+    }
+
+    /** Whether the call and those it runs take earlier ones back. */
+    get reverts(): boolean {
+        return (
+            this.isReverting === true ||
+            this.method.kind === "undo" ||
+            this.method.kind === "revert"
+        );
+    }
+
+    /** Whether the call adds to objects in every phase, such as the package's own. */
+    get #isInEveryPhase(): boolean {
+        return this.method.visibility === "package" || this.reverts || this.manager !== null;
     }
 
     /** List a page of the subjects of a type with a permission on an object. */
@@ -1851,7 +1983,7 @@ export class MethodCall<
         }
 
         // require the permitted parent ready for children
-        await this.requireParentReady(parent.id);
+        await this.requireParentReady(parent);
     }
 
     /** Require each item's receiving parent and create permission. */
@@ -2187,6 +2319,11 @@ export class MethodCall<
         this: MethodCall<MethodConfiguration, unknown, string>,
         conflict?: MethodConflict,
     ): Promise<Select<Table>> {
+        // refuse a parent that takes no child in a prediction, as its home does before
+        if (this.isPredicted) {
+            await this.requireParentReady(this.parent());
+        }
+
         // write the object, then what its attachments point to
         const row = await this.#createRow(conflict);
         await this.#attachTargets(schema.string().parse(row["id"]));
@@ -3018,7 +3155,8 @@ export class MethodCall<
             const isConflict =
                 CallError.of(error)?.code === "CONFLICT" ||
                 DatabaseError.is(error, "ROW_EXISTS") ||
-                DatabaseError.is(error, "REFERENCE_BLOCKED");
+                DatabaseError.is(error, "REFERENCE_BLOCKED") ||
+                ObjectError.is(error, "REFERENCE_NOT_FOUND");
             if (isConflict) {
                 await this.#requireCreatable();
             }
@@ -3281,33 +3419,38 @@ export class MethodCall<
         }
     }
 
-    /** Refuse a child under a missing parent, or one in the trash or archive. */
-    async requireParentReady(this: MethodCall, parentId: string | null): Promise<void> {
-        // check a child of a parent type with phases beyond live
+    /** Refuse a child under a missing parent, or under one in a phase that takes none. */
+    async requireParentReady(this: MethodCall, parent: ObjectReference | undefined): Promise<void> {
+        // leave out a call that attaches to objects in every phase
         const declared = this.object.parent;
-        if (
-            declared === undefined ||
-            declared.object === "any" ||
-            declared.object.lifecycle.phases.length === 1 ||
-            parentId === null
-        ) {
+        const isAttaching = declared?.object === "any";
+        if (parent === undefined || declared === undefined) {
+            return;
+        } else if (isAttaching && this.#isInEveryPhase) {
             return;
         }
-        const [parent] = await this.read<Table>(declared.object.table).findMany({
-            where: { id: parentId },
-        });
 
-        // refuse a missing or expired parent, and one whose phase allows no children
-        const name = declared.object.name;
-        const lifecycle = declared.object.lifecycle;
-        const phase = parent === undefined ? undefined : lifecycle.phase(parent, this.now);
-        if (phase === undefined || phase === "expired") {
-            throw CallError.missing(name, parentId);
-        } else if (!lifecycle.allowsChild(phase)) {
+        // read the phase of a parent, with the objects of its type that the call refers to
+        const type = declared.object === "any" ? this.requireType(parent) : declared.object;
+        if (type.lifecycle.phases.every((phase) => type.allowsChild(this.object, phase))) {
+            return;
+        }
+        const referred = this.#referred().filter((each) => type.policy.is(each));
+        const [read] = await this.#phasesOf(type, [parent, ...referred]);
+        const phase = read?.phase;
+
+        // refuse a missing or expired parent, which a prediction leaves to the home
+        if (phase === undefined && (this.isPredicted || isAttaching)) {
+            return;
+        } else if (phase === undefined || phase === "expired") {
+            throw CallError.missing(type.name, parent.id);
+        }
+        // refuse one whose phase takes no such child
+        else if (!type.allowsChild(this.object, phase)) {
             const detail = PHASE_REASONS[phase];
             throw ObjectError.of(
                 "OBJECT_BLOCKED",
-                `cannot add to ${name} '${parentId}': ${detail}`,
+                `cannot add to ${type.name} '${parent.id}': ${detail}`,
             );
         }
     }
@@ -3446,6 +3589,7 @@ export type MethodCallOptions<
     | "run"
     | "expansion"
     | "constraints"
+    | "isReverting"
     | "authors"
 > & {
     /** The input, which a creation's or update's hook may extend by any field it writes. */

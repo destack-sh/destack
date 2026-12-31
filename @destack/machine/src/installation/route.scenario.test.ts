@@ -108,9 +108,9 @@ test("reconcile routes on hostnames", async () => {
         refused: {
             // refuse an installation of another space as a missing record
             installation: [
-                "PRECONDITION_FAILED",
-                "REFERENCE_BLOCKED",
-                "cannot change the record: the change would leave a reference to a missing record",
+                "NOT_FOUND",
+                "REFERENCE_NOT_FOUND",
+                `installation '${found(fixture.installations, second)}' not found`,
             ],
             // create the same path in another space, whose route waits for the name
             path: undefined,

@@ -368,10 +368,7 @@ export const Trashable = {
         }
 
         // restore it under a live parent, with the children trashed with it
-        const parentId = row["parentId"];
-        await context.requireParentReady(
-            parentId === undefined || parentId === null ? null : schema.string().parse(parentId),
-        );
+        await context.requireParentReady(object.parentReference(target));
         const restored = await context.update({
             deletedAt: null,
             deletedBy: null,
