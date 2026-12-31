@@ -20,6 +20,8 @@ import { Button } from "../button/index.ts";
 import {
     ActionHost,
     ActionRegistry,
+    createMemo,
+    createRoot,
     createSignal,
     flush,
     handle,
@@ -110,10 +112,44 @@ function openTitles(): (string | null | undefined)[] {
 
 /** Press the button with a title, and wait for what it asks. */
 async function pressButton(container: HTMLElement, title: string): Promise<void> {
+    await wait(0);
     [...container.querySelectorAll("button")].find((each) => each.textContent === title)?.click();
     await wait(0);
     flush();
 }
+
+test("run an action from a button that renders late", async () => {
+    // show the button while the page still reads the person's shortcuts
+    const ran: string[] = [];
+    const shortcuts = Promise.withResolvers<Record<string, never>>();
+    const [isShown, setShown] = createSignal(false);
+    const read = createRoot(() => createMemo(() => (isShown() ? shortcuts.promise : {})));
+    const { container } = render(
+        () => (
+            <div ref={handle(archive, { isOn: () => false, run: () => void ran.push("archive") })}>
+                <Show when={isShown()}>
+                    <ActionButton action={archive} />
+                </Show>
+            </div>
+        ),
+        { actions: new ActionRegistry({ shortcuts: read }) },
+    );
+    flush();
+    setShown(true);
+    flush();
+    await wait(0);
+    shortcuts.resolve({});
+    await wait(0);
+    flush();
+
+    // press it
+    const button = present(container.querySelector("button"), "the button");
+    const pressed = button.getAttribute("aria-pressed");
+    button.click();
+    await wait(0);
+
+    expect({ pressed, ran }).toEqual({ pressed: "false", ran: ["archive"] });
+});
 
 test("run an action from its button", async () => {
     // press the two buttons that need nothing more
@@ -1312,7 +1348,7 @@ test("show checked state and submenus", async () => {
     });
 });
 
-test("enable a late handled button", () => {
+test("enable a late handled button", async () => {
     // show the button inside an element that handles the action
     const ran: string[] = [];
     const [isShown, setShown] = createSignal(false, { ownedWrite: true });
@@ -1329,6 +1365,7 @@ test("enable a late handled button", () => {
     flush();
     setShown(true);
     flush();
+    await wait(0);
     const button = container.querySelector("button");
     button?.click();
     flush();
@@ -1336,7 +1373,7 @@ test("enable a late handled button", () => {
     expect([button?.getAttribute("aria-disabled"), ran]).toEqual([null, ["archive"]]);
 });
 
-test("disable a button without unfocusing it", () => {
+test("disable a button without unfocusing it", async () => {
     // enable the action, press, and disable it again
     const ran: string[] = [];
     const [isEnabled, setEnabled] = createSignal(false, { ownedWrite: true });
@@ -1350,6 +1387,7 @@ test("disable a button without unfocusing it", () => {
         { actions: new ActionRegistry() },
     );
     flush();
+    await wait(0);
     const button = container.querySelector("button");
     const states = [false, true, false].map((next) => {
         setEnabled(next);
@@ -1406,7 +1444,7 @@ test("show the title of an action without an icon", () => {
     }).toEqual({ text: "Pack", label: null, icons: 0 });
 });
 
-test("follow a link instead of acting", () => {
+test("follow a link instead of acting", async () => {
     const ran: string[] = [];
     const [isEnabled, setEnabled] = createSignal(true, { ownedWrite: true });
     const { container } = render(
@@ -1419,6 +1457,7 @@ test("follow a link instead of acting", () => {
         { actions: new ActionRegistry() },
     );
     flush();
+    await wait(0);
     const link = container.querySelector("a");
     const follow = () =>
         link?.dispatchEvent(new MouseEvent("click", { cancelable: true, bubbles: true }));

@@ -5,7 +5,7 @@ import * as style from "@destack/style";
 import { media } from "@destack/style/media.stylex";
 import { TOKENS, type TokenEntry, type TokenGroup } from "@destack/theme";
 import { color, radius, space, stroke, width } from "@destack/theme/tokens.stylex";
-import { createMemo, createSignal, For, type JSX, onSettled, Show, useLocale } from "@destack/view";
+import { createMemo, createSignal, For, type JSX, onFlush, Show, useLocale } from "@destack/view";
 import { Button } from "../button/index.ts";
 import { InputGroup, InputGroupAddon } from "../input-group/index.ts";
 import { groupMarker } from "../input-group/marker.stylex.ts";
@@ -132,8 +132,6 @@ export function TokenBinding<Value>(properties: TokenBindingProperties<Value>): 
     // tell a reference from the value itself
     const locale = useLocale();
     const [root, setRoot] = createSignal<HTMLElement>();
-    let drawn: HTMLElement | undefined;
-    onSettled(() => void setRoot(drawn));
     const reference = (): Reference | undefined =>
         Reference.is(properties.value) ? properties.value : undefined;
     const literal = (): Value | undefined =>
@@ -164,7 +162,10 @@ export function TokenBinding<Value>(properties: TokenBindingProperties<Value>): 
     );
 
     return (
-        <div ref={(created) => (drawn = created)} {...style.attrs(valueStyles.group)}>
+        <div
+            ref={(created) => onFlush(() => void setRoot(created))}
+            {...style.attrs(valueStyles.group)}
+        >
             {/* The token in place of the value, detached inside it, or the value itself */}
             <Show when={reference()} fallback={properties.children(literal, bind)}>
                 {(bound) => {

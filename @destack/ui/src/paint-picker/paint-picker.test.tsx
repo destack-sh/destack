@@ -2,7 +2,7 @@ import { type Fill, type Paint } from "@destack/style";
 import { present } from "@destack/schema";
 import { expect, test } from "@destack/test";
 import { createSignal, flush } from "@destack/view";
-import { render, stubPopovers } from "@destack/view/test";
+import { render, stubPopovers, wait } from "@destack/view/test";
 import { FillStackInput } from "../value-field/paint.tsx";
 import { PaintPicker } from "./index.ts";
 
@@ -55,7 +55,7 @@ test("convert color and gradient", () => {
     ]);
 });
 
-test("detach a token color", () => {
+test("detach a token color", async () => {
     // draw a solid paint of a token where the token is set, then type a color over it
     const given: Paint[] = [];
     const { container } = render(() => (
@@ -67,6 +67,7 @@ test("detach a token color", () => {
         </div>
     ));
     flush();
+    await wait(0);
     const input = present(
         [...container.querySelectorAll("input")].find((each) => each.type === "text"),
         "the color's text",

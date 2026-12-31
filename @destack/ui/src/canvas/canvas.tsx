@@ -106,7 +106,6 @@ import { ObjectEmbed } from "../object-embed/index.ts";
 import { Loader } from "../loader/index.ts";
 import { loading } from "../loader/loader.stylex.ts";
 import { ObjectTitle } from "../avatar/index.ts";
-import { SwatchName, SWATCHES } from "@destack/style";
 import { isSameList, present, schema } from "@destack/schema";
 import {
     duplicateItems,
@@ -572,6 +571,27 @@ const styles = style.create({
         borderColor: swatch.accentMark,
         borderRadius: 2,
     }),
+    // divide a crop in thirds, visible on light and dark pictures
+    thirds: {
+        position: "absolute",
+        borderStyle: "solid",
+        borderColor: "white",
+        boxShadow: "0 0 0 0.5px color-mix(in srgb, black 40%, transparent)",
+        pointerEvents: "none",
+    },
+    columns: {
+        insetBlock: "-1px",
+        insetInline: "calc(100% / 3)",
+        borderBlockWidth: 0,
+        borderInlineWidth: "1px",
+    },
+    rows: {
+        insetBlock: "calc(100% / 3)",
+        insetInline: "-1px",
+        borderBlockWidth: "1px",
+        borderInlineWidth: 0,
+    },
+    divided: { position: "absolute", inset: 0, overflow: "hidden", pointerEvents: "none" },
     // show the rest of a cropped picture faint, which drags as the part does
     uncropped: (
         left: string,
@@ -738,24 +758,6 @@ const styles = style.create({
         gap: space[2],
         padding: space[2],
     },
-    // set the twelve swatches in two rows of six
-    palette: {
-        display: "grid",
-        gridTemplateColumns: "repeat(6, 1fr)",
-        gap: space[1],
-    },
-    color: (fill: string) => ({
-        inlineSize: 24,
-        blockSize: 24,
-        borderRadius: radius.full,
-        borderWidth: 2,
-        borderStyle: "solid",
-        borderColor: { default: "transparent", ":is([aria-pressed=true])": color.foreground },
-        backgroundColor: fill,
-        backgroundClip: "content-box",
-        padding: 2,
-        cursor: "default",
-    }),
     // draw a fill's preview as a small rounded square
     preview: {
         inlineSize: 14,
@@ -1252,6 +1254,11 @@ export function CanvasViewport(properties: CanvasViewportProperties): JSX.Elemen
             <Show when={canvas.isLoading()}>
                 <Loader xstyle={styles.overlay} />
             </Show>
+
+            {/* Actions of the selection, beside it */}
+            <CanvasSelectionToolbar>
+                <SelectionItems />
+            </CanvasSelectionToolbar>
 
             {/* Menu of the selection, else of the canvas */}
             <Menu state={menu}>
@@ -2456,6 +2463,13 @@ export function CanvasSelection(): JSX.Element {
                             ),
                         )}
                     >
+                        {/* Thirds of a crop on the move */}
+                        <Show when={cropped() !== undefined && canvas.isDragging()}>
+                            <div data-slot="canvas-thirds" {...style.attrs(styles.divided)}>
+                                <div {...style.attrs(styles.thirds, styles.columns)} />
+                                <div {...style.attrs(styles.thirds, styles.rows)} />
+                            </div>
+                        </Show>
                         <Show when={isRotatable() && cropped() === undefined}>
                             <div
                                 data-handle="rotate"
@@ -2964,31 +2978,12 @@ export function CanvasStylePanel(properties: CanvasElementProperties): JSX.Eleme
                             <>
                                 {/* Swatches */}
                                 <Show when={isDrawn("color")}>
-                                    <div {...style.attrs(styles.palette)}>
-                                        <For each={SWATCHES}>
-                                            {(each) => (
-                                                <button
-                                                    type="button"
-                                                    aria-label={locale().render(
-                                                        SwatchName.choices[each].title,
-                                                    )}
-                                                    aria-pressed={
-                                                        current().color === each ? "true" : "false"
-                                                    }
-                                                    {...style.attrs(
-                                                        state.focus,
-                                                        styles.color(swatches[each].mark),
-                                                    )}
-                                                    onClick={() =>
-                                                        canvas.restyle({
-                                                            color: each,
-                                                            background: each,
-                                                        })
-                                                    }
-                                                />
-                                            )}
-                                        </For>
-                                    </div>
+                                    <CanvasPalette
+                                        isPicked={(name) => current().color === name}
+                                        onPick={(name) =>
+                                            canvas.restyle({ color: name, background: name })
+                                        }
+                                    />
                                 </Show>
 
                                 {/* Fill */}
@@ -3324,9 +3319,10 @@ function follow(
                 return;
             }
 
-            // start scrolling with the drag
-            if (last === undefined && display !== undefined) {
-                stopScroll = loopFrames(scroll, display);
+            // start the drag, scrolling with it
+            if (last === undefined) {
+                canvas.drag();
+                stopScroll = display === undefined ? undefined : loopFrames(scroll, display);
             }
             last = { point, step };
             move(point, step);
@@ -3513,12 +3509,12 @@ function pressWith(
             event,
             canvas,
             (point) =>
-                canvas.drag(
+                canvas.encircle(
                     CanvasState.around([start, canvas.toCanvas(point)]),
                     event.shiftKey,
                     before,
                 ),
-            () => canvas.drag(undefined, false, before),
+            () => canvas.encircle(undefined, false, before),
             display,
         );
     }

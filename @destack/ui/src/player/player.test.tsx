@@ -1,7 +1,7 @@
 import { present } from "@destack/schema";
 import { expect, test, vi } from "@destack/test";
 import { ActionRegistry, flush } from "@destack/view";
-import { render, stubPopovers } from "@destack/view/test";
+import { render, stubPopovers, wait } from "@destack/view/test";
 import {
     AudioPlayer,
     Player,
@@ -116,7 +116,7 @@ test("pause as another sound starts", () => {
     expect(paused.map((each) => each.mock.calls.length)).toEqual([1, 0]);
 });
 
-test("offer what comes before and after", () => {
+test("offer what comes before and after", async () => {
     stubPopovers();
     const ran: string[] = [];
     const { container } = render(() => (
@@ -127,6 +127,7 @@ test("offer what comes before and after", () => {
             onEnded={() => ran.push("ended")}
         />
     ));
+    await wait(0);
     for (const label of ["Previous", "Next"]) {
         container.querySelector<HTMLElement>(`[aria-label=${label}]`)?.click();
     }
@@ -172,6 +173,7 @@ test("play by parts of its own", () => {
 
 test("take focus on start", async () => {
     const { container, film, tell } = draw();
+    await wait(0);
     container.querySelector<HTMLElement>("[data-slot=player-start-button]")?.click();
     await Promise.resolve();
     flush();

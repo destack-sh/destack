@@ -8,7 +8,7 @@ import {
     reaction,
     TextSpan,
 } from "@destack/object";
-import { nth, present } from "@destack/schema";
+import { isSameList, nth, present } from "@destack/schema";
 import * as style from "@destack/style";
 import { media } from "@destack/style/media.stylex";
 import { transition } from "@destack/theme/motion";
@@ -81,6 +81,8 @@ const COUNT_ZOOM = 0.5;
 const styles = style.create({
     overlay: {
         position: "absolute",
+        // order the marks among themselves
+        isolation: "isolate",
         // place the marks on their shapes in a language written from the right, as the canvas does
         direction: "ltr",
         pointerEvents: "none",
@@ -403,6 +405,43 @@ function emptyMark(shapes: readonly string[]): CanvasMark {
     return { key: keyOf(shapes), shapes, reactions: [], threads: [] };
 }
 
+/** Report whether two marks show the same. */
+function isSameMark(one: CanvasMark, other: CanvasMark): boolean {
+    return (
+        one.key === other.key &&
+        isSameList(one.reactions, other.reactions) &&
+        isSameList(one.threads, other.threads)
+    );
+}
+
+/** Report whether two rows show the same marks at the same place. */
+function isSameRow(one: CanvasRow, other: CanvasRow): boolean {
+    return (
+        one.isFolded === other.isFolded &&
+        one.isPointed === other.isPointed &&
+        one.at.x === other.at.x &&
+        one.at.y === other.at.y &&
+        one.at.width === other.at.width &&
+        one.at.height === other.at.height &&
+        isSameMarks(one.marks, other.marks)
+    );
+}
+
+/** Report whether two lists of marks show the same, as they are read again on each key. */
+function isSameMarks(one: readonly CanvasMark[], other: readonly CanvasMark[]): boolean {
+    return (
+        one.length === other.length &&
+        one.every((mark, index) => isSameMark(mark, nth(other, index)))
+    );
+}
+
+/** Report whether two lists of rows show the same, as they are placed again on each key. */
+function isSameRows(one: readonly CanvasRow[], other: readonly CanvasRow[]): boolean {
+    return (
+        one.length === other.length && one.every((row, index) => isSameRow(row, nth(other, index)))
+    );
+}
+
 /** Report whether two rows cover each other. */
 function isCovering(one: CanvasBox, other: CanvasBox): boolean {
     return (
@@ -492,83 +531,101 @@ function CanvasMarks(properties: {
     });
 
     // add the selected shapes without any
-    const marks = createMemo((): readonly CanvasMark[] => {
-        const found = [...groups().values()];
-        const isNew = chosen().length > 0 && !groups().has(keyOf(chosen()));
+    const marks = createMemo(
+        (): readonly CanvasMark[] => {
+            const found = [...groups().values()];
+            const isNew = chosen().length > 0 && !groups().has(keyOf(chosen()));
 
-        return isNew ? [...found, emptyMark(chosen())] : found;
-    });
+            return isNew ? [...found, emptyMark(chosen())] : found;
+        },
+        { equals: isSameMarks },
+    );
 
     // place the rows, that of the selection first
     const zoom = useZoom();
     const isChosen = (mark: CanvasMark) => mark.key === keyOf(chosen());
-    const layout = createMemo((): readonly CanvasRow[] => {
-        // give each row its full width, the selection's with its buttons
-        const full = marks().map((mark): CanvasRow => {
-            const at = placeOf(canvas, mark, zoom());
-            const width = at.width + (isChosen(mark) ? BUTTONS_WIDTH : 0);
+    const layout = createMemo(
+        (): readonly CanvasRow[] => {
+            // give each row its full width, the selection's with its buttons
+            const full = marks().map((mark): CanvasRow => {
+                const at = placeOf(canvas, mark, zoom());
+                const width = at.width + (isChosen(mark) ? BUTTONS_WIDTH : 0);
 
-            return { marks: [mark], at: { ...at, width }, isFolded: false, isPointed: false };
-        });
+                return { marks: [mark], at: { ...at, width }, isFolded: false, isPointed: false };
+            });
 
-        // place that of the selection first
-        const placed: CanvasRow[] = [];
-        const isFirst = (row: CanvasRow) => row.marks.some((mark) => isChosen(mark));
-        for (const row of full.toSorted(
-            (one, other) => Number(isFirst(other)) - Number(isFirst(one)),
-        )) {
-            // count what stands in it far out, and where it would touch another
-            const isCounted =
-                !isFirst(row) &&
-                ((zoom() < COUNT_ZOOM && nth(row.marks, 0).shapes.length > 0) ||
-                    (zoom() < 1 &&
-                        full.some((other) => other !== row && isCovering(other.at, row.at))));
-            let next = isCounted
-                ? { ...row, at: { ...row.at, width: COUNT_WIDTH }, isFolded: true }
-                : row;
+            // place that of the selection first
+            const placed: CanvasRow[] = [];
+            const isFirst = (row: CanvasRow) => row.marks.some((mark) => isChosen(mark));
+            for (const row of full.toSorted(
+                (one, other) => Number(isFirst(other)) - Number(isFirst(one)),
+            )) {
+                // count what stands in it far out, and where it would touch another
+                const isCounted =
+                    !isFirst(row) &&
+                    ((zoom() < COUNT_ZOOM && nth(row.marks, 0).shapes.length > 0) ||
+                        (zoom() < 1 &&
+                            full.some((other) => other !== row && isCovering(other.at, row.at))));
+                let next = isCounted
+                    ? { ...row, at: { ...row.at, width: COUNT_WIDTH }, isFolded: true }
+                    : row;
 
-            // count together with a count it touches, else move below the row
-            const touch = () => placed.findIndex((other) => isCovering(other.at, next.at));
-            for (let near = touch(); near >= 0; near = touch()) {
-                const other = nth(placed, near);
-                if (other.isFolded && isCounted) {
-                    placed.splice(near, 1);
-                    next = { ...other, marks: [...other.marks, ...next.marks] };
-                } else {
-                    const y = other.at.y + other.at.height + MARK_GAP;
-                    next = { ...next, at: { ...next.at, y } };
+                // count together with a count it touches, else move below the row
+                const touch = () => placed.findIndex((other) => isCovering(other.at, next.at));
+                for (let near = touch(); near >= 0; near = touch()) {
+                    const other = nth(placed, near);
+                    if (other.isFolded && isCounted) {
+                        placed.splice(near, 1);
+                        next = { ...other, marks: [...other.marks, ...next.marks] };
+                    } else {
+                        const y = other.at.y + other.at.height + MARK_GAP;
+                        next = { ...next, at: { ...next.at, y } };
+                    }
                 }
+                placed.push(next);
             }
-            placed.push(next);
-        }
 
-        // keep the order of the marks, so a row stays in the page while its shape is selected
-        const order = new Map(marks().map(({ key }, index) => [key, index]));
-        const orderOf = ({ marks: [first] }: CanvasRow) => order.get(first?.key ?? "") ?? 0;
+            // keep the order of the marks, so a row stays in the page while its shape is selected
+            const order = new Map(marks().map(({ key }, index) => [key, index]));
+            const orderOf = ({ marks: [first] }: CanvasRow) => order.get(first?.key ?? "") ?? 0;
 
-        return placed.toSorted((one, other) => orderOf(one) - orderOf(other));
-    });
+            return placed.toSorted((one, other) => orderOf(one) - orderOf(other));
+        },
+        { equals: isSameRows },
+    );
 
     // offer a new one on the shape pointed at, in its row or one over the others
-    const rows = createMemo((): readonly CanvasRow[] => {
-        // leave them without a shape there
-        const pointed = isBusy() ? undefined : canvas.pointed();
-        if (pointed === undefined || !canvas.byId().has(pointed)) {
-            return layout();
-        }
+    const rows = createMemo(
+        (): readonly CanvasRow[] => {
+            // leave them without a shape there
+            const pointed = isBusy() ? undefined : canvas.pointed();
+            if (pointed === undefined || !canvas.byId().has(pointed)) {
+                return layout();
+            }
 
-        // read its row, else place an empty one
-        const index = layout().findIndex((row) => row.marks.some(({ key }) => key === pointed));
-        const mark = emptyMark([pointed]);
-        const found = layout()[index] ?? {
-            marks: [mark],
-            at: placeOf(canvas, mark, zoom()),
-            isFolded: false,
-        };
-        const next = { ...found, isPointed: true };
+            // read its row, else place an empty one
+            const index = layout().findIndex((row) => row.marks.some(({ key }) => key === pointed));
+            const mark = emptyMark([pointed]);
+            const found = layout()[index] ?? {
+                marks: [mark],
+                at: placeOf(canvas, mark, zoom()),
+                isFolded: false,
+            };
+            const width = found.at.width + BUTTONS_WIDTH;
+            const next = { ...found, at: { ...found.at, width }, isPointed: true };
 
-        return index === -1 ? [...layout(), next] : layout().with(index, next);
-    });
+            // leave it out where it would cover the selection's row
+            const isCovered = layout().some(
+                (row) => row.marks.some((each) => isChosen(each)) && isCovering(row.at, next.at),
+            );
+            if (index === -1) {
+                return isCovered ? layout() : [...layout(), next];
+            }
+
+            return layout().with(index, next);
+        },
+        { equals: isSameRows },
+    );
 
     // open a thread beside its shapes, which it selects
     const [isBlank, setBlank] = createSignal(true, { ownedWrite: true });

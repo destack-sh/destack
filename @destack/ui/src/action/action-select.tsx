@@ -11,11 +11,11 @@ import {
     type JSX,
     Match,
     omit,
+    onFlush,
     Show,
     Switch,
     useAction,
     useLocale,
-    onSettled,
 } from "@destack/view";
 import { Autocomplete } from "../autocomplete/index.ts";
 import { Button, type ButtonProperties } from "../button/index.ts";
@@ -85,11 +85,6 @@ export function ActionSelect<Inputs extends ActionInputs>(
     );
     const [button, setButton] = createSignal<HTMLElement | undefined>(undefined, {
         ownedWrite: true,
-    });
-    let created: HTMLElement | undefined;
-    onSettled(() => {
-        // look for what runs it once it is in the page
-        setButton(created);
     });
     const own = useAction(() => {
         const element = button();
@@ -164,7 +159,7 @@ export function ActionSelect<Inputs extends ActionInputs>(
                                         return label();
                                     },
                                     ref: (element: HTMLElement) => {
-                                        created = element;
+                                        onFlush(() => void setButton(element));
                                     },
                                 }),
                                 rest,

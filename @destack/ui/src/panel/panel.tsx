@@ -18,7 +18,7 @@ import {
     type JSX,
     merge,
     omit,
-    onSettled,
+    onFlush,
     Show,
     useAction,
     useActions,
@@ -563,14 +563,10 @@ export interface PanelMenuActionButtonProperties<Inputs extends ActionInputs = A
 export function PanelMenuActionButton<Inputs extends ActionInputs>(
     properties: PanelMenuActionButtonProperties<Inputs>,
 ): JSX.Element {
-    // run it where the entry stands, once the entry is in the page
+    // run it where the entry stands
     const actions = useActions();
     const locale = useLocale();
     const [entry, setEntry] = createSignal<Element | undefined>(undefined, { ownedWrite: true });
-    let created: HTMLElement | undefined;
-    onSettled(() => {
-        setEntry(created);
-    });
     const own = useAction(() => {
         const element = entry();
 
@@ -598,7 +594,7 @@ export function PanelMenuActionButton<Inputs extends ActionInputs>(
                 render={(attributes) => (
                     <PanelMenuButton
                         {...mergeProperties(attributes, {
-                            ref: (element: HTMLElement) => (created = element),
+                            ref: (element: HTMLElement) => onFlush(() => void setEntry(element)),
                         })}
                         data-action={properties.action.name}
                         aria-keyshortcuts={
