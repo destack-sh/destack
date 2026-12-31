@@ -187,6 +187,10 @@ export class TextDocument implements TextBuffer {
         };
         void submission.predicted.catch(() => this.#refresh());
         void Promise.resolve(submission).then(settled, async () => {
+            // retain what the person typed once the text takes no more edits
+            if (this.end.aborted) {
+                return;
+            }
             this.#renew();
             await settled();
         });
