@@ -575,7 +575,7 @@ export class InstallationTarget {
         return { ...chosen, ...described };
     }
 
-    /** Resolve and pull the target release and any unpulled desired revision before writing. */
+    /** Resolve its source and pull the build it runs next before writing. */
     async prepare(
         reader: Pick<Snapshot, "read">,
         releases?: Map<string, Release>,
@@ -592,8 +592,8 @@ export class InstallationTarget {
             async () => await resolved?.pull(reader, releases),
         );
 
-        // ensure the targeted revision's build is also on disk before any write transaction
-        if (this.row.desired !== null) {
+        // pull the build it stays on, as the distribution replaces its own
+        if (pulled === undefined && !this.isDistribution && this.row.desired !== null) {
             const desired = await InstallationRevision.build(reader, this.row.desired.id);
             if (desired !== undefined && !(await this.space.isLoadable(desired.image))) {
                 await this.space.pull(this.row.packageId, desired.image);

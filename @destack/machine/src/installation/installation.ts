@@ -191,9 +191,8 @@ export function installationServer(
                     const { pulled } = prepared;
                     const pending: Record<string, unknown> = {};
                     if (pulled !== null && Installation.revision(call.target) === null) {
-                        const root = await options.space.localRoot(pulled);
-                        const presented = present(root, "the pulled build of an installation");
-                        Object.assign(pending, await InstallationPresentation.of(presented));
+                        const root = await options.space.root(call.target.packageId, pulled);
+                        Object.assign(pending, await InstallationPresentation.of(root));
                     }
 
                     // run the row its source resolved to, leaving one waiting while it is unpublished
