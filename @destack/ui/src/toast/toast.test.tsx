@@ -55,7 +55,10 @@ function release(title: Message, version: string | null = "2026.12.2"): ReloadRe
 const DESTACK: ReloadRelease = { package: null, version: "2026.12.3" };
 
 /** Render a toaster, answering its element and its toasts. */
-function drawToaster(releases: Accessor<readonly ReloadRelease[]> = () => []): {
+function drawToaster(
+    releases: Accessor<readonly ReloadRelease[]> = () => [],
+    isEnded = false,
+): {
     readonly container: HTMLElement;
     readonly toast: ToastManager;
 } {
@@ -67,13 +70,18 @@ function drawToaster(releases: Accessor<readonly ReloadRelease[]> = () => []): {
 
         return null;
     };
-    const { container } = render(() => (
-        <ReloadReleasesContext value={releases}>
-            <Toaster>
-                <Page />
-            </Toaster>
-        </ReloadReleasesContext>
-    ));
+    const actions = new ActionRegistry();
+    vi.spyOn(actions, "isEnded").mockReturnValue(isEnded);
+    const { container } = render(
+        () => (
+            <ReloadReleasesContext value={releases}>
+                <Toaster>
+                    <Page />
+                </Toaster>
+            </ReloadReleasesContext>
+        ),
+        { actions },
+    );
 
     return { container, toast: present(toast, "the toaster's toasts") };
 }
@@ -529,6 +537,19 @@ test("offer a reload once the page is outdated", () => {
         shown: ["default: ⁨Destack⁩ updated"],
         button: "Reload",
     });
+});
+
+test("offer a reload once the page takes no changes", () => {
+    // render after a later page took the device
+    const { container } = drawToaster(() => [], true);
+    flush();
+    const read = (selector: string) => container.querySelector(selector)?.textContent;
+
+    expect([
+        shown(container),
+        read("[data-slot=toast-description]"),
+        read("[data-slot=toast] button:not([aria-label])"),
+    ]).toEqual([["default: New version"], "Reload the page to get it.", "Reload"]);
 });
 
 test("list the releases in one toast", () => {
