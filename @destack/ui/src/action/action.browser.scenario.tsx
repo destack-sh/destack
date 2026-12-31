@@ -140,8 +140,9 @@ export const actionCommandForm = defineScenario({
             value: "Plan Ada's trip",
             then: [{ count: { css: "[data-slot=command-line]" }, is: 0 }],
         },
+        { keyDown: "Alt" },
         {
-            keyDown: "Alt",
+            pointerMove: { css: "[data-slot=command-line] code" },
             then: [
                 {
                     text: { css: "[data-slot=command-line] code" },
