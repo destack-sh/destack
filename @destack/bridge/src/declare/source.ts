@@ -17,6 +17,8 @@ export const MappingDescription = schema.object({
     type: DeclarationReference,
     /** The format of each field. */
     fields: schema.record(schema.string().min(1), FieldFormat),
+    /** The field with the time to send a new object, absent to send it at once. */
+    createAt: schema.string().min(1).exactOptional(),
 });
 /** The mapping from a record type to an object type. */
 export type MappingDescription = schema.Infer<typeof MappingDescription>;
@@ -54,6 +56,13 @@ export interface MappingDefinition<
     readonly record: RecordType<Values>;
     /** The mapped fields. */
     readonly fields: readonly MappingField<Values>[];
+    /**
+     * The field with the time to send a new object, absent to send it at once.
+     *
+     * An object without a time is a draft.
+     * The server sends each object once.
+     */
+    readonly createAt?: string;
 }
 
 /** The declaration that maps record types to an app's objects. */
@@ -126,7 +135,7 @@ export function defineSource<
 /** Describe a mapping, refusing a type without a create method and an unknown field. */
 function describe(
     source: string,
-    { object, record, fields }: MappingDefinition,
+    { object, record, fields, createAt }: MappingDefinition,
 ): MappingDescription {
     // refuse a type that nobody creates
     if (object.methods["create"] === undefined) {
@@ -152,9 +161,18 @@ function describe(
         );
     }
 
+    // require a time field
+    if (createAt !== undefined && object.fields[createAt]?.source.builder !== "time") {
+        throw BridgeError.of(
+            "SOURCE_INVALID",
+            `source '${source}' is invalid: '${createAt}' must be a time field`,
+        );
+    }
+
     return {
         object: object.typeReference,
         type: record.reference,
         fields: Object.fromEntries(formats),
+        ...(createAt === undefined ? {} : { createAt }),
     };
 }

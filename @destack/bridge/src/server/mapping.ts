@@ -1,3 +1,4 @@
+import { principal } from "@destack/access";
 import { Chunk, type ObjectType, TextSpan } from "@destack/object";
 import { Markdown } from "@destack/object/markdown";
 import type { DeclarationReference } from "@destack/package/declare";
@@ -18,21 +19,46 @@ export class RecordMapping {
     readonly object: ObjectType;
     /** The format of each field. */
     readonly formats: MappingDescription["fields"];
+    /** Whether `create` accepts the record type. */
+    readonly isCreatable: boolean;
+    /** The field with the time to send a new object, absent to send it at once. */
+    readonly #createAt: string | undefined;
     /** The fields that the provider can change. */
     readonly #writable: readonly string[];
 
     /** Map a record type to an object type. */
-    constructor(description: MappingDescription, object: ObjectType, writable: readonly string[]) {
+    constructor(
+        description: MappingDescription,
+        object: ObjectType,
+        {
+            writable,
+            isCreatable,
+        }: { readonly writable: readonly string[]; readonly isCreatable: boolean },
+    ) {
         // store both types and their fields
         this.record = description.type;
         this.object = object;
         this.formats = description.fields;
+        this.isCreatable = isCreatable;
+        this.#createAt = description.createAt;
         this.#writable = writable;
     }
 
     /** The names of the fields. */
     get fields(): readonly string[] {
         return Object.keys(this.formats);
+    }
+
+    /** Whether new objects have a planned time. */
+    get isPlanned(): boolean {
+        return this.#createAt !== undefined;
+    }
+
+    /** Read the planned time of a new object. */
+    plannedAt(object: Row): number | null {
+        return this.#createAt === undefined
+            ? null
+            : schema.number().nullable().parse(object[this.#createAt]);
     }
 
     /** List the fields that people can change on both sides. */
@@ -62,15 +88,15 @@ export class RecordMapping {
                 ? this.#markdown(name, value)
                 : await replace(value, async (each) => {
                       // replace an object reference by a record key
-                      const reference = ObjectReference.safeParse(each);
-                      if (!reference.success) {
+                      const reference = referenceOf(each);
+                      if (reference === undefined) {
                           return undefined;
                       }
-                      const key = await lookup.key(reference.data.id);
+                      const key = await lookup.key(reference.id);
                       if (key === undefined) {
                           throw BridgeError.of(
                               "RECORD_INVALID",
-                              `value is invalid: refers to a ${reference.data.type} that the provider does not have`,
+                              `value is invalid: refers to a ${reference.type} that the provider does not have`,
                           );
                       }
 
@@ -98,12 +124,12 @@ export class RecordMapping {
     async objects(values: JsonObject): Promise<readonly string[]> {
         const ids: string[] = [];
         await replace(pick(values, this.fields), async (each) => {
-            const reference = ObjectReference.safeParse(each);
-            if (reference.success) {
-                ids.push(reference.data.id);
+            const reference = referenceOf(each);
+            if (reference !== undefined) {
+                ids.push(reference.id);
             }
 
-            return reference.success ? null : undefined;
+            return reference === undefined ? undefined : null;
         });
 
         return ids;
@@ -156,6 +182,13 @@ export class RecordMapping {
     #format(name: string): NonNullable<ObjectType["fields"][string]["textSchema"]> {
         return present(this.object.fields[name]?.textSchema, `the text of '${name}'`);
     }
+}
+
+/** Read a value as a reference to an object other than a contact. */
+function referenceOf(value: JsonValue): ObjectReference | undefined {
+    const { data } = ObjectReference.safeParse(value);
+
+    return data === undefined || principal.contact.is(data) ? undefined : data;
 }
 
 /** Read the values of an object with its texts. */

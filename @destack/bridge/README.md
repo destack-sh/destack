@@ -183,12 +183,15 @@ These rules apply to the paths and the limits.
 Declare each change that the provider supports, and with an account the `paths` below its API that take changes, such as `["/items/*"]`.
 The server sends the changes, and refuses a change of any other path before it adds the credential.
 
-| Method   | What the declaration means           |
-| -------- | ------------------------------------ |
-| `create` | new objects become records           |
-| `update` | changes of `fields` go to the record |
-| `delete` | deleted objects delete their records |
-| `watch`  | the provider reports each change     |
+| Method    | What the declaration means                                 |
+| --------- | ---------------------------------------------------------- |
+| `create`  | new objects become records                                 |
+| `update`  | changes of `fields` go to the record                       |
+| `delete`  | deleted objects delete their records                       |
+| `restore` | restored objects restore their records and the ones inside |
+| `watch`   | the provider reports each change                           |
+
+Without `restore`, a restored object becomes a new record under the same key.
 
 For example, people can change the title and time of these events.
 
@@ -210,6 +213,7 @@ The server runs six changes at once, and running changes finish after a person r
 | `"written"`  | the provider stored the change   | stores the new record            |
 | `"conflict"` | the provider has another version | reads the record and tries again |
 | `"refused"`  | the provider refused the change  | shows the `reason` at the object |
+| `"started"`  | the provider finished one step   | runs `create` again              |
 
 The later change wins a conflict.
 The history of the object shows both values.
@@ -219,6 +223,65 @@ The history of the object shows both values.
 | in the space                         | the space's value    |
 | at the provider, or at the same time | the provider's value |
 | unknown, without an `updatedAt`      | the provider's value |
+
+##### Creating in steps
+
+A provider that sends messages can store a draft first and send it second.
+Return `"started"` with the `progress` of the first step, which the next call of `create` receives.
+
+```ts
+import type { CollectionContext, CreateInput } from "@destack/bridge";
+
+/** Store a draft, then send it. */
+const create = async ({ key, progress }: CreateInput, { provider }: CollectionContext) => {
+    if (progress === undefined) {
+        const draft = await provider.fetch("/drafts", { method: "POST", body: { key } });
+
+        return { kind: "started", progress: JSON.parse(draft.body) };
+    }
+    await provider.fetch("/drafts/send", { method: "POST", body: progress });
+
+    return { kind: "refused", reason: "unconfirmed" };
+};
+```
+
+Return `"unconfirmed"` when the provider shows neither the draft nor its record.
+The server checks again for about a minute, and then a person decides.
+
+| Method           | What it does                                                 |
+| ---------------- | ------------------------------------------------------------ |
+| `record.retry`   | continues with the stored progress                           |
+| `record.restart` | starts with the first step, which may create a second record |
+
+##### Records under other keys
+
+A provider that chooses its own keys returns the received key as the `creation` of the record.
+The server then finds the object, even when a listing arrives before the answer.
+
+```ts
+/** Return the record of an event with the key that `create` received. */
+export const eventOf = (
+    id: string,
+    values: schema.Infer<typeof EventRecord.values>,
+    creation: string,
+) => EventRecord.record(id, values, { creation });
+```
+
+A provider can create a record together with its parent, such as a calendar with its first event.
+List the types that `create` receives, and return the new calendar in the `parents` of the answer.
+
+```ts
+import { CalendarRecord } from "@destack/bridge/record";
+
+/** Create events, and calendars only with their first event. */
+export const plan = defineCollection(
+    { name: "plan", records: [CalendarRecord, EventRecord] },
+    (method) => ({
+        list: method.list(),
+        create: method.create({ records: [EventRecord] }),
+    }),
+);
+```
 
 #### Reports
 
@@ -268,6 +331,15 @@ Other fields belong to the space.
 | ------------ | ------------------------------ |
 | a name       | the same value as the field    |
 | `"markdown"` | Markdown for a rich text field |
+
+With `createAt`, the server sends a new object at the time in that field.
+
+| Time             | What the server does                        |
+| ---------------- | ------------------------------------------- |
+| absent           | leaves the object in the space, as a draft  |
+| later            | waits for that time                         |
+| now              | creates the record once                     |
+| over 5 min. past | checks for the record, and a person decides |
 
 #### source
 
@@ -369,6 +441,7 @@ Return the provider's records, and let the server compare them.
 | Return `"unlisted"` only for a full listing       | missing records go to the trash         |
 | Return `"unknown"` without deletion reports       | an empty list means no deletions        |
 | Create a record under the given `key`             | a repeated request creates no duplicate |
+| Return another key with its `creation`            | the server finds the object             |
 | Throw for an invalid answer                       | an empty listing would delete objects   |
 | Use a `cursor` if the provider supports one       | a full listing is expensive             |
 | Sort several pages in a stable order              | the server lists unstable pages twice   |

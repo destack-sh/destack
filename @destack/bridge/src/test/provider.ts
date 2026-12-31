@@ -13,11 +13,13 @@ import {
     ProviderRequest,
     type ProviderResponse,
     type RecordWrite,
+    type RestoreInput,
     type UnwatchInput,
     type UpdateInput,
     Watch,
     type WatchInput,
-    type Write,
+    type Step,
+    Write,
 } from "../declare/collection.ts";
 
 /** An answer of a test: the status and the body as JSON, empty without one. */
@@ -64,18 +66,23 @@ export class TestProvider {
     }
 
     /** Create a record. */
-    async create(input: Omit<CreateInput, "address">): Promise<Write | Busy> {
+    async create(input: Omit<CreateInput, "address">): Promise<Write | Step | Busy> {
         return await this.#write({ method: "create", input });
     }
 
     /** Update a record. */
     async update(input: Omit<UpdateInput, "address">): Promise<Write | Busy> {
-        return await this.#write({ method: "update", input });
+        return schema.union([Write, Busy]).parse(await this.#write({ method: "update", input }));
     }
 
     /** Delete a record. */
     async delete(input: Omit<DeleteInput, "address">): Promise<Write | Busy> {
-        return await this.#write({ method: "delete", input });
+        return schema.union([Write, Busy]).parse(await this.#write({ method: "delete", input }));
+    }
+
+    /** Restore a record. */
+    async restore(input: Omit<RestoreInput, "address">): Promise<Write | Busy> {
+        return schema.union([Write, Busy]).parse(await this.#write({ method: "restore", input }));
     }
 
     /** Watch the address. */
@@ -89,7 +96,7 @@ export class TestProvider {
     }
 
     /** Send one change, throwing the error of the handler. */
-    async #write(change: RecordWrite): Promise<Write | Busy> {
+    async #write(change: RecordWrite): Promise<Write | Step | Busy> {
         // take the answer to the change
         let taken: BatchAnswer | undefined;
         await this.#call("write", { changes: [JsonValue.of(change)] }, (answer) => {

@@ -37,6 +37,7 @@ import {
     type RecordWrite,
     Watch,
     type WatchInput,
+    type Step,
     type Write,
 } from "../declare/collection.ts";
 import { SOURCE_KIND } from "../declare/source.ts";
@@ -172,7 +173,7 @@ export class Provider {
         changes: readonly RecordWrite[],
         accept: (
             index: number,
-            answer: Write | Busy | { readonly kind: "failed" },
+            answer: Write | Step | Busy | { readonly kind: "failed" },
         ) => Promise<void>,
         report: (error: unknown) => void,
     ): Promise<void> {

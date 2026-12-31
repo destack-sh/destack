@@ -23,6 +23,8 @@ export const CollectionRecord = schema.object({
     fields: schema.array(schema.string().min(1)).nullable(),
     /** Whether the person may delete the record. */
     isDeletable: schema.boolean(),
+    /** The key given to `create`, null where the record has that key or was made elsewhere. */
+    creation: schema.string().min(1).nullable().default(null),
 });
 /** A record in a listing. */
 export type CollectionRecord = schema.Infer<typeof CollectionRecord>;
@@ -121,6 +123,8 @@ export const CreateInput = schema.object({
     parent: RecordKey.nullable(),
     /** The values. */
     values: schema.jsonObject(),
+    /** The progress of the last step, absent in the first step. */
+    progress: schema.jsonObject().exactOptional(),
 });
 /** The input of `create`. */
 export type CreateInput = schema.Infer<typeof CreateInput>;
@@ -143,6 +147,11 @@ export type UpdateInput = schema.Infer<typeof UpdateInput>;
 export const DeleteInput = UpdateInput.omit({ values: true });
 /** The input of `delete`. */
 export type DeleteInput = schema.Infer<typeof DeleteInput>;
+
+/** The input of `restore`. */
+export const RestoreInput = DeleteInput.omit({ version: true });
+/** The input of `restore`. */
+export type RestoreInput = schema.Infer<typeof RestoreInput>;
 
 /** What a watch needs to end at the provider, such as the identifier of a channel. */
 const WatchState = schema.jsonObject();
@@ -195,6 +204,10 @@ export const RefusalReason = schema.enum([
     "unreadable",
     /** The provider calls the values invalid. */
     "invalid",
+    /** The provider does not confirm the record. */
+    "unconfirmed",
+    /** The source was disconnected before the planned time. */
+    "disconnected",
     /** The provider gives another reason. */
     "unknown",
 ]);
@@ -208,6 +221,8 @@ export const Write = schema.discriminatedUnion("kind", [
         kind: schema.literal("written"),
         /** The record, null after a deletion. */
         record: CollectionRecord.nullable(),
+        /** The parents created with the record, outermost first. */
+        parents: schema.array(CollectionRecord).exactOptional(),
     }),
     schema.object({
         /** The provider has another version or a record with the same key. */
@@ -225,12 +240,27 @@ export const Write = schema.discriminatedUnion("kind", [
 /** The answer to a change. */
 export type Write = schema.Infer<typeof Write>;
 
+/** The answer to a creation that needs another step. */
+export const Step = schema.object({
+    /** The step is done. */
+    kind: schema.literal("started"),
+    /** The progress for the next step. */
+    progress: schema.jsonObject(),
+});
+/** The answer to a creation that needs another step. */
+export type Step = schema.Infer<typeof Step>;
+
 /** The methods of a collection in a manifest. */
 const CollectionMethods = schema.object({
     /** List changes since a cursor. */
     list: schema.object({}),
     /** Create a record. */
-    create: schema.object({}).exactOptional(),
+    create: schema
+        .object({
+            /** The types that `create` accepts, all by default. */
+            types: schema.array(DeclarationReference).min(1).exactOptional(),
+        })
+        .exactOptional(),
     /** Update a record. */
     update: schema
         .object({
@@ -240,6 +270,8 @@ const CollectionMethods = schema.object({
         .exactOptional(),
     /** Delete a record. */
     delete: schema.object({}).exactOptional(),
+    /** Restore a deleted record and its children. */
+    restore: schema.object({}).exactOptional(),
     /** Report each change. */
     watch: schema
         .object({
@@ -253,6 +285,10 @@ export const RecordWrite = schema.discriminatedUnion("method", [
     schema.object({ method: schema.literal("create"), input: CreateInput.omit({ address: true }) }),
     schema.object({ method: schema.literal("update"), input: UpdateInput.omit({ address: true }) }),
     schema.object({ method: schema.literal("delete"), input: DeleteInput.omit({ address: true }) }),
+    schema.object({
+        method: schema.literal("restore"),
+        input: RestoreInput.omit({ address: true }),
+    }),
 ]);
 /** A change in a batch. */
 export type RecordWrite = schema.Infer<typeof RecordWrite>;
@@ -270,7 +306,7 @@ export const BatchAnswer = schema.object({
     /** The index of the change. */
     index: schema.number().int().min(0),
     /** The answer, null for an error. */
-    answer: schema.union([Write, Busy]).nullable(),
+    answer: schema.union([Write, Step, Busy]).nullable(),
     /** The error message, absent for an answer. */
     message: schema.string().exactOptional(),
 });
@@ -343,12 +379,17 @@ export interface CollectionHandler<Cursor = unknown> {
         },
         context: CollectionContext,
     ) => Promise<CursorListing<Cursor> | Busy | Expired>;
-    /** Create a record, or return "conflict" for an existing key. */
-    readonly create?: (input: CreateInput, context: CollectionContext) => Promise<Write | Busy>;
+    /** Create a record, or run its next step. */
+    readonly create?: (
+        input: CreateInput,
+        context: CollectionContext,
+    ) => Promise<Write | Step | Busy>;
     /** Update a record, or return "conflict" for another version. */
     readonly update?: (input: UpdateInput, context: CollectionContext) => Promise<Write | Busy>;
     /** Delete a record, or confirm that it is deleted. */
     readonly delete?: (input: DeleteInput, context: CollectionContext) => Promise<Write | Busy>;
+    /** Restore a deleted record and its children. */
+    readonly restore?: (input: RestoreInput, context: CollectionContext) => Promise<Write | Busy>;
     /** Request a report of each change, until a time. */
     readonly watch?: (input: WatchInput, context: CollectionContext) => Promise<Watch | Busy>;
     /** End a watch, but none that another space may share. */
@@ -458,7 +499,7 @@ export class CollectionType<Cursor = unknown> implements Declaration {
     handle(handler: CollectionHandler<Cursor>): CollectionExport {
         // require code for exactly the declared methods
         const { name, description } = this;
-        for (const method of ["create", "update", "delete", "watch"] as const) {
+        for (const method of ["create", "update", "delete", "restore", "watch"] as const) {
             if ((description.methods[method] === undefined) !== (handler[method] === undefined)) {
                 throw new TypeError(
                     `handler of '${name}' is invalid: '${method}' must be declared`,
@@ -570,7 +611,7 @@ export class CollectionType<Cursor = unknown> implements Declaration {
         call: Parameters<CollectionExport>[1],
     ): Promise<null> {
         // run one change
-        const { create = this.#refuse, update = this.#refuse } = handler;
+        const { create = this.#refuse, update = this.#refuse, restore = this.#refuse } = handler;
         const remove = handler.delete ?? this.#refuse;
         const write = async (change: RecordWrite, index: number): Promise<BatchAnswer> => {
             const context = this.#context(address, call, index);
@@ -580,8 +621,15 @@ export class CollectionType<Cursor = unknown> implements Declaration {
                         ? await create({ address, ...change.input }, context)
                         : change.method === "update"
                           ? await update({ address, ...change.input }, context)
-                          : await remove({ address, ...change.input }, context),
+                          : change.method === "delete"
+                            ? await remove({ address, ...change.input }, context)
+                            : await restore({ address, ...change.input }, context),
                 );
+
+                // allow several steps only in a creation
+                if (answer.kind === "started" && change.method !== "create") {
+                    throw new TypeError(`'${this.name}' must finish a change in one step`);
+                }
 
                 return BatchAnswer.parse({ index, answer });
             } catch (error) {
@@ -613,11 +661,14 @@ const METHODS = {
     /** List changes since a cursor. */
     list: () => ({}),
     /** Create a record. */
-    create: () => ({}),
+    create: ({ records }: { readonly records?: readonly RecordType[] } = {}) =>
+        records === undefined ? {} : { types: records.map((record) => record.reference) },
     /** Update a record. */
     update: (options: NonNullable<CollectionMethods["update"]>) => options,
     /** Delete a record. */
     delete: () => ({}),
+    /** Restore a deleted record and its children. */
+    restore: () => ({}),
     /** Report each change. */
     watch: ({ webhook }: { readonly webhook: Webhook }) => {
         // require a path for each source, with its own secret

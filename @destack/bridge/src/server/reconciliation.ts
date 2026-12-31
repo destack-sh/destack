@@ -5,9 +5,15 @@ import type { Snapshot, Transaction } from "@destack/db/database";
 import { Failure } from "@destack/error";
 import { type Condition, type ObjectReconciliation, Report, SYNCED } from "@destack/object";
 import type { ObjectStore } from "@destack/object/server";
+import { DeclarationReference } from "@destack/package/declare";
 import { type JsonObject, nth, Uuid } from "@destack/schema";
 import { type Call, ObjectReference, RequestId, Scope, Subject } from "@destack/sync";
-import { type CollectionRecord, type Listing, RecordWrite } from "../declare/collection.ts";
+import {
+    type CollectionRecord,
+    type Listing,
+    RecordWrite,
+    type RefusalReason,
+} from "../declare/collection.ts";
 import { BridgeError } from "../error/error.ts";
 import type { SourceProblem } from "../object/problem.ts";
 import { record, type RecordRow } from "../object/record.ts";
@@ -29,7 +35,7 @@ import { SourceDeclaration } from "./declaration.ts";
 import { RecordLookup } from "./lookup.ts";
 import { unavailable } from "./problem.ts";
 import { Provider, type ProviderEnvironment } from "./provider.ts";
-import { EQUAL, type RecordChange, RecordReconciliation, type RecordStep } from "./record.ts";
+import { EQUAL, LATE, type RecordChange, RecordReconciliation, type RecordStep } from "./record.ts";
 import { isTrashed, readRow } from "./row.ts";
 
 /** The records of one transaction: about 200 KB of rows and audit at 2 KB each. */
@@ -132,6 +138,11 @@ export class SourceReconciliation {
         this.#loanId = row.loan?.id ?? null;
     }
 
+    /** The current time. */
+    get time(): number {
+        return Math.max(this.store.clock.now(), this.now);
+    }
+
     /** Synchronize the source, or store its problem. */
     async run(): Promise<void> {
         // release the objects of an ended source
@@ -147,6 +158,17 @@ export class SourceReconciliation {
         const parent = await this.#parent();
         if (parent === undefined) {
             return;
+        }
+
+        // refuse the planned creations of a source that starts again
+        const { readAt, cursor, listing } = this.row;
+        const isStart = readAt === null && cursor === null && listing === null;
+        if (isStart && this.#failure() === undefined) {
+            await this.#refusePlanned("disconnected", this.now - 1);
+        }
+        // refuse late creations
+        else {
+            await this.#refusePlanned("unconfirmed", this.now - LATE - 1);
         }
 
         // synchronize, and catch a problem
@@ -197,7 +219,14 @@ export class SourceReconciliation {
         if (object === undefined || !isTrashed(object)) {
             return object;
         }
-        await this.#observe(undefined, { dueAt: this.now + SHORTEST_INTERVAL });
+
+        // check again later whether a person restored it
+        await this.store.database.commit(async (transaction) => {
+            if ((await this.#current(transaction)) !== undefined) {
+                const dueAt = this.now + SHORTEST_INTERVAL;
+                await this.#observe(undefined, { dueAt }, transaction);
+            }
+        });
 
         return undefined;
     }
@@ -224,6 +253,7 @@ export class SourceReconciliation {
         const isNew = watch !== this.row.watch && SourceWatch.isLive(watch, this.now);
 
         // store the progress
+        const lateAt = await this.#lateAt();
         await this.store.database.commit(async (transaction) => {
             // skip a source that a person changed
             const current = await this.#current(transaction);
@@ -233,22 +263,27 @@ export class SourceReconciliation {
             const { fields } = page;
             await this.#retry(fields.isCreatable ?? this.row.isCreatable, transaction);
             const isBusy = sent.wait !== undefined;
-            const changed = await this.#changed(this.#waiting.size + 1, transaction);
-            const isLeft = changed.some(({ id }) => !this.#waiting.has(id));
+            const changed = await this.#changed(this.#waiting.size + 1, { transaction });
+            const left = changed.find(({ id }) => !this.#waiting.has(id));
 
             // continue with the next page or batch
-            const next = Math.max(this.store.clock.now(), this.now) + 1;
+            const next = this.time + 1;
+            const plannedAt = left?.changedAt ?? Infinity;
+            const isLeft = plannedAt <= next;
             const { refilledAt } = { ...this.row, ...fields };
             const dueAt = isBusy
-                ? next + this.#pause(sent.wait ?? 0)
+                ? Math.min(next + this.#pause(sent.wait ?? 0), lateAt)
                 : fields.listing !== null || isLeft || isNew
                   ? next
                   : this.#isWoken(current)
                     ? wakeAt({ refilledAt }, next)
-                    : this.now +
-                      (page.isWaiting && SourceWatch.isLive(watch, this.now)
-                          ? Math.max(page.interval, WATCHED_INTERVAL)
-                          : page.interval);
+                    : Math.min(
+                          plannedAt,
+                          this.now +
+                              (page.isWaiting && SourceWatch.isLive(watch, this.now)
+                                  ? Math.max(page.interval, WATCHED_INTERVAL)
+                                  : page.interval),
+                      );
             const isKnown = this.row.readAt !== null || fields.readAt !== undefined;
             const reason = isBusy ? BUSY : fields.listing === null ? SYNCED : undefined;
             const status = isKnown ? ("true" as const) : ("unknown" as const);
@@ -346,7 +381,7 @@ export class SourceReconciliation {
                 record.call("replace", {
                     ...record.target(row),
                     ...EQUAL,
-                    changedAt: this.now,
+                    changedAt: row.refusedAt,
                 }),
             ),
             { transaction },
@@ -557,7 +592,7 @@ export class SourceReconciliation {
         const { now: listedAt } = this;
         for (const batch of steps(states)) {
             await this.#step(declaration, async ({ transaction, calls }) => {
-                for (const row of await SourceReconciliation.#rows(transaction, batch)) {
+                for (const row of await SourceReconciliation.#rows(transaction.view(), batch)) {
                     calls.push(record.call("replace", { ...record.target(row), listedAt }));
                 }
             });
@@ -585,12 +620,17 @@ export class SourceReconciliation {
             const outcomes = await this.#step(declaration, async (step) => {
                 // load the rows of the step
                 const { lookup } = step;
-                await lookup.load(batch.map(({ type: $type, key }) => ({ $type, key })));
+                await lookup.load(
+                    batch.flatMap(({ type: $type, key, creation }) => [
+                        { $type, key },
+                        ...(creation === null ? [] : [{ $type, key: creation }]),
+                    ]),
+                );
 
                 // write each record
                 const outcome: string[] = [];
                 for (const item of batch) {
-                    const row = await lookup.row({ $type: item.type, key: item.key });
+                    const row = await lookup.find(item);
                     const run = new RecordReconciliation(this, step, row);
                     const how = await run.receive(item);
                     outcome.push(how);
@@ -626,13 +666,14 @@ export class SourceReconciliation {
         this.#waiting.clear();
         const changes: { readonly id: RecordRow["id"]; readonly change: RecordChange }[] = [];
         const read = new Set<string>();
-        let left = await this.#changed(MAX_WRITES);
+        const until = this.time;
+        let left = await this.#changed(MAX_WRITES, { until });
         while (left.length > 0 && changes.length < MAX_WRITES) {
             // read the changes of a batch in one transaction
             const batch = left.slice(0, MAX_WRITES - changes.length);
             const found = await this.#step(declaration, async (step) => {
                 // read their rows
-                const rows = await SourceReconciliation.#rows(step.transaction, batch);
+                const rows = await SourceReconciliation.#rows(step.transaction.view(), batch);
                 const byId = new Map(rows.map((row) => [row.id, row]));
                 const each: (RecordChange | "waiting" | undefined)[] = [];
 
@@ -658,7 +699,7 @@ export class SourceReconciliation {
             }
 
             // read past waiting changes
-            const next = await this.#changed(read.size + MAX_WRITES);
+            const next = await this.#changed(read.size + MAX_WRITES, { until });
             left = next.filter(({ id }) => !read.has(id));
         }
         if (changes.length === 0) {
@@ -677,19 +718,35 @@ export class SourceReconciliation {
         await provider.write(
             changes.map(({ change: { method, input } }) => RecordWrite.parse({ method, input })),
             async (index, answer) => {
+                // pause while the provider is busy
                 const { id, change } = nth(changes, index);
                 if (answer.kind === "busy") {
                     wait = answer.wait ?? 0;
                 } else if (answer.kind === "conflict") {
                     wait ??= 0;
-                } else {
+                }
+                // store the parents, then the answer
+                else {
                     this.#waiting.clear();
+                    if (answer.kind === "written" && answer.parents !== undefined) {
+                        await this.#write(declaration, answer.parents, false);
+                    }
+
+                    // store the answer
                     await this.#reconcile(declaration, id, async (run) => {
                         if (answer.kind === "written") {
-                            await run.accept(answer.record, change.values);
+                            await run.accept(change.method, answer.record, change.values);
+                        } else if (answer.kind === "started") {
+                            run.progress(answer.progress, change.values ?? {});
+                        } else if (
+                            change.method === "create" &&
+                            change.input.progress !== undefined &&
+                            (answer.kind === "failed" || answer.reason === "unconfirmed")
+                        ) {
+                            run.wait(change.values);
                         } else {
                             const reason = answer.kind === "refused" ? answer.reason : "unknown";
-                            run.refuse(reason, change.values);
+                            await run.refuse(reason, change.values, true);
 
                             // log the provider's text
                             if (answer.kind === "refused" && answer.message !== undefined) {
@@ -732,14 +789,33 @@ export class SourceReconciliation {
         const isEmpty = page.records.length === 0 && (this.row.count ?? 0) === 0;
         const states = (await this.#states()).filter(({ goneAt }) => goneAt === null);
         const absent = states.filter((state) => isGone(state));
-        const isMost =
-            absent.length > 0 &&
-            (isEmpty || (absent.length > FEW_RECORDS && absent.length > states.length / 2));
-        if (isMost && this.row.prunedAt === null) {
+        const isMost = (count: number) =>
+            count > 0 && (isEmpty || (count > FEW_RECORDS && count > states.length / 2));
+        const isQuestion = this.row.prunedAt === null && isMost(absent.length);
+        if (isQuestion && isMost(await this.#countLive(absent))) {
             throw unavailable("Emptied");
         }
 
         return absent;
+    }
+
+    /** Count the records with a live object. */
+    async #countLive(states: readonly RecordState[]): Promise<number> {
+        // read the objects in batches
+        let count = 0;
+        const view = this.store.database.snapshot();
+        for (const batch of steps(states)) {
+            for (const row of await SourceReconciliation.#rows(view, batch)) {
+                const type = this.store.requireType(row.parent);
+                const object = await readRow(view, type, row.parent.id);
+                const isLive =
+                    object !== undefined &&
+                    !(await RecordReconciliation.isDeleted(view, row, object));
+                count += isLive ? 1 : 0;
+            }
+        }
+
+        return count;
     }
 
     /** Delete the objects of deleted records, parents first. */
@@ -747,7 +823,10 @@ export class SourceReconciliation {
         const parents = new Set(states.map(({ parentId }) => parentId));
         for (const batch of steps(states)) {
             await this.#step(declaration, async (step) => {
-                for (const row of await SourceReconciliation.#rows(step.transaction, batch)) {
+                for (const row of await SourceReconciliation.#rows(
+                    step.transaction.view(),
+                    batch,
+                )) {
                     await new RecordReconciliation(this, step, row).remove(parents);
                 }
             });
@@ -758,11 +837,60 @@ export class SourceReconciliation {
     async #release(): Promise<void> {
         for (const batch of steps(await this.#states())) {
             await this.store.database.commit(async (transaction) => {
-                for (const row of await SourceReconciliation.#rows(transaction, batch)) {
-                    await RecordReconciliation.release(this.store, transaction, row);
+                // release each object
+                const rows = await SourceReconciliation.#rows(transaction.view(), batch);
+                const calls: Call[] = [];
+                for (const row of rows) {
+                    calls.push(
+                        ...(await RecordReconciliation.release(this.store, transaction, row)),
+                    );
                 }
+                await this.#reconciliation.mutate(calls, { transaction });
             });
         }
+        await this.#refusePlanned("disconnected");
+    }
+
+    /** Refuse the planned creations until a time, or all. */
+    async #refusePlanned(reason: RefusalReason, until?: number): Promise<void> {
+        // read the types with a planned time
+        const types = await SourceDeclaration.planned(this.store, this.row).catch(
+            (error: unknown) => {
+                // throw an unexpected failure
+                const problem = SourceReconciliation.#problemOf(error);
+                if (problem === undefined) {
+                    throw error;
+                }
+
+                return undefined;
+            },
+        );
+
+        // refuse them in one commit
+        await this.store.database.commit(async (transaction) => {
+            // find the planned creations
+            const waiting = await this.#changed(undefined, {
+                transaction,
+                ...(until === undefined ? {} : { until }),
+            });
+            const planned = waiting.filter(
+                ({ type, values }) =>
+                    values === null && types?.has(DeclarationReference.key(type)) === true,
+            );
+
+            // refuse a creation after its first step as unconfirmed
+            await this.#reconciliation.mutate(
+                planned.map((row) =>
+                    record.call("replace", {
+                        ...record.target(row),
+                        ...EQUAL,
+                        refusedAt: this.now,
+                        refusedReason: row.progress === null ? reason : "unconfirmed",
+                    }),
+                ),
+                { transaction },
+            );
+        });
     }
 
     /** Reconcile one record with its current row. */
@@ -772,7 +900,7 @@ export class SourceReconciliation {
         work: (run: RecordReconciliation) => Promise<Result>,
     ): Promise<Result | undefined> {
         return await this.#step(declaration, async (step) => {
-            const [row] = await SourceReconciliation.#rows(step.transaction, [{ id }]);
+            const [row] = await SourceReconciliation.#rows(step.transaction.view(), [{ id }]);
 
             return row === undefined
                 ? undefined
@@ -782,11 +910,10 @@ export class SourceReconciliation {
 
     /** Read the rows of some records. */
     static async #rows(
-        transaction: Transaction,
+        view: Pick<Snapshot, "read">,
         batch: readonly Pick<RecordRow, "id">[],
     ): Promise<readonly RecordRow[]> {
-        return await transaction
-            .view()
+        return await view
             .read(record.table)
             .findMany({ where: { id: { in: batch.map(({ id }) => id) } } });
     }
@@ -816,16 +943,35 @@ export class SourceReconciliation {
         });
     }
 
-    /** Read the unsent changes, oldest first. */
-    async #changed(limit: number, transaction?: Transaction): Promise<readonly RecordRow[]> {
+    /** Read the unsent changes until a time, or all, oldest first. */
+    async #changed(
+        limit: number | undefined,
+        { until, transaction }: { readonly until?: number; readonly transaction?: Transaction },
+    ): Promise<readonly RecordRow[]> {
+        // read them in the transaction, if any
         const { id, scope } = this.row;
         const view = transaction?.view() ?? this.store.database.snapshot();
+        const time = until === undefined ? { isNotNull: true as const } : { lte: until };
 
         return await view.read(record.table).findMany({
-            where: { scope, source: { id }, changedAt: { isNotNull: true } },
+            where: { scope, source: { id }, changedAt: time },
             orderBy: { changedAt: "asc", id: "asc" },
-            limit,
+            ...(limit === undefined ? {} : { limit }),
         });
+    }
+
+    /** Find when the next unsent change is late. */
+    async #lateAt(): Promise<number> {
+        const { id, scope } = this.row;
+        const next = await this.store.database
+            .snapshot()
+            .read(record.table)
+            .findFirst({
+                where: { scope, source: { id }, changedAt: { gt: this.now - LATE - 1 } },
+                orderBy: { changedAt: "asc" },
+            });
+
+        return (next?.changedAt ?? Infinity) + LATE + 1;
     }
 
     /** Read the records of the source, all or by key. */
@@ -961,7 +1107,7 @@ export class SourceReconciliation {
         await this.#observe(
             { status: "false", reason: problem },
             {
-                dueAt: at + interval(at - since),
+                dueAt: Math.min(at + interval(at - since), await this.#lateAt()),
                 ...(isLost ? { watch: null } : {}),
                 // restart a broken listing
                 ...(isOver ? { listing: null, count: null } : {}),

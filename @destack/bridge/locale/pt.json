@@ -2,6 +2,12 @@
     "package": "package-01a2a8c0-9a19-7209-bdeb-e39cae5b975b",
     "locale": "pt",
     "messages": {
+        "145novao56ga7": {
+            "source": "Send again",
+            "context": "action",
+            "locations": ["src/object/record.ts"],
+            "translation": "Enviar novamente"
+        },
         "15w0p40c08s0v": {
             "source": "Preview",
             "context": "action",
@@ -56,6 +62,11 @@
             "locations": ["src/object/record.ts", "src/object/source.ts"],
             "translation": "fonte"
         },
+        "1h8znq2zeipll": {
+            "source": "Could not check again",
+            "locations": ["src/object/record.ts"],
+            "translation": "Não foi possível verificar novamente"
+        },
         "1qrh0hpdk8whm": {
             "source": "Could not remove the deleted items of {$objects}",
             "locations": ["src/object/source.ts"],
@@ -93,6 +104,11 @@
             "locations": ["src/object/source.ts"],
             "translation": "{$title} enviou algo que o Destack não consegue ler."
         },
+        "2scpupk554nj5": {
+            "source": "Could not send again",
+            "locations": ["src/object/record.ts"],
+            "translation": "Não foi possível enviar novamente"
+        },
         "2x8tmugp61ssr": {
             "source": "next update",
             "context": "label",
@@ -120,6 +136,12 @@
             "context": "action",
             "locations": ["src/object/source.ts"],
             "translation": "Remover também aqui"
+        },
+        "389limxt9u59j": {
+            "source": "Check again",
+            "context": "action",
+            "locations": ["src/object/record.ts"],
+            "translation": "Verificar novamente"
         },
         "3g7vx6u7sc5ux": {
             "source": "Check for changes",

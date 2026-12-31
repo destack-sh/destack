@@ -3,6 +3,7 @@ import { canonicalize, type DigestCrypto, Identifier, type Uuid } from "@destack
 import type { ObjectReference } from "@destack/sync";
 import { BridgeError } from "../error/error.ts";
 import { record, type RecordRow } from "../object/record.ts";
+import type { CollectionRecord } from "../declare/collection.ts";
 import type { Source } from "../object/source.ts";
 import type { RecordKey } from "../record/record.ts";
 import type { SourceDeclaration } from "./declaration.ts";
@@ -76,6 +77,20 @@ export class RecordLookup {
         return this.#rows.get(await this.id(key)) ?? undefined;
     }
 
+    /** Find the row of a record by its key, or by the key given to `create`. */
+    async find({ type, key, creation }: CollectionRecord): Promise<RecordRow | undefined> {
+        // find it by its key
+        const row = await this.row({ $type: type, key });
+        if (row !== undefined || creation === null) {
+            return row;
+        }
+
+        // find the row of an unconfirmed creation
+        const made = await this.row({ $type: type, key: creation });
+
+        return made?.values === null ? made : undefined;
+    }
+
     /** Derive the identifier of a record's row. */
     async id({ $type: type, key }: RecordKey): Promise<RecordRow["id"]> {
         return record.identifier(await this.#derive(record.identity, [this.#source.id, type, key]));
@@ -113,6 +128,30 @@ export class RecordLookup {
         return row === undefined || row.values === null || row.goneAt !== null
             ? undefined
             : { $type: row.type, key: row.key };
+    }
+
+    /** Find the key of a new record's parent. */
+    async parentKey(parent: ObjectReference): Promise<RecordKey | undefined> {
+        // find an existing parent
+        const known = await this.key(parent.id);
+        if (known !== undefined) {
+            return known;
+        }
+
+        // find a parent that the provider creates with its first child
+        const { id: sourceId, scope } = this.#source;
+        const row = await this.#view.read(record.table).findFirst({
+            where: { scope, source: { id: sourceId }, parent: { id: parent.id } },
+        });
+
+        return row === undefined || row.values !== null || !this.isIncluded(parent)
+            ? undefined
+            : { $type: row.type, key: row.key };
+    }
+
+    /** Report whether the provider creates an object with its first child. */
+    isIncluded(object: ObjectReference): boolean {
+        return this.declaration.mappingOf(object)?.isCreatable === false;
     }
 
     /** Report whether an object has an unsent change. */
