@@ -93,7 +93,7 @@ function tile(channel: Channel, size: PlanetSize, corner: number, room = 0): str
     const { globe, night } = PLANETS[channel];
     const isDithered = size === "large" || size === "medium";
     const colors = { ring: brand.cream, globe, night: isDithered ? null : night };
-    const mark = planet.draw({ size, place: "tile", ...colors, id: "mark" });
+    const mark = planet.draw({ size, place: "tile", state: "whole", ...colors, id: "mark" });
 
     return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${-room} ${-room} ${side} ${side}">
   <rect width="32" height="32" rx="${corner}" fill="${brand.space}"/>
@@ -145,6 +145,7 @@ async function generateDesktop(): Promise<void> {
     const glyph = planet.draw({
         size: "tiny",
         place: "tile",
+        state: "whole",
         ring: ink,
         globe: ink,
         night: ink,
