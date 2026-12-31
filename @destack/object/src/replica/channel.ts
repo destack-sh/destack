@@ -414,7 +414,7 @@ interface OpenSend {
     readonly answer: (value: JsonValue) => void;
     /** Take the failure, or the reason its signal aborted. */
     readonly fail: (reason: unknown) => void;
-    /** Take the refusal of a later build's node. */
+    /** Take the failure of the party. */
     readonly refuse: (error: unknown) => void;
 }
 
@@ -1288,12 +1288,15 @@ export class ObjectChannel implements ObjectRemote {
                     complete.resolve();
                 }
             },
-            refuse: (error) => {
-                // fail readiness, and the observers without a value
-                first.reject(error);
-                complete.reject(error);
+            refuse: (error, fail) => {
+                // end without a value
                 if (subject.latest === undefined) {
-                    subject.error(error);
+                    fail(error);
+                }
+                // fail only the readiness beside a value
+                else {
+                    first.reject(error);
+                    complete.reject(error);
                 }
             },
         });
@@ -1394,8 +1397,8 @@ export class ObjectChannel implements ObjectRemote {
             readonly value?: (value: unknown) => void;
             /** Take a follow's or a prediction's position. */
             readonly advance?: (advance: Advance) => void;
-            /** Take the refusal of a later build's node, failing by default. */
-            readonly refuse?: (error: unknown) => void;
+            /** Take the failure of the party, failing the send by default. */
+            readonly refuse?: (error: unknown, fail: (error: unknown) => void) => void;
             /** Write the verb for the next node, the same by default. */
             readonly repeat?: () => Send;
         } = {},
@@ -1419,7 +1422,7 @@ export class ObjectChannel implements ObjectRemote {
             advance,
             answer: answered.resolve,
             fail: answered.reject,
-            refuse: options.refuse ?? answered.reject,
+            refuse: (error) => (options.refuse ?? answered.reject)(error, answered.reject),
         });
 
         // abandon it once its signal aborts
@@ -1468,19 +1471,25 @@ export class ObjectChannel implements ObjectRemote {
         }
     }
 
-    /** Fail the open sends, and the later ones until a node serves. */
+    /** Fail the open sends and the later ones until a node serves, except follows with a value. */
     fail(error: unknown): void {
-        this.#leave(error, (open) => open.fail(error));
+        // leave the node
+        this.#leave(error);
+
+        // go offline until the next node
+        const connection = ObjectConnectionState.offline(error);
+        this.connection.set(connection);
+        this.sync.set({ ...this.sync.value, connection });
     }
 
     /** Fail the sends at a later build's node for good, except the values of follows. */
     refuse(error: unknown): void {
         this.#refusal.abort(error);
-        this.#leave(error, (open) => open.refuse(error));
+        this.#leave(error);
     }
 
-    /** End the open sends, and fail the later ones until a node serves. */
-    #leave(error: unknown, end: (open: OpenSend) => void): void {
+    /** Fail the open sends except follows with a value, and the later ones until a node serves. */
+    #leave(error: unknown): void {
         // leave the node, and fail the waiting and later sends
         this.#node = undefined;
         this.#ready.clear();
@@ -1489,9 +1498,9 @@ export class ObjectChannel implements ObjectRemote {
         this.#serving.reject(error);
         this.#serving.promise.catch(() => {});
 
-        // end the open sends
+        // fail the open sends
         for (const open of this.#open.values()) {
-            end(open);
+            open.refuse(error);
         }
     }
 

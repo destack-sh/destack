@@ -377,6 +377,54 @@ test("fail the readiness of a refused follow beside its value", async () => {
     });
 });
 
+test("resume a follow after a failure", async () => {
+    // follow the permissions of two notes, one with a value
+    const { party, heard, notify, serve } = openParty();
+    serve("node-1", ObjectConnectionState.online);
+    const reads = party.reads("inbox", new AbortController().signal);
+    const [shown, waiting] = ["note-1", "note-2"].map((id) =>
+        reads.permissions(note, note.policy.reference("inbox", id)),
+    );
+    const failures: unknown[] = [];
+    for (const follow of [shown, waiting]) {
+        follow?.listen({
+            next: () => undefined,
+            error: (error) => failures.push(error),
+            complete: () => undefined,
+        });
+        follow?.ready.catch(() => undefined);
+    }
+    await expect.poll(() => heard.length).toBe(2);
+    const advance = (permissions: string[], sequence: number) => {
+        const position = { log: "device", epoch: "first", sequence };
+        const value = { permissions, manager: null };
+        const change = { id: 0, position, value, isComplete: true };
+        notify("tab", { kind: "advance", to: "tab", changes: [change] });
+    };
+    advance(["write"], 0);
+    await expect.poll(() => shown?.latest()).toBeDefined();
+
+    // fail the party: the value stays, and only the follow without one fails
+    const broken = ObjectError.of(
+        "DATABASE_UNAVAILABLE",
+        "database 'notes' is unavailable: its worker broke",
+    );
+    party.fail(broken);
+    await expect.poll(() => failures).toEqual([broken]);
+    expect([shown?.latest()?.value, party.connection.value.status]).toEqual([
+        { permissions: ["write"], manager: null },
+        "offline",
+    ]);
+
+    // send the follow to the next node, and take its value
+    serve("node-2", ObjectConnectionState.online);
+    await expect.poll(() => heard).toEqual(["permissions", "permissions", "permissions"]);
+    advance(["read"], 1);
+    await expect
+        .poll(() => shown?.latest()?.value)
+        .toEqual({ permissions: ["read"], manager: null });
+});
+
 test("end the undo history once a later build serves", async () => {
     // follow the undo history of a scope to its first value
     const { party, heard, notify, serve } = openParty();
