@@ -263,7 +263,9 @@ export const Network: {
 
     /** The web's network in a browser, holding a request's signal until its body ends. */
     browser: {
-        origin: undefined,
+        get origin() {
+            return location.origin;
+        },
         fetch: async (request, options) => {
             // read a network error, a TypeError from the browser's fetch, as its peer being unavailable
             const response = await Network.system

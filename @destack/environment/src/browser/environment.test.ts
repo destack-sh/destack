@@ -1,9 +1,22 @@
-import { expect, test } from "@destack/test";
+import { expect, onTestFinished, test } from "@destack/test";
+import { BrowserEnvironment } from "./environment.ts";
 import { BrowserSimulation } from "./simulation.ts";
 import { testSimulation } from "@destack/test/world";
 
 /** The simulations' start: 2026-10-24 at midnight UTC. */
 const START = Date.UTC(2026, 9, 24);
+
+test("read the link at each read", () => {
+    // take the link down after the environment's first read
+    let isOnline = true;
+    Object.defineProperty(navigator, "onLine", { configurable: true, get: () => isOnline });
+    onTestFinished(() => void Reflect.deleteProperty(navigator, "onLine"));
+    const { network } = BrowserEnvironment.system;
+    const before = network.isOnline;
+    isOnline = false;
+
+    expect([before, network.isOnline]).toEqual([true, false]);
+});
 
 test("move through session history", async () => {
     // store a value in each area, remove one, and navigate, replace and traverse while listening
