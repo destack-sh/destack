@@ -43,7 +43,7 @@ import {
 } from "@destack/package/manifest";
 import { packageObject, Release } from "@destack/registry/object";
 import registryPackage from "@destack/registry/package";
-import { type Digest, type Identifier, Version } from "@destack/schema";
+import { Digest, type Identifier, Version } from "@destack/schema";
 import type { Setting } from "@destack/setting";
 import { ObjectTypeReference } from "@destack/sync";
 import { VIEW_EXPORT } from "@destack/view/declare";
@@ -526,6 +526,14 @@ export class BuildCache {
     /** Retain the builds a space runs in the machine's build store. */
     async retain(space: Identifier<"space">, images: Iterable<Digest>): Promise<void> {
         await this.store.retain(`${SPACE_ROOT_PREFIX}${space}`, new Set(images));
+    }
+
+    /** Copy the builds of a space's images from the layer, as the next engine has another one. */
+    async copyUp(space: Identifier<"space">): Promise<void> {
+        const images = (await this.store.roots()).get(`${SPACE_ROOT_PREFIX}${space}`) ?? [];
+        await this.store.copyUp(
+            [...images].map((digest) => ({ kind: "image", digest: Digest.parse(digest) })),
+        );
     }
 
     /** Forget the retained builds of spaces this machine no longer stores. */
