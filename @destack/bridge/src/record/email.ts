@@ -18,6 +18,8 @@ export const EmailRecord = defineRecord({
         messageId: schema.string(),
         /** Who wrote it. */
         from: Person,
+        /** Who gets the replies, absent for the person who wrote it. */
+        replyTo: schema.array(Person).exactOptional(),
         /** Who it is to. */
         to: schema.array(Person),
         /** Who gets a copy. */
