@@ -7083,8 +7083,26 @@ export class ObjectStore {
                 (served) => ObjectTypeReference.key(served.typeReference) === key,
             );
 
+            // skip a type without history
+            if (type?.declared.tracked === undefined) {
+                continue;
+            }
+
+            // move the share to the person who claims it
+            const [before, after] = [change.before, change.after].map((side) =>
+                side === null
+                    ? undefined
+                    : Relationship.decode(Table.record(accessRelationship, side)),
+            );
+            if (
+                before !== undefined &&
+                after !== undefined &&
+                !Subject.same(before.subject, after.subject)
+            ) {
+                await TrackedHistory.claim(context, after, before.subject);
+            }
             // record its role change
-            if (type?.declared.tracked !== undefined) {
+            else {
                 for (const share of ObjectStore.#share(object, change)) {
                     await TrackedHistory.share(context, object, type, share, from);
                 }

@@ -1,4 +1,4 @@
-import type { Caller } from "@destack/access";
+import type { Caller, Relationship } from "@destack/access";
 import type { Authorizer } from "@destack/access/authorizer";
 import type { Authorization } from "./authorization.ts";
 import { ObjectError } from "../error/error.ts";
@@ -465,6 +465,41 @@ export const TrackedHistory = {
                 updatedAt: context.now,
             }),
         });
+    },
+
+    /** Move the shares of a relationship to its new subject in the revisions that recorded them. */
+    async claim(
+        context: MethodCall,
+        relationship: Relationship,
+        previous: ObjectReference,
+    ): Promise<void> {
+        // read the grants since the relationship began
+        const grants = await context.transaction.read(revision.table).findMany({
+            where: {
+                parent: relationship.object,
+                kind: "grant",
+                startedAt: { gte: relationship.createdAt },
+            },
+        });
+
+        // replace the subject of each
+        const { subject } = relationship;
+        for (const each of grants) {
+            const { share } = each;
+            if (share !== null && Subject.same(share.subject, previous)) {
+                await context.write({
+                    table: revision.table,
+                    before: each,
+                    after: {
+                        ...each,
+                        share: { ...share, subject },
+                        changes: each.changes + 1,
+                        revision: each.revision + 1,
+                        updatedAt: context.now,
+                    },
+                });
+            }
+        }
     },
 
     /** Record the values of an object that won a conflict. */

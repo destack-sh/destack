@@ -14,7 +14,7 @@ import { definePackage } from "../declare/package.ts";
 import { type Call, RequestId, Scope, Subject } from "@destack/sync";
 import { ObjectRemote } from "../client/index.ts";
 import { expect, expectTypeOf, onTestFinished, refusal, test } from "@destack/test";
-import { anyone, principal, relation, through, union, Role } from "@destack/access";
+import { anyone, Contact, principal, relation, through, union, Role } from "@destack/access";
 import { asc, type Condition, defineDatabase, eq, Expression, type LogPosition } from "@destack/db";
 import { TEST_SCOPE, TestDatabase } from "@destack/db/test";
 import { present, schema, type Identifier } from "@destack/schema";
@@ -875,6 +875,67 @@ test("write a role change as one share revision", async () => {
             [`shared with ${isolate("Bob")} as ${isolate("viewer")}`],
             [`changed ${isolate("Bob")} from ${isolate("viewer")} to ${isolate("editor")}`],
         ],
+    ]);
+});
+
+test("move a claimed share to its person", async () => {
+    // share a page with an address twice, and make the second share an editor
+    const { call, store, at, environment } = await servePages();
+    const created = await call(page, "create", { title: "Plan", body: "draft" });
+    const object = page.reference(spaceId, created.id);
+    const address = Contact.subject(Contact.email("bob@example.com"));
+    const first = await call(relationship, "create", {
+        object,
+        role: Role.VIEWER,
+        subject: address,
+    });
+    await at(MINUTE);
+    await call(relationship, "delete", { id: first.id });
+    await at(2 * MINUTE);
+    const second = await call(relationship, "create", {
+        object,
+        role: Role.VIEWER,
+        subject: address,
+    });
+    await at(3 * MINUTE);
+    await call(relationship, "update", { id: second.id, role: Role.EDITOR });
+
+    // claim the second share for bob
+    await at(60 * MINUTE);
+    const bob = principal.user.reference("universe", users.bob);
+    await store.mutate(store.as(relationship), {
+        calls: [relationship.call("claim", { scope: spaceId, id: second.id, subject: bob })],
+        id: RequestId.create(environment),
+    });
+
+    // expect the same revisions, those of the second share with bob
+    const listed = await call(revision, "list", {});
+    const shares = listed.items
+        .filter((each) => each.share !== null)
+        .toSorted((left, right) => left.startedAt - right.startedAt)
+        .map(({ kind, share, caller, changes }) => ({ kind, share, caller: caller.id, changes }));
+    const [viewer, editor] = [Role.VIEWER.id, Role.EDITOR.id];
+    const by = { caller: users.alice };
+    expect(shares).toEqual([
+        {
+            ...by,
+            kind: "grant",
+            share: { subject: address, before: null, after: viewer },
+            changes: 1,
+        },
+        {
+            ...by,
+            kind: "revoke",
+            share: { subject: address, before: viewer, after: null },
+            changes: 1,
+        },
+        { ...by, kind: "grant", share: { subject: bob, before: null, after: viewer }, changes: 2 },
+        {
+            ...by,
+            kind: "grant",
+            share: { subject: bob, before: viewer, after: editor },
+            changes: 2,
+        },
     ]);
 });
 
