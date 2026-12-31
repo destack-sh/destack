@@ -1,6 +1,9 @@
+import { TaskGroup } from "@destack/environment";
 import { expect, onTestFinished, test } from "@destack/test";
+import { ControlLoop } from "../control/control.ts";
 import { TestDatabase } from "../test/database.ts";
 import { bucket, Bucket, type BucketRequest } from "./bucket.ts";
+import { lock } from "./lock.ts";
 import { TEST_START, testSimulation } from "@destack/test/world";
 
 /** Ten tokens a second, three at once. */
@@ -77,4 +80,43 @@ test("refuse non-positive or non-finite bucket parameters", async () => {
             now: TEST_START,
         }),
     ).rejects.toThrow(RangeError);
+});
+
+test("delete idle buckets", async () => {
+    await using simulation = testSimulation();
+    const environment = simulation.environment("test");
+    const storage = await TestDatabase.create([bucket, lock], {
+        environment,
+        isMigrated: true,
+    });
+    onTestFinished(() => storage.close());
+    const { database } = storage;
+
+    // take one token of a key, and three of another
+    const start = environment.clock.now();
+    await Bucket.take(database, { ...LIMIT, key: "space-1", now: start });
+    await Bucket.take(database, { ...LIMIT, key: "space-2", tokens: 3, now: start });
+    const loop = new ControlLoop(database, [
+        { controllers: [ControlLoop.expiry(bucket, database)], projections: [], cursors: [] },
+    ]);
+    const tasks = new TaskGroup();
+    tasks.run((signal) => loop.run(signal));
+    const read = async () =>
+        (await database.select().from(bucket)).map((row) => row.key).toSorted();
+
+    // delete each once its tokens are back
+    const taken = await read();
+    await loop.idle();
+    await simulation.jump(start + 100);
+    await loop.idle();
+    const first = await read();
+    await simulation.jump(start + 300);
+    await loop.idle();
+    const second = await read();
+    await tasks.close();
+    expect({ taken, first, second }).toEqual({
+        taken: ["space-1", "space-2"],
+        first: ["space-2"],
+        second: [],
+    });
 });

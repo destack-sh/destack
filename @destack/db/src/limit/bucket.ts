@@ -1,7 +1,7 @@
 import { present } from "@destack/schema";
 import type { DatabaseConnection } from "../database/index.ts";
 import { and, eq, sql } from "../sql/index.ts";
-import { defineTable, real, text } from "../table/index.ts";
+import { defineTable, index, real, text } from "../table/index.ts";
 
 /** The token buckets of rate limits, one row per limit and key, each one GCRA arrival time. */
 export const bucket = defineTable(
@@ -14,7 +14,11 @@ export const bucket = defineTable(
         /** The theoretical arrival time of the next token, in UTC epoch milliseconds. */
         tat: real("tat").notNull(),
     },
-    { restore: "none" },
+    {
+        restore: "none",
+        constraints: (table) => [index("destack_bucket_tat").on(table.tat)],
+        expiry: "tat",
+    },
 );
 
 /** A request for tokens of a limit's key. */
