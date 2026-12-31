@@ -85,6 +85,61 @@ test("subscribe the author of an object only they read", async () => {
     ]);
 });
 
+test("notify of changes to an object in the trash", async () => {
+    // share a draft with bob, and follow all of it as alice
+    await using fixture = await TestNotification.open();
+    const { scope } = fixture;
+    const plan = await fixture.call("alice", draft.call("create", { ...scope, title: "Plan" }));
+    await fixture.call(
+        "alice",
+        relationship.call("create", {
+            object: draft.reference(scope.spaceId, plan.id),
+            role: Role.EDITOR,
+            subject: fixture.subject("bob"),
+        }),
+    );
+    const parent = { packageId: draft.package.id, type: draft.name, id: plan.id };
+    await fixture.call("alice", subscription.call("create", { ...scope, parent, level: "all" }));
+    await fixture.simulation.idle();
+
+    // rename and delete it as bob
+    await fixture.call("bob", draft.call("update", { ...draft.target(plan), title: "Trip" }));
+    await fixture.call("bob", draft.call("delete", draft.target(plan)));
+    await fixture.simulation.idle();
+
+    // expect the notice for alice, and a subscription for bob
+    const notices = await fixture.noticesOf("alice");
+    const subscriptions = await fixture.subscriptions();
+    const [alice, bob] = [fixture.subject("alice").id, fixture.subject("bob").id];
+    expect({
+        notices: notices.map((row) => [row.name, row.actor?.id, row.change.title, row.body]),
+        subscriptions: subscriptions.map((row) => [row.owner.id, row.reason, row.level]),
+    }).toEqual({
+        notices: [["change", bob, "Trip", "Title: Plan → Trip"]],
+        subscriptions: [
+            [alice, "author", "all"],
+            [bob, "participating", "participating"],
+        ],
+    });
+});
+
+test("skip an author who does not read the object", async () => {
+    // rename it as bob, who may not read it
+    await using fixture = await TestNotification.open();
+    const { scope } = fixture;
+    const diary = await fixture.call("alice", journal.call("create", { ...scope, title: "Diary" }));
+    await fixture.space.role("keeper", [journal.permission("manage")], [fixture.subject("bob")]);
+    await fixture.wait(2);
+    await fixture.call("bob", journal.call("update", { ...journal.target(diary), title: "Log" }));
+    await fixture.wait(2);
+
+    // subscribe only alice
+    const subscriptions = await fixture.subscriptions();
+    expect(subscriptions.map((row) => [row.owner.id, row.reason])).toEqual([
+        [fixture.subject("alice").id, "author"],
+    ]);
+});
+
 test("notify nobody of a silent type", async () => {
     await using fixture = await TestNotification.open();
     const { scope } = fixture;

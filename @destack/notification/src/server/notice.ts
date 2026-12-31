@@ -167,10 +167,10 @@ async function notify(
         return {};
     }
 
-    // subscribe the author, whose profile the space then follows
+    // subscribe an author with permission to read it
     const { after } = call.input;
     const author = Subject.object(session.caller);
-    if (after === undefined) {
+    if (after === undefined && (await call.permits(author, type.permission("read"), source))) {
         const reason = session.kind === "create" ? "author" : "participating";
         await call.mutate(call.caller, [
             subscription.call("findOrCreate", {
