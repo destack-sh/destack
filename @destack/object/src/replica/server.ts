@@ -3,6 +3,7 @@ import { type Environment, abortable, TaskGroup } from "@destack/environment";
 import { Failure } from "@destack/error";
 import { canonicalize, type JsonObject, JsonValue, present, schema, Uuid } from "@destack/schema";
 import * as sync from "@destack/sync";
+import { ObjectError } from "../error/error.ts";
 import { ObjectDescription } from "../object/description.ts";
 import { type Attributes, TelemetryScope } from "@destack/telemetry";
 import type { ObjectReplica } from "../client/replica.ts";
@@ -26,7 +27,7 @@ import {
     type Send,
     type SendOf,
 } from "./channel.ts";
-import type { ObjectRemote, ObjectSync } from "./remote.ts";
+import { ObjectConnectionState, type ObjectRemote, type ObjectSync } from "./remote.ts";
 
 /** The encoder of the parties' OTLP/JSON exports, which travel as text. */
 const ENCODER = new TextEncoder();
@@ -230,8 +231,10 @@ export class ObjectChannelServer {
             }
             // declare more types in the scope's replica, describing what the party lacks of them
             else if (send.verb === "declare") {
+                party.add(send.scope, send.types);
+                await party.ready(send.scope);
                 const replica = await this.#replicas(send.scope);
-                await replica.$declare(send.types);
+                await party.declare(send.scope, replica);
                 const value = await this.#scope.span(
                     "destack.object.describe",
                     {
@@ -521,12 +524,25 @@ export class ObjectChannelServer {
         this.#channel.notify({ kind: "answer", to, id, value });
     }
 
-    /** Read a send's replica and declare its missing types. */
+    /** Read a send's replica and declare its missing types, beside those of its party. */
     async #replica(send: ObjectSend, party: ObjectChannelParty): Promise<DeviceReplica> {
         // wait for the party's later types, and for the store to change its tables
         await party.ready(send.scope);
         const replica = await this.#replicas(send.scope);
         await replica.$migrated;
+
+        // declare the party's types, which its reads name by relation, unless the home is offline
+        if (party.lacking(send.scope, replica).length > 0) {
+            const online = new AbortController();
+            await Promise.race([
+                party.declare(send.scope, replica),
+                replica.$sync.until(
+                    ({ connection }) => ObjectConnectionState.isOffline(connection),
+                    online.signal,
+                ),
+            ]).catch(() => undefined);
+            online.abort();
+        }
 
         // declare the types the send reads that the replica lacks
         const types = ObjectChannelServer.#types(send);
@@ -749,6 +765,11 @@ class ObjectChannelParty {
         string,
         { readonly scope: string; readonly done: Promise<void> }
     >();
+    /** Its types that a scope's replica may lack, by scope and type. */
+    readonly #types = new Map<
+        string,
+        { readonly scope: string; readonly type: sync.ObjectTypeReference }
+    >();
     /** The number of its sends the server is answering. */
     answers = 0;
     /** Its open mutations, by identifier. */
@@ -780,13 +801,55 @@ class ObjectChannelParty {
 
     /** Whether the party has nothing open. */
     get isIdle(): boolean {
-        return this.answers === 0 && this.#ephemerals.size === 0 && this.#upgrades.size === 0;
+        return (
+            this.answers === 0 &&
+            this.#ephemerals.size === 0 &&
+            this.#upgrades.size === 0 &&
+            this.#types.size === 0
+        );
     }
 
     /** Settle once a scope's node has the party's types, failing after a failed upgrade. */
     async ready(scope: string): Promise<void> {
         const upgrades = [...this.#upgrades.values()].filter((each) => each.scope === scope);
         await Promise.all(upgrades.map((each) => each.done));
+    }
+
+    /** Add types it reads a scope with. */
+    add(scope: string, types: readonly sync.ObjectTypeReference[]): void {
+        for (const type of types) {
+            const key = canonicalize([scope, sync.ObjectTypeReference.key(type)]);
+            this.#types.set(key, { scope, type });
+        }
+    }
+
+    /** List its types that a scope's replica lacks. */
+    lacking(scope: string, replica: DeviceReplica): sync.ObjectTypeReference[] {
+        const known = replica.$objects.value;
+
+        return [...this.#types.values()]
+            .filter((each) => each.scope === scope)
+            .map(({ type }) => type)
+            .filter((type) => !known.some((each) => each.isTypeOf(type)));
+    }
+
+    /** Declare its types that a scope's replica lacks, without those its home lacks. */
+    async declare(scope: string, replica: DeviceReplica): Promise<void> {
+        const entries = [...this.#types].filter(([, each]) => each.scope === scope);
+        try {
+            await replica.$declare(this.lacking(scope, replica));
+        } catch (error) {
+            // leave the types to the next read after another failure
+            if (!ObjectError.is(error, "TYPE_NOT_FOUND")) {
+                this.#watch();
+                throw error;
+            }
+        }
+
+        // delete them once declared
+        for (const [key] of entries) {
+            this.#types.delete(key);
+        }
     }
 
     /** Record a scope's upgrade to some of the party's types, until it is done. */
@@ -915,9 +978,10 @@ class ObjectChannelParty {
         }
     }
 
-    /** Delete the party's ephemeral objects, and forget its upgrades. */
+    /** Delete the party's ephemeral objects, and forget its types and upgrades. */
     async close(signal: AbortSignal): Promise<void> {
-        // forget its upgrades, and list its objects
+        // forget its types and upgrades, and list its objects
+        this.#types.clear();
         this.#upgrades.clear();
         const deletes = [...this.#ephemerals.values()].map(async (remove) => await remove());
         this.#ephemerals.clear();
