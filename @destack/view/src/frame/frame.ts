@@ -19,7 +19,12 @@ import {
     until,
 } from "../solid/reactive.ts";
 import { useObjectAppearance } from "../scope/appearance.ts";
-import type { ActionAnswer, ActionPage, ActionRegistry } from "../page/action.ts";
+import {
+    type ActionAnswer,
+    type ActionPage,
+    type ActionRegistry,
+    ActionStatus,
+} from "../page/action.ts";
 import { StatusRegistry, type StatusEntry } from "../status/status.ts";
 import type { SettingPreview } from "../setting/preview.ts";
 import type { PageAuthorization } from "../browser/authorization.ts";
@@ -215,7 +220,7 @@ export class Frame {
                     .then((channel) => channel.notify(method, parameters))
                     .catch(reportError);
             },
-            isEnabled: (action) => shell.page?.isEnabled(action) ?? false,
+            status: (action) => shell.page?.status(action) ?? ActionStatus.none,
         });
         const [document, setDocument] = createSignal<FrameDocument | null>(
             null,
@@ -338,7 +343,7 @@ export class Frame {
                 // run a panel's action on its page
                 const { page } = this.#shell;
                 const key = DeclarationReference.key(action);
-                if (page !== null && untrack(() => page.isEnabled(action))) {
+                if (page !== null && untrack(() => page.status(action).isEnabled)) {
                     page.run(action, input);
                 }
                 // start it in the shell
@@ -427,7 +432,7 @@ export class Frame {
             }),
             "action.follow": ({ action }) => this.#running.follow(action),
             "action.unfollow": ({ action }) => this.#running.unfollow(action),
-            "action.set": ({ action, isEnabled }) => this.#running.set(action, isEnabled),
+            "action.set": ({ action, status }) => this.#running.set(action, status),
             "appearance.follow": ({ object }) => this.#follow(object),
             "appearance.unfollow": ({ object }) => this.#unfollow(object),
             "action.start": ({ action }: { readonly action: DeclarationReference }) => {
@@ -819,7 +824,7 @@ export class Frame {
 
     /** Report whether the app's page runs an action now, following it while the caller lives. */
     isEnabled(action: DeclarationReference): boolean {
-        return this.#running.isEnabled(action);
+        return this.#running.status(action).isEnabled;
     }
 
     /** Preview an action's input on the app's page, null to stop. */

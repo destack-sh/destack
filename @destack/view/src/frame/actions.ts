@@ -1,4 +1,5 @@
 import { DeclarationReference } from "@destack/package/declare";
+import { JsonValue } from "@destack/schema";
 import {
     createEffect,
     createMemo,
@@ -9,6 +10,7 @@ import {
     type Signal,
 } from "../solid/reactive.ts";
 import { ViewState } from "../declare/state.ts";
+import { ActionStatus } from "../page/action.ts";
 import type { FrameParameters } from "./method.ts";
 
 /** The methods both sides of a frame follow each other's actions with. */
@@ -21,10 +23,10 @@ export class FrameActions {
         method: Name,
         parameters: FrameParameters<Name>,
     ) => void;
-    /** Whether this side runs an action now. */
-    readonly #isEnabled: (action: DeclarationReference) => boolean;
-    /** Whether the other side runs each action read here, false before it answers, by key. */
-    readonly #answers = new Map<string, Signal<boolean>>();
+    /** Read what an action does on this side now. */
+    readonly #status: (action: DeclarationReference) => ActionStatus;
+    /** What each action read here does on the other side, nothing before it answers, by key. */
+    readonly #answers = new Map<string, Signal<ActionStatus>>();
     /** How many readers follow each action here, by key. */
     readonly #readers = new Map<string, number>();
     /** What ends the answers of each action the other side follows, by key. */
@@ -36,10 +38,10 @@ export class FrameActions {
             method: Name,
             parameters: FrameParameters<Name>,
         ) => void;
-        readonly isEnabled: (action: DeclarationReference) => boolean;
+        readonly status: (action: DeclarationReference) => ActionStatus;
     }) {
         this.#notify = options.notify;
-        this.#isEnabled = options.isEnabled;
+        this.#status = options.status;
     }
 
     /** Start a channel until its signal aborts. */
@@ -50,16 +52,21 @@ export class FrameActions {
 
         // follow again what is read here
         for (const key of this.#readers.keys()) {
-            this.set(DeclarationReference.ofKey(key), false);
+            this.set(DeclarationReference.ofKey(key), ActionStatus.none);
             this.#notify("action.follow", { action: DeclarationReference.ofKey(key) });
         }
     }
 
-    /** Read whether the other side runs an action, following it while the caller lives. */
-    isEnabled(action: DeclarationReference): boolean {
+    /** Read what an action does on the other side, following it while the caller lives. */
+    status(action: DeclarationReference): ActionStatus {
         // follow it for its first reader
         const key = DeclarationReference.key(action);
-        const answer = this.#answers.get(key) ?? createSignal(false, { ownedWrite: true });
+        const answer =
+            this.#answers.get(key) ??
+            createSignal<ActionStatus>(ActionStatus.none, {
+                ownedWrite: true,
+                equals: (one, other) => JsonValue.equals(one, other),
+            });
         this.#answers.set(key, answer);
         if (getOwner() !== null) {
             const readers = this.#readers.get(key);
@@ -74,18 +81,18 @@ export class FrameActions {
                 queueMicrotask(() => this.#drop(action));
             });
         }
-        const [isEnabled] = answer;
+        const [status] = answer;
 
-        return isEnabled();
+        return status();
     }
 
     /** Take the other side's answer for an action read here. */
-    set(action: DeclarationReference, isEnabled: boolean): void {
-        const [, setEnabled] = this.#answers.get(DeclarationReference.key(action)) ?? [];
-        setEnabled?.(isEnabled);
+    set(action: DeclarationReference, status: ActionStatus): void {
+        const [, setStatus] = this.#answers.get(DeclarationReference.key(action)) ?? [];
+        setStatus?.(status);
     }
 
-    /** Tell the other side whether an action runs here, now and at each change. */
+    /** Tell the other side what an action does here, now and at each change. */
     follow(action: DeclarationReference): void {
         // follow it once
         const key = DeclarationReference.key(action);
@@ -93,9 +100,11 @@ export class FrameActions {
             return;
         }
         const dispose = createRoot((stop) => {
-            const enabled = createMemo(() => this.#isEnabled(action));
-            createEffect(enabled, {
-                effect: (isEnabled) => this.#notify("action.set", { action, isEnabled }),
+            const followed = createMemo(() => this.#status(action), {
+                equals: (one, other) => JsonValue.equals(one, other),
+            });
+            createEffect(followed, {
+                effect: (status) => this.#notify("action.set", { action, status }),
                 error: (error) => {
                     ViewState.report(error);
                 },

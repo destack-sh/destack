@@ -45,6 +45,7 @@ import { schema, type JsonObject, JsonValue, present, TimeZone } from "@destack/
 import {
     type ActionHandler,
     type ActionPage,
+    ActionStatus,
     ActionHost,
     type ActionQuestion,
     ActionRegistry,
@@ -2230,7 +2231,7 @@ test("preview the last value of a setter", async () => {
     // relay to a page around the panel
     const { actions, cards } = await openPage();
     const page = {
-        isEnabled: () => false,
+        status: () => ActionStatus.none,
         run: vi.fn(),
         setPreview: vi.fn<ActionPage["setPreview"]>(),
     };
@@ -2267,7 +2268,11 @@ test("preview the last value of a setter", async () => {
 test("create on the page around a panel, with the values an element gives", async () => {
     // relay to a page around the panel, whose list gives a title
     const { actions } = await openPage();
-    const page = { isEnabled: () => true, run: vi.fn<ActionPage["run"]>(), setPreview: vi.fn() };
+    const page = {
+        status: () => ({ ...ActionStatus.none, isEnabled: true }),
+        run: vi.fn<ActionPage["run"]>(),
+        setPreview: vi.fn(),
+    };
     const relaying = new AbortController();
     onTestFinished(() => relaying.abort());
     actions.relay(page, relaying.signal);

@@ -8,11 +8,11 @@ import { ObjectReference } from "@destack/sync";
 import { TelemetryScope } from "@destack/telemetry";
 import { testHost } from "@destack/test/host";
 import { t } from "@destack/locale";
-import { type JsonObject, schema } from "@destack/schema";
+import { type JsonObject, present, schema } from "@destack/schema";
 import { expect, onTestFinished, test, vi } from "@destack/test";
 import { defineAction, Place } from "@destack/object";
 import { DeclarationReference } from "@destack/package/declare";
-import { type ActionQuestion, ActionRegistry } from "../page/action.ts";
+import { type ActionQuestion, ActionRegistry, ActionStatus } from "../page/action.ts";
 import { palette, undo } from "../declare/action.ts";
 import type { LocationState } from "../location/location.ts";
 import type { Keybinding } from "@destack/object";
@@ -549,9 +549,17 @@ test("run the page's actions from its panel", async () => {
     onTestFinished(dispose);
     flush();
     await vi.waitFor(() => expect(asked).toEqual(["write", "inspect"]));
-    channel.notify("action.set", { action: write.reference, isEnabled: true });
+    channel.notify("action.set", {
+        action: write.reference,
+        status: { isEnabled: true, isOn: true, values: { title: ["Draft"] } },
+    });
     await vi.waitFor(() => expect(actions.has(write, null, { title: "Plan" })).toBe(true));
     const enabled = states();
+    const [title] = write.inputs;
+    const told = {
+        isOn: actions.isOn(write, null),
+        title: actions.current(write, present(title, "the title"), null),
+    };
     await actions.run(mark, null);
     await actions.run(write, null, { title: "Plan" });
     await expect(actions.run(inspect, null)).rejects.toThrow(
@@ -560,12 +568,13 @@ test("run the page's actions from its panel", async () => {
     await vi.waitFor(() => expect(ran).toHaveLength(1));
 
     // disable it again once the page does not run it
-    channel.notify("action.set", { action: write.reference, isEnabled: false });
+    channel.notify("action.set", { action: write.reference, status: ActionStatus.none });
     await vi.waitFor(() => expect(actions.has(write, null)).toBe(false));
 
-    expect({ before, enabled, own, ran }).toEqual({
+    expect({ before, enabled, told, own, ran }).toEqual({
         before: [true, false, false],
         enabled: [true, true, false],
+        told: { isOn: true, title: ["Draft"] },
         own: ["mark"],
         ran: [{ action: write.reference, input: { title: "Plan" } }],
     });

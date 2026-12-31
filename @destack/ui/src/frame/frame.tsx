@@ -416,7 +416,7 @@ function FramePanels(properties: {
                         ),
                     ),
                 page: {
-                    isEnabled: (action) => actions.isEnabled(action),
+                    status: (action) => actions.status(action),
                     run,
                     setPreview: (action, input) => actions.setPreview(action, input),
                 },

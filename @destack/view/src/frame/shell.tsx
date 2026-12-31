@@ -209,7 +209,7 @@ export class Shell {
         // follow the actions of the other side
         const followed = new FrameActions({
             notify: (method, parameters) => this.#channel.notify(method, parameters),
-            isEnabled: (action) => actions.isEnabled(action),
+            status: (action) => actions.status(action),
         });
         followed.open(signal);
 
@@ -237,7 +237,7 @@ export class Shell {
             "action.prompt": async (question) => await actions.ask(question),
             "action.follow": ({ action }) => followed.follow(action),
             "action.unfollow": ({ action }) => followed.unfollow(action),
-            "action.set": ({ action, isEnabled }) => followed.set(action, isEnabled),
+            "action.set": ({ action, status }) => followed.set(action, status),
             "action.run": ({ action, input }) => {
                 // wait for the page of an action that takes an object from it
                 const isReady = () => this.#hasContent() || actions.isComplete(action, input);
@@ -312,12 +312,12 @@ export class Shell {
 
         // run and prompt on the page from a panel
         if (host.panel !== null) {
-            const isEnabled = (action: DeclarationReference) => followed.isEnabled(action);
+            const status = (action: DeclarationReference) => followed.status(action);
             const run = (action: DeclarationReference, input: JsonObject) =>
                 this.run(action, input);
             const setPreview = (action: DeclarationReference, input: JsonObject | null) =>
                 this.#channel.notify("action.preview", { action, input });
-            actions.relay({ isEnabled, run, setPreview }, signal);
+            actions.relay({ status, run, setPreview }, signal);
             const stop = actions.prompt(async (question) => {
                 const answer = await this.#channel.request("action.prompt", {
                     action: question.action.reference,

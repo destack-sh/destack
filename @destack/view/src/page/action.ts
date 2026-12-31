@@ -175,7 +175,7 @@ export interface ActionHandler<Inputs extends ActionInputs = ActionInputs> {
     /** List the values a person picks an input from where they are, such as a board's columns. */
     readonly choices?: (input: string, element: Element | null) => readonly Choice[];
     /** Read the values an input has where the person is, which its list marks. */
-    readonly current?: (input: string, element: Element | null) => readonly JsonValue[];
+    readonly current?: (input: string, element: Element | null) => readonly JsonValue[] | undefined;
     /** List the objects an input leaves out where the person is, such as a canvas on itself. */
     readonly excludes?: (input: string, element: Element | null) => readonly ObjectReference[];
     /** Title what it runs on where the person is, such as a tab, absent for the page's own. */
@@ -185,7 +185,7 @@ export interface ActionHandler<Inputs extends ActionInputs = ActionInputs> {
     /** Report whether it runs with some input values there, such as a direction a list moves in. */
     readonly accepts?: (values: Partial<ValuesOf<Inputs>>, element: Element | null) => boolean;
     /** Report whether what it turns on is on, absent for what turns nothing on. */
-    readonly isOn?: (element: Element | null) => boolean;
+    readonly isOn?: (element: Element | null) => boolean | undefined;
     /** Show what it would do with some values, without doing it, until the returned stop. */
     readonly preview?: (values: Partial<ValuesOf<Inputs>>, element: Element | null) => () => void;
 }
@@ -593,8 +593,8 @@ export type ActionQuestions = "all" | "beside" | Action;
 
 /** The page around a panel. */
 export interface ActionPage {
-    /** Report whether the page runs an action now. */
-    readonly isEnabled: (action: DeclarationReference) => boolean;
+    /** Read what an action does on the page now. */
+    readonly status: (action: DeclarationReference) => ActionStatus;
     /** Run an action with an input on the page. */
     readonly run: (action: DeclarationReference, input: JsonObject) => void;
     /** Preview an action's input on the page, null to stop. */
@@ -610,6 +610,24 @@ export const ActionAnswer = schema.object({
 });
 /** What a person answers a question with. */
 export type ActionAnswer = schema.Infer<typeof ActionAnswer>;
+
+/** What an action does on a page, as the page tells its panels. */
+export const ActionStatus = Object.assign(
+    schema.object({
+        /** Whether the page runs it. */
+        isEnabled: schema.boolean(),
+        /** Whether what it turns on is on, null for nothing. */
+        isOn: schema.boolean().nullable(),
+        /** The values its handler tells of each input, by the input's name. */
+        values: schema.record(schema.string(), schema.array(schema.json())),
+    }),
+    {
+        /** The status of an action that a page does not run. */
+        none: { isEnabled: false, isOn: null, values: {} },
+    },
+);
+/** What an action does on a page, as the page tells its panels. */
+export type ActionStatus = schema.Infer<typeof ActionStatus>;
 
 /** A change a person made, as they read it. */
 export interface ActionChange {
@@ -2924,12 +2942,27 @@ export class ActionRegistry {
         );
     }
 
-    /** Report whether the page runs an action where the person last was, for its panels. */
-    isEnabled(action: DeclarationReference): boolean {
+    /** Read what an action does where the person last was, for the page's panels. */
+    status(action: DeclarationReference): ActionStatus {
+        // read whether the page runs it
         const key = DeclarationReference.key(action);
         this.#revision();
+        const element = this.last();
+        const handler = this.#handling(key, element)?.handler;
+        if (handler === undefined) {
+            return { ...ActionStatus.none, isEnabled: this.#isCalled(key) };
+        }
 
-        return this.#isCalled(key) || this.#handling(key, this.last()) !== undefined;
+        // read the values its handler tells
+        const values: Record<string, JsonValue[]> = {};
+        for (const { name } of this.#actions.get(key)?.inputs ?? []) {
+            const current = handler.current?.(name, element);
+            if (current !== undefined) {
+                values[name] = [...current];
+            }
+        }
+
+        return { isEnabled: true, isOn: handler.isOn?.(element) ?? null, values };
     }
 
     /** Run the actions a panel lacks on the page around it, until aborted. */
@@ -4148,11 +4181,15 @@ export class ActionRegistry {
         const page = this.#around;
         const action = DeclarationReference.ofKey(key);
 
-        return page === undefined || this.#isCalled(key) || !page.isEnabled(action)
+        return page === undefined || this.#isCalled(key) || !page.status(action).isEnabled
             ? undefined
             : {
                   element: undefined,
-                  handler: { run: ({ values }) => page.run(action, JsonValue.object(values)) },
+                  handler: {
+                      run: ({ values }) => page.run(action, JsonValue.object(values)),
+                      current: (input) => page.status(action).values[input],
+                      isOn: () => page.status(action).isOn ?? undefined,
+                  },
               };
     }
 
@@ -4165,7 +4202,7 @@ export class ActionRegistry {
         }
         const isPlaced = this.places(element).length > this.places(null).length;
 
-        return !isPlaced && page.isEnabled(action.reference) ? page : undefined;
+        return !isPlaced && page.status(action.reference).isEnabled ? page : undefined;
     }
 
     /** Report whether an action calls a method on a type that a scope of the page opens. */

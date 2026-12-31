@@ -9,7 +9,7 @@ import { Format, schema } from "@destack/schema";
 import { ViewPath } from "@destack/package/manifest";
 import { ConfirmationRequest } from "../declare/confirmation.ts";
 import { LocationChange, LocationState } from "../location/location.ts";
-import { ActionAnswer } from "../page/action.ts";
+import { ActionAnswer, ActionStatus } from "../page/action.ts";
 import { MenuChoice, MenuEntry } from "../page/menu.ts";
 import { StatusEntry } from "../status/status.ts";
 import { ActionEntry } from "../palette/entry.ts";
@@ -19,7 +19,7 @@ import { FramePlacement } from "./placement.ts";
 export { FramePlacement };
 
 /** The format of the protocol both sides of a frame speak. */
-export const FRAME_FORMAT = new Format("@destack/view", "frame", { current: 68, oldest: 68 });
+export const FRAME_FORMAT = new Format("@destack/view", "frame", { current: 70, oldest: 70 });
 
 /** A side of a frame: the framed app, or the shell around it. */
 export type FrameSide = "frame" | "shell";
@@ -400,10 +400,10 @@ export const FRAME_METHODS = {
         from: "both",
         parameters: schema.object({ action: DeclarationReference }),
     }),
-    /** Set whether an action the other side follows runs here. */
+    /** Set what an action the other side follows does here. */
     "action.set": FrameMethod.define({
         from: "both",
-        parameters: schema.object({ action: DeclarationReference, isEnabled: schema.boolean() }),
+        parameters: schema.object({ action: DeclarationReference, status: ActionStatus }),
     }),
     /** Prompt the person for an action's inputs where they work, null once they cancel. */
     "action.prompt": FrameMethod.define({

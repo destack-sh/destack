@@ -274,7 +274,7 @@ export interface ActionHandler<Inputs extends ActionInputs = ActionInputs> {
     /** List the values a person picks an input from where they are, such as a board's columns. */
     readonly choices?: (input: string, element: Element | null) => readonly Choice[];
     /** Read the values an input has where the person is, which its list marks. */
-    readonly current?: (input: string, element: Element | null) => readonly JsonValue[];
+    readonly current?: (input: string, element: Element | null) => readonly JsonValue[] | undefined;
     /** Title what it runs on where the person is, such as a tab, absent for the page's own. */
     readonly target?: (element: Element | null) => string | undefined;
     /** Report whether the handler runs where the person is, read reactively, as menus validate. */
@@ -282,7 +282,7 @@ export interface ActionHandler<Inputs extends ActionInputs = ActionInputs> {
     /** Report whether it runs with some input values there, such as a direction a list moves in. */
     readonly accepts?: (values: Partial<ValuesOf<Inputs>>, element: Element | null) => boolean;
     /** Report whether what it turns on is on, absent for what turns nothing on. */
-    readonly isOn?: (element: Element | null) => boolean;
+    readonly isOn?: (element: Element | null) => boolean | undefined;
 }
 ```
 

@@ -15,7 +15,7 @@ import { MountRoot } from "../page/mount.ts";
 import { PageWindow, type WindowSize } from "../page/window.ts";
 import { SettingPreview } from "../setting/preview.ts";
 import { palette } from "../declare/action.ts";
-import { type ActionPage, ActionRegistry } from "../page/action.ts";
+import { type ActionPage, ActionRegistry, ActionStatus } from "../page/action.ts";
 import type { LocationChange, LocationState } from "../location/location.ts";
 import { useSync, type SyncState } from "../scope/sync.ts";
 import { defineStatus } from "../status/status.ts";
@@ -207,7 +207,7 @@ function connect(
     const typed: string[] = [];
     const installations: FrameAppearance[] = [];
     const badges: Readonly<Record<string, FrameBadge>>[] = [];
-    const running: Record<string, boolean>[] = [];
+    const running: Record<string, ActionStatus>[] = [];
     const asked: string[] = [];
     const failed: { object: ObjectReference; message: string }[] = [];
     const previewed: { action: DeclarationReference; input: JsonObject | null }[] = [];
@@ -242,8 +242,8 @@ function connect(
                 void called.confirmations.push(confirmation),
             "action.follow": ({ action }) => void called.asked.push(`follow ${action.name}`),
             "action.unfollow": ({ action }) => void called.asked.push(`unfollow ${action.name}`),
-            "action.set": ({ action, isEnabled }) =>
-                void called.running.push({ [action.name]: isEnabled }),
+            "action.set": ({ action, status }) =>
+                void called.running.push({ [action.name]: status }),
             "action.preview": (shown) => void called.previewed.push(shown),
             "action.run": () => null,
             "focus.enter": ({ edge }) => void called.entered.push(edge),
@@ -428,11 +428,15 @@ test("add a package through the shell", async () => {
     });
 });
 
+/** The status of a toggle that runs, turned on, with a value of its input. */
+const RUNNING: ActionStatus = { isEnabled: true, isOn: true, values: { step: [2] } };
+
 test("follow the page's actions from a panel", async () => {
     // run one action on the page around the panel
     const [enabled, setEnabled] = createSignal("go", { ownedWrite: true });
     const page = {
-        isEnabled: ({ name }: DeclarationReference) => name === enabled(),
+        status: ({ name }: DeclarationReference): ActionStatus =>
+            name === enabled() ? RUNNING : ActionStatus.none,
         run: vi.fn(),
         setPreview: vi.fn(),
     };
@@ -449,10 +453,15 @@ test("follow the page's actions from a panel", async () => {
     // follow both, run the other on the page
     const first = connect(element.contentWindow, APP_ORIGIN, closing.signal);
     follow(first);
-    await vi.waitFor(() => expect(first.called.running).toEqual([{ go: true }, { stop: false }]));
+    await vi.waitFor(() =>
+        expect(first.called.running).toEqual([{ go: RUNNING }, { stop: ActionStatus.none }]),
+    );
     setEnabled("stop");
     await vi.waitFor(() =>
-        expect(first.called.running.slice(2)).toEqual([{ go: false }, { stop: true }]),
+        expect(first.called.running.slice(2)).toEqual([
+            { go: ActionStatus.none },
+            { stop: RUNNING },
+        ]),
     );
     first.channel.notify("action.unfollow", { action: present(stop, "stop") });
     await first.channel.request("action.run", {
@@ -460,12 +469,14 @@ test("follow the page's actions from a panel", async () => {
         input: { step: 1 },
     });
     setEnabled("go");
-    await vi.waitFor(() => expect(first.called.running.slice(4)).toEqual([{ go: true }]));
+    await vi.waitFor(() => expect(first.called.running.slice(4)).toEqual([{ go: RUNNING }]));
 
     // follow again after a reload
     const second = connect(element.contentWindow, APP_ORIGIN, closing.signal);
     follow(second);
-    await vi.waitFor(() => expect(second.called.running).toEqual([{ go: true }, { stop: false }]));
+    await vi.waitFor(() =>
+        expect(second.called.running).toEqual([{ go: RUNNING }, { stop: ActionStatus.none }]),
+    );
     expect(page.run.mock.calls).toEqual([[stop, { step: 1 }]]);
 });
 
@@ -488,7 +499,7 @@ test("follow an app's action on a new channel", async () => {
 
     // answer it on two channels, the first one's answer forgotten
     const first = connect(element.contentWindow, APP_ORIGIN, closing.signal);
-    first.channel.notify("action.set", { action, isEnabled: true });
+    first.channel.notify("action.set", { action, status: RUNNING });
     await vi.waitFor(() => expect(read).toEqual([false, true]));
     const second = connect(element.contentWindow, APP_ORIGIN, closing.signal);
     await vi.waitFor(() => expect(read).toEqual([false, true, false]));
@@ -513,7 +524,8 @@ test("refuse an action of the shell to another app", async () => {
         name,
     }));
     const page = {
-        isEnabled: ({ name }: DeclarationReference) => name === "own",
+        status: ({ name }: DeclarationReference): ActionStatus =>
+            name === "own" ? RUNNING : ActionStatus.none,
         run: vi.fn<ActionPage["run"]>(),
         setPreview: vi.fn(),
     };
@@ -559,7 +571,7 @@ test("refuse an action of the shell to another app", async () => {
 test("send action previews both ways", async () => {
     // preview from the panel and from the shell
     const page = {
-        isEnabled: () => false,
+        status: () => ActionStatus.none,
         run: vi.fn(),
         setPreview: vi.fn<ActionPage["setPreview"]>(),
     };
