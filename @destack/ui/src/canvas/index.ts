@@ -10,6 +10,7 @@ export {
     commentShapes,
     copyLook,
     fillShapes,
+    exportShapes,
     flipShapes,
     groupShapes,
     pasteLook,

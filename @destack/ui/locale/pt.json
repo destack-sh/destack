@@ -4520,12 +4520,6 @@
             "locations": ["src/tag-field/tag-field.tsx"],
             "translation": "Remover tudo"
         },
-        "2k7wp1e51zbrp": {
-            "source": "export",
-            "context": "label",
-            "locations": ["src/canvas/inspector.tsx"],
-            "translation": "exportação"
-        },
         "2kdqoxsivhznq": {
             "source": "Before {$p0}",
             "locations": ["src/tree/drop.ts"],
@@ -9578,12 +9572,6 @@
                 "src/value-field/money.tsx"
             ],
             "translation": "Valor"
-        },
-        "grcjlwkor6qa": {
-            "source": "start view",
-            "context": "label",
-            "locations": ["src/canvas/inspector.tsx"],
-            "translation": "vista inicial"
         },
         "grulbwdps87x": {
             "source": "Action",

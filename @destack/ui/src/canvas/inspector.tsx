@@ -1,10 +1,7 @@
 import { t } from "@destack/locale";
-import type { Action } from "@destack/object";
-import { type JsonObject, present } from "@destack/schema";
+import { present } from "@destack/schema";
 import {
     createMemo,
-    createSignal,
-    For,
     type JSX,
     Show,
     useAction,
@@ -21,7 +18,6 @@ import {
     InspectorActionField,
     InspectorActions,
     InspectorFieldGroup,
-    InspectorInputField,
 } from "../inspector/index.ts";
 import { PanelSection } from "../panel/index.ts";
 import {
@@ -29,7 +25,6 @@ import {
     clearStart,
     cropPicture,
     distributeShapes,
-    exportShapes,
     openPicture,
     OUTLINES,
     replacePicture,
@@ -84,53 +79,17 @@ export function CanvasSnapAction(): JSX.Element {
     return <ActionButton action={snapToGrid} variant="ghost" size="sm" isIconOnly />;
 }
 
-/** Render how a person sets where the canvas opens, while they may. */
-export function CanvasStartSection(): JSX.Element {
-    const own = useAction(() => ({ action: setStart, isFollowed: false }));
+/** Render the buttons that set and clear the area a canvas opens at. */
+export function CanvasStartActions(): JSX.Element {
+    const set = useAction(() => ({ action: setStart, isFollowed: false }));
+    const clear = useAction(() => ({ action: clearStart, isFollowed: false }));
 
     return (
-        <Show when={own.isEnabled()}>
-            <PanelSection label={t.context("label")`start view`} icon="scan" add={null}>
-                <InspectorActions>
-                    <ActionButton action={setStart} icon="scan" variant="ghost" size="sm" />
-                    <ActionButton action={clearStart} variant="ghost" size="sm" isIconOnly />
-                </InspectorActions>
-            </PanelSection>
-        </Show>
-    );
-}
-
-/** Render how a person saves the canvas as a file: its format, and whether its backdrop shows. */
-export function CanvasExportSection(): JSX.Element {
-    // keep the choices for the next export
-    const action: Action = exportShapes;
-    const own = useAction(() => ({ action, isFollowed: false }));
-    const [values, setValues] = createSignal<JsonObject>({ format: "png", background: true });
-
-    return (
-        <Show when={own.isEnabled()}>
-            <PanelSection label={t.context("label")`export`} icon="download" add={null}>
-                <InspectorFieldGroup>
-                    <For each={action.inputs}>
-                        {(input) => (
-                            <InspectorInputField
-                                input={input}
-                                values={[values()[input.name] ?? null]}
-                                onValueChange={(value) =>
-                                    setValues((before) => ({ ...before, [input.name]: value }))
-                                }
-                            />
-                        )}
-                    </For>
-                    <ActionButton
-                        action={action}
-                        given={values()}
-                        variant="secondary"
-                        size="sm"
-                        isIconOnly
-                    />
-                </InspectorFieldGroup>
-            </PanelSection>
+        <Show when={set.isEnabled()}>
+            <ActionButton action={setStart} variant="ghost" size="sm" isIconOnly />
+            <Show when={clear.isEnabled()}>
+                <ActionButton action={clearStart} variant="ghost" size="sm" isIconOnly />
+            </Show>
         </Show>
     );
 }
