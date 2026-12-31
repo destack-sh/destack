@@ -28,7 +28,7 @@ import {
     WILDCARD,
 } from "@destack/access";
 import { asc, defineDatabase, type LogPosition, TABLE, Table, eq } from "@destack/db";
-import { ControlLoop } from "@destack/db/database";
+import { ControlLoop, ReadSet, type Snapshot } from "@destack/db/database";
 import { TestDatabase } from "@destack/db/test";
 import { Package, definePackage } from "@destack/object";
 import { testCallKey } from "@destack/object/test";
@@ -347,6 +347,124 @@ test("follow calling machines on demand", async () => {
         shapes: [canonicalize([machine.query({ scope: EVERY_SCOPE, where: { id: machineId } })])],
         after: [{ ...space.reference(Scope.universe.id, spaceId), relation: CONTAINED }],
     });
+});
+
+/** Serve the machines of two spaces, with the identifier of one to enroll. */
+async function openMachines() {
+    // create the machines' tables
+    const world = testSimulation().environment("test");
+    const { tables } = tablesOf({
+        packages: [objectPackage, { objects: { machine }, tables: [] }],
+        follows: [],
+        tables: [],
+    });
+    const storage = await TestDatabase.create(tables, { environment: world, isMigrated: true });
+    onTestFinished(() => storage.close());
+
+    // serve them in both spaces
+    const { database } = storage;
+    await openSpace(database, world, spaceId);
+    await openSpace(database, world, followerId);
+    const store = new ObjectStore({
+        chain: async () => undefined,
+        environment: world,
+        principal: spacePrincipal(spaceId),
+        servers: serversOf([machine]),
+        callKey: testCallKey,
+        events: await testEvents(database, world),
+        origin: { package: machine.package },
+    });
+
+    return { store, database, id: Identifier.create("machine", world) };
+}
+
+test("read only the scope of a calling machine", async () => {
+    const { store, database, id } = await openMachines();
+
+    // report whether a write changes what the scopes above the machine were read from
+    const { table } = machine;
+    const isTouched = async (write: Parameters<typeof database.transaction>[0]) => {
+        const position = await database.log.position();
+        const reads = new ReadSet();
+        const view = database.log.at(position).recording(reads);
+        await store.source.within(principal.machine.reference(spaceId, id), view);
+        await database.transaction(write);
+        const head = await database.log.position();
+        const changes = await database.log.range(
+            { tables: [table], after: position.sequence },
+            head.sequence,
+        );
+
+        return changes.some((change) => reads.touches(change));
+    };
+
+    // enroll the machine, update it, move it to the other space and delete it
+    const times = { createdAt: 1, updatedAt: 1 };
+    const isMachine = eq(table.id, id);
+    const enrolled = await isTouched(
+        async (transaction) =>
+            await transaction.insert(table).values({ id, scope: spaceId, ...times }),
+    );
+    const updated = await isTouched(
+        async (transaction) =>
+            await transaction.update(table).set({ updatedAt: 2 }).where(isMachine),
+    );
+    const moved = await isTouched(
+        async (transaction) =>
+            await transaction.update(table).set({ scope: followerId }).where(isMachine),
+    );
+    const deleted = await isTouched(
+        async (transaction) => await transaction.delete(table).where(isMachine),
+    );
+
+    // expect every write but the update to change it
+    expect({ enrolled, updated, moved, deleted }).toEqual({
+        enrolled: true,
+        updated: false,
+        moved: true,
+        deleted: true,
+    });
+});
+
+test("suspend the access of a machine that was updated", async () => {
+    // serve a machine in its space
+    const { store, database, id } = await openMachines();
+    const { table } = machine;
+    const times = { createdAt: 1, updatedAt: 1 };
+    await database.transaction(
+        async (transaction) =>
+            await transaction.insert(table).values({ id, scope: spaceId, ...times }),
+    );
+
+    // resolve the machine in its space at the head
+    const caller = principal.machine.reference(spaceId, id);
+    const { environment } = store;
+    const context = subjectContext(caller, undefined, { environment }).access(spaceId);
+    const resolve = async () => {
+        const view = database.log.at(await database.log.position());
+        const within = async (snapshot: Snapshot) => await store.source.within(caller, snapshot);
+        const access = await store.authorizer.resolve(view, spaceId, context, { within });
+
+        return { inside: access.context.placement, isSuspended: access.isSuspended };
+    };
+
+    // resolve it again after an update, and after its space is suspended
+    const enrolled = await resolve();
+    await database.transaction(
+        async (transaction) =>
+            await transaction.update(table).set({ updatedAt: 2 }).where(eq(table.id, id)),
+    );
+    const updated = await resolve();
+    await database.commit((transaction) => Scope.change(transaction, spaceId, { suspendedAt: 1 }));
+    const suspended = await resolve();
+
+    // expect the machine in its space each time, suspended at last
+    const inside = [{ ...space.reference(Scope.universe.id, spaceId), relation: CONTAINED }];
+    expect([enrolled, updated, suspended]).toEqual([
+        { inside, isSuspended: false },
+        { inside, isSuspended: false },
+        { inside, isSuspended: true },
+    ]);
 });
 
 /** A mention of a person in a space, readable by that person wherever a replica has it. */
