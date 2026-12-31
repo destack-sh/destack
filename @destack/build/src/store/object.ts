@@ -98,28 +98,41 @@ export const BuildObject = {
 
     /** List the objects some runtimes run of roots outside a layer: files, manifests, images. */
     async runtime(
-        store: Pick<BuildStore, "contents" | "heads" | "image"> & {
+        store: Pick<BuildStore, "readers" | "heads" | "image"> & {
             /** Report whether a layer has what the runtimes run of a build. */
             readonly isShipped: (build: Digest) => boolean;
         },
         roots: readonly Pick<BuildObject, "kind" | "digest">[],
         runtimes: readonly Runtime[],
     ): Promise<BuildObject[]> {
-        // take every root's builds once, and the builds each runtime loads
+        // load all root images and open every build across all roots in one batch
+        const resolved = await Promise.all(
+            roots.map(async (root) => ({
+                root,
+                image: root.kind === "image" ? await store.image(root.digest) : undefined,
+            })),
+        );
         const builds = new Set<Digest>();
-        const imported = new Map<Digest, Set<Runtime>>();
-        for (const root of roots) {
-            const image = root.kind === "image" ? await store.image(root.digest) : undefined;
+        const unshipped = new Set<Digest>();
+        for (const { root, image } of resolved) {
             for (const build of image === undefined ? [root.digest] : BuildImage.builds(image)) {
+                builds.add(build);
                 if (!store.isShipped(build)) {
-                    builds.add(build);
+                    unshipped.add(build);
                 }
             }
+        }
+        const readers = await store.readers([...builds], ["outputs", "exports"]);
+        const read = (build: Digest) => Promise.resolve(found(readers, build));
+
+        // walk the builds each runtime loads from the opened readers
+        const imported = new Map<Digest, Set<Runtime>>();
+        for (const { root, image } of resolved) {
             for (const runtime of runtimes) {
                 const reached =
                     image === undefined
                         ? [root.digest]
-                        : await BuildBundle.loads(image, runtime, (build) => store.contents(build));
+                        : await BuildBundle.loads(image, runtime, read);
                 for (const build of reached) {
                     imported.set(build, (imported.get(build) ?? new Set()).add(runtime));
                 }
@@ -129,19 +142,19 @@ export const BuildObject = {
         // take what the runtimes loading each build run of it, and what they read beside a bundle
         const bundled = BuildBundle.runtimes(runtimes);
         const files = new Map<Digest, BuildObject>();
-        const read = await Promise.all(
-            [...builds].map(async (build) => {
-                const reader = await store.contents(build);
+        const collected = await Promise.all(
+            [...unshipped].map(async (build) => {
+                const reader = found(readers, build);
                 const run = await reader.runFiles([...(imported.get(build) ?? [])]);
 
                 return [...run, ...(await reader.linkedFiles(bundled))];
             }),
         );
-        for (const { digest, size } of read.flat()) {
+        for (const { digest, size } of collected.flat()) {
             files.set(digest, { kind: "file", digest, size });
         }
 
-        return [...files.values(), ...(await describeRecords(store, roots, builds))];
+        return [...files.values(), ...(await describeRecords(store, roots, unshipped))];
     },
 
     /** Give files attached to builds as attachment entries for a write, after the files. */

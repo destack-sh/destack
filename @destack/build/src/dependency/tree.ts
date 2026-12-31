@@ -269,8 +269,8 @@ export class BuildTree {
         >();
         const counted = { "destack.dependency.builds": placed.size };
         await store.scope.span("destack.dependency.read", counted, async () => {
-            // open every placed build's reader in one batched store query
-            const readers = await store.readers([...placed.keys()]);
+            // open every placed build's reader with its file and output lists in one batched store query
+            const readers = await store.readers([...placed.keys()], ["files", "outputs"]);
             const entries = await Promise.all(
                 [...placed].map(async ([manifest, entry]) => {
                     // read the build's manifest, authored package.json and dependency links

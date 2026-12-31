@@ -261,7 +261,10 @@ class BuildLink {
     ): Promise<BuildLink> {
         // open every build of the images at once
         const opened = await Promise.all(images.map((image) => store.image(image)));
-        const readers = await store.readers(opened.flatMap((value) => BuildImage.builds(value)));
+        const readers = await store.readers(
+            opened.flatMap((value) => BuildImage.builds(value)),
+            ["exports"],
+        );
         const read = async (digest: Digest) => found(readers, digest);
 
         // read the roots in package order
