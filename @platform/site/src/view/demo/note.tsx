@@ -14,6 +14,7 @@ import {
     createMemo,
     createSignal,
     For,
+    type JSX,
     onCleanup,
     Show,
     untrack,
@@ -280,8 +281,22 @@ type Measure = {
     readonly boxes: ReadonlyMap<Note, Box>;
     /** The line over each note's element, those with one. */
     readonly lines: ReadonlyMap<Note, Line>;
+    /** The scroll each note's element moves with, those with one. */
+    readonly scrolls: ReadonlyMap<Note, Scroll>;
     /** The window around. */
     readonly frame: Frame;
+};
+
+/** The scroll of a list or a page in the app, as measured in pixels on screen. */
+type Scroll = {
+    /** The element that scrolls. */
+    readonly element: Element;
+    /** How far it is scrolled down. */
+    readonly offset: number;
+    /** How far it scrolls at most. */
+    readonly length: number;
+    /** The box of what it shows. */
+    readonly box: Box;
 };
 
 /** A line of the marker over an element: a ring around it, or a stroke below its words. */
@@ -304,6 +319,10 @@ export class NoteState {
     readonly elements: Accessor<ReadonlyMap<Note, Element> | undefined>;
     /** The line over each note's element, once measured. */
     readonly lines: Accessor<ReadonlyMap<Note, Line> | undefined>;
+    /** The scroll each note's element moves with, once measured. */
+    readonly scrolls: Accessor<ReadonlyMap<Note, Scroll> | undefined>;
+    /** The element that scrolls right now. */
+    readonly scroller: Accessor<Element | undefined>;
     /** The window around, once measured. */
     readonly frame: Accessor<Frame | undefined>;
     /** The notes on the place shown, in view or not. */
@@ -338,7 +357,10 @@ export class NoteState {
         });
 
         // find the box of each note's element, and leave alike boxes alone
-        const timeouts = { rest: new Timeout(), arrival: new Timeout() };
+        const timeouts = { rest: new Timeout(), arrival: new Timeout(), scroll: new Timeout() };
+        const [scroller, setScroller] = createSignal<Element | undefined>(undefined, {
+            ownedWrite: true,
+        });
         const [latest, setMeasure] = createSignal<Measure | undefined>(undefined, {
             equals: isSameMeasure,
             ownedWrite: true,
@@ -351,6 +373,8 @@ export class NoteState {
         this.boxes = () => latest()?.boxes;
         this.elements = () => latest()?.elements;
         this.lines = () => latest()?.lines;
+        this.scrolls = () => latest()?.scrolls;
+        this.scroller = scroller;
         this.frame = () => latest()?.frame;
         this.shown = createMemo(() => {
             const found = this.boxes();
@@ -376,6 +400,7 @@ export class NoteState {
                           environment.display,
                           { ...timeouts, wait },
                           setMeasure,
+                          (moving) => void setScroller(() => moving),
                       );
             },
         );
@@ -391,13 +416,16 @@ function followNotes(
     {
         rest,
         arrival,
+        scroll,
         wait,
     }: {
         readonly rest: Timeout;
         readonly arrival: Timeout;
+        readonly scroll: Timeout;
         readonly wait: number;
     },
     onMeasure: (measure: Measure) => void,
+    onScroll: (scroller: Element | undefined) => void,
 ): () => void {
     // clear the highlights of the notes left
     const kept = new Set(elementsOf(section, notes).values());
@@ -408,6 +436,7 @@ function followNotes(
     let isWaiting = false;
     let isStopped = false;
     let isResizing = false;
+    let scrolls: ReadonlyMap<Note, Scroll> = new Map();
     const update = () => {
         // stop once the notes are others, and wait for the place to settle
         if (isStopped || isArriving) {
@@ -420,7 +449,8 @@ function followNotes(
         const element = picked && found.get(picked);
         const marked = element ? new Map([[picked, element]]) : found;
         const lines = highlight(section, notes, marked, isResizing);
-        onMeasure({ elements: found, boxes, lines, frame: frameOf(section) });
+        scrolls = scrollsOf(section, found);
+        onMeasure({ elements: found, boxes, lines, scrolls, frame: frameOf(section) });
     };
     const schedule = () => {
         if (!isWaiting && !isArriving) {
@@ -466,6 +496,20 @@ function followNotes(
         }, REST_MILLISECONDS);
     };
 
+    // leave what moves with a scroll to the browser, and measure once it rests
+    const move = ({ target }: Event) => {
+        const moving = [...scrolls.values()].find(({ element }) => element === target);
+        if (moving === undefined) {
+            schedule();
+        } else {
+            onScroll(moving.element);
+            scroll.set(() => {
+                onScroll(undefined);
+                update();
+            }, REST_MILLISECONDS);
+        }
+    };
+
     // follow the demo as it changes, scrolls and resizes
     const sizes = new ResizeObserver(resize);
     const changes = new MutationObserver(schedule);
@@ -476,7 +520,7 @@ function followNotes(
         childList: true,
         subtree: true,
     });
-    section.addEventListener("scroll", schedule, { capture: true, passive: true });
+    section.addEventListener("scroll", move, { capture: true, passive: true });
     section.addEventListener("transitionend", schedule);
 
     return () => {
@@ -484,9 +528,11 @@ function followNotes(
         isStopped = true;
         rest.clear();
         arrival.clear();
+        scroll.clear();
+        onScroll(undefined);
         sizes.disconnect();
         changes.disconnect();
-        section.removeEventListener("scroll", schedule, { capture: true });
+        section.removeEventListener("scroll", move, { capture: true });
         section.removeEventListener("transitionend", schedule);
     };
 }
@@ -505,6 +551,8 @@ function isSameMeasure(one: Measure | undefined, other: Measure | undefined): bo
         one.boxes.size === other.boxes.size &&
         one.lines.size === other.lines.size &&
         [...one.lines].every(([note, line]) => isSameLine(line, other.lines.get(note))) &&
+        one.scrolls.size === other.scrolls.size &&
+        [...one.scrolls].every(([note, scroll]) => isSameScroll(scroll, other.scrolls.get(note))) &&
         [...one.boxes].every(([note, box]) => {
             const next = other.boxes.get(note);
 
@@ -524,6 +572,17 @@ function isSameLine(one: Line, other: Line | undefined): boolean {
         one.ink === other.ink &&
         one.zoom === other.zoom &&
         one.clip === other.clip &&
+        isSameBox(one.box, other.box)
+    );
+}
+
+/** Report whether two scrolls are the same, as far along. */
+function isSameScroll(one: Scroll, other: Scroll | undefined): boolean {
+    return (
+        other !== undefined &&
+        one.element === other.element &&
+        one.offset === other.offset &&
+        one.length === other.length &&
         isSameBox(one.box, other.box)
     );
 }
@@ -579,15 +638,23 @@ export function NoteLines(properties: { readonly state: NoteState }) {
 
                         return own === undefined ? undefined : properties.state.lines()?.get(own);
                     };
+                    const scroll = () => {
+                        const own = note();
+
+                        return own === undefined ? undefined : properties.state.scrolls()?.get(own);
+                    };
 
                     return (
                         <Show when={line()}>
                             {(drawn) => (
-                                <NoteLine
-                                    line={drawn()}
-                                    isSelected={properties.state.selected() === note()}
-                                    section={properties.state.section()}
-                                />
+                                <ScrollLayer scroll={scroll()}>
+                                    <NoteLine
+                                        line={drawn()}
+                                        offset={scroll()?.offset ?? 0}
+                                        isSelected={properties.state.selected() === note()}
+                                        section={properties.state.section()}
+                                    />
+                                </ScrollLayer>
                             )}
                         </Show>
                     );
@@ -597,10 +664,58 @@ export function NoteLines(properties: { readonly state: NoteState }) {
     );
 }
 
+/** Move what is on an element with its scroll, cut off where the scroll shows no more. */
+function ScrollLayer(properties: {
+    /** The scroll, undefined for an element that stands still. */
+    readonly scroll: Scroll | undefined;
+    /** What is on the element, placed as if nothing were scrolled. */
+    readonly children: JSX.Element;
+}) {
+    // follow the scroller, and start again only for another or another length
+    const [layer, setLayer] = createSignal<HTMLElement | undefined>(undefined);
+    const track = createMemo(() => properties.scroll, {
+        equals: (one, other) => one?.element === other?.element && one?.length === other?.length,
+    });
+    createEffect(
+        () => [layer(), track()] as const,
+        ([element, scroll]) => {
+            if (element === undefined || scroll === undefined) {
+                return undefined;
+            }
+            const end = `translateY(${String(-scroll.length)}px)`;
+            const animation = element.animate(
+                { transform: ["translateY(0)", end] },
+                { timeline: new ScrollTimeline({ source: scroll.element }), fill: "both" },
+            );
+
+            return () => animation.cancel();
+        },
+    );
+
+    // leave the strokes their bleed over both edges, and the sides open
+    const clip = () => {
+        const box = properties.scroll?.box;
+
+        return box === undefined
+            ? "none"
+            : `inset(${String(box.y - BLEED)}px -100vw calc(100% - ${String(box.y + box.height + BLEED)}px))`;
+    };
+
+    return (
+        <div {...style.attributes([styles.layer], { "clip-path": clip() })}>
+            <div ref={setLayer} {...style.attrs(styles.layer)}>
+                {properties.children}
+            </div>
+        </div>
+    );
+}
+
 /** Draw the line over an element, which the pen goes over again and boils while selected. */
 function NoteLine(properties: {
     /** The line. */
     readonly line: Line;
+    /** How far the element is scrolled down. */
+    readonly offset: number;
     /** Whether a pointer is on its note. */
     readonly isSelected: boolean;
     /** The section around. */
@@ -619,7 +734,7 @@ function NoteLine(properties: {
             data-selected={properties.isSelected ? "" : undefined}
             viewBox={`0 0 ${String(properties.line.ink.width)} ${String(properties.line.ink.height)}`}
             preserveAspectRatio="none"
-            {...style.attributes([styles.ink], styleOf(properties.line))}
+            {...style.attributes([styles.ink], styleOf(properties.line, properties.offset))}
         >
             {/* At rest, which goes as the pen comes by */}
             <g data-ink={boil().isFresh ? "going" : boil().drawing === 0 ? "rest" : "gone"}>
@@ -661,12 +776,12 @@ function isSameElements(one: readonly Element[], other: readonly Element[]): boo
 }
 
 /** Place a line over its element, as large as the element with the bleed of its strokes. */
-function styleOf({ box, zoom, clip }: Line): Readonly<Record<string, string>> {
+function styleOf({ box, zoom, clip }: Line, offset: number): Readonly<Record<string, string>> {
     return {
         "clip-path": clip,
         height: `${String(box.height / zoom + 2 * BLEED)}px`,
         left: `${String(box.x - BLEED * zoom)}px`,
-        top: `${String(box.y - BLEED * zoom)}px`,
+        top: `${String(box.y + offset - BLEED * zoom)}px`,
         transform: `scale(${String(zoom)})`,
         width: `${String(box.width / zoom + 2 * BLEED)}px`,
     };
@@ -678,6 +793,7 @@ export function NoteList(properties: { readonly state: NoteState }) {
     const demo = useDemo();
     const writer = () => demo().space.contacts.find(WRITER);
     const isPicked = (note: Note) => properties.state.picked() === note;
+    const scrollOf = (note: Note) => properties.state.scrolls()?.get(note);
 
     // find the number of a note on its element and in the list
     const marks = new Map<Note, HTMLElement>();
@@ -697,22 +813,24 @@ export function NoteList(properties: { readonly state: NoteState }) {
                     {(note, index) => (
                         <Show when={properties.state.boxes()?.get(note)}>
                             {(box) => (
-                                <NoteNumber
-                                    onElement={(element) => marks.set(note, element)}
-                                    number={index() + 1}
-                                    isPicked={isPicked(note)}
-                                    onClick={() => pick(note, rows)}
-                                    xstyle={[
-                                        styles.mark,
-                                        properties.state.picked() !== undefined &&
-                                            !isPicked(note) &&
-                                            styles.faded,
-                                        styles.at(
-                                            `${String(Math.max(NUMBER_MARGIN, box().x - NUMBER_REACH))}px`,
-                                            `${String(box().y - NUMBER_REACH)}px`,
-                                        ),
-                                    ]}
-                                />
+                                <ScrollLayer scroll={scrollOf(note)}>
+                                    <NoteNumber
+                                        onElement={(element) => marks.set(note, element)}
+                                        number={index() + 1}
+                                        isPicked={isPicked(note)}
+                                        onClick={() => pick(note, rows)}
+                                        xstyle={[
+                                            styles.mark,
+                                            properties.state.picked() !== undefined &&
+                                                !isPicked(note) &&
+                                                styles.faded,
+                                            styles.at(
+                                                `${String(Math.max(NUMBER_MARGIN, box().x - NUMBER_REACH))}px`,
+                                                `${String(box().y + (scrollOf(note)?.offset ?? 0) - NUMBER_REACH)}px`,
+                                            ),
+                                        ]}
+                                    />
+                                </ScrollLayer>
                             )}
                         </Show>
                     )}
@@ -936,6 +1054,15 @@ export function Notes(properties: { readonly state: NoteState }) {
         );
     });
 
+    // hide the arrow and the pin of a note whose element moves with a scroll
+    const isMoving = (note: Note) => {
+        const scroller = properties.state.scroller();
+
+        return (
+            scroller !== undefined && properties.state.scrolls()?.get(note)?.element === scroller
+        );
+    };
+
     // select the note under a pointer, and boil what it is on
     const { selected } = properties.state;
     useSelection(properties.state, places);
@@ -969,7 +1096,11 @@ export function Notes(properties: { readonly state: NoteState }) {
     return (
         <div data-notes="" {...style.attrs(styles.notes)}>
             {/* Pins of the notes without a card */}
-            <For each={notes().filter((note) => !places().has(note) && sizes().has(note))}>
+            <For
+                each={notes().filter(
+                    (note) => !places().has(note) && sizes().has(note) && !isMoving(note),
+                )}
+            >
                 {(note) => (
                     <Show when={boxes().get(note)}>
                         {(box) => (
@@ -1005,6 +1136,7 @@ export function Notes(properties: { readonly state: NoteState }) {
                         place={places().get(note)}
                         index={untrack(index)}
                         selection={selected()}
+                        isMoving={isMoving(note)}
                         attributes={cards.attributes(keyOf(note))}
                         onMove={(to) => setMoved((all) => new Map([...all, [note, to]]))}
                         onClose={() => setClosed((all) => new Set([...all, note]))}
@@ -1292,6 +1424,7 @@ function Card(properties: {
     readonly place: RoutedPlace | undefined;
     readonly index: number;
     readonly selection: Note | undefined;
+    readonly isMoving: boolean;
     readonly attributes: ReturnType<ListTransition<Note>["attributes"]>;
     readonly onMove: (to: Spot) => void;
     readonly onClose: () => void;
@@ -1307,6 +1440,7 @@ function Card(properties: {
             place={place()}
             index={properties.index}
             selection={properties.selection}
+            isMoving={properties.isMoving}
             attributes={properties.attributes}
             onMove={properties.onMove}
             onClose={properties.onClose}
@@ -1320,6 +1454,7 @@ function PlacedCard(properties: {
     readonly place: RoutedPlace;
     readonly index: number;
     readonly selection: Note | undefined;
+    readonly isMoving: boolean;
     readonly attributes: ReturnType<ListTransition<Note>["attributes"]>;
     readonly onMove: (to: Spot) => void;
     readonly onClose: () => void;
@@ -1427,7 +1562,7 @@ function PlacedCard(properties: {
                 {...style.attrs(
                     styles.arrow,
                     isAside() && styles.lighter,
-                    isShort() && styles.short,
+                    (isShort() || properties.isMoving) && styles.clear,
                     isLeaving() && styles.fading,
                 )}
             >
@@ -1602,6 +1737,61 @@ function lineOver(element: Element, ink: Ink, origin: DOMRect): Line {
     ].map((over) => (over > 1 ? `${String(over / zoom + BLEED)}px` : "0px"));
 
     return { box: boxIn(outer, origin), ink, zoom, clip: `inset(${cuts.join(" ")})` };
+}
+
+/** Find the scroll each note's element moves with, none where the browser cannot follow one. */
+function scrollsOf(
+    section: HTMLElement,
+    found: ReadonlyMap<Note, Element>,
+): ReadonlyMap<Note, Scroll> {
+    // measure while nothing follows
+    const origin = section.getBoundingClientRect();
+    if (!("ScrollTimeline" in globalThis)) {
+        return new Map();
+    }
+
+    return new Map(
+        [...found].flatMap(([note, element]) => {
+            const scroller = scrollerOf(element, section);
+
+            return scroller === undefined ? [] : [[note, scrollIn(scroller, origin)] as const];
+        }),
+    );
+}
+
+/** Measure a scroller in the section, in pixels on screen. */
+function scrollIn(element: HTMLElement, origin: DOMRect): Scroll {
+    const outer = element.getBoundingClientRect();
+    const zoom = outer.height / Math.max(1, element.offsetHeight);
+
+    return {
+        element,
+        offset: element.scrollTop * zoom,
+        length: (element.scrollHeight - element.clientHeight) * zoom,
+        box: boxIn(outer, origin),
+    };
+}
+
+/** Find what an element scrolls down with, undefined for one that stands or sticks. */
+function scrollerOf(element: Element, section: HTMLElement): HTMLElement | undefined {
+    for (let each: Element | null = element; each !== null && each !== section;) {
+        // stop at one that leaves the flow of the scroll
+        const { position } = getComputedStyle(each);
+        const around: HTMLElement | null = each.parentElement;
+        if (position === "sticky" || position === "fixed" || around === null) {
+            return undefined;
+        }
+
+        // take the first around that has more than it shows
+        const { overflowY } = getComputedStyle(around);
+        const isScroller = overflowY === "auto" || overflowY === "scroll";
+        if (isScroller && around.scrollHeight > around.clientHeight + 1) {
+            return around;
+        }
+        each = around;
+    }
+
+    return undefined;
 }
 
 /** Find the boxes of the title, the switcher and your avatar, which no card covers. */
@@ -2218,6 +2408,7 @@ const styles = style.create({
         margin: 0,
         position: "absolute",
     },
+    layer: { inset: 0, pointerEvents: "none", position: "absolute" },
     lines: { inset: 0, pointerEvents: "none", position: "absolute", zIndex: 2 },
     ink: { display: "block", position: "absolute", transformOrigin: "0 0" },
     notes: {
@@ -2262,7 +2453,7 @@ const styles = style.create({
     },
     aside: { opacity: 0.85 },
     lighter: { opacity: 0.6 },
-    short: { opacity: 0 },
+    clear: { opacity: 0 },
     tilted: (rotate: string) => ({ rotate }),
     raised: { zIndex: 4 },
     fading: {
