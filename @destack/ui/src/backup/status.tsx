@@ -9,7 +9,7 @@ import {
     ObjectPropertiesTitle,
     ObjectPropertiesValues,
     ObjectPropertyLabel,
-    ObjectPropertyRow,
+    ObjectPropertyItem,
 } from "../object-properties/index.ts";
 import { RelativeTime } from "../relative-time/index.ts";
 import { copyOf, useBackups, useDayTime } from "./backups.ts";
@@ -134,7 +134,7 @@ export function BackupProperties(properties: {
                 {(title) => <ObjectPropertiesTitle>{title()}</ObjectPropertiesTitle>}
             </Show>
             <ObjectPropertiesValues>
-                <ObjectPropertyRow>
+                <ObjectPropertyItem>
                     <ObjectPropertyLabel>
                         {locale().render(t.context("label")`Last`)}
                     </ObjectPropertyLabel>
@@ -144,13 +144,13 @@ export function BackupProperties(properties: {
                     >
                         {(row) => <RelativeTime value={row().createdAt} />}
                     </Show>
-                </ObjectPropertyRow>
-                <ObjectPropertyRow>
+                </ObjectPropertyItem>
+                <ObjectPropertyItem>
                     <ObjectPropertyLabel>
                         {locale().render(t.context("label")`Next`)}
                     </ObjectPropertyLabel>
                     <span>{next()}</span>
-                </ObjectPropertyRow>
+                </ObjectPropertyItem>
                 {properties.children}
             </ObjectPropertiesValues>
         </ObjectProperties>

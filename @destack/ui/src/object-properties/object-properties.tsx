@@ -553,11 +553,11 @@ function ObjectPropertyField(properties: ObjectPropertyProperties): JSX.Element 
     return (
         <Switch
             fallback={
-                <PropertyRow icon={properties.object.fieldIcon(properties.name)} label={label()}>
+                <PropertyItem icon={properties.object.fieldIcon(properties.name)} label={label()}>
                     <Show when={input()} fallback={<ObjectPropertyValue {...properties} />}>
                         {(inline) => <ObjectPropertyInput {...properties} input={inline()} />}
                     </Show>
-                </PropertyRow>
+                </PropertyItem>
             }
         >
             {/* A list, one line for each item */}
@@ -568,12 +568,12 @@ function ObjectPropertyField(properties: ObjectPropertyProperties): JSX.Element 
             {/* A value read as words, which opens its input */}
             <Match when={phrase()}>
                 {(given) => (
-                    <PropertyRow
+                    <PropertyItem
                         icon={properties.object.fieldIcon(properties.name)}
                         label={label()}
                     >
                         <ObjectPropertyPhrase {...properties} input={given()} />
-                    </PropertyRow>
+                    </PropertyItem>
                 )}
             </Match>
 
@@ -646,7 +646,7 @@ function ObjectPropertyList(
         <>
             {/* Items */}
             <Show when={!isEmpty() || isShown()}>
-                <PropertyRow
+                <PropertyItem
                     icon={properties.object.fieldIcon(properties.name)}
                     label={properties.label}
                 >
@@ -662,7 +662,7 @@ function ObjectPropertyList(
                             <div ref={setRow} {...style.attrs(styles.items)}>
                                 <For each={shown()} keyed={false}>
                                     {(value, index) => (
-                                        <ObjectPropertyItem>
+                                        <ObjectPropertyContent>
                                             <ObjectPropertyPopover
                                                 type={properties.item}
                                                 value={value()}
@@ -676,7 +676,7 @@ function ObjectPropertyList(
                                                     <LineText text={lineOf(value())} />
                                                 </span>
                                             </ObjectPropertyPopover>
-                                            <ObjectPropertyItemActions>
+                                            <ObjectPropertyActions>
                                                 <Button
                                                     variant="ghost"
                                                     size="sm"
@@ -690,8 +690,8 @@ function ObjectPropertyList(
                                                 >
                                                     <Icon icon="x" />
                                                 </Button>
-                                            </ObjectPropertyItemActions>
-                                        </ObjectPropertyItem>
+                                            </ObjectPropertyActions>
+                                        </ObjectPropertyContent>
                                     )}
                                 </For>
 
@@ -711,7 +711,7 @@ function ObjectPropertyList(
                             </div>
                         )}
                     </Show>
-                </PropertyRow>
+                </PropertyItem>
             </Show>
 
             {/* One more */}
@@ -1386,7 +1386,7 @@ function ObjectPropertyValue(properties: ObjectPropertyProperties): JSX.Element 
                 </span>
             }
         >
-            <ObjectPropertyItem>
+            <ObjectPropertyContent>
                 <ObjectPropertySelect
                     action={properties.object.setter(properties.name)}
                     values={values()}
@@ -1394,7 +1394,7 @@ function ObjectPropertyValue(properties: ObjectPropertyProperties): JSX.Element 
                 <Show when={reference()}>
                     {(found) => <ObjectPropertyLink reference={found()} />}
                 </Show>
-            </ObjectPropertyItem>
+            </ObjectPropertyContent>
         </Show>
     );
 }
@@ -1410,7 +1410,7 @@ function ObjectPropertyLink(properties: { readonly reference: ObjectReference })
     return (
         <Show when={link()}>
             {(found) => (
-                <ObjectPropertyItemActions>
+                <ObjectPropertyActions>
                     <Button
                         variant="ghost"
                         size="sm"
@@ -1425,7 +1425,7 @@ function ObjectPropertyLink(properties: { readonly reference: ObjectReference })
                     >
                         <Icon icon="arrow-up-right" />
                     </Button>
-                </ObjectPropertyItemActions>
+                </ObjectPropertyActions>
             )}
         </Show>
     );
@@ -1609,7 +1609,7 @@ function ObjectCustomProperty(properties: {
     const select = () => <ObjectPropertySelect action={setter()} />;
 
     return (
-        <PropertyRow
+        <PropertyItem
             reference={(element) => {
                 row = element;
             }}
@@ -1723,7 +1723,7 @@ function ObjectCustomProperty(properties: {
                     {select()}
                 </MenuChoiceCreate>
             </Show>
-        </PropertyRow>
+        </PropertyItem>
     );
 }
 
@@ -1941,7 +1941,7 @@ function ObjectPropertyOption(properties: {
 }
 
 /** Render a property's label beside its value, in the columns of its group. */
-function PropertyRow(properties: {
+function PropertyItem(properties: {
     /** Take the row's element. */
     readonly reference?: (element: HTMLElement) => void;
     /** The icon that stands for the label in a card. */
@@ -1952,15 +1952,15 @@ function PropertyRow(properties: {
     readonly children: JSX.Element;
 }): JSX.Element {
     return (
-        <ObjectPropertyRow reference={properties.reference}>
+        <ObjectPropertyItem reference={properties.reference}>
             <ObjectPropertyLabel icon={properties.icon}>{properties.label}</ObjectPropertyLabel>
             {properties.children}
-        </ObjectPropertyRow>
+        </ObjectPropertyItem>
     );
 }
 
 /** Render a line of a group of properties: its label, then its value. */
-export function ObjectPropertyRow(properties: {
+export function ObjectPropertyItem(properties: {
     /** Take the row's element. */
     readonly reference?: ((element: HTMLElement) => void) | undefined;
     /** The label, then the value. */
@@ -1980,7 +1980,7 @@ export function ObjectPropertyRow(properties: {
 }
 
 /** Render a line of a property's value, with its buttons at the end. */
-export function ObjectPropertyItem(properties: {
+export function ObjectPropertyContent(properties: {
     /** The object the line shows, none for a plain value. */
     readonly reference?: ObjectReference | undefined;
     /** The value, then its buttons. */
@@ -2000,7 +2000,7 @@ export function ObjectPropertyItem(properties: {
         <div
             ref={isObject ? placed : undefined}
             {...{ [ObjectPath.attribute]: path() }}
-            data-slot="object-property-item"
+            data-slot="object-property-content"
             {...style.attrs(styles.item, linkRowMarker)}
         >
             {properties.children}
@@ -2009,16 +2009,12 @@ export function ObjectPropertyItem(properties: {
 }
 
 /** Render the buttons at the end of a line, shown while a person points at it. */
-export function ObjectPropertyItemActions(properties: {
+export function ObjectPropertyActions(properties: {
     /** The buttons. */
     readonly children: JSX.Element;
 }): JSX.Element {
     return (
-        <div
-            data-slot="object-property-item-actions"
-            data-edge="end"
-            {...style.attrs(styles.actions)}
-        >
+        <div data-slot="object-property-actions" data-edge="end" {...style.attrs(styles.actions)}>
             {properties.children}
         </div>
     );

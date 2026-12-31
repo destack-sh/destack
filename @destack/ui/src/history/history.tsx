@@ -61,7 +61,7 @@ import {
     ObjectFieldLabel,
     ObjectPropertiesValues,
     ObjectPropertyLabel,
-    ObjectPropertyRow,
+    ObjectPropertyItem,
 } from "../object-properties/index.ts";
 import { ObjectFieldValue } from "../value-field/value.tsx";
 import { Emblem } from "../emblem/index.ts";
@@ -675,7 +675,7 @@ export function HistoryFields(properties: HistoryElementProperties): JSX.Element
             >
                 <For each={names()}>
                     {(name) => (
-                        <ObjectPropertyRow>
+                        <ObjectPropertyItem>
                             <ObjectPropertyLabel>
                                 <HistoryFieldLabel name={name} field={catalog.properties()[name]} />
                             </ObjectPropertyLabel>
@@ -685,7 +685,7 @@ export function HistoryFields(properties: HistoryElementProperties): JSX.Element
                                 name={name}
                                 properties={catalog.properties()}
                             />
-                        </ObjectPropertyRow>
+                        </ObjectPropertyItem>
                     )}
                 </For>
             </ObjectPropertiesValues>

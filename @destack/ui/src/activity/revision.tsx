@@ -17,7 +17,7 @@ import { color, icon, size, space } from "@destack/theme/tokens.stylex";
 import {
     ObjectProperties,
     ObjectPropertiesTitle,
-    ObjectPropertyItem,
+    ObjectPropertyContent,
 } from "../object-properties/index.ts";
 import {
     ObjectChip,
@@ -128,7 +128,7 @@ export function RevisionList(properties: {
                     <ActivityTimeline>
                         <For each={runs()} keyed={(run) => run.key}>
                             {(run) => (
-                                <RevisionItem
+                                <RevisionRunItem
                                     object={run().object}
                                     rows={run().rows}
                                     isWhole={run().isWhole}
@@ -186,7 +186,7 @@ function referenceOf(row: ActivitySessionRow): ObjectReference {
 }
 
 /** Render a run of changes: who did what and when, then the objects. */
-function RevisionItem(properties: {
+function RevisionRunItem(properties: {
     /** The type of the objects. */
     readonly object: ObjectType;
     /** The sessions, newest first. */
@@ -267,7 +267,7 @@ function RevisionItem(properties: {
                         {(reference) => <RevisionObject reference={reference()} />}
                     </For>
                     <Show when={objects().length > FEW_OBJECTS}>
-                        <ObjectPropertyItem>
+                        <ObjectPropertyContent>
                             <ActivityMore
                                 aria-expanded={isOpen() ? "true" : "false"}
                                 onClick={() => setOpen((open) => !open)}
@@ -276,7 +276,7 @@ function RevisionItem(properties: {
                                 <Icon icon={isOpen() ? "chevron-up" : "chevron-down"} />
                                 {locale().render(more())}
                             </ActivityMore>
-                        </ObjectPropertyItem>
+                        </ObjectPropertyContent>
                     </Show>
 
                     {/* Changed fields, under the object's title */}
@@ -297,12 +297,12 @@ function RevisionItem(properties: {
 function RevisionObject(properties: { readonly reference: ObjectReference }): JSX.Element {
     return (
         <ObjectChip reference={properties.reference}>
-            <ObjectPropertyItem reference={properties.reference}>
+            <ObjectPropertyContent reference={properties.reference}>
                 <ObjectChipTrigger variant="plain" xstyle={[styles.row, styles.object]}>
                     <ObjectChipIcon />
                     <ObjectChipTitle />
                 </ObjectChipTrigger>
-            </ObjectPropertyItem>
+            </ObjectPropertyContent>
             <ObjectChipPreview />
         </ObjectChip>
     );

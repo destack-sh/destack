@@ -38,7 +38,7 @@ import {
 import { state } from "@destack/theme/state";
 import { Icon } from "../icon/index.ts";
 import { LineText } from "../line-text/index.ts";
-import { ObjectPropertyLabel, ObjectPropertyRow } from "../object-properties/index.ts";
+import { ObjectPropertyLabel, ObjectPropertyItem } from "../object-properties/index.ts";
 
 /** The change of a field without values. */
 const EDITED = t.context("option")`Edited`;
@@ -622,12 +622,12 @@ export interface ActivityFieldProperties {
 /** Render a changed field: its label, then its value before and after. */
 function ActivityField(properties: ActivityFieldProperties): JSX.Element {
     return (
-        <ObjectPropertyRow>
+        <ObjectPropertyItem>
             <ObjectPropertyLabel>
                 <ActivityFieldLabel {...properties} />
             </ObjectPropertyLabel>
             <ActivityFieldValue {...properties} />
-        </ObjectPropertyRow>
+        </ObjectPropertyItem>
     );
 }
 
