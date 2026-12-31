@@ -2531,3 +2531,40 @@ test("undo a revert", () => {
 function positionAt(sequence: number) {
     return { log: "log", epoch: "epoch", sequence };
 }
+
+test("read what a revision did", () => {
+    // change the fields of an object as each kind does
+    const caller = principal.user.reference("universe", users.alice);
+    const other = principal.user.reference("universe", users.bob);
+    const base = { kind: "update", fields: {}, share: null, caller } as const;
+    const set = { before: null, after: 1 };
+    const cleared = { before: 1, after: null };
+    const own = { subject: caller, before: null, after: null };
+    const others = { ...own, subject: other };
+
+    expect({
+        create: Revision.act({ ...base, kind: "create" }),
+        update: Revision.act(base),
+        trash: Revision.act({ ...base, fields: { deletedAt: set } }),
+        untrash: Revision.act({ ...base, fields: { deletedAt: cleared } }),
+        revert: Revision.act({ ...base, kind: "revert" }),
+        archive: Revision.act({ ...base, fields: { archivedAt: set } }),
+        unarchive: Revision.act({ ...base, fields: { archivedAt: cleared } }),
+        grant: Revision.act({ ...base, kind: "grant", share: others }),
+        revoke: Revision.act({ ...base, kind: "revoke", share: others }),
+        join: Revision.act({ ...base, kind: "grant", share: own }),
+        leave: Revision.act({ ...base, kind: "revoke", share: own }),
+    }).toEqual({
+        create: "created",
+        update: "edited",
+        trash: "deleted",
+        untrash: "restored",
+        revert: "restored",
+        archive: "archived",
+        unarchive: "unarchived",
+        grant: "shared",
+        revoke: "unshared",
+        join: "joined",
+        leave: "left",
+    });
+});
