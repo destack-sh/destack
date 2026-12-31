@@ -1178,7 +1178,7 @@ export class Binder {
             readonly installed: readonly Installation[];
             readonly revisions: ReadonlyMap<string, InstallationRevision>;
         },
-    ): Promise<void> {
+    ): Promise<boolean> {
         // skip when no table specify reads has changed since the last pass for this scope
         const connection = store.database;
         const resources = this.#resourceObjects();
@@ -1197,7 +1197,7 @@ export class Binder {
             versions.length === previous.length &&
             versions.every((value, index) => value === previous[index])
         ) {
-            return;
+            return false;
         }
 
         // read the space's installations, live deployments and their revisions once for all resources
@@ -1205,6 +1205,7 @@ export class Binder {
         const spaceConsumers = await readSpaceConsumers(snapshot, scope, known);
 
         // specify every changed resource of each bindable kind in one mutation per kind
+        let isChanged = false;
         for (const object of resources) {
             const rows = await snapshot.read(object.table).findMany({ where: { scope } });
             const type = Provisioned.states(object);
@@ -1221,6 +1222,7 @@ export class Binder {
                 }
             }
             if (calls.length > 0) {
+                isChanged = true;
                 await store.mutate(
                     store.as(object),
                     { id: RequestId.create(store.environment), calls },
@@ -1234,6 +1236,8 @@ export class Binder {
         if (after !== undefined) {
             this.#specifiedVersions.set(scope, after);
         }
+
+        return isChanged;
     }
 
     /** List the objects of the bindable resource kinds. */
