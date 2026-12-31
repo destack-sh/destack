@@ -308,16 +308,20 @@ export class TagFieldState {
 
     /** Add the text as a tag, and report whether there was one. */
     submit(): boolean {
-        // keep a text it does not take, for the person to change
+        // leave a field without text as it is
         const typed = this.typed();
-        const isTyped = typed.trim() !== "";
-        if (isTyped && this.#take(typed) === undefined) {
+        if (typed.trim() === "") {
+            return false;
+        }
+
+        // keep a text it does not take, for the person to change
+        if (this.#take(typed) === undefined) {
             this.#setTyped("");
         }
         flush();
-        this.#notify(isTyped && this.refusal() !== undefined ? [typed] : []);
+        this.#notify(this.refusal() === undefined ? [] : [typed]);
 
-        return isTyped;
+        return true;
     }
 
     /** Clear the text. */
