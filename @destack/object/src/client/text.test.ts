@@ -845,6 +845,40 @@ test("type after a refused edit", async () => {
     });
 });
 
+test("retain a refused edit once the text ends", async () => {
+    // follow a document that bob may only read
+    const world = testSimulation().environment("test");
+    const { connect, connection } = await serveDocuments(world);
+    const alice = await openClient(world, users.alice, connection(users.alice));
+    const bob = await openClient(world, users.bob, connection(users.bob));
+    const created = alice.client.document.create({ title: "Plan" });
+    const { id } = await created.predicted;
+    await created;
+    await connect(users.alice).relationship.create({
+        object: document.reference(spaceId, id),
+        relation: "viewer",
+        subject: principal.user.reference("universe", users.bob),
+    });
+    await expect.poll(() => body(bob.live)).toEqual([""]);
+    const ending = new AbortController();
+    Object.defineProperty(bob.client, "$end", { value: ending.signal });
+    const text = bob.client.$text(document, id, "body");
+    onTestFinished(() => text.close());
+    await text.ready;
+
+    // end the text while an edit is sent
+    const edited = text.edit((transaction) =>
+        transaction.change({ from: 0, to: 0, insert: "typed" }),
+    );
+    const reason = new Error("a later page leads");
+    ending.abort(reason);
+    const [failure] = await refusal(edited);
+    const later = () =>
+        text.edit((transaction) => transaction.change({ from: 0, to: 0, insert: "more" }));
+    expect(later).toThrow(reason);
+    expect([failure, text.read().read().text()]).toEqual(["FORBIDDEN", "typed"]);
+});
+
 test("type twice into an empty body before the first edit settles", async () => {
     // run in a world of its own
     const world = testSimulation().environment("test");
