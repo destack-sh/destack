@@ -194,7 +194,7 @@ export class SystemSocket implements ClientSocket {
 /** Networks. */
 export const Network: {
     readonly system: Network;
-    readonly browser: Network;
+    readonly browser: (origin: string) => Network;
     readonly requirePublic: (
         network: Pick<Network, "resolve">,
         hostname: string,
@@ -261,11 +261,9 @@ export const Network: {
         isOnline: true,
     },
 
-    /** The web's network in a browser, holding a request's signal until its body ends. */
-    browser: {
-        get origin() {
-            return location.origin;
-        },
+    /** Open the web's network of a page, holding a request's signal until its body ends. */
+    browser: (origin) => ({
+        origin,
         fetch: async (request, options) => {
             // read a network error, a TypeError from the browser's fetch, as its peer being unavailable
             const response = await Network.system
@@ -317,7 +315,7 @@ export const Network: {
         get isOnline() {
             return navigator.onLine;
         },
-    },
+    }),
 };
 
 /** Wait for the global scope's next link change, or until aborted. */

@@ -1,4 +1,4 @@
-import { expect, onTestFinished, test } from "@destack/test";
+import { expect, onTestFinished, test, vi } from "@destack/test";
 import { BrowserEnvironment } from "./environment.ts";
 import { BrowserSimulation } from "./simulation.ts";
 import { testSimulation } from "@destack/test/world";
@@ -7,7 +7,9 @@ import { testSimulation } from "@destack/test/world";
 const START = Date.UTC(2026, 9, 24);
 
 test("read the link at each read", () => {
-    // take the link down after the environment's first read
+    // take the link of a page down after the environment's first read
+    vi.stubGlobal("location", { origin: "http://localhost" });
+    onTestFinished(() => void vi.unstubAllGlobals());
     let isOnline = true;
     Object.defineProperty(navigator, "onLine", { configurable: true, get: () => isOnline });
     onTestFinished(() => void Reflect.deleteProperty(navigator, "onLine"));
