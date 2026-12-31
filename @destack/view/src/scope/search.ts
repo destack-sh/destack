@@ -258,8 +258,10 @@ export function useSearch(
     // read the types the searched scopes know
     const searchable = () => {
         const known = actions.clients().flatMap((replica) => replica.$objects.value);
+        const types = (options.types ?? known).filter((type) => type.isSearchable);
 
-        return (options.types ?? known).filter((type) => type.isSearchable);
+        // list a type of several scopes once
+        return [...new Map(types.map((type) => [type.key, type])).values()];
     };
 
     // relate a lone type as the replica that reads it does
