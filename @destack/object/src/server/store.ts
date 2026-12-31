@@ -1992,11 +1992,15 @@ export class ObjectStore {
             ]),
         );
 
-        // select the types the reader lacks, with their package siblings
+        // select the known types the reader lacks, with their package siblings
         const loaded = ObjectTypePool.of([]);
         const known = new Set([...keys, ...loaded.objects.keys()]);
         const lacking = (types ?? this.#catalog.declared.map((type) => type.typeReference)).filter(
-            (reference) => !known.has(ObjectTypeReference.key(reference)),
+            (reference) => {
+                const key = ObjectTypeReference.key(reference);
+
+                return !known.has(key) && byKey.has(key);
+            },
         );
         const packages = new Set(lacking.map((reference) => reference.packageId));
         const lackingKeys = new Set(lacking.map((reference) => ObjectTypeReference.key(reference)));

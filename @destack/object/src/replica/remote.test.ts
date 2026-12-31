@@ -26,7 +26,7 @@ import { openSpace, space, spacePrincipal } from "../test/space.ts";
 import { serveNotes, spaceId } from "../../tests/fixture/device.ts";
 import { edit, note, notebook, notesPackage } from "../test/note.ts";
 import objectPackage from "../package.ts";
-import { RequestId, Scope } from "@destack/sync";
+import { ObjectTypeReference, RequestId, Scope } from "@destack/sync";
 import { ObjectRemote } from "./remote.ts";
 import { argument, plural, t } from "@destack/locale";
 import { ObjectStore } from "../server/store.ts";
@@ -202,11 +202,10 @@ test("describe and declare remotely", async () => {
         ["notebook", notebook.table[TABLE].sqlName],
         ["space", space.table[TABLE].sqlName],
     ]);
-    expect(await refusal(client.types(spaceId, { types: [unknown] }))).toEqual([
-        "NOT_FOUND",
-        "TYPE_NOT_FOUND",
-        `object type page of '${note.package.id}' not found`,
-    ]);
+    const known = [edit, note, space].map((type) => ObjectTypeReference.key(type.typeReference));
+    const types = [unknown, notebook.typeReference];
+    const described = await client.types(spaceId, { types, known });
+    expect(described.map(({ name }) => name)).toEqual(["notebook"]);
 });
 
 /** A shelf of a space: a separate scope, which bookmarks live in. */

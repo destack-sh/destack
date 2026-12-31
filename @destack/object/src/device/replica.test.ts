@@ -2675,7 +2675,33 @@ test("ask once for types declared together", async () => {
 
     // declare the notes package's types one by one at once
     await Promise.all([notebook, note, edit].map((type) => notes.$declare([type.typeReference])));
-    expect(asked).toEqual([["notebook"]]);
+    expect(asked).toEqual([["notebook"], ["note"], ["edit"]]);
+});
+
+test("request a type again after a failed request", async () => {
+    // fail the first request for types
+    const requested: string[][] = [];
+    const { client } = await openAlice((remote) => ({
+        ...remote,
+        types: async (scope, query, signal) => {
+            requested.push((query?.types ?? []).map(({ type }) => type));
+            if (requested.length === 1) {
+                throw ObjectError.of("TYPE_NOT_FOUND", "object type 'notebook' not found");
+            }
+
+            return await remote.types(scope, query, signal);
+        },
+    }));
+    const notes = await client.$at(spaceId);
+
+    // declare notebooks beside notes, which the second request leaves to the first
+    const settled = await Promise.allSettled([
+        notes.$declare([notebook.typeReference]),
+        notes.$declare([notebook.typeReference, note.typeReference]),
+    ]);
+
+    expect(settled.map(({ status }) => status)).toEqual(["rejected", "fulfilled"]);
+    expect(requested).toEqual([["notebook"], ["note"], ["notebook", "note"]]);
 });
 
 test("declare a type after a declaration that failed", async () => {
@@ -2687,7 +2713,7 @@ test("declare a type after a declaration that failed", async () => {
     const working = await client.$at(spaceId);
 
     // declare notebooks in both, the failing one first
-    const missing = `the type ${ObjectTypeReference.key(notebook.typeReference)}`;
+    const missing = `object type notebook of '${notebook.package.id}' not found`;
     const [failed, declared] = await Promise.allSettled([
         broken.$declare([notebook.typeReference]),
         working.$declare([notebook.typeReference]),
@@ -2695,7 +2721,7 @@ test("declare a type after a declaration that failed", async () => {
 
     // expect the second to have them
     expect({ failed, declared }).toEqual({
-        failed: { status: "rejected", reason: new TypeError(`'${missing}' is missing`) },
+        failed: { status: "rejected", reason: ObjectError.of("TYPE_NOT_FOUND", missing) },
         declared: { status: "fulfilled", value: undefined },
     });
     expect(working.$objects.value.map((each) => each.name).toSorted()).toEqual([
