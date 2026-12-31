@@ -327,6 +327,38 @@ test("select cards by keys", () => {
     });
 });
 
+test("follow a controlled selection", () => {
+    // render a card on a board whose owner selects it, then nothing by Escape
+    const [selected, setSelected] = createSignal<readonly string[]>([]);
+    const { container } = render(() => (
+        <Board
+            label="Launch"
+            selection={{ multiple: true, value: selected(), onValueChange: setSelected }}
+        >
+            <BoardColumnList>
+                <BoardColumn id="todo" label="To do">
+                    <BoardColumnContent>
+                        <BoardItem id="post">Write the post</BoardItem>
+                    </BoardColumnContent>
+                </BoardColumn>
+            </BoardColumnList>
+        </Board>
+    ));
+    const card = container.querySelector<HTMLElement>("[data-slot=board-item]");
+    const steps = [card?.getAttribute("aria-selected")];
+    setSelected(["post"]);
+    flush();
+    steps.push(card?.getAttribute("aria-selected"));
+    card?.focus();
+    press(container, "Escape");
+    steps.push(card?.getAttribute("aria-selected"));
+
+    expect({ steps, selected: selected() }).toEqual({
+        steps: ["false", "true", "false"],
+        selected: [],
+    });
+});
+
 test("skip a refusing column", () => {
     // refuse Doing to every card, then move a card right from To do
     const { container, items } = drawBoard((_item, column) => column !== "doing");

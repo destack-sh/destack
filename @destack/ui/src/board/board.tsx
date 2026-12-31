@@ -31,6 +31,7 @@ import {
     flush,
     For,
     type JSX,
+    merge,
     omit,
     onCleanup,
     Show,
@@ -764,7 +765,7 @@ export class BoardState {
             reveal: (key) => this.#reveal(key),
         });
         this.selection = new Selection(
-            untrack(() => properties.selection) ?? { multiple: true, behavior: "replace" },
+            merge(() => properties.selection ?? { multiple: true, behavior: "replace" }),
         );
 
         // open one composer at a time

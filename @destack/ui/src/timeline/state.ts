@@ -17,6 +17,7 @@ import {
     createMemo,
     createSignal,
     type JSX,
+    merge,
     untrack,
     useContext,
     type useEnvironment,
@@ -214,7 +215,7 @@ export class TimelineState {
         // move one focus through the rows, and select several
         this.focus = new Focus({ delegate: new RowsDelegate(this.tree), mode: "roving" });
         this.selection = new Selection(
-            untrack(() => options.selection) ?? { multiple: true, behavior: "replace" },
+            merge(() => options.selection ?? { multiple: true, behavior: "replace" }),
         );
         const [highlight, setHighlight] = createSignal<ScheduleLink | undefined>(undefined);
         this.highlight = highlight;
