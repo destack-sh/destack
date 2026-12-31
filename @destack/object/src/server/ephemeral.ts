@@ -1,5 +1,6 @@
 import { TelemetryScope } from "@destack/telemetry";
-import { AccessContext, Caller } from "@destack/access";
+import type { AccessContext } from "@destack/access";
+import { Subject } from "@destack/sync";
 import { found, schema } from "@destack/schema";
 import { Key, TABLE, Table, Change } from "@destack/db";
 import type { DatabaseConnection, Tracker, TrackerEvent, Transaction } from "@destack/db/database";
@@ -163,9 +164,9 @@ export class EphemeralStorage implements AsyncDisposable {
         return `${EphemeralStorage.#typeKey(object)}/${writer}`;
     }
 
-    /** Key a writer by its caller and identifier. */
-    static writerKey(caller: Pick<AccessContext, "subject" | "actors">, writerId: string): string {
-        return JSON.stringify([Caller.key(caller), writerId]);
+    /** Key a writer by its caller's subject and identifier, whichever app acts for the subject. */
+    static writerKey(caller: Pick<AccessContext, "subject">, writerId: string): string {
+        return JSON.stringify([Subject.key(caller.subject), writerId]);
     }
 
     /** Commit an attempt's writes as a writer and publish its rows. */
