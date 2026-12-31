@@ -276,16 +276,9 @@ export class Project {
         // run directly on bun test and the browser runner
         const direct = this.#directTargets(options, planned);
         if (direct !== undefined) {
-            const hasView = planned.targets.some(
-                (target) =>
-                    target.kind === "dom" ||
-                    target.kind === "server" ||
-                    target.kind === "hydration" ||
-                    target.kind === "browser",
-            );
             const recorder = isRecorded ? await this.#recorder(planned, options) : undefined;
 
-            return await this.#runDirect(options, direct, hasView, recorder);
+            return await this.#runDirect(options, direct, planned, recorder);
         }
         const isMatching = Project.#isMatching(options);
         if (!isRecorded && !isMatching) {
@@ -624,15 +617,8 @@ export class Project {
         | undefined {
         // leave requests that bun test cannot run to Vitest
         const mode = options.mode ?? "run";
-        const hasView = planned.targets.some(
-            (target) =>
-                target.kind === "dom" ||
-                target.kind === "server" ||
-                target.kind === "hydration" ||
-                target.kind === "browser",
-        );
         const isStylexWithoutView =
-            !hasView && this.manifest.dependencies?.["@stylexjs/stylex"] !== undefined;
+            !planned.hasView && this.manifest.dependencies?.["@stylexjs/stylex"] !== undefined;
         if (
             (mode !== "run" && mode !== "watch") ||
             options.isUpdating === true ||
@@ -732,7 +718,7 @@ export class Project {
             readonly browser: readonly string[];
             readonly isWholePackageBrowser: boolean;
         },
-        hasView: boolean,
+        planned: TestPlan,
         recorder: TestRecorder | undefined,
     ): Promise<number> {
         // count the runs left for each file
@@ -795,7 +781,7 @@ export class Project {
                         target,
                         provided,
                         workers,
-                        hasView,
+                        planned,
                     ),
                 );
                 if (recorder !== undefined) {
@@ -969,7 +955,7 @@ export class Project {
         },
         provided: Readonly<Record<string, unknown>>,
         workers: number,
-        hasView: boolean,
+        planned: TestPlan,
     ): readonly {
         readonly command: readonly string[];
         readonly variables: Readonly<Record<string, string>>;
@@ -977,23 +963,25 @@ export class Project {
     }[] {
         // resolve view preload and scenario driver modules when needed
         const { process } = this.environment;
-        const viewFlags: string[] = [];
-        const transformMode = target.kind !== "bun" ? target.kind : hasView ? "bun" : undefined;
+        const compiler = planned.compiler(target.kind);
         const viewRequire =
-            transformMode !== undefined
-                ? createRequire(
+            compiler === undefined
+                ? undefined
+                : createRequire(
                       join(
                           this.toolchain.locate(["@destack/view"], this.directory),
                           "package.json",
                       ),
-                  )
-                : undefined;
-        if (transformMode !== undefined && viewRequire !== undefined) {
-            viewFlags.push(`--preload=${viewRequire.resolve("@destack/view/test/preload")}`);
-            if (transformMode === "dom" || transformMode === "hydration") {
-                viewFlags.push("--conditions=browser");
-            }
-        }
+                  );
+        const viewFlags =
+            compiler === undefined || viewRequire === undefined
+                ? []
+                : [
+                      `--preload=${viewRequire.resolve(compiler.preload)}`,
+                      ...(target.kind === "dom" || target.kind === "hydration"
+                          ? ["--conditions=browser"]
+                          : []),
+                  ];
         const hasScenarioModules = target.files.some((file) => /\.scenario\.tsx?$/u.test(file));
         const scenarioDrivers = hasScenarioModules
             ? target.kind === "dom" && viewRequire !== undefined
@@ -1014,7 +1002,7 @@ export class Project {
         const variables = {
             ...process.variables,
             DESTACK_VERSION: import.meta.destack.package.version,
-            ...(transformMode === undefined ? {} : { DESTACK_TEST_TRANSFORM_MODE: transformMode }),
+            ...compiler?.variables,
             ...(scenarioDrivers === undefined
                 ? {}
                 : { DESTACK_TEST_SCENARIO_DRIVERS: JSON.stringify(scenarioDrivers) }),

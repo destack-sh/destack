@@ -9,6 +9,7 @@ import { Resolver } from "@destack/package/resolver";
 import { present, schema, Version } from "@destack/schema";
 import type { defineConfiguration, ProjectConfiguration } from "../config/config.ts";
 import type { TestTier } from "../config/tier.ts";
+import { TRANSFORM_VARIABLE } from "../config/variable.ts";
 
 /** The directories a package's tests live in. */
 const TEST_DIRECTORIES = ["src", "tests"] as const;
@@ -24,6 +25,9 @@ const SCENARIO_SETUP = "src/test/scenario.setup.ts";
 
 /** A package's test kit, whose drivers play its scenario modules. */
 const TEST_KIT = "src/test/index.ts";
+
+/** The module that compiles the views a Bun process loads. */
+const VIEW_PRELOAD = "@destack/view/test/preload";
 
 /** The builds and workers a machine places, which Bun loads itself rather than the test server. */
 const MACHINE_FILES = /\/destack-machine-[^/]+\/(?:builds|workers)\//u;
@@ -62,6 +66,17 @@ export interface TestTarget {
     readonly files: readonly string[];
     /** The global setups, relative to the package. */
     readonly setups: readonly string[];
+}
+
+/** The kinds whose tests run with views in a Bun process. */
+export type TestViewKind = Exclude<TestKind, "node" | "browser">;
+
+/** How a Bun process compiles the views that its tests import. */
+export interface TestViewCompiler {
+    /** The module that the process loads first. */
+    readonly preload: string;
+    /** The variables of the process. */
+    readonly variables: Readonly<Record<string, string>>;
 }
 
 /** A test file's suffix: its tier and kind, and whether bench plays it too. */
@@ -141,6 +156,18 @@ export class TestPlan {
         this.directory = directory;
         this.targets = targets;
         this.isBunOnly = isBunOnly;
+    }
+
+    /** Whether the package has tests of views. */
+    get hasView(): boolean {
+        return this.targets.some(({ kind }) => kind !== "bun" && kind !== "node");
+    }
+
+    /** Choose how a Bun process compiles views for tests of a kind, absent without views. */
+    compiler(kind: TestViewKind): TestViewCompiler | undefined {
+        return kind === "bun" && !this.hasView
+            ? undefined
+            : { preload: VIEW_PRELOAD, variables: { [TRANSFORM_VARIABLE]: kind } };
     }
 
     /** Choose Chromium for runs that show view scenarios, else happy-dom. */
@@ -347,7 +374,24 @@ export class TestPlan {
             const external = isNative ? [MACHINE_FILES, NATIVE_TYPESCRIPT] : [MACHINE_FILES];
             const server = { deps: { external } };
 
-            return { extends: true, ...base, test: { ...outside, include: [...files], server } };
+            // compile the views that Bun loads
+            const compiler = this.compiler(runs);
+            const views =
+                compiler === undefined || execArgv === undefined
+                    ? {}
+                    : {
+                          env: { ...compiler.variables },
+                          execArgv: [
+                              ...execArgv,
+                              `--preload=${await this.#resolve(compiler.preload, resolver)}`,
+                          ],
+                      };
+
+            return {
+                extends: true,
+                ...base,
+                test: { ...outside, ...views, include: [...files], server },
+            };
         }
 
         // render through @destack/view, in its DOM, as a server, or hydrating
@@ -371,15 +415,21 @@ export class TestPlan {
         return { extends: false, ...base, ...rendered };
     }
 
+    /** Resolve a module of the engine, as the package's tests import it. */
+    async #resolve(specifier: string, resolver: Resolver): Promise<string> {
+        const resolved = await resolver.resolve(specifier, this.directory);
+
+        return present(resolved, `the engine's '${specifier}'`);
+    }
+
     /** Open a kit of the engine, refusing one lacking what the plan calls. */
     async #kit<Kit>(
         specifier: string,
         isKit: (module: unknown) => module is Kit,
         resolver: Resolver,
     ): Promise<Kit> {
-        // resolve the engine's copy, as the package's tests import it
-        const resolved = await resolver.resolve(specifier, this.directory);
-        const path = present(resolved, `the engine's '${specifier}'`);
+        // import the engine's copy
+        const path = await this.#resolve(specifier, resolver);
         const kit: unknown = await import(pathToFileURL(path).href);
         if (!isKit(kit)) {
             throw new TypeError(

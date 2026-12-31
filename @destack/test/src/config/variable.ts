@@ -22,6 +22,9 @@ export const PROFILE_VARIABLE = "DESTACK_TEST_PROFILE";
 /** The variable that traces every test's world when set to 1. */
 export const TRACE_VARIABLE = "DESTACK_TEST_TRACE";
 
+/** The variable naming the kind of tests that a Bun process compiles views for. */
+export const TRANSFORM_VARIABLE = "DESTACK_TEST_TRANSFORM_MODE";
+
 /** The variable naming the space a run plays view scenarios in, as JSON, in memory when absent. */
 export const SPACE_VARIABLE = "DESTACK_TEST_SPACE";
 
