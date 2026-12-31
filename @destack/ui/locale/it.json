@@ -7851,6 +7851,7 @@
                 "src/backup/status.tsx",
                 "src/boundary/boundary.tsx",
                 "src/connection/accounts.tsx",
+                "src/object-filter/days.tsx",
                 "src/overlay-failure/overlay-failure.tsx",
                 "src/player/player.tsx",
                 "src/status/sync.tsx",

@@ -1,5 +1,4 @@
 import type { JsonCondition } from "@destack/db";
-import { TaskGroup } from "@destack/environment";
 import { type Message, t } from "@destack/locale";
 import type { ObjectType } from "@destack/object";
 import type { ObjectQuery } from "@destack/object/client";
@@ -20,6 +19,7 @@ import {
     useLocale,
     useNow,
 } from "@destack/view";
+import { Button } from "../button/index.ts";
 import { Icon } from "../icon/index.ts";
 import { useObjectFilter } from "./state.ts";
 
@@ -28,12 +28,6 @@ const DAYS = 35;
 
 /** The days of a week, one of which has its date below. */
 const WEEK = 7;
-
-/** The days counted at a time, which leaves connections to the rest of the page. */
-const CONCURRENCY = 4;
-
-/** The words for a day whose count failed. */
-const FAILED = t.context("label")`Not loaded`;
 
 /** The time a day starts at. */
 const MIDNIGHT: PlainTime = "00:00";
@@ -50,11 +44,20 @@ const styles = style.create({
     caption: {
         display: "flex",
         gap: space[2],
+        marginBlockEnd: space[1],
         color: color.mutedForeground,
         fontVariantNumeric: "tabular-nums",
     },
     day: { color: color.foreground, fontWeight: weight.medium },
     row: { display: "flex" },
+    // show a failure where the counts stand, at the line's height
+    failure: {
+        display: "flex",
+        alignItems: "center",
+        gap: space[1],
+        height: 0,
+        alignSelf: "center",
+    },
     // press anywhere in a day's column
     column: {
         all: "unset",
@@ -115,13 +118,8 @@ interface Day {
     readonly end: number;
 }
 
-/** How many objects a day has. */
-interface DayCount {
-    /** The objects. */
-    readonly all: number;
-    /** Those drawn as removed. */
-    readonly removed: number;
-}
+/** The objects of each day, by its first instant. */
+type DayCounts = ReadonlyMap<number, number>;
 
 /** Read the first and the last day of a range of whole days, one for a day alone. */
 export function wholeDays(
@@ -143,23 +141,14 @@ export function wholeDays(
     return isWhole ? [...new Set([first, last])] : undefined;
 }
 
-/** Read a query until its first value. */
-async function firstOf(query: ObjectQuery<number>, signal: AbortSignal): Promise<number> {
-    for await (const count of query.watch(signal)) {
-        return count;
-    }
-
-    throw signal.reason;
-}
-
 /** The properties of a filter's days. */
 export interface ObjectFilterDaysProperties {
     /** The type of the objects, whose title follows a count. */
     readonly object: ObjectType;
     /** The time field the days filter by. */
     readonly field: string;
-    /** Count the objects that meet a filter, such as `LayoutQuery.countWhere`. */
-    readonly count: (filter: JsonCondition) => ObjectQuery<number>;
+    /** Count the objects that meet a filter by the start of their day, as `LayoutQuery.countBy`. */
+    readonly count: (starts: readonly number[], filter: JsonCondition) => ObjectQuery<DayCounts>;
     /** The objects drawn in the color of a deletion, a part of those of a day. */
     readonly removal?: { readonly where: JsonCondition; readonly title: Message } | undefined;
     /** The times marked below their day, such as those of backups. */
@@ -191,97 +180,74 @@ export function ObjectFilterDays(properties: ObjectFilterDaysProperties): JSX.El
     // read a day by its place
     const dayAt = (index: number) => present(days()[index], `day '${index}' of the filter`);
 
-    // count the objects of each day, and those drawn as removed
+    // count the objects of each day under the other conditions, and those drawn as removed
     const filter = useObjectFilter();
-    const queried = createMemo(
-        () =>
-            days().map(({ date, start, end }) => {
-                // select those of the day under the other conditions
-                const { removal } = properties;
-                const others = filter.without(properties.field);
-                const all = { AND: [others, { [properties.field]: { gte: start, lte: end } }] };
-                const removed = removal === undefined ? [] : [{ AND: [all, removal.where] }];
+    const queries = createMemo(
+        () => {
+            // select the days, the other conditions, and the removed objects under them
+            const starts = days().map(({ start }) => start);
+            const { start } = dayAt(0);
+            const { end } = dayAt(DAYS - 1);
+            const others = {
+                AND: [
+                    filter.without(properties.field),
+                    { [properties.field]: { gte: start, lte: end } },
+                ],
+            };
+            const { removal } = properties;
+            const removed = removal === undefined ? [] : [{ AND: [others, removal.where] }];
 
-                return { date, queries: [all, ...removed].map((each) => properties.count(each)) };
-            }),
+            return [others, ...removed].map((each) => properties.count(starts, each));
+        },
         {
             equals: (one, other) =>
-                one.every(({ queries }, index) =>
-                    queries.every((query, at) => other[index]?.queries[at]?.isSame(query) === true),
-                ),
+                one.length === other.length &&
+                one.every((query, index) => other[index]?.isSame(query) === true),
         },
     );
-    const [counts, setCounts] = createSignal<ReadonlyMap<PlainDate, DayCount | "failed">>(
-        new Map(),
-        { ownedWrite: true },
-    );
-    createEffect(queried, (listed) => {
-        // forget the counts of another filter
-        setCounts(new Map());
-        const show = (date: PlainDate, count: DayCount | "failed") =>
-            setCounts((shown) => new Map(shown).set(date, count));
+    const [counts, setCounts] = createSignal<readonly DayCounts[]>([], { ownedWrite: true });
+    const [isFailed, setFailed] = createSignal(false, { ownedWrite: true });
+    const [attempt, setAttempt] = createSignal(0);
+    const following = createMemo(() => ({ attempt: attempt(), followed: queries() }));
+    createEffect(following, ({ followed }) => {
+        // forget the counts of another filter, and the failure
+        setCounts([]);
+        setFailed(false);
 
-        // mark a day whose read fails, unless the page closes
+        // show the counts once every query has one, and a failed read unless the page closes
         const closing = new AbortController();
-        const guard = async (date: PlainDate, read: () => Promise<void>) => {
-            try {
-                await read();
-            } catch (error) {
-                if (!closing.signal.aborted) {
-                    show(date, "failed");
-                    globalThis.reportError(error);
+        const latest = new Map<number, DayCounts>();
+        const follow = async (query: ObjectQuery<DayCounts>, index: number) => {
+            for await (const counted of query.watch(closing.signal)) {
+                latest.set(index, counted);
+                if (latest.size === followed.length) {
+                    setCounts(followed.map((_, at) => present(latest.get(at), "the counts")));
                 }
             }
         };
-
-        // follow today, and count the days before it once, the latest first
-        const [current, ...earlier] = listed.toReversed();
-        const rest = earlier[Symbol.iterator]();
-        const tasks = TaskGroup.detached(closing.signal);
-        const follow = async (signal: AbortSignal) => {
-            const { date, queries } = present(current, "the last day");
-            await guard(date, async () => {
-                const latest: number[] = [];
-                await Promise.all(
-                    queries.map(async (query, index) => {
-                        for await (const count of query.watch(signal)) {
-                            latest[index] = count;
-                            show(date, { all: latest[0] ?? 0, removed: latest[1] ?? 0 });
-                        }
-                    }),
-                );
-            });
-        };
-        const count = async (signal: AbortSignal) => {
-            for (const { date, queries } of rest) {
-                await guard(date, async () => {
-                    const [all = 0, removed = 0] = await Promise.all(
-                        queries.map(async (query) => await firstOf(query, signal)),
-                    );
-                    show(date, { all, removed });
-                });
-            }
-        };
-        untrack(() => {
-            tasks.run(follow);
-            for (let task = 0; task < CONCURRENCY; task += 1) {
-                tasks.run(count);
+        untrack(() => Promise.all(followed.map(follow))).catch((error: unknown) => {
+            if (!closing.signal.aborted) {
+                closing.abort();
+                setFailed(true);
+                globalThis.reportError(error);
             }
         });
 
         return () => closing.abort();
     });
-    const countOf = ({ date }: Day): DayCount | undefined => {
-        const found = counts().get(date);
+    const countOf = ({ start }: Day) => {
+        // read none before the counts are in
+        const [all, removed] = counts();
 
-        return found === "failed" ? undefined : found;
+        return all === undefined
+            ? undefined
+            : { all: all.get(start) ?? 0, removed: removed?.get(start) ?? 0 };
     };
     const restOf = (day: Day) => {
         const { all, removed } = countOf(day) ?? { all: 0, removed: 0 };
 
         return all - removed;
     };
-    const isFailed = ({ date }: Day) => counts().get(date) === "failed";
     const most = createMemo(() => Math.max(1, ...days().map((day) => countOf(day)?.all ?? 0)));
     const height = (found: number) => `${Math.max(LEAST, Math.round((100 * found) / most()))}%`;
 
@@ -327,10 +293,10 @@ export function ObjectFilterDays(properties: ObjectFilterDaysProperties): JSX.El
         return locale().capitalize(locale().nearDay(day.date, today(), options));
     };
     const caption = (day: Day): readonly string[] => {
-        // write a failed read, and nothing before the first
+        // write nothing before the counts are in
         const found = countOf(day);
         if (found === undefined) {
-            return isFailed(day) ? [locale().render(FAILED)] : [];
+            return [];
         }
 
         // write how many, and how many of them are removed
@@ -352,6 +318,21 @@ export function ObjectFilterDays(properties: ObjectFilterDaysProperties): JSX.El
                 <span {...style.attrs(styles.day)}>{title(described())}</span>
                 <span>{caption(described())[0]}</span>
                 <span {...style.attrs(styles.removed)}>{caption(described())[1]}</span>
+
+                {/* Failure */}
+                <Show when={isFailed()}>
+                    <div role="alert" {...style.attrs(styles.failure)}>
+                        <Icon icon="triangle-exclamation-point" />
+                        {locale().render(t.context("label")`Not loaded`)}
+                        <Button
+                            variant="ghost"
+                            size="sm"
+                            onClick={() => setAttempt((count) => count + 1)}
+                        >
+                            {locale().render(t.context("action")`Try again`)}
+                        </Button>
+                    </div>
+                </Show>
             </div>
 
             {/* Bars */}
@@ -398,9 +379,6 @@ export function ObjectFilterDays(properties: ObjectFilterDaysProperties): JSX.El
                             }}
                             onClick={() => choose(index(), index())}
                         >
-                            <Show when={isFailed(day())}>
-                                <Icon icon="circle-alert" size="xs" />
-                            </Show>
                             <Show when={(countOf(day())?.removed ?? 0) > 0}>
                                 <span
                                     {...style.attrs(

@@ -1,64 +1,79 @@
 import type { JsonCondition } from "@destack/db";
 import { waitAborted } from "@destack/environment";
+import { Locale, Localization, t } from "@destack/locale";
 import { ObjectConnectionState, revision } from "@destack/object";
 import { ObjectQuery, Observable, Subscription } from "@destack/object/client";
+import { Duration } from "@destack/schema";
 import { expect, test } from "@destack/test";
-import { flush } from "@destack/view";
+import { flush, LocaleContext } from "@destack/view";
 import { render, testWorld } from "@destack/view/test";
 import { ObjectFilter, ObjectFilterDays } from "./index.ts";
 
-/** The answer of a day's count: a number, a failure, or none yet. */
-type Answer = number | Error | undefined;
+/** The answer of a count: the objects of each day by its place, a failure, or none yet. */
+type Answer = ((index: number) => number) | Error | undefined;
 
-/** Render the days over counts by the day's place, the latest first. */
-function openDays(answerOf: (index: number) => Answer) {
-    // record the reads that are open, by the first instant of their day
-    const { tab } = testWorld();
-    const open = new Set<number>();
-    const started: number[] = [];
-    const count = (filter: JsonCondition) => {
-        const start = Number(
-            /"gte":(?<start>\d+)/u.exec(JSON.stringify(filter))?.groups?.["start"],
-        );
+/** Render the days in Zurich over an answer of the changes and one of the deletions. */
+function openDays(
+    answers: readonly [all: Answer, removed: Answer],
+    { tab }: Pick<ReturnType<typeof testWorld>, "tab"> = testWorld(),
+) {
+    // record the reads that are open, and the starts of their days
+    let open = 0;
+    const started: (readonly number[])[] = [];
+    const filters: JsonCondition[] = [];
+    const count = (starts: readonly number[], filter: JsonCondition) => {
         const connection = new Observable(ObjectConnectionState.online);
+        filters.push(filter);
+        const isRemoval = JSON.stringify(filter).includes("deletedAt");
 
         return ObjectQuery.of(revision, { where: filter }, connection, () =>
-            Subscription.from<number>({
+            Subscription.from<ReadonlyMap<number, number>>({
                 ready: Promise.resolve(),
-                read: async () => await Promise.resolve(0),
+                read: async () => await Promise.resolve(new Map()),
                 latest: () => undefined,
                 async *watch(signal) {
-                    // answer as the day does, then stay open
-                    started.push(start);
-                    open.add(start);
-                    const days = [...new Set(started)].toSorted((one, other) => other - one);
-                    const answer = answerOf(days.indexOf(start));
+                    // answer once, then stay open
+                    const answer = answers[isRemoval ? 1 : 0];
+                    started.push(starts);
+                    open += 1;
                     if (answer instanceof Error) {
                         throw answer;
                     } else if (answer !== undefined) {
                         const position = { log: "days", epoch: "0", sequence: 0 };
-                        yield { value: answer, position, isComplete: true };
+                        const days = starts.toReversed();
+                        const value = new Map(days.map((start, index) => [start, answer(index)]));
+                        yield { value, position, isComplete: true };
                     }
                     await waitAborted(signal);
                 },
                 close: async () => {
-                    open.delete(start);
+                    open -= 1;
                     await Promise.resolve();
                 },
             }),
         );
     };
+    const removal = { where: { deletedAt: { isNotNull: true } }, title: t`deleted` };
     const { container, unmount } = render(
         () => (
-            <ObjectFilter filters={[]}>
-                <ObjectFilterDays object={revision} field="endedAt" count={count} />
-            </ObjectFilter>
+            <LocaleContext
+                value={() => Localization.of(Locale.parse("en"), [], { timeZone: "Europe/Zurich" })}
+            >
+                <ObjectFilter filters={[]}>
+                    <ObjectFilterDays
+                        object={revision}
+                        field="endedAt"
+                        count={count}
+                        removal={removal}
+                    />
+                </ObjectFilter>
+            </LocaleContext>
         ),
         { environment: tab },
     );
     const labels = () =>
         [...container.querySelectorAll("button")]
-            .map((button) => button.getAttribute("aria-label")?.split(", ").at(-1))
+            .map((button) => /\d+ changes?.*$/u.exec(button.getAttribute("aria-label") ?? "")?.[0])
             .toReversed();
     const pressed = () =>
         [...container.querySelectorAll("button")]
@@ -67,50 +82,83 @@ function openDays(answerOf: (index: number) => Answer) {
                 button.getAttribute("aria-pressed") === "true" ? [index] : [],
             );
 
-    return { container, unmount, labels, pressed, open, started };
+    return { container, unmount, labels, pressed, open: () => open, started, filters };
 }
 
-test("count each day once and follow today", async () => {
-    const { labels, open, started } = openDays((index) => index);
-    await expect.poll(() => labels().at(-1)).toBe("34 changes");
+test("follow two counts of every day", async () => {
+    // delete one change of each day but today
+    const answers = [(index: number) => index, (index: number) => Math.min(index, 1)] as const;
+    const { labels, open, started } = openDays(answers);
+    await expect.poll(() => labels().at(-1)).toBe("34 changes, 1 deleted");
 
-    // close every day but today
-    expect([labels().slice(0, 3), started.length, [...open]]).toEqual([
-        ["0 changes", "1 change", "2 changes"],
-        35,
-        [Math.max(...started)],
+    expect([labels().slice(0, 3), open(), started.map((starts) => starts.length)]).toEqual([
+        ["0 changes", "1 change, 1 deleted", "2 changes, 1 deleted"],
+        2,
+        [35, 35],
     ]);
 });
 
-test("mark a day whose count fails", async () => {
-    // fail the third day, and count the others
+test.each([
+    { name: "November", days: 40, hours: 25 },
+    { name: "April", days: 190, hours: 23 },
+])("start days at midnight in $name", async ({ days, hours }) => {
+    // open the page within five weeks of the change of time
+    const { simulation, tab } = testWorld();
+    await simulation.sleep(Duration.milliseconds({ days }));
+    const { open, started } = openDays([undefined, undefined], { tab });
+    await expect.poll(open).toBe(2);
+
+    // compare each start with the one before
+    const [starts = []] = started;
+    const lengths = starts
+        .slice(1)
+        .map((start, index) => (start - (starts[index] ?? start)) / 3_600_000);
+    expect(lengths.toSorted((one, other) => one - other)).toEqual(
+        [...Array.from({ length: 33 }, () => 24), hours].toSorted((one, other) => one - other),
+    );
+});
+
+test("retry a failed count", async () => {
+    // fail the deletions once
     const reported: unknown[] = [];
     const report = globalThis.reportError;
     globalThis.reportError = (error) => void reported.push(error);
     const failure = new Error("the count is broken");
-    const { container, labels } = openDays((index) => (index === 2 ? failure : 1));
-    await expect.poll(() => labels().at(-1)).toBe("1 change");
+    const answers: [Answer, Answer] = [() => 1, failure];
+    const { container, labels, open } = openDays(answers);
+    const shown = () => container.querySelector('[role="alert"]')?.textContent;
+    await expect.poll(shown).toBe("Not loadedTry again");
     globalThis.reportError = report;
-    expect([labels().slice(0, 4), container.querySelectorAll("svg").length, reported]).toEqual([
-        ["1 change", "1 change", "Not loaded", "1 change"],
-        1,
-        [failure],
-    ]);
+    expect([labels().at(-1), open(), reported]).toEqual([undefined, 0, [failure]]);
+
+    // press the button
+    answers[1] = () => 0;
+    container.querySelector<HTMLElement>('[role="alert"] button')?.click();
+    await expect.poll(() => labels().at(-1)).toBe("1 change");
+    expect([shown(), open()]).toEqual([undefined, 2]);
+});
+
+test("count from the first day to the end of the last", async () => {
+    const { open, started, filters } = openDays([undefined, undefined]);
+    await expect.poll(open).toBe(2);
+    const [starts = []] = started;
+    const range = { gte: starts[0], lte: (starts.at(-1) ?? 0) + 86_400_000 - 1 };
+    const within = { AND: [{}, { endedAt: range }] };
+    expect(filters).toEqual([within, { AND: [within, { deletedAt: { isNotNull: true } }] }]);
 });
 
 test("close the counts with the page", async () => {
-    // leave the page while four days and today have no answer
-    const { unmount, open, started } = openDays(() => undefined);
-    await expect.poll(() => open.size).toBe(5);
+    // leave the page before the counts are in
+    const { unmount, open } = openDays([undefined, undefined]);
+    await expect.poll(open).toBe(2);
     unmount();
-    await expect.poll(() => open.size).toBe(0);
-    expect(started.length).toBe(5);
+    await expect.poll(open).toBe(0);
 });
 
 test("choose and clear days before their counts", async () => {
     // press a day, press it again, then clear another by Escape
-    const { container, pressed, open } = openDays(() => undefined);
-    await expect.poll(() => open.size).toBe(5);
+    const { container, pressed, open } = openDays([undefined, undefined]);
+    await expect.poll(open).toBe(2);
     const buttons = [...container.querySelectorAll("button")].toReversed();
     const chosen = [
         () => buttons[3]?.click(),

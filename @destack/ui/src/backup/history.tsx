@@ -205,7 +205,7 @@ export function BackupHistoryDays(): JSX.Element {
         <ObjectFilterDays
             object={revision}
             field="endedAt"
-            count={(filter) => query.countWhere(filter)}
+            count={(starts, filter) => query.countBy("endedAt", starts, filter)}
             removal={REMOVAL}
             marks={marks()}
         />
