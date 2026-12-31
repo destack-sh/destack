@@ -345,6 +345,9 @@ async function* rowsOf(
             rewritten.push(rewrite === undefined ? row : await rewrite(table, row));
         }
         yield rewritten;
+
+        // let other tasks run after each read
+        await database.state.environment.scheduler.yield();
     } while (last !== undefined);
 }
 

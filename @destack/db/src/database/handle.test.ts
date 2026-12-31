@@ -1,5 +1,5 @@
 import { type Digest, schema } from "@destack/schema";
-import { expect, onTestFinished, refusal, test } from "@destack/test";
+import { expect, onTestFinished, refusal, test, vi } from "@destack/test";
 import { TestDatabase } from "../test/database.ts";
 import { MemoryContentStore } from "@destack/resource";
 import { defineTable, eq, Expression, integer, TABLE, text } from "../index.ts";
@@ -327,4 +327,23 @@ test("restore changed pages only", async () => {
         pages: [42, 3, 3],
         read: new Set([digest, base, ...left, ...arrived]),
     });
+});
+
+test("yield after each read of a table", async () => {
+    // write rows of three reads
+    const [source] = await openPair();
+    await source.database.insert(attachment).values(
+        Array.from({ length: 300 }, (_, index) => ({
+            id: `attachment-${index}`,
+            scope: "space",
+            title: `Plan ${index}`,
+            file: SHARED,
+        })),
+    );
+
+    // count the turns other tasks get
+    const { environment } = source.database.state;
+    const yielded = vi.spyOn(environment.scheduler, "yield");
+    await DatabaseHandle.snapshot(source, new MemoryContentStore(environment.crypto));
+    expect(yielded.mock.calls.length).toBe(3);
 });
