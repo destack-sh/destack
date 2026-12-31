@@ -50,7 +50,7 @@ test("report a failing worker", async () => {
     // start it and take its failure
     const { workers } = simulation.environment("tab");
     const worker = workers.start((Worker) => new Worker(failing, { type: "module" }));
-    const failures: string[] = [];
+    const failures: (string | undefined)[] = [];
     worker.addEventListener("error", (event) => failures.push(event.message));
     await simulation.idle();
 

@@ -67,6 +67,32 @@ test("stop the started worker when its request fails", async () => {
     expect(stopped?.aborted).toBe(true);
 });
 
+test("fail with the page's failed worker", async () => {
+    // start a page's worker whose module did not load
+    await using simulation = testSimulation();
+    simulation.workers.define(DEVICE, () => undefined);
+    const tab = new BrowserSimulation(simulation, {}).environment("tab");
+    const thread = tab.workers.start((Worker) => new Worker(DEVICE, { type: "module" }));
+    const failures: unknown[] = [];
+    const starting = DeviceElection.worker(
+        DEVICE,
+        "device",
+        Promise.resolve({}),
+        tab,
+        () => thread,
+        Promise.resolve({}),
+    )((error) => failures.push(error), new AbortController().signal);
+
+    // expect the start and the page to fail with it
+    const failure = ObjectError.of(
+        "DATABASE_UNAVAILABLE",
+        "database 'device' is unavailable: its worker failed: its module did not load",
+        { cause: new Error("its module did not load") },
+    );
+    await expect(starting).rejects.toEqual(failure);
+    expect(failures).toEqual([failure]);
+});
+
 test("stop a worker as its page leaves", async () => {
     // define a device worker that serves and never closes, as a page in the browser's cache freezes it
     await using simulation = testSimulation();

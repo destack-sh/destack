@@ -1,5 +1,10 @@
 import { type JsonObject, schema } from "@destack/schema";
-import { type Environment, waitAborted } from "@destack/environment";
+import {
+    type Environment,
+    waitAborted,
+    WorkerFailure,
+    type WorkerThread,
+} from "@destack/environment";
 import type {} from "@destack/environment/browser";
 import { broadcastChannel } from "@destack/db/channel";
 import { TelemetryScope } from "@destack/telemetry";
@@ -245,7 +250,8 @@ export class DeviceElection {
         name: string,
         request: Promise<JsonObject>,
         environment: Environment<"storage" | "workers" | "display">,
-        takePreloaded?: () => ReturnType<Environment<"workers">["workers"]["start"]> | undefined,
+        adopt?: () => WorkerThread | undefined,
+        failure?: Promise<WorkerFailure>,
     ): BrowserTabWorker {
         return async (fail, signal) => {
             // ask to persist the storage beside the start, as a browser may wait for the person's answer
@@ -257,9 +263,10 @@ export class DeviceElection {
                 .persist()
                 .catch((error: unknown) => globalThis.reportError(error));
 
-            // adopt a pre-started worker when available, else start one loading its modules
+            // adopt the page's worker, else start one loading its modules
+            const adopted = adopt?.();
             const worker =
-                takePreloaded?.() ??
+                adopted ??
                 environment.workers.start(
                     (Worker) => new Worker(module, { type: "module", name: `destack:${name}` }),
                 );
@@ -277,7 +284,7 @@ export class DeviceElection {
             let isServing = false;
             const serving = Promise.withResolvers<void>();
             serving.promise.catch(() => undefined);
-            const refuse = (message: string, stack?: string) => {
+            const refuse = (message = "its module did not load", stack?: string) => {
                 // keep the worker's failure and stack as the cause
                 const cause = new Error(message);
                 if (stack !== undefined) {
@@ -304,12 +311,16 @@ export class DeviceElection {
                 }
             });
 
-            // take an uncaught error as its failure until it serves, which then tells of its own
-            worker.addEventListener("error", (event) => {
-                if (!isServing) {
-                    refuse(event.message);
-                }
-            });
+            // read an uncaught error as its failure until it serves, the page's own from its start
+            const known = adopted === undefined ? undefined : failure;
+            const failing = known ?? WorkerFailure.of(worker);
+            failing
+                .then(({ message }) => {
+                    if (!isServing) {
+                        refuse(message);
+                    }
+                })
+                .catch((error: unknown) => globalThis.reportError(error));
 
             // stop waiting for it once the page leaves the election
             const leaving = waitAborted(signal).then(() => signal.throwIfAborted());

@@ -1,6 +1,6 @@
 import { principal } from "@destack/access";
 import { BrowserClient } from "@destack/account/browser";
-import type { Environment } from "@destack/environment";
+import type { Environment, WorkerFailure, WorkerThread } from "@destack/environment";
 import type { BrowserCapability } from "@destack/environment/browser";
 import type { ObjectType } from "@destack/object";
 import type { ObjectStoreDescription } from "@destack/object/client";
@@ -32,8 +32,8 @@ export class PageDevice {
     #base: ChannelReplica | undefined;
     /** The store descriptions cached for the window, by scope. */
     readonly #descriptions = new Map<string, Promise<ObjectStoreDescription>>();
-    /** Terminate a pre-started worker if another tab already led the device election. */
-    readonly #discardPreloaded: () => void;
+    /** Terminate the page's worker while another tab leads the device. */
+    readonly #discard: () => void;
 
     /** Stand with a context, the device's name, session, election and browser subject. */
     private constructor(
@@ -42,7 +42,7 @@ export class PageDevice {
         session: string | null,
         election: DeviceElection,
         subject: Promise<Subject | undefined>,
-        discardPreloaded: () => void = () => undefined,
+        discard: () => void,
     ) {
         // set the device's fields
         this.context = context;
@@ -50,7 +50,7 @@ export class PageDevice {
         this.session = session;
         this.election = election;
         this.subject = subject;
-        this.#discardPreloaded = discardPreloaded;
+        this.#discard = discard;
     }
 
     /** Whether an attached trusted view in this window shares this user's device. */
@@ -93,7 +93,7 @@ export class PageDevice {
         });
         this.#base = base;
         void base.$ready.then(
-            () => this.#discardPreloaded(),
+            () => this.#discard(),
             () => undefined,
         );
 
@@ -124,7 +124,7 @@ export class PageDevice {
             await this.#base.$close();
         }
         await this.election.close();
-        this.#discardPreloaded();
+        this.#discard();
     }
 
     /** Ask for the person's device of an installation, at the page's log level. */
@@ -160,48 +160,40 @@ export class PageDevice {
         authorization: { readonly root: string; readonly session: string | null },
         subject: Promise<Subject | undefined>,
         environment: Environment<"workers" | BrowserCapability>,
-        preloaded?: ReturnType<Environment<"workers">["workers"]["start"]>,
+        thread?: WorkerThread,
+        failure?: Promise<WorkerFailure>,
     ): PageDevice {
         // ask for the person's device of the installation
         const name = `${context.installation.id}.${context.user.id}`;
         const request = PageDevice.#request(context, authorization, subject, environment);
 
-        // adopt a pre-started worker if this tab leads, else terminate it once another tab serves
-        let unused = preloaded;
-        const takePreloaded = () => {
-            const adopted = unused;
+        // run the page's worker if this tab leads, else terminate it once another tab serves
+        let unused = thread;
+        const adopt = () => {
+            const first = unused;
             unused = undefined;
 
-            return adopted;
+            return first;
         };
-        const discardPreloaded = () => {
-            unused?.terminate();
-            unused = undefined;
-        };
+        const discard = () => adopt()?.terminate();
 
         // lead the device
         const election = DeviceElection.start(
             name,
             context.link,
-            DeviceElection.worker(worker, name, request, environment, takePreloaded),
+            DeviceElection.worker(worker, name, request, environment, adopt, failure),
             environment,
         );
 
-        return new PageDevice(
-            context,
-            name,
-            authorization.session,
-            election,
-            subject,
-            discardPreloaded,
-        );
+        return new PageDevice(context, name, authorization.session, election, subject, discard);
     }
 
     /** Start the device of the page's context. */
     static read(
         worker: URL,
         environment: Environment<"workers" | BrowserCapability>,
-        preloaded?: ReturnType<Environment<"workers">["workers"]["start"]>,
+        thread: WorkerThread,
+        failure?: Promise<WorkerFailure>,
     ): PageDevice {
         // read the view's context from the page
         const element = document.getElementById(CONTEXT_ELEMENT);
@@ -226,6 +218,15 @@ export class PageDevice {
         // authorize by the origin's cookie
         const authorization = { root: `${origin}${context.base}`, session: null };
 
-        return PageDevice.start(worker, context, authorization, subject, environment, preloaded);
+        // start with the worker of the page's entry
+        return PageDevice.start(
+            worker,
+            context,
+            authorization,
+            subject,
+            environment,
+            thread,
+            failure,
+        );
     }
 }
