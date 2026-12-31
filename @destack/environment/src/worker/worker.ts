@@ -1,9 +1,15 @@
+/** Why a worker failed, without a message where its module did not load. */
+export interface WorkerFailure {
+    /** The message of the uncaught error. */
+    readonly message?: string;
+}
+
 /** The events a worker sends its parent: its messages, and its failure to load or run. */
 export interface WorkerEventMap {
     /** A message the worker sent. */
     readonly message: MessageEvent;
     /** The worker's failure to load or run, as the platform's `ErrorEvent` has it. */
-    readonly error: { readonly message: string };
+    readonly error: WorkerFailure;
 }
 
 /** A running worker thread, as the platform's `Worker` has it. */
@@ -17,6 +23,14 @@ export interface WorkerThread {
     ) => void;
     /** Stop the worker at once. */
     readonly terminate: () => void;
+}
+
+/** A worker started before the code that uses it loads. */
+export interface PreloadedWorker {
+    /** The worker. */
+    readonly thread: WorkerThread;
+    /** Its first failure, absent for a page that an earlier engine built. */
+    readonly failure?: Promise<WorkerFailure>;
 }
 
 /** A constructor of module workers, as the platform's `Worker` has it. */

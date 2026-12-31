@@ -1,6 +1,11 @@
 import { principal } from "@destack/access";
 import { BrowserClient } from "@destack/account/browser";
-import type { Environment } from "@destack/environment";
+import type {
+    Environment,
+    PreloadedWorker,
+    WorkerFailure,
+    WorkerThread,
+} from "@destack/environment";
 import type { BrowserCapability } from "@destack/environment/browser";
 import type { ObjectType } from "@destack/object";
 import type { ObjectStoreDescription } from "@destack/object/client";
@@ -160,7 +165,7 @@ export class PageDevice {
         authorization: { readonly root: string; readonly session: string | null },
         subject: Promise<Subject | undefined>,
         environment: Environment<"workers" | BrowserCapability>,
-        preloaded?: ReturnType<Environment<"workers">["workers"]["start"]>,
+        preloaded?: PreloadedWorker,
     ): PageDevice {
         // ask for the person's device of the installation
         const name = `${context.installation.id}.${context.user.id}`;
@@ -175,7 +180,7 @@ export class PageDevice {
             return adopted;
         };
         const discardPreloaded = () => {
-            unused?.terminate();
+            unused?.thread.terminate();
             unused = undefined;
         };
 
@@ -201,7 +206,8 @@ export class PageDevice {
     static read(
         worker: URL,
         environment: Environment<"workers" | BrowserCapability>,
-        preloaded?: ReturnType<Environment<"workers">["workers"]["start"]>,
+        thread?: WorkerThread,
+        failure?: Promise<WorkerFailure>,
     ): PageDevice {
         // read the view's context from the page
         const element = document.getElementById(CONTEXT_ELEMENT);
@@ -225,6 +231,12 @@ export class PageDevice {
 
         // authorize by the origin's cookie
         const authorization = { root: `${origin}${context.base}`, session: null };
+
+        // adopt the worker the page's entry started, with the failure it heard since
+        const preloaded =
+            thread === undefined
+                ? undefined
+                : { thread, ...(failure === undefined ? {} : { failure }) };
 
         return PageDevice.start(worker, context, authorization, subject, environment, preloaded);
     }
