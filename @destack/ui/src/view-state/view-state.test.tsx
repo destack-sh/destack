@@ -89,7 +89,7 @@ test("describe a recovering failure", () => {
     expect(drawn).toEqual([
         "Not available right nowTrying again…",
         "Something went wrongTrying again…",
-        "Not available right nowSomething stopped in your browser. Reload the page.Reload",
+        "Not available right nowSomething stopped in your browser.Reload",
     ]);
 });
 
@@ -171,7 +171,7 @@ test("load the page again for a failed device", () => {
         reloads: reloaded.mock.calls.length,
         retries,
     }).toEqual({
-        text: "Not available right nowSomething stopped in your browser. Reload the page.Reload",
+        text: "Not available right nowSomething stopped in your browser.Reload",
         reloads: 1,
         retries: [],
     });

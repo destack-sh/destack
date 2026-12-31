@@ -7,6 +7,7 @@ import {
     defineStatus,
     type JSX,
     onCleanup,
+    reload,
     Show,
     type StatusContent,
     StatusItem,
@@ -228,6 +229,32 @@ export function SyncStatus(): JSX.Element {
                 icon: "triangle-exclamation-point",
                 tone: "warning",
                 ...(description === null ? {} : { rows: [{ text: locale().render(description) }] }),
+            };
+        }
+        // stopped until a new page starts
+        else if (
+            state.connection.status === "offline" &&
+            ViewState.isReloaded(state.connection.failure)
+        ) {
+            const { failure } = state.connection;
+            const { title } = ViewState.describe(ViewState.of(failure));
+            const { description, arguments: values } = actions.describe(failure, []);
+
+            return {
+                text: locale().render(title),
+                icon: "triangle-exclamation-point",
+                tone: "warning",
+                rows: [
+                    {
+                        text: locale().render(description ?? title, values),
+                        actions: [
+                            {
+                                title: locale().render(reload.title),
+                                action: reload.reference,
+                            },
+                        ],
+                    },
+                ],
             };
         }
         // offline, with changes waiting to sync

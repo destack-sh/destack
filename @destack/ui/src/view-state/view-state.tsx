@@ -48,12 +48,6 @@ const appear = style.keyframes({
     to: { opacity: 1 },
 });
 
-/** The failures a page keeps: of its device, and of a module, which Safari imports only once. */
-const RELOADED_REASONS: ReadonlySet<string> = new Set([
-    "DATABASE_UNAVAILABLE",
-    "MODULE_UNREACHABLE",
-]);
-
 /** The styles of a view's states. */
 const styles = style.create({
     // show a start only once it takes a while
@@ -140,7 +134,7 @@ function Errored(
     const shown = () => ViewState.of(properties.failure);
     const isPassing = () =>
         shown() === "failed" || (shown() !== "starting" && Failure.isTransient(properties.failure));
-    const isReloaded = () => RELOADED_REASONS.has(properties.failure.reason);
+    const isReloaded = () => ViewState.isReloaded(properties.failure);
     const isRetried = () => isPassing() && (properties.retry !== null || isReloaded());
     const isPage = () => properties.room !== "part";
     const isSignedOut = () =>
