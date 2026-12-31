@@ -75,7 +75,7 @@ export function CounterBadge(properties: CounterBadgeProperties): JSX.Element {
                                 : locale().render(t.context("label")`New`);
                         },
                         get children() {
-                            return isNumber() ? locale().number(badge().count) : undefined;
+                            return isNumber() ? locale().count(badge().count) : undefined;
                         },
                     },
                 );

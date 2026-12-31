@@ -1207,7 +1207,7 @@ export function ObjectListGroupCount(): JSX.Element {
     const count = () => {
         const objects = heading.state.count(heading.group);
 
-        return objects === undefined ? undefined : locale().number(objects);
+        return objects === undefined ? undefined : locale().count(objects);
     };
 
     return (

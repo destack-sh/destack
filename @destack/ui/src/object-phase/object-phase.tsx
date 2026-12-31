@@ -199,7 +199,7 @@ function ObjectPhaseList(properties: ObjectPhaseSectionProperties): JSX.Element 
                         {locale().capitalize(locale().render(object.declared.title, { count: 2 }))}
                     </SectionTitle>
                     <AsyncBoundary fallback={null}>
-                        <SectionCount>{locale().number(query.count())}</SectionCount>
+                        <SectionCount>{locale().count(query.count())}</SectionCount>
                     </AsyncBoundary>
                     <SectionActions>
                         <ObjectPhaseActions query={query} />

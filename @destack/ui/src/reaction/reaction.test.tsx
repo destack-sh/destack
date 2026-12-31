@@ -39,7 +39,7 @@ test("toggle one's reaction", () => {
     }).toEqual({
         read: [
             ["\u2068🎉\u2069, 1 person", "false", "🎉1"],
-            ["\u2068👀\u2069, 1,200 people", "true", "👀1,200"],
+            ["\u2068👀\u2069, 1,200 people", "true", "👀1.2K"],
         ],
         given: [true, false],
         label: "Reactions",

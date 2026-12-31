@@ -121,7 +121,7 @@ export function Reaction(properties: ReactionProperties): JSX.Element {
             {contentOr(properties, () => (
                 <>
                     <span>{properties.emoji}</span>
-                    <span {...style.attrs(styles.count)}>{locale().number(properties.count)}</span>
+                    <span {...style.attrs(styles.count)}>{locale().count(properties.count)}</span>
                 </>
             ))}
         </Toggle>

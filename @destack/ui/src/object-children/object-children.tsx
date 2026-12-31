@@ -153,7 +153,7 @@ function ObjectChildrenCount(properties: {
                 completed={completed().length}
                 total={object.isCompletable ? total() : 0}
             >
-                {locale().number(properties.rows.length)}
+                {locale().count(properties.rows.length)}
             </ObjectCompletion>
         </SectionCount>
     );
