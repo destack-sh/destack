@@ -1,6 +1,5 @@
 import { BunEnvironment } from "@destack/environment/bun";
 import { brand } from "@destack/theme/brand.stylex";
-import { placement } from "@destack/theme/mark";
 import { planet, type PlanetSize } from "@destack/theme/planet";
 import { DUNE } from "./banner/dune.ts";
 
@@ -24,7 +23,7 @@ const MACOS_FILES: readonly (readonly [file: string, pixels: number, size: Plane
     ["icon_16x16", 16, "tiny"],
     ["icon_16x16@2x", 32, "tiny"],
     ["icon_32x32", 32, "small"],
-    ["icon_32x32@2x", 64, "small"],
+    ["icon_32x32@2x", 64, "medium"],
     ["icon_128x128", 128, "large"],
     ["icon_128x128@2x", 256, "large"],
     ["icon_256x256", 256, "large"],
@@ -66,6 +65,9 @@ const DESKTOP = `${directory}/../../@destack/desktop/native`;
 /** The company page's directory, which serves a copy of the icon. */
 const COMPANY = `${directory}/../company/public`;
 
+/** The public files of the site, whose icon heads every email. */
+const SITE = `${directory}/../site/public`;
+
 /** Run a program, failing with what it printed. */
 async function run(words: readonly string[]): Promise<void> {
     const { code, stderr } = await process.run([...words]);
@@ -89,13 +91,13 @@ function tile(channel: Channel, size: PlanetSize, corner: number, room = 0): str
     // leave the room around the tile clear
     const side = 32 + 2 * room;
     const { globe, night } = PLANETS[channel];
-    const isDotted = size === "large";
-    const colors = { ring: brand.cream, globe, night: isDotted ? null : night };
-    const mark = planet.draw({ size, ...colors, id: "mark" });
+    const isDithered = size === "large" || size === "medium";
+    const colors = { ring: brand.cream, globe, night: isDithered ? null : night };
+    const mark = planet.draw({ size, place: "tile", ...colors, id: "mark" });
 
     return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${-room} ${-room} ${side} ${side}">
   <rect width="32" height="32" rx="${corner}" fill="${brand.space}"/>
-  <g transform="${placement[size]}">${mark}</g>
+  ${mark}
 </svg>
 `;
 }
@@ -107,12 +109,11 @@ async function generateIcon(channel: Channel): Promise<void> {
     await files.writeTextFile(`${icon}.svg`, tile(channel, "large", 0));
     await files.writeTextFile(`${icon}-rounded.svg`, tile(channel, "small", CORNER));
 
-    // render both at each size, the 180 pixel one for a home screen of 60 points
+    // render both at each size
     for (const pixels of ICON_SIZES) {
-        const size = pixels === 180 ? "small" : "large";
         const suffix = pixels === 1024 ? "" : `-${pixels}`;
-        await render(tile(channel, size, 0), `${icon}${suffix}.png`, pixels);
-        await render(tile(channel, size, CORNER), `${icon}-rounded${suffix}.png`, pixels);
+        await render(tile(channel, "large", 0), `${icon}${suffix}.png`, pixels);
+        await render(tile(channel, "large", CORNER), `${icon}-rounded${suffix}.png`, pixels);
     }
 }
 
@@ -141,7 +142,14 @@ async function generateDesktop(): Promise<void> {
 
     // render the glyph in black alone
     const ink = "#000";
-    const glyph = planet.draw({ size: "tiny", ring: ink, globe: ink, night: ink, id: "mark" });
+    const glyph = planet.draw({
+        size: "tiny",
+        place: "tile",
+        ring: ink,
+        globe: ink,
+        night: ink,
+        id: "mark",
+    });
     const tray = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">${glyph}</svg>`;
     await render(tray, `${DESKTOP}/icons/tray.png`, 44);
 }
@@ -182,6 +190,7 @@ for (const channel of ["", "-local"] as const) {
 }
 await generateDesktop();
 await files.copyFile(`${directory}/icon/icon-rounded.svg`, `${COMPANY}/destack.svg`);
+await files.copyFile(`${directory}/icon/icon-rounded-180.png`, `${SITE}/icon.png`);
 await generateFavicon();
 
 // generate each social layout

@@ -29,7 +29,7 @@ export const banner = import.meta.resolve("@platform/brand/banner/og.png");
 ```
 
 Every asset has an SVG drawing, and most have rasters beside it.
-The planet has dots where it shows at 80 pixels or more, and a plain night side below.
+The planet's night side has fine pixels from 128 pixels, larger ones from 64, and is plain below.
 
 | Directory   | What it holds                                                       |
 | ----------- | ------------------------------------------------------------------- |
@@ -40,7 +40,7 @@ The planet has dots where it shows at 80 pixels or more, and a plain night side 
 
 ### Generation
 
-`generate` draws the icons, favicons and banners, and copies them to the desktop and the company page.
+`generate` draws the icons, favicons and banners, and copies them to the desktop, the company page and the site.
 It needs `rsvg-convert`, and `iconutil` of macOS.
 
 ```sh
