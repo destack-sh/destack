@@ -352,6 +352,16 @@ export class BuildStore<
         if (heads.size < builds.length) {
             return false;
         }
+
+        // require the list of exports of each, which may have been in a former layer
+        const manifests = [...(await this.readers(builds)).values()].map((each) => each.manifest);
+        const lists = manifests.flatMap((each) => BuildManifest.listFiles(each, ["exports"]));
+        const isStored = await this.has(lists.map(({ digest }) => digest));
+        const others = lists.filter((_list, index) => isStored[index] !== true);
+        const sources = await Promise.all(others.map(({ digest }) => this.#sourceOf(digest)));
+        if (sources.includes(undefined)) {
+            return false;
+        }
         const opened = await this.readers(builds, ["exports"]);
 
         // require each runtime's outputs of the root and of the builds it loads

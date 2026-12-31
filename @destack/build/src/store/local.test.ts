@@ -633,6 +633,53 @@ test("keep overlay images while mounted", async () => {
     expect([isKept, await reopened.contains(image)]).toEqual([true, false]);
 });
 
+test("pull a list of exports once its layer is gone", async () => {
+    // layer a build that has the same exports as another one
+    const simulation = testSimulation();
+    const environment = simulation.environment("test");
+    const { files, crypto } = environment;
+    const directory = await files.makeTemporaryDirectory("test-stores-");
+    await using store = await LocalBuildStore.open(join(directory, "store"), environment);
+    await using distributor = await LocalBuildStore.temporary(environment);
+    const digest = await distributor.put(await written("export const answer = 42;", crypto));
+    const shipped = await distributor.put(await written("export const answer = 43;", crypto));
+    const image = await imageAlone(distributor, shipped);
+    const distribution = join(directory, "distribution");
+    await distributor.writeLayer([image], [], distribution, "computer");
+
+    // pull the other one over the layer
+    const root = { kind: "manifest", digest } as const;
+    const path = join(directory, "pulled");
+    const options = {
+        blobs: store.blobs,
+        directory: path,
+        trees: LocalBuildStore.ownedTrees(path),
+        environment,
+    };
+    const lists = BuildManifest.listFiles(await distributor.get(digest), ["exports"]);
+    const list = present(lists[0], "the list of exports").digest;
+    const isLoadable: boolean[] = [];
+    {
+        await using layered = await LocalBuildStore.of({
+            ...options,
+            layer: await BuildLayer.open(distribution, environment),
+        });
+        const entries = distributor.closure(root, {
+            runtimes: ["bun"],
+            has: [{ kind: "file", digest: list }],
+        });
+        await layered.write(entries, BuildOrigin.machine);
+        isLoadable.push(await layered.isLoadable(root, ["bun"]));
+    }
+
+    // pull it again over an empty layer
+    await using reopened = await LocalBuildStore.of(options);
+    isLoadable.push(await reopened.isLoadable(root, ["bun"]));
+    await reopened.pull(distributor, root, ["bun"], BuildOrigin.machine);
+    isLoadable.push(await reopened.isLoadable(root, ["bun"]));
+    expect(isLoadable).toEqual([true, false, true]);
+});
+
 test("pull the outputs a runtime loads once a layer is gone", async () => {
     // layer an image of an application beside a library it never imports
     const simulation = testSimulation();
