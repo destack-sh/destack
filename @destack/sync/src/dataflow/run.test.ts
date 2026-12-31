@@ -1,12 +1,13 @@
-import { sql } from "@destack/db";
+import { Change, type Condition, type LogPosition, sql, type Table } from "@destack/db";
 import type { Simulation } from "@destack/environment/simulation";
 import { present, schema } from "@destack/schema";
 import { expect, refusal, test } from "@destack/test";
 import { testSimulation } from "@destack/test/world";
-import { type Audience, EVERYONE } from "../feed/audience.ts";
+import { type Audience, EVERYONE, Invalidation } from "../feed/audience.ts";
+import { Feed } from "../feed/feed.ts";
 import { ConditionAudience } from "../feed/test/audience.ts";
 import type { Query } from "../query/query.ts";
-import { note, open, relations, START, task } from "../test/fixture.ts";
+import { comment, note, open, relations, START, task } from "../test/fixture.ts";
 import { Dataflow } from "./dataflow.ts";
 import { Run } from "./run.ts";
 
@@ -188,5 +189,148 @@ test("read the watched changes once per run", async () => {
             ["t3", "t2"],
         ],
         reads: 1,
+    });
+});
+
+/** Share a task with a person: a note in the person's scope, titled by the task. */
+function share(person: string, id: string) {
+    return {
+        id: `${person} ${id}`,
+        title: id,
+        scope: person,
+        subtitle: null,
+        views: 0n,
+        labels: [],
+        editedAt: 0,
+    };
+}
+
+/** Decide each task by a person's shares, whose changes invalidate it. */
+function audienceOf(person: string, feed: Feed): Audience {
+    return {
+        ...EVERYONE,
+        key: person,
+        watches: (tables) =>
+            (tables.has(task) ? [note] : [note, comment]).map((table) => ({
+                table,
+                scopes: "every",
+            })),
+        candidates: async () =>
+            sql`${task.id} IN (SELECT ${note.title} FROM ${note} WHERE ${note.scope} = ${person})`,
+        visible: async (_table, rows, at) => {
+            const shares = await feed
+                .at(at)
+                .read(note)
+                .findMany({ where: { scope: person } });
+            const ids = new Set<unknown>(shares.map(({ title }) => title));
+
+            return new Set(rows.flatMap((row, index) => (ids.has(row["id"]) ? [index] : [])));
+        },
+        invalidates: async (changes) => ({
+            ...Invalidation.none,
+            rows: async (snapshots) => {
+                const keys = changes.map((change) => [Change.image(change)["id"]]);
+                const read = await Promise.all(
+                    snapshots.map((snapshot) => snapshot.select(note, ["id"], keys)),
+                );
+                const ids = read.flat().map((row) => schema.string().parse(row["title"]));
+
+                return new Map<Table, Condition>([[task, { id: { in: ids } }]]);
+            },
+        }),
+    };
+}
+
+test("read only the changes deciding a table", async () => {
+    // share tasks with two people, a note naming the person and the task of each share
+    const simulation = testSimulation({ seed: 1, start: START });
+    const database = await open({ simulation });
+    await database.transaction(async (transaction) => {
+        await transaction.insert(task).values(
+            [0, 1, 2, 3].map((rank) => ({
+                id: `t${rank}`,
+                scope: "inbox",
+                projectId: null,
+                state: "open",
+                rank,
+                points: null,
+                title: null,
+                isSecret: false,
+            })),
+        );
+        await transaction
+            .insert(note)
+            .values([share("ana", "t0"), share("ana", "t2"), share("ben", "t3")]);
+    });
+    const position = await database.log.position();
+
+    // move the first task's share from one person to the other, after many comments
+    await database.transaction(async (transaction) => {
+        await transaction.insert(comment).values(
+            Array.from({ length: 100 }, (_, index) => ({
+                id: `c${index}`,
+                scope: "inbox",
+                taskId: null,
+                position: index,
+            })),
+        );
+        await transaction.delete(note).where(sql`${note.id} = 'ana t0'`);
+        await transaction.insert(note).values(share("ben", "t0"));
+    });
+    const head = await database.log.position();
+
+    // read two ordered lists of each person before the move and after it, with the log reads
+    const read = async (person: string, at: LogPosition) => {
+        const feed = new Feed(database, [task, note, comment]);
+        const audience = audienceOf(person, feed);
+        const flow = new Dataflow(
+            { first: FIRST, last: { ...FIRST, orderBy: { rank: "desc" } } },
+            {
+                audience,
+                database,
+                changesThrough: Dataflow.changesThrough(database),
+                isMaterialized: true,
+            },
+        );
+        const count = simulation.telemetry.spans.length;
+        await flow.load(new Run(database, at, audience, [], feed));
+        const reads = simulation.telemetry.spans
+            .slice(count)
+            .filter((span) => span.name === "destack.log.read");
+        const rows = reads.map((span) => Number(span.attributes["db.response.returned_rows"] ?? 0));
+        const lists = [await flow.read("first"), await flow.read("last")];
+
+        return {
+            lists: lists.map((list) => list.map(({ row }) => row["id"])),
+            reads: reads.length,
+            most: Math.max(0, ...rows),
+        };
+    };
+    expect({
+        before: [await read("ana", position), await read("ben", position)],
+        after: [await read("ana", head), await read("ben", head)],
+    }).toEqual({
+        before: [
+            {
+                lists: [
+                    ["t0", "t2"],
+                    ["t2", "t0"],
+                ],
+                reads: 3,
+                most: 2,
+            },
+            { lists: [["t3"], ["t3"]], reads: 3, most: 2 },
+        ],
+        after: [
+            { lists: [["t2"], ["t2"]], reads: 0, most: 0 },
+            {
+                lists: [
+                    ["t0", "t3"],
+                    ["t3", "t0"],
+                ],
+                reads: 0,
+                most: 0,
+            },
+        ],
     });
 });
