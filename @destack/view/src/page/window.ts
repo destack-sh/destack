@@ -19,12 +19,22 @@ export const WindowSize = schema.enum(["compact", "medium", "expanded"]);
 /** A window's size class. */
 export type WindowSize = schema.Infer<typeof WindowSize>;
 
+/** The frame around a window that stands inside a page, such as a phone drawn on it. */
+export type WindowFrame = {
+    /** The name the frame's element gives as its CSS anchor. */
+    readonly anchor: string;
+    /** The radius of the frame's lower corners, as a CSS length. */
+    readonly radius: string;
+};
+
 /** The window around a page, whose size a framed page takes from its shell. */
 export class PageWindow {
     /** The window's size class: the one the shell told, else the page's own. */
     readonly size: Accessor<WindowSize>;
     /** The room a home indicator takes at the bottom, in CSS pixels. */
     readonly bottom: Accessor<number>;
+    /** The frame sheets rise in, null for the viewport. */
+    readonly frame: WindowFrame | null;
     /** Whether the inspector is open beside the page. */
     readonly isInspecting: Accessor<boolean>;
     /** Follow the inspector of the page's own shell. */
@@ -36,9 +46,14 @@ export class PageWindow {
     /** Set whether the inspector is open. */
     readonly #setInspecting: (isInspecting: boolean) => void;
 
-    /** Start at the page's own size class and room. */
-    constructor(own: Accessor<WindowSize>, ownBottom: Accessor<number>) {
+    /** Start at the page's own size class and room, in a frame or the viewport. */
+    constructor(
+        own: Accessor<WindowSize>,
+        ownBottom: Accessor<number>,
+        frame: WindowFrame | null = null,
+    ) {
         // start with nothing told
+        this.frame = frame;
         const [size, setSize] = createSignal<WindowSize | undefined>(undefined, {
             ownedWrite: true,
             name: "page window size",
