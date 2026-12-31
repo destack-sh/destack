@@ -355,6 +355,29 @@ test("read own changes before the first write of a connection", async () => {
     );
 });
 
+test("read the latest own change", async () => {
+    // rename a note in a transaction after the one that wrote it
+    const { database } = await open();
+    await database.transaction((transaction) => transaction.insert(note).values(first).execute());
+    const reads = await database.transaction(async (transaction) => {
+        const none = await transaction.log.written();
+        await transaction.update(note).set({ title: "Renamed" }).where(eq(note.id, "a"));
+        const renamed = await transaction.log.written();
+        const { after } = await transaction.log.readTransaction({ tables: [note] });
+
+        // delete it, reading only what follows the rename
+        await transaction.delete(note).where(eq(note.id, "a"));
+        const last = await transaction.log.readTransaction({ tables: [note], after: renamed });
+
+        return {
+            none,
+            isLatest: renamed === after && last.after === (await transaction.log.written()),
+            changes: last.changes.map(({ operation, key }) => [operation, key]),
+        };
+    });
+    expect(reads).toEqual({ none: 0, isLatest: true, changes: [["delete", { id: "a" }]] });
+});
+
 test("read uncommitted own changes", async () => {
     const { database } = await open();
     await database.transaction((transaction) => transaction.insert(note).values(first).execute());
