@@ -309,6 +309,18 @@ export async function steppedUp(computer: TestComputer, space: Identifier<"space
     return computer.stack(space, await computer.token(elevated.id, space, MOVE_STEP_UP));
 }
 
+/** Serve a source space on one of the owner's computers, archived in a bucket. */
+export async function openComputer(bucket: (world: TestWorld) => Bucket) {
+    // serve the owner's home, whose managed computer hosts the relay
+    const world = await TestWorld.open(scenarios.home);
+    const home = await world.computer(HOME);
+
+    // serve the space through the relay
+    const source = await openEcho(world, "source", home.relay(), { bucket: bucket(world) });
+
+    return { world, source };
+}
+
 /** Serve a source space and a caller space on two of the owner's computers through a relay. */
 export async function openComputers(options?: {
     readonly buckets?: {
