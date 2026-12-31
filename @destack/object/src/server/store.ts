@@ -4976,6 +4976,13 @@ export class ObjectStore {
                         return [];
                     }
 
+                    // refuse a name that a job reads and its tables do not log
+                    for (const { controllers, projections } of declared) {
+                        for (const job of [...controllers, ...projections]) {
+                            ControlLoop.check(job);
+                        }
+                    }
+
                     // keep the running ones of the same packages
                     const entries = [...new Set([entry, ...declared.map((each) => each.owner)])];
                     const known = this.#kindSets.filter(

@@ -2738,7 +2738,7 @@ test("resolve, page and address a space's paths", async () => {
 });
 
 test("run the jobs of each served build's declarations", async () => {
-    // hear each word a build declares once a note changes, refusing a broken one
+    // hear each word a build declares once a note changes, refusing a broken one and a misnamed one
     const heard: string[] = [];
     const Word = schema.object({ word: schema.string() });
     const kind = new Kind(notesPackage.id, "word", Word, undefined);
@@ -2754,6 +2754,8 @@ test("run the jobs of each served build's declarations", async () => {
                     const projection = ObjectController.project(store, note, {
                         name: `hear.${word}`,
                         keys: word === "changed" ? "changed" : "all",
+                        reads:
+                            word === "misnamed" ? [{ table: page.table, fields: ["owner"] }] : [],
                         reconcile: async () => {
                             heard.push(word);
                         },
@@ -2787,8 +2789,9 @@ test("run the jobs of each served build's declarations", async () => {
     const notes = await serve(implementation, "notes");
     const listed = await serve(defineServer(pagesPackage, {}), "pages");
     const broken = await serve(defineServer(closingPackage, {}), "broken");
+    const misnamed = await serve(defineServer(labelsPackage, {}), "misnamed");
     await using fixture = await TestObjectStore.open({
-        packages: [notes, listed, broken],
+        packages: [notes, listed, broken, misnamed],
         simulation,
         scope: space.reference(Scope.universe.id, spaceId),
     });
@@ -2820,7 +2823,10 @@ test("run the jobs of each served build's declarations", async () => {
     const named = positions.filter((name) => name.endsWith("/example.note.hear.changed"));
     expect([both, failures, changed, named.length]).toEqual([
         ["notes", "pages"],
-        ["word 'broken' is invalid"],
+        [
+            "word 'broken' is invalid",
+            `job 'example.note.hear.misnamed' reads fields 'owner' that table '${page.table[TABLE].sqlName}' does not log`,
+        ],
         ["changed"],
         1,
     ]);
