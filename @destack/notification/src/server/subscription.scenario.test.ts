@@ -85,6 +85,23 @@ test("subscribe the author of an object only they read", async () => {
     ]);
 });
 
+test("skip an author who does not read the object", async () => {
+    // rename the journal of alice as bob, who may only change it
+    await using fixture = await TestNotification.open();
+    const { scope } = fixture;
+    const diary = await fixture.call("alice", journal.call("create", { ...scope, title: "Diary" }));
+    await fixture.space.role("keeper", [journal.permission("manage")], [fixture.subject("bob")]);
+    await fixture.wait(2);
+    await fixture.call("bob", journal.call("update", { ...journal.target(diary), title: "Log" }));
+    await fixture.wait(2);
+
+    // subscribe only alice
+    const subscriptions = await fixture.subscriptions();
+    expect(subscriptions.map((row) => [row.owner.id, row.reason])).toEqual([
+        [fixture.subject("alice").id, "author"],
+    ]);
+});
+
 test("notify nobody of a silent type", async () => {
     await using fixture = await TestNotification.open();
     const { scope } = fixture;
