@@ -13,6 +13,8 @@ export {
     groupShapes,
     pasteLook,
     pointer,
+    replacePicture,
+    resizeShapes,
     ungroupShapes,
     viewport,
 } from "./action.ts";

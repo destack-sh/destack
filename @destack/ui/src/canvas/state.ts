@@ -18,7 +18,7 @@ import { Scroll } from "../position/index.ts";
 import { Outline } from "./outline.ts";
 import { Snap } from "./snap.ts";
 import { CanvasPath } from "./path.ts";
-import { LEAST_SIDE } from "./picture.ts";
+import { type CanvasCrop, CanvasPicture, LEAST_SIDE } from "./picture.ts";
 import {
     clearSelection,
     duplicateItems,
@@ -31,6 +31,7 @@ import {
     zoomToSelection,
 } from "../action/action.ts";
 import {
+    adjustPictures,
     copyLook,
     lockTool,
     clearFill,
@@ -44,6 +45,11 @@ import {
     distributeShapes,
     editShape,
     flipShapes,
+    cropPicture,
+    resetPictureSize,
+    resizeShapes,
+    roundCorners,
+    uncropPictures,
     swapShapeSides,
     groupShapes,
     type LaserPoint,
@@ -668,6 +674,23 @@ export interface CanvasOptions {
     readonly backdrop?: CanvasBackdrop | undefined;
 }
 
+/** Report whether a form has the look of a picture, which a canvas of an earlier kit lacks. */
+export function isPictureForm(
+    form: CanvasForm,
+): form is Extract<CanvasForm, { readonly kind: "embed" }> {
+    return form.kind === "embed" && "crop" in form;
+}
+
+/** Report whether a form has corners to round. */
+function isCorneredForm(
+    form: CanvasForm,
+): form is Extract<CanvasForm, { readonly radius: number }> {
+    return (
+        isPictureForm(form) ||
+        (form.kind === "box" && form.outline !== "ellipse" && form.outline !== "cloud")
+    );
+}
+
 /** Report whether a shape has a width and height of its own, which swap. */
 function isSwappable(shape: CanvasShape): shape is CanvasShape & {
     readonly form: Extract<CanvasForm, { readonly width: number; readonly height: number }>;
@@ -765,12 +788,13 @@ export class CanvasState {
     readonly #setNode: (index: number | undefined) => void;
     /** Set whether a tool stays active after it draws a shape. */
     readonly #setToolLocked: (isLocked: boolean) => void;
-    /** The gesture under way: what stops it, and the selection before it. */
+    /** The gesture under way: what stops it, and the selection and previews before it. */
     #gesture:
         | {
               readonly stop: () => void;
               readonly selection: readonly string[];
               readonly shapes: ReadonlyMap<string, CanvasShape>;
+              readonly previews: ReadonlyMap<string, CanvasPreview>;
           }
         | undefined;
     /** Set the selection. */
@@ -1671,7 +1695,9 @@ export class CanvasState {
 
     /** Whether a person writes in a shape or draws strokes, which hides what selects. */
     isDrawing(): boolean {
-        return this.editing() !== undefined || STROKE_TOOLS.has(this.tool());
+        const isWriting = this.editing() !== undefined && this.editingPicture() === undefined;
+
+        return isWriting || STROKE_TOOLS.has(this.tool());
     }
 
     /** Read the shape a target in the page belongs to. */
@@ -1713,6 +1739,7 @@ export class CanvasState {
         const next = isAdded
             ? [...current, ...identifiers.filter((id) => !current.includes(id))]
             : identifiers;
+        this.#finishCrop(next.find((id) => id === untrack(this.editing)));
         this.#setSelection(next);
         if (!next.includes(untrack(this.editing) ?? "")) {
             this.#setEditing(undefined);
@@ -1768,11 +1795,18 @@ export class CanvasState {
         }
     }
 
-    /** Report whether a shape has a text to write or points to edit. */
+    /** Report whether a shape has a text to write, points to edit or a picture to crop. */
     #isEdited(id: string): boolean {
+        // crop only a picture the person may change
         const shape = untrack(this.byId).get(id);
+        const isCropped =
+            this.isEditable() && shape?.isLocked === false && this.options.images?.has(id) === true;
 
-        return shape !== undefined && !["stroke", "group", "embed"].includes(shape.form.kind);
+        return (
+            shape !== undefined &&
+            !["stroke", "group"].includes(shape.form.kind) &&
+            (shape.form.kind !== "embed" || isCropped)
+        );
     }
 
     /** List the shapes a box touches inside a parent, a frame only when the box covers it. */
@@ -1827,8 +1861,20 @@ export class CanvasState {
         this.#setGuides(guides);
     }
 
-    /** Start or stop editing a shape's text. */
+    /** Write the crop under way once a person edits another shape, or none. */
+    #finishCrop(next: string | undefined): void {
+        const cropped = untrack(() => this.editingPicture());
+        if (cropped !== undefined && cropped.shape.id !== next) {
+            this.commit();
+        }
+    }
+
+    /** Start or stop editing a shape: its text, a path's points or a picture's crop. */
     edit(id: string | undefined): void {
+        // write a crop it leaves
+        this.#finishCrop(id);
+
+        // edit the shape, which is then selected
         this.#setEditing(id);
         this.#setNode(undefined);
         if (id !== undefined) {
@@ -1869,6 +1915,11 @@ export class CanvasState {
                     // end the pen's path, leave a path's points or the selection, else the tool
                     if (untrack(this.sketch) !== undefined) {
                         this.finishPath();
+                    }
+                    // drop the crop
+                    else if (untrack(() => this.editingPicture()) !== undefined) {
+                        this.revert();
+                        this.edit(undefined);
                     } else if (untrack(this.editing) !== undefined) {
                         this.edit(undefined);
                     } else if (untrack(this.selection).length > 0) {
@@ -1906,13 +1957,16 @@ export class CanvasState {
             handle(editShape, {
                 isEnabled: () =>
                     untrack(this.sketch) !== undefined ||
+                    this.editingPicture() !== undefined ||
                     (isChangeable() &&
                         untrack(this.selection).length === 1 &&
                         isEditable(untrack(this.selection)[0])),
                 run: () => {
-                    // end the pen's path, else edit the shape
+                    // end the pen's path or the crop, else edit the shape
                     if (untrack(this.sketch) !== undefined) {
                         this.finishPath();
+                    } else if (untrack(() => this.editingPicture()) !== undefined) {
+                        this.edit(undefined);
                     } else {
                         this.edit(untrack(this.selection)[0]);
                     }
@@ -1921,7 +1975,7 @@ export class CanvasState {
 
             // move, copy, order and delete the selection
             handle(nudgeShapes, {
-                isEnabled: isChangeable,
+                isEnabled: () => isChangeable() || this.editingPicture() !== undefined,
                 run: ({ values }) => this.nudge(values.direction, values.step),
             }),
             handle(duplicateItems, {
@@ -1973,12 +2027,72 @@ export class CanvasState {
                 run: ({ values }) => this.flip(values.axis),
             }),
             handle(swapShapeSides, {
+                isEnabled: () => isChangeable() && this.#swappable().length > 0,
+                run: () => this.swapSides(),
+            }),
+            handle(resizeShapes, {
                 isEnabled: () =>
                     isChangeable() &&
-                    untrack(() => this.movable(this.selection())).some((shape) =>
-                        isSwappable(shape),
+                    this.movable(this.selection()).some((shape) => isSwappable(shape)),
+                run: ({ values }) => {
+                    // move the end, the lower side or the corner between them
+                    const { width = null, height = null } = values;
+                    const isBoth = width !== null && height !== null;
+                    const side = isBoth ? "bottom-right" : width === null ? "bottom" : "right";
+                    const shapes = untrack(() => this.movable(this.selection()));
+                    for (const shape of shapes.filter(isSwappable)) {
+                        const box = this.box(shape);
+                        const to = {
+                            x: box.x + (width ?? box.width),
+                            y: box.y + (height ?? box.height),
+                        };
+                        this.resize(shape, side, to, {
+                            isProportional: !isBoth && this.isProportional([shape], false),
+                            isCentered: false,
+                        });
+                    }
+                    this.commit();
+                },
+            }),
+            handle(roundCorners, {
+                isEnabled: () => isChangeable() && this.cornered().length > 0,
+                run: ({ values }) => {
+                    this.round(values.radius);
+                    this.commit();
+                },
+            }),
+            handle(adjustPictures, {
+                isEnabled: () => isChangeable() && this.pictures().length > 0,
+                run: ({ values }) => {
+                    this.adjust(values);
+                    this.commit();
+                },
+            }),
+            handle(cropPicture, {
+                isOn: () => this.editingPicture() !== undefined,
+                isEnabled: () =>
+                    this.editingPicture() !== undefined ||
+                    (isChangeable() &&
+                        this.selection().length === 1 &&
+                        this.pictures().length === 1),
+                run: () => {
+                    // finish the crop under way, else start one
+                    const [id] = untrack(this.selection);
+                    this.edit(untrack(() => this.editingPicture()) === undefined ? id : undefined);
+                },
+            }),
+            handle(uncropPictures, {
+                isEnabled: () =>
+                    isChangeable() &&
+                    this.pictures().some(
+                        ({ shape }) =>
+                            shape.form.kind === "embed" && !ImageCrop.isWhole(shape.form.crop),
                     ),
-                run: () => this.swapSides(),
+                run: () => this.uncrop(),
+            }),
+            handle(resetPictureSize, {
+                isEnabled: () => isChangeable() && this.pictures().length > 0,
+                run: () => this.resetPictureSize(),
             }),
             handle(alignShapes, {
                 isEnabled: () =>
@@ -2052,6 +2166,7 @@ export class CanvasState {
             stop,
             selection: untrack(this.selection),
             shapes: untrack(this.#stored),
+            previews: new Map(this.#previews),
         };
     }
 
@@ -2071,8 +2186,11 @@ export class CanvasState {
         gesture.stop();
         this.select(gesture.selection);
 
-        // clear each part it shows
+        // go back to the shapes before it, such as a crop under way
         this.revert();
+        this.preview([...gesture.previews.values()].map(({ shape }) => shape));
+
+        // clear each other part it shows
         this.showGuides([]);
         this.#setMarquee(undefined);
         this.#setErasing([]);
@@ -2436,6 +2554,16 @@ export class CanvasState {
             left: { x: -distance, y: 0 },
             right: { x: distance, y: 0 },
         }[direction];
+
+        // move the picture under edit within its box
+        const cropped = untrack(() => this.editingPicture());
+        if (cropped !== undefined) {
+            this.slide(cropped, by);
+
+            return;
+        }
+
+        // else move the selection
         this.move(
             untrack(() => this.movable(this.selection())),
             by,
@@ -2638,6 +2766,13 @@ export class CanvasState {
         return shape?.form.kind === "path"
             ? { shape, path: CanvasPath.of(shape.form.nodes, shape.form.isClosed) }
             : undefined;
+    }
+
+    /** Read the picture a person crops. */
+    editingPicture(): CanvasPicture | undefined {
+        const id = this.editing();
+
+        return this.pictures().find(({ shape }) => shape.id === id);
     }
 
     /** Draw the laser pointer's points, none once they faded. */
@@ -2855,6 +2990,16 @@ export class CanvasState {
         }));
     }
 
+    /** Embed another object in a picture's place, showing the whole of it. */
+    replace(id: string, object: ObjectReference): void {
+        const shape = untrack(this.byId).get(id);
+        if (shape?.form.kind === "embed") {
+            const form = { ...shape.form, object, crop: ImageCrop.whole };
+            this.preview([{ ...shape, form }]);
+            this.commit();
+        }
+    }
+
     /** Embed objects in a row from a point on the canvas, selecting them. */
     embed(embeds: readonly CanvasEmbed[], at: CanvasPoint): readonly string[] {
         // center the row on the point, each embed a gap after the one before
@@ -3037,17 +3182,100 @@ export class CanvasState {
         this.commit();
     }
 
+    /** List the movable selected shapes whose sides swap, none of them a picture. */
+    #swappable() {
+        return this.movable(this.selection())
+            .filter(isSwappable)
+            .filter(({ id }) => this.options.images?.has(id) !== true);
+    }
+
     /** Swap the width and height of the selected shapes, each at its top left corner. */
     swapSides(): void {
-        const shapes = untrack(() => this.movable(this.selection())).filter(isSwappable);
         this.preview(
-            shapes.map((shape) => {
+            untrack(() => this.#swappable()).map((shape) => {
                 const { width, height } = shape.form;
 
                 return { ...shape, form: { ...shape.form, width: height, height: width } };
             }),
         );
         this.commit();
+    }
+
+    /** List the pictures of the movable selected shapes. */
+    pictures(): CanvasPicture[] {
+        return this.movable(this.selection()).flatMap((shape) => {
+            const size = this.options.images?.get(shape.id);
+            const { form } = shape;
+
+            return size === undefined || form.kind !== "embed"
+                ? []
+                : [new CanvasPicture(shape, form, this.box(shape), size)];
+        });
+    }
+
+    /** Cut a picture by a side or corner dragged to a canvas point, until the person finishes. */
+    crop(picture: CanvasPicture, side: CanvasHandle, point: CanvasPoint): void {
+        // turn the point into the shape's own frame
+        const middle = CanvasState.center(picture.box);
+        const local = CanvasState.rotated(point, middle, -picture.shape.rotation);
+        this.preview([this.#cropped(picture, picture.cut(side, local))]);
+    }
+
+    /** Move a picture within its box by canvas pixels, until the person finishes. */
+    slide(picture: CanvasPicture, by: CanvasPoint): void {
+        const local = CanvasState.rotated(by, { x: 0, y: 0 }, -picture.shape.rotation);
+        this.preview([this.#cropped(picture, picture.slide(local))]);
+    }
+
+    /** Light and color the selected pictures, until the next commit. */
+    adjust(change: Partial<ImageAdjustment>): void {
+        this.preview(
+            untrack(() => this.pictures()).map(({ shape, form }) => ({
+                ...shape,
+                form: { ...form, ...change },
+            })),
+        );
+    }
+
+    /** List the movable selected shapes with corners to round: straight outlines and embeds. */
+    cornered(): CanvasShape[] {
+        return this.movable(this.selection()).filter(({ form }) => isCorneredForm(form));
+    }
+
+    /** Read how round the corners of the first of those shapes are. */
+    radius(): number {
+        return (
+            this.movable(this.selection()).flatMap(({ form }) =>
+                isCorneredForm(form) ? [form.radius] : [],
+            )[0] ?? 0
+        );
+    }
+
+    /** Round the corners of the selected shapes, until the next commit. */
+    round(radius: number): void {
+        this.preview(
+            untrack(() => this.movable(this.selection())).flatMap((shape) =>
+                isCorneredForm(shape.form) ? [{ ...shape, form: { ...shape.form, radius } }] : [],
+            ),
+        );
+    }
+
+    /** Show the whole of the selected pictures, at the scale they are. */
+    uncrop(): void {
+        this.preview(
+            untrack(() => this.pictures()).map((each) =>
+                this.#cropped(each, { box: each.whole, crop: ImageCrop.whole }),
+            ),
+        );
+        this.commit();
+    }
+
+    /** Give a shape a crop of its picture. */
+    #cropped(picture: CanvasPicture, { box, crop }: CanvasCrop): CanvasShape {
+        const { width, height } = box;
+        const form = { ...picture.form, crop, width, height };
+
+        return this.#boxed({ ...picture.shape, form }, picture.box, box);
     }
 
     /** Place a shape at a box in its own frame, turned around the middle of the one before. */
@@ -3062,6 +3290,29 @@ export class CanvasState {
             x: shape.x + (turned.x - after.width / 2 - before.x),
             y: shape.y + (turned.y - after.height / 2 - before.y),
         };
+    }
+
+    /** Decide whether shapes keep their ratio: with Shift, or a picture among them without it. */
+    isProportional(shapes: readonly CanvasShape[], isShifted: boolean): boolean {
+        return shapes.some(({ id }) => this.options.images?.has(id) === true) !== isShifted;
+    }
+
+    /** Give the selected pictures one canvas pixel for each of theirs, around their middles. */
+    resetPictureSize(): void {
+        this.preview(
+            untrack(() => this.pictures()).map((each) => {
+                // measure its crop, around the middle of its box
+                const { box, size } = each;
+                const { crop } = each.form;
+                const width = size.width * crop.width;
+                const height = size.height * crop.height;
+                const x = box.x + (box.width - width) / 2;
+                const y = box.y + (box.height - height) / 2;
+
+                return this.#cropped(each, { box: { x, y, width, height }, crop });
+            }),
+        );
+        this.commit();
     }
 
     /** Mirror the selection across the middle of its box, with the shapes inside it. */
@@ -3119,7 +3370,7 @@ export class CanvasState {
                         ? { x: shape.x + to.x - origin.x, y: shape.y + to.y - origin.y }
                         : { x: to.x - parent.x, y: to.y - parent.y };
 
-                // mirror a stroke's points, a path, and an arrow's ends and bend
+                // mirror a stroke's points, a path, an arrow's ends and bend, and a picture
                 const { form } = shape;
                 const mirrored: CanvasForm =
                     form.kind === "path"
@@ -3143,9 +3394,16 @@ export class CanvasState {
                                   end: end(form.end),
                                   bend: 0 - form.bend,
                               }
-                            : form;
+                            : isPictureForm(form)
+                              ? { ...form, isMirrored: !form.isMirrored }
+                              : form;
 
-                return { ...shape, ...at, rotation: 0 - shape.rotation, form: mirrored };
+                // turn a picture half around to mirror it top to bottom
+                const isPicture = this.options.images?.has(shape.id) === true;
+                const isTurned = isPicture && !isLevel;
+                const rotation = (isTurned ? Math.PI : 0) - shape.rotation;
+
+                return { ...shape, ...at, rotation, form: mirrored };
             }),
         );
         this.commit();

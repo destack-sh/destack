@@ -1,8 +1,17 @@
 import { Submission } from "@destack/object/client";
 import { present } from "@destack/schema";
+import { ObjectReference } from "@destack/sync";
 import { expect, onTestFinished, test, vi } from "@destack/test";
-import { ActionRegistry, createMemo, createSignal, flush, For, type JSX } from "@destack/view";
-import { render } from "@destack/view/test";
+import {
+    ActionRegistry,
+    createMemo,
+    createSignal,
+    flush,
+    For,
+    type JSX,
+    type ViewMount,
+} from "@destack/view";
+import { MountRoot, render, testMount } from "@destack/view/test";
 import { duplicateItems, removeItems } from "../action/action.ts";
 import {
     arrangeShapes,
@@ -22,6 +31,7 @@ import { Ink, InkStroke } from "./ink.ts";
 import {
     type CanvasChange,
     type CanvasEdit,
+    CanvasForm,
     type CanvasOptions,
     type CanvasShape,
     CanvasState,
@@ -482,7 +492,10 @@ interface Touch {
 }
 
 /** Open a canvas with its writes, one box on it by default, and send it pointer events. */
-function openCanvas(shapes: readonly CanvasShape[] = [boxAt(0)]) {
+function openCanvas(
+    shapes: readonly CanvasShape[] = [boxAt(0)],
+    mount: ViewMount = testMount(null),
+) {
     // keep the canvas's state and its changes
     let canvas: CanvasState | undefined;
     const Reader = () => {
@@ -492,22 +505,24 @@ function openCanvas(shapes: readonly CanvasShape[] = [boxAt(0)]) {
     };
     const writes: CanvasChange[] = [];
     const { container } = render(() => (
-        <Canvas
-            shapes={shapes}
-            name="Plan"
-            newId={() => "drawn"}
-            onShapesChange={(change) => {
-                writes.push(change);
+        <MountRoot mount={mount}>
+            <Canvas
+                shapes={shapes}
+                name="Plan"
+                newId={() => "drawn"}
+                onShapesChange={(change) => {
+                    writes.push(change);
 
-                return new Submission(Promise.resolve(), Promise.resolve());
-            }}
-        >
-            <CanvasViewport>
-                <CanvasShapes />
-                <CanvasSelection />
-            </CanvasViewport>
-            <Reader />
-        </Canvas>
+                    return new Submission(Promise.resolve(), Promise.resolve());
+                }}
+            >
+                <CanvasViewport>
+                    <CanvasShapes />
+                    <CanvasSelection />
+                </CanvasViewport>
+                <Reader />
+            </Canvas>
+        </MountRoot>
     ));
     const view = present(container.querySelector("[data-slot=canvas-viewport]"), "the view");
 
@@ -582,6 +597,41 @@ test.each([
 
     expect(present(shown.shape, "the shape")).toEqual(released.shape);
     expect(present(shown.element, "the element")).toBe(released.element);
+});
+
+test("resize a box beside a photo that never loads", () => {
+    // embed a file of a space that never opens
+    const object = ObjectReference.parse({
+        packageId: "package-01996ab0-0000-7000-8000-000000000001",
+        type: "file",
+        scope: "space-01996ab0-0000-7000-8000-000000000320",
+        id: "file-01996ab0-0000-7000-8000-000000000002",
+    });
+    const form = CanvasForm.parse({ kind: "embed", width: 200, height: 100, object });
+    const photo = { ...boxAt(200), id: "photo", label: "", form };
+    const mount = { ...testMount(null), open: async () => await new Promise<never>(() => {}) };
+    const { container, state, writes, send } = openCanvas([boxAt(0), photo], mount);
+
+    // select both, then the box, and pull its corner by 20 pixels
+    state.select(["box", "photo"]);
+    flush();
+    state.select(["box"]);
+    flush();
+    const { zoom } = state.camera();
+    const pointer = { pointerId: 1, pointerType: "pen" } as const;
+    const corner = present(container.querySelector("[data-handle=bottom-right]"), "the corner");
+    send("pointerdown", { ...pointer, at: [100, 100] }, corner);
+    send("pointermove", { ...pointer, at: [100 + 20 * zoom, 100 + 20 * zoom] });
+    send("pointerup", { ...pointer, at: [100 + 20 * zoom, 100 + 20 * zoom] });
+
+    expect(writes).toEqual([
+        {
+            added: [],
+            updated: [{ id: "box", form: { ...boxAt(0).form, width: 60, height: 60 } }],
+            moves: [],
+            removed: [],
+        },
+    ]);
 });
 
 test("pan and zoom by two fingers, dropping what the first one drew", () => {

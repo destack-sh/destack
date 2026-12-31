@@ -451,9 +451,10 @@ function CanvasMarks(properties: {
     const comments = useThreads(() => properties.object);
     const transitions = new ListTransition(comments, ({ id }) => id);
 
-    // offer a new one on the selected shapes, between a person's strokes
+    // offer a new one on the selected shapes, between a person's strokes and crops
+    const isBusy = () => canvas.isDrawing() || canvas.editingPicture() !== undefined;
     const chosen = createMemo(
-        () => (canvas.isDrawing() ? [] : canvas.selection().filter((id) => canvas.byId().has(id))),
+        () => (isBusy() ? [] : canvas.selection().filter((id) => canvas.byId().has(id))),
         { equals: (one, other) => keyOf(one) === keyOf(other) },
     );
 
@@ -551,7 +552,7 @@ function CanvasMarks(properties: {
     // offer a new one on the shape pointed at, in its row or one over the others
     const rows = createMemo((): readonly CanvasRow[] => {
         // leave them without a shape there
-        const pointed = canvas.isDrawing() ? undefined : canvas.pointed();
+        const pointed = isBusy() ? undefined : canvas.pointed();
         if (pointed === undefined || !canvas.byId().has(pointed)) {
             return layout();
         }
