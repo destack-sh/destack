@@ -35,6 +35,9 @@ const MODULE_MEDIA_TYPE = "text/javascript";
 /** The status of a server unable to answer now, Service Unavailable (RFC 9110 15.6.4). */
 const SERVICE_UNAVAILABLE = 503;
 
+/** The derivation name under which parsed list files live in BuildFileCache. */
+const PARSED_LIST = "parsed";
+
 /** A build's manifest and files, read through a file transport. */
 export class BuildReader {
     /** The manifest's bytes as stored, addressed by the build's digest. */
@@ -299,17 +302,7 @@ export class BuildReader {
 
     /** List the manifest's own list files: its lists, states and each output's. */
     lists(): PackageFile[] {
-        const { files, declarations, relationships, states, outputs, exports } =
-            this.manifest.lists;
-
-        return [
-            files,
-            declarations,
-            relationships,
-            ...Object.values(states),
-            ...Object.values(outputs),
-            ...Object.values(exports),
-        ];
+        return BuildManifest.listFiles(this.manifest);
     }
 
     /** List every file the build references: its lists and the files they list. */
@@ -446,9 +439,14 @@ export class BuildReader {
         return await this.#fileCache.derive(file, `${release} ${name}`, derive);
     }
 
+    /** Report whether a list file is already parsed in a build file cache. */
+    static isListCached(cache: BuildFileCache, file: Pick<PackageFile, "digest">): boolean {
+        return cache.hasDerived(file.digest, PARSED_LIST);
+    }
+
     /** Read a listed JSON file, typed by its verified digest as the build wrote it. */
     async read<Value>(file: PackageFile): Promise<Value> {
-        return await this.#fileCache.derive(file, "parsed", async () => {
+        return await this.#fileCache.derive(file, PARSED_LIST, async () => {
             // freeze it, as every reader shares it
             // oxlint-disable-next-line typescript/consistent-type-assertions, typescript/no-unsafe-type-assertion -- the verified digest fixes the bytes the build wrote
             return freeze(decode(await this.load(file.path))) as Value;
