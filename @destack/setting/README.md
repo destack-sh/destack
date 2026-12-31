@@ -109,7 +109,7 @@ export class Setting<
     /** The identity its values refer to. */
     get reference(): DeclarationReference;
     /** The action changing its value, which the owner of the value handles. */
-    readonly action: Action<{ value: Value }>;
+    get action(): Action<{ value: Value }>;
     /** Read the setting's value among an installation's resolved settings. */
     read(settings: JsonObject): schema.Infer<Value>;
     /** Resolve the effective value for a selection, skipping invalid stored values as sources. */
