@@ -1,6 +1,6 @@
 import * as style from "@destack/style";
 import { brand } from "@destack/theme/brand.stylex";
-import { planet } from "@destack/theme/planet";
+import { planet, type PlanetState } from "@destack/theme/planet";
 import { color, motion } from "@destack/theme/tokens.stylex";
 import { createUniqueId, type JSX, Show } from "@destack/view";
 
@@ -31,6 +31,8 @@ const styles = style.create({
 
 /** The properties of the planet. */
 export interface PlanetProperties {
+    /** What the planet tells. */
+    readonly state: PlanetState;
     /** Whether a moon turns around it, as while a page starts. */
     readonly isOrbited: boolean;
     /** The styles a caller adds, such as its size. */
@@ -44,6 +46,7 @@ export function Planet(properties: PlanetProperties): JSX.Element {
     const drawing = planet.draw({
         size: "medium",
         place: "alone",
+        state: properties.state,
         ring: "currentColor",
         globe: brand.signal,
         night: brand.space,

@@ -49,6 +49,7 @@ export function Mark(properties: MarkProperties): JSX.Element {
         planet.draw({
             size: "small",
             place: isTile() ? "tile" : "alone",
+            state: "whole",
             ring: "currentColor",
             globe: brand.signal,
             night: brand.shadow,

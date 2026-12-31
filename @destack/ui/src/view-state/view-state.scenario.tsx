@@ -46,6 +46,31 @@ export const pageErroredFailed = defineScenario({
     ),
 });
 
+/** A page at an address that has none. */
+export const pageErroredMissing = defineScenario({
+    of: PageErrored,
+    name: "missing",
+    render: () => (
+        <div {...style.attrs(styles.page)}>
+            <PageErrored
+                failure={Failure.http("NOT_FOUND", "page 'x' not found")}
+                retry={() => {}}
+            />
+        </div>
+    ),
+});
+
+/** A page the person has no access to. */
+export const pageErroredForbidden = defineScenario({
+    of: PageErrored,
+    name: "forbidden",
+    render: () => (
+        <div {...style.attrs(styles.page)}>
+            <PageErrored failure={Failure.http("FORBIDDEN", "access denied")} retry={() => {}} />
+        </div>
+    ),
+});
+
 /** A page whose files did not load. */
 export const pageErroredUnreachable = defineScenario({
     of: PageErrored,

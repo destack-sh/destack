@@ -109,7 +109,7 @@ export function PageWaiting(): JSX.Element {
         >
             <EmptyHeader>
                 <EmptyMedia>
-                    <Planet isOrbited xstyle={styles.planet} />
+                    <Planet state={described.planet} isOrbited xstyle={styles.planet} />
                 </EmptyMedia>
                 <EmptyTitle xstyle={text.title}>{locale().render(described.title)}</EmptyTitle>
                 <EmptyDescription>
@@ -253,7 +253,11 @@ function Errored(
                     }
                 >
                     <EmptyMedia>
-                        <Planet isOrbited={shown() === "starting"} xstyle={styles.planet} />
+                        <Planet
+                            state={ViewState.describe(shown()).planet}
+                            isOrbited={shown() === "starting"}
+                            xstyle={styles.planet}
+                        />
                     </EmptyMedia>
                 </Show>
                 <EmptyTitle xstyle={isPage() && text.title}>
