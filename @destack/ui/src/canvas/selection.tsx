@@ -158,7 +158,16 @@ export function CanvasSelectionToolbar(properties: {
     const images = useContext(CanvasImagesContext);
     const box = createMemo(
         () => {
-            const selected = canvas.selected(canvas.selection());
+            // stay beside the whole of a picture under crop, else beside the selection
+            const cropped = canvas.editingPicture();
+            const selected =
+                cropped === undefined
+                    ? canvas.selected(canvas.selection())
+                    : CanvasState.turn(
+                          cropped.whole,
+                          CanvasState.center(cropped.box),
+                          cropped.shape.rotation,
+                      );
 
             return selected === undefined ? undefined : canvas.toScreen(selected);
         },

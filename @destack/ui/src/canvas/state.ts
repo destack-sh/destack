@@ -1186,22 +1186,9 @@ export class CanvasState {
 
     /** Read the box a shape covers on the canvas once turned, around its turned corners. */
     bounds(shape: CanvasShape): CanvasBox {
-        // take the box of a shape at no turn, else the box around its turned corners
         const box = this.box(shape);
-        if (shape.rotation === 0) {
-            return box;
-        }
-        const middle = CanvasState.center(box);
-        const corners = [
-            { x: box.x, y: box.y },
-            { x: box.x + box.width, y: box.y },
-            { x: box.x + box.width, y: box.y + box.height },
-            { x: box.x, y: box.y + box.height },
-        ];
 
-        return CanvasState.around(
-            corners.map((corner) => CanvasState.rotated(corner, middle, shape.rotation)),
-        );
+        return CanvasState.turn(box, CanvasState.center(box), shape.rotation);
     }
 
     /** Read an arrow's ends, the middle its label sits on, and the corners an elbow turns at. */
@@ -4080,6 +4067,24 @@ export class CanvasState {
         const dy = point.y - around.y;
 
         return { x: around.x + dx * cos - dy * sin, y: around.y + dx * sin + dy * cos };
+    }
+
+    /** Read the box around a box turned about a point by an angle in radians. */
+    static turn(box: CanvasBox, around: CanvasPoint, angle: number): CanvasBox {
+        // take the box itself at no turn, else the box around its turned corners
+        if (angle === 0) {
+            return box;
+        }
+        const corners = [
+            { x: box.x, y: box.y },
+            { x: box.x + box.width, y: box.y },
+            { x: box.x + box.width, y: box.y + box.height },
+            { x: box.x, y: box.y + box.height },
+        ];
+
+        return CanvasState.around(
+            corners.map((corner) => CanvasState.rotated(corner, around, angle)),
+        );
     }
 
     /** Read the lines a text's words wrap to at a width, times the height of a line. */

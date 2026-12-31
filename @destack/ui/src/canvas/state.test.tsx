@@ -570,6 +570,17 @@ test("turn a shape around a point, its bounds around its turned corners", () => 
     });
 });
 
+test("turn a box around a point beside it", () => {
+    // turn it a quarter around its corner, which carries it left
+    const turned = CanvasState.turn(
+        { x: 0, y: 0, width: 40, height: 20 },
+        { x: 0, y: 0 },
+        Math.PI / 2,
+    );
+
+    expect(Object.values(turned).map(rounded)).toEqual([-20, 0, 20, 40]);
+});
+
 test("resize from a corner, keeping the ratio with Shift and the turned shape's far corner", () => {
     const wide: CanvasForm = {
         kind: "box",
