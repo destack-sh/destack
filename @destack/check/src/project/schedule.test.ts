@@ -56,7 +56,9 @@ async function scenarioPackage(
     // write its scenarios and record their durations
     const paths = Array.from({ length: count }, (_, index) => `src/${index}.scenario.test.ts`);
     await Promise.all(paths.map((path) => files.writeTextFile(join(directory, path), "")));
-    await store.record(name, new Map(paths.map((path) => [path, milliseconds])));
+    for (const path of paths) {
+        await store.record(name, path, milliseconds);
+    }
 }
 
 /** Report whether a test file is a browser scenario. */
@@ -76,7 +78,9 @@ test("schedule a package by its recorded durations", async () => {
     const planned = await TestPlan.of(project.directory, testHost().files, "dom");
     const unitFiles = project.files(planned, { tiers: ["unit"] });
     const durations = new Map(unitFiles.map((file) => [file, 100]));
-    await store.record("@destack/check", durations);
+    for (const [file, milliseconds] of durations) {
+        await store.record("@destack/check", file, milliseconds);
+    }
     await store.check("@destack/check", 9_000);
 
     // schedule the package onto separate check and unit runners
@@ -193,7 +197,9 @@ test("shard a heavy scenario package across multiple runners", async () => {
     const planned = await TestPlan.of(project.directory, testHost().files, "dom");
     const scenarioFiles = project.files(planned, { tiers: ["scenario"] });
     const durations = new Map(scenarioFiles.map((file, index) => [file, 10_000 + index * 1000]));
-    await store.record("@destack/finance", durations);
+    for (const [file, milliseconds] of durations) {
+        await store.record("@destack/finance", file, milliseconds);
+    }
 
     // expect every file once on several runners, the longest first on each
     const schedule = await Schedule.of(ROOT, ["@destack/finance"], store, testHost());
@@ -224,7 +230,9 @@ test("shard a heavy unit package across multiple runners", async () => {
     const planned = await TestPlan.of(project.directory, testHost().files, "dom");
     const unitFiles = project.files(planned, { tiers: ["unit"] });
     const durations = new Map(unitFiles.map((file) => [file, 30_000]));
-    await store.record("@destack/check", durations);
+    for (const [file, milliseconds] of durations) {
+        await store.record("@destack/check", file, milliseconds);
+    }
 
     // expect the package split across multiple unit runners covering every file once
     const schedule = await Schedule.of(ROOT, ["@destack/check"], store, testHost());
