@@ -8,7 +8,7 @@ import * as object from "@destack/installation/object";
 import installationPackage from "@destack/installation/package";
 import { revision } from "@destack/object";
 import objectPackage from "@destack/object/package";
-import { canonicalize, Identifier, present, schema } from "@destack/schema";
+import { canonicalize, Identifier, nth, present, schema } from "@destack/schema";
 import { Scope } from "@destack/sync";
 import { expect, refusal, test, vi } from "@destack/test";
 import { contentOf, openHome, openSpace } from "../../tests/fixture/content.ts";
@@ -321,6 +321,42 @@ test("import the favorites of two people", async () => {
             { body: [{ text: "By Cleo" }], author: guest.subject.id },
         ],
         writers: [{ caller: bob }, { caller: guest.subject.id }],
+    });
+});
+
+test("import a trashed note with its comment", async () => {
+    // comment on a note, then trash it
+    const { fixture } = await openSpace();
+    const { fixture: source } = await openHome(fixture, "ada@example.org");
+    await source.install(JOURNAL_PACKAGE.build);
+    const owner = source.as(source.owner.subject);
+    const { note: notes } = owner.client(journal);
+    const { id } = await notes.create({ scope: source.id, title: "Old", body: [] });
+    const { note } = journal.objects;
+    const parent = note.reference(source.id, id);
+    await owner
+        .client(objectPackage)
+        .comment.create({ scope: source.id, parent, body: [{ text: "First" }] });
+    await notes.delete({ scope: source.id, id });
+    await source.simulation.idle();
+
+    // import both, with the note in the trash
+    const { fixture: target } = await openHome(fixture, "bob@example.org");
+    const { ready } = await importFile(target, await exportSpace(source));
+    const { database } = target;
+    const { comment } = objectPackage.objects;
+    const imported = await database.select().from(note.table).where(eq(note.table.title, "Old"));
+    const comments = await database
+        .select({ parentId: comment.table.parentId })
+        .from(comment.table);
+    expect({
+        ready,
+        trashed: imported.map(({ deletedAt }) => deletedAt !== null),
+        comments,
+    }).toEqual({
+        ready: "true",
+        trashed: [true],
+        comments: [{ parentId: nth(imported, 0).id }],
     });
 });
 
