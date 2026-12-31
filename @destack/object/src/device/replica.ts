@@ -3315,7 +3315,7 @@ export class DeviceReplica<
         let follower = await follow();
 
         // read the changes of the caller's grants and groups too
-        const watches = (tables?: ReadonlySet<Table>): dataflow.Watch[] => [
+        const watches = (tables: ReadonlySet<Table>): dataflow.Watch[] => [
             ...follower.watches(tables),
             { table: accessGrant, scopes: "every" },
             { table: sync.replica, scopes: "every" },

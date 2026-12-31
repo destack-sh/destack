@@ -1044,8 +1044,8 @@ export class Follower implements Audience {
         }
     }
 
-    /** List the rows whose changes decide visibility. */
-    watches(tables?: ReadonlySet<Table>): Watch[] {
+    /** List the rows whose changes decide the visibility of some tables' rows. */
+    watches(tables: ReadonlySet<Table>): Watch[] {
         return [...this.#deciding(tables), ...this.#via.flatMap((relay) => relay.watches)];
     }
 
