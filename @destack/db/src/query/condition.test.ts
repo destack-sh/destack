@@ -279,6 +279,21 @@ test("write a condition without its values", () => {
     );
 });
 
+test("read the text a condition searches", () => {
+    // join what every row must match, leaving out alternatives and negations
+    const search = Condition.search({
+        SEARCH: "launch",
+        AND: [{ title: "Plan" }, { AND: [{ SEARCH: "week" }] }],
+        OR: [{ SEARCH: "posters" }, { title: "Launch" }],
+        NOT: { SEARCH: "draft" },
+    });
+
+    expect([search.words, Condition.search({ title: "Plan" }).words]).toEqual([
+        ["launch", "week"],
+        [],
+    ]);
+});
+
 test("order text by code point", async () => {
     const texts = ["😀", "￿", "é", "z", "b", "B", "a", ""];
     const byByte = texts.toSorted((left, right) =>

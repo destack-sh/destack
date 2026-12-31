@@ -236,6 +236,7 @@ export const Condition = {
     render,
     is,
     conjuncts,
+    search,
     implies,
     bind,
     json,
@@ -244,6 +245,29 @@ export const Condition = {
     union,
     mask,
 };
+
+/** Read the text that every row a condition matches is searched for, of no words without one. */
+function search(condition: JsonCondition): Search {
+    return Search.of(textsOf(condition).join(" "));
+}
+
+/** List the texts that a condition and those it joins by `AND` search for. */
+function textsOf(condition: JsonCondition): string[] {
+    return Object.entries(condition).flatMap(([name, entry]) => {
+        // read its own text
+        if (name === "SEARCH" && typeof entry === "string") {
+            return [entry];
+        }
+        // read those of the conditions it joins
+        else if (name === "AND" && Array.isArray(entry)) {
+            return entry.filter(is).flatMap((each) => textsOf(each));
+        }
+        // leave out what a row may match without
+        else {
+            return [];
+        }
+    });
+}
 
 /** Write a condition for telemetry: its fields and operators, a question mark for each value. */
 function mask(condition: OpenCondition): string {
