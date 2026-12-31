@@ -2,7 +2,6 @@ import type { SelectRecord } from "@destack/db";
 import {
     AccessError,
     AuthenticationAssurance,
-    Caller,
     intersection,
     Elevation,
     principal,
@@ -86,11 +85,13 @@ export const approval = defineObject(
                         from: ["requested", "rejected"],
                         to: "approved",
                         permission: "decide",
+                        isPredicted: false,
                     },
                     reject: {
                         from: ["requested", "approved"],
                         to: "rejected",
                         permission: "decide",
+                        isPredicted: false,
                     },
                     request: {
                         from: ["approved", "rejected"],
@@ -131,7 +132,7 @@ export const approval = defineObject(
     (method) => ({
         create: method.create({ permission: "request", fields: ["approver", "stepUp"] }),
         list: method.list(),
-        comment: method.update({ permission: "decide", fields: ["comment"] }),
+        comment: method.update({ permission: "decide", fields: ["comment"], isPredicted: false }),
         review: method.query({
             title: t.context("action")`Review`,
             isHidden: true,
@@ -144,11 +145,11 @@ export const approval = defineObject(
 /** An approval as its table stores it. */
 export type Approval = SelectRecord<typeof approval.table>;
 
-/** Decide who decides approvals. */
+/** Refuse decisions that the approver of an approval may not make. */
 export const Approval = {
-    /** Refuse a decision made through a delegate, as only the asked may decide. */
-    requireDecider(context: Pick<MethodCall, "caller">): void {
-        if (Caller.isDelegated(context.caller)) {
+    /** Refuse a decision that its approver does not make. */
+    async requireDecider(context: Pick<MethodCall, "canApprove">): Promise<void> {
+        if (!(await context.canApprove())) {
             throw ObjectError.of(
                 "DECIDER_DENIED",
                 "approval decision is forbidden: an approval is decided by its approver, acting directly",

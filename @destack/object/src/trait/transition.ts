@@ -237,6 +237,9 @@ export const Transitions = {
             mutates: true,
             ...(transition.fields === undefined ? {} : { fields: transition.fields }),
             ...(transition.visibility === undefined ? {} : { visibility: transition.visibility }),
+            ...(transition.isPredicted === undefined
+                ? {}
+                : { isPredicted: transition.isPredicted }),
             ...(transition.title === undefined ? {} : { title: transition.title }),
             ...(transition.icon === undefined ? {} : { icon: transition.icon }),
             transition: { field, from: transition.from, to: transition.to },

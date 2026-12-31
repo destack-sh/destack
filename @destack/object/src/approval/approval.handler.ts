@@ -32,7 +32,7 @@ export default defineHandler(approval, {
     },
     approve: async (context, next) => {
         // require the approver acting directly, authenticated as the approval asks
-        Approval.requireDecider(context);
+        await Approval.requireDecider(context);
         const assurance = AccessContext.assurance(context.caller);
         Approval.requireAssured(context.target, assurance, context.now);
 
@@ -44,12 +44,12 @@ export default defineHandler(approval, {
             : await context.at(approved).update({ assurance });
     },
     reject: async (context, next) => {
-        Approval.requireDecider(context);
+        await Approval.requireDecider(context);
 
         return await next();
     },
     comment: async (context, next) => {
-        Approval.requireDecider(context);
+        await Approval.requireDecider(context);
 
         return await next();
     },
@@ -87,7 +87,7 @@ export default defineHandler(approval, {
 
         return {
             state: target.state,
-            isDecider: isAllowed,
+            isDecider: isAllowed && (await context.canApprove()),
             isAct: request?.isAct === true,
             title:
                 request?.row.reason ??

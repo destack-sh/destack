@@ -118,6 +118,8 @@ export interface TestObjectStoreOptions {
     readonly release?: ObjectStore["release"];
     /** The installations whose packages run here without a workload, none by default. */
     readonly handlerClients?: readonly ObjectHandlerClient[];
+    /** Report whether an installation answers approvals for its person, none by default. */
+    readonly canApprove?: ObjectStore["canApprove"];
 }
 
 /** An object store serving packages in one space over a test database, called as its users. */
@@ -367,6 +369,7 @@ export class TestObjectStore implements TestScope, AsyncDisposable {
             ...(ephemeral === undefined ? {} : { ephemeral }),
             ...(options.publisher === undefined ? {} : { publisher: options.publisher }),
             ...(options.release === undefined ? {} : { release: options.release }),
+            ...(options.canApprove === undefined ? {} : { canApprove: options.canApprove }),
             ...(options.handlerClients === undefined
                 ? {}
                 : { handlerClients: options.handlerClients }),

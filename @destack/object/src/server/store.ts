@@ -564,6 +564,8 @@ interface StoreComposition {
     readonly awaitOpen?: () => Promise<void>;
     /** Verify a principal acting as a user or an agent it may impersonate, at the universe. */
     readonly impersonate?: (acting: Subject, subject: Subject) => Promise<Caller>;
+    /** Report whether a caller's installation answers approvals for its person, absent for none. */
+    readonly canApprove?: (caller: AccessContext) => Promise<boolean>;
     /** The files with the served external objects, each storing some of their types. */
     readonly external?: readonly ExternalStorage[];
     /** Read how the store has its scope's chain: home, follower, pending, or absent with none. */
@@ -677,6 +679,8 @@ export class ObjectStore {
     readonly connect: ((subject: Subject) => Promise<() => Promise<void>>) | undefined;
     /** Verify a principal acting as another it may impersonate, absent without a universe. */
     readonly #impersonate: ((acting: Subject, subject: Subject) => Promise<Caller>) | undefined;
+    /** Report whether a caller's installation answers approvals for its person, absent for none. */
+    readonly #canApprove: ObjectStoreOptions["canApprove"];
     /** Refuse a caller the store does not answer now, or whose writes it refuses. */
     readonly #refuse: ObjectStoreOptions["refuse"];
     /** Wait until the store refuses nobody. */
@@ -878,6 +882,7 @@ export class ObjectStore {
         this.ephemeral = given.ephemeral;
         this.connect = given.connect;
         this.#impersonate = given.impersonate;
+        this.#canApprove = given.canApprove;
         this.#refuse = given.refuse;
         this.#awaitOpen = given.awaitOpen;
         this.isAccessAudited = given.isAccessAudited ?? false;
@@ -2584,6 +2589,20 @@ export class ObjectStore {
         this.#refusals.add(listener);
 
         return () => this.#refusals.delete(listener);
+    }
+
+    /** Report whether a caller may answer approvals: a person directly, or Home for them. */
+    async canApprove(caller: AccessContext): Promise<boolean> {
+        // allow a person acting directly
+        const { actors, grants, credential } = caller;
+        if (actors.length === 0) {
+            return true;
+        }
+
+        // ask for the one installation of a request, under the one grant of its person
+        const isRequested = credential !== undefined && grants.length === 1 && actors.length === 1;
+
+        return isRequested && (await this.#canApprove?.(caller)) === true;
     }
 
     /** Report the refusal of a scope's replica to the listeners. */
