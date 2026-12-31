@@ -133,7 +133,7 @@ export interface StatusPanelProperties {
 }
 
 /** The properties of one row of a status's panel. */
-export interface StatusPanelRowProperties {
+export interface StatusPanelItemProperties {
     /** The row. */
     readonly row: StatusRow;
     /** Run the row's action with its input values. */
@@ -183,7 +183,7 @@ export function StatusPanel(properties: StatusPanelProperties): JSX.Element {
             {/* A row for each piece of work */}
             <ItemGroup>
                 <For each={properties.entry.content.rows ?? []}>
-                    {(row) => <StatusPanelRow row={row} onRun={properties.onRun} />}
+                    {(row) => <StatusPanelItem row={row} onRun={properties.onRun} />}
                 </For>
             </ItemGroup>
         </>
@@ -191,7 +191,7 @@ export function StatusPanel(properties: StatusPanelProperties): JSX.Element {
 }
 
 /** Render one row of a status's panel: its mark, text and value, then its bar and detail. */
-export function StatusPanelRow(properties: StatusPanelRowProperties): JSX.Element {
+export function StatusPanelItem(properties: StatusPanelItemProperties): JSX.Element {
     // read the share done, none while indeterminate, and the value at the row's end
     const locale = useLocale();
     const share = () => shareOf(properties.row.progress);
