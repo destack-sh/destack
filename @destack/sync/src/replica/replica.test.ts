@@ -342,8 +342,8 @@ test("replicate each other's tables", async () => {
 
     // see each other's rows
     const rows = async () => [
-        (await other.select().from(note)).map((row) => row.id),
-        (await home.select().from(project)).map((row) => row.id),
+        (await other.select().from(note).orderBy(asc(note.id))).map((row) => row.id),
+        (await home.select().from(project).orderBy(asc(project.id))).map((row) => row.id),
     ];
     await simulation.until(async () => canonicalize(await rows()) === canonicalize([["a"], ["p"]]));
     expect(await rows()).toEqual([["a"], ["p"]]);
