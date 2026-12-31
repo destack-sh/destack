@@ -148,6 +148,39 @@ test("count the rows a restore changes", async () => {
     ]).toEqual([{ added: 1, changed: 1, deleted: 2 }, { added: 2, changed: 0, deleted: 0 }, 2]);
 });
 
+test("write the pages that changed since a snapshot", async () => {
+    // copy 1000 parcels, then change one
+    const environment = testSimulation().environment("test");
+    const opened = await TestDatabase.create([parcel], { environment, isMigrated: true });
+    onTestFinished(() => opened.close());
+    const { database } = opened;
+    const handle = { database, tables: [parcel] };
+    const store = new MemoryContentStore(environment.crypto);
+    const ids = Array.from({ length: 1000 }, (_, index) => `parcel-${index}`);
+    const row = { sentBy: "Ada", streetName: "Main Street", weight: 2 };
+    await database.insert(parcel).values(ids.map((id) => ({ ...row, id })));
+    const base = await DatabaseSnapshot.read(store, await DatabaseHandle.snapshot(handle, store));
+    await database.update(parcel).set({ weight: 3 }).where(eq(parcel.id, "parcel-500"));
+
+    // copy them again beside the first snapshot
+    const fetched: Digest[] = [];
+    const digest = await DatabaseHandle.snapshot(
+        handle,
+        {
+            write: (body) => store.write(body),
+            fetch: async (digests, source) => {
+                fetched.push(...digests);
+                await store.fetch(digests, source);
+            },
+        },
+        { base },
+    );
+
+    // expect one new page, and the snapshot of a whole copy
+    expect(fetched.length).toBe(1);
+    expect(digest).toBe(await DatabaseHandle.snapshot(handle, store));
+});
+
 test("restore rows of an earlier edition", async () => {
     // copy two parcels, then change the table, one parcel and the other's presence
     const environment = testSimulation().environment("test");

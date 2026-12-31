@@ -32,6 +32,8 @@ export interface DatabaseSnapshotOptions {
     readonly where?: (table: Table) => SQLWrapper | undefined;
     /** Rewrite each row, such as wrapping its host-bound values. */
     readonly rewrite?: RowRewrite;
+    /** A snapshot in the store, whose pages with the same rows are reused, absent for none. */
+    readonly base?: DatabaseSnapshot;
 }
 
 /** Plan, apply and open a host's databases. */
@@ -120,14 +122,14 @@ export const DatabaseHandle = {
     snapshot(
         handle: Pick<DatabaseHandle, "database" | "tables">,
         store: Pick<ContentStore, "write" | "fetch">,
-        { where, rewrite }: DatabaseSnapshotOptions = {},
+        { where, rewrite, base }: DatabaseSnapshotOptions = {},
     ): Promise<Digest> {
         const { environment } = handle.database.state;
 
         return handle.database.readOnly(async (reader) => {
             // store the pages of each table
             const position = await reader.log.position();
-            const writer = new PageWriter(store, environment);
+            const writer = new PageWriter(store, environment, base);
             const tables: DatabaseSnapshot["tables"] = {};
             const editions: DatabaseSnapshot["editions"] = {};
             for (const table of DatabaseHandle.copied(handle.tables)) {

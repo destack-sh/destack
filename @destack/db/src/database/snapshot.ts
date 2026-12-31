@@ -276,19 +276,39 @@ export class PageWriter {
     readonly #store: Pick<ContentStore, "fetch">;
     /** The compression and digests. */
     readonly #environment: PageEnvironment;
+    /** The pages that the store has, by the digest of their rows. */
+    readonly #base: ReadonlyMap<Digest, SnapshotPage>;
     /** The bytes of the pages for the next pack, by digest. */
     readonly #gathered = new Map<Digest, Uint8Array<ArrayBuffer>>();
     /** How many bytes those pages have. */
     #size = 0;
 
-    /** Write pages into a store. */
-    constructor(store: Pick<ContentStore, "fetch">, environment: PageEnvironment) {
+    /** Write pages into a store, without those that a snapshot in it has. */
+    constructor(
+        store: Pick<ContentStore, "fetch">,
+        environment: PageEnvironment,
+        base?: Pick<DatabaseSnapshot, "tables">,
+    ) {
         this.#store = store;
         this.#environment = environment;
+        this.#base = new Map(
+            Object.values(base?.tables ?? {}).flatMap((pages) =>
+                pages.map((page) => [page.rows, page] as const),
+            ),
+        );
     }
 
     /** Write a page, which the store has once the writer is flushed. */
     async write(content: Pick<PageContent, "text">): Promise<SnapshotPage> {
+        // reuse a page with the same rows
+        if (this.#base.size > 0) {
+            const rows = new TextEncoder().encode(content.text);
+            const page = this.#base.get(await Digest.of(rows, this.#environment.crypto));
+            if (page !== undefined) {
+                return page;
+            }
+        }
+
         // gather the page
         const { page, bytes } = await SnapshotPage.compress(content, this.#environment);
         if (!this.#gathered.has(page.blob)) {
