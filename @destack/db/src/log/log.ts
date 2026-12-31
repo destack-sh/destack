@@ -125,6 +125,9 @@ const PAGE_LIMIT = 1000;
 /** The time a change may outlive its window, batching compactions, as autovacuum_naptime. */
 const COMPACTION_INTERVAL_MILLISECONDS = 60_000;
 
+/** The sequences of a table that one compaction reads, a batch of a few milliseconds. */
+const COMPACTION_SEQUENCES = 1000;
+
 /** The hex digits of a layout digest: 128 bits, with negligible collisions among tables. */
 const LAYOUT_LENGTH = 32;
 
@@ -1427,6 +1430,7 @@ export class Log {
     /**
      * Delete old changes no checkpoint of their table keeps; answer when compacting is due again.
      *
+     * It is due again at once while a table has expired changes past the range it read.
      * History tables keep the changes that rewind their rows to each mark.
      */
     async compact(before: number, now: number): Promise<number | undefined> {
@@ -1518,16 +1522,26 @@ export class Log {
                 return next;
             }
 
-            // remove the capped changes
-            const capped = sql`WITH caps ("table", cap) AS (VALUES ${sql.join(
-                caps.map(({ table, through }) => sql`(${table}, CAST(${through} AS BIGINT))`),
-                sql`, `,
-            )})`;
+            // record each table's new log start
+            const byName = new Map(expired.map((each) => [each.table, each]));
             await transaction.run(sql`
-                ${capped}
-                DELETE FROM ${log}
-                WHERE retention IN ('window', 'checkpoint') AND sequence <= (SELECT cap FROM caps WHERE caps."table" = ${log}."table")
+                INSERT INTO ${starts} ("table", sequence)
+                VALUES ${sql.join(
+                    caps.map(({ table, through }) => sql`(${table}, CAST(${through} AS BIGINT))`),
+                    sql`, `,
+                )}
+                ON CONFLICT ("table") DO UPDATE SET sequence = excluded.sequence
             `);
+
+            // remove each table's changes between its log starts through the table index
+            for (const { table, logStart, through } of caps) {
+                await transaction.run(sql`
+                    DELETE FROM ${log}
+                    WHERE kind = 'change' AND "table" = ${table}
+                        AND sequence > ${logStart} AND sequence <= ${through}
+                        AND retention IN ('window', 'checkpoint')
+                `);
+            }
 
             // keep each history row's first change after each mark: its image rewinds the row to the mark
             const histories = new Set(
@@ -1547,25 +1561,30 @@ export class Log {
             const kept = sql`(
                 SELECT max(sequence) FROM ${log} AS kept
                 WHERE kept.kind = 'change' AND kept.retention = 'history'
-                    AND kept."table" = entry."table" AND kept.key = entry.key AND kept.sequence <= start.sequence
+                    AND kept."table" = entry."table" AND kept.key = entry.key AND kept.sequence <= entry.start
             )`;
             const earlier = sql`COALESCE(entry.earlier, ${kept}, -1)`;
             const isThinned = caps.some(({ table }) => histories.has(table));
             if (isThinned) {
+                const capped = sql`WITH caps ("table", start, cap) AS (VALUES ${sql.join(
+                    caps.map(
+                        ({ table, logStart, through }) =>
+                            sql`(${table}, CAST(${logStart} AS BIGINT), CAST(${through} AS BIGINT))`,
+                    ),
+                    sql`, `,
+                )})`;
                 await transaction.run(sql`
                 ${capped}
                 DELETE FROM ${log}
                 WHERE sequence IN (
                     SELECT entry.sequence FROM (
-                        SELECT changed.sequence, changed."table", changed.key,
+                        SELECT changed.sequence, changed."table", changed.key, caps.start,
                             LAG(changed.sequence) OVER (PARTITION BY changed."table", changed.key ORDER BY changed.sequence) AS earlier
                         FROM ${log} AS changed
                         JOIN caps ON caps."table" = changed."table"
-                        LEFT JOIN ${starts} AS start ON start."table" = changed."table"
                         WHERE changed.kind = 'change' AND changed.retention = 'history'
-                            AND changed.sequence > COALESCE(start.sequence, 0) AND changed.sequence <= caps.cap
+                            AND changed.sequence > caps.start AND changed.sequence <= caps.cap
                     ) AS entry
-                    LEFT JOIN ${starts} AS start ON start."table" = entry."table"
                     WHERE NOT EXISTS (
                         SELECT 1 FROM ${marks} AS mark
                         WHERE mark.sequence >= ${earlier} AND mark.sequence < entry.sequence
@@ -1574,33 +1593,41 @@ export class Log {
             `);
             }
 
-            // remove the begin and commit entries of empty transactions
-            await transaction.run(sql`
-                DELETE FROM ${log}
-                WHERE kind <> 'change'
-                    AND sequence < (SELECT max(sequence) FROM ${log} WHERE kind = 'commit')
-                    AND "transaction" NOT IN (SELECT "transaction" FROM ${log} WHERE kind = 'change')
-                    AND "transaction" NOT IN (
-                        SELECT "transaction" FROM ${log}
-                        WHERE kind = 'begin' AND results IS NOT NULL AND changed_at >= ${before}
-                    )
-            `);
+            // remove the empty transactions of each table's range and at its earlier log start
+            for (const { table, logStart, through } of caps) {
+                const { oldest } = present(byName.get(table), `the expired table '${table}'`);
+                await Log.#deleteEmpty(transaction, { start: logStart, after: oldest, through });
+            }
+
+            // continue at once with a table's expired changes past the range
+            const isCut = caps.some(({ table, through }) => {
+                const range = present(byName.get(table), `the expired table '${table}'`);
+
+                return !range.isLast && through >= range.removable;
+            });
+            if (isCut) {
+                return now;
+            }
 
             // forget the requests past the window
-            await transaction.run(sql`
+            const forgotten = await transaction.all(sql`
                 UPDATE ${log} SET caller = NULL, request = NULL, results = NULL, steps = NULL
-                WHERE kind = 'begin' AND results IS NOT NULL AND changed_at < ${before}
+                WHERE request IS NOT NULL AND results IS NOT NULL AND changed_at < ${before}
+                RETURNING sequence
             `);
 
-            // record each table's new log start
-            await transaction.run(sql`
-                INSERT INTO ${starts} ("table", sequence)
-                VALUES ${sql.join(
-                    caps.map(({ table, through }) => sql`(${table}, CAST(${through} AS BIGINT))`),
-                    sql`, `,
-                )}
-                ON CONFLICT ("table") DO UPDATE SET sequence = excluded.sequence
-            `);
+            // remove their empty transactions
+            const sequences = forgotten
+                .map((row) => LogColumn.integer(row["sequence"]))
+                .toSorted((left, right) => left - right);
+            const [oldest, latest] = [sequences.at(0), sequences.at(-1)];
+            if (oldest !== undefined && latest !== undefined) {
+                await Log.#deleteEmpty(transaction, {
+                    start: oldest,
+                    after: oldest,
+                    through: latest,
+                });
+            }
 
             // read when the next windowed change left is due via the table index
             const remaining = await Log.#heads(
@@ -1633,13 +1660,15 @@ export class Log {
         readonly expired: readonly {
             readonly table: string;
             readonly retention: string;
+            readonly oldest: number;
             readonly removable: number;
+            readonly isLast: boolean;
         }[];
     }> {
-        // seek each table's first uncompacted entry, scanning expired tables only when asked
+        // seek each table's first uncompacted entry, reading a range of expired tables only when asked
         const log = sql.relation(LOG);
         const starts = sql.relation(LOG_START);
-        const removableColumn =
+        const removableColumns =
             now === undefined
                 ? sql.empty()
                 : sql`,
@@ -1649,32 +1678,48 @@ export class Log {
                             FROM ${log} AS entry
                             WHERE entry.kind = 'change'
                                 AND entry."table" = heads."table"
-                                AND entry.sequence > heads."startSequence"
+                                AND entry.sequence >= heads."oldestSequence"
+                                AND entry.sequence < heads."oldestSequence" + ${COMPACTION_SEQUENCES}
                                 AND entry.retention IN (${retentions})
                                 AND entry.changed_at < ${now} - heads."tableWindow"
                         )
-                    END AS "removableSequence"`;
-        const rows = await transaction.all(sql`
-            WITH targets ("table", table_window) AS (VALUES ${targetValues}),
-            heads AS (
-                SELECT
-                    targets."table" AS "table",
-                    targets.table_window AS "tableWindow",
-                    COALESCE(start.sequence, 0) AS "startSequence",
-                    (
-                        SELECT entry.changed_at
+                    END AS "removableSequence",
+                    CASE
+                        WHEN "oldestAt" < ${now} - "tableWindow" THEN (
+                            SELECT entry.changed_at
+                            FROM ${log} AS entry
+                            WHERE entry.kind = 'change'
+                                AND entry."table" = heads."table"
+                                AND entry.sequence >= heads."oldestSequence" + ${COMPACTION_SEQUENCES}
+                                AND entry.retention IN (${retentions})
+                            ORDER BY entry.sequence ASC
+                            LIMIT 1
+                        )
+                    END AS "followingAt"`;
+        const first = sql`
                         FROM ${log} AS entry
                         WHERE entry.kind = 'change'
                             AND entry."table" = targets."table"
                             AND entry.sequence > COALESCE(start.sequence, 0)
                             AND entry.retention IN (${retentions})
                         ORDER BY entry.sequence ASC
-                        LIMIT 1
-                    ) AS "oldestAt"
+                        LIMIT 1`;
+        const rows = await transaction.all(sql`
+            WITH targets ("table", table_window) AS (VALUES ${targetValues}),
+            heads AS (
+                SELECT
+                    targets."table" AS "table",
+                    targets.table_window AS "tableWindow",
+                    (
+                        SELECT entry.changed_at ${first}
+                    ) AS "oldestAt",
+                    (
+                        SELECT entry.sequence ${first}
+                    ) AS "oldestSequence"
                 FROM targets
                 LEFT JOIN ${starts} AS start ON start."table" = targets."table"
             )
-            SELECT "table", "oldestAt"${removableColumn}
+            SELECT "table", "oldestAt", "oldestSequence"${removableColumns}
             FROM heads
         `);
 
@@ -1683,7 +1728,9 @@ export class Log {
         const expired: {
             readonly table: string;
             readonly retention: string;
+            readonly oldest: number;
             readonly removable: number;
+            readonly isLast: boolean;
         }[] = [];
         for (const row of rows) {
             const table = LogColumn.text(row["table"]);
@@ -1698,12 +1745,59 @@ export class Log {
             }
             const removable =
                 now === undefined ? null : LogColumn.nullableInteger(row["removableSequence"]);
-            if (removable !== null) {
-                expired.push({ table, retention: meta.retention, removable });
+            if (now !== undefined && removable !== null) {
+                const followingAt = LogColumn.nullableInteger(row["followingAt"]);
+                const isLast = followingAt === null || followingAt >= now - meta.window;
+                const oldest = LogColumn.integer(row["oldestSequence"]);
+                expired.push({ table, retention: meta.retention, oldest, removable, isLast });
             }
         }
 
         return { next, expired };
+    }
+
+    /**
+     * Delete the begin and commit entries of a range's transactions without changes or a request.
+     *
+     * The range is the commit at its start and those after an entry through another's commit.
+     * The commit at the log's head stays, as it is the log's position.
+     */
+    static async #deleteEmpty(
+        transaction: Pick<DatabaseConnection, "run">,
+        range: { readonly start: number; readonly after: number; readonly through: number },
+    ): Promise<void> {
+        // match each commit entry that its begin entry or another transaction precedes
+        const log = sql.relation(LOG);
+        const { start, after, through } = range;
+        await transaction.run(sql`
+            WITH empty AS (
+                SELECT closed.sequence AS closed,
+                    CASE WHEN previous."transaction" = closed."transaction" THEN previous.sequence END AS opened
+                FROM ${log} AS closed
+                LEFT JOIN ${log} AS previous ON previous.sequence = (
+                    SELECT max(earlier.sequence) FROM ${log} AS earlier
+                    WHERE earlier.sequence < closed.sequence
+                )
+                WHERE closed.kind = 'commit'
+                    AND (closed.sequence = ${start} OR (
+                        closed.sequence > ${after} AND closed.sequence <= (
+                            SELECT min(sequence) FROM ${log} WHERE kind = 'commit' AND sequence >= ${through}
+                        )
+                    ))
+                    AND (
+                        previous.sequence IS NULL
+                        OR previous."transaction" <> closed."transaction"
+                        OR (previous.kind = 'begin' AND previous.results IS NULL)
+                    )
+            )
+            DELETE FROM ${log}
+            WHERE sequence IN (
+                SELECT opened FROM empty WHERE opened IS NOT NULL
+                UNION ALL
+                SELECT closed FROM empty
+                WHERE closed < (SELECT max(sequence) FROM ${log} WHERE kind = 'commit')
+            )
+        `);
     }
 
     /** Compact once due, answering the moment after which compacting is due again. */
