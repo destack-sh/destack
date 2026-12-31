@@ -700,8 +700,19 @@ class TextEditorTableDrag {
     }
 }
 
-/** Render the grips beside the pointed line, and beside the pointed cell's row and column. */
+/** Render the grips of the pointed line and cell until the text ends. */
 export function TextEditorHandle(): JSX.Element {
+    const editor = useTextEditor();
+
+    return (
+        <Show when={!editor.isEnded()}>
+            <TextEditorGrips />
+        </Show>
+    );
+}
+
+/** Render the grips beside the pointed line, and beside the pointed cell's row and column. */
+function TextEditorGrips(): JSX.Element {
     // follow the pointed line and hide while typing
     const editor = useTextEditor();
     const drags = useDragManager();
@@ -743,7 +754,7 @@ export function TextEditorHandle(): JSX.Element {
     });
 
     return (
-        <Show when={!editor.isEnded()}>
+        <>
             {/* Grips beside the line, beside the cell's row, and above its column */}
             <TextEditorGrip
                 state={handle}
@@ -785,7 +796,7 @@ export function TextEditorHandle(): JSX.Element {
             <Show when={!drags.isShared}>
                 <DragAnnouncer manager={drags.manager} />
             </Show>
-        </Show>
+        </>
     );
 }
 
