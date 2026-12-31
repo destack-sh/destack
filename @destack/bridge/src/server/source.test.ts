@@ -2845,10 +2845,16 @@ function put(api: Map<string, ApiItem>, keys: readonly string[], title = "Item")
     }
 }
 
-/** Fail one commit of a database. */
-function stopAt(database: DatabaseConnection, at: number): { readonly isReached: boolean } {
+/** Fail one commit of a database until disposed. */
+function stopAt(
+    database: DatabaseConnection,
+    at: number,
+): Disposable & { readonly isReached: boolean } {
     const commit = database.commit.bind(database);
-    const stop = { isReached: false };
+    const stop = {
+        isReached: false,
+        [Symbol.dispose]: () => void Reflect.deleteProperty(database, "commit"),
+    };
     let left = at;
     database.commit = async (...given) => {
         left -= 1;
@@ -2871,57 +2877,63 @@ function sortedTitles(titles: readonly (string | undefined)[]): string[] {
 test.each([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12])(
     "recover from a failure at any commit, from commit %i",
     async (from) => {
-        // fail each commit in turn
-        const ends = new Map<string, number>();
-        let isStopped = true;
-        let at = from - 12;
-        while (isStopped) {
-            at += 12;
-            isStopped = false;
-            const { running, connect, settle, simulation, api, lost, ada, scope, parent, objects } =
-                await open();
-            await using _ = running;
-            lost.pageSize = 2;
-            put(api, ["a", "b", "c", "d", "e"]);
-            await connect();
-            const { entry: entries } = ada.client(agendaPackage);
-            const { source: sources } = ada.client(bridgePackage);
-            const pass = async () => {
-                await simulation.jump(simulation.clock.now() + HOUR);
-                await settle();
-            };
+        // follow five items
+        const { running, connect, settle, simulation, api, lost, ada, scope, parent, objects } =
+            await open();
+        await using _ = running;
+        lost.pageSize = 2;
+        put(api, ["a", "b", "c", "d", "e"]);
+        await connect();
+        const { entry: entries } = ada.client(agendaPackage);
+        const { source: sources } = ada.client(bridgePackage);
+        const pass = async () => {
+            await simulation.jump(simulation.clock.now() + HOUR);
+            await settle();
+        };
 
-            // change items on both sides
-            api.delete("b");
-            api.delete("e");
-            put(api, ["c", "f"], "New");
+        // fail every twelfth commit in turn
+        let isStopped = true;
+        for (let at = from; isStopped; at += 12) {
+            // change both sides, which leaves five items
+            const [first, second, third, fourth, fifth] = [...api.values()];
+            api.delete(present(second, "the second item").key);
+            api.delete(present(fifth, "the fifth item").key);
+            put(api, [present(third, "the third item").key, `f${at}`], "New");
             const place = { spaceId: scope, parent: { id: parent.id } };
-            await entries.create({ ...place, title: "Ours", notes: [] });
-            const own = present(
-                (await entries.findMany({ scope })).find(({ title }) => title === "Item d"),
+            await entries.create({ ...place, title: `Ours ${at}`, notes: [] });
+            const { title: changed } = present(fourth, "the fourth item").values;
+            const { id, revision } = present(
+                (await entries.findMany({ scope })).find(({ title }) => title === changed),
                 "the item to change",
             );
-            const { id, revision } = own;
-            await entries.update({ spaceId: scope, id, revision, title: "Ours d" });
+            await entries.update({ spaceId: scope, id, revision, title: `Ours d${at}` });
 
             // fail a commit of the pass that brings the changes, then recover
-            const stop = stopAt(objects.database, at);
+            using stop = stopAt(objects.database, at);
             await pass();
             isStopped = stop.isReached;
             await pass();
             await pass();
             worldTelemetry(objects.store.environment).take();
+
+            // expect the same items on both sides
             const here = (await entries.findMany({ scope })).map(({ title }) => title);
             const there = [...api.values()].map(({ values }) => values.title);
             const [followed] = await sources.findMany({ scope });
-            const reason = followed?.conditions["synced"]?.reason;
-            const end = JSON.stringify([sortedTitles(here), sortedTitles(there), reason]);
-            ends.set(end, (ends.get(end) ?? 0) + 1);
+            const all = sortedTitles([
+                present(first, "the first item").values.title,
+                `New ${present(third, "the third item").key}`,
+                `New f${at}`,
+                `Ours ${at}`,
+                `Ours d${at}`,
+            ]);
+            expect([
+                at,
+                sortedTitles(here),
+                sortedTitles(there),
+                followed?.conditions["synced"]?.reason,
+            ]).toEqual([at, all, all, "Synced"]);
         }
-        const all = ["Item a", "New c", "New f", "Ours", "Ours d"];
-        expect([...ends.keys()].map((end) => schema.json().parse(JSON.parse(end)))).toEqual([
-            [all, all, "Synced"],
-        ]);
     },
 );
 
