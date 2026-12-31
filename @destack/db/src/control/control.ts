@@ -235,6 +235,11 @@ export interface ControllerSet {
 /** What a set declares a job as: a controller, a projection or a cursor. */
 type JobDefinition = Controller | Projection | Cursor;
 
+/** What wakes a job, apart from its work: the tables and the names it reads. */
+export type JobTrigger =
+    | Pick<Controller, "name" | "table" | "when" | "by" | "reads">
+    | Pick<Projection, "name" | "key" | "reads" | "all">;
+
 /** One running reconciliation of a key. */
 export interface Reconciliation {
     /** The key worked on: a projection's key value, else the grouping fields as canonical JSON. */
@@ -498,7 +503,9 @@ export class ControlLoop {
 
         // check and compile the definitions before any change, refusing a bad one
         const compiled = declared.flatMap(({ definition }, index) => {
-            ControlLoop.#check(definition);
+            if (!ControlLoop.#isCursor(definition)) {
+                ControlLoop.check(definition);
+            }
 
             return ControlLoop.#isCursor(definition) || ControlLoop.#isProjection(definition)
                 ? []
@@ -669,22 +676,75 @@ export class ControlLoop {
         return [...set.controllers, ...set.projections, ...set.cursors];
     }
 
-    /** Refuse a read with a path and stored conditions, or of a field its table does not log. */
-    static #check(job: JobDefinition): void {
-        const reads = ControlLoop.#isCursor(job) ? [] : (job.reads ?? []);
-        for (const read of reads) {
-            const logged = read.table[TABLE].logged;
-            const unknown = read.fields.filter(
-                (field) => !Object.hasOwn(logged, JsonKey.split(field)?.column ?? field),
-            );
+    /** Refuse stored conditions along a path, and names a table does not log. */
+    static check(job: JobTrigger): void {
+        // refuse a condition on a name that its table does not log
+        const own = "all" in job ? job.all : [{ table: job.table, where: job.when }];
+        for (const { table, where = {} } of own) {
+            ControlLoop.#requireLogged(job, table, ControlLoop.#names(table, where));
+        }
+
+        // check each table it watches
+        for (const read of job.reads ?? []) {
+            // refuse stored conditions along a path, which match the changed row alone
             if (read.matches !== undefined && read.path !== undefined) {
                 throw new TypeError(`job '${job.name}' matches stored conditions along a path`);
-            } else if (unknown.length > 0) {
-                throw new TypeError(
-                    `job '${job.name}' reads fields '${unknown.join("', '")}' that table '${read.table[TABLE].sqlName}' does not log`,
-                );
+            }
+
+            // refuse a field or a condition that the watched table does not log
+            const compared = ControlLoop.#names(read.table, read.where ?? {});
+            ControlLoop.#requireLogged(job, read.table, [...read.fields, ...compared]);
+
+            // refuse keys that the reached rows or the job's rows lack
+            if (read.isListing !== true) {
+                const { table, columns } = ControlLoop.#keysOf(job, read);
+                const reached = read.path?.at(-1)?.table ?? read.table;
+                const on = read.on ?? Object.fromEntries(columns.map((column) => [column, column]));
+                const matched = ControlLoop.#names(table, read.matches?.where ?? {});
+                ControlLoop.#requireLogged(job, reached, Object.values(on));
+                ControlLoop.#requireLogged(job, table, [...Object.keys(on), ...matched]);
             }
         }
+    }
+
+    /** List the names a condition on a table compares: its fields and its relations. */
+    static #names(table: Table, where: Condition): string[] {
+        const predicate = Condition.resolve(where, Namespace.fields(table));
+
+        return [
+            ...Predicate.fields(predicate),
+            ...Predicate.relations(predicate).map(({ via }) => via),
+        ];
+    }
+
+    /** Refuse names that a job reads and a table does not log. */
+    static #requireLogged(job: JobTrigger, table: Table, names: readonly string[]): void {
+        const { logged, sqlName } = table[TABLE];
+        const unknown = names.filter(
+            (name) => !Object.hasOwn(logged, JsonKey.split(name)?.column ?? name),
+        );
+        if (unknown.length > 0) {
+            throw new TypeError(
+                `job '${job.name}' reads fields '${unknown.join("', '")}' that table '${sqlName}' does not log`,
+            );
+        }
+    }
+
+    /** Read the table with the keys a watch wakes, and the columns of the keys. */
+    static #keysOf(
+        job: JobTrigger,
+        watch: Watch,
+    ): { readonly table: Table; readonly columns: readonly string[]; readonly where?: Condition } {
+        // key the watch by the projection's input on its table, else its first
+        if ("all" in job) {
+            const { column, ...input } =
+                job.all.find((each) => each.table === watch.table) ?? nth(job.all, 0);
+
+            return { ...input, columns: [column] };
+        }
+
+        // key it by the controller's rows
+        return { table: job.table, columns: job.by ?? job.table[TABLE].key };
     }
 
     /** Declare the loop's metrics, their attributes taking its jobs' names and tables. */
@@ -1566,14 +1626,6 @@ export class ControlLoop {
             ? [definition.key]
             : (definition.by ?? definition.table[TABLE].key);
         for (const watch of watches) {
-            // key the watch by the projection's input on its table, else its first, or the controller's rows
-            const source = ControlLoop.#isProjection(definition)
-                ? (definition.all.find((each) => each.table === watch.table) ??
-                  nth(definition.all, 0))
-                : { table: definition.table, column: undefined, where: undefined };
-            const { table, where: space } = source;
-            const columns = source.column === undefined ? fields : [source.column];
-
             // list the job again once a listing watch's change reaches a row
             if (watch.isListing === true) {
                 if ((await this.#walk(watch, ControlLoop.#images(watch, change))).length > 0) {
@@ -1588,9 +1640,7 @@ export class ControlLoop {
             else {
                 const reached = await this.#reached(watch, change, {
                     fields,
-                    columns,
-                    table,
-                    ...(space === undefined ? {} : { where: space }),
+                    ...ControlLoop.#keysOf(definition, watch),
                 });
                 for (const keyFields of reached) {
                     const key = keyOf(keyFields);

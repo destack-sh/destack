@@ -3598,3 +3598,34 @@ test("list a set again once a release adds a table to its position", async () =>
 
     expect(reconciled).toEqual(["existing"]);
 });
+
+test("refuse a watch of a missing column", async () => {
+    // declare a controller of jobs that watches them
+    await using simulation = testSimulation();
+    const { database } = await openJobs(simulation);
+    const declare = (watch: Partial<Watch>) => () =>
+        new ControlLoop(database, [
+            {
+                projections: [],
+                controllers: [
+                    {
+                        name: "job",
+                        table: job,
+                        when: { id: { isNotNull: true } },
+                        reads: [{ table: job, fields: [], ...watch }],
+                        reconcile: async () => {},
+                    },
+                ],
+                cursors: [],
+            },
+        ]);
+
+    // refuse the name in a field, a condition and either side of the keys
+    const refusal =
+        "job 'job' reads fields 'owner' that table 'destack__db__controller_job' does not log";
+    expect(declare({ fields: ["owner"] })).toThrow(refusal);
+    expect(declare({ where: { owner: { id: "ada" } } })).toThrow(refusal);
+    expect(declare({ on: { id: "owner" } })).toThrow(refusal);
+    expect(declare({ on: { owner: "id" } })).toThrow(refusal);
+    expect(declare({ where: { id: "ada" }, on: { id: "id" } })).not.toThrow();
+});
