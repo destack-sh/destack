@@ -1,18 +1,19 @@
+import { principal } from "@destack/access";
 import { argument, type Message, t } from "@destack/locale";
 import {
     type Field,
     type ObjectType,
-    type Revision,
-    revision,
+    Revision,
+    type RevisionAct,
     type RevisionLine,
     Reversion,
 } from "@destack/object";
-import { present } from "@destack/schema";
+import { JsonValue, present } from "@destack/schema";
 import * as style from "@destack/style";
 import { media } from "@destack/style/media.stylex";
 import { ObjectReference } from "@destack/sync";
 import { text } from "@destack/theme/text";
-import { color, space } from "@destack/theme/tokens.stylex";
+import { color, icon, size, space, swatch } from "@destack/theme/tokens.stylex";
 import {
     createContext,
     createMemo,
@@ -21,14 +22,17 @@ import {
     LayoutCatalog,
     type LayoutQuery,
     LookupObject,
+    Match,
     omit,
     Show,
+    Switch,
     untrack,
     useActions,
     useContext,
     useLocale,
     useObjectAppearance,
     useObjects,
+    useObjectType,
 } from "@destack/view";
 import {
     ActivityChange,
@@ -37,36 +41,56 @@ import {
     type ActivitySessionRow,
 } from "../activity/index.ts";
 import { ActionButton } from "../action/index.ts";
-import { ObjectTitle } from "../avatar/index.ts";
+import { ObjectTitle, SubjectAvatar, SubjectTitle } from "../avatar/index.ts";
 import { AsyncBoundary } from "../boundary/index.ts";
 import { ObjectIcon } from "../choice-icon/index.ts";
 import { ObjectLayoutContent, ObjectLayoutDisplay } from "../object-layout/index.ts";
 import {
     ObjectListItem,
-    ObjectListItemAvatar,
-    ObjectListItemByline,
-    ObjectListItemContent,
-    ObjectListItemControl,
-    ObjectListItemEnd,
-    ObjectListItemLast,
+    ObjectListItemIcon,
     type ObjectListItemProperties,
-    ObjectListItemSubtitle,
     ObjectListItemTitle,
 } from "../object-list/index.ts";
 import { useToastMaybe } from "../toast/index.ts";
 import { revertRevisions } from "./action.ts";
 
+/** The width of what a change did, "Zurückgeholt" its 12 characters 7 pixels. */
+const WORD = "5.5rem";
+
+/** The width of a person's avatar and name, two words of 7 characters 7 pixels wide. */
+const CALLER = "7.5rem";
+
+/** The size of the undo of a deletion under a finger, as a control in a bar. */
+const TOUCH = "40px";
+
 /** The width of a time of the day, such as "12:30 PM", its 8 characters 7 pixels. */
 const TIME = "3.5rem";
 
-/** The width of a person's name, two words of 7 characters 7 pixels wide. */
-const CALLER = "6.5rem";
-
-/** The width of a list whose rows stack their values below the title. */
-const STACKED = "@container object-list (width <= 28rem)";
+/** The width of a list whose rows show a person as an avatar alone. */
+const NARROW = "@container object-list (width <= 32rem)";
 
 /** The least width of a former title, one character 7 pixels wide and an ellipsis. */
 const FORMER = "1.25rem";
+
+/** The word for what a change did. */
+const ACTS: { readonly [Act in RevisionAct]: Message } = {
+    created: t.context("label")`Created`,
+    edited: t.context("label")`Edited`,
+    deleted: t.context("label")`Deleted`,
+    archived: t.context("label")`Archived`,
+    unarchived: t.context("label")`Unarchived`,
+    restored: t.context("label")`Restored`,
+    shared: t.context("label")`Shared`,
+    unshared: t.context("label")`Unshared`,
+    joined: t.context("label")`Joined`,
+    left: t.context("label")`Left`,
+};
+
+/** What the color of a word says, for what a person looks for alone. */
+const TONES: { readonly [Act in RevisionAct]?: "negative" | "positive" } = {
+    deleted: "negative",
+    restored: "positive",
+};
 
 /** The words of a change of a whole object, by kind. */
 const CHANGES: { readonly [Kind in RevisionLine["kind"]]?: Message } = {
@@ -92,16 +116,28 @@ const ROW = "@container object-list (width > 28rem)";
 /** The styles of a change's row. */
 const styles = style.create({
     layout: { display: "contents" },
-    // leave the room to the change
-    caller: { maxWidth: { default: CALLER, [STACKED]: "none" } },
-    // read the object's icon and title as one
-    title: {
+    // line up what each change did
+    word: { flexShrink: 0, width: WORD, whiteSpace: "nowrap", color: color.mutedForeground },
+    negative: { color: swatch.destructiveText },
+    positive: { color: swatch.greenText },
+    // line up the persons, by their avatars alone where the list is narrow
+    caller: {
         display: "flex",
         alignItems: "center",
         gap: space[2],
-        minWidth: 0,
-        // leave the rest of the row to the change
-        maxWidth: { default: "60%", [STACKED]: "none" },
+        flexShrink: 0,
+        width: { default: CALLER, [NARROW]: icon.base },
+        whiteSpace: "nowrap",
+    },
+    name: { display: { default: "block", [NARROW]: "none" } },
+    // end a time at the row's edge
+    time: {
+        flexShrink: 0,
+        minWidth: TIME,
+        textAlign: "end",
+        color: color.mutedForeground,
+        fontVariantNumeric: "tabular-nums",
+        whiteSpace: "nowrap",
     },
     // end a long title in an ellipsis
     words: {
@@ -128,16 +164,20 @@ const styles = style.create({
     // end each long value in an ellipsis
     value: { whiteSpace: "nowrap" },
     count: { flexShrink: 0 },
-    // stand on the row pointed at before its time, and in the row's menu under a finger
+    // show the button on the row pointed at, and in the row's menu under a finger
     undo: {
-        position: "absolute",
-        insetInlineEnd: `calc(${space.rowInset} + ${TIME})`,
+        [size[1]]: { default: null, [media.pointerCoarse]: TOUCH },
+        // reach into the gaps beside it, so the words line up
+        marginInline: { default: null, [media.pointerCoarse]: `calc(-1 * ${space.rowGap})` },
         display: { default: "none", [media.hover]: "inline-flex" },
+        flexShrink: 0,
         opacity: {
             default: 1,
             ":is([role=row]:not(:hover):not(:focus-within) *)": 0,
         },
     },
+    // show the button of a deletion always
+    lasting: { display: "inline-flex", opacity: 1 },
 });
 
 /** Read the object a revision changed. */
@@ -251,7 +291,7 @@ export function RevisionLayout(properties: {
                 <ObjectLayoutContent query={query}>
                     <ObjectLayoutDisplay
                         query={query}
-                        row={(item) => properties.row?.(item) ?? <RevisionRow {...item} />}
+                        row={(item) => properties.row?.(item) ?? <RevisionItem {...item} />}
                     />
                 </ObjectLayoutContent>
             </div>
@@ -278,12 +318,31 @@ export function RevisionTitle(properties: RevisionTitles): JSX.Element {
     );
 }
 
-/** Render a change's row: who changed which object and how, its undo, and when. */
-export function RevisionRow(properties: ObjectListItemProperties<ActivitySessionRow>): JSX.Element {
+/** Render a change's row: which object, what the change did, its undo, by whom, and when. */
+export function RevisionItem(
+    properties: ObjectListItemProperties<ActivitySessionRow> & {
+        /** The title of an object whose type has none for a person, such as a setting's. */
+        readonly heading?: string | undefined;
+        /** The word for what it did, such as that an app is updated. */
+        readonly act?: Message | undefined;
+    },
+): JSX.Element {
     // read the changed object
+    const locale = useLocale();
     const objects = present(useContext(RevisionObjectsContext), "a list around a change");
-    const item = () => properties.item;
-    const changed = () => objects.of(item());
+    const changed = () => objects.of(properties.item);
+    const act = () => Revision.act(properties.item);
+
+    // offer the undo of a deletion while its object is in the trash
+    const isUndoable = () => {
+        const object = changed();
+        const isPresent = JsonValue.isEmpty(object?.row["deletedAt"] ?? null);
+
+        return (
+            object?.type.inverse(properties.item) !== undefined &&
+            !(act() === "deleted" && isPresent)
+        );
+    };
 
     // title one without a title by the object it is in, such as a comment by its task
     const reference = createMemo(
@@ -298,93 +357,132 @@ export function RevisionRow(properties: ObjectListItemProperties<ActivitySession
         { equals: (one, other) => ObjectReference.isSame(one, other) },
     );
 
-    // follow how it appears, with its icon as quiet as those of the other rows
+    // follow how it appears
     const shown = useObjectAppearance(reference);
-    const appearance = () => {
-        const found = shown();
-
-        return found && omit(found, "color");
-    };
-
-    // read both titles of a change of the title alone
-    const renamed = createMemo(
-        (): RevisionTitles | undefined => {
-            // read the one line of the change
-            const object = changed();
-            const fields = object === undefined ? {} : objects.properties(object.type);
-            const [first, ...others] = object?.type.lines(item(), fields) ?? [];
-            if (first === undefined || !("before" in first) || others.length > 0) {
-                return undefined;
-            }
-
-            // read a title before and after
-            const { field, before, after } = first;
-            const isTitle = field === object?.type.presentation.title;
-            const isWritten = typeof before === "string" && typeof after === "string";
-
-            return isTitle && isWritten && before !== "" && after !== ""
-                ? { before, after }
-                : undefined;
-        },
-        { equals: (one, other) => one?.before === other?.before && one?.after === other?.after },
-    );
-    const value = (name: string) => ({
-        object: revision,
-        row: properties.item,
-        name,
-        properties: {},
-    });
 
     return (
-        <ObjectListItem {...properties}>
-            <ObjectListItemControl />
-            <ObjectListItemAvatar {...value("caller")} />
-            <ObjectListItemContent>
-                <ObjectListItemByline {...value("caller")} xstyle={styles.caller} />
-
-                {/* Object */}
-                <ObjectListItemTitle xstyle={styles.title}>
-                    <ObjectIcon reference={reference()} appearance={appearance()} />
-                    <span {...style.attrs(styles.words)}>
-                        <Show when={renamed()} fallback={<ObjectTitle reference={reference()} />}>
-                            {(titles) => <RevisionTitle {...titles()} />}
-                        </Show>
-                    </span>
-                </ObjectListItemTitle>
-
-                {/* Change */}
+        <ObjectListItem {...omit(properties, "heading", "act")}>
+            <ObjectListItemIcon>
+                <ObjectIcon reference={reference()} appearance={shown()} />
+            </ObjectListItemIcon>
+            <ObjectListItemTitle>
                 <AsyncBoundary fallback={null}>
-                    <Show when={changed()?.type}>
-                        {(object) => (
-                            <>
-                                <Show when={renamed() === undefined}>
-                                    <ObjectListItemSubtitle>
-                                        <RevisionChange
-                                            isTitled
-                                            object={object()}
-                                            properties={objects.properties(object())}
-                                            row={properties.item}
-                                        />
-                                    </ObjectListItemSubtitle>
-                                </Show>
-                                <Show when={object().inverse(properties.item)}>
-                                    <RevisionUndo>
-                                        <ActionButton
-                                            action={revertRevisions}
-                                            given={{ items: [properties.item.id] }}
-                                            isIconOnly
-                                            size="sm"
-                                            variant="ghost"
-                                        />
-                                    </RevisionUndo>
-                                </Show>
-                            </>
-                        )}
-                    </Show>
+                    <Switch fallback={<ObjectTitle reference={reference()} />}>
+                        <Match when={properties.heading}>{(heading) => <>{heading()}</>}</Match>
+                        <Match when={properties.item.removedAt !== null}>
+                            <RemovedTitle row={properties.item} />
+                        </Match>
+                    </Switch>
                 </AsyncBoundary>
-                <ObjectListItemLast {...value("endedAt")} />
-            </ObjectListItemContent>
+            </ObjectListItemTitle>
+            <AsyncBoundary fallback={null}>
+                <Show when={isUndoable()}>
+                    <RevisionUndo isLasting={act() === "deleted"}>
+                        <ActionButton
+                            action={revertRevisions}
+                            given={{ items: [properties.item.id] }}
+                            isIconOnly
+                            size="sm"
+                            variant="ghost"
+                        />
+                    </RevisionUndo>
+                </Show>
+            </AsyncBoundary>
+            <RevisionWord tone={TONES[act()]}>
+                {locale().render(properties.act ?? ACTS[act()])}
+            </RevisionWord>
+            <RevisionCaller row={properties.item} />
+            <RevisionTime row={properties.item} />
         </ObjectListItem>
+    );
+}
+
+/** Render an object that no longer exists by the last title a change of it has. */
+function RemovedTitle(properties: {
+    /** The change. */
+    readonly row: ActivitySessionRow;
+}): JSX.Element {
+    // read the title from the field that its type declares
+    const type = useObjectType(
+        () => properties.row.parent,
+        () => properties.row.scope,
+    );
+    const title = () => {
+        // read the last value of the field
+        const field = type().presentation.title;
+        const last = field === undefined ? undefined : properties.row.fields[field];
+        const written = last?.after ?? last?.before;
+
+        return typeof written === "string" ? written : undefined;
+    };
+
+    return (
+        <Show when={title()} fallback={<ObjectTitle reference={changedBy(properties.row)} />}>
+            {(written) => <>{written()}</>}
+        </Show>
+    );
+}
+
+/** Render what a change did in one word, in color for what a person looks for. */
+export function RevisionWord(properties: {
+    /** The word. */
+    readonly children: JSX.Element;
+    /** What its color says, absent for the quiet one. */
+    readonly tone?: "negative" | "positive" | undefined;
+}): JSX.Element {
+    return (
+        <span
+            data-slot="revision-word"
+            {...style.attrs(
+                text.sm,
+                styles.word,
+                properties.tone === "negative" && styles.negative,
+                properties.tone === "positive" && styles.positive,
+            )}
+        >
+            {properties.children}
+        </span>
+    );
+}
+
+/** Render who made a change, nobody for the space itself. */
+export function RevisionCaller(properties: {
+    /** The change. */
+    readonly row: ActivitySessionRow;
+}): JSX.Element {
+    const caller = () => {
+        const { caller: subject } = properties.row;
+
+        return principal.space.is(subject) ? undefined : subject;
+    };
+
+    return (
+        <span data-slot="revision-caller" {...style.attrs(text.sm, styles.caller)}>
+            <Show when={caller()}>
+                {(subject) => (
+                    <>
+                        <SubjectAvatar subject={subject()} size="xs" />
+                        <span {...style.attrs(styles.words, styles.name)}>
+                            <SubjectTitle subject={subject()} />
+                        </span>
+                    </>
+                )}
+            </Show>
+        </span>
+    );
+}
+
+/** Render the time of the day a change ended, at the end of its row. */
+export function RevisionTime(properties: {
+    /** The change. */
+    readonly row: ActivitySessionRow;
+}): JSX.Element {
+    const locale = useLocale();
+
+    return (
+        <span data-slot="revision-time" {...style.attrs(text.sm, styles.time)}>
+            {locale().date(properties.row.endedAt, { timeStyle: "short" })}
+        </span>
     );
 }
 
@@ -392,13 +490,16 @@ export function RevisionRow(properties: ObjectListItemProperties<ActivitySession
 export function RevisionUndo(properties: {
     /** The button. */
     readonly children: JSX.Element;
-    /** The styles of a row whose menu lacks the undo. */
-    readonly xstyle?: style.Styles;
+    /** Whether the button shows without a pointer on the row. */
+    readonly isLasting?: boolean;
 }): JSX.Element {
     return (
-        <ObjectListItemEnd xstyle={[styles.undo, properties.xstyle]}>
+        <span
+            data-slot="revision-undo"
+            {...style.attrs(styles.undo, properties.isLasting === true && styles.lasting)}
+        >
             {properties.children}
-        </ObjectListItemEnd>
+        </span>
     );
 }
 
