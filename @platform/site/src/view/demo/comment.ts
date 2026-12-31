@@ -1,32 +1,23 @@
 import { type Message, t } from "@destack/locale";
-import type { Author } from "./object";
 import type { Demo } from "./demo";
 import type { Form } from "./scene";
-
-/** One message of a note. */
-export type Say = {
-    /** Who says it. */
-    readonly author: Author;
-    /** What they say, its bold words between double asterisks. */
-    readonly text: Message;
-};
 
 /** A comment on something the demo shows. */
 export type Note = {
     /** The element it is on. */
     readonly target: string;
-    /** The messages, the comment first. */
-    readonly says: readonly Say[];
+    /** Your messages, the comment first, their bold words between double asterisks. */
+    readonly says: readonly Message[];
     /** How many people reacted, by emoji, each emoji with one meaning. */
     readonly reactions: Readonly<Record<string, number>>;
 };
 
-/** Comment on an element as you. */
-const note = (target: string, text: Message, reactions: Note["reactions"] = {}): Note => ({
-    target,
-    says: [{ author: "florian", text }],
-    reactions,
-});
+/** Comment on an element, in one message or some in a row. */
+const note = (
+    target: string,
+    says: Message | readonly Message[],
+    reactions: Note["reactions"] = {},
+): Note => ({ target, says: [says].flat(), reactions });
 
 /** The button of the timer, the phone's where one stands beside the browser. */
 const TIMER =
@@ -39,54 +30,80 @@ const inOnlyApp = (target: string) => `section:not(:has([data-note="second-windo
 const DUE_DAY = `[data-note="second-window"] [data-event="TASK-12"], ${inOnlyApp('[data-note="status"]')}`;
 
 /** The note on the activity of an object in an app of your own. */
-const BUILT_IN = note(
-    '[data-note="activity"]',
-    t`comments, history and access are already **built in**`,
-    { "🔥": 6, "🙏": 3 },
-);
+const BUILT_IN = note('[data-note="activity"]', t`comment on **anything** in your own apps too`, {
+    "🔥": 6,
+    "🙏": 3,
+});
 
 /** Find an app's tile on a phone: the one drawn, else the reader's own, which has no rail. */
 const tileOnPhone = (app: string) =>
     `[data-component="Phone"] [data-tile="${app}"], section:has([data-note="apps-bar"]):not(:has([data-component="Phone"])) [data-tile="${app}"]`;
+
+/** The tiles of your own apps in a window, where they stand in one row. */
+const OWN_TILES = `section:not(:has([data-component="Phone"], [data-note="apps-bar"])) [data-note="own-tiles"]`;
 
 /** The notes on each app, view and overlay, the most telling first. */
 const PLACES: Readonly<Record<string, readonly Note[]>> = {
     Home: [
         note(
             '[data-note="standard-apps"], [data-note="apps-bar"]',
-            t`all your software in **one** system: one database, one account, one search, one everything`,
+            [
+                t`forget Notion, Linear, Vercel, Supabase and all their **limits**`,
+                t`everything runs in **one** system now, with unlimited MCP, API and CLI`,
+            ],
             { "❤️": 14, "🙏": 8, "🔥": 3 },
         ),
         note(
+            `${OWN_TILES}, ${tileOnPhone("Time")}`,
+            [
+                t`like Claude Artifacts or ChatGPT Sites`,
+                t`but **production ready**! real DB, login, sync, backups`,
+                t`… and fully **yours**, open source, no lock in`,
+            ],
+            { "❤️": 7, "🔥": 4 },
+        ),
+        note(
             `[data-note="recent"], ${tileOnPhone("Mail")}`,
-            t`pages, emails and tasks **link** to each other, no integrations needed`,
+            [t`every app shares **one** database`, t`one account, one search, one everything`],
             { "🙏": 9, "❤️": 4 },
         ),
         note(
-            `[data-note="own-apps"], ${tileOnPhone("Time")}`,
-            t`your **own** apps get the same look, search, sync, history, everything`,
-            { "❤️": 7, "🔥": 4 },
+            '[data-tile="Canvas"]',
+            [
+                t`**change** any app in any way, a little or a lot`,
+                t`just ask your agent, or edit the source yourself`,
+            ],
+            {
+                "😮": 11,
+                "🔥": 6,
+            },
         ),
-        note('[data-tile="Canvas"]', t`**change** any app in any way, a little or a lot`, {
-            "😮": 11,
-            "🔥": 6,
-        }),
     ],
     standards: [
-        note('[data-note="object"]', t`every object in every app works the **same** way`, {
-            "💯": 9,
-            "❤️": 5,
+        note(
+            '[data-note="object"]',
+            [
+                t`every object in every app works the **same** way`,
+                t`open, link, comment, share, undo, …`,
+            ],
+            {
+                "💯": 9,
+                "❤️": 5,
+            },
+        ),
+        note('[data-note="activity"]', t`links, comments, history… built **once**, for every app`, {
+            "🔥": 7,
+            "🙏": 3,
         }),
         note(
-            '[data-note="activity"]',
-            t`links, comments and history: built **once**, for everything`,
-            { "🔥": 7, "🙏": 3 },
+            '[data-note="own-apps"]',
+            t`your **own** apps get links, comments and history too, no extra work`,
+            {
+                "😮": 8,
+                "🔥": 4,
+            },
         ),
-        note('[data-note="own-apps"]', t`your own apps get **all** of it too, no extra work`, {
-            "😮": 8,
-            "🔥": 4,
-        }),
-        note('[data-note="following"]', t`follow and share **anything** the same way`, {
+        note('[data-note="following"]', t`follow and share **anything** across any app`, {
             "❤️": 3,
         }),
     ],
@@ -128,7 +145,10 @@ const PLACES: Readonly<Record<string, readonly Note[]>> = {
         ),
         note(
             '[data-app="Settings"], [data-bar="Settings"]',
-            t`one complete backup with **all** your data across **all** apps`,
+            [
+                t`one complete backup with **all** your data across **all** apps`,
+                t`download everything, restore anywhere`,
+            ],
             { "💯": 9, "🙏": 4 },
         ),
     ],
@@ -145,7 +165,7 @@ const PLACES: Readonly<Record<string, readonly Note[]>> = {
         ),
         note(
             '[data-note="search-filter"]',
-            t`search by **type**, also the types from your own apps`,
+            t`search by **type**, including the types from your own apps`,
             { "💯": 2 },
         ),
         note(
@@ -158,16 +178,14 @@ const PLACES: Readonly<Record<string, readonly Note[]>> = {
         note('[data-note="subject"]', t`create **anything** from anywhere, in any app`, {
             "❤️": 3,
         }),
-        note(
-            '[data-note="chips"]',
-            t`**link** it to anything right away: an email, a page, an event`,
-            { "🔗": 2 },
-        ),
+        note('[data-note="chips"]', t`**link** anything right away: an email, a page, an event`, {
+            "🔗": 2,
+        }),
     ],
     Pages: [
         note(
             '[contenteditable] [data-chip^="TASK-"]',
-            t`a **live** task right in the page: tick it here and it's done everywhere`,
+            [t`a **live** task right in the page`, t`tick the box and the task is done everywhere`],
             { "⚡": 5, "😮": 2 },
         ),
         note('[data-note="people"]', t`people and agents edit the same page, **live**`, {
@@ -193,14 +211,19 @@ const PLACES: Readonly<Record<string, readonly Note[]>> = {
             "⚡": 9,
             "❤️": 4,
         }),
-        note(
-            '[data-note="activity"]',
-            t`comments, reactions and history on **every** object, out of the box`,
-            { "💯": 4 },
-        ),
-        note('[data-note="view-project-website"]', t`**one** project object across all your apps`, {
-            "🙏": 3,
+        note('[data-note="activity"]', t`discuss a task with people **and** agents, right here`, {
+            "💯": 4,
         }),
+        note(
+            '[data-note="view-project-website"]',
+            [
+                t`**one** project across all your apps`,
+                t`tasks, pages, emails, hours, all in one place`,
+            ],
+            {
+                "🙏": 3,
+            },
+        ),
         note(
             inOnlyApp('[data-object="TASK-5"]'),
             t`Claude works on this task and updates the **status** itself`,
@@ -208,7 +231,10 @@ const PLACES: Readonly<Record<string, readonly Note[]>> = {
         ),
         note(
             inOnlyApp('[data-note="display"]'),
-            t`add **any** view you need, wherever you need it`,
+            [
+                t`add **any** view you need, wherever you need it`,
+                t`a board, a chart, a map, just ask your agent`,
+            ],
             {
                 "😮": 8,
                 "🔥": 5,
@@ -232,10 +258,17 @@ const PLACES: Readonly<Record<string, readonly Note[]>> = {
         }),
         note(
             '[data-note="view-mailbox"]',
-            t`like everything else, your mail is also in the **shared** database`,
+            [
+                t`your mail is in the **shared** database too`,
+                t`… so your other apps and agents can use your mail`,
+            ],
             { "💯": 4 },
         ),
-        note('[data-tag="website"]', t`the **same** tags work in every app`, { "🙏": 3 }),
+        note(
+            '[data-tag="website"]',
+            [t`the **same** tags work in every app`, t`tag once, find **everything**`],
+            { "🙏": 3 },
+        ),
         note(
             '[data-object="mail-planet"]',
             t`link an email to a task, a page, a canvas, or **whatever**`,
@@ -249,18 +282,22 @@ const PLACES: Readonly<Record<string, readonly Note[]>> = {
         note('[data-source="workouts"]', t`**any** app can add to your calendar, even your own`, {
             "🔥": 5,
         }),
-        note('[data-event="german"]', t`**every** event links to what it is about, in any app`, {
-            "🔗": 2,
-        }),
+        note(
+            '[data-event="german"]',
+            t`**every** event links to its task, page or person, in any app`,
+            {
+                "🔗": 2,
+            },
+        ),
     ],
     Canvas: [
-        note('[data-note="people"]', t`Claude draws **live** on the same canvas as you`, {
+        note('[data-note="people"]', t`people and agents draw on the **same** canvas, live`, {
             "😮": 8,
             "❤️": 4,
         }),
         note(
             '[data-note="card"]',
-            t`**live** objects everywhere: change the status, and everything syncs!`,
+            [t`**live** objects everywhere`, t`change the status, and everything syncs!`],
             { "⚡": 7, "😮": 4 },
         ),
         note(
@@ -270,7 +307,7 @@ const PLACES: Readonly<Record<string, readonly Note[]>> = {
         ),
         note(
             '[data-note="view-emblems"]',
-            t`share **only** specific apps or objects with people and agents`,
+            [t`share **only** what you want`, t`one app, one page, or just this canvas`],
             { "💯": 4 },
         ),
     ],
@@ -289,37 +326,93 @@ const PLACES: Readonly<Record<string, readonly Note[]>> = {
     Time: [
         note(
             '[data-note="own-apps"], [data-note="timer"]',
-            t`build your **own** apps and they'll fit right in: same system, same feel, same everything`,
+            [
+                t`build your **own** apps and they'll fit right in`,
+                t`same system, same feel, same everything`,
+            ],
             { "❤️": 12, "🔥": 7, "😮": 3 },
         ),
         note(
-            '[data-note="standard-apps"]',
-            t`the standard apps are **open source**, change any of them`,
-            { "🔥": 9, "❤️": 4 },
+            TIMER,
+            [t`link your own apps to **any** other app, live`, t`this timer runs on a real task!`],
+            {
+                "🔗": 5,
+                "⚡": 3,
+            },
         ),
-        note(TIMER, t`your custom apps can **cross-link** to any other apps, live`, {
-            "🔗": 5,
-            "⚡": 3,
-        }),
+        note(
+            '[data-note="address"]',
+            [
+                t`get your apps out of **localhost**`,
+                t`no hosting, no setup, **online** right away!`,
+            ],
+            {
+                "🙏": 9,
+                "😮": 4,
+            },
+        ),
+        note(
+            '[data-note="planned"]',
+            [
+                t`your **calendar** shows up in your own apps too`,
+                t`one click and the event is tracked`,
+            ],
+            {
+                "🔗": 4,
+            },
+        ),
         BUILT_IN,
     ],
     Workouts: [
-        note('[data-note="progress"]', t`add **any** chart you need, just tell your agent`, {
-            "😮": 6,
-        }),
-        note('[data-note="session"]', t`plan a workout and it's in your **calendar** too, live`, {
+        note(
+            '[data-note="own-apps"]',
+            [
+                t`login, data and access are already **built in**`,
+                t`your agent only builds the app itself`,
+            ],
+            { "🙏": 8, "💯": 5 },
+        ),
+        note(
+            '[data-note="progress"]',
+            [t`add **any** chart you need`, t`just ask your agent, all your data is already here`],
+            {
+                "😮": 6,
+            },
+        ),
+        note('[data-note="session"]', t`every workout you plan is in your **calendar** too`, {
             "⚡": 3,
         }),
         BUILT_IN,
     ],
     Books: [
-        note('[data-note="own-apps"]', t`describe **any** app to your agent and it shows up here`, {
-            "😮": 10,
-            "🔥": 4,
-        }),
-        note('[data-object="book-1"]', t`start small, then **change** your app as you go`, {
-            "🔥": 5,
-        }),
+        note(
+            '[data-note="own-apps"]',
+            [
+                t`**describe** any app to your agent`,
+                t`… and the app shows up right here, ready to use`,
+            ],
+            {
+                "😮": 10,
+                "🔥": 4,
+            },
+        ),
+        note(
+            '[data-object="book-1"]',
+            [
+                t`start small, **change** your app as you go`,
+                t`your data stays, and you can undo any change`,
+            ],
+            {
+                "🔥": 5,
+            },
+        ),
+        note(
+            '[data-note="advisor"]',
+            [t`invite **anyone** into your own apps`, t`share the whole app, or just one book`],
+            {
+                "❤️": 6,
+            },
+        ),
         BUILT_IN,
     ],
     "Settings/look": [
@@ -338,7 +431,10 @@ const PLACES: Readonly<Record<string, readonly Note[]>> = {
     "Settings/connections": [
         note(
             '[data-connection="google"] [data-slot="item-title"]',
-            t`connect Google **once** and use it in every app`,
+            [
+                t`connect Google **once** for every app`,
+                t`your mail and calendar show up everywhere`,
+            ],
             { "🙏": 7 },
         ),
         note(
@@ -353,7 +449,10 @@ const PLACES: Readonly<Record<string, readonly Note[]>> = {
     "Settings/backups": [
         note(
             '[data-component="SitePage"] [data-slot="item-title"]',
-            t`one complete backup with **all** your data across **all** apps`,
+            [
+                t`one complete backup with **all** your data across **all** apps`,
+                t`download everything, restore anywhere`,
+            ],
             { "💯": 9, "🙏": 4 },
         ),
         note(
@@ -361,7 +460,7 @@ const PLACES: Readonly<Record<string, readonly Note[]>> = {
             t`run everything **anywhere**: your laptop, your server, our cloud`,
             { "🔥": 8, "💯": 5 },
         ),
-        note('[data-note="restore"]', t`**restore** all of it, on any machine`, {
+        note('[data-note="restore"]', t`**restore** everything, on any machine`, {
             "💯": 5,
         }),
     ],
@@ -373,7 +472,7 @@ const PLACES: Readonly<Record<string, readonly Note[]>> = {
         ),
         note(
             '[data-note="view-hosting"], [data-bar="Settings"]',
-            t`**all** of it is open source, change anything you like`,
+            t`**everything** is open source, change anything you like`,
             { "❤️": 11, "🔥": 6 },
         ),
     ],
@@ -401,22 +500,31 @@ const FORM_NOTES: Readonly<Record<Form, readonly Note[]>> = {
         note('[data-note="prompt"]', t`run a command and every app updates, **live**`, { "⚡": 6 }),
         note(
             '[data-note="command"]',
-            t`**every** app has a CLI, an API and MCP, ours and yours, unlimited on your own machine`,
+            [
+                t`**every** app has a CLI, an API and MCP, ours and yours`,
+                t`**unlimited**, on your own compute`,
+            ],
             { "🔥": 12, "😮": 5, "💯": 3 },
         ),
     ],
     agent: [
         note(
             '[data-component="Dock"]',
-            t`bring **any** agent you like: Claude, ChatGPT, or whatever`,
+            [
+                t`use **any** agent: Claude, ChatGPT, Mistral, or whatever`,
+                t`switch anytime, no lock in`,
+            ],
             { "🔥": 7, "🙏": 3 },
         ),
         note(
             '[data-note="call"]',
-            t`people and agents share the **same** apps, the same data, the same everything`,
+            [
+                t`people and agents share the **same** apps`,
+                t`same data, same history, same everything`,
+            ],
             { "😮": 5 },
         ),
-        note('[data-note="built"]', t`accounts, sync, search and history, all **out of the box**`, {
+        note('[data-note="built"]', t`**live** right away, on web, desktop and phone`, {
             "🔥": 5,
         }),
         note(

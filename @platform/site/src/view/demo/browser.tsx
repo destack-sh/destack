@@ -124,8 +124,10 @@ function BrowserBars() {
                 <span data-component="AddressBar" {...style.attrs(browserStyles.omnibox)}>
                     <Icon icon="lock" size={12} />
                     <span {...style.attrs(browserStyles.url)}>
-                        <span {...style.attrs(browserStyles.host)}>destack.space</span>
-                        /@florian{app().path}
+                        <span data-note="address">
+                            <span {...style.attrs(browserStyles.host)}>florian.destack.space</span>
+                            {app().path}
+                        </span>
                     </span>
                     <Icon icon="star" />
                 </span>

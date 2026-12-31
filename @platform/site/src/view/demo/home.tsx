@@ -91,7 +91,10 @@ export function Home() {
 
                         {/* Apps */}
                         <div data-note="apps" {...style.attrs(styles.apps)}>
-                            <For each={[...apps, ...ownApps]}>{(app) => <AppTile app={app} />}</For>
+                            <For each={apps}>{(app) => <AppTile app={app} />}</For>
+                            <div data-note="own-tiles" {...style.attrs(styles.ownApps)}>
+                                <For each={ownApps}>{(app) => <AppTile app={app} />}</For>
+                            </div>
                         </div>
 
                         {/* What you had open */}
@@ -239,6 +242,11 @@ const styles = style.create({
             default: "repeat(auto-fill, minmax(5.5rem, 1fr))",
             [windows.narrow]: "repeat(4, minmax(0, 1fr))",
         },
+    },
+    ownApps: {
+        display: { default: "grid", [windows.narrow]: "contents" },
+        gridColumn: "span 3",
+        gridTemplateColumns: "subgrid",
     },
     find: { display: "flex", gap: space[2], paddingInline: space[2] },
     field: {

@@ -248,7 +248,7 @@ export class CommandLine {
                     tone: "plain",
                 }));
         } else if (noun === "status") {
-            return [this.#say(t`signed in to destack.space/@florian`)];
+            return [this.#say(t`signed in to florian.destack.space`)];
         } else if (noun === "" || noun === "--help") {
             return [...Object.keys(PLURALS), "search", "backups", "undo"].map((each) => ({
                 cells: [`destack ${each}`],
