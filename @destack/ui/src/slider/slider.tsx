@@ -763,14 +763,13 @@ export function SliderTrack(
 export function SliderIndicator(
     properties: SliderElementProperties<JSX.HTMLAttributes<HTMLDivElement>>,
 ): JSX.Element {
-    // span from the lower thumb or the start up to the highest thumb
+    // span between two thumbs, or between the one thumb and zero
     const state = useSlider();
-    const from = (): string => {
-        const values = state.values();
-
-        return values.length > 1 ? state.offset(values[0] ?? state.min(), "start") : "0%";
-    };
-    const to = (): string => state.offset(state.values().at(-1) ?? state.min(), "end");
+    const isAround = () => state.count() === 1 && state.min() < 0 && state.max() > 0;
+    const ends = () => (isAround() ? [0, ...state.values()] : state.values());
+    const from = (): string =>
+        ends().length > 1 ? state.offset(Math.min(...ends()), "start") : "0%";
+    const to = (): string => state.offset(Math.max(state.min(), ...ends()), "end");
 
     return renderElement(
         "div",

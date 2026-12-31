@@ -49,6 +49,27 @@ test("place an empty range's thumb at its start", () => {
     );
 });
 
+/** Write how far from a side of the track a thumb's center sits, by its share of the track. */
+function at(share: number): string {
+    return `calc(var(--destack-icon-base) / 2 + (100% - var(--destack-icon-base)) * ${String(share)})`;
+}
+
+test("fill from zero where a range goes below it", () => {
+    // render a value below zero, at zero and above it
+    const spans = [-50, 0, 50].map((value) => {
+        const { container } = render(() => (
+            <Slider min={-100} max={100} defaultValue={[value]} aria-label="Contrast" />
+        ));
+
+        return container.querySelector("[data-slot=slider-indicator]")?.getAttribute("style");
+    });
+    expect(spans).toEqual([
+        `--x-insetInlineStart: ${at(0.25)}; --x-insetInlineEnd: ${at(0.5)};`,
+        `--x-insetInlineStart: ${at(0.5)}; --x-insetInlineEnd: ${at(0.5)};`,
+        `--x-insetInlineStart: ${at(0.5)}; --x-insetInlineEnd: ${at(0.25)};`,
+    ]);
+});
+
 test("compose a range", () => {
     const { container } = render(() => (
         <Slider defaultValue={[20, 70]} aria-label="Hours">
