@@ -374,6 +374,29 @@ test("end the presence of a crashed tab alone", async () => {
     await until(simulation, seen, (rows) => rows.length === 0);
 });
 
+test("retain presence that an app writes", async () => {
+    // stream the owner's client, then have an app write presence for the owner
+    const { simulation, world, east, parent } = await shareBoard();
+    const writerId = "page";
+    await east.stream(users.alice, writerId).opened;
+    const alice = principal.user.reference("universe", users.alice);
+    const app = principal.installation.reference(spaceId, Identifier.create("installation", world));
+    const { id } = await request(
+        east.store,
+        presence,
+        "create",
+        spaceId,
+        { writerId, parent, activity: "viewing" },
+        subjectContext(alice, spaceId, { environment: world, actors: [app] }),
+    );
+
+    // expect it past the linger
+    await simulation.sleep(150);
+    const { database } = present(east.store.ephemeral, "the east ephemeral storage");
+    const stored = await database.select({ id: presence.table.id }).from(presence.table);
+    expect(stored).toEqual([{ id }]);
+});
+
 test("end the presence of a left page at once, a lost one's after the linger", async () => {
     // share a board whose owner streams from one page
     const simulation = testSimulation();
