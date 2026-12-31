@@ -1216,15 +1216,16 @@ export class MemorySpace {
         }
     }
 
-    /** Find the home of a type by its name in camel case, else the universe's for global types. */
-    #holder(type: string, universe: ObjectStore) {
-        // take a scope's home first
+    /** Find the home a call names, else the first of its type, the universe's for global types. */
+    #holder(type: string, universe: ObjectStore, input: JsonObject) {
+        // take the home of the call's scope, else the first
         const isType = ({ name }: ObjectType) => Casing.camel(name) === type;
-        const held = [...this.homes].flatMap(([scope, home]) => {
+        const homes = [...this.homes].flatMap(([scope, home]) => {
             const object = home.objects.find(isType);
 
             return object === undefined ? [] : [{ scope, object, home }];
-        })[0];
+        });
+        const held = homes.find(({ scope }) => scope === input["scope"]) ?? homes[0];
         if (held !== undefined) {
             return held;
         }
@@ -1245,8 +1246,8 @@ export class MemorySpace {
 
         // find the home of the scope holding the call's type, or the universe's
         const { type, method } = CallStep.target(step.call);
-        const { scope, object, home } = this.#holder(type, universe);
         const input = CallStep.input(step.input, this.outputs, (name) => this.#principal(name));
+        const { scope, object, home } = this.#holder(type, universe, input);
         const caller = step.as === undefined ? home.principal : this.#principal(step.as);
         const built = object.callFrom(method, input, scope, home.environment);
         const targetScope =
@@ -1301,11 +1302,11 @@ export class MemorySpace {
         }
 
         // find the home of the scope holding the call's type, or the universe's
-        const { scope, object, home } = this.#holder(type, universe);
-
-        // call it there as the person, or as the store without one, binding its answer under the step's name
         const { outputs } = this;
         const input = CallStep.input(step.input, outputs, (name) => this.#principal(name));
+        const { scope, object, home } = this.#holder(type, universe, input);
+
+        // call it there as the person, or as the store without one, binding its answer under the step's name
         const caller = step.as === undefined ? home.principal : this.#principal(step.as);
         const answer = this.#isInternal(step)
             ? await MemorySpace.#runInternal(home, object, method, input, scope)
@@ -1354,11 +1355,12 @@ export class MemorySpace {
         input: JsonObject,
         scope: string,
     ): Promise<unknown> {
-        // build the call
+        // build the call, whose scope the transaction names
+        const { scope: _scope, ...fields } = input;
         const recorded = {
             type: object.typeReference,
             method,
-            input,
+            input: fields,
             release: object.package.version,
             edition: object.inputEdition(method),
         };
