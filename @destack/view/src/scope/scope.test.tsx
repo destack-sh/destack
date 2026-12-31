@@ -32,7 +32,7 @@ import { expect, onTestFinished, test, vi } from "@destack/test";
 import { MountRoot, renderView } from "../page/mount.ts";
 import { Errored, For, Show } from "../solid/flow.ts";
 import { Loading } from "../solid/loading.ts";
-import { createEffect, createMemo, createSignal, onSettled } from "../solid/reactive.ts";
+import { createEffect, createMemo, createSignal, flush, onSettled } from "../solid/reactive.ts";
 import { createRoot } from "solid-js";
 import {
     type SettingState,
@@ -43,7 +43,7 @@ import {
     useSetting,
     useSync,
 } from "./index.ts";
-import { ObjectLookup } from "./lookup.ts";
+import { ObjectLookup, useObjects } from "./lookup.ts";
 import { QueryState } from "./query.ts";
 import { defineSetting, defineSettingGroup } from "@destack/setting/declare";
 import { deviceSetting, setting } from "@destack/setting/object";
@@ -1941,6 +1941,42 @@ test("show and set a device's own setting", async () => {
     // set it on the device
     element.querySelector("button")?.click();
     await changed(element, () => element.textContent === "2 device device", RENDER_MILLISECONDS);
+});
+
+test("read the loaded objects while another loads", async () => {
+    // follow a card on the device whose home does not answer
+    const environment = testWorld().simulation.environment("view");
+    const connection = new Observable<ObjectConnectionState>(ObjectConnectionState.online);
+    const client = await openClient(environment, { ...ObjectRemote.unanswered(), connection });
+    const known = await client.card.create({ title: "Apples" }).predicted;
+    const mount = ViewMount.of({
+        context: CONTEXT,
+        clients: () => new Map([[SPACE_ID, client]]),
+        signal: new AbortController().signal,
+        open: async () => await new Promise<never>(() => {}),
+    });
+    const [followed, setFollowed] = createSignal([cardOf(known.id)]);
+    const reads: ReturnType<typeof useObjects>["loaded"][] = [];
+    const read = () => reads.flatMap((loaded) => loaded().map(({ row }) => row.id));
+    const Loaded = () => {
+        reads.push(useObjects(followed).loaded);
+
+        return null;
+    };
+    render(() => (
+        <MountRoot mount={mount}>
+            <Loaded />
+        </MountRoot>
+    ));
+    const before = read();
+    await expect.poll(read).toEqual([known.id]);
+
+    // follow one more in a space that never opens
+    const other = "space-01996ab0-0000-7000-8000-00000000f0fe";
+    setFollowed([cardOf(known.id), { ...cardOf(known.id), scope: other }]);
+    flush();
+
+    expect({ before, after: read() }).toEqual({ before: [], after: [known.id] });
 });
 
 /** Reference a card of the space by its id. */
