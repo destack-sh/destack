@@ -21,6 +21,7 @@ import {
     AccessName,
     Subject,
 } from "@destack/sync";
+import { ObjectPhase } from "../object/lifecycle.ts";
 import type { ObjectType } from "../object/object.ts";
 
 /** The package defining the store procedures. */
@@ -357,6 +358,8 @@ export type PermissionTarget = schema.Infer<typeof PermissionTarget>;
 export const PermissionDecision = schema.object({
     /** The names of the permissions the caller has. */
     permissions: schema.array(schema.string().min(1)),
+    /** The object's lifecycle phase, live for a new one. */
+    phase: ObjectPhase,
     /** The columns of the object's manager, which decide methods and fields, null without one. */
     manager: schema
         .object({
@@ -373,7 +376,7 @@ export const PermissionDecision = schema.object({
 export type PermissionDecision = schema.Infer<typeof PermissionDecision>;
 
 /**
- * What an action requires: a permission, and what its object's manager leaves to people.
+ * What an action requires: a permission, and what its object's phase and manager allow.
  *
  * With a child and without an id, whether they may add the child to any object of the type.
  */

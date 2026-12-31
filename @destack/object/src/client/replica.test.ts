@@ -2957,7 +2957,7 @@ test("decide checks on the scope itself, whose type the device does not serve", 
     const itself = space.reference(Scope.universe.id, spaceId);
     const decided = async () => await device.client.$permissions(itself).read();
 
-    await device.waitFor(decided, { permissions: [], manager: null });
+    await device.waitFor(decided, { permissions: [], phase: "live" as const, manager: null });
     expect(device.errors).toEqual([]);
 });
 
