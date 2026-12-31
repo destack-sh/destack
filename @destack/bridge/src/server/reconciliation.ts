@@ -669,13 +669,28 @@ export class SourceReconciliation {
         const until = this.time;
         let left = await this.#changed(MAX_WRITES, { until });
         while (left.length > 0 && changes.length < MAX_WRITES) {
-            for (const { id } of left.slice(0, MAX_WRITES - changes.length)) {
+            // read the changes of a batch in one transaction
+            const batch = left.slice(0, MAX_WRITES - changes.length);
+            const found = await this.#step(declaration, async (step) => {
+                // read their rows
+                const rows = await SourceReconciliation.#rows(step.transaction.view(), batch);
+                const byId = new Map(rows.map((row) => [row.id, row]));
+                const each: (RecordChange | "waiting" | undefined)[] = [];
+
+                // skip a record that is gone
+                for (const { id } of batch) {
+                    const row = byId.get(id);
+                    const run = new RecordReconciliation(this, step, row);
+                    each.push(row === undefined ? undefined : await run.change(true));
+                }
+
+                return each;
+            });
+
+            // separate the waiting changes
+            for (const [index, { id }] of batch.entries()) {
                 read.add(id);
-                const change = await this.#reconcile(
-                    declaration,
-                    id,
-                    async (run) => await run.change(true),
-                );
+                const change = found[index];
                 if (change === "waiting") {
                     this.#waiting.add(id);
                 } else if (change !== undefined) {
