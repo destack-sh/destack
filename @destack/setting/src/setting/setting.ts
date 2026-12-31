@@ -148,31 +148,37 @@ export class Setting<
     readonly package: PackageVersion;
     /** The name, schema, default, scopes and conversions. */
     readonly definition: SettingDefinition<Value, Default>;
-    /** The action changing its value, which the owner of the value handles. */
-    readonly action: Action<{ value: Value }>;
-    /** The type of value its action takes. */
-    readonly type: ActionType;
+    /** The action changing its value, built on first use as it describes the schema. */
+    #action: Action<{ value: Value }> | undefined;
 
     /** Create a setting from a checked declaration. */
     constructor(owner: PackageVersion, definition: SettingDefinition<Value, Default>) {
         // set the package and the definition
         this.package = owner;
         this.definition = definition;
+    }
 
-        // change the value by its own action, titled by the setting
-        const title = t.context("action")`Change ${argument("setting")}`;
-        const input = ActionInput.of("value", definition.schema);
-        this.action = new Action(
-            owner,
-            {
-                name: `${definition.name}.set`,
-                title: { ...title, values: { setting: definition.title } },
+    /** The action changing its value, which the owner of the value handles. */
+    get action(): Action<{ value: Value }> {
+        // title it by the setting
+        if (this.#action === undefined) {
+            const { name, title: setting, schema: value } = this.definition;
+            const title = t.context("action")`Change ${argument("setting")}`;
+            const action = {
+                name: `${name}.set`,
+                title: { ...title, values: { setting } },
                 icon: "sliders-horizontal",
-            },
-            undefined,
-            [input],
-        );
-        this.type = input.type;
+            } as const;
+            const input = ActionInput.of("value", value);
+            this.#action = new Action(this.package, action, undefined, [input]);
+        }
+
+        return this.#action;
+    }
+
+    /** The type of value its action takes. */
+    get type(): ActionType {
+        return nth(this.action.inputs, 0).type;
     }
 
     /** Read the choices of the value in a locale. */
