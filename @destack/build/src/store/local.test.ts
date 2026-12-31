@@ -1751,3 +1751,252 @@ test("sync the database at checkpoints alone", async () => {
     // expect 1, SQLite's number for NORMAL
     expect(await store.blobs.database.all(sql`PRAGMA synchronous`)).toEqual([{ synchronous: 1 }]);
 });
+
+test("copy up builds referenced through a lower layer across three releases", async () => {
+    // write three release layers: first with two builds, second and third without them
+    const simulation = testSimulation();
+    const environment = simulation.environment("test");
+    const { files, crypto } = environment;
+    const directory = await files.makeTemporaryDirectory("test-lower-layer-");
+    const other = { id: "package-00000000-0000-7000-8000-00000000a003", name: "@example/other" };
+    await using distributor = await LocalBuildStore.temporary(environment);
+    const referenced = await distributor.put(
+        await written("export const library = 1;", crypto, LIBRARY),
+    );
+    const unreferenced = await distributor.put(
+        await written("export const other = 1;", crypto, other),
+    );
+    const secondBuild = await distributor.put(
+        await written("export const library = 2;", crypto, LIBRARY),
+    );
+    const thirdBuild = await distributor.put(
+        await written("export const library = 3;", crypto, LIBRARY),
+    );
+    const layers = {
+        first: join(directory, "layer-1"),
+        second: join(directory, "layer-2"),
+        third: join(directory, "layer-3"),
+    };
+    await distributor.writeLayer(
+        [await imageAlone(distributor, referenced), await imageAlone(distributor, unreferenced)],
+        [],
+        layers.first,
+        "computer",
+    );
+    await distributor.writeLayer(
+        [await imageAlone(distributor, secondBuild)],
+        [],
+        layers.second,
+        "computer",
+    );
+    await distributor.writeLayer(
+        [await imageAlone(distributor, thirdBuild)],
+        [],
+        layers.third,
+        "computer",
+    );
+    const firstLayer = await BuildLayer.open(layers.first, environment);
+    const secondLayer = await BuildLayer.open(layers.second, environment);
+    const thirdLayer = await BuildLayer.open(layers.third, environment);
+
+    // install an app image over the first layer, referencing the first layer's library build
+    const storePath = join(directory, "store");
+    const machinePath = join(directory, "machine");
+    await using blobs = await LocalBuildStore.open(storePath, environment);
+    const appBuild = await written("export const app = 1;", crypto, ANSWER, {
+        [LIBRARY.name]: "2026.9.0",
+    });
+    let appImage: Digest;
+    {
+        await using first = await LocalBuildStore.of({
+            blobs: blobs.blobs,
+            directory: machinePath,
+            trees: LocalBuildStore.ownedTrees(machinePath),
+            environment,
+            layer: firstLayer,
+        });
+        const built = await first.put(appBuild);
+        appImage = await first.putImage(
+            BuildImage.of(built, {
+                [referenced]: {},
+                [built]: { [LIBRARY.name]: referenced },
+            }),
+        );
+        await first.retain("space:test", new Set([appImage]));
+    }
+
+    // open over the second layer composed over the first, verify loadable before copy-up, then copy up
+    let isLoadableBeforeCopyUp: boolean;
+    {
+        await using second = await LocalBuildStore.of({
+            blobs: blobs.blobs,
+            directory: machinePath,
+            trees: LocalBuildStore.ownedTrees(machinePath),
+            environment,
+            layer: secondLayer.over(firstLayer),
+        });
+        isLoadableBeforeCopyUp = await second.isLoadable({ kind: "image", digest: appImage }, [
+            "bun",
+        ]);
+        await second.copyUpLower();
+    }
+
+    // open over the third layer alone: referenced survived, unreferenced was not copied
+    await using third = await LocalBuildStore.of({
+        blobs: blobs.blobs,
+        directory: machinePath,
+        trees: LocalBuildStore.ownedTrees(machinePath),
+        environment,
+        layer: thirdLayer,
+    });
+    const onThird = {
+        isLoadable: await third.isLoadable({ kind: "image", digest: appImage }, ["bun"]),
+        isImageComplete: await third.contains(appImage),
+        isReferencedComplete: await third.contains(referenced),
+        isUnreferencedComplete: await third.contains(unreferenced),
+    };
+
+    // survive lease expiry while retained by the space, then vanish after forget and prune
+    await simulation.jump(simulation.clock.now() + WEEK_MILLISECONDS);
+    await third.prune();
+    const afterEvictWhileRetained = {
+        isImageComplete: await third.contains(appImage),
+        isReferencedComplete: await third.contains(referenced),
+    };
+    await third.forget("space:test");
+    await third.prune();
+    const afterForgetAndEvict = {
+        isImageComplete: await third.contains(appImage),
+        isReferencedComplete: await third.contains(referenced),
+    };
+
+    expect({
+        isLoadableBeforeCopyUp,
+        onThird,
+        afterEvictWhileRetained,
+        afterForgetAndEvict,
+    }).toEqual({
+        isLoadableBeforeCopyUp: true,
+        onThird: {
+            isLoadable: true,
+            isImageComplete: true,
+            isReferencedComplete: true,
+            isUnreferencedComplete: false,
+        },
+        afterEvictWhileRetained: {
+            isImageComplete: true,
+            isReferencedComplete: true,
+        },
+        afterForgetAndEvict: {
+            isImageComplete: false,
+            isReferencedComplete: false,
+        },
+    });
+});
+
+test("copy up a lower layer's external toolchain file", async () => {
+    // write an application layer whose build has an external file in its toolchain
+    const simulation = testSimulation();
+    const environment = simulation.environment("test");
+    const { files, crypto } = environment;
+    const directory = await files.makeTemporaryDirectory("test-lower-external-");
+    await using distributor = await LocalBuildStore.temporary(environment);
+    const referenced = await distributor.put(
+        await written("export const library = 1;", crypto, LIBRARY, {}, { "notes.md": "notes" }),
+    );
+    const secondBuild = await distributor.put(
+        await written("export const library = 2;", crypto, LIBRARY),
+    );
+    const firstPath = join(directory, "layer-1");
+    const secondPath = join(directory, "layer-2");
+    await distributor.writeLayer(
+        [await imageAlone(distributor, referenced)],
+        [],
+        firstPath,
+        "application",
+    );
+    await distributor.writeLayer(
+        [await imageAlone(distributor, secondBuild)],
+        [],
+        secondPath,
+        "application",
+    );
+
+    // stage the lower layer's external files in its toolchain directory
+    const rawFirst = await BuildLayer.open(firstPath, environment);
+    const toolchain = join(directory, "toolchain");
+    await files.mkdir(toolchain);
+    for (const { digest } of rawFirst.external()) {
+        await files.writeFile(join(toolchain, digest), await distributor.bytes(digest));
+    }
+    const firstLayer = await BuildLayer.open(firstPath, environment, async () => ({
+        file: (digest) => join(toolchain, digest),
+    }));
+    const secondLayer = await BuildLayer.open(secondPath, environment);
+
+    // retain an app image over the first layer, then copy up on the second layer
+    const storePath = join(directory, "store");
+    const machinePath = join(directory, "machine");
+    await using blobs = await LocalBuildStore.open(storePath, environment);
+    const appBuild = await written("export const app = 1;", crypto, ANSWER, {
+        [LIBRARY.name]: "2026.9.0",
+    });
+    let appImage: Digest;
+    {
+        await using first = await LocalBuildStore.of({
+            blobs: blobs.blobs,
+            directory: machinePath,
+            trees: LocalBuildStore.ownedTrees(machinePath),
+            environment,
+            layer: firstLayer,
+        });
+        const built = await first.put(appBuild);
+        appImage = await first.putImage(
+            BuildImage.of(built, {
+                [referenced]: {},
+                [built]: { [LIBRARY.name]: referenced },
+            }),
+        );
+        await first.retain("space:test", new Set([appImage]));
+    }
+    {
+        await using second = await LocalBuildStore.of({
+            blobs: blobs.blobs,
+            directory: machinePath,
+            trees: LocalBuildStore.ownedTrees(machinePath),
+            environment,
+            layer: secondLayer.over(firstLayer),
+        });
+        await second.copyUpLower();
+    }
+
+    // read the external file with no layer mounted
+    await using reopened = await LocalBuildStore.of({
+        blobs: blobs.blobs,
+        directory: machinePath,
+        trees: LocalBuildStore.ownedTrees(machinePath),
+        environment,
+    });
+    const reader = await reopened.contents(referenced);
+
+    expect(new TextDecoder().decode(await reader.load("notes.md"))).toBe("notes");
+});
+
+test("refuse to record an image with a missing build", async () => {
+    // write an image blob referencing a build absent from both blobs and any layer
+    const simulation = testSimulation();
+    const environment = simulation.environment("test");
+    const directory = await environment.files.makeTemporaryDirectory("test-record-missing-");
+    await using store = await LocalBuildStore.open(directory, environment);
+    const missing = Digest.parse("c".repeat(64));
+    const bytes = BuildImage.serialize(BuildImage.of(missing));
+    const image = await Digest.of(bytes, environment.crypto);
+    await store.blobs.put(
+        [{ digest: image, size: bytes.byteLength, open: async () => new Blob([bytes]).stream() }],
+        { until: simulation.clock.now() + HOUR_MILLISECONDS, isLocked: false },
+    );
+
+    await expect(store.record(image)).rejects.toThrow(
+        new TypeError(`'blob ${missing}' is missing`),
+    );
+});

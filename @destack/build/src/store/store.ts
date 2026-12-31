@@ -1345,11 +1345,25 @@ export class BuildStore<
             JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes)),
         );
 
-        // record each build, then the image
-        const builds = BuildImage.builds(image).map(
-            (build) => ({ kind: "manifest", digest: build }) as const,
-        );
+        // record each build that no mounted layer has, then the image
+        const imageBuilds = BuildImage.builds(image);
+        const stored = await this.here(imageBuilds);
+        const builds = imageBuilds
+            .filter((build) => stored.has(build) || this.layer.head(build) === undefined)
+            .map((build) => ({ kind: "manifest", digest: build }) as const);
         await this.#recordObjects([...builds, { kind: "image", digest }], new Map());
+
+        // write the image's layer to its output rows
+        const [row] = await this.database
+            .select({ layer: buildManifest.layer })
+            .from(buildManifest)
+            .where(eq(buildManifest.digest, digest));
+        if (row !== undefined) {
+            await this.database
+                .update(buildOutput)
+                .set({ layer: row.layer })
+                .where(eq(buildOutput.manifest, digest));
+        }
     }
 
     /** Attach stored blobs to a build or image. */
@@ -1984,6 +1998,72 @@ export class BuildStore<
         return this.scope.span("destack.build.copy_up", {}, () => this.#copyUp(roots));
     }
 
+    /** Copy up retained images' builds and files held only in the lower layer, then re-record. */
+    async copyUpLower(): Promise<void> {
+        // skip without a lower layer
+        if (this.layer.lower === undefined) {
+            return;
+        }
+
+        // collect retained image roots from spaces
+        const retained = [
+            ...new Set([...(await this.roots()).values()].flatMap((digests) => [...digests])),
+        ].map((digest) => Digest.parse(digest));
+        if (retained.length === 0) {
+            return;
+        }
+
+        // find lower-only images, builds and stored builds' lower-only files
+        const roots: Pick<BuildObject, "kind" | "digest">[] = [];
+        const storedImages: Digest[] = [];
+        const storedBuilds: Digest[] = [];
+        const upperDigest = this.layer.digest;
+        const isLowerOnly = (digest: Digest): boolean => {
+            const owner = this.layer.layerOf(digest);
+
+            return owner !== undefined && owner !== upperDigest;
+        };
+        for (const digest of retained) {
+            if ((await this.#head(digest)) === undefined) {
+                continue;
+            }
+            if (isLowerOnly(digest)) {
+                roots.push({ kind: "image", digest });
+            } else if (this.layer.layerOf(digest) === undefined) {
+                storedImages.push(digest);
+            }
+            const image = await this.image(digest);
+            for (const build of BuildImage.builds(image)) {
+                if (isLowerOnly(build)) {
+                    roots.push({ kind: "manifest", digest: build });
+                } else if (this.layer.layerOf(build) === undefined) {
+                    storedBuilds.push(build);
+                }
+            }
+        }
+        for (let start = 0; start < storedBuilds.length; start += BATCH_ROWS) {
+            const references = await this.database
+                .select({ digest: buildReference.digest })
+                .from(buildReference)
+                .where(
+                    inArray(buildReference.manifest, storedBuilds.slice(start, start + BATCH_ROWS)),
+                );
+            for (const { digest } of references) {
+                if (isLowerOnly(digest)) {
+                    roots.push({ kind: "file", digest });
+                }
+            }
+        }
+
+        // copy up the lower-only roots, then re-record stored images so rows drop the lower layer
+        if (roots.length > 0) {
+            await this.copyUp(roots);
+        }
+        for (const digest of storedImages) {
+            await this.record(digest);
+        }
+    }
+
     /** Store the layered objects of the roots the store lacks, trusted as the host's own. */
     async #copyUp(roots: readonly Pick<BuildObject, "kind" | "digest">[]): Promise<void> {
         // copy nothing without a layer
@@ -2368,21 +2448,26 @@ export class BuildStore<
         return { path: MANIFEST_PATH, digest, size, mediaType: "application/json" };
     }
 
-    /** Read the digest of the mounted layer, failing for an empty one, which holds no file. */
-    #layerDigest(): Digest {
-        return present(this.layer.digest, "the digest of the store's layer");
+    /** Pick the lower layer's digest first, else the first mounted layer, else null. */
+    #primaryLayer(layers: readonly (string | null | undefined)[]): Digest | null {
+        const mounted = layers.filter(
+            (layer): layer is string => layer !== undefined && layer !== null,
+        );
+        const chosen = mounted.find((layer) => layer !== this.layer.digest) ?? mounted[0];
+
+        return chosen === undefined ? null : Digest.parse(chosen);
     }
 
-    /** Report whether a row relies on no layer, or on the one the store mounts. */
+    /** Report whether a row relies on no layer, or on a layer the store mounts. */
     #isMounted(layer: string | null): boolean {
-        return layer === null || layer === this.layer.digest;
+        return layer === null || this.layer.hasDigest(layer);
     }
 
-    /** Match a row relying on no layer, or on the one the store mounts. */
+    /** Match a row relying on no layer, or on a layer the store mounts. */
     #isLayerMounted(column: typeof buildManifest.layer | typeof buildOutput.layer) {
-        const { digest } = this.layer;
+        const digests = this.layer.digests();
 
-        return digest === undefined ? isNull(column) : or(isNull(column), eq(column, digest));
+        return digests.length === 0 ? isNull(column) : or(isNull(column), inArray(column, digests));
     }
 
     /** Read a manifest's or image's record: the layer's, complete, else the store's row. */
@@ -2640,7 +2725,11 @@ export class BuildStore<
         const locate: FileLocator = (files) =>
             files.every((file) => isHere(file) || isLayered(file))
                 ? {
-                      layer: files.every((file) => isHere(file)) ? null : this.#layerDigest(),
+                      layer: this.#primaryLayer(
+                          files
+                              .filter((file) => !isHere(file))
+                              .map((file) => this.layer.layerOf(file.digest)),
+                      ),
                   }
                 : undefined;
 
@@ -2682,20 +2771,22 @@ export class BuildStore<
                 await BuildStore.#recordBuild(transaction, digest, build, locate);
             }
             for (const { digest, size, image } of images) {
-                // record the image over the layer once one of its builds relies on it
-                const isRelying = BuildImage.builds(image).some((build) => {
-                    const written = builds.get(build);
-                    const relied =
-                        written === undefined ? recorded.get(build) : locate(written.files)?.layer;
+                // record the image over the layer its builds rely on, lower first
+                const layer = this.#primaryLayer(
+                    BuildImage.builds(image).map((build) => {
+                        const written = builds.get(build);
 
-                    return relied !== undefined && relied !== null;
-                });
+                        return written === undefined
+                            ? recorded.get(build)
+                            : locate(written.files)?.layer;
+                    }),
+                );
                 await BuildStore.#recordManifest(
                     transaction,
                     digest,
                     size,
                     BuildImage.builds(image),
-                    isRelying ? this.#layerDigest() : null,
+                    layer,
                 );
             }
         });
@@ -2769,7 +2860,7 @@ export class BuildStore<
         // use the mounted layer for builds the store does not own
         for (const digest of digests) {
             if (!owned.has(digest) && this.layer.head(digest) !== undefined) {
-                recorded.set(digest, this.#layerDigest());
+                recorded.set(digest, this.layer.layerOf(digest) ?? null);
             }
         }
 
