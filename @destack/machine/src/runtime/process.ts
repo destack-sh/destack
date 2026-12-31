@@ -443,8 +443,8 @@ export class ProcessRuntime implements Runtime {
         return specifier === "." ? name : `${name}${specifier.slice(1)}`;
     }
 
-    /** Check that the Linux server sandbox can start a child process through the launcher. */
-    async checkSandbox(signal: AbortSignal): Promise<void> {
+    /** Check that a sandbox starts, on a Linux server alone. */
+    async probe(signal: AbortSignal): Promise<void> {
         // skip the check on personal computers, non-sandboxed runtimes, and non-Linux hosts
         if (
             !this.#isPublicOnly ||

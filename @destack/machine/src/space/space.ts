@@ -824,7 +824,7 @@ export class Space {
                 context.defer(() => connections.dispose());
                 const waking = new AbortController();
                 connections.defer(() => waking.abort());
-                this.#followerWakeLoop(waking.signal).catch((error: unknown) =>
+                this.#wakeFollowers(waking.signal).catch((error: unknown) =>
                     machine.scope.captureException(error, { isEscaped: true }),
                 );
                 const remote = this.remote();
@@ -4192,8 +4192,8 @@ export class Space {
         );
     }
 
-    /** Wake closed local followers on commit and block eviction while any are behind. */
-    async #followerWakeLoop(signal: AbortSignal): Promise<void> {
+    /** Wake the closed spaces that follow this one after each commit. */
+    async #wakeFollowers(signal: AbortSignal): Promise<void> {
         // wake followers behind the latest commit, backing off on transient database errors
         const backoff = new Backoff(
             RetryPolicy.of({ maximumInterval: 60_000 }),

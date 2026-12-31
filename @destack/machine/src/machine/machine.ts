@@ -52,6 +52,7 @@ import {
     Deadline,
     HostAddress,
     Once,
+    TaskGroup,
     Forwarded,
     abortable,
     type Telemetry,
@@ -132,6 +133,9 @@ import { OriginView } from "../gateway/view.ts";
 
 /** How long the machine's and its spaces' services drain accepted requests at a stop. */
 export const DRAIN_TIMEOUT_MILLISECONDS = 10000;
+
+/** How often it purges the expired copies in its bucket: daily. */
+const PURGE_MILLISECONDS = 24 * 60 * 60_000;
 
 /** Maximum time the startup sandbox check may run before readiness reports down. */
 const SANDBOX_CHECK_TIMEOUT_MILLISECONDS = 15_000;
@@ -382,8 +386,8 @@ export class Machine implements AsyncDisposable {
     readonly traffic = new Traffic();
     /** Bounds simultaneous base uploads and restores to 2 (at most ~64 MiB peak on 4 GiB hosts). */
     readonly archiveSemaphore = new Semaphore(2);
-    /** Readiness of the Linux server's sandbox startup check. */
-    #sandboxState: HealthState;
+    /** Whether a sandbox starts on this machine. */
+    #sandbox: HealthState;
 
     /** Compute the age in seconds of the oldest unarchived dirty space, or 0 when all are clean. */
     async oldestArchiveAgeSeconds(): Promise<number> {
@@ -555,8 +559,8 @@ export class Machine implements AsyncDisposable {
         this.isEnforcingEntitlements = options.isEnforcingEntitlements;
         this.isServingHostnames = options.isServingHostnames;
         this.isPublicOnly = options.isPublicOnly;
-        this.#sandboxState =
-            this.isPublicOnly && options.runtime.checkSandbox !== undefined
+        this.#sandbox =
+            this.isPublicOnly && options.runtime.probe !== undefined
                 ? { status: "starting", reason: "it checks the sandbox" }
                 : { status: "up", reason: "sandbox check is not required" };
 
@@ -1408,8 +1412,8 @@ export class Machine implements AsyncDisposable {
             return this.health.check();
         } else if (!this.#isSynced) {
             return { status: "starting", reason: "it starts its spaces" };
-        } else if (this.#sandboxState.status !== "up") {
-            return this.#sandboxState;
+        } else if (this.#sandbox.status !== "up") {
+            return this.#sandbox;
         }
 
         // read each started space, none while it starts or after it failed
@@ -1752,12 +1756,9 @@ export class Machine implements AsyncDisposable {
         this.health.set("starting", "it opens its own partition");
         const partition = await this.#partition?.();
 
-        // announce what this machine runs whether it serves or pauses, sweep idle spaces, and purge expired copies
+        // start the tasks beside serving
         let tunnel: AsyncDisposable | undefined;
-        const announced = this.#announceServing(signal);
-        const sweeping = this.#sweepIdle(signal);
-        const purging = this.#purgeDeletedLoop(signal);
-        const sandboxed = this.#checkSandbox(signal);
+        const tasks = this.#start(signal);
         try {
             // follow the replicas of this machine's status and the placements here until stopped
             const tables = [accountObject.machine.table, placement.table];
@@ -1802,18 +1803,57 @@ export class Machine implements AsyncDisposable {
         // stop the spaces however serving ended, then the machine's partition
         finally {
             try {
-                await this.#stopServing(tunnel, announced, sweeping, purging);
-                await sandboxed;
+                await this.#stop(tunnel, tasks);
             } finally {
                 await partition?.[Symbol.asyncDispose]();
             }
         }
     }
 
-    /** Check the server sandbox once at startup so `/readyz` stays down on failure. */
-    async #checkSandbox(signal: AbortSignal): Promise<void> {
+    /** Start what the machine does beside serving its spaces. */
+    #start(signal: AbortSignal): TaskGroup {
+        // check the sandbox, and report what the machine runs
+        const tasks = new TaskGroup(signal);
+        const { clock } = this;
+        const report = (error: unknown) => this.#capture(error);
+        tasks.run((stop) => this.#probe(stop));
+        tasks.run(async (stop) => {
+            await this.announce(stop).catch((error: unknown) => {
+                if (!stop.aborted) {
+                    report(error);
+                }
+            });
+        });
+
+        // close the idle spaces
+        const { idleInterval } = this.pool;
+        if (idleInterval !== undefined) {
+            const evict = async () => {
+                if (this.health.status === "up") {
+                    await this.pool.evictIdle();
+                }
+            };
+            tasks.repeat(evict, { milliseconds: idleInterval, clock, report });
+        }
+
+        // purge the bucket
+        const { bucket } = this;
+        if (bucket !== undefined) {
+            const purge = async (stop: AbortSignal) => {
+                await this.health.waitUp(stop);
+                await this.synced(stop);
+                await this.#purge(bucket);
+            };
+            tasks.repeat(purge, { milliseconds: PURGE_MILLISECONDS, clock, report });
+        }
+
+        return tasks;
+    }
+
+    /** Check once that a sandbox starts, which the machine's readiness waits for. */
+    async #probe(signal: AbortSignal): Promise<void> {
         // skip the check when not required or already stopping
-        if (this.#sandboxState.status === "up" || signal.aborted) {
+        if (this.#sandbox.status === "up" || signal.aborted) {
             return;
         }
 
@@ -1821,9 +1861,9 @@ export class Machine implements AsyncDisposable {
         const deadline = Deadline.after(SANDBOX_CHECK_TIMEOUT_MILLISECONDS, this.clock);
         const bounded = AbortSignal.any([signal, deadline.signal]);
         try {
-            const check = this.runtime.checkSandbox?.(bounded) ?? Promise.resolve();
+            const check = this.runtime.probe?.(bounded) ?? Promise.resolve();
             await abortable(check, bounded);
-            this.#sandboxState = { status: "up", reason: "its sandbox starts" };
+            this.#sandbox = { status: "up", reason: "its sandbox starts" };
         } catch (error) {
             if (signal.aborted && !Deadline.isPassed(deadline.signal)) {
                 return;
@@ -1833,7 +1873,7 @@ export class Machine implements AsyncDisposable {
                 : error;
             this.#capture(failure);
             const detail = failure instanceof Error ? failure.message : String(failure);
-            this.#sandboxState = { status: "down", reason: detail };
+            this.#sandbox = { status: "down", reason: detail };
         }
     }
 
@@ -1986,20 +2026,13 @@ export class Machine implements AsyncDisposable {
     }
 
     /** Stop serving: drain the machine, then close the tunnel. */
-    async #stopServing(
-        tunnel: AsyncDisposable | undefined,
-        announced: Promise<void>,
-        sweeping: Promise<void>,
-        purging: Promise<void>,
-    ): Promise<void> {
+    async #stop(tunnel: AsyncDisposable | undefined, tasks: TaskGroup): Promise<void> {
         // drain the machine, then close the tunnel its spaces answered through
         try {
             await this.drain();
         } finally {
             await tunnel?.[Symbol.asyncDispose]();
-            await announced;
-            await sweeping;
-            await purging;
+            await tasks.close();
             this.health.set("stopped", "it stopped serving");
         }
     }
@@ -2023,66 +2056,8 @@ export class Machine implements AsyncDisposable {
         await this.pool.closeAll();
     }
 
-    /** Periodically evict idle on-demand spaces until serving stops. */
-    async #sweepIdle(signal: AbortSignal): Promise<void> {
-        // skip sweeping under eager policy or when no idle window is configured
-        const { policy } = this.pool;
-        if (policy.kind !== "on-demand" || policy.idleMilliseconds === undefined) {
-            return;
-        }
-        const interval = Math.max(1_000, Math.floor(policy.idleMilliseconds / 2));
-        while (!signal.aborted) {
-            // wait one sweep interval, then evict idle spaces while up
-            try {
-                await this.clock.sleep(interval, signal);
-            } catch {
-                return;
-            }
-            if (signal.aborted || this.health.status !== "up") {
-                continue;
-            }
-            const evicted = await this.pool.sweepIdle().catch((error: unknown) => {
-                this.#capture(error);
-
-                return 0;
-            });
-            if (evicted > 0) {
-                await this.cache
-                    .prune(await this.listSpaces())
-                    .catch((error: unknown) => this.#capture(error));
-            }
-        }
-    }
-
-    /** Purge expired spaces from the regional bucket on startup, then daily. */
-    async #purgeDeletedLoop(signal: AbortSignal): Promise<void> {
-        // skip when no regional bucket is attached
-        const { bucket } = this;
-        if (bucket === undefined) {
-            return;
-        }
-        const day = 24 * 3_600_000;
-        while (!signal.aborted) {
-            try {
-                await this.health.waitUp(signal);
-                await this.synced(signal);
-            } catch {
-                return;
-            }
-            if (signal.aborted) {
-                return;
-            }
-            await this.#purgeDeleted(bucket).catch((error: unknown) => this.#capture(error));
-            try {
-                await this.clock.sleep(day, signal);
-            } catch {
-                return;
-            }
-        }
-    }
-
     /** Scan regional copy indexes and purge expired deleted or moved spaces. */
-    async #purgeDeleted(bucket: Bucket): Promise<void> {
+    async #purge(bucket: Bucket): Promise<void> {
         // require a managed machine's region in the directory replica before checking placements
         const ownRow = await this.directory.snapshot
             .read(accountObject.machine.table)
@@ -2130,16 +2105,6 @@ export class Machine implements AsyncDisposable {
         }
 
         return false;
-    }
-
-    /** Announce what this machine runs once it serves, reporting a failed announcement. */
-    async #announceServing(signal: AbortSignal): Promise<void> {
-        await this.announce(signal).catch((error: unknown) => {
-            // capture failures
-            if (error !== signal.reason) {
-                this.#capture(error);
-            }
-        });
     }
 
     /** Read the replicas of this machine's status, absent before it arrives, and its placements. */

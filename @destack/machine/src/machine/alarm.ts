@@ -101,7 +101,7 @@ export class MachineAlarm implements AsyncDisposable {
         // end the run and any pending sleep
         this.#running?.abort();
         this.#running = undefined;
-        this.#wakeLoop();
+        this.#wake();
 
         // clear transient run state after in-flight wakes settle
         this.#loop = this.#loop.then(async () => {
@@ -142,7 +142,7 @@ export class MachineAlarm implements AsyncDisposable {
                     set: { dueAt },
                 });
         });
-        this.#wakeLoop();
+        this.#wake();
     }
 
     /** Remove a space's scheduled wake-up and wake the scheduler loop if running. */
@@ -163,7 +163,7 @@ export class MachineAlarm implements AsyncDisposable {
                 .delete(MachineAlarm.table)
                 .where(eq(MachineAlarm.table.spaceId, spaceId));
         });
-        this.#wakeLoop();
+        this.#wake();
     }
 
     /** Sync the set of spaces wanted open by placement, ordered from when each was first wanted. */
@@ -202,7 +202,7 @@ export class MachineAlarm implements AsyncDisposable {
             }
         }
         if (isChanged) {
-            this.#wakeLoop();
+            this.#wake();
         }
     }
 
@@ -222,7 +222,7 @@ export class MachineAlarm implements AsyncDisposable {
             }
             this.#pruneEntry(spaceId, entry);
         }
-        this.#wakeLoop();
+        this.#wake();
     }
 
     /** Mark a space evicted so any remaining persisted row wakes it again when due. */
@@ -236,7 +236,7 @@ export class MachineAlarm implements AsyncDisposable {
         entry.retryAt = undefined;
         if (entry.status === "woken") {
             entry.status = "idle";
-            this.#wakeLoop();
+            this.#wake();
         }
     }
 
@@ -249,7 +249,7 @@ export class MachineAlarm implements AsyncDisposable {
             entry.status = "idle";
         }
         this.#scheduleRetry(spaceId, entry);
-        this.#wakeLoop();
+        this.#wake();
     }
 
     /** Return or create the in-memory entry for one space. */
@@ -279,13 +279,13 @@ export class MachineAlarm implements AsyncDisposable {
         entry.retryAt = this.#options.environment.clock.now() + delay;
     }
 
-    /** Signal the scheduler loop that persisted alarms or woken state changed. */
-    #wakeLoop(): void {
+    /** Read the alarms again. */
+    #wake(): void {
         this.#isDirty = true;
         this.#waiting?.abort();
     }
 
-    /** Run one serialized loop that reads pending alarms and fires due spaces. */
+    /** Wake each space once its alarm is due. */
     async #run(signal: AbortSignal): Promise<void> {
         while (!signal.aborted) {
             // read the earliest pending space, backing off on database errors instead of stopping
@@ -334,7 +334,7 @@ export class MachineAlarm implements AsyncDisposable {
             const entry = this.#entry(spaceId);
             entry.status = isWanted ? "waking-wanted" : "waking-alarm";
             const task = this.#fire(spaceId, signal).finally(() => {
-                // clear in-flight status if still waking and wake the loop for remaining alarms
+                // clear its status, then read the remaining alarms
                 const current = this.#entries.get(spaceId);
                 if (current !== undefined) {
                     if (current.status === "waking-alarm" || current.status === "waking-wanted") {
@@ -343,7 +343,7 @@ export class MachineAlarm implements AsyncDisposable {
                     this.#pruneEntry(spaceId, current);
                 }
                 this.#inFlight.delete(task);
-                this.#wakeLoop();
+                this.#wake();
             });
             this.#inFlight.add(task);
         }

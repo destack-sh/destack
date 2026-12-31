@@ -261,7 +261,7 @@ test("stop with a hanging sandbox check", async () => {
             const inner = new TestRuntime(context);
 
             return Object.assign(inner, {
-                checkSandbox: () => new Promise<void>(() => {}),
+                probe: () => new Promise<void>(() => {}),
             });
         },
     });

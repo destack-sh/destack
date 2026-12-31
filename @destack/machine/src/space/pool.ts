@@ -427,8 +427,16 @@ export class SpacePool<Entry extends SpaceEntry> {
         return evicted;
     }
 
-    /** Evict all idle spaces past the policy's idle window. */
-    async sweepIdle(now: number = this.#options.now()): Promise<number> {
+    /** The time between two evictions of idle spaces, absent without an idle window. */
+    get idleInterval(): number | undefined {
+        const { policy } = this;
+        const isIdling = policy.kind === "on-demand" && policy.idleMilliseconds !== undefined;
+
+        return isIdling ? Math.max(1000, Math.floor(policy.idleMilliseconds / 2)) : undefined;
+    }
+
+    /** Evict the spaces idle for longer than the policy's idle window. */
+    async evictIdle(now: number = this.#options.now()): Promise<number> {
         // skip eviction under eager policy or when no idle window is configured
         if (this.policy.kind !== "on-demand" || this.policy.idleMilliseconds === undefined) {
             return 0;
@@ -441,6 +449,11 @@ export class SpacePool<Entry extends SpaceEntry> {
                     evicted += 1;
                 }
             }
+        }
+
+        // forget the builds of the spaces that left
+        if (evicted > 0) {
+            await this.#options.prune(await this.#options.list());
         }
 
         return evicted;

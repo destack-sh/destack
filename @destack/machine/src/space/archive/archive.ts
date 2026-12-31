@@ -137,10 +137,10 @@ export class SpaceArchive {
     #wake: (() => void) | undefined;
     /** Milliseconds since epoch of the last confirmed bucket contact. */
     #lastBucketContactAt: number;
-    /** Abort controller stopping the background loop. */
-    #loopAbort: AbortController | undefined;
-    /** Completion promise of the background loop. */
-    #loopDone: Promise<void> | undefined;
+    /** Stops the uploads, absent before the first. */
+    #stopping: AbortController | undefined;
+    /** The uploads, which end once stopped. */
+    #following: Promise<void> | undefined;
     /** Whether this archiver has been closed or fenced. */
     #isClosed = false;
     /** Whether this archiver was fenced by a higher epoch in the bucket. */
@@ -181,7 +181,7 @@ export class SpaceArchive {
 
     /** Whether the background primary archive loop has started. */
     get isStarted(): boolean {
-        return this.#loopAbort !== undefined;
+        return this.#stopping !== undefined;
     }
 
     /** Whether this archiver was fenced by a newer owner epoch. */
@@ -450,7 +450,7 @@ export class SpaceArchive {
         database: DatabaseConnection,
         placement: { readonly epoch: number; readonly sequence: number },
     ): Promise<void> {
-        if (this.#loopAbort !== undefined || this.#isClosed) {
+        if (this.#stopping !== undefined || this.#isClosed) {
             return;
         }
 
@@ -489,7 +489,7 @@ export class SpaceArchive {
             this.notify();
         }
 
-        // attach lease guard and write listener, then start background loop
+        // check the lease before each write, and upload after it
         database.beforeWrite(() => this.checkLease());
         database.afterWrite(() => {
             if (!this.#isWritingPosition) {
@@ -497,8 +497,8 @@ export class SpaceArchive {
             }
         });
         const abort = new AbortController();
-        this.#loopAbort = abort;
-        this.#loopDone = this.#runLoop(abort.signal);
+        this.#stopping = abort;
+        this.#following = this.#follow(abort.signal);
     }
 
     /** Flush any pending changes immediately and wait for the upload to complete. */
@@ -506,7 +506,7 @@ export class SpaceArchive {
         readonly forceBase?: boolean;
         readonly tag?: "deleted" | "moved";
     }): Promise<void> {
-        // serialize sync against background loop flushes and close
+        // run one upload at a time
         await this.#flushGate.run(async () => {
             if (this.#isClosed) {
                 return;
@@ -523,8 +523,8 @@ export class SpaceArchive {
     async abort(): Promise<void> {
         // stop background loop, wait for in-flight flush, and close persistent handles
         this.#isClosed = true;
-        this.#loopAbort?.abort();
-        await this.#loopDone;
+        this.#stopping?.abort();
+        await this.#following;
         await this.#flushGate.run(async () => {});
         this.#store.wal.closeAll();
     }
@@ -533,8 +533,8 @@ export class SpaceArchive {
     async close(): Promise<boolean> {
         // stop background loop and wait for any in-flight flush to release the gate
         this.#isClosed = true;
-        this.#loopAbort?.abort();
-        await this.#loopDone;
+        this.#stopping?.abort();
+        await this.#following;
         if (this.#database === undefined) {
             this.#store.wal.closeAll();
 
@@ -668,12 +668,12 @@ export class SpaceArchive {
         // mark fenced and closed, stop loop, and notify owner
         this.#isFenced = true;
         this.#isClosed = true;
-        this.#loopAbort?.abort();
+        this.#stopping?.abort();
         this.#options.onFenced();
     }
 
-    /** Wait for write notifications and flush after the 5 s debounce interval. */
-    async #runLoop(signal: AbortSignal): Promise<void> {
+    /** Upload the writes, at most once per interval. */
+    async #follow(signal: AbortSignal): Promise<void> {
         // spread initial wake jitter across the 5 s interval
         const { clock, random } = this.#options.environment;
         const jitterBytes = random.bytes(4);

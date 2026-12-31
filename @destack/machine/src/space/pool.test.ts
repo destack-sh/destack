@@ -144,12 +144,12 @@ test("on-demand policy activates only incoming transfers and explicit requests, 
     // busy partitions are not evicted even past the idle window
     isBusy = true;
     now = 2_000;
-    expect(await host.sweepIdle()).toBe(0);
+    expect(await host.evictIdle()).toBe(0);
     expect(closed).toEqual([]);
 
-    // once idle, sweepIdle closes both partitions
+    // once idle, evictIdle closes both partitions
     isBusy = false;
-    expect(await host.sweepIdle()).toBe(2);
+    expect(await host.evictIdle()).toBe(2);
     expect(closed).toEqual([incomingSpace, placedSpace]);
     expect(await host.list()).toEqual([]);
 });
@@ -194,7 +194,7 @@ test("eager policy activates all stored and placed spaces on sync and never idle
     // sync activates both stored and placed spaces up front
     await host.sync([placementRow(spaceB)], true);
     expect(started).toEqual([spaceA, spaceB]);
-    expect(await host.sweepIdle(999_999)).toBe(0);
+    expect(await host.evictIdle(999_999)).toBe(0);
 });
 
 test("waitActive resolves once an asleep space activates or its caller aborts", async () => {
@@ -314,7 +314,7 @@ test("open an evicted space after it closed", async () => {
 
     // a later idle sweep closes the reopened space cleanly
     now = 1_000;
-    const sweptSecond = await pooled.sweepIdle(now);
+    const sweptSecond = await pooled.evictIdle(now);
     const afterSweep = pooled.get(space);
 
     // reopen and closeAll against a concurrent activate preserve the new entry
