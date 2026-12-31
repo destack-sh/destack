@@ -164,8 +164,9 @@ interface Ungranted {
     readonly granted: readonly PackageId[];
 }
 
-/** A call planning or deploying an installation. */
+/** A call pulling, planning or deploying an installation. */
 type InstallationCall =
+    | MethodCallOf<typeof installation, "pull">
     | MethodCallOf<typeof installation, "reconcile">
     | MethodCallOf<typeof installation, "deploy">;
 
@@ -1414,8 +1415,8 @@ export class InstallationController {
                   )
                 : undefined;
 
-        // refuse a requested build the installation cannot run
-        if (chosen !== undefined && requested !== undefined) {
+        // refuse a build the installation cannot run
+        if (chosen !== undefined) {
             await this.requireDeployable(call, chosen.image);
         }
 

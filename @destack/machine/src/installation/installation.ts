@@ -218,7 +218,10 @@ export function installationServer(
                 },
                 handle: async (call) => {
                     // clear a refused pull and wake the pull controller when a person retries reconcile
-                    if (call.target.conditions[PULLED_CONDITION]?.status === "false") {
+                    if (
+                        call.target.deletedAt === null &&
+                        call.target.conditions[PULLED_CONDITION]?.status === "false"
+                    ) {
                         await call.observe(
                             installation,
                             call.target,

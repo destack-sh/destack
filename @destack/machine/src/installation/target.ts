@@ -669,10 +669,14 @@ export class InstallationTarget {
             }
         }
 
-        // keep staying on a running release true while reporting the engine wait
+        // report an unpublished pinned release, or keep staying on a running release true while reporting the engine wait
+        const unresolved =
+            resolved === undefined && waiting === undefined && this.row.source.kind === "release"
+                ? Installation.waitingForRelease(this.row.source.version).decision
+                : undefined;
         const decision =
             waiting?.decision === undefined
-                ? null
+                ? (unresolved ?? null)
                 : resolved === undefined
                   ? waiting.decision
                   : { ...waiting.decision, status: "true" as const };
