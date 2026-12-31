@@ -29,6 +29,7 @@ import type {
     ObjectType,
     Page,
     Priority,
+    Sharing,
     Shelf,
     Task,
     TaskState,
@@ -58,6 +59,7 @@ const CONTACTS: readonly (readonly [
     mark: IconName | null,
 ])[] = [
     ["florian", "Florian", "person", t.context("label")`That's you`, "cyan", null],
+    ["mia", "Mia", "person", t.context("label")`Friend`, "pink", "cat"],
     ["claude", "Claude", "agent", t.context("label")`Agent`, "orange", "logo/claude"],
     ["chatgpt", "ChatGPT", "agent", t.context("label")`Agent`, "green", "logo/openai"],
     ["github", "GitHub", "company", t.context("label")`Company`, "gray", "logo/github"],
@@ -88,15 +90,7 @@ const TASKS: readonly (readonly [
         "chatgpt",
         3,
     ],
-    [
-        16,
-        t.context("title")`Proofread the translations`,
-        "website",
-        "backlog",
-        "low",
-        "florian",
-        11,
-    ],
+    [16, t.context("title")`Proofread the translations`, "website", "backlog", "low", "mia", 11],
     [17, t.context("title")`Translate the essay`, "launch", "backlog", "low", "claude", 14],
     [18, t.context("title")`Draw more emblems`, "icons", "backlog", "low", "claude", 21],
     [2, t.context("title")`Redraw the planet`, "icons", "done", "high", "claude", 0],
@@ -396,23 +390,32 @@ const WRITING = `Write code and prose that read plain and boring.
 
 /** The time tracked on tasks: the day, then the hours it starts and ends, the first one running. */
 const ENTRIES: readonly (readonly [
-    task: string,
+    task: number,
+    by: Author,
     day: number,
     start: number,
     end: number | null,
 ])[] = [
-    ["TASK-5", 0, 9.75, null],
-    ["TASK-2", 0, 8.5, 9.5],
-    ["TASK-5", -1, 14, 16.25],
-    ["TASK-2", -1, 10, 12.5],
-    ["TASK-4", -2, 13, 15.5],
-    ["TASK-1", -2, 9, 12],
-    ["TASK-1", -3, 9.5, 12],
-    ["TASK-3", -3, 13, 14.5],
-    ["TASK-3", -5, 9, 11.5],
-    ["TASK-1", -5, 12.5, 16],
-    ["TASK-1", -6, 10, 12],
-    ["TASK-3", -6, 13, 17],
+    [5, "florian", 0, 9.75, null],
+    [2, "florian", 0, 8, 9],
+    [12, "florian", -1, 14, 16.25],
+    [2, "florian", -1, 10, 12.5],
+    [4, "florian", -2, 13, 15.5],
+    [1, "florian", -2, 9, 12],
+    [7, "florian", -3, 9.5, 12],
+    [3, "florian", -3, 13, 14.5],
+    [3, "florian", -5, 9, 11.5],
+    [1, "florian", -5, 12.5, 16],
+    [1, "florian", -6, 10, 12],
+    [7, "florian", -6, 13, 16],
+    [4, "claude", 0, 8.5, 10.25],
+    [5, "claude", -1, 9, 13],
+    [4, "claude", -1, 14, 16],
+    [13, "claude", -2, 10, 12.5],
+    [5, "claude", -2, 13, 14.5],
+    [3, "claude", -3, 9, 12],
+    [3, "claude", -5, 10, 13],
+    [7, "claude", -6, 14, 17],
 ];
 
 /** The exercises, by name. */
@@ -448,10 +451,13 @@ const TRAINING = {
     },
 } as const;
 
+/** An example of your own weight by week, the latest first. */
+export const BODY_WEIGHTS = [79.8, 80.3, 81, 81.4, 82.2, 82.9, 83.3, 84.1, 84.6] as const;
+
 /** The sets of the planned workout done so far. */
 const SETS_DONE = [3, 0, 0] as const;
 
-/** An example shelf: the author, where it stands, its stars, its cover and your page. */
+/** An example shelf: the cover, your page, your stars, the day finished and who recommended it. */
 const BOOKS: readonly (readonly [
     title: string,
     author: string,
@@ -461,16 +467,45 @@ const BOOKS: readonly (readonly [
     art: Art,
     page: number,
     pages: number,
+    finished?: number | null,
+    advisor?: Author,
 ])[] = [
     ["Dune", "Frank Herbert", "reading", 0, "orange", "dune", 312, 604],
     ["The Design of Everyday Things", "Don Norman", "reading", 0, "yellow", "door", 84, 368],
-    ["The Left Hand of Darkness", "Ursula K. Le Guin", "next", 0, "cyan", "ice", 0, 304],
-    ["Understanding Comics", "Scott McCloud", "next", 0, "pink", "panels", 0, 224],
+    [
+        "The Left Hand of Darkness",
+        "Ursula K. Le Guin",
+        "next",
+        0,
+        "cyan",
+        "ice",
+        0,
+        304,
+        null,
+        "mia",
+    ],
+    ["Understanding Comics", "Scott McCloud", "next", 0, "pink", "panels", 0, 224, null, "claude"],
     ["Invisible Cities", "Italo Calvino", "next", 0, "blue", "cities", 0, 165],
-    ["The Mythical Man-Month", "Fred Brooks", "finished", 4, "red", "month", 322, 322],
-    ["The Hobbit", "J. R. R. Tolkien", "finished", 5, "green", "hill", 310, 310],
-    ["Gödel, Escher, Bach", "Douglas Hofstadter", "finished", 5, "purple", "rings", 777, 777],
-    ["Cosmos", "Carl Sagan", "finished", 5, "blue", "stars", 365, 365],
+    ["The Mythical Man-Month", "Fred Brooks", "finished", 4, "brown", "month", 322, 322, -19],
+    ["The Hobbit", "J. R. R. Tolkien", "finished", 5, "green", "hill", 310, 310, -48, "mia"],
+    ["Gödel, Escher, Bach", "Douglas Hofstadter", "finished", 5, "purple", "rings", 777, 777, -82],
+    ["Cosmos", "Carl Sagan", "finished", 5, "blue", "stars", 365, 365, -139],
+    ["Moby-Dick", "Herman Melville", "finished", 4, "cyan", "whale", 635, 635, -166],
+    ["The Time Machine", "H. G. Wells", "finished", 4, "yellow", "dial", 118, 118, -174],
+    ["Flatland", "Edwin A. Abbott", "finished", 3, "pink", "shapes", 96, 96, -224],
+    [
+        "Twenty Thousand Leagues",
+        "Jules Verne",
+        "finished",
+        5,
+        "green",
+        "porthole",
+        394,
+        394,
+        -271,
+        "mia",
+    ],
+    ["The War of the Worlds", "H. G. Wells", "finished", 4, "red", "tripod", 192, 192, -330],
 ];
 
 /** The objects linked at first. */
@@ -493,18 +528,6 @@ const LINKS: SpaceContents["links"] = [
     ["TASK-5", "mail-website"],
     ["essay", "mail-essay"],
     ["github", "mail-2026.12.206"],
-    ["TASK-2", "entry-1"],
-    ["TASK-2", "entry-3"],
-    ["TASK-5", "entry-0"],
-    ["TASK-5", "entry-2"],
-    ["TASK-4", "entry-4"],
-    ["TASK-1", "entry-5"],
-    ["TASK-1", "entry-6"],
-    ["TASK-3", "entry-7"],
-    ["TASK-3", "entry-8"],
-    ["TASK-1", "entry-9"],
-    ["TASK-1", "entry-10"],
-    ["TASK-3", "entry-11"],
     ["workout-lower-0", "workout-upper-0"],
     ["book-1", "drawing"],
 ];
@@ -544,6 +567,7 @@ const CHANGES: readonly (readonly [
     ["TASK-4", "claude", t`German is ready, please check it first.`, { "👀": 1 }],
     ["TASK-5", "claude", t`asked for your review`, null],
     ["planet", "claude", t.context("label")`drew on this`, null],
+    ["planet", "mia", t.context("label")`drew on this`, null],
 ];
 
 /** The look of the canvas's shapes. */
@@ -560,14 +584,24 @@ const LOOK: CanvasStyle = {
     opacity: 1,
 };
 
-/** Read the title of a task. */
-function titleOf(id: string): Message {
-    const [, title] = present(
-        TASKS.find(([number]) => `TASK-${String(number)}` === id),
-        `task ${id}`,
+/** Share an object with some contacts, who edit it. */
+function sharingOf(id: string, contacts: readonly Author[]): Sharing {
+    return {
+        id,
+        access: "open",
+        link: null,
+        grants: contacts.map((to) => ({ to, role: "editor" })),
+    };
+}
+
+/** Read the title and the project of the task of an entry. */
+function workOf(task: number, render: Render): Pick<Entry, "title" | "project" | "task"> {
+    const [number, title, project] = present(
+        TASKS.find(([each]) => each === task),
+        `task ${String(task)}`,
     );
 
-    return title;
+    return { title: render(title), project, task: `TASK-${String(number)}` };
 }
 
 /** Write a page. */
@@ -678,17 +712,20 @@ export function contentsOf(story: Story, render: Render): SpaceContents {
             hue,
             mark,
         })),
-        entries: ENTRIES.map(([task, day, start, end], index): Entry => ({
+        entries: ENTRIES.map(([task, by, day, start, end], index): Entry => ({
             type: "entry",
             id: `entry-${String(index)}`,
-            title: render(titleOf(task)),
-            task,
+            ...workOf(task, render),
+            by,
             start: story.at(day, wallTimeOf(start)),
             end: end === null ? null : story.at(day, wallTimeOf(end)),
         })),
         workouts: workoutsOf(story, render),
         books: BOOKS.map(
-            ([title, author, shelf, rating, cover, art, page, length], index): Book => ({
+            (
+                [title, author, shelf, rating, cover, art, page, length, finished, advisor],
+                index,
+            ): Book => ({
                 type: "book",
                 id: `book-${String(index)}`,
                 title,
@@ -699,6 +736,8 @@ export function contentsOf(story: Story, render: Render): SpaceContents {
                 art,
                 page,
                 pages: length,
+                finished: typeof finished === "number" ? story.date(finished) : null,
+                advisor: advisor ?? null,
             }),
         ),
         canvases: [
@@ -706,7 +745,17 @@ export function contentsOf(story: Story, render: Render): SpaceContents {
             { type: "canvas", id: "emblems", title: render(t.context("title")`App emblems`) },
         ],
         shapes: [...planetShapesOf(render), ...emblemShapesOf(render)],
-        links: LINKS,
+        sharings: [
+            ...TASKS.map(([number]) => sharingOf(`TASK-${String(number)}`, ["claude", "chatgpt"])),
+            ...pages.map(({ id }) => sharingOf(id, ["mia", "claude"])),
+            ...["planet", "emblems"].map((id) => sharingOf(id, ["mia", "claude", "chatgpt"])),
+        ],
+        links: [
+            ...LINKS,
+            ...ENTRIES.map(
+                ([task], index) => [`TASK-${String(task)}`, `entry-${String(index)}`] as const,
+            ),
+        ],
         changes: CHANGES.map(([object, by, text, reactions], index): Change => ({
             id: `change-${String(index)}`,
             object,
@@ -955,6 +1004,15 @@ function planetShapesOf(render: Render): readonly CanvasShape[] {
             250,
             "",
             embed(ObjectMention.reference("page", "bull"), 274, 180),
+        ),
+        shape(
+            "planet",
+            "note",
+            PLANET_STEP * 2 + 62,
+            256,
+            render(t.context("title")`Favicon`),
+            { kind: "note", width: 150, height: 150 },
+            { color: "pink", background: "pink", fill: "solid" },
         ),
     ];
 }

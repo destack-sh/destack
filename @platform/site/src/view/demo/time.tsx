@@ -1,17 +1,34 @@
-import { t } from "@destack/locale";
+import { argument, t } from "@destack/locale";
 import * as style from "@destack/style";
-import type { Hue } from "@destack/style";
 import { state } from "@destack/theme/state";
+import { media } from "@destack/style/media.stylex";
 import { swatches } from "@destack/theme/swatch";
 import { text } from "@destack/theme/text";
 import { color, radius, space, swatch, weight } from "@destack/theme/tokens.stylex";
 import { Button } from "@destack/ui/button";
+import {
+    DropdownMenu,
+    DropdownMenuContent,
+    DropdownMenuItem,
+    DropdownMenuTrigger,
+} from "@destack/ui/dropdown-menu";
 import { Icon } from "@destack/ui/icon";
-import { For, Show, useLocale, useNow } from "@destack/view";
+import {
+    type Accessor,
+    createMemo,
+    createSignal,
+    For,
+    Match,
+    Show,
+    Switch,
+    untrack,
+    useLocale,
+    useNow,
+} from "@destack/view";
 import { useDemo } from "./demo";
-import { AppFrame, type AppView } from "./frame";
-import type { Entry } from "./object";
-import { ObjectChip, part, RowGroup, RowList } from "./part";
+import { AppFrame, type AppSection, type AppView } from "./frame";
+import { type Author, type Entry, PROJECTS, type Task, type Topic, TOPICS } from "./object";
+import { ContactFace, ObjectChip, ObjectRow, part, RowList, TopicIcon } from "./part";
 import { wallTimeOf } from "./story";
 import { windows } from "./window.stylex";
 
@@ -36,36 +53,67 @@ const HOUR_SIZE = 2.75;
 /** The length from which an entry has room for its time, in milliseconds. */
 const ROOMY = 1.25 * HOUR;
 
-/** The hues of the tasks, by the number of each. */
-const HUES = ["cyan", "purple", "orange", "pink", "blue", "green"] as const satisfies Hue[];
+/** The hours you plan to work a day, an example goal. */
+const GOAL = 5;
+
+/** Who tracks time here. */
+const WORKERS = ["florian", "claude"] as const satisfies Author[];
 
 /** The views of your time tracker. */
 const VIEWS: readonly AppView[] = [
     { name: "week", icon: "calendar-days", title: t.context("title")`Week` },
+    { name: "entries", icon: "list", title: t.context("title")`Entries` },
     { name: "report", icon: "chart-column", title: t.context("title")`Report` },
 ];
 
-/** Draw Time Tracker: the timer over your week hour by hour, or the hours of each task. */
+/** The projects, the same as in Tasks. */
+const SECTIONS: readonly AppSection[] = [
+    {
+        title: t.context("title")`Projects`,
+        views: PROJECTS.map((topic) => ({
+            name: topic,
+            icon: TOPICS[topic].icon,
+            title: TOPICS[topic].label,
+            hue: TOPICS[topic].hue,
+        })),
+    },
+];
+
+/** What a worker tracked, as each view reads it. */
+type Tracking = {
+    /** The instant shown. */
+    readonly now: Accessor<number>;
+    /** The entries, newest first. */
+    readonly entries: Accessor<readonly Entry[]>;
+    /** Measure an entry, up to now while it runs. */
+    readonly lengthOf: (entry: Entry) => number;
+    /** Add up entries. */
+    readonly total: (entries: readonly Entry[]) => number;
+    /** Track a task from now on. */
+    readonly start: (task: Task) => void;
+};
+
+/** Draw Time Tracker: the timer over your week, your entries by day, or a report. */
 export function TimeTracker() {
     // count from when the app opened
     const demo = useDemo();
     const locale = useLocale();
     const tick = useNow({ seconds: 1 });
     let opened: number | undefined;
-    const now = () => {
+    const now = createMemo(() => {
         // add the time since then to the story's
         const at = tick();
         opened ??= at;
 
         return demo().story.now + (at === undefined || opened === undefined ? 0 : at - opened);
-    };
-    const lengthOf = ({ start, end }: Entry) => (end ?? now()) - start;
+    });
 
-    // read the entries of a day
-    const entries = () => demo().space.entries.all();
-    const midnight = (day: number) => demo().story.at(day, wallTimeOf(0));
-    const entriesOn = (day: number) =>
-        entries().filter(({ start }) => start >= midnight(day) && start < midnight(day + 1));
+    // read the entries, and measure them
+    const entries = () =>
+        demo()
+            .space.entries.all()
+            .toSorted((one, other) => other.start - one.start);
+    const lengthOf = ({ start: from, end }: Entry) => (end ?? now()) - from;
     const total = (some: readonly Entry[]) => some.reduce((sum, entry) => sum + lengthOf(entry), 0);
     const running = () => entries().find(({ end }) => end === null);
 
@@ -82,55 +130,106 @@ export function TimeTracker() {
     };
 
     // start one on a task
-    const start = (id: string) => {
-        const task = demo().space.tasks.find(id);
-        if (task !== undefined) {
-            stop();
-            const entry = demo().space.startTimer(task, now());
-            demo().space.log(
-                entry.id,
-                "florian",
-                locale().render(t.context("label")`started the timer`),
-            );
-        }
+    const start = (task: Task) => {
+        stop();
+        const entry = demo().space.startTimer(task, now());
+        demo().space.log(
+            entry.id,
+            "florian",
+            locale().render(t.context("label")`started the timer`),
+        );
     };
 
-    // share the hours out by task, the longest first
+    // offer your open tasks
     const tasks = () =>
-        [...Map.groupBy(entries(), ({ task }) => task)]
-            .map(([id, some]) => ({ id, title: some[0]?.title ?? "", length: total(some) }))
-            .toSorted((one, other) => other.length - one.length);
-    const busiest = () => Math.max(...DAYS.map((day) => total(entriesOn(day))), HOUR);
+        demo()
+            .space.tasks.all()
+            .filter(({ state: at }) => at !== "done" && at !== "backlog");
+    const tracking: Tracking = { now, entries, lengthOf, total, start };
+    const project = () => PROJECTS.find((topic) => topic === demo().view());
 
-    // write a day, such as Mon 28
-    const dayOf = (day: number) => ({
-        name: locale().plainDate(demo().story.date(day), { weekday: "short" }),
-        date: locale().plainDate(demo().story.date(day), { day: "numeric" }),
-    });
+    // show the week of one worker
+    const [worker, setWorker] = createSignal<Author>("florian");
 
     return (
-        <AppFrame views={VIEWS} types={["entry"]}>
+        <AppFrame
+            views={VIEWS}
+            sections={SECTIONS}
+            types={["entry"]}
+            actions={
+                <Show when={(demo().view() ?? "week") === "week"}>
+                    <span
+                        role="group"
+                        aria-label={locale().render(t.context("title")`People`)}
+                        {...style.attrs(styles.workers)}
+                    >
+                        <For each={WORKERS}>
+                            {(id) => (
+                                <button
+                                    type="button"
+                                    aria-pressed={worker() === id ? "true" : "false"}
+                                    aria-label={demo().space.contacts.find(id)?.title}
+                                    onClick={() => setWorker(id)}
+                                    {...style.attrs(
+                                        state.focus,
+                                        styles.worker,
+                                        worker() === id && styles.picked,
+                                    )}
+                                >
+                                    <ContactFace id={id} />
+                                </button>
+                            )}
+                        </For>
+                    </span>
+                </Show>
+            }
+        >
             {/* Timer */}
             <div data-note="timer" {...style.attrs(styles.timer)}>
-                <Show
-                    when={running()}
-                    fallback={
-                        <span {...style.attrs(part.quiet, part.grow)}>
-                            {locale().render(t`The timer is stopped`)}
-                        </span>
-                    }
-                >
+                {/* Task, as a menu of the others */}
+                <DropdownMenu>
+                    <DropdownMenuTrigger
+                        render={(attributes) => (
+                            <Button {...attributes} variant="ghost" xstyle={styles.subject} />
+                        )}
+                    >
+                        <Show
+                            when={running()}
+                            fallback={
+                                <span {...style.attrs(part.quiet)}>
+                                    {locale().render(t`What are you working on?`)}
+                                </span>
+                            }
+                        >
+                            {(entry) => (
+                                <>
+                                    <TopicIcon topic={entry().project} />
+                                    <span {...style.attrs(part.line, styles.title)}>
+                                        {entry().title}
+                                    </span>
+                                </>
+                            )}
+                        </Show>
+                        <Icon icon="chevron-down" xstyle={part.quiet} />
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent align="start">
+                        <For each={tasks()}>
+                            {(task) => (
+                                <DropdownMenuItem onSelect={() => start(task)}>
+                                    <TopicIcon topic={task.project} />
+                                    {task.title}
+                                </DropdownMenuItem>
+                            )}
+                        </For>
+                    </DropdownMenuContent>
+                </DropdownMenu>
+
+                {/* Clock */}
+                <Show when={running()}>
                     {(entry) => (
-                        <>
-                            <span {...style.attrs(part.grow, part.line)}>
-                                <Show when={demo().space.tasks.find(entry().task)}>
-                                    {(task) => <ObjectChip object={task()} />}
-                                </Show>
-                            </span>
-                            <span role="timer" {...style.attrs(styles.clock)}>
-                                {clocked(lengthOf(entry()))}
-                            </span>
-                        </>
+                        <span role="timer" {...style.attrs(styles.clock)}>
+                            {clocked(lengthOf(entry()))}
+                        </span>
                     )}
                 </Show>
                 <Button
@@ -142,10 +241,12 @@ export function TimeTracker() {
                     }
                     xstyle={styles.toggle}
                     onClick={() => {
-                        if (running() === undefined) {
-                            start("TASK-6");
-                        } else {
+                        // stop what runs, else go on with the first task
+                        const [task] = tasks();
+                        if (running() !== undefined) {
                             stop();
+                        } else if (task !== undefined) {
+                            start(task);
                         }
                     }}
                 >
@@ -153,144 +254,442 @@ export function TimeTracker() {
                 </Button>
             </div>
 
-            <Show
-                when={demo().view() === "report"}
-                fallback={
-                    <div data-note="week" {...style.attrs(styles.week)}>
-                        {/* Hours */}
-                        <div {...style.attrs(styles.hours)}>
-                            <For each={HOURS}>
-                                {(hour) => (
-                                    <span {...style.attrs(text.xs, part.quiet, styles.hour)}>
-                                        {`${String(hour)}:00`}
-                                    </span>
-                                )}
-                            </For>
-                        </div>
-
-                        {/* Days */}
-                        <For each={DAYS}>
-                            {(day) => (
-                                <div {...style.attrs(styles.day, day <= -RECENT && styles.earlier)}>
-                                    <div {...style.attrs(text.xs, styles.date)}>
-                                        <span
-                                            {...style.attrs(day === 0 ? styles.today : part.quiet)}
-                                        >
-                                            {`${dayOf(day).name} ${dayOf(day).date}`}
-                                        </span>
-                                        <span {...style.attrs(styles.sum)}>
-                                            {entriesOn(day).length === 0
-                                                ? "–"
-                                                : shortened(total(entriesOn(day)))}
-                                        </span>
-                                    </div>
-                                    <div {...style.attrs(styles.column)}>
-                                        <For each={entriesOn(day)} keyed={({ id }) => id}>
-                                            {(entry) => (
-                                                <button
-                                                    type="button"
-                                                    data-object={entry().id}
-                                                    onClick={() => demo().open(entry())}
-                                                    {...style.attrs(
-                                                        state.focus,
-                                                        text.xs,
-                                                        styles.entry(
-                                                            offsetOf(entry().start - midnight(day)),
-                                                            sizeOf(lengthOf(entry())),
-                                                            hueOf(entry().task).tint,
-                                                            hueOf(entry().task).tintText,
-                                                            hueOf(entry().task).solid,
-                                                        ),
-                                                    )}
-                                                >
-                                                    <span {...style.attrs(styles.title)}>
-                                                        {entry().title}
-                                                    </span>
-                                                    <Show when={lengthOf(entry()) >= ROOMY}>
-                                                        <span>{shortened(lengthOf(entry()))}</span>
-                                                    </Show>
-                                                </button>
-                                            )}
-                                        </For>
-                                        <Show when={day === 0}>
-                                            <span
-                                                {...style.attrs(
-                                                    styles.now(offsetOf(now() - midnight(day))),
-                                                )}
-                                            />
-                                        </Show>
-                                    </div>
-                                </div>
-                            )}
-                        </For>
-                    </div>
-                }
-            >
-                <RowList>
-                    {/* Hours by day */}
-                    <div {...style.attrs(styles.total)}>
-                        <span {...style.attrs(styles.figure)}>{shortened(total(entries()))}</span>
-                        <span {...style.attrs(text.xs, part.quiet)}>
-                            {locale().render(t`hours in the last 7 days`)}
-                        </span>
-                    </div>
-                    <div {...style.attrs(styles.chart)}>
-                        <For each={DAYS}>
-                            {(day) => (
-                                <span {...style.attrs(text.xs, part.quiet, styles.bars)}>
-                                    <span {...style.attrs(styles.stack)}>
-                                        <For each={entriesOn(day)} keyed={({ id }) => id}>
-                                            {(entry) => (
-                                                <span
-                                                    {...style.attrs(
-                                                        styles.share(
-                                                            `${String((100 * lengthOf(entry())) / busiest())}%`,
-                                                            hueOf(entry().task).solid,
-                                                        ),
-                                                    )}
-                                                />
-                                            )}
-                                        </For>
-                                    </span>
-                                    {dayOf(day).name}
-                                </span>
-                            )}
-                        </For>
-                    </div>
-
-                    {/* Hours by task */}
-                    <RowGroup count={tasks().length}>
-                        {locale().render(t.context("title")`Tasks`)}
-                    </RowGroup>
-                    <For each={tasks()} keyed={({ id }) => id}>
-                        {(task) => (
-                            <div {...style.attrs(styles.task)}>
-                                <span {...style.attrs(styles.dot(hueOf(task().id).solid))} />
-                                <span {...style.attrs(part.line, part.grow)}>{task().title}</span>
-                                <span {...style.attrs(styles.sum)}>{shortened(task().length)}</span>
-                                <Button
-                                    isIconOnly
-                                    size="sm"
-                                    variant="ghost"
-                                    aria-label={locale().render(t.context("action")`Start`)}
-                                    onClick={() => start(task().id)}
-                                >
-                                    <Icon icon="play" />
-                                </Button>
-                            </div>
-                        )}
-                    </For>
-                </RowList>
-            </Show>
+            {/* View */}
+            <Switch fallback={<Week tracking={tracking} worker={worker()} />}>
+                <Match when={demo().view() === "report"}>
+                    <Report tracking={tracking} />
+                </Match>
+                <Match when={demo().view() === "entries" || project() !== undefined}>
+                    <Entries tracking={tracking} project={project()} />
+                </Match>
+            </Switch>
         </AppFrame>
     );
 }
 
-/** Read the colors of a task by its number, such as those of TASK-5. */
-function hueOf(task: string) {
-    const number = Number(task.split("-").at(-1));
+/** Draw the week of a worker hour by hour, over the events of your calendar. */
+function Week(properties: { readonly tracking: Tracking; readonly worker: Author }) {
+    // read the entries and the events of a day
+    const demo = useDemo();
+    const locale = useLocale();
+    const { now, entries, lengthOf, total } = untrack(() => properties.tracking);
+    const midnight = (day: number) => demo().story.at(day, wallTimeOf(0));
+    const entriesOn = (day: number) =>
+        entries().filter(
+            ({ by, start }) =>
+                by === properties.worker && start >= midnight(day) && start < midnight(day + 1),
+        );
+    const eventsOn = (day: number) =>
+        properties.worker === "florian"
+            ? demo()
+                  .space.events.all()
+                  .flatMap(({ id, title, span: { start, end } }) =>
+                      typeof start === "number" &&
+                      typeof end === "number" &&
+                      start >= midnight(day) &&
+                      start < midnight(day + 1) &&
+                      end - start > HOUR / 2 &&
+                      !entriesOn(day).some((entry) => entry.title === title)
+                          ? [{ id, title, start, end }]
+                          : [],
+                  )
+            : [];
 
-    return swatches[HUES[number % HUES.length] ?? HUES[0]];
+    // track an event as you planned it
+    const add = (event: { id: string; title: string; start: number; end: number }) => {
+        // link the entry to it
+        const { space: store } = demo();
+        const entry: Entry = {
+            type: "entry",
+            id: store.newId(),
+            title: event.title,
+            by: "florian",
+            project: "website",
+            task: null,
+            start: event.start,
+            end: event.end,
+        };
+        store.entries.add(entry);
+        store.link(entry.id, event.id);
+        store.log(entry.id, "florian", locale().render(t`tracked this from the calendar`));
+    };
+
+    return (
+        <div {...style.attrs(styles.week)}>
+            {/* Hours */}
+            <div {...style.attrs(styles.hours)}>
+                <For each={HOURS}>
+                    {(hour) => (
+                        <span {...style.attrs(text.xs, part.quiet, styles.hour)}>
+                            {`${String(hour)}:00`}
+                        </span>
+                    )}
+                </For>
+            </div>
+
+            {/* Days */}
+            <For each={DAYS}>
+                {(day) => (
+                    <div {...style.attrs(styles.day, day <= -RECENT && styles.earlier)}>
+                        <DayHead day={day} length={total(entriesOn(day))} />
+                        <div {...style.attrs(styles.column)}>
+                            {/* Events not tracked yet */}
+                            <For each={eventsOn(day)} keyed={({ id }) => id}>
+                                {(event) => (
+                                    <button
+                                        type="button"
+                                        aria-label={locale().render(
+                                            t.context("action")`Track ${argument("title")}`,
+                                            { title: event().title },
+                                        )}
+                                        onClick={() => add(event())}
+                                        {...style.attrs(
+                                            state.focus,
+                                            text.xs,
+                                            styles.block(
+                                                offsetOf(event().start - midnight(day)),
+                                                sizeOf(event().end - event().start),
+                                            ),
+                                            styles.planned,
+                                        )}
+                                    >
+                                        <span
+                                            data-note="planned"
+                                            {...style.attrs(part.line, styles.title)}
+                                        >
+                                            {event().title}
+                                        </span>
+                                        <Icon icon="plus" size={12} xstyle={styles.add} />
+                                    </button>
+                                )}
+                            </For>
+
+                            {/* Entries */}
+                            <For each={entriesOn(day)} keyed={({ id }) => id}>
+                                {(entry) => (
+                                    <button
+                                        type="button"
+                                        data-object={entry().id}
+                                        onClick={() => demo().open(entry())}
+                                        {...style.attrs(
+                                            state.focus,
+                                            text.xs,
+                                            styles.block(
+                                                offsetOf(entry().start - midnight(day)),
+                                                sizeOf(lengthOf(entry())),
+                                            ),
+                                            styles.entry(
+                                                hueOf(entry()).tint,
+                                                hueOf(entry()).tintText,
+                                                hueOf(entry()).solid,
+                                            ),
+                                            entry().end === null && styles.running,
+                                        )}
+                                    >
+                                        <span
+                                            {...style.attrs(
+                                                styles.title,
+                                                lengthOf(entry()) < ROOMY && part.line,
+                                            )}
+                                        >
+                                            {entry().title}
+                                        </span>
+                                        <Show when={lengthOf(entry()) >= ROOMY}>
+                                            <span>{shortened(lengthOf(entry()))}</span>
+                                        </Show>
+                                    </button>
+                                )}
+                            </For>
+
+                            {/* Now */}
+                            <Show when={day === 0}>
+                                <span
+                                    {...style.attrs(styles.now(offsetOf(now() - midnight(day))))}
+                                />
+                            </Show>
+                        </div>
+                    </div>
+                )}
+            </For>
+        </div>
+    );
+}
+
+/** Draw the head of a day: its date, the hours, and how much of your goal they are. */
+function DayHead(properties: { readonly day: number; readonly length: number }) {
+    // measure the hours against the goal
+    const demo = useDemo();
+    const locale = useLocale();
+    const date = () => demo().story.date(properties.day);
+    const share = () => Math.min(1, properties.length / (GOAL * HOUR));
+    const hue = () => (share() === 1 ? swatches.green.solid : swatches.cyan.solid);
+
+    return (
+        <div {...style.attrs(text.xs, styles.date)}>
+            <span {...style.attrs(properties.day === 0 ? styles.today : part.quiet)}>
+                {locale().plainDate(date(), { weekday: "short" })}{" "}
+                {locale().plainDate(date(), { day: "numeric" })}
+            </span>
+            <span {...style.attrs(styles.sum)}>
+                {properties.length === 0 ? "–" : shortened(properties.length)}
+            </span>
+            <span {...style.attrs(styles.goal)}>
+                <span {...style.attrs(styles.reached(percent(share()), hue()))} />
+            </span>
+        </div>
+    );
+}
+
+/** Draw the entries by day, those of everyone, and of one project or all. */
+function Entries(properties: { readonly tracking: Tracking; readonly project: Topic | undefined }) {
+    // group the entries by day
+    const demo = useDemo();
+    const locale = useLocale();
+    const { entries, lengthOf, total, start } = untrack(() => properties.tracking);
+    const midnight = (day: number) => demo().story.at(day, wallTimeOf(0));
+    const days = () =>
+        DAYS.toReversed()
+            .map((day) => ({
+                day,
+                entries: entries().filter(
+                    ({ project, start: from }) =>
+                        from >= midnight(day) &&
+                        from < midnight(day + 1) &&
+                        (properties.project === undefined || project === properties.project),
+                ),
+            }))
+            .filter((each) => each.entries.length > 0);
+
+    return (
+        <RowList>
+            <For each={days()} keyed={({ day }) => day}>
+                {(each) => (
+                    <>
+                        {/* Day and its hours */}
+                        <div {...style.attrs(styles.group)}>
+                            <span {...style.attrs(part.grow)}>
+                                {locale().plainDate(demo().story.date(each().day), {
+                                    weekday: "long",
+                                    month: "short",
+                                    day: "numeric",
+                                })}
+                            </span>
+                            <span {...style.attrs(styles.sum)}>
+                                {shortened(total(each().entries))}
+                            </span>
+                        </div>
+
+                        {/* Entries */}
+                        <For each={each().entries} keyed={({ id }) => id}>
+                            {(entry) => (
+                                <EntryRow
+                                    entry={entry()}
+                                    length={lengthOf(entry())}
+                                    onStart={start}
+                                />
+                            )}
+                        </For>
+                    </>
+                )}
+            </For>
+        </RowList>
+    );
+}
+
+/** Draw an entry as a row: its project, times, worker and length, and a button to go on. */
+function EntryRow(properties: {
+    readonly entry: Entry;
+    readonly length: number;
+    readonly onStart: (task: Task) => void;
+}) {
+    // write its times, and find its task
+    const demo = useDemo();
+    const locale = useLocale();
+    const hour = (at: number) =>
+        locale().date(at, { hour: "numeric", minute: "2-digit", timeZone: demo().story.zone });
+    const times = () => {
+        const { start, end } = properties.entry;
+
+        return `${hour(start)} – ${end === null ? locale().render(t.context("label")`running`) : hour(end)}`;
+    };
+    const task = () => demo().space.tasks.find(properties.entry.task ?? "");
+
+    return (
+        <ObjectRow object={properties.entry}>
+            <TopicIcon topic={properties.entry.project} />
+            <span {...style.attrs(part.line, part.grow)}>{properties.entry.title}</span>
+            <span {...style.attrs(text.xs, part.quiet, part.fixed, part.wide, styles.figures)}>
+                {times()}
+            </span>
+            <ContactFace id={properties.entry.by} />
+            <span {...style.attrs(part.fixed, styles.sum, styles.length)}>
+                {shortened(properties.length)}
+            </span>
+            <Show when={task()}>
+                {(found) => (
+                    <Button
+                        isIconOnly
+                        size="sm"
+                        variant="ghost"
+                        aria-label={locale().render(t.context("action")`Start`)}
+                        onClick={(event) => {
+                            event.stopPropagation();
+                            properties.onStart(found());
+                        }}
+                    >
+                        <Icon icon="play" />
+                    </Button>
+                )}
+            </Show>
+        </ObjectRow>
+    );
+}
+
+/** Draw where the week went: the hours of you and your agents, by day, project and task. */
+function Report(properties: { readonly tracking: Tracking }) {
+    // share the hours out by worker, day and project
+    const demo = useDemo();
+    const locale = useLocale();
+    const { entries, total } = untrack(() => properties.tracking);
+    const midnight = (day: number) => demo().story.at(day, wallTimeOf(0));
+    const totalOf = (isCounted: (entry: Entry) => boolean) => total(entries().filter(isCounted));
+    const lengthOn = (day: number, project?: Topic) =>
+        totalOf(
+            (entry) =>
+                entry.start >= midnight(day) &&
+                entry.start < midnight(day + 1) &&
+                (project === undefined || entry.project === project),
+        );
+    const most = () => Math.max(...DAYS.map((day) => lengthOn(day)), GOAL * HOUR);
+    const projects = () =>
+        PROJECTS.map((topic) => ({
+            topic,
+            length: totalOf(({ project }) => project === topic),
+        })).toSorted((one, other) => other.length - one.length);
+
+    // list the tasks of a project, the longest first
+    const tasksOf = (topic: Topic) =>
+        [
+            ...Map.groupBy(
+                entries().filter(({ project }) => project === topic),
+                ({ title }) => title,
+            ),
+        ]
+            .map(([title, some]) => ({ title, first: some[0], length: total(some) }))
+            .toSorted((one, other) => other.length - one.length);
+
+    return (
+        <RowList>
+            {/* Hours of each worker */}
+            <div {...style.attrs(styles.figureRow)}>
+                <For each={WORKERS}>
+                    {(id) => (
+                        <div {...style.attrs(styles.person)}>
+                            <ContactFace id={id} />
+                            <span {...style.attrs(styles.figure)}>
+                                {shortened(totalOf(({ by }) => by === id))}
+                            </span>
+                            <span {...style.attrs(text.xs, part.quiet)}>
+                                {demo().space.contacts.find(id)?.title}
+                            </span>
+                        </div>
+                    )}
+                </For>
+            </div>
+
+            {/* Hours by day */}
+            <div {...style.attrs(styles.chart)}>
+                <For each={DAYS}>
+                    {(day) => (
+                        <span {...style.attrs(text.xs, part.quiet, styles.bars)}>
+                            <span {...style.attrs(styles.stack)}>
+                                <For each={PROJECTS}>
+                                    {(topic) => (
+                                        <Show when={lengthOn(day, topic) > 0}>
+                                            <span
+                                                {...style.attrs(
+                                                    styles.share(
+                                                        percent(lengthOn(day, topic) / most()),
+                                                        swatches[TOPICS[topic].hue].solid,
+                                                    ),
+                                                )}
+                                            />
+                                        </Show>
+                                    )}
+                                </For>
+                            </span>
+                            <span {...style.attrs(styles.sum)}>
+                                {lengthOn(day) === 0 ? "–" : shortened(lengthOn(day))}
+                            </span>
+                            {locale().plainDate(demo().story.date(day), { weekday: "short" })}
+                        </span>
+                    )}
+                </For>
+            </div>
+
+            {/* Hours by project and task */}
+            <For each={projects()} keyed={({ topic }) => topic}>
+                {(each) => (
+                    <section {...style.attrs(styles.project)}>
+                        {/* Project */}
+                        <div {...style.attrs(styles.line)}>
+                            <TopicIcon topic={each().topic} />
+                            <span {...style.attrs(styles.title, part.grow)}>
+                                {locale().render(TOPICS[each().topic].label)}
+                            </span>
+                            <span {...style.attrs(text.xs, part.quiet)}>
+                                {locale().number(each().length / total(entries()), {
+                                    style: "percent",
+                                })}
+                            </span>
+                            <span {...style.attrs(styles.sum, styles.length)}>
+                                {shortened(each().length)}
+                            </span>
+                        </div>
+                        <span {...style.attrs(styles.goal, styles.meter)}>
+                            <span
+                                {...style.attrs(
+                                    styles.reached(
+                                        percent(each().length / total(entries())),
+                                        swatches[TOPICS[each().topic].hue].solid,
+                                    ),
+                                )}
+                            />
+                        </span>
+
+                        {/* Tasks */}
+                        <For each={tasksOf(each().topic)} keyed={({ title }) => title}>
+                            {(task) => (
+                                <div {...style.attrs(styles.line)}>
+                                    <span {...style.attrs(part.line, part.grow)}>
+                                        <Show
+                                            when={demo().space.tasks.find(task().first?.task ?? "")}
+                                            fallback={task().title}
+                                        >
+                                            {(object) => <ObjectChip object={object()} />}
+                                        </Show>
+                                    </span>
+                                    <span {...style.attrs(part.quiet, styles.figures)}>
+                                        {shortened(task().length)}
+                                    </span>
+                                </div>
+                            )}
+                        </For>
+                    </section>
+                )}
+            </For>
+        </RowList>
+    );
+}
+
+/** Read the colors of an entry, those of its project in every app. */
+function hueOf({ project }: Entry) {
+    return swatches[TOPICS[project].hue];
+}
+
+/** Write a share as a percentage in CSS. */
+function percent(share: number): string {
+    return `${String(100 * share)}%`;
 }
 
 /** Measure how far below the first hour a time of the day stands. */
@@ -335,7 +734,27 @@ const styles = style.create({
         fontVariantNumeric: "tabular-nums",
         fontWeight: weight.semibold,
     },
-    toggle: { borderRadius: "50%" },
+    toggle: { borderRadius: "50%", flexShrink: 0 },
+    // leave the clock its room, and line the task up with the page
+    subject: {
+        justifyContent: "start",
+        marginInlineEnd: "auto",
+        marginInlineStart: `calc(-1 * ${space[2]})`,
+        minInlineSize: 0,
+        paddingInline: space[2],
+    },
+
+    // pick whose week shows
+    workers: { display: "flex", gap: 2 },
+    worker: {
+        backgroundColor: "transparent",
+        borderRadius: "50%",
+        borderWidth: 0,
+        cursor: "pointer",
+        opacity: 0.45,
+        padding: 2,
+    },
+    picked: { boxShadow: `0 0 0 2px ${swatch.accentSolid}`, opacity: 1 },
 
     // set the hours beside the days
     week: {
@@ -346,7 +765,7 @@ const styles = style.create({
         paddingBlockEnd: space[3],
         paddingInlineEnd: space[3],
     },
-    hours: { flexShrink: 0, inlineSize: "3.25rem", paddingBlockStart: "2.75rem" },
+    hours: { flexShrink: 0, inlineSize: "3.25rem", paddingBlockStart: "3.25rem" },
     hour: {
         blockSize: `${String(HOUR_SIZE)}rem`,
         display: "block",
@@ -359,10 +778,28 @@ const styles = style.create({
     earlier: { display: { default: "block", [windows.narrow]: "none" } },
     date: {
         alignContent: "center",
-        blockSize: "2.75rem",
+        blockSize: "3.25rem",
         display: "grid",
         justifyItems: "center",
+        rowGap: 1,
     },
+    goal: {
+        backgroundColor: color.muted,
+        blockSize: 4,
+        borderRadius: radius.full,
+        display: "block",
+        inlineSize: "60%",
+        marginBlockStart: 2,
+        overflow: "hidden",
+    },
+    meter: { inlineSize: "100%", marginBlock: space[1] },
+    reached: (inlineSize: string, backgroundColor: string) => ({
+        backgroundColor,
+        blockSize: "100%",
+        borderRadius: radius.full,
+        display: "block",
+        inlineSize,
+    }),
     today: { color: swatch.accentText, fontWeight: weight.semibold },
     sum: { fontVariantNumeric: "tabular-nums", fontWeight: weight.medium },
     column: {
@@ -373,19 +810,10 @@ const styles = style.create({
         borderInlineStartWidth: 1,
         position: "relative",
     },
-    entry: (
-        insetBlockStart: string,
-        blockSize: string,
-        backgroundColor: string,
-        ink: string,
-        edge: string,
-    ) => ({
-        backgroundColor,
+    block: (insetBlockStart: string, blockSize: string) => ({
         blockSize,
         borderRadius: radius[2],
         borderWidth: 0,
-        boxShadow: `inset 3px 0 0 ${edge}`,
-        color: ink,
         cursor: "pointer",
         display: "flex",
         flexDirection: "column",
@@ -399,6 +827,24 @@ const styles = style.create({
         position: "absolute",
         textAlign: "start",
     }),
+    entry: (backgroundColor: string, ink: string, edge: string) => ({
+        backgroundColor,
+        boxShadow: `inset 3px 0 0 ${edge}`,
+        color: ink,
+    }),
+    running: { borderEndEndRadius: 0, borderEndStartRadius: 0 },
+    // outline what you planned, until you track it
+    planned: {
+        backgroundColor: "transparent",
+        borderColor: {
+            default: color.border,
+            ":hover": { default: null, [media.hover]: color.mutedForeground },
+        },
+        borderStyle: "dashed",
+        borderWidth: 1.5,
+        color: color.mutedForeground,
+    },
+    add: { insetBlockEnd: 3, insetInlineEnd: 3, position: "absolute" },
     title: { fontWeight: weight.medium, lineHeight: 1.2, overflow: "hidden" },
     now: (insetBlockStart: string) => ({
         backgroundColor: swatch.accentSolid,
@@ -408,10 +854,29 @@ const styles = style.create({
         position: "absolute",
     }),
 
+    // draw the entries by day
+    group: {
+        alignItems: "center",
+        display: "flex",
+        fontWeight: weight.medium,
+        minBlockSize: "2.25rem",
+        paddingInlineEnd: "3.25rem",
+        paddingInlineStart: space[2],
+    },
+    figures: { fontVariantNumeric: "tabular-nums" },
+    length: { minInlineSize: "2.5rem", textAlign: "end" },
+
     // draw the report
-    total: { alignItems: "baseline", display: "flex", gap: space[2], paddingInline: space[2] },
+    figureRow: {
+        display: "flex",
+        flexWrap: "wrap",
+        gap: space[6],
+        paddingBlock: space[2],
+        paddingInline: space[2],
+    },
+    person: { alignItems: "center", display: "flex", gap: space[2] },
     figure: {
-        fontSize: "2rem",
+        fontSize: "1.75rem",
         fontVariantNumeric: "tabular-nums",
         fontWeight: weight.semibold,
         lineHeight: 1.2,
@@ -424,7 +889,7 @@ const styles = style.create({
         paddingBlock: space[4],
         paddingInline: space[2],
     },
-    bars: { display: "grid", gap: space[2], justifyItems: "center" },
+    bars: { display: "grid", gap: space[1], justifyItems: "center" },
     stack: {
         blockSize: "9rem",
         borderRadius: radius[2],
@@ -440,18 +905,11 @@ const styles = style.create({
         borderRadius: radius[2],
         flexShrink: 0,
     }),
-    task: {
-        alignItems: "center",
-        display: "flex",
-        gap: space[3],
-        paddingBlock: space[1],
+    project: {
+        display: "grid",
+        gridTemplateColumns: "minmax(0, 1fr)",
+        paddingBlock: space[2],
         paddingInline: space[2],
     },
-    dot: (backgroundColor: string) => ({
-        backgroundColor,
-        blockSize: "0.625rem",
-        borderRadius: "50%",
-        flexShrink: 0,
-        inlineSize: "0.625rem",
-    }),
+    line: { alignItems: "center", display: "flex", gap: space[2], minBlockSize: "1.75rem" },
 });

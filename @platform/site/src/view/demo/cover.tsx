@@ -98,6 +98,79 @@ const ARTS: Readonly<Record<Art, () => JSX.Element>> = {
             />
         </>
     ),
+    // a white whale over the waves
+    whale: () => (
+        <>
+            <path
+                d="M14 58C16 30 44 18 70 26C92 32 98 50 106 44C104 36 100 32 94 26C104 24 110 28 112 34C116 28 122 28 126 30C124 48 116 62 100 68C70 82 18 86 14 58Z"
+                fill={palette.cream}
+            />
+            <path d="M34 50V50.1M16 62C28 68 40 66 48 60M48 18C46 8 40 6 34 8M48 18C52 8 58 6 64 10" />
+            <path
+                d="M-4 90Q8 80 20 90T44 90T68 90T92 90T116 90T140 90V124H-4Z"
+                fill={swatches.blue.seed}
+            />
+            <path d="M8 106Q16 100 24 106M54 108Q62 102 70 108M92 106Q100 100 108 106" />
+        </>
+    ),
+    // a square, a triangle and a line, and the sphere that visits them
+    shapes: () => (
+        <>
+            <path d="M-4 96H124" />
+            <rect x="12" y="62" width="34" height="34" fill={swatches.yellow.seed} />
+            <path d="M54 96L72 64L90 96Z" fill={palette.cream} />
+            <path d="M100 96V70" />
+            <circle cx="64" cy="28" r="20" fill={palette.ember} />
+            <path d="M44 28C52 36 76 36 84 28M22 74V74.1M34 74V74.1M66 84V84.1M76 84V84.1" />
+        </>
+    ),
+    // a dial whose hand runs far past twelve
+    dial: () => (
+        <>
+            <circle cx="60" cy="56" r="44" fill={palette.cream} />
+            <path d="M60 18V26M60 86V94M22 56H30M90 56H98M33 29L38 34M87 29L82 34M33 83L38 78M87 83L82 78" />
+            <path d="M60 56L60 32M60 56L78 66" stroke-width="5" />
+            <circle cx="60" cy="56" r="5" fill={palette.ember} />
+            <path
+                d="M96 106C110 98 118 84 118 68M112 74L118 66L124 74"
+                stroke={palette.ember}
+                stroke-width="5"
+            />
+        </>
+    ),
+    // a porthole with an arm of the squid outside
+    porthole: () => (
+        <g transform="translate(13 24) scale(0.78)">
+            <circle cx="60" cy="54" r="50" fill={swatches.yellow.seed} />
+            <circle cx="60" cy="54" r="36" fill={swatches.blue.seed} />
+            <path
+                d="M42 85C34 62 48 52 60 56C70 60 66 70 60 68M42 85C54 91 68 91 80 84C84 58 78 34 56 36C42 38 40 48 44 54"
+                stroke={palette.ember}
+                stroke-width="8"
+            />
+            <path
+                d="M60 10V10.1M60 98V98.1M16 54V54.1M104 54V54.1M29 23V23.1M91 23V23.1M29 85V85.1M91 85V85.1"
+                stroke-width="5"
+            />
+        </g>
+    ),
+    // a machine on three legs, its beam over the houses
+    tripod: () => (
+        <>
+            <path d="M34 36L-6 84V104L30 44Z" fill={swatches.yellow.seed} />
+            <path
+                d="M58 42C48 64 44 90 40 124M66 44V124M74 42C86 62 92 90 94 124"
+                stroke-width="4"
+            />
+            <ellipse cx="66" cy="30" rx="36" ry="16" fill={palette.cream} />
+            <path d="M44 20C48 4 84 4 88 20" fill={palette.ink} />
+            <circle cx="40" cy="32" r="5" fill={palette.ember} />
+            <path
+                d="M-4 124V106L10 94L24 106V124M100 124V104L112 92L124 104V124"
+                fill={palette.cream}
+            />
+        </>
+    ),
     // a leaf, for the books you add
     leaf: () => (
         <>
