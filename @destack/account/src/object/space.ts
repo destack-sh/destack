@@ -94,6 +94,9 @@ const TITLE_LENGTH = 128;
 /** The relation of a person with a share of something in the space. */
 export const COLLABORATOR = "collaborator";
 
+/** The relation of an address with an unclaimed share of something in the space. */
+export const ADDRESSEE = "addressee";
+
 /** An isolated place for installations and their data. */
 export const space = defineObject(
     {
@@ -145,6 +148,11 @@ export const space = defineObject(
             relations: {
                 guest: { subjects: [principal.user, anyone.all()], grantedBy: "manage" },
                 [COLLABORATOR]: { subjects: [principal.user], grantedBy: "control" },
+                [ADDRESSEE]: {
+                    subjects: [principal.contact],
+                    grantedBy: "email",
+                    concealed: true,
+                },
                 receiver: { subjects: [principal.machine], grantedBy: "receive" },
                 machine: { subjects: [principal.machine], grantedBy: "receive" },
                 home: { subjects: [principal.space], grantedBy: "receive" },
@@ -154,9 +162,12 @@ export const space = defineObject(
                 list: union(
                     permission("read"),
                     relation("guest"),
-                    relation(COLLABORATOR),
+                    permission("visit"),
+                    permission("accept"),
                     contained(),
                 ),
+                visit: relation(COLLABORATOR),
+                accept: relation(ADDRESSEE),
                 locate: union(permission("read"), through("account", "publish")),
                 create: permission("write"),
                 manage: through("account", "manage"),
@@ -182,7 +193,7 @@ export const space = defineObject(
             },
             guard: { read: "read", except: ["name", "title", "icon", "color", "revision"] },
             relationships: { read: "members" },
-            reserved: ["replicate", "receive", "serve", "provision", "email"],
+            reserved: ["replicate", "receive", "serve", "provision", "email", "visit", "accept"],
             elevated: { delete: sudo, rotate: sudo },
             suspended: ["read", "list", "manage"],
         },
