@@ -21,7 +21,7 @@ import {
 } from "@destack/schema";
 import { PackageId } from "@destack/package";
 import { Scope, Subject } from "@destack/sync";
-import { and, eq, isNull } from "@destack/db";
+import { and, bucket, eq, isNull } from "@destack/db";
 import { expect, onTestFinished, single, test, vi } from "@destack/test";
 import {
     ConsentRequest,
@@ -438,6 +438,11 @@ test("limit codes by email and by network", async () => {
         ],
         network: [...Array.from({ length: 20 }, () => 200), "RATE_EXHAUSTED"],
     });
+
+    // count the last minute's 20 codes and Bea's tries, each under a derived key
+    const counts = await fixture.database.select({ key: bucket.key }).from(bucket);
+    const underived = counts.filter(({ key }) => !/^[0-9a-f]{64}$/u.test(key));
+    expect({ count: counts.length, underived }).toEqual({ count: 21, underived: [] });
 });
 
 test("refuse malformed reviews", async () => {

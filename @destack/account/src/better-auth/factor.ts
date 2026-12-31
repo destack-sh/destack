@@ -397,10 +397,9 @@ async function confirmByEmail(
     }
 
     // count the try as one of a sign-in, then use up the code
-    const { database, environment } = options;
     const { email } = current.user;
-    await EmailCode.count(CODE_SIGN_IN_PATH, email, database, environment.clock);
-    await EmailCode.take({ email, code }, context.context.internalAdapter, environment);
+    await EmailCode.count(CODE_SIGN_IN_PATH, email, options);
+    await EmailCode.take({ email, code }, context.context.internalAdapter, options.environment);
     await confirm(context, options, current.session.token, "email-otp");
 }
 

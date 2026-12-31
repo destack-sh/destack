@@ -633,7 +633,11 @@ function plugins(options: BetterAuthAuthenticatorOptions, audit: BetterAuthAudit
     return [
         SignInProvider.plugin(options.providers, options.objects.environment),
         // count a try before anything reads its code
-        EmailCode.plugin(options.database, options.objects.environment.clock),
+        EmailCode.plugin({
+            database: options.database,
+            keyring: options.keystore.keyring,
+            environment: options.objects.environment,
+        }),
         SignUp.plugin(options.database, options.objects.environment),
         HomeLocator.plugin(options.database, options.objects.environment.clock, options.universe),
         betterAuthFactor({

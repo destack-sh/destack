@@ -2,7 +2,8 @@ import type { AuthContext, BetterAuthPlugin } from "better-auth";
 import { APIError, createAuthMiddleware } from "better-auth/api";
 import type { DatabaseConnection } from "@destack/db/database";
 import { Bucket } from "@destack/db";
-import type { Clock, Environment } from "@destack/environment";
+import type { Environment } from "@destack/environment";
+import type { Keyring } from "@destack/identity";
 import { Digest, type DigestCrypto, schema } from "@destack/schema";
 import { CODE_PATH, CODE_SIGN_IN_PATH } from "../authentication/path.ts";
 import { AccountError } from "../error/error.ts";
@@ -10,6 +11,9 @@ import { refusing } from "./refusal.ts";
 
 /** The codes one email gets, and the tries it has: three a minute each, Better Auth's own rate. */
 const EMAIL_RATE = { rate: { count: 3, every: 60_000 }, burst: 3 } as const;
+
+/** The label the key of an email's count is derived under. */
+const COUNT_LABEL = "@destack/account/code";
 
 /** The codes one network sends, and its tries: 20 a minute each, for an office on one address. */
 export const NETWORK_RATE = { window: 60, max: 20 } as const;
@@ -38,6 +42,16 @@ const CodeRequest = schema.looseObject({
     /** What a sent code is for. */
     type: schema.string().exactOptional(),
 });
+
+/** What counting the codes and tries of an email needs. */
+export interface CodeCountOptions {
+    /** The database of the counts. */
+    readonly database: DatabaseConnection;
+    /** The keyring the key of a count is derived from. */
+    readonly keyring: Pick<Keyring, "derive">;
+    /** The clock of the counts. */
+    readonly environment: Pick<Environment, "clock">;
+}
 
 /** The mailed codes people sign in with. */
 export const EmailCode = {
@@ -104,14 +118,18 @@ export const EmailCode = {
     async count(
         path: string,
         email: string,
-        database: DatabaseConnection,
-        clock: Pick<Clock, "now">,
+        { database, keyring, environment }: CodeCountOptions,
     ): Promise<void> {
+        // derive the key of the email's count
+        const context = email.toLowerCase();
+        const key = await keyring.derive({ label: COUNT_LABEL, context });
+
+        // take one of its tokens
         const outcome = await Bucket.take(database, {
             ...EMAIL_RATE,
             name: `@destack/account${path}`,
-            key: email.toLowerCase(),
-            now: clock.now(),
+            key: key.toHex(),
+            now: environment.clock.now(),
         });
         if (outcome.kind === "limited") {
             throw AccountError.of(
@@ -123,7 +141,7 @@ export const EmailCode = {
     },
 
     /** Limit the codes and tries of an email, and refuse a code that did not send. */
-    plugin(database: DatabaseConnection, clock: Pick<Clock, "now">): BetterAuthPlugin {
+    plugin(options: CodeCountOptions): BetterAuthPlugin {
         return {
             id: "destack-code",
             // fail the request with its mail, which Better Auth only logs
@@ -154,9 +172,7 @@ export const EmailCode = {
                             }
 
                             // take one of the email's codes or tries
-                            await refusing(() =>
-                                EmailCode.count(context.path, email, database, clock),
-                            );
+                            await refusing(() => EmailCode.count(context.path, email, options));
                         }),
                     },
                 ],
