@@ -148,7 +148,7 @@ export const lockTool = defineAction({
 export const snapToGrid = defineAction({
     name: "canvas.grid",
     title: t.context("action")`Snap to grid`,
-    icon: "grid-3x3",
+    icon: "magnet",
     category: t.context("title")`Canvas`,
     keybinding: "mod+'",
 });

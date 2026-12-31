@@ -15,6 +15,7 @@ export {
     pointer,
     replacePicture,
     resizeShapes,
+    snapToGrid,
     ungroupShapes,
     viewport,
 } from "./action.ts";

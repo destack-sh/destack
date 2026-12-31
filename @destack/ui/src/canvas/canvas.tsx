@@ -155,7 +155,6 @@ import {
     CanvasState,
     CLOSE_DISTANCE,
     DASHES,
-    GRID,
     GROW_OFFSET_BELOW,
     GROW_OFFSET,
     HIGHLIGHT_UNDER,
@@ -194,6 +193,9 @@ const FIRST_TOOLS: ReadonlySet<CanvasTool> = new Set(["select", "draw", "note"])
 
 /** The canvas pixels between two places the eraser reads, half the 16 a line is hit in. */
 const ERASE_STEP = 8;
+
+/** The screen pixels between two marks of the pattern at least, the room to tell them apart. */
+const LEAST_STEP = 8;
 
 /** The tools that start a group: shapes, ink, then the rest. */
 const GROUP_STARTS: ReadonlySet<CanvasTool> = new Set(["box", "pen", "frame"]);
@@ -1161,9 +1163,10 @@ export function CanvasViewport(properties: CanvasViewportProperties): JSX.Elemen
 
     // show the backdrop where the camera stands, and the tool's cursor
     const placed = () => {
-        // place the pattern by the camera
+        // place the pattern by the camera, leaving out marks that lie too close
         const { x, y, zoom } = canvas.camera();
-        const step = `${String(GRID * zoom)}px`;
+        const doublings = Math.max(0, Math.ceil(Math.log2(LEAST_STEP / (canvas.grid() * zoom))));
+        const step = `${String(canvas.grid() * zoom * 2 ** doublings)}px`;
 
         // lay dots under a canvas a person edits without its own pattern
         const { backdrop } = canvas.options;
@@ -4079,7 +4082,8 @@ async function pictureOf(
     const adapt = (copy: HTMLElement): void => {
         // move the backdrop with the shapes, left out of a selection's picture
         if (isWhole && canvas.options.backdrop !== undefined) {
-            copy.style.backgroundSize = `${String(GRID)}px ${String(GRID)}px`;
+            const step = `${String(canvas.grid())}px`;
+            copy.style.backgroundSize = `${step} ${step}`;
             copy.style.backgroundPosition = `${String(PICTURE_MARGIN - box.x)}px ${String(PICTURE_MARGIN - box.y)}px`;
         } else {
             copy.style.background = "none";

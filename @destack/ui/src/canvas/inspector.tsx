@@ -28,6 +28,7 @@ import {
     OUTLINES,
     replacePicture,
     resetPictureSize,
+    snapToGrid,
     styleAlign,
     styleColor,
     styleDash,
@@ -69,6 +70,13 @@ export function CanvasPictureActions(): JSX.Element {
 /** Render the button swapping the width and height of the selected shapes. */
 export function CanvasSwapAction(): JSX.Element {
     return <ActionButton action={swapShapeSides} variant="secondary" size="sm" isIconOnly />;
+}
+
+/** Render the button that snaps shapes to the grid while they move. */
+export function CanvasSnapAction(): JSX.Element {
+    return <ActionButton action={snapToGrid} variant="ghost" size="sm" isIconOnly />;
+}
+
 }
 
 /** Render the inspector of the tool in hand while it draws the next shape, else its children. */

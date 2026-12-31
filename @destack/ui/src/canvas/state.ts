@@ -139,8 +139,8 @@ export const DASHES = {
 /** The percent of its swatch's fill a highlight shows beneath every shape, to read as a marker. */
 export const HIGHLIGHT_UNDER = 80;
 
-/** The canvas pixels between the dots of the grid, which shapes snap to when asked. */
-export const GRID = 24;
+/** The canvas pixels of a step of the grid on a canvas without a backdrop. */
+const GRID = 24;
 
 /** The screen pixels from a shape's side to the handle that draws another shape beside it. */
 export const GROW_OFFSET = 24;
@@ -291,6 +291,8 @@ export const CanvasBackdrop = schema
         color: SwatchName,
         /** What repeats over it, a step of the grid apart. */
         pattern: schema.enum(["none", "dots", "lines"]),
+        /** The canvas pixels of a step of the grid, which shapes snap to when asked. */
+        grid: schema.number().positive(),
     })
     .readonly();
 /** What lies behind the shapes of a canvas. */
@@ -1707,7 +1709,12 @@ export class CanvasState {
         return this.options.status === "pending";
     }
 
-    /** Fit the shapes until all of them are here. */
+    /** Read the canvas pixels of a step of the grid. */
+    grid(): number {
+        return this.options.backdrop?.grid ?? GRID;
+    }
+
+    /** Show where the canvas opens until all of its shapes are here. */
     place(): void {
         if (this.#fitting === "shapes") {
             this.fit();
@@ -1919,9 +1926,12 @@ export class CanvasState {
             )
             .map((shape) => untrack(() => this.bounds(shape)));
 
+        // snap to the grid while it is on, else to the shapes
+        const grid = untrack(() => this.grid());
+
         return (box) =>
             untrack(this.isGridOn)
-                ? Snap.toGrid(box, GRID)
+                ? Snap.toGrid(box, grid)
                 : Snap.toBoxes(box, others, distance, tolerance);
     }
 
@@ -2024,7 +2034,10 @@ export class CanvasState {
                 isEnabled: () => !this.isLoading(),
                 run: () => this.#setToolLocked(!untrack(this.isToolLocked)),
             }),
-            handle(snapToGrid, { run: () => this.#setGridOn(!untrack(this.isGridOn)) }),
+            handle(snapToGrid, {
+                isOn: this.isGridOn,
+                run: () => this.#setGridOn(!untrack(this.isGridOn)),
+            }),
 
             // copy the look of the first selected shape, and give it to others
             handle(copyLook, {

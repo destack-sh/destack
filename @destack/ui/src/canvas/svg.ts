@@ -14,7 +14,6 @@ import {
     isPictureForm,
     type CanvasStyle,
     DASHES,
-    GRID,
     HIGHLIGHT_UNDER,
     STROKES,
     TEXT_LINE,
@@ -108,10 +107,11 @@ export class CanvasSvg {
 
         // repeat a dot or two lines for each step of the grid
         const ink = this.#color(color.border);
-        const step = String(GRID);
+        const grid = this.canvas.grid();
+        const step = String(grid);
         const mark =
             backdrop.pattern === "dots"
-                ? `<circle cx="${String(GRID / 2)}" cy="${String(GRID / 2)}" r="1" fill="${ink}"/>`
+                ? `<circle cx="${String(grid / 2)}" cy="${String(grid / 2)}" r="1" fill="${ink}"/>`
                 : `<path d="M0 0.5H${step}M0.5 0V${step}" stroke="${ink}"/>`;
 
         return [
