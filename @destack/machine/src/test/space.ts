@@ -455,6 +455,9 @@ const BEARER_PREFIX = "Bearer ";
 /** A JSON Web Token's compact form: three base64url segments (RFC 7519 3). */
 const JWT_FORM = /^[\w-]+\.[\w-]+\.[\w-]*$/u;
 
+/** The root of the builds that fixture worlds ship in the shared build store. */
+const WORLD_ROOT = "world";
+
 /** The seed of the simulated fixture worlds build and copies run in. */
 const WORLD_SEED = 1;
 
@@ -2043,11 +2046,20 @@ export class TestSpace implements AsyncDisposable, TestScope {
         const image = async (build: BuildReader) => (await imageBuild(store, build, [])).image;
         const builtins = await TestUniverse.builtins(crypto);
 
-        return {
+        // list their images
+        const images = {
             home: await image(home),
             bootstrap: await Promise.all([stack, objectRelease, setting, workflow].map(image)),
             builtins: await Promise.all(builtins.map(image)),
         };
+
+        // retain them for the runs that restore the world
+        await store.retain(
+            WORLD_ROOT,
+            new Set([images.home, ...images.bootstrap, ...images.builtins]),
+        );
+
+        return images;
     }
 
     /** List the builtin builds a deploy ships: the given ones, then the universe's. */
