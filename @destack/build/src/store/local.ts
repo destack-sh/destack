@@ -349,10 +349,13 @@ export class LocalBuildStore
     }
 
     /** Open stored builds at once, leasing them a week past this use. */
-    override async readers(digests: readonly Digest[]): Promise<Map<Digest, BuildReader>> {
+    override async readers(
+        digests: readonly Digest[],
+        lists: Parameters<BuildStore["readers"]>[1] = [],
+    ): Promise<Map<Digest, BuildReader>> {
         await this.use(digests);
 
-        return super.readers(digests);
+        return super.readers(digests, lists);
     }
 
     /** Lease stored builds a week on once a day they are used, retaining them and their files. */
@@ -740,7 +743,13 @@ export class LocalBuildStore
             isShipped: () => false,
             heads: (targets: readonly Digest[]) => this.heads(targets),
             image: (digest: Digest) => this.image(digest),
-            contents,
+            readers: async (targets: readonly Digest[]) => {
+                const entries = await Promise.all(
+                    targets.map(async (digest) => [digest, await contents(digest)] as const),
+                );
+
+                return new Map(entries);
+            },
         };
 
         // list the objects a pull of the images for the machine's runtimes reads
@@ -1032,22 +1041,28 @@ export class LocalBuildStore
 
     /** Place the builds an image runs with. */
     async #realize(image: BuildImage, runtime: Runtime): Promise<BuildTree> {
-        // read builds from the store, refusing one it lacks
-        const find = async (needed: Digest) => {
-            const stored = await this.find(needed);
-            if (stored === undefined) {
-                throw BuildError.of(
-                    "DEPENDENCY_INVALID",
-                    `build '${needed}' of image root '${image.root}' is invalid: missing from the store`,
-                );
-            }
+        // refuse a build missing from the store
+        const builds = BuildImage.builds(image);
+        const heads = await this.findHeads(builds);
+        const missing = builds.find((needed) => !heads.has(needed));
+        if (missing !== undefined) {
+            throw BuildError.of(
+                "DEPENDENCY_INVALID",
+                `build '${missing}' of image root '${image.root}' is invalid: missing from the store`,
+            );
+        }
 
-            return stored;
-        };
-
-        // take what the image loads, each name as the image resolves it
-        const closure = await BuildImage.loads(image, runtime, find, "export");
-        const releases = await BuildImage.releases(image, (digest) => this.get(digest));
+        // read what the image loads
+        const opened = await this.readers(builds, ["exports"]);
+        const closure = await BuildImage.loads(
+            image,
+            runtime,
+            (needed) => Promise.resolve(found(opened, needed)),
+            "export",
+        );
+        const releases = await BuildImage.releases(image, (digest) =>
+            Promise.resolve(found(opened, digest).manifest),
+        );
         const resolveName = (build: Digest, name: string) => BuildImage.resolve(image, build, name);
 
         return await BuildTree.materialize(this, releases, resolveName, this.trees, {
@@ -1089,7 +1104,7 @@ export class LocalBuildStore
         // clone each file a batch at a time
         for (let start = 0; start < placements.length; start += PLACE_BATCH) {
             await Promise.all(
-                placements.slice(start, start + PLACE_BATCH).map(({ file, destination }) => {
+                placements.slice(start, start + PLACE_BATCH).map(async ({ file, destination }) => {
                     const location = found(located, file.digest);
 
                     return location.kind === "layered"

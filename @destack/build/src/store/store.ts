@@ -1,4 +1,4 @@
-import { Cache, type Environment, type FileSystem, Pipe, waitAborted } from "@destack/environment";
+import { Cache, type Environment, Pipe, waitAborted } from "@destack/environment";
 import { Digest, found, present, schema, type Version } from "@destack/schema";
 import type { BlobStorage } from "@destack/resource";
 import { ResourceError } from "@destack/resource/error";
@@ -18,6 +18,7 @@ import { PackageFile } from "@destack/package/file";
 import {
     BuildLayer,
     BuildFileCache,
+    type BuildListKind,
     BuildReader,
     BuildImage,
     MANIFEST_PATH,
@@ -347,13 +348,13 @@ export class BuildStore<
         const builds = (image === undefined ? [root.digest] : BuildImage.builds(image)).filter(
             (build) => !this.#isShipped(build, runtimes),
         );
-        const readers = await Promise.all(builds.map((build) => this.find(build)));
-        if (readers.some((reader) => reader === undefined)) {
+        const heads = await this.findHeads(builds);
+        if (heads.size < builds.length) {
             return false;
         }
+        const opened = await this.readers(builds, ["exports"]);
 
         // require each runtime's outputs of the root and of the builds it loads
-        const opened = new Map(builds.map((build, index) => [build, readers[index]]));
         const stored = async (build: Digest, runtime: Runtime) =>
             this.#isShipped(build, runtimes) ||
             (await this.#hasOutputs(
@@ -539,76 +540,83 @@ export class BuildStore<
     async *read(
         objects: readonly Pick<BuildObject, "kind" | "digest">[],
     ): AsyncIterable<TarballEntry> {
-        // find where the files lie and describe the manifests and images at once
+        // locate every object here at once, and describe manifests and images for source fallbacks
         const [located, heads] = await Promise.all([
-            this.locate(
-                objects.filter((object) => object.kind === "file").map((object) => object.digest),
-            ),
+            this.locate(objects.map((object) => object.digest)),
             this.heads(
                 objects.filter((object) => object.kind !== "file").map((object) => object.digest),
             ),
         ]);
-        let run: { kind: BlobLocation["kind"]; digests: Digest[] } = {
+        let run: { kind: BlobLocation["kind"]; items: Pick<BuildObject, "kind" | "digest">[] } = {
             kind: "packed",
-            digests: [],
+            items: [],
         };
-        const flush = () => this.#run(run.kind, run.digests, located);
+        const flush = (): Iterable<TarballEntry> | AsyncIterable<TarballEntry> =>
+            run.items.length === 0 ? [] : this.#run(run.kind, run.items, located);
         for (const object of objects) {
-            const location = object.kind === "file" ? located.get(object.digest) : undefined;
+            const location = located.get(object.digest);
 
-            // gather a file with its neighbours that lie alike, read in one run
+            // gather objects that lie alike into one batch
             if (location !== undefined) {
                 if (run.kind !== location.kind) {
                     yield* flush();
-                    run = { kind: location.kind, digests: [] };
+                    run = { kind: location.kind, items: [] };
                 }
-                run.digests.push(object.digest);
+                run.items.push(object);
                 continue;
             }
             yield* flush();
-            run = { kind: "packed", digests: [] };
+            run = { kind: "packed", items: [] };
 
             // refuse a missing file
             if (object.kind === "file") {
                 throw BuildError.of("BLOB_NOT_FOUND", `package file '${object.digest}' not found`);
             }
 
-            // stream a manifest or image as recorded
+            // stream a manifest or image from its source when not stored here
             const head = found(heads, object.digest);
             yield { path: BuildObject.path(object), size: head.size, body: this.#stream(head) };
         }
         yield* flush();
     }
 
-    /** Read a run of files that lie alike in order as tarball entries. */
+    /** Read a run of objects that lie alike in order as tarball entries. */
     #run(
         kind: BlobLocation["kind"],
-        digests: readonly Digest[],
+        items: readonly Pick<BuildObject, "kind" | "digest">[],
         located: ReadonlyMap<Digest, BlobLocation>,
     ): AsyncIterable<TarballEntry> {
-        return kind === "packed"
-            ? this.#batch(digests)
-            : kind === "layered"
-              ? this.#layered(digests)
-              : this.#pooled(digests, located);
-    }
-
-    /** Read pooled files one after another from their builds' trees as tarball entries. */
-    async *#pooled(
-        digests: readonly Digest[],
-        located: ReadonlyMap<Digest, BlobLocation>,
-    ): AsyncIterable<TarballEntry> {
-        for (const digest of digests) {
-            const location = found(located, digest);
-            const body = BuildStore.#readable(this.#bytes(digest, location));
-            yield { path: BuildObject.path({ kind: "file", digest }), size: location.size, body };
+        // read packed objects in one batch
+        if (kind === "packed") {
+            return this.#batch(items);
+        }
+        // read layered objects from the layer
+        else if (kind === "layered") {
+            return this.#layered(items);
+        }
+        // read pooled objects from their builds' trees
+        else {
+            return this.#pooled(items, located);
         }
     }
 
-    /** Read layered files in order as tarball entries. */
-    async *#layered(digests: readonly Digest[]): AsyncIterable<TarballEntry> {
-        const files = digests.map((digest) => ({ kind: "file" as const, digest }));
-        for await (const { kind, digest, bytes } of this.#readLayered(files)) {
+    /** Read pooled objects one after another from their builds' trees as tarball entries. */
+    async *#pooled(
+        items: readonly Pick<BuildObject, "kind" | "digest">[],
+        located: ReadonlyMap<Digest, BlobLocation>,
+    ): AsyncIterable<TarballEntry> {
+        for (const item of items) {
+            const location = found(located, item.digest);
+            const body = BuildStore.#readable(this.#bytes(item.digest, location));
+            yield { path: BuildObject.path(item), size: location.size, body };
+        }
+    }
+
+    /** Read layered objects in order as tarball entries. */
+    async *#layered(
+        items: readonly Pick<BuildObject, "kind" | "digest">[],
+    ): AsyncIterable<TarballEntry> {
+        for await (const { kind, digest, bytes } of this.#readLayered(items)) {
             const body = new ReadableStream<Uint8Array>({
                 start(controller) {
                     controller.enqueue(bytes);
@@ -632,10 +640,15 @@ export class BuildStore<
         }
     }
 
-    /** Read packed files in one batch of their blobs, as tarball entries in order. */
-    async *#batch(digests: readonly Digest[]): AsyncIterable<TarballEntry> {
-        for await (const { digest, size, body } of this.blobs.batch(digests)) {
-            yield { path: BuildObject.path({ kind: "file", digest }), size, body };
+    /** Read packed objects in one batch of their blobs, as tarball entries in order. */
+    async *#batch(
+        items: readonly Pick<BuildObject, "kind" | "digest">[],
+    ): AsyncIterable<TarballEntry> {
+        let index = 0;
+        for await (const { size, body } of this.blobs.batch(items.map((item) => item.digest))) {
+            const item = present(items[index], `batched object ${index}`);
+            index += 1;
+            yield { path: BuildObject.path(item), size, body };
         }
     }
 
@@ -646,18 +659,19 @@ export class BuildStore<
         );
     }
 
-    /** Read what a root reaches and the asker lacks, as tarball entries. */
+    /** Read what a root reaches and the caller lacks, as tarball entries. */
     async *closure(
         root: BuildPull["has"][number],
         { runtimes, has }: BuildPull,
     ): AsyncIterable<TarballEntry> {
-        // list what the asker knows, leaving out roots this store lacks
+        // list what the caller already has, leaving out roots this store lacks
         const rootBuilds =
             root.kind === "image"
                 ? new Set(BuildImage.builds(await this.image(root.digest)))
                 : new Set([root.digest]);
         const known = new Set<Digest>();
         const builds = new Set<Digest>();
+        const candidates: BuildPull["has"][number][] = [];
         for (const each of has) {
             // record file hints directly
             if (each.kind === "file") {
@@ -670,10 +684,17 @@ export class BuildStore<
                     builds.add(each.digest);
                 }
             }
-            // walk the builds of other stored roots
-            else if ((await this.#head(each.digest)) !== undefined) {
-                const reached = await this.#reached(each, runtimes, builds);
-                for (const { kind, digest } of [each, ...reached]) {
+            // collect other roots to check and walk in one batch
+            else {
+                candidates.push(each);
+            }
+        }
+        if (candidates.length > 0) {
+            const existing = await this.findHeads(candidates.map((each) => each.digest));
+            const knownRoots = candidates.filter((each) => existing.has(each.digest));
+            if (knownRoots.length > 0) {
+                const reached = await this.#reached(knownRoots, runtimes, builds);
+                for (const { kind, digest } of [...knownRoots, ...reached]) {
                     known.add(digest);
                     if (kind === "manifest") {
                         builds.add(digest);
@@ -683,7 +704,7 @@ export class BuildStore<
         }
 
         // list the root's objects, and all its attachments whether or not it has their files
-        const objects = await this.#reached(root, runtimes, builds);
+        const objects = await this.#reached([root], runtimes, builds);
         const attachments = (await this.attachments(root.digest)).map((file) => ({
             subject: root.digest,
             file,
@@ -723,23 +744,24 @@ export class BuildStore<
         yield* this.read(records.filter(({ kind }) => kind === "image"));
     }
 
-    /** List the objects some runtimes need of a root, leaving out the builds an asker has. */
+    /** List the objects some runtimes need of roots, leaving out the builds the caller has. */
     #reached(
-        root: Pick<BuildObject, "kind" | "digest">,
+        roots: readonly Pick<BuildObject, "kind" | "digest">[],
         runtimes: BuildPull["runtimes"],
         builds: ReadonlySet<Digest>,
     ): Promise<BuildObject[]> {
         if (runtimes === "all") {
-            return BuildObject.of(this, [root], builds);
+            return BuildObject.of(this, roots, builds);
         }
         const store = {
             image: (digest: Digest) => this.image(digest),
-            contents: (build: Digest) => this.contents(build),
+            readers: (digests: readonly Digest[], lists?: readonly BuildListKind[]) =>
+                this.readers(digests, lists),
             heads: (digests: readonly Digest[]) => this.heads(digests),
             isShipped: (build: Digest) => builds.has(build),
         };
 
-        return BuildObject.runtime(store, [root], runtimes);
+        return BuildObject.runtime(store, roots, runtimes);
     }
 
     /** Store files in packs up to the write limit, then record the manifests and images. */
@@ -1306,7 +1328,7 @@ export class BuildStore<
         const manifest = BuildManifest.deserialize(bytes);
         const head = BuildStore.#manifestFile(root, bytes.length);
 
-        return this.#open({ bytes, manifest }, head, this.fileCache, new Map());
+        return this.#open({ bytes, manifest }, head, this.fileCache);
     }
 
     /** Read an image's builds by package name, its root's among them, each with its package. */
@@ -1710,8 +1732,11 @@ export class BuildStore<
         return contents;
     }
 
-    /** Open stored builds at once, reading their records and manifests in batches. */
-    async readers(digests: readonly Digest[]): Promise<Map<Digest, BuildReader>> {
+    /** Open stored builds at once, reading records, manifests and requested lists in batches. */
+    async readers(
+        digests: readonly Digest[],
+        lists: readonly BuildListKind[] = [],
+    ): Promise<Map<Digest, BuildReader>> {
         // find the manifest heads of the builds recorded here, skipping layered and located builds
         const unique = [...new Set(digests)];
         const here = unique.filter(
@@ -1737,37 +1762,74 @@ export class BuildStore<
             }
         }
         const unread = [...heads.values()].filter((head) => !manifests.has(head.digest));
-        for await (const { file, bytes } of this.batch(unread)) {
+        const manifestBytes = await this.batch(unread);
+        for (const file of unread) {
+            const bytes = found(manifestBytes, file.digest);
             await PackageFile.verify(file, bytes, this.environment.crypto);
-            const stored = Promise.resolve({ bytes, manifest: BuildManifest.deserialize(bytes) });
+            const stored = Promise.resolve({
+                bytes,
+                manifest: BuildManifest.deserialize(bytes),
+            });
             manifests.set(file.digest, stored);
             this.#manifests.set(file.digest, stored);
         }
 
-        // locate every list of the builds in one pass
+        // read uncached requested lists in one batch
         const read = new Map(
             await Promise.all(
                 [...manifests].map(async ([digest, manifest]) => [digest, await manifest] as const),
             ),
         );
-        const listed = await this.locate(
-            [...read.values()].flatMap((stored) => BuildStore.#lists(stored.manifest)),
-        );
+        const listFiles = new Map<Digest, PackageFile>();
+        for (const stored of read.values()) {
+            for (const file of BuildManifest.listFiles(stored.manifest, lists)) {
+                if (!BuildReader.isListCached(this.fileCache, file)) {
+                    listFiles.set(file.digest, file);
+                }
+            }
+        }
+        const listBytes = await this.batch([...listFiles.values()]);
 
-        // open each build, through its layer or source when not recorded here
-        const opened = await Promise.all(
-            unique.map(async (digest) => {
-                const head = heads.get(digest);
-                const reader =
-                    head === undefined
-                        ? await this.contents(digest)
-                        : this.#open(found(read, digest), head, this.fileCache, listed);
+        // open local and layered builds first, scoping each reader's preloaded lists to its own
+        const opened = new Map<Digest, BuildReader>();
+        const remaining: Digest[] = [];
+        for (const digest of unique) {
+            const head = heads.get(digest);
+            if (head !== undefined) {
+                const stored = found(read, digest);
+                const ownLists = new Map<Digest, Uint8Array<ArrayBuffer>>();
+                for (const file of BuildManifest.listFiles(stored.manifest, lists)) {
+                    const bytes = listBytes.get(file.digest);
+                    if (bytes !== undefined) {
+                        ownLists.set(file.digest, bytes);
+                    }
+                }
+                opened.set(digest, this.#open(stored, head, this.fileCache, ownLists));
+            } else if (this.layer.head(digest) !== undefined) {
+                opened.set(digest, await this.contents(digest));
+            } else {
+                remaining.push(digest);
+            }
+        }
 
-                return [digest, reader] as const;
-            }),
-        );
+        // open the other builds in the stores that have them
+        if (remaining.length > 0) {
+            for (const [store, foundHeads] of await this.#locateInSources(remaining)) {
+                for (const [digest, reader] of await store.readers([...foundHeads.keys()], lists)) {
+                    opened.set(digest, reader);
+                }
+            }
+            const missing = remaining.find((digest) => !opened.has(digest));
+            if (missing !== undefined) {
+                throw BuildError.of(
+                    "MANIFEST_NOT_FOUND",
+                    `package manifest '${missing}' not found`,
+                );
+            }
+        }
 
-        return new Map(opened);
+        // list the readers in the requested order
+        return new Map(unique.map((digest) => [digest, found(opened, digest)] as const));
     }
 
     /** Open a stored build for selective reads, absent for a build the store does not record. */
@@ -1779,7 +1841,7 @@ export class BuildStore<
         if (layered !== undefined && layeredBytes !== undefined && layeredHead !== undefined) {
             const stored = { bytes: await layeredBytes, manifest: await layered };
 
-            return this.#open(stored, layeredHead, this.layer.fileCache, new Map());
+            return this.#open(stored, layeredHead, this.layer.fileCache);
         }
 
         // find where the build's manifest lies, forgetting the manifest of a build no longer recorded
@@ -1806,7 +1868,7 @@ export class BuildStore<
             return reading;
         });
 
-        return this.#open(await stored, placed.head, this.fileCache, new Map());
+        return this.#open(await stored, placed.head, this.fileCache);
     }
 
     /** Find where a build's manifest lies: its image's source, else here, else a source. */
@@ -1829,28 +1891,15 @@ export class BuildStore<
             : { head, source: kept === undefined ? source : keeper };
     }
 
-    /** List the digests of a build's lists. */
-    static #lists(manifest: BuildManifest): Digest[] {
-        const { files, declarations, relationships, states, outputs, exports } = manifest.lists;
-        const lists = [files, declarations, relationships];
-
-        return [
-            ...lists,
-            ...Object.values(states),
-            ...Object.values(outputs),
-            ...Object.values(exports),
-        ].map((list) => list.digest);
-    }
-
     /** Open a build's reader over its manifest's listed files, parsing its lists into a cache. */
     #open(
         { bytes, manifest }: StoredManifest,
         head: PackageFile,
         fileCache: BuildFileCache,
-        listed: ReadonlyMap<Digest, BlobLocation>,
+        listBytes: ReadonlyMap<Digest, Uint8Array<ArrayBuffer>> = new Map(),
     ): BuildReader {
         // locate all the build's files in one query, on the first read of a file past its lists
-        const lists = new Set(BuildStore.#lists(manifest));
+        const lists = new Set(BuildManifest.listFiles(manifest).map((list) => list.digest));
         let located: Promise<ReadonlyMap<Digest, BlobLocation>> | undefined;
         const locate = async () => {
             located ??= reader
@@ -1864,11 +1913,17 @@ export class BuildStore<
         const reader: BuildReader = new BuildReader(
             bytes,
             async (path, signal) => {
-                // stream a file stored here from its location
+                // serve a buffered list directly from memory
                 signal?.throwIfAborted();
                 const file = await reader.file(path);
+                const buffered = listBytes.get(file.digest);
+                if (buffered !== undefined) {
+                    return BuildStore.#readable(BuildStore.#chunks(buffered));
+                }
+
+                // stream a file stored here from its location
                 const location = lists.has(file.digest)
-                    ? listed.get(file.digest)
+                    ? undefined
                     : (await locate()).get(file.digest);
                 if (location !== undefined) {
                     const read = BuildStore.#readable(this.#bytes(file.digest, location));
@@ -2088,17 +2143,6 @@ export class BuildStore<
         return this.layer.directories();
     }
 
-    /** Clone a layered file to a path from its layer, refusing one it lacks. */
-    protected async placeLayered(
-        file: Pick<PackageFile, "path" | "digest">,
-        destination: string,
-        files: FileSystem,
-    ): Promise<void> {
-        const located = await this.layer.file(file.digest);
-        const layered = present(located, `the layered file ${file.path}`);
-        await files.copyFile(layered, destination);
-    }
-
     /** Read a pooled file, which only a store pooling builds on a disk locates. */
     protected readPooled(path: string): Promise<Uint8Array<ArrayBuffer>> {
         throw BuildError.of(
@@ -2130,24 +2174,49 @@ export class BuildStore<
         return bytes;
     }
 
-    /** Read many stored files whole from where each lies. */
-    async *batch(
-        files: readonly PackageFile[],
-    ): AsyncIterable<{ readonly file: PackageFile; readonly bytes: Uint8Array<ArrayBuffer> }> {
+    /** Read many stored files whole from where each lies, keyed by digest. */
+    async batch(files: readonly PackageFile[]): Promise<Map<Digest, Uint8Array<ArrayBuffer>>> {
+        // skip empty batches without touching storage
+        const result = new Map<Digest, Uint8Array<ArrayBuffer>>();
+        if (files.length === 0) {
+            return result;
+        }
+
+        // locate every file in one pass, then read packed blobs in one batch
         const located = await this.locate(files.map((file) => file.digest));
+        const packed = [
+            ...new Set(
+                files
+                    .filter((file) => located.get(file.digest)?.kind === "packed")
+                    .map((file) => file.digest),
+            ),
+        ];
+        if (packed.length > 0) {
+            for await (const { digest, body } of this.blobs.batch(packed)) {
+                const readable = BuildStore.#readable(body);
+                result.set(digest, new Uint8Array(await new Response(readable).arrayBuffer()));
+            }
+        }
+
+        // read each remaining file from its layer, pool, or source
         for (const file of files) {
+            if (result.has(file.digest)) {
+                continue;
+            }
             const location = located.get(file.digest);
             const body = BuildStore.#readable(
                 location === undefined
                     ? this.#slice(file, 0, Number.POSITIVE_INFINITY)
                     : this.#bytes(file.digest, location),
             );
-            yield { file, bytes: new Uint8Array(await new Response(body).arrayBuffer()) };
+            result.set(file.digest, new Uint8Array(await new Response(body).arrayBuffer()));
         }
+
+        return result;
     }
 
-    /** Describe many manifests or images here or in sources in batches, leaving bytes unread. */
-    async heads(digests: readonly Digest[]): Promise<Map<Digest, PackageFile>> {
+    /** Describe the manifests or images recorded here or in sources, omitting missing digests. */
+    async findHeads(digests: readonly Digest[]): Promise<Map<Digest, PackageFile>> {
         // take layered heads in memory, then query stored rows in batches
         const unique = [...new Set(digests)];
         const result = new Map<Digest, PackageFile>();
@@ -2170,13 +2239,102 @@ export class BuildStore<
             }
         }
 
-        // fall back to sources for any digest absent locally
+        // find the others in the sources
         const missing = unique.filter((digest) => !result.has(digest));
         if (missing.length > 0) {
-            const fetched = await Promise.all(missing.map((digest) => this.head(digest)));
-            for (const file of fetched) {
-                result.set(file.digest, file);
+            for (const foundHeads of (await this.#locateInSources(missing)).values()) {
+                for (const [digest, file] of foundHeads) {
+                    result.set(digest, file);
+                }
             }
+        }
+
+        return result;
+    }
+
+    /** Find the stores that have some builds, the last known store of each first. */
+    async #locateInSources(
+        digests: readonly Digest[],
+    ): Promise<Map<BuildStore, Map<Digest, PackageFile>>> {
+        // group the builds by their last known store
+        const located = new Map<BuildStore, Map<Digest, PackageFile>>();
+        const known = new Map<BuildStore, Digest[]>();
+        let missing: Digest[] = [];
+        for (const digest of digests) {
+            const store = this.#located.get(digest);
+            if (store !== undefined) {
+                const group = known.get(store) ?? [];
+                group.push(digest);
+                known.set(store, group);
+            } else {
+                missing.push(digest);
+            }
+        }
+
+        // check that each known store still has its builds
+        const record = (store: BuildStore, foundHeads: ReadonlyMap<Digest, PackageFile>) => {
+            if (foundHeads.size === 0) {
+                return;
+            }
+            const existing = located.get(store) ?? new Map<Digest, PackageFile>();
+            for (const [digest, file] of foundHeads) {
+                existing.set(digest, file);
+                this.#located.set(digest, store);
+            }
+            located.set(store, existing);
+        };
+        for (const [store, group] of known) {
+            const foundHeads = await BuildStore.#storedHeads(store, group);
+            record(store, foundHeads);
+            for (const digest of group) {
+                if (!foundHeads.has(digest)) {
+                    missing.push(digest);
+                }
+            }
+        }
+
+        // find the others in each source in order
+        for (const source of this.sources) {
+            if (missing.length === 0) {
+                break;
+            }
+            const foundHeads = await BuildStore.#storedHeads(source, missing);
+            record(source, foundHeads);
+            missing = missing.filter((digest) => !foundHeads.has(digest));
+        }
+
+        return located;
+    }
+
+    /** Describe the digests a store both records and has bytes for, in one batch. */
+    static async #storedHeads(
+        source: BuildStore,
+        digests: readonly Digest[],
+    ): Promise<Map<Digest, PackageFile>> {
+        // query recorded heads and blob presence in parallel
+        const [foundHeads, stored] = await Promise.all([
+            source.findHeads(digests),
+            source.has(digests),
+        ]);
+        const result = new Map<Digest, PackageFile>();
+        for (let index = 0; index < digests.length; index += 1) {
+            const digest = digests[index];
+            const file = digest === undefined ? undefined : foundHeads.get(digest);
+            if (digest !== undefined && stored[index] === true && file !== undefined) {
+                result.set(digest, file);
+            }
+        }
+
+        return result;
+    }
+
+    /** Describe many manifests or images here or in sources in batches, leaving bytes unread. */
+    async heads(digests: readonly Digest[]): Promise<Map<Digest, PackageFile>> {
+        // require every requested digest to exist here or in a source
+        const result = await this.findHeads(digests);
+        const missing = digests.find((digest) => !result.has(digest));
+        if (missing !== undefined) {
+            throw BuildError.of("MANIFEST_NOT_FOUND", `package manifest '${missing}' not found`);
         }
 
         return result;
@@ -2397,23 +2555,23 @@ export class BuildStore<
         objects: readonly Pick<BuildObject, "kind" | "digest">[],
         buffers: ReadonlyMap<Digest, Uint8Array<ArrayBuffer>>,
     ): Promise<void> {
-        // open each manifest over its buffered lists, else the stored ones
-        const readers = new Map<Digest, BuildReader>();
+        // read and parse each manifest
+        const parsed: {
+            readonly digest: Digest;
+            readonly bytes: Uint8Array<ArrayBuffer>;
+            readonly manifest: BuildManifest;
+        }[] = [];
         const sizes = new Map<Digest, number>();
         for (const { digest } of objects.filter((object) => object.kind === "manifest")) {
             const bytes = await this.#bytesOf(digest, buffers);
             const manifest = BuildStore.#manifest(digest, bytes);
-            const stream = async (path: string) => this.#streamList(buffers, readers, digest, path);
-            readers.set(
-                digest,
-                new BuildReader(bytes, stream, this.environment.crypto, this.fileCache, manifest),
-            );
+            parsed.push({ digest, bytes, manifest });
             sizes.set(digest, bytes.byteLength);
         }
 
         // refuse a build whose lists the store lacks
-        const lists = [...readers].flatMap(([digest, reader]) =>
-            reader.lists().map((file) => ({ digest, file })),
+        const lists = parsed.flatMap(({ digest, manifest }) =>
+            BuildManifest.listFiles(manifest).map((file) => ({ digest, file })),
         );
         const isListed = await this.has(lists.map(({ file }) => file.digest));
         const unlisted = lists.find((_list, index) => isListed[index] !== true);
@@ -2421,6 +2579,28 @@ export class BuildStore<
             throw BuildError.of(
                 "MANIFEST_BLOB_INVALID",
                 `build '${unlisted.digest}' is invalid: lists '${unlisted.file.path}', which was not uploaded`,
+            );
+        }
+
+        // read unbuffered list files in one batch, then build each reader once
+        const unbuffered = new Map<Digest, PackageFile>();
+        for (const { file } of lists) {
+            if (!buffers.has(file.digest)) {
+                unbuffered.set(file.digest, file);
+            }
+        }
+        const loaded = new Map(buffers);
+        if (unbuffered.size > 0) {
+            for (const [digest, bytes] of await this.batch([...unbuffered.values()])) {
+                loaded.set(digest, bytes);
+            }
+        }
+        const readers = new Map<Digest, BuildReader>();
+        for (const { digest, bytes, manifest } of parsed) {
+            const stream = async (path: string) => this.#streamList(loaded, readers, digest, path);
+            readers.set(
+                digest,
+                new BuildReader(bytes, stream, this.environment.crypto, this.fileCache, manifest),
             );
         }
 

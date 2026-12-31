@@ -19,9 +19,10 @@ import {
 } from "@destack/package/manifest";
 import { CallError } from "@destack/object";
 import type { Runtime } from "@destack/package/runtime";
-import { Digest, found, present, schema } from "@destack/schema";
+import { canonicalize, Digest, found, present, schema } from "@destack/schema";
 import {
     BuildObject,
+    type BuildPull,
     BuildStore,
     FileParts,
     BuildStoreServer,
@@ -2228,3 +2229,405 @@ test("verify a manifest before its origin", async () => {
         [],
     ]);
 });
+
+test("read a closure in few storage reads", async () => {
+    // build a 20-package dependency chain and write all builds and the image into one store
+    await using simulation = testSimulation();
+    const environment = simulation.environment("test");
+    const { crypto } = environment;
+    const directory = await temporary(environment.files);
+    const storeDirectory = join(directory, "store");
+    let imageDigest: Digest;
+    const expectedPaths: string[] = [];
+    {
+        await using opened = await openStore(storeDirectory, environment);
+        const builds: Record<Digest, Record<string, Digest>> = {};
+        const readers: BuildReader[] = [];
+        let previous: { readonly name: string; readonly digest: Digest } | undefined;
+        for (let index = 0; index < STRESS_BUILDS; index += 1) {
+            const name = `dep-${index}`;
+            const imports = previous === undefined ? [] : [previous.name];
+            const isRoot = index === STRESS_BUILDS - 1;
+            const subpath = isRoot ? "./main" : ".";
+            const file = isRoot ? "bun/main.js" : "bun/index.js";
+            const reader = await written(
+                { [file]: `export const value = ${index};\n` },
+                crypto,
+                bunOutputs({ [subpath]: imports }, isRoot ? [subpath] : []),
+                { name, version: "1.0.0", integrity: `sha512-${name}` },
+            );
+            const digest = await reader.digest();
+            builds[digest] = previous === undefined ? {} : { [previous.name]: previous.digest };
+            readers.push(reader);
+            previous = { name, digest };
+        }
+        const root = present(previous, "the root build").digest;
+        const image = BuildImage.of(root, builds);
+        imageDigest = await BuildImage.digest(image, crypto);
+
+        // write every build and the image in one transfer so they land in one pack
+        const entries = async function* () {
+            for (const reader of readers) {
+                for (const file of await reader.references()) {
+                    const bytes = new Uint8Array(
+                        await new Response(await reader.stream(file.path)).arrayBuffer(),
+                    );
+                    yield TarballEntry.of(
+                        BuildObject.path({ kind: "file", digest: file.digest }),
+                        bytes,
+                    );
+                }
+            }
+            for (const reader of readers) {
+                yield TarballEntry.of(
+                    BuildObject.path({ kind: "manifest", digest: await reader.digest() }),
+                    reader.bytes,
+                );
+            }
+            yield TarballEntry.of(
+                BuildObject.path({ kind: "image", digest: imageDigest }),
+                new TextEncoder().encode(canonicalize(image)),
+            );
+        };
+        await opened.store.write(entries(), BuildOrigin.machine);
+
+        // record the exact entries a runtime closure sends
+        for await (const entry of opened.store.closure(
+            { kind: "image", digest: imageDigest },
+            { runtimes: ["bun"], has: [] },
+        )) {
+            await drainBody(entry.body);
+            expectedPaths.push(entry.path);
+        }
+    }
+
+    // open a cold store over the same database and count every read from blob storage
+    const storage = await LocalBlobStorage.open(join(storeDirectory, "files"), environment, {
+        synchronous: "off",
+    });
+    const counted = countStorageReads(storage);
+    const database = await connectBunSqlite(join(storeDirectory, "store.db"), BuildStore.database, {
+        environment,
+    });
+    try {
+        const cold = new BuildStore({
+            blobs: new BlobStore({ storage: counted.storage, database, environment }),
+            environment,
+        });
+        const yielded: string[] = [];
+        for await (const entry of cold.closure(
+            { kind: "image", digest: imageDigest },
+            { runtimes: ["bun"], has: [] },
+        )) {
+            await drainBody(entry.body);
+            yielded.push(entry.path);
+        }
+
+        // expect the exact closure entries in six storage reads
+        expect({ yielded, storageReads: counted.reads() }).toEqual({
+            yielded: expectedPaths,
+            storageReads: 6,
+        });
+    } finally {
+        await database.close();
+    }
+});
+
+test("skip unknown roots in closure", async () => {
+    // store one build and pull its closure with and without an unknown root in has
+    await using simulation = testSimulation();
+    const environment = simulation.environment("test");
+    const { crypto } = environment;
+    await using opened = await openStore(await temporary(environment.files), environment);
+    const { store } = opened;
+    const build = await store.put(await written(SOURCES, crypto));
+    const unknown = await Digest.of("unknown-root", crypto);
+    const collectPaths = async (has: BuildPull["has"]) => {
+        const paths: string[] = [];
+        for await (const entry of store.closure(
+            { kind: "manifest", digest: build },
+            { runtimes: ["bun"], has },
+        )) {
+            await drainBody(entry.body);
+            paths.push(entry.path);
+        }
+
+        return paths;
+    };
+
+    // expect the unknown root to be skipped without failing the pull
+    const plain = await collectPaths([]);
+    const withUnknown = await collectPaths([{ kind: "manifest", digest: unknown }]);
+    expect(withUnknown).toEqual(plain);
+});
+
+test("report missing manifests as unloadable", async () => {
+    // store an image whose dependency build is missing from the store
+    await using simulation = testSimulation();
+    const environment = simulation.environment("test");
+    const { crypto } = environment;
+    await using opened = await openStore(await temporary(environment.files), environment);
+    const { store } = opened;
+    const root = await store.put(
+        await written(
+            { "bun/main.js": "export const value = 1;\n" },
+            crypto,
+            bunOutputs({ "./main": [] }, ["./main"]),
+            { name: "root", version: "1.0.0", integrity: "sha512-root" },
+        ),
+    );
+    const missing = await Digest.of("missing-dep", crypto);
+    const image = BuildImage.of(root, { [root]: { dep: missing }, [missing]: {} });
+    const bytes = BuildImage.serialize(image);
+    const digest = await Digest.of(bytes, crypto);
+    await store.blobs.put(
+        [
+            {
+                digest,
+                size: bytes.byteLength,
+                open: async () =>
+                    (async function* () {
+                        yield bytes;
+                    })(),
+            },
+        ],
+        { until: environment.clock.now() + LEASE_MILLISECONDS, isLocked: false },
+    );
+    await store.database.insert(buildManifest).values({
+        digest,
+        size: bytes.byteLength,
+        isComplete: false,
+        layer: null,
+    });
+
+    // expect isLoadable to answer false instead of throwing MANIFEST_NOT_FOUND
+    expect(await store.isLoadable({ kind: "image", digest }, ["bun"])).toBe(false);
+});
+
+test("skip cached lists on repeated readers", async () => {
+    // store two builds and wrap blob storage to count storage reads
+    await using simulation = testSimulation();
+    const environment = simulation.environment("test");
+    const { crypto } = environment;
+    const directory = await temporary(environment.files);
+    const storage = await LocalBlobStorage.open(join(directory, "files"), environment, {
+        synchronous: "off",
+    });
+    const counted = countStorageReads(storage);
+    const database = await connectBunSqlite(join(directory, "store.db"), BuildStore.database, {
+        environment,
+    });
+    await database.migrate(BuildStore.database.tables, { scope: "test" });
+    try {
+        const store = new BuildStore({
+            blobs: new BlobStore({ storage: counted.storage, database, environment }),
+            environment,
+        });
+        const first = await store.put(await written(SOURCES, crypto));
+        const second = await store.put(
+            await written({ ...SOURCES, "src/answer.ts": "export const answer = 43;\n" }, crypto),
+        );
+
+        // read lists through the first readers so the file cache populates
+        const opened = await store.readers([first, second], ["files", "outputs", "exports"]);
+        for (const reader of opened.values()) {
+            await reader.files();
+            await reader.outputs("bun");
+            await reader.runFiles(["bun"]);
+        }
+
+        // expect a second readers call over the same builds to perform zero storage reads
+        counted.reset();
+        const again = await store.readers([first, second], ["files", "outputs", "exports"]);
+        for (const reader of again.values()) {
+            await reader.files();
+            await reader.outputs("bun");
+            await reader.runFiles(["bun"]);
+        }
+        expect(counted.reads()).toBe(0);
+    } finally {
+        await database.close();
+    }
+});
+
+test("ignore source rows without bytes", async () => {
+    // create a stale source with only a manifest row, and a second source holding the real build
+    await using simulation = testSimulation();
+    const environment = simulation.environment("test");
+    const { crypto } = environment;
+    await using staleOpened = await openStore(await temporary(environment.files), environment);
+    await using goodOpened = await openStore(await temporary(environment.files), environment);
+    await using childOpened = await openStore(await temporary(environment.files), environment);
+    const reader = await written(SOURCES, crypto);
+    const digest = await goodOpened.store.put(reader);
+    await staleOpened.store.database.insert(buildManifest).values({
+        digest,
+        size: reader.bytes.byteLength,
+        isComplete: true,
+        layer: null,
+    });
+
+    // verify a store reading only the stale source reports unloadable and skips it in closure
+    const staleOnly = new BuildStore({
+        blobs: childOpened.store.blobs,
+        environment,
+        sources: [staleOpened.store],
+    });
+    const localBuild = await staleOnly.put(
+        await written({ ...SOURCES, "src/answer.ts": "export const answer = 43;\n" }, crypto),
+    );
+    const collectPaths = async (has: BuildPull["has"]) => {
+        const paths: string[] = [];
+        for await (const entry of staleOnly.closure(
+            { kind: "manifest", digest: localBuild },
+            { runtimes: ["bun"], has },
+        )) {
+            await drainBody(entry.body);
+            paths.push(entry.path);
+        }
+
+        return paths;
+    };
+    const isLoadableStale = await staleOnly.isLoadable({ kind: "manifest", digest }, ["bun"]);
+    const plainClosure = await collectPaths([]);
+    const staleHasClosure = await collectPaths([{ kind: "manifest", digest }]);
+
+    // verify a second source with the real bytes still answers findHeads and readers
+    const withFallback = new BuildStore({
+        blobs: childOpened.store.blobs,
+        environment,
+        sources: [staleOpened.store, goodOpened.store],
+    });
+    const fallbackHeads = await withFallback.findHeads([digest]);
+    const fallbackReaders = await withFallback.readers([digest]);
+    expect({
+        isLoadableStale,
+        staleHasClosure,
+        fallbackHasHead: fallbackHeads.has(digest),
+        fallbackManifest: fallbackReaders.get(digest)?.manifest,
+    }).toEqual({
+        isLoadableStale: false,
+        staleHasClosure: plainClosure,
+        fallbackHasHead: true,
+        fallbackManifest: reader.manifest,
+    });
+});
+
+test("open sourced builds in few storage reads", async () => {
+    // write 20 builds into one pack in a source store
+    await using simulation = testSimulation();
+    const environment = simulation.environment("test");
+    const { crypto } = environment;
+    const sourceDirectory = await temporary(environment.files);
+    const childDirectory = await temporary(environment.files);
+    const digests: Digest[] = [];
+    {
+        await using opened = await openStore(sourceDirectory, environment);
+        const readers: BuildReader[] = [];
+        for (let index = 0; index < STRESS_BUILDS; index += 1) {
+            const name = `sourced-${index}`;
+            const reader = await written(
+                { "bun/main.js": `export const value = ${index};\n` },
+                crypto,
+                bunOutputs({ "./main": [] }, ["./main"]),
+                { name, version: "1.0.0", integrity: `sha512-${name}` },
+            );
+            digests.push(await reader.digest());
+            readers.push(reader);
+        }
+        const entries = async function* () {
+            for (const reader of readers) {
+                for (const file of await reader.references()) {
+                    const bytes = new Uint8Array(
+                        await new Response(await reader.stream(file.path)).arrayBuffer(),
+                    );
+                    yield TarballEntry.of(
+                        BuildObject.path({ kind: "file", digest: file.digest }),
+                        bytes,
+                    );
+                }
+            }
+            for (const reader of readers) {
+                yield TarballEntry.of(
+                    BuildObject.path({ kind: "manifest", digest: await reader.digest() }),
+                    reader.bytes,
+                );
+            }
+        };
+        await opened.store.write(entries(), BuildOrigin.machine);
+    }
+
+    // open a cold source with read counting and an empty child store reading through it
+    const storage = await LocalBlobStorage.open(join(sourceDirectory, "files"), environment, {
+        synchronous: "off",
+    });
+    const counted = countStorageReads(storage);
+    const sourceDatabase = await connectBunSqlite(
+        join(sourceDirectory, "store.db"),
+        BuildStore.database,
+        { environment },
+    );
+    await using childOpened = await openStore(childDirectory, environment);
+    try {
+        const source = new BuildStore({
+            blobs: new BlobStore({
+                storage: counted.storage,
+                database: sourceDatabase,
+                environment,
+            }),
+            environment,
+        });
+        const child = new BuildStore({
+            blobs: childOpened.store.blobs,
+            environment,
+            sources: [source],
+        });
+
+        // open all 20 builds with their outputs and exports in one batched pass through the source
+        const opened = await child.readers(digests, ["outputs", "exports"]);
+        for (const reader of opened.values()) {
+            await reader.outputs("bun");
+            await reader.runFiles(["bun"]);
+        }
+        expect({ openedCount: opened.size, storageReads: counted.reads() }).toEqual({
+            openedCount: STRESS_BUILDS,
+            storageReads: 2,
+        });
+    } finally {
+        await sourceDatabase.close();
+    }
+});
+
+/** Consume every chunk of a tarball entry body. */
+async function drainBody(body: AsyncIterable<Uint8Array>): Promise<number> {
+    let total = 0;
+    for await (const chunk of body) {
+        total += chunk.byteLength;
+    }
+
+    return total;
+}
+
+/** Wrap a blob storage to count its slice reads without proxying private fields. */
+function countStorageReads(storage: LocalBlobStorage) {
+    let count = 0;
+
+    return {
+        reads: () => count,
+        reset: () => {
+            count = 0;
+        },
+        storage: {
+            write: (bodies: Parameters<LocalBlobStorage["write"]>[0], lockedUntil: number | null) =>
+                storage.write(bodies, lockedUntil),
+            slice: (pack: string, offset: number, length: number) => {
+                count += 1;
+
+                return storage.slice(pack, offset, length);
+            },
+            delete: (pack: string) => storage.delete(pack),
+            packs: () => storage.packs(),
+            clean: () => storage.clean(),
+        },
+    };
+}
