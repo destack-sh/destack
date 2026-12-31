@@ -570,6 +570,120 @@ test("scale a selection by the box around it, a group's shapes and a stroke's po
     ]);
 });
 
+/** Shapes of every kind: turned, and in a group in a group. */
+const NESTED: readonly CanvasShape[] = [
+    shapeOf("outer", null, { kind: "group" }, 100),
+    { ...shapeOf("turned", "outer", BOX, 20), y: 30, rotation: 0.5 },
+    shapeOf("inner", "outer", { kind: "group" }, 100),
+    { ...shapeOf("deep", "inner", BOX, 10), y: 50 },
+    shapeOf("words", "inner", { kind: "text", width: 80 }, 60),
+    shapeOf("ink", "inner", {
+        kind: "stroke",
+        points: [0, 0, 0.5, 40, 40, 0.5],
+        isClosed: false,
+        pen: "ink",
+    }),
+    shapeOf("line", "outer", {
+        kind: "arrow",
+        start: { kind: "free", point: { x: 0, y: 0 } },
+        end: { kind: "free", point: { x: 60, y: 90 } },
+        bend: 0,
+        route: "arc",
+        startHead: "none",
+        endHead: "arrow",
+    }),
+    shapeOf("beside", null, BOX, 400),
+];
+
+/** What a drag does with the selection at a point, given the shapes and box at its start. */
+type Drag = (
+    canvas: CanvasState,
+    from: readonly CanvasShape[],
+    before: CanvasBox,
+    point: { readonly x: number; readonly y: number },
+) => void;
+
+/** Read what a drag of some nested shapes through some points writes. */
+function editsOf(
+    selection: readonly string[],
+    drag: Drag,
+    points: readonly { readonly x: number; readonly y: number }[],
+): readonly CanvasEdit[] {
+    // start as a press does
+    const { canvas, changes } = canvasOf(NESTED);
+    void canvas.select(selection);
+    const from = canvas.movable(canvas.selection());
+    const before = present(canvas.selected(canvas.selection()), "the box around the selection");
+    canvas.begin(() => undefined);
+
+    // go through each point, then release
+    for (const point of points) {
+        drag(canvas, from, before, point);
+    }
+    canvas.end();
+    canvas.commit();
+
+    return changes;
+}
+
+test.for<[string, readonly string[], Drag]>([
+    [
+        "scale a group",
+        ["outer"],
+        (canvas, from, before, point) =>
+            canvas.scale(from, before, "bottom-right", point, false, false),
+    ],
+    [
+        "scale a group from its middle, in its ratio",
+        ["outer"],
+        (canvas, from, before, point) => canvas.scale(from, before, "top-left", point, true, true),
+    ],
+    [
+        "scale a nested group",
+        ["inner"],
+        (canvas, from, before, point) =>
+            canvas.scale(from, before, "bottom-right", point, false, false),
+    ],
+    [
+        "scale a group and a box",
+        ["outer", "beside"],
+        (canvas, from, before, point) => canvas.scale(from, before, "right", point, false, false),
+    ],
+    [
+        "resize a turned box in a group",
+        ["turned"],
+        (canvas, [shape], before, point) =>
+            canvas.resize(present(shape, "the box"), before, "right", point, false, false),
+    ],
+    [
+        "rotate a box in a group",
+        ["deep"],
+        (canvas, from, before, point) => canvas.rotate(from, before, point.x / 100),
+    ],
+    [
+        "bend an arrow in a group",
+        ["line"],
+        (canvas, [arrow], _, point) => canvas.bend(present(arrow, "the arrow"), point),
+    ],
+    [
+        "move a group and a box",
+        ["outer", "beside"],
+        (canvas, from, _, point) => {
+            canvas.revert();
+            canvas.move(from, point, true);
+        },
+    ],
+])("%s by many moves as by one", ([, selection, drag]) => {
+    // go there through points on every side
+    const end = { x: 620, y: 310 };
+    const path = [{ x: 330, y: 200 }, { x: 90, y: 20 }, { x: 900, y: 700 }, end, end];
+    const written = editsOf(selection, drag, path);
+
+    // write what the last point alone writes
+    expect(written).toEqual(editsOf(selection, drag, [end]));
+    expect(written.length > 0).toBe(true);
+});
+
 test("erase a shape by its outermost group, past locked ones, and remove them at the end", () => {
     // draw a group of one box in a group, a locked box and a free box
     const { canvas, deletes } = canvasOf([

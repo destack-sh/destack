@@ -3378,6 +3378,10 @@ export class CanvasState {
             y: before.height === 0 ? 1 : after.height / before.height,
         };
 
+        // read the shapes in each group at the start, as the ones shown are scaled already
+        const started = this.#gesture?.shapes ?? untrack(this.#stored);
+        const children = Map.groupBy(started.values(), (shape) => shape.parent);
+
         // place each shape where its place falls in the new box, and scale its size and parts
         const placed = (at: CanvasPoint): CanvasPoint => ({
             x: after.x + (at.x - before.x) * factor.x,
@@ -3398,22 +3402,26 @@ export class CanvasState {
 
                 return [
                     { ...scaled, x: shape.x + shift.x, y: shape.y + shift.y },
-                    ...this.#scaledInside(shape, factor),
+                    ...CanvasState.#scaledInside(shape, factor, children),
                 ];
             }),
         );
     }
 
     /** Scale the shapes inside a group with it, each within its parent. */
-    #scaledInside(shape: CanvasShape, factor: CanvasPoint): CanvasShape[] {
+    static #scaledInside(
+        shape: CanvasShape,
+        factor: CanvasPoint,
+        children: ReadonlyMap<string | null, readonly CanvasShape[]>,
+    ): CanvasShape[] {
         // scale a group's shapes, and theirs, leaving a frame's where they are
         if (shape.form.kind !== "group") {
             return [];
         }
 
-        return (this.children().get(shape.id) ?? []).flatMap((child) => [
+        return (children.get(shape.id) ?? []).flatMap((child) => [
             { ...CanvasState.#scaled(child, factor), x: child.x * factor.x, y: child.y * factor.y },
-            ...this.#scaledInside(child, factor),
+            ...CanvasState.#scaledInside(child, factor, children),
         ]);
     }
 
