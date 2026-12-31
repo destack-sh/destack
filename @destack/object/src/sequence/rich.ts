@@ -118,7 +118,7 @@ export const TextValue = {
     /** A link's address. */
     link: schema.object({
         /** The address. */
-        href: schema.url({ protocol: /^(?:https?|mailto)$/u }),
+        href: schema.url({ protocol: /^(?:https?|mailto|tel)$/u }),
     }),
 };
 
