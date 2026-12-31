@@ -190,6 +190,19 @@ export class DeviceCatalog {
         return this.#graph.withRollups(types);
     }
 
+    /** List the keys of some types without those that refer to a type the catalog lacks. */
+    complete(keys: readonly string[]): string[] {
+        // walk them together, then each alone once a reference is missing
+        const { objects } = this.pool;
+        const known = keys.flatMap((key) => objects.get(key) ?? []);
+        const isComplete = this.#references(known).missing.length === 0;
+        const complete = isComplete
+            ? known
+            : known.filter((type) => this.#references([type]).missing.length === 0);
+
+        return complete.map((type) => sync.ObjectTypeReference.key(type.typeReference));
+    }
+
     /** List the types a scope's clients declared, by reference. */
     async stored(scope: string): Promise<sync.ObjectTypeReference[]> {
         const rows = await this.#database
