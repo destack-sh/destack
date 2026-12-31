@@ -1,4 +1,4 @@
-import type { JsonCondition } from "@destack/db";
+import { Condition, type JsonCondition, type Search } from "@destack/db";
 import {
     type Field,
     Place,
@@ -727,6 +727,11 @@ export class LayoutQuery<Row extends ObjectRow> {
     /** Read the condition of the objects within, as the person filters them. */
     filtered(): JsonCondition {
         return { AND: [this.filter(), this.#properties.within] };
+    }
+
+    /** Read the text its condition searches the objects for. */
+    search(): Search {
+        return Condition.search(this.filtered());
     }
 
     /** Read the condition of the objects within and those listed beside them. */
