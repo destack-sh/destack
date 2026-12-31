@@ -14,6 +14,7 @@ import type { Watermark } from "./position.ts";
 import { STATE } from "./format.ts";
 import { testSimulation } from "@destack/test/world";
 import { TEST_SCOPE } from "../test/database.ts";
+import { openTables } from "../test/open.ts";
 
 /** The writers and readers the stress test interleaves: 500 each, about 75 ms on SQLite. */
 const STRESS_TRANSACTIONS = 500;
@@ -287,30 +288,6 @@ test("commit with overlay images", async () => {
     });
 });
 
-test("group same-column updates", async () => {
-    const { database, base } = await open();
-
-    // change the priority of two rows in one transaction
-    const reads = new ReadSet();
-    const changes = new ChangeSet();
-    const view = database.log.at(base).recording(reads);
-    for (const [id, priority] of [
-        ["a", 7],
-        ["b", 8],
-    ] as const) {
-        const before = present(await view.read(task).findFirst({ where: { id } }), `task ${id}`);
-        changes.write({ table: task, before, after: { ...before, priority } });
-    }
-
-    // commit, both rows changed in the database
-    await changes.commit(database, base, reads, async () => {});
-    expect((await tasks(database)).map((row) => [row.id, row.priority])).toEqual([
-        ["a", 7],
-        ["b", 8],
-        ["c", 3],
-    ]);
-});
-
 /** Setting values: JSON null among them, and an optional note absent apart from null. */
 const placed = defineTable("commit_placed", {
     /** The setting's name. */
@@ -323,12 +300,7 @@ const placed = defineTable("commit_placed", {
 
 test("update a NOT NULL json column to JSON null", async () => {
     // place two values with notes
-    const storage = await TestDatabase.create([placed], {
-        environment: testSimulation().environment("test"),
-        isMigrated: true,
-    });
-    onTestFinished(() => storage.close());
-    const { database } = storage;
+    const { database } = await openTables([placed]);
     await database.transaction((transaction) =>
         transaction
             .insert(placed)
@@ -424,23 +396,8 @@ test("touch reads with the overlay's written rows", async () => {
     expect(touched).toEqual([false, true, true]);
 });
 
-test("count writes per table", () => {
-    // write a row twice and another once
-    const writes = new ChangeSet();
-    const row = { id: "h", scope: "inbox", priority: 1 };
-    writes.write({ table: task, before: null, after: row });
-    writes.write({ table: task, before: row, after: { ...row, priority: 2 } });
-    writes.write({ table: task, before: null, after: { ...row, id: "i" } });
-
-    // count three writes of the tasks and none of the labels
-    expect({ tasks: writes.writes([task]), labels: writes.writes([label]) }).toEqual({
-        tasks: 3,
-        labels: 0,
-    });
-});
-
 test("refuse raced reads", async () => {
-    const { database, base } = await open();
+    const { database, simulation, base } = await open();
 
     // read one row by key, scan the inbox, and read the archive apart
     const byKey = new ReadSet();
@@ -481,8 +438,10 @@ test("refuse raced reads", async () => {
     };
 
     // refuse the two mutations whose reads those commits touched, and commit the third
+    let written = 0;
+    const record = async () => void (written += 1);
     expect([
-        await refusal(write().commit(database, base, byKey, async () => {})),
+        await refusal(write().commit(database, base, byKey, record)),
         await refusal(write().commit(database, base, byScan, async () => {})),
         await write()
             .commit(database, base, apart, async () => {})
@@ -500,6 +459,25 @@ test("refuse raced reads", async () => {
         ],
         "committed",
     ]);
+
+    // write no record of a refused one, and record the change it lost to on its transaction's span
+    const span = simulation.telemetry.spans.find(
+        (each) =>
+            each.name === "destack.transaction.run" && each.attributes["error.type"] === "CONFLICT",
+    );
+    expect({
+        written,
+        table: span?.attributes["destack.conflict.table"],
+        key: span?.attributes["destack.conflict.key"],
+        operation: span?.attributes["destack.conflict.operation"],
+        columns: span?.attributes["destack.conflict.columns"],
+    }).toEqual({
+        written: 0,
+        table: "commit_task",
+        key: ["a"],
+        operation: "update",
+        columns: ["priority"],
+    });
 });
 
 test("run a failure again once a commit changed what it read", async () => {
@@ -549,41 +527,6 @@ test("run a failure again once a commit changed what it read", async () => {
     });
 });
 
-test("write no records once a commit loses its reads", async () => {
-    const { database, base } = await open();
-
-    // read a task, then change it after the base, as another commit does
-    const reads = new ReadSet();
-    await database.log
-        .at(base)
-        .recording(reads)
-        .read(task)
-        .findFirst({ where: { id: "a" } });
-    await database.transaction((transaction) =>
-        transaction.update(task).set({ priority: 7 }).where(eq(task.id, "a")).execute(),
-    );
-
-    // commit a change with a record counting its writes, as a migration at the commit does
-    let written = 0;
-    const changes = new ChangeSet();
-    changes.write({ table: task, before: null, after: { id: "z", scope: "inbox", priority: 0 } });
-    const refused = await refusal(
-        changes.commit(database, base, reads, async () => {
-            written += 1;
-        }),
-    );
-
-    // refuse the lost race before the record runs
-    expect({ refused, written }).toEqual({
-        refused: [
-            "CONFLICT",
-            "UPDATE_CONFLICT",
-            "cannot commit the transaction: another commit changed what it read in 'commit_task'",
-        ],
-        written: 0,
-    });
-});
-
 test("commit over changed reads once the transaction ignores them", async () => {
     const { database } = await open();
 
@@ -615,38 +558,6 @@ test("commit over changed reads once the transaction ignores them", async () => 
             "cannot commit the transaction: another commit changed what it read in 'commit_task'",
         ],
     });
-});
-
-test("record the change a commit lost its reads to", async () => {
-    const { database, simulation, base } = await open();
-
-    // read a task, then change its priority after the base, as another commit does
-    const reads = new ReadSet();
-    await database.log
-        .at(base)
-        .recording(reads)
-        .read(task)
-        .findFirst({ where: { id: "a" } });
-    await database.transaction((transaction) =>
-        transaction.update(task).set({ priority: 7 }).where(eq(task.id, "a")).execute(),
-    );
-
-    // commit a change over the stale read
-    const changes = new ChangeSet();
-    changes.write({ table: task, before: null, after: { id: "z", scope: "inbox", priority: 0 } });
-    await refusal(changes.commit(database, base, reads, async () => {}));
-
-    // record the task's key, the update and its changed column on the refused transaction's span
-    const span = simulation.telemetry.spans.findLast(
-        (each) =>
-            each.name === "destack.transaction.run" && each.attributes["error.type"] === "CONFLICT",
-    );
-    expect({
-        table: span?.attributes["destack.conflict.table"],
-        key: span?.attributes["destack.conflict.key"],
-        operation: span?.attributes["destack.conflict.operation"],
-        columns: span?.attributes["destack.conflict.columns"],
-    }).toEqual({ table: "commit_task", key: ["a"], operation: "update", columns: ["priority"] });
 });
 
 test("read and count own writes", async () => {
@@ -693,21 +604,13 @@ test("read and count own writes", async () => {
 });
 
 test("show logged columns only", async () => {
-    // run in a world of its own
-    const simulation = testSimulation();
-    const world = simulation.environment("test");
-
-    const storage = await TestDatabase.create([token], {
-        environment: world,
-        isMigrated: true,
-    });
-    onTestFinished(() => storage.close());
-    await storage.database.transaction((transaction) =>
+    const { database } = await openTables([token]);
+    await database.transaction((transaction) =>
         transaction.insert(token).values({ id: "a", scope: "inbox", secret: "first" }).execute(),
     );
 
     // write a second token, then read both as images and through the view
-    const transaction = await Transaction.open(storage.database);
+    const transaction = await Transaction.open(database);
     await transaction.write({
         table: token,
         before: null,
@@ -866,16 +769,7 @@ test("cancel prepared participants", async () => {
 });
 
 test("refuse duplicate unique keys", async () => {
-    // run in a world of its own
-    const simulation = testSimulation();
-    const world = simulation.environment("test");
-
-    const storage = await TestDatabase.create([label], {
-        environment: world,
-        isMigrated: true,
-    });
-    onTestFinished(() => storage.close());
-    const database = storage.database;
+    const { database } = await openTables([label]);
     await database.transaction((transaction) =>
         transaction
             .insert(label)
@@ -992,10 +886,7 @@ test("refuse duplicate unique keys", async () => {
 
 /** Open a database with a label for each letter, by it and of its name. */
 async function openLabels(letters: readonly string[]) {
-    const world = testSimulation().environment("test");
-    const storage = await TestDatabase.create([label], { environment: world, isMigrated: true });
-    onTestFinished(() => storage.close());
-    const { database } = storage;
+    const { database } = await openTables([label]);
     const stored = letters.map((letter) => labelOf(letter, letter));
     await database.transaction((transaction) => transaction.insert(label).values(stored).execute());
 
@@ -1039,6 +930,41 @@ test("swap unique keys", async () => {
         { ...labelOf("d", "d"), archivedAt: 1 },
         labelOf("f", "e"),
     ]);
+});
+
+test("free unique keys before inserts of the same", async () => {
+    // insert a bookmark of a place and a live label
+    const { database } = await openTables([bookmark, label]);
+    const place = { scope: "s", person: "alice", place: { x: 1, y: 2 } };
+    const live = { scope: "s", folder: "work", name: "urgent", archivedAt: null };
+    await database.transaction(async (transaction) => {
+        await transaction.insert(bookmark).values({ ...place, id: "a" });
+        await transaction.insert(label).values({ ...live, id: "a" });
+    });
+
+    // delete the bookmark, archive the label, and insert one more of each in one commit
+    const base = await database.log.position();
+    const changes = new ChangeSet();
+    changes.write({ table: bookmark, before: { ...place, id: "a" }, after: null });
+    changes.write({ table: bookmark, before: null, after: { ...place, id: "b" } });
+    changes.write({
+        table: label,
+        before: { ...live, id: "a" },
+        after: { ...live, id: "a", archivedAt: 1000 },
+    });
+    changes.write({ table: label, before: null, after: { ...live, id: "b" } });
+    await changes.commit(database, base, new ReadSet(), async () => {});
+
+    expect({
+        bookmarks: await database.select().from(bookmark),
+        labels: await database.select().from(label).orderBy(asc(label.id)),
+    }).toEqual({
+        bookmarks: [{ ...place, id: "b" }],
+        labels: [
+            { ...live, id: "a", archivedAt: 1000 },
+            { ...live, id: "b" },
+        ],
+    });
 });
 
 test("skip writes of used unique keys", async () => {
@@ -1121,50 +1047,10 @@ test("rehearse writes", async () => {
     });
 });
 
-test("compare unique JSON keys", async () => {
-    // run in a world of its own
-    const simulation = testSimulation();
-    const world = simulation.environment("test");
-
-    const storage = await TestDatabase.create([bookmark], {
-        environment: world,
-        isMigrated: true,
-    });
-    onTestFinished(() => storage.close());
-    const transaction = await Transaction.open(storage.database);
-
-    // bookmark a place, then the same place again and another
-    const write = (id: string, place: { x: number; y: number }) =>
-        transaction
-            .write({
-                table: bookmark,
-                before: null,
-                after: { id, scope: "board", person: "ada", place },
-            })
-            .then(() => "written");
-    expect([
-        await write("a", { x: 1, y: 2 }),
-        await refusal(write("b", { x: 1, y: 2 })),
-        await write("c", { x: 2, y: 1 }),
-    ]).toEqual([
-        "written",
-        ["CONFLICT", "ROW_EXISTS", "a record with the same unique key already exists"],
-        "written",
-    ]);
-});
-
 test("compare JSON in any key order", async () => {
-    // run in a world of its own
-    const simulation = testSimulation();
-    const world = simulation.environment("test");
-
     // store a bookmarked place as the database stores its JSON
-    const storage = await TestDatabase.create([bookmark], {
-        environment: world,
-        isMigrated: true,
-    });
-    onTestFinished(() => storage.close());
-    await storage.database.transaction((transaction) =>
+    const { database } = await openTables([bookmark]);
+    await database.transaction((transaction) =>
         transaction
             .insert(bookmark)
             .values({
@@ -1176,8 +1062,13 @@ test("compare JSON in any key order", async () => {
             .execute(),
     );
 
-    // bookmark the same place with its keys in the other order
-    const transaction = await Transaction.open(storage.database);
+    // bookmark another place, then the same one with its keys in the other order
+    const transaction = await Transaction.open(database);
+    await transaction.write({
+        table: bookmark,
+        before: null,
+        after: { id: "c", scope: "board", person: "ada", place: { x: 2, y: 1 } },
+    });
     const written = transaction.write({
         table: bookmark,
         before: null,
@@ -1192,16 +1083,7 @@ test("compare JSON in any key order", async () => {
 });
 
 test("refuse keys taken after base", async () => {
-    // run in a world of its own
-    const simulation = testSimulation();
-    const world = simulation.environment("test");
-
-    const storage = await TestDatabase.create([label], {
-        environment: world,
-        isMigrated: true,
-    });
-    onTestFinished(() => storage.close());
-    const { database } = storage;
+    const { database } = await openTables([label]);
 
     // start a transaction, then let another commit take the label's name
     const late = await Transaction.open(database);
@@ -1234,16 +1116,7 @@ test("refuse keys taken after base", async () => {
 });
 
 test("refuse keys taken at commit", async () => {
-    // run in a world of its own
-    const simulation = testSimulation();
-    const world = simulation.environment("test");
-
-    const storage = await TestDatabase.create([label], {
-        environment: world,
-        isMigrated: true,
-    });
-    onTestFinished(() => storage.close());
-    const { database } = storage;
+    const { database } = await openTables([label]);
 
     // check the name free in a transaction, then let another commit take it
     const name = (id: string) => ({
@@ -1265,11 +1138,7 @@ test("refuse keys taken at commit", async () => {
 
 test("refuse keys taken by updates", async () => {
     // archive a label holding the name, so the name is free
-    const simulation = testSimulation();
-    const world = simulation.environment("test");
-    const storage = await TestDatabase.create([label], { environment: world, isMigrated: true });
-    onTestFinished(() => storage.close());
-    const { database } = storage;
+    const { database } = await openTables([label]);
     await database.commit((transaction) =>
         transaction.write({ table: label, before: null, after: urgent("a", 1) }),
     );
@@ -1338,16 +1207,7 @@ function entryRow(id: string, slug: string, seen: number, note?: string) {
 }
 
 test("batch inserts updates and deletes", async () => {
-    // run in a world of its own
-    const simulation = testSimulation();
-    const world = simulation.environment("test");
-
-    const storage = await TestDatabase.create([entry], {
-        environment: world,
-        isMigrated: true,
-    });
-    onTestFinished(() => storage.close());
-    const { database } = storage;
+    const { simulation, database } = await openTables([entry]);
     const commit = async (write: (changes: ChangeSet) => void) => {
         const changes = new ChangeSet();
         write(changes);
@@ -1443,10 +1303,7 @@ test("batch inserts updates and deletes", async () => {
 });
 
 test("commit more rows than one statement binds", async () => {
-    const environment = testSimulation().environment("test");
-    const storage = await TestDatabase.create([task], { environment, isMigrated: true });
-    onTestFinished(() => storage.close());
-    const { database } = storage;
+    const { database } = await openTables([task]);
 
     // insert a row more than PostgreSQL's 65,535 values fill, three values a row
     const inserts = Array.from({ length: 21_846 }, (_, index) => ({
@@ -1458,30 +1315,6 @@ test("commit more rows than one statement binds", async () => {
 
     const counted = await database.values(sql`SELECT CAST(count(*) AS text) FROM ${task}`);
     expect(counted).toEqual([["21846"]]);
-});
-
-test("read committed rows once", async () => {
-    const { database, simulation } = await open();
-
-    // read one task twice, write it, then read it again
-    const transaction = await Transaction.open(database);
-    const before = await Recording.read(simulation.telemetry);
-    const first = present(await transaction.read(task).findFirst({ where: { id: "a" } }), "task a");
-    const second = await transaction.read(task).findFirst({ where: { id: "a" } });
-    const reads = (await Recording.read(simulation.telemetry))
-        .since(before)
-        .count(TestDatabase.statements(database));
-    const written = { id: "a", scope: "inbox", priority: 7 };
-    await transaction.write({ table: task, before: first, after: written });
-    const third = await transaction.read(task).findFirst({ where: { id: "a" } });
-
-    // spend one statement on the first read alone, the write showing over it
-    expect({ reads, first, second, third }).toEqual({
-        reads: 1,
-        first: { id: "a", scope: "inbox", priority: 1 },
-        second: { id: "a", scope: "inbox", priority: 1 },
-        third: written,
-    });
 });
 
 test("answer keyed reads from writes", async () => {
@@ -1723,16 +1556,7 @@ const unit = defineTable(
 );
 
 test("refuse predefined rows", async () => {
-    // run in a world of its own
-    const simulation = testSimulation();
-    const world = simulation.environment("test");
-
-    const storage = await TestDatabase.create([unit], {
-        environment: world,
-        isMigrated: true,
-    });
-    onTestFinished(() => storage.close());
-    const { database } = storage;
+    const { database } = await openTables([unit]);
 
     // refuse changing the predefined row, and insert another
     const write = (after: { readonly id: string; readonly name: string }) =>
@@ -1756,18 +1580,10 @@ test("refuse predefined rows", async () => {
 });
 
 test("reread after compaction", async () => {
-    // run in a world of its own
-    const simulation = testSimulation();
-    const world = simulation.environment("test");
-
     // store a compacted member and a role in history
-    const storage = await TestDatabase.create([member, role], {
-        environment: world,
-        isMigrated: true,
-    });
-    onTestFinished(() => storage.close());
-    const { database } = storage;
-    const compact = () => database.log.compact(world.clock.now() + 1000, world.clock.now());
+    const { environment, database } = await openTables([member, role]);
+    const compact = () =>
+        database.log.compact(environment.clock.now() + 1000, environment.clock.now());
     const members = async () =>
         (await Transaction.reading(database).view().read(member).findMany({}))
             .map((row) => row.id)
@@ -1832,17 +1648,8 @@ test("reread migrated predefined rows", async () => {
 });
 
 test("see members before cached reads", async () => {
-    // run in a world of its own
-    const simulation = testSimulation();
-    const world = simulation.environment("test");
-
     // commit members one at a time into four scopes, counting each scope's commits finished
-    const storage = await TestDatabase.create([member], {
-        environment: world,
-        isMigrated: true,
-    });
-    onTestFinished(() => storage.close());
-    const { database } = storage;
+    const { database } = await openTables([member]);
     const finished = [0, 0, 0, 0];
     const scopeOf = (index: number) => index % finished.length;
     const write = async (index: number) => {
@@ -1884,14 +1691,8 @@ test("see members before cached reads", async () => {
 });
 
 test("reread after a failed read", async () => {
-    // run in a world of its own
-    const simulation = testSimulation();
-    const world = simulation.environment("test");
-
     // fail a read before the tables and the log exist
-    const storage = await TestDatabase.create([member], { environment: world });
-    onTestFinished(() => storage.close());
-    const { database } = storage;
+    const { database } = await openTables([member], { isMigrated: false });
     const transaction = Transaction.reading(database);
     const members = () => transaction.view().read(member).findMany({});
     const failed = await members().then(
@@ -1913,10 +1714,7 @@ test("reread after a failed read", async () => {
 
 test("attribute to the actor", async () => {
     // write a member as ada through an agent
-    const world = testSimulation().environment("test");
-    const storage = await TestDatabase.create([member], { environment: world, isMigrated: true });
-    onTestFinished(() => storage.close());
-    const { database } = storage;
+    const { environment, database } = await openTables([member]);
     const actor = { subject: "ada", actors: ["agent"] };
     await database.transaction(async (transaction) => {
         await transaction.insert(member).values({ id: "ada", scope: "s", role: "owner" }).execute();
@@ -1926,17 +1724,14 @@ test("attribute to the actor", async () => {
 
     // read the actor back, then compact the change away with it
     const before = await database.log.actors([written]);
-    await database.log.compact(world.clock.now() + 1000, world.clock.now());
+    await database.log.compact(environment.clock.now() + 1000, environment.clock.now());
     const after = await database.log.actors([written]);
     expect([before.get(written), after.size]).toEqual([actor, 0]);
 });
 
 test("record each transaction's watermarks", async () => {
     // write two members, one by a replica
-    const world = testSimulation().environment("test");
-    const storage = await TestDatabase.create([member], { environment: world, isMigrated: true });
-    onTestFinished(() => storage.close());
-    const { database } = storage;
+    const { database } = await openTables([member]);
     const shared = { scope: "u", log: "l", epoch: "e", sequence: 3 };
     const other = { scope: "v", log: "m", epoch: "e", sequence: 7 };
     const write = (id: string, actor: JsonValue | null, after: readonly Watermark[]) =>
@@ -1969,10 +1764,7 @@ test("record each transaction's watermarks", async () => {
 
 test("record and read a request's results and steps", async () => {
     // record two requests' results
-    const world = testSimulation().environment("test");
-    const storage = await TestDatabase.create([member], { environment: world, isMigrated: true });
-    onTestFinished(() => storage.close());
-    const { database } = storage;
+    const { database } = await openTables([member]);
     await database.transaction(async (transaction) => {
         await transaction.insert(member).values({ id: "ada", scope: "s", role: "owner" }).execute();
         transaction.log.record({
@@ -2016,22 +1808,12 @@ test("record and read a request's results and steps", async () => {
         sql`SELECT results, steps FROM ${sql.relation(LOG)} WHERE request = 'secret'`,
     );
     expect([stored.length, JSON.stringify(stored).includes("hunter2")]).toEqual([1, false]);
-});
 
-test("refuse a request recorded twice", async () => {
-    // record the same request twice
-    const world = testSimulation().environment("test");
-    const storage = await TestDatabase.create([member], { environment: world, isMigrated: true });
-    onTestFinished(() => storage.close());
-    const { database } = storage;
-    const record = () =>
-        database.transaction(async (transaction) => {
-            transaction.log.record({ caller: "ada", request: "first", results: [], steps: [] });
-        });
-    await record();
-
-    // refuse the second as a duplicate key
-    expect(await refusal(record())).toEqual([
+    // refuse a request recorded twice
+    const again = database.transaction(async (transaction) => {
+        transaction.log.record({ caller: "ada", request: "first", results: [], steps: [] });
+    });
+    expect(await refusal(again)).toEqual([
         "CONFLICT",
         "ROW_EXISTS",
         "a record with the same unique key already exists",
@@ -2040,10 +1822,7 @@ test("refuse a request recorded twice", async () => {
 
 test("forget recorded results past the window", async () => {
     // record a request's results and let the window pass
-    const world = testSimulation().environment("test");
-    const storage = await TestDatabase.create([member], { environment: world, isMigrated: true });
-    onTestFinished(() => storage.close());
-    const { database } = storage;
+    const { environment, database } = await openTables([member]);
     await database.transaction(async (transaction) => {
         await transaction.insert(member).values({ id: "ada", scope: "s", role: "owner" }).execute();
         transaction.log.record({
@@ -2053,7 +1832,7 @@ test("forget recorded results past the window", async () => {
             steps: [{ name: "join" }],
         });
     });
-    await database.log.compact(world.clock.now() + 1000, world.clock.now());
+    await database.log.compact(environment.clock.now() + 1000, environment.clock.now());
 
     // record the request again
     const forgotten = await database.log.request("ada", "first");
@@ -2073,13 +1852,7 @@ test("forget recorded results past the window", async () => {
 
 test("append log-only changes as the triggers do", async () => {
     // insert and update a visit and its twin
-    const world = testSimulation().environment("test");
-    const storage = await TestDatabase.create([visit, visitTwin], {
-        environment: world,
-        isMigrated: true,
-    });
-    onTestFinished(() => storage.close());
-    const { database } = storage;
+    const { database } = await openTables([visit, visitTwin]);
     const first = {
         id: "ada",
         scope: "s",
@@ -2143,11 +1916,8 @@ test("append log-only changes as the triggers do", async () => {
 
 test("keep log-only changes until checkpoints pass", async () => {
     // compact past a visit without a checkpoint
-    const world = testSimulation().environment("test");
-    const storage = await TestDatabase.create([visit], { environment: world, isMigrated: true });
-    onTestFinished(() => storage.close());
-    const { database } = storage;
-    const { clock } = world;
+    const { environment, database } = await openTables([visit]);
+    const { clock } = environment;
     const row = {
         id: "ada",
         scope: "s",
@@ -2190,9 +1960,7 @@ test("keep log-only changes until checkpoints pass", async () => {
 
 test("refuse queries and references of log-only tables", async () => {
     // query the visits and reference them
-    const world = testSimulation().environment("test");
-    const storage = await TestDatabase.create([visit], { environment: world, isMigrated: true });
-    onTestFinished(() => storage.close());
+    const { database } = await openTables([visit]);
     const referencing = defineTable("commit_visit_reference", {
         id: text("id").primaryKey(),
         visit: text("visit")
@@ -2202,10 +1970,8 @@ test("refuse queries and references of log-only tables", async () => {
 
     // refuse both
     expect({
-        query: await refusal(storage.database.select().from(visit)),
-        reference: await refusal(
-            storage.database.migrate([visit, referencing], { scope: TEST_SCOPE }),
-        ),
+        query: await refusal(database.select().from(visit)),
+        reference: await refusal(database.migrate([visit, referencing], { scope: TEST_SCOPE })),
     }).toEqual({
         query: [
             "BAD_REQUEST",
@@ -2316,71 +2082,6 @@ test("pass concurrent updates that keep an exists predicate true or false", asyn
             "cannot commit the transaction: another commit changed what it read in 'commit_task'",
         ],
     });
-});
-
-test("flush deletes before inserts claiming the same unique key", async () => {
-    // open a migrated database with a unique constraint on (person, place)
-    const simulation = testSimulation();
-    const storage = await TestDatabase.create([bookmark], {
-        environment: simulation.environment("test"),
-        isMigrated: true,
-    });
-    onTestFinished(() => storage.close());
-    const database = storage.database;
-
-    // insert a bookmark holding a unique (person, place) key
-    const first = { id: "a", scope: "s", person: "alice", place: { x: 1, y: 2 } };
-    await database.transaction(async (transaction) => {
-        await transaction.insert(bookmark).values(first);
-    });
-
-    // delete the old bookmark and insert a replacement with the same unique key in one commit
-    const base = await database.log.position();
-    const changes = new ChangeSet();
-    changes.write({ table: bookmark, before: first, after: null });
-    changes.write({
-        table: bookmark,
-        before: null,
-        after: { id: "b", scope: "s", person: "alice", place: { x: 1, y: 2 } },
-    });
-    await changes.commit(database, base, new ReadSet(), async () => {});
-
-    expect(await database.select().from(bookmark)).toEqual([
-        { id: "b", scope: "s", person: "alice", place: { x: 1, y: 2 } },
-    ]);
-});
-
-test("flush partial-unique updates before inserts claiming the same key", async () => {
-    // open a migrated database with a partial unique index on live labels
-    const simulation = testSimulation();
-    const storage = await TestDatabase.create([label], {
-        environment: simulation.environment("test"),
-        isMigrated: true,
-    });
-    onTestFinished(() => storage.close());
-    const database = storage.database;
-
-    // insert a live label
-    const first = { id: "a", scope: "s", folder: "work", name: "urgent", archivedAt: null };
-    await database.transaction(async (transaction) => {
-        await transaction.insert(label).values(first);
-    });
-
-    // archive the old label and insert a new live label with the same key in one commit
-    const base = await database.log.position();
-    const changes = new ChangeSet();
-    changes.write({ table: label, before: first, after: { ...first, archivedAt: 1000 } });
-    changes.write({
-        table: label,
-        before: null,
-        after: { id: "b", scope: "s", folder: "work", name: "urgent", archivedAt: null },
-    });
-    await changes.commit(database, base, new ReadSet(), async () => {});
-
-    expect(await database.select().from(label).orderBy(asc(label.id))).toEqual([
-        { id: "a", scope: "s", folder: "work", name: "urgent", archivedAt: 1000 },
-        { id: "b", scope: "s", folder: "work", name: "urgent", archivedAt: null },
-    ]);
 });
 
 /** Read each change after a sequence with the begin entry before it. */

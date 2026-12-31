@@ -17,6 +17,7 @@ import { testSimulation } from "@destack/test/world";
 import { Cache, type Environment } from "@destack/environment";
 import { SimulatedTelemetry } from "@destack/environment/simulation";
 import { nth, present, schema } from "@destack/schema";
+import { openTables } from "../test/open.ts";
 
 /** Test against PostgreSQL alone, whose pool readers wait for. */
 const onPostgresql = testOn("postgresql");
@@ -178,10 +179,7 @@ function byKey(rows: readonly Row[]): Row[] {
 
 test("share the reads of a position with the views recording them", async () => {
     // store two items, and change one past the position
-    const environment = testSimulation().environment("test");
-    const storage = await TestDatabase.create([item], { environment, isMigrated: true });
-    onTestFinished(() => storage.close());
-    const { database } = storage;
+    const { environment, database } = await openTables([item]);
     const first = { id: "i1", scope: "inbox", rank: 1, label: null };
     const second = { id: "i2", scope: "inbox", rank: 2, label: "x" };
     await database.transaction((transaction) =>
@@ -226,10 +224,7 @@ test("share the reads of a position with the views recording them", async () => 
 
 test("share the latest lookups between positions", async () => {
     // store three items
-    const environment = testSimulation().environment("test");
-    const storage = await TestDatabase.create([item], { environment, isMigrated: true });
-    onTestFinished(() => storage.close());
-    const { database } = storage;
+    const { environment, database } = await openTables([item]);
     const names = ["i1", "i2", "i3"];
     const rows = names.map((id, rank) => ({ id, scope: "inbox", rank, label: null }));
     await database.transaction((transaction) => transaction.insert(item).values(rows).execute());
@@ -270,10 +265,7 @@ test("share the latest lookups between positions", async () => {
 
 test("share a range of images between readers", async () => {
     // change two items after a position
-    const environment = testSimulation().environment("test");
-    const storage = await TestDatabase.create([item], { environment, isMigrated: true });
-    onTestFinished(() => storage.close());
-    const { database } = storage;
+    const { database } = await openTables([item]);
     const [first, second] = ["i1", "i2"].map((id) => ({
         id,
         scope: "inbox",
@@ -312,10 +304,7 @@ test("share a range of images between readers", async () => {
 
 test("read an empty range from a compacted log", async () => {
     // change an item, and drop the change from the log
-    const environment = testSimulation().environment("test");
-    const storage = await TestDatabase.create([item], { environment, isMigrated: true });
-    onTestFinished(() => storage.close());
-    const { database } = storage;
+    const { database } = await openTables([item]);
     const { sequence: before } = await database.log.position();
     const row = { id: "i1", scope: "inbox", rank: 0, label: null };
     await database.transaction((transaction) => transaction.insert(item).values(row).execute());
@@ -332,9 +321,7 @@ test("read an empty range from a compacted log", async () => {
 
 onPostgresql("read images in memory while the pool has no connection", async () => {
     // open a migrated schema through a pool of one connection
-    const environment = testSimulation().environment("test");
-    const storage = await TestDatabase.create([item], { environment, isMigrated: true });
-    onTestFinished(() => storage.close());
+    const { environment, storage } = await openTables([item]);
     const pool = new PostgresPool(TestDatabase.address(), testHost(), { connections: 1 });
     onTestFinished(() => pool.end());
     const { name } = storage.database.state;
@@ -370,10 +357,7 @@ onPostgresql("read images in memory while the pool has no connection", async () 
 
 test("look up the rows of a live view again", async () => {
     // look an item up before and after a change through one view
-    const environment = testSimulation().environment("test");
-    const storage = await TestDatabase.create([item], { environment, isMigrated: true });
-    onTestFinished(() => storage.close());
-    const { database } = storage;
+    const { database } = await openTables([item]);
     const row = { id: "i1", scope: "inbox", rank: 1, label: null };
     await database.transaction((transaction) => transaction.insert(item).values(row).execute());
     const view = database.snapshot();
@@ -386,15 +370,7 @@ test("look up the rows of a live view again", async () => {
 });
 
 test("read earlier positions", async () => {
-    // run in a world of its own
-    const world = testSimulation().environment("test");
-
-    const storage = await TestDatabase.create([item], {
-        environment: world,
-        isMigrated: true,
-    });
-    onTestFinished(() => storage.close());
-    const database = storage.database;
+    const { database } = await openTables([item]);
     const seed = { value: 19 };
     const where = { scope: "inbox", rank: { gte: 2 } };
     const orderBy = { rank: "desc" } as const;
@@ -548,15 +524,7 @@ test("refuse history from before its start", async () => {
 });
 
 test("read history at marks past compaction", async () => {
-    // run in a world of its own
-    const world = testSimulation().environment("test");
-
-    const storage = await TestDatabase.create([item, revision, bookmark], {
-        environment: world,
-        isMigrated: true,
-    });
-    onTestFinished(() => storage.close());
-    const database = storage.database;
+    const { environment: world, database } = await openTables([item, revision, bookmark]);
     const everything = {};
 
     // write an item and a revision, then bookmark the position
@@ -637,15 +605,7 @@ test("read history at marks past compaction", async () => {
 });
 
 test("read the latest commit inside writes", async () => {
-    // run in a world of its own
-    const world = testSimulation().environment("test");
-
-    const storage = await TestDatabase.create([item], {
-        environment: world,
-        isMigrated: true,
-    });
-    onTestFinished(() => storage.close());
-    const database = storage.database;
+    const { database } = await openTables([item]);
     await database.transaction(
         async (transaction) =>
             await transaction
@@ -677,15 +637,7 @@ test("read the latest commit inside writes", async () => {
 });
 
 test("read under an overlay", async () => {
-    // run in a world of its own
-    const world = testSimulation().environment("test");
-
-    const storage = await TestDatabase.create([item], {
-        environment: world,
-        isMigrated: true,
-    });
-    onTestFinished(() => storage.close());
-    const database = storage.database;
+    const { database } = await openTables([item]);
     const seed = { value: 7 };
     const where = { scope: "inbox", rank: { gte: 2 } };
     const orderBy = { rank: "desc" } as const;
@@ -763,10 +715,7 @@ test("read under an overlay", async () => {
 
 test("query rows of every column kind in place of the stored ones", async () => {
     // store three samples
-    const environment = testSimulation().environment("test");
-    const storage = await TestDatabase.create([sample], { environment, isMigrated: true });
-    onTestFinished(() => storage.close());
-    const { database } = storage;
+    const { database } = await openTables([sample]);
     const empty: Select<typeof sample> = {
         id: "empty",
         count: 0,
@@ -853,15 +802,7 @@ test("query rows of every column kind in place of the stored ones", async () => 
 });
 
 test("select by text and integer keys", async () => {
-    // run in a world of its own
-    const world = testSimulation().environment("test");
-
-    const storage = await TestDatabase.create([part], {
-        environment: world,
-        isMigrated: true,
-    });
-    onTestFinished(() => storage.close());
-    const database = storage.database;
+    const { database } = await openTables([part]);
     await database.transaction((transaction) =>
         transaction
             .insert(part)
@@ -893,10 +834,7 @@ test("select by text and integer keys", async () => {
 
 test("fill pages in batches", async () => {
     // store twenty items, ranked 1 to 20
-    const world = testSimulation().environment("test");
-    const storage = await TestDatabase.create([item], { environment: world, isMigrated: true });
-    onTestFinished(() => storage.close());
-    const database = storage.database;
+    const { database } = await openTables([item]);
     await database.transaction((transaction) =>
         transaction
             .insert(item)
@@ -939,10 +877,7 @@ test("fill pages in batches", async () => {
 
 test.each([1, 2, 3, 4, 5, 6, 7, 8])("fill pages amid writes, seed %i", async (value) => {
     // store forty items at a position
-    const world = testSimulation().environment("test");
-    const storage = await TestDatabase.create([item], { environment: world, isMigrated: true });
-    onTestFinished(() => storage.close());
-    const { database } = storage;
+    const { database } = await openTables([item]);
     const seed = { value };
     const pick = (count: number) => Math.floor(random(seed) * count);
     const itemAt = (index: number) => ({
@@ -985,10 +920,7 @@ test.each([1, 2, 3, 4, 5, 6, 7, 8])("fill pages amid writes, seed %i", async (va
 
 test("fill a page of a position in batches", async () => {
     // store twenty items at a position, only the last of them visible
-    const world = testSimulation().environment("test");
-    const storage = await TestDatabase.create([item], { environment: world, isMigrated: true });
-    onTestFinished(() => storage.close());
-    const { database } = storage;
+    const { database } = await openTables([item]);
     const items = Array.from({ length: 20 }, (_, index) => ({
         id: `i${String(index + 1).padStart(2, "0")}`,
         scope: "inbox",
@@ -1019,13 +951,7 @@ test("fill a page of a position in batches", async () => {
 
 test("show a revoked item", async () => {
     // grant a and b, then revoke b
-    const world = testSimulation().environment("test");
-    const storage = await TestDatabase.create([item, grant], {
-        environment: world,
-        isMigrated: true,
-    });
-    onTestFinished(() => storage.close());
-    const database = storage.database;
+    const { database } = await openTables([item, grant]);
     await database.transaction(async (transaction) => {
         const keys = ["a", "b"];
         await transaction
@@ -1074,10 +1000,7 @@ test("show a revoked item", async () => {
 
 test("read redefined tables", async () => {
     // open a database with an item, and define the table again without its label
-    const world = testSimulation().environment("test");
-    const storage = await TestDatabase.create([item], { environment: world, isMigrated: true });
-    onTestFinished(() => storage.close());
-    const { database } = storage;
+    const { database } = await openTables([item]);
     await database.transaction((transaction) =>
         transaction
             .insert(item)
@@ -1115,10 +1038,7 @@ test("read redefined tables", async () => {
 
 test("bind nested literals", async () => {
     // open a database with items in two folders
-    const world = testSimulation().environment("test");
-    const storage = await TestDatabase.create([item], { environment: world, isMigrated: true });
-    onTestFinished(() => storage.close());
-    const { database } = storage;
+    const { database } = await openTables([item]);
     await database.transaction((transaction) =>
         transaction
             .insert(item)

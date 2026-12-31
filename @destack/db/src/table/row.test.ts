@@ -1,6 +1,4 @@
-import { expect, onTestFinished, test } from "@destack/test";
-import { testSimulation } from "@destack/test/world";
-import { TestDatabase } from "../test/database.ts";
+import { expect, test } from "@destack/test";
 import { schema } from "@destack/schema";
 import { defineTable, Table, TABLE } from "./table.ts";
 import {
@@ -14,6 +12,7 @@ import {
     real,
     text,
 } from "./column.ts";
+import { openTables } from "../test/open.ts";
 
 /** A row of every column kind. */
 const sample = defineTable("row_sample", {
@@ -51,12 +50,7 @@ const placed = defineTable("row_placed", {
 
 test("store JSON null apart from an absent value", async () => {
     // open a database with the setting values
-    const storage = await TestDatabase.create([placed], {
-        environment: testSimulation().environment("test"),
-        isMigrated: true,
-    });
-    onTestFinished(() => storage.close());
-    const { database } = storage;
+    const { database } = await openTables([placed]);
 
     // place null, a nested null and a value, with and without a note
     await database.insert(placed).values([

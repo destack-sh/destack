@@ -17,6 +17,7 @@ import { testSimulation } from "@destack/test/world";
 import { asc } from "../sql/index.ts";
 import { ControlLoop } from "../control/control.ts";
 import { lock } from "../index.ts";
+import { openTables } from "../test/open.ts";
 
 /** When every blob store test starts: 1 October 2026, UTC. */
 const START = Date.UTC(2026, 9, 1);
@@ -621,50 +622,15 @@ test("rescue releasing blobs by lease", async () => {
     expect(await store.missing([digest])).toEqual([]);
 });
 
-test("retain JSON array blobs", async () => {
-    // list two renditions on a row, past their writes' leases
+test("retain the blobs of JSON columns", async () => {
+    // put a cover, two pages, two renditions and two captions on a row, past their writes' leases
     const { simulation, environment, store, database } = await openBlobs();
-    const file = await put(store, "file", environment.crypto);
-    const small = await put(store, "small", environment.crypto);
-    const large = await put(store, "large", environment.crypto);
-    await database.transaction(async (transaction) => {
-        await transaction.insert(attachment).values({ id: "c", file, renditions: [small, large] });
-    });
-    await simulation.jump(simulation.clock.now() + LEASE_MILLISECONDS);
-    await settle(simulation, store);
-    const kept = [...(await store.missing([file, small, large]))];
-
-    // drop the large rendition from the row, and collect
-    await database.transaction(async (transaction) => {
-        await transaction
-            .update(attachment)
-            .set({ renditions: [small] })
-            .where(eq(attachment.id, "c"));
-    });
-    await settle(simulation, store);
-    expect({ kept, missing: [...(await store.missing([file, small, large]))] }).toEqual({
-        kept: [],
-        missing: [large],
-    });
-});
-
-test("retain JSON object blobs", async () => {
-    // put a cover and two pages on a row, named like other blobs, past their writes' leases
-    const { simulation, environment, store, database } = await openBlobs();
-    const [file, cover, first, second, icon] = await Promise.all(
-        ["file", "cover", "first", "second", "icon"].map((each) =>
-            put(store, each, environment.crypto),
-        ),
-    );
-    if (
-        file === undefined ||
-        cover === undefined ||
-        first === undefined ||
-        second === undefined ||
-        icon === undefined
-    ) {
-        throw new TypeError("a blob was not stored");
-    }
+    const write = (name: string) => put(store, name, environment.crypto);
+    const file = await write("file");
+    const [cover, icon] = [await write("cover"), await write("icon")];
+    const [first, second] = [await write("first"), await write("second")];
+    const [small, large] = [await write("small"), await write("large")];
+    const [english, german] = [await write("english"), await write("german")];
     await database.transaction(async (transaction) => {
         await transaction.insert(attachment).values({
             id: "c",
@@ -672,19 +638,27 @@ test("retain JSON object blobs", async () => {
             cover: { name: "cover.png", blob: cover },
             icon: { file: { name: "icon.png", blob: icon } },
             pages: { name: "pages", blob: [first, second, file] },
+            renditions: [small, large],
+            captions: { en: english, de: german },
         });
     });
     await simulation.jump(simulation.clock.now() + LEASE_MILLISECONDS);
     await settle(simulation, store);
-    const all = [file, cover, first, second, icon];
+    const all = [file, cover, icon, first, second, small, large, english, german];
     const kept = [...(await store.missing(all))];
     const listed = (await store.list()).toSorted();
 
-    // drop the cover and the first page, whose digest stays as the pages' name
+    // drop one blob of each column, and leave the first page's digest as the pages' name
     await database.transaction(async (transaction) => {
         await transaction
             .update(attachment)
-            .set({ cover: null, icon: { emoji: "🐢" }, pages: { name: first, blob: [second] } })
+            .set({
+                cover: null,
+                icon: { emoji: "🐢" },
+                pages: { name: first, blob: [second] },
+                renditions: [small],
+                captions: { en: english },
+            })
             .where(eq(attachment.id, "c"));
     });
     await settle(simulation, store);
@@ -692,7 +666,7 @@ test("retain JSON object blobs", async () => {
     expect({ kept, listed, missing: [...(await store.missing(all))] }).toEqual({
         kept: [],
         listed: all.toSorted(),
-        missing: [cover, first, icon],
+        missing: [cover, icon, first, large, german],
     });
 });
 
@@ -724,35 +698,6 @@ test("retain logged blobs for a week", async () => {
     expect({ within, after: [...(await store.missing([kept, lost]))] }).toEqual({
         within: [],
         after: [lost],
-    });
-});
-
-test("retain map column blobs", async () => {
-    // list two captions on a row, past their writes' leases
-    const { simulation, environment, store, database } = await openBlobs();
-    const file = await put(store, "file", environment.crypto);
-    const english = await put(store, "english", environment.crypto);
-    const german = await put(store, "german", environment.crypto);
-    await database.transaction(async (transaction) => {
-        await transaction
-            .insert(attachment)
-            .values({ id: "c", file, captions: { en: english, de: german } });
-    });
-    await simulation.jump(simulation.clock.now() + LEASE_MILLISECONDS);
-    await settle(simulation, store);
-    const kept = [...(await store.missing([file, english, german]))];
-
-    // drop the German caption from the row, and collect
-    await database.transaction(async (transaction) => {
-        await transaction
-            .update(attachment)
-            .set({ captions: { en: english } })
-            .where(eq(attachment.id, "c"));
-    });
-    await settle(simulation, store);
-    expect({ kept, missing: [...(await store.missing([file, english, german]))] }).toEqual({
-        kept: [],
-        missing: [german],
     });
 });
 
@@ -814,12 +759,7 @@ function digestOf(character: string): Digest {
 
 test("retire released blobs", async () => {
     // keep a document with a body, two renditions and an archive
-    const storage = await TestDatabase.create([document, ...BLOB_TABLES], {
-        environment: testSimulation().environment("test"),
-        isMigrated: true,
-    });
-    onTestFinished(() => storage.close());
-    const { database } = storage;
+    const { database } = await openTables([document, ...BLOB_TABLES]);
     const live = {
         id: "a",
         scope: "inbox",

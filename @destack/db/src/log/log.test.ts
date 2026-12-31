@@ -15,6 +15,7 @@ import { changeTables, first, lease, note, reading, revision } from "./test/fixt
 import { setting } from "../sqlite/host/test/setting.ts";
 import { testSimulation } from "@destack/test/world";
 import { TEST_SCOPE } from "../test/database.ts";
+import { openTables } from "../test/open.ts";
 
 /** Test against SQLite alone, as its files have data versions. */
 const onSqlite = testOn("sqlite");
@@ -355,7 +356,7 @@ test("read own changes before the first write of a connection", async () => {
     );
 });
 
-test("read the last id of a transaction", async () => {
+test("read a transaction's own changes and last id", async () => {
     // rename a note in a transaction after the one that wrote it
     const { database } = await open();
     await database.transaction((transaction) => transaction.insert(note).values(first).execute());
@@ -363,7 +364,7 @@ test("read the last id of a transaction", async () => {
         const none = await transaction.log.lastId();
         await transaction.update(note).set({ title: "Renamed" }).where(eq(note.id, "a"));
         const renamed = await transaction.log.lastId();
-        const { after } = await transaction.log.readTransaction({ tables: [note] });
+        const { after, changes } = await transaction.log.readTransaction({ tables: [note] });
 
         // delete it, reading only what follows the rename
         await transaction.delete(note).where(eq(note.id, "a"));
@@ -372,40 +373,20 @@ test("read the last id of a transaction", async () => {
         return {
             none,
             isLatest: renamed === after && last.after === (await transaction.log.lastId()),
-            changes: last.changes.map(({ operation, key }) => [operation, key]),
+            changes: [changes, last.changes].map((read) =>
+                read.map((change) => [
+                    change.operation,
+                    change.key,
+                    Change.after(change)?.["title"],
+                ]),
+            ),
         };
     });
-    expect(reads).toEqual({ none: 0, isLatest: true, changes: [["delete", { id: "a" }]] });
-});
-
-test("read uncommitted own changes", async () => {
-    const { database } = await open();
-    await database.transaction((transaction) => transaction.insert(note).values(first).execute());
-
-    // read the transaction's changes in write order, then those after the first read
-    const reads = await database.transaction(async (transaction) => {
-        await transaction.update(note).set({ title: "Renamed" }).where(eq(note.id, "a"));
-        const renamed = await transaction.log.readTransaction({ tables: [note] });
-        await transaction
-            .insert(revision)
-            .values({ scope: "inbox", noteId: "a", number: 1, title: "First" });
-        await transaction.delete(note).where(eq(note.id, "a"));
-        const deleted = await transaction.log.readTransaction({
-            tables: [note],
-            after: renamed.after,
-        });
-
-        return [renamed, deleted];
+    expect(reads).toEqual({
+        none: 0,
+        isLatest: true,
+        changes: [[["update", { id: "a" }, "Renamed"]], [["delete", { id: "a" }, undefined]]],
     });
-    expect(
-        reads.map((read) =>
-            read.changes.map((change) => [
-                change.operation,
-                change.key,
-                Change.after(change)?.["title"],
-            ]),
-        ),
-    ).toEqual([[["update", { id: "a" }, "Renamed"]], [["delete", { id: "a" }, undefined]]]);
 });
 
 onSqlite("derive the head past the connection's own commit", async () => {
@@ -873,29 +854,7 @@ test("claim consumer pages", async () => {
     });
 });
 
-test("stamp changes by clock", async () => {
-    // write a note at one time, and rename it later
-    const simulation = testSimulation({ seed: 1, start: Date.UTC(2026, 0, 1) });
-    const environment = simulation.environment("store");
-    const storage = await TestDatabase.create(changeTables, { environment });
-    onTestFinished(() => storage.close());
-    const { database } = storage;
-    await database.migrate(changeTables, { scope: TEST_SCOPE });
-    await database.transaction((transaction) => transaction.insert(note).values(first).execute());
-    await simulation.jump(Date.UTC(2026, 0, 2));
-    await database.transaction(async (transaction) => {
-        await transaction.update(note).set({ title: "Renamed" }).where(eq(note.id, "a"));
-    });
-
-    // read both changes at the clock's times
-    const { changes } = await database.log.read({ tables: [note], after: 0 });
-    expect(changes.map((change) => [change.operation, change.changedAt])).toEqual([
-        ["insert", Date.UTC(2026, 0, 1)],
-        ["update", Date.UTC(2026, 0, 2)],
-    ]);
-});
-
-test("keep stamps through savepoints", async () => {
+test("stamp a transaction's changes by its first write", async () => {
     // write a note, fail a nested transaction, then rename the note, the clock moving between
     const simulation = testSimulation({ seed: 1, start: Date.UTC(2026, 0, 1) });
     const environment = simulation.environment("store");
@@ -915,38 +874,22 @@ test("keep stamps through savepoints", async () => {
         await transaction.update(note).set({ title: "Renamed" }).where(eq(note.id, "a"));
     });
 
-    // log both kept writes at the transaction's first stamp
+    // delete the note in a later transaction
+    await simulation.jump(Date.UTC(2026, 0, 3));
+    await database.transaction((transaction) =>
+        transaction.delete(note).where(eq(note.id, "a")).execute(),
+    );
+
+    // log both kept writes at the transaction's first stamp, and the deletion at its own
     const { changes } = await database.log.read({ tables: [note], after: 0 });
     expect(changes.map((change) => [change.operation, change.changedAt])).toEqual([
         ["insert", Date.UTC(2026, 0, 1)],
         ["update", Date.UTC(2026, 0, 1)],
+        ["delete", Date.UTC(2026, 0, 3)],
     ]);
 });
 
-test("refuse scripts outside transactions", async () => {
-    // run a script writing a note outside a transaction, then inside one
-    const { database } = await open();
-    const insert = `INSERT INTO ${note[TABLE].sqlName} (id, title, scope, views, labels, edited_at) VALUES ('b', 'Script', 'inbox', 1, '[]', 1)`;
-    const outside = await refusal(() =>
-        database.executeScript(insert, new Set([note[TABLE].sqlName])),
-    );
-    await database.transaction((transaction) =>
-        transaction.executeScript(insert.replace("'b'", "'c'"), new Set([note[TABLE].sqlName])),
-    );
-
-    // log the transaction's write alone
-    const { changes } = await database.log.read({ tables: [note], after: 0 });
-    expect({ outside, logged: changes.map((change) => change.operation) }).toEqual({
-        outside: [
-            "INTERNAL_SERVER_ERROR",
-            "TRANSACTION_BROKEN",
-            `a logged write of ${note[TABLE].sqlName} runs outside a transaction: run it in a transaction`,
-        ],
-        logged: ["insert"],
-    });
-});
-
-test("pass updates changing nothing outside transactions", async () => {
+test("refuse changes of scripts outside transactions", async () => {
     // insert a note in a transaction, then update it outside one without and with a change
     const { database } = await open();
     const table = note[TABLE].sqlName;
@@ -1196,13 +1139,8 @@ test("log unscoped tables by database", async () => {
 });
 
 test("migrate after a rolled back log", async () => {
-    // run in a world of its own
-    const world = testSimulation().environment("test");
-
     // create the log and the table in a transaction that rolls back
-    const storage = await TestDatabase.create([setting], { environment: world });
-    onTestFinished(() => storage.close());
-    const { database } = storage;
+    const { database } = await openTables([setting], { isMigrated: false });
     const rolledBack = await database
         .transaction(async (transaction) => {
             await transaction.migrate([setting], { scope: "space-a" });
@@ -1219,13 +1157,8 @@ test("migrate after a rolled back log", async () => {
 });
 
 test("log after late log creation", async () => {
-    // run in a world of its own
-    const world = testSimulation().environment("test");
-
     // stamp a transaction before the log exists, create the log, then write a logged row
-    const storage = await TestDatabase.create([setting], { environment: world });
-    onTestFinished(() => storage.close());
-    const { database } = storage;
+    const { database } = await openTables([setting], { isMigrated: false });
     await database.transaction(async (transaction) => {
         await transaction.migrate([setting], { scope: "space-a" });
         await transaction.insert(setting).values({ name: "theme", value: "dark" });
@@ -1541,11 +1474,7 @@ const COMMITS = 10;
 
 /** Open a migrated test database in a world of its own. */
 async function openMigrated() {
-    const simulation = testSimulation();
-    const storage = await TestDatabase.create(changeTables, {
-        environment: simulation.environment("test"),
-    });
-    onTestFinished(() => storage.close());
+    const { storage } = await openTables(changeTables, { isMigrated: false });
     await storage.database.migrate(changeTables, { scope: TEST_SCOPE });
 
     return { storage, database: storage.database };

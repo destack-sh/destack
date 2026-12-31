@@ -1,5 +1,5 @@
 import { sql } from "../sql/index.ts";
-import { expect, onTestFinished, test, refusal } from "@destack/test";
+import { expect, test, refusal } from "@destack/test";
 import { defineTable, Table, TABLE } from "../table/table.ts";
 import { integer, json, text, textEnum } from "../table/column.ts";
 import { index, unique } from "./constraint.ts";
@@ -7,7 +7,7 @@ import { describeTable, NullsEqualKey } from "./description.ts";
 import { declareState } from "../migration/state.ts";
 import { present, schema } from "@destack/schema";
 import { TEST_CIPHER, TestDatabase } from "../test/database.ts";
-import { testSimulation } from "@destack/test/world";
+import { openTables } from "../test/open.ts";
 
 /** Lamps with an enumerated state. */
 const lamp = defineTable("describe_lamp", {
@@ -54,42 +54,24 @@ test("read the key of a nullable column", () => {
 });
 
 test("fill JSON defaults", async () => {
-    // run in a world of its own
-    const world = testSimulation().environment("test");
-
-    const storage = await TestDatabase.create([shelf], {
-        environment: world,
-        isMigrated: true,
-    });
-    onTestFinished(() => storage.close());
+    const { database } = await openTables([shelf]);
 
     // insert through raw SQL to use the database defaults
-    await storage.database.run(
-        sql`INSERT INTO ${sql.relation(shelf[TABLE].sqlName)} (id) VALUES ('a')`,
-    );
-    expect(await storage.database.select().from(shelf)).toEqual([
-        { id: "a", labels: [], layout: {} },
-    ]);
+    await database.run(sql`INSERT INTO ${sql.relation(shelf[TABLE].sqlName)} (id) VALUES ('a')`);
+    expect(await database.select().from(shelf)).toEqual([{ id: "a", labels: [], layout: {} }]);
 });
 
 test("enforce enums in the database", async () => {
-    // run in a world of its own
-    const world = testSimulation().environment("test");
-
-    const storage = await TestDatabase.create([lamp], {
-        environment: world,
-        isMigrated: true,
-    });
-    onTestFinished(() => storage.close());
+    const { database } = await openTables([lamp]);
 
     // accept each declared value and none
-    await storage.database.insert(lamp).values([
+    await database.insert(lamp).values([
         { id: "a", state: "on" },
         { id: "b", state: null },
     ]);
     expect(
         await refusal(
-            storage.database.run(
+            database.run(
                 sql`INSERT INTO ${sql.relation(lamp[TABLE].sqlName)} (id, state) VALUES ('c', 'dim')`,
             ),
         ),
@@ -98,19 +80,12 @@ test("enforce enums in the database", async () => {
         "RECORD_INVALID",
         "record is invalid: fails check 'destack__db__describe_lamp_state_enum'",
     ]);
-    expect((await storage.database.select().from(lamp)).length).toBe(2);
+    expect((await database.select().from(lamp)).length).toBe(2);
 });
 
 test("rebuild a table from state", async () => {
-    // run in a world of its own
-    const world = testSimulation().environment("test");
-
-    const storage = await TestDatabase.create([light], {
-        environment: world,
-        isMigrated: true,
-    });
-    onTestFinished(() => storage.close());
-    await storage.database.transaction((transaction) =>
+    const { database } = await openTables([light]);
+    await database.transaction((transaction) =>
         transaction
             .insert(light)
             .values({
@@ -127,7 +102,7 @@ test("rebuild a table from state", async () => {
     const rebuilt = Table.describe(present(state, "the light's state"));
 
     // describe its columns as the declared ones, and read its rows by property
-    const [copied] = await storage.database.select().from(rebuilt);
+    const [copied] = await database.select().from(rebuilt);
     expect([
         describeTable(rebuilt, TestDatabase.target()).columns,
         Object.keys(rebuilt[TABLE].logged),

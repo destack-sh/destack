@@ -19,9 +19,11 @@ import {
     uniqueIndex,
 } from "../index.ts";
 import { TestDatabase } from "../test/database.ts";
+import type { DatabaseConnection } from "./connection.ts";
 import { DatabaseDifference } from "./difference.ts";
 import { DatabaseHandle } from "./handle.ts";
 import { DatabaseSnapshot } from "./snapshot.ts";
+import { openTables } from "../test/open.ts";
 
 /** Projects with a key and tasks. */
 const project = defineTable(
@@ -140,13 +142,7 @@ const WORKSPACE = {
 /** Open a workspace with its rows, its snapshot in a store, and the verbs a test uses. */
 async function openWorkspace(rows: Partial<typeof WORKSPACE> = {}) {
     // create the workspace
-    const environment = testSimulation().environment("test");
-    const opened = await TestDatabase.create([...OBJECTS, share], {
-        environment,
-        isMigrated: true,
-    });
-    onTestFinished(() => opened.close());
-    const { database } = opened;
+    const { environment, database } = await openTables([...OBJECTS, share]);
     const seeded = { ...WORKSPACE, ...rows };
     await database.transaction(async (transaction) => {
         if (seeded.project.length > 0) {
@@ -196,100 +192,89 @@ test("restore a present database", async () => {
 
     // restore every row, the shares of the new task gone with it
     await DatabaseHandle.restore(handle, digest, store);
+    const position = await database.log.position();
     expect(await read()).toEqual(before);
+
+    // write nothing without a difference
+    await DatabaseHandle.restore(handle, digest, store);
+    expect(await database.log.position()).toEqual(position);
 });
 
-test("restore an object with children", async () => {
-    const { database, store, handle, digest, before, read } = await openWorkspace();
-    await database.transaction(async (transaction) => {
-        await transaction.delete(project).where(eq(project.id, "p1"));
-    });
+/** What a restore turns back, with the shares before it and those it loses. */
+const CHANGES: readonly (readonly [
+    string,
+    readonly { readonly id: string; readonly objectId: string }[],
+    readonly string[],
+    (transaction: DatabaseConnection) => Promise<unknown>,
+])[] = [
+    [
+        "a deleted project with its children",
+        WORKSPACE.share,
+        ["s1"],
+        (transaction) => transaction.delete(project).where(eq(project.id, "p1")).execute(),
+    ],
+    [
+        "a key that another project took",
+        WORKSPACE.share,
+        [],
+        async (transaction) => {
+            await transaction.update(project).set({ key: "RENAMED" }).where(eq(project.id, "p1"));
+            await transaction.insert(project).values({ id: "p4", key: "ONE", note: null });
+        },
+    ],
+    [
+        "swapped keys of shared projects",
+        [
+            { id: "s1", objectId: "p1" },
+            { id: "s2", objectId: "p2" },
+        ],
+        [],
+        async (transaction) => {
+            await transaction.update(project).set({ key: "FREE" }).where(eq(project.id, "p1"));
+            await transaction.update(project).set({ key: "ONE" }).where(eq(project.id, "p2"));
+            await transaction.update(project).set({ key: "TWO" }).where(eq(project.id, "p1"));
+        },
+    ],
+    [
+        "turned numbers",
+        [],
+        [],
+        async (transaction) => {
+            for (const [id, number] of [
+                ["t1", 9],
+                ["t3", 1],
+                ["t2", 3],
+                ["t1", 2],
+            ] as const) {
+                await transaction.update(task).set({ number }).where(eq(task.id, id));
+            }
+        },
+    ],
+    [
+        "a number taken in the project that a task left",
+        WORKSPACE.share,
+        [],
+        async (transaction) => {
+            await transaction.insert(project).values({ id: "p4", key: "FOUR", note: null });
+            await transaction
+                .update(task)
+                .set({ projectId: "p4", number: 9 })
+                .where(eq(task.id, "t1"));
+            await transaction.insert(task).values({ id: "t4", projectId: "p4", number: 1 });
+        },
+    ],
+];
+
+test.each(CHANGES)("restore %s", async (_name, shares, lost, change) => {
+    const workspace = await openWorkspace({ share: [...shares] });
+    const { database, store, handle, digest, before, read } = workspace;
+    await database.transaction(async (transaction) => void (await change(transaction)));
     await DatabaseHandle.restore(handle, digest, store);
 
     expect(await read()).toEqual({
         ...before,
-        share: before.share.filter((row) => row.id !== "s1"),
+        share: before.share.filter((row) => !lost.includes(row.id)),
     });
-});
-
-test("write nothing without a difference", async () => {
-    const { database, store, handle, digest } = await openWorkspace();
-    const position = await database.log.position();
-    await DatabaseHandle.restore(handle, digest, store);
-
-    expect(await database.log.position()).toEqual(position);
-});
-
-test("restore a unique key", async () => {
-    const { database, store, handle, digest, before, read } = await openWorkspace();
-    await database.transaction(async (transaction) => {
-        await transaction.update(project).set({ key: "RENAMED" }).where(eq(project.id, "p1"));
-        await transaction.insert(project).values({ id: "p4", key: "ONE", note: null });
-    });
-    await DatabaseHandle.restore(handle, digest, store);
-
-    expect(await read()).toEqual(before);
-});
-
-test("restore swapped keys and numbers", async () => {
-    // swap two keys and turn three numbers, each through a free value
-    const { database, store, handle, digest, before, read } = await openWorkspace({ share: [] });
-    for (const [id, key] of [
-        ["p1", "FREE"],
-        ["p2", "ONE"],
-        ["p1", "TWO"],
-    ] as const) {
-        await database.transaction(async (transaction) => {
-            await transaction.update(project).set({ key }).where(eq(project.id, id));
-        });
-    }
-    for (const [id, number] of [
-        ["t1", 9],
-        ["t3", 1],
-        ["t2", 3],
-        ["t1", 2],
-    ] as const) {
-        await database.transaction(async (transaction) => {
-            await transaction.update(task).set({ number }).where(eq(task.id, id));
-        });
-    }
-
-    // restore them with the children their deletions took
-    await DatabaseHandle.restore(handle, digest, store);
-    expect(await read()).toEqual(before);
-});
-
-test("restore a blocked number", async () => {
-    // move a task into a new project, whose other task takes its number
-    const { database, store, handle, digest, before, read } = await openWorkspace();
-    await database.transaction(async (transaction) => {
-        await transaction.insert(project).values({ id: "p4", key: "FOUR", note: null });
-        await transaction.update(task).set({ projectId: "p4", number: 9 }).where(eq(task.id, "t1"));
-        await transaction.insert(task).values({ id: "t4", projectId: "p4", number: 1 });
-    });
-    await DatabaseHandle.restore(handle, digest, store);
-
-    expect(await read()).toEqual(before);
-});
-
-test("retain shares of swapped projects", async () => {
-    // swap the keys of two shared projects
-    const { database, store, handle, digest, before, read } = await openWorkspace({
-        share: [
-            { id: "s1", objectId: "p1" },
-            { id: "s2", objectId: "p2" },
-        ],
-    });
-    await database.transaction(async (transaction) => {
-        await transaction.update(project).set({ key: "FREE" }).where(eq(project.id, "p1"));
-        await transaction.update(project).set({ key: "ONE" }).where(eq(project.id, "p2"));
-        await transaction.update(project).set({ key: "TWO" }).where(eq(project.id, "p1"));
-        await transaction.insert(project).values({ id: "p4", key: "FOUR", note: null });
-    });
-
-    // restore the projects beside their shares
-    await DatabaseHandle.restore(handle, digest, store);
-    expect(await read()).toEqual(before);
 });
 
 test("undo an import", async () => {
@@ -431,10 +416,7 @@ test("count changed rows of an owner", async () => {
 
 test("count rows below trashed owners", async () => {
     // snapshot a board and one in the trash, then comment on both
-    const environment = testSimulation().environment("test");
-    const opened = await TestDatabase.create([board, comment], { environment, isMigrated: true });
-    onTestFinished(() => opened.close());
-    const { database } = opened;
+    const { environment, database } = await openTables([board, comment]);
     await database.transaction(async (transaction) => {
         await transaction.insert(board).values([{ id: "b1" }, { id: "b2", deletedAt: 1 }]);
     });

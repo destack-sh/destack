@@ -66,45 +66,34 @@ test("read when a time changes next", () => {
     });
 });
 
-test("read times by placeholder", () => {
-    const time = now.start("week").minus({ days: 1 }).microseconds();
-
-    expect({
-        parsed: Now.parse(time.placeholder),
-        other: Now.parse("owner"),
-    }).toEqual({ parsed: time, other: undefined });
-});
-
-test("bind placeholders by a reader", () => {
+test("write and bind times by placeholder", () => {
+    // compare by a time, a time's placeholder and another value's placeholder
+    const time = now.minus({ hours: 1 });
     const condition = {
         dueAt: { lt: now.start("day") },
-        OR: [{ seenAt: { gte: { placeholder: now.minus({ hours: 1 }).placeholder } } }],
+        OR: [{ seenAt: { gte: { placeholder: time.placeholder } } }],
         owner: { placeholder: "owner" },
     };
-
-    expect(Condition.bind(condition, read)).toEqual({
+    const written = Condition.json(condition);
+    const bound = {
         dueAt: { lt: Date.UTC(2026, 10, 18, 23) },
         OR: [{ seenAt: { gte: NOON - 3_600_000 } }],
         owner: "user-1",
+    };
+    expect({
+        parsed: [Now.parse(time.placeholder), Now.parse("owner")],
+        written,
+        bound: [Condition.bind(condition, read), Condition.bind(written, read)],
+    }).toEqual({
+        parsed: [time, undefined],
+        written: { ...condition, dueAt: { lt: { placeholder: "now1_0_day" } } },
+        bound: [bound, bound],
     });
-});
 
-test("refuse a placeholder no time reads", () => {
-    const condition = { owner: { placeholder: "owner" } };
-
+    // refuse a placeholder that the reader does not know
     expect(() => Condition.bind(condition, (name) => Moment.read(VIENNA, name))).toThrow(
         DatabaseError.of("QUERY_INVALID", "placeholder 'owner' is invalid: missing value"),
     );
-});
-
-test("write placeholders as JSON", () => {
-    const condition = { dueAt: { lt: now.start("day") }, owner: { placeholder: "owner" } };
-    const written = Condition.json(condition);
-
-    expect({ written, bound: Condition.bind(written, read) }).toEqual({
-        written: { dueAt: { lt: { placeholder: "now1_0_day" } }, owner: { placeholder: "owner" } },
-        bound: Condition.bind(condition, read),
-    });
 });
 
 test("round dates by zone", () => {

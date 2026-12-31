@@ -1,10 +1,9 @@
-import { expect, onTestFinished, test } from "@destack/test";
+import { expect, test } from "@destack/test";
 import { text } from "../table/column.ts";
 import { uniqueIndex } from "../table/constraint.ts";
 import { defineTable, TABLE } from "../table/table.ts";
-import { TestDatabase } from "../test/database.ts";
 import { classifyError, DatabaseError, type NameTable, isAborted, violatedKeyOf } from "./error.ts";
-import { testSimulation } from "@destack/test/world";
+import { openTables } from "../test/open.ts";
 
 /** Notes as a database declares them, their title column named apart from its property. */
 const NOTES: NameTable = new Map([
@@ -71,17 +70,10 @@ test("detect aborted transactions", () => {
 });
 
 test("read duplicate key columns", async () => {
-    // run in a world of its own
-    const world = testSimulation().environment("test");
-
     // insert two labels of one folder under one name
-    const storage = await TestDatabase.create([label], {
-        environment: world,
-        isMigrated: true,
-    });
-    onTestFinished(() => storage.close());
-    await storage.database.insert(label).values({ id: "l1", folder: "inbox", name: "red" });
-    const failure = await storage.database
+    const { database } = await openTables([label]);
+    await database.insert(label).values({ id: "l1", folder: "inbox", name: "red" });
+    const failure = await database
         .insert(label)
         .values({ id: "l2", folder: "inbox", name: "red" })
         .then(

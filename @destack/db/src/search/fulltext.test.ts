@@ -18,6 +18,7 @@ import { Search } from "./search.ts";
 import { schema } from "@destack/schema";
 import { testSimulation } from "@destack/test/world";
 import { TEST_SCOPE } from "../test/database.ts";
+import { openTables } from "../test/open.ts";
 
 /** Notes before their text is searched. */
 const plainNote = defineTable(
@@ -312,10 +313,8 @@ test("score every script alike", async () => {
 
 test("search the string values and items of a JSON column", async () => {
     // store deals, then change one's values
-    const environment = testSimulation().environment("test");
-    const storage = await TestDatabase.create([deal], { environment, isMigrated: true });
-    onTestFinished(() => storage.close());
-    await storage.database.transaction((transaction) =>
+    const { database } = await openTables([deal]);
+    await database.transaction((transaction) =>
         transaction
             .insert(deal)
             .values([
@@ -336,7 +335,7 @@ test("search the string values and items of a JSON column", async () => {
             ])
             .execute(),
     );
-    await storage.database.transaction(
+    await database.transaction(
         async (transaction) =>
             await transaction
                 .update(deal)
@@ -345,9 +344,9 @@ test("search the string values and items of a JSON column", async () => {
     );
 
     // find string values and items by prefix in SQL and memory, never keys, numbers or booleans
-    const rows = await storage.database.select().from(deal).orderBy(asc(deal.id));
+    const rows = await database.select().from(deal).orderBy(asc(deal.id));
     const found = async (search: string) => {
-        const selected = await storage.database
+        const selected = await database
             .select({ id: deal.id })
             .from(deal)
             .where(Condition.render({ SEARCH: search }, deal))
@@ -378,22 +377,20 @@ test("search the string values and items of a JSON column", async () => {
 
 test("look up by key", async () => {
     // index more rows than one statement takes, then change them all
-    const environment = testSimulation().environment("test");
-    const storage = await TestDatabase.create([note], { environment, isMigrated: true });
-    onTestFinished(() => storage.close());
+    const { database } = await openTables([note]);
     const ids = Array.from({ length: 1200 }, (_, index) => `N-${String(index)}`);
-    await storage.database.transaction((transaction) =>
+    await database.transaction((transaction) =>
         transaction
             .insert(note)
             .values(ids.map((id) => ({ id, scope: "s", title: `First ${id}`, body: null })))
             .execute(),
     );
-    await storage.database.transaction(
+    await database.transaction(
         async (transaction) => await transaction.update(note).set({ title: "Second" }),
     );
     const count = async (typed: string) =>
         (
-            await storage.database
+            await database
                 .select({ id: note.id })
                 .from(note)
                 .where(Condition.render({ SEARCH: typed }, note))
@@ -401,9 +398,9 @@ test("look up by key", async () => {
     expect([await count("first"), await count("second")]).toEqual([0, 1200]);
 
     // scan no table in SQLite
-    if (storage.database.dialect === "sqlite") {
+    if (database.dialect === "sqlite") {
         const where = Condition.render({ SEARCH: "second" }, note);
-        const steps = await storage.database.transaction((transaction) =>
+        const steps = await database.transaction((transaction) =>
             transaction.execute(
                 sql`EXPLAIN QUERY PLAN SELECT id FROM ${note} WHERE ${where}`,
                 schema.looseObject({ detail: schema.string() }),

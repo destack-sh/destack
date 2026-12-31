@@ -14,6 +14,7 @@ test("parse filter comparisons", () => {
             "priority >= 2",
             "status != done",
             "title:plan",
+            "title:50%_off",
             "deletedAt = null",
             "deletedAt != null",
             "title = plan*",
@@ -28,6 +29,7 @@ test("parse filter comparisons", () => {
         { priority: { gte: 2 } },
         { status: { ne: "done" } },
         { title: { ilike: "%plan%" } },
+        { title: { ilike: "%50\\%\\_off%" } },
         { deletedAt: { isNull: true } },
         { deletedAt: { isNotNull: true } },
         { title: { like: "plan%" } },
@@ -105,17 +107,24 @@ test("write conditions as the filters that read them", () => {
     );
 });
 
-test("refuse conditions a filter cannot write", async () => {
-    // refuse a one-character pattern
-    expect(await refusal(() => Filter.format({ title: { like: "pl_n" } }))).toEqual([
-        "BAD_REQUEST",
-        "QUERY_INVALID",
-        'condition {"like":"pl_n"} is invalid: a filter cannot write it',
+test("refuse unknown fields and conditions without a filter", async () => {
+    // filter by a field the caller may not read, and write a one-character pattern
+    const fields = new Set(["status", "title", "owner"]);
+    expect([
+        await refusal(() => Filter.parse("secret = x", { fields })),
+        await refusal(() => Filter.format({ title: { like: "pl_n" } })),
+    ]).toEqual([
+        [
+            "BAD_REQUEST",
+            "QUERY_INVALID",
+            "filter 'secret = x' is invalid: 'unknown field secret' at 0",
+        ],
+        [
+            "BAD_REQUEST",
+            "QUERY_INVALID",
+            'condition {"like":"pl_n"} is invalid: a filter cannot write it',
+        ],
     ]);
-});
-
-test("escape a pattern", () => {
-    expect(Filter.parse("title:50%_off")).toEqual({ title: { ilike: "%50\\%\\_off%" } });
 });
 
 test("read filters as people type them", () => {
@@ -188,65 +197,29 @@ test("decide filters like SQL", () => {
     ]);
 });
 
-test("refuse unfilterable fields", async () => {
-    // refuse a field the caller may not filter by
-    expect(
-        await refusal(() =>
-            Filter.parse("secret = x", { fields: new Set(["status", "title", "owner"]) }),
-        ),
-    ).toEqual([
-        "BAD_REQUEST",
-        "QUERY_INVALID",
-        "filter 'secret = x' is invalid: 'unknown field secret' at 0",
-    ]);
-});
-
-test("tell compact restrictions from titles and addresses", () => {
-    const words = [
-        "cost:12",
-        "cost>=2",
-        "review-state=open",
-        "Plan: launch",
-        "https://a.test",
-        "a",
-    ];
-    expect(words.map((word) => Filter.isCompact(word))).toEqual([
-        true,
-        true,
-        true,
-        false,
-        false,
-        false,
-    ]);
-});
-
 test("tell restrictions from plain words", () => {
-    // tell restrictions from plain words
+    // decide words by the fields of a table
     const fields = new Set(["status", "parent", "estimate"]);
-    const words = [
+    const restrictions = [
         "status:backlog",
         "estimate>=2",
         "parent.title:Launch",
         "has:parent",
         "no:status",
         "status = backlog AND estimate <= 2",
+    ];
+    const plain = [
         "TASK-2",
         "task-01a299b3-5504-702e-ad9a-b9000000b415",
         "title:Plans",
         "status",
         "Plan: the launch",
     ];
-    expect(words.map((word) => Filter.isRestriction(word, fields))).toEqual([
-        true,
-        true,
-        true,
-        true,
-        true,
-        true,
-        false,
-        false,
-        false,
-        false,
-        false,
-    ]);
+    const isRestriction = (word: string) => Filter.isRestriction(word, fields);
+    expect([...restrictions, ...plain].filter(isRestriction)).toEqual(restrictions);
+
+    // decide words by their form alone
+    const compact = ["cost:12", "cost>=2", "review-state=open"];
+    const titles = ["Plan: launch", "https://a.test", "a"];
+    expect([...compact, ...titles].filter((word) => Filter.isCompact(word))).toEqual(compact);
 });

@@ -1,11 +1,10 @@
 import { schema } from "@destack/schema";
 import { sql } from "../sql/index.ts";
-import { expect, onTestFinished, test } from "@destack/test";
-import { TestDatabase } from "../test/database.ts";
+import { expect, test } from "@destack/test";
 import { defineTable } from "../table/table.ts";
 import { integer, text } from "../table/column.ts";
 import { jsonElements, Statement, textElements } from "./statement.ts";
-import { testSimulation } from "@destack/test/world";
+import { openTables } from "../test/open.ts";
 
 /** Write identifiers as the JSON rows a listed statement reads. */
 function ids(values: readonly string[]): string {
@@ -40,23 +39,16 @@ function ranked(rows: readonly Record<string, unknown>[]) {
 }
 
 test("rerun rendered statements", async () => {
-    // run in a world of its own
-    const world = testSimulation().environment("test");
-
-    const storage = await TestDatabase.create([item], {
-        environment: world,
-        isMigrated: true,
-    });
-    onTestFinished(() => storage.close());
-    await storage.database.insert(item).values([
+    const { database } = await openTables([item]);
+    await database.insert(item).values([
         { id: "a", rank: 1 },
         { id: "b", rank: 2 },
         { id: "c", rank: 3 },
     ]);
 
     // read through one statement with different values
-    const outside = await rankQuery.all(storage.database, { ids: ids(["a", "c"]), minimum: 1 });
-    const inside = await storage.database.transaction((transaction) =>
+    const outside = await rankQuery.all(database, { ids: ids(["a", "c"]), minimum: 1 });
+    const inside = await database.transaction((transaction) =>
         rankQuery.all(transaction, { ids: ids(["a", "b", "c"]), minimum: 2 }),
     );
     expect([ranked(outside), ranked(inside)]).toEqual([
@@ -73,12 +65,10 @@ test("rerun rendered statements", async () => {
 
 test("select JSON strings in order", async () => {
     // keep one row with an array of strings
-    const world = testSimulation().environment("test");
-    const storage = await TestDatabase.create([item], { environment: world, isMigrated: true });
-    onTestFinished(() => storage.close());
+    const { database } = await openTables([item]);
 
     // read the strings ordered by their position
-    const rows = await storage.database.execute(
+    const rows = await database.execute(
         sql`SELECT listed.value AS value FROM ${textElements(sql`${JSON.stringify(["c", "a", "b"])}`, "listed")} ORDER BY listed.key`,
         schema.object({ value: schema.string() }),
     );

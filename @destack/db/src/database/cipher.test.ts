@@ -5,9 +5,10 @@ import { Transaction } from "../log/commit.ts";
 import { asc, eq, sql } from "../sql/index.ts";
 import { boolean, json, text } from "../table/column.ts";
 import { defineTable, TABLE } from "../table/table.ts";
-import { TEST_CIPHER, TestDatabase } from "../test/database.ts";
+import { TEST_CIPHER } from "../test/database.ts";
 import { testSimulation } from "@destack/test/world";
 import { TEST_SCOPE } from "../test/database.ts";
+import { openTables } from "../test/open.ts";
 
 /** Credentials with a randomized encrypted secret and a deterministic encrypted token. */
 const credential = defineTable(
@@ -46,12 +47,7 @@ const Stored = schema.array(schema.object({ secret: schema.string(), token: sche
 
 /** Open a migrated database with two credentials. */
 async function open() {
-    const storage = await TestDatabase.create([credential], {
-        environment: testSimulation().environment("test"),
-        isMigrated: true,
-    });
-    onTestFinished(() => storage.close());
-    const { database } = storage;
+    const { database } = await openTables([credential]);
     await database.transaction((transaction) =>
         transaction
             .insert(credential)
@@ -201,20 +197,13 @@ test("return decrypted written rows", async () => {
 });
 
 test("decrypt JSON and booleans", async () => {
-    // run in a world of its own
-    const world = testSimulation().environment("test");
-
     // write an encrypted JSON value and an encrypted flag
-    const storage = await TestDatabase.create([subscription], {
-        environment: world,
-        isMigrated: true,
-    });
-    onTestFinished(() => storage.close());
+    const { database } = await openTables([subscription]);
     const endpoint = { url: "https://push.example.com/1", keys: { auth: "a", p256dh: "b" } };
-    await storage.database.insert(subscription).values({ id: "s", endpoint, isMuted: true });
+    await database.insert(subscription).values({ id: "s", endpoint, isMuted: true });
 
     // read them back as written
-    expect(await storage.database.select().from(subscription)).toEqual([
+    expect(await database.select().from(subscription)).toEqual([
         { id: "s", endpoint, isMuted: true },
     ]);
 });

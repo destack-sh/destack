@@ -1,10 +1,9 @@
-import { expect, onTestFinished, test } from "@destack/test";
+import { expect, test } from "@destack/test";
 import { schema } from "@destack/schema";
 import { integer, text } from "./column.ts";
 import { check } from "./constraint.ts";
 import { defineTable } from "./table.ts";
-import { TestDatabase } from "../test/database.ts";
-import { testSimulation } from "@destack/test/world";
+import { openTables } from "../test/open.ts";
 
 /** Commits of a repository, each check one condition operator. */
 const commit = defineTable(
@@ -65,15 +64,7 @@ const KEPT = {
 };
 
 test("refuse failed checks", async () => {
-    // run in a world of its own
-    const world = testSimulation().environment("test");
-
-    const storage = await TestDatabase.create([commit], {
-        environment: world,
-        isMigrated: true,
-    });
-    onTestFinished(() => storage.close());
-    const database = storage.database;
+    const { database } = await openTables([commit]);
 
     // insert a valid row, then one breaking each check
     await database.insert(commit).values(KEPT);

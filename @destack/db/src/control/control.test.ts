@@ -3,6 +3,7 @@ import { DatabaseError } from "../error/index.ts";
 import { expect, onTestFinished, test, vi } from "@destack/test";
 import { Recording } from "@destack/test/scenario";
 import {
+    type Column,
     Condition,
     defineRelations,
     defineTable,
@@ -10,19 +11,26 @@ import {
     json,
     inArray,
     integer,
+    type InsertValue,
     type Table,
     text,
     lock,
 } from "../index.ts";
 import { Composite } from "../table/composite.ts";
 import { schema } from "@destack/schema";
-import type { Projection } from "../database.ts";
 import { TestDatabase } from "../test/index.ts";
 import { planOf } from "../test/plan.ts";
 import { testSimulation } from "@destack/test/world";
 import { testHost } from "@destack/test/host";
 import { canonicalize, nth, found, PlainDate, TimeZone } from "@destack/schema";
-import { ControlLoop, type Controller, type Cursor, type Watch } from "./control.ts";
+import {
+    ControlLoop,
+    type Controller,
+    type ControllerSet,
+    type Cursor,
+    type Projection,
+    type Watch,
+} from "./control.ts";
 import { now } from "../query/now.ts";
 import { render } from "../sql/index.ts";
 import type { Watermark } from "../log/index.ts";
@@ -233,8 +241,9 @@ async function waitEqual<Value>(simulation: Simulation, read: () => Value, expec
 }
 
 /** Open a world's database with jobs and locks, and a helper writing jobs. */
-async function openJobs(simulation: Simulation, tables: readonly Table[] = [job, note, lock]) {
+async function openJobs(tables: readonly Table[] = [job, note, lock]) {
     // read the world's telemetry, refusing failures the test does not take at its end
+    const simulation = testSimulation();
     const world = simulation.environment("test");
     const recorded = simulation.telemetry;
     const telemetry = TestTelemetry.of(recorded);
@@ -244,15 +253,99 @@ async function openJobs(simulation: Simulation, tables: readonly Table[] = [job,
     const storage = await TestDatabase.create(tables, { environment: world, isMigrated: true });
     onTestFinished(() => storage.close());
     const { database } = storage;
-    const write = (rows: readonly { id: string; status: string; dueAt: number }[]) =>
-        database.transaction((transaction) =>
-            transaction
-                .insert(job)
-                .values(rows.map((row) => ({ ...row, scope: "space" })))
-                .execute(),
+    const write = async (
+        rows: readonly { id: string; status: string; dueAt: number; scope?: string }[],
+    ) =>
+        await insert(
+            database,
+            job,
+            rows.map((row) => ({ scope: "space", ...row })),
         );
 
-    return { storage, database, write, world, recorded, telemetry };
+    return { simulation, storage, database, write, world, recorded, telemetry };
+}
+
+/** Insert rows in a transaction. */
+async function insert<Definition extends Table>(
+    database: DatabaseConnection,
+    table: Definition,
+    values: InsertValue<Definition> | readonly InsertValue<Definition>[],
+) {
+    await database.transaction((transaction) => transaction.insert(table).values(values).execute());
+}
+
+/** Change the row of an identifier in a transaction. */
+async function update<Definition extends Table & { readonly id: Column }>(
+    database: DatabaseConnection,
+    table: Definition,
+    id: string,
+    values: Partial<InsertValue<Definition>>,
+) {
+    await database.transaction((transaction) =>
+        transaction.update(table).set(values).where(eq(table.id, id)).execute(),
+    );
+}
+
+/** Record the times a loop sets its host's alarm to past a start, null where it clears it. */
+function recordAlarms(start: number) {
+    const alarms: (number | null)[] = [];
+    const alarm = {
+        setAlarm: async (at: number) => void alarms.push(at - start),
+        deleteAlarm: async () => void alarms.push(null),
+    };
+
+    return { alarms, alarm };
+}
+
+/** Fill the kinds of jobs a set leaves out. */
+function setOf(set: Partial<ControllerSet>): ControllerSet {
+    return { controllers: [], projections: [], cursors: [], ...set };
+}
+
+/** Run a loop of one set, until the test ends or closes it. */
+function run(
+    database: DatabaseConnection,
+    set: Partial<ControllerSet>,
+    options?: ConstructorParameters<typeof ControlLoop>[2],
+) {
+    const loop = new ControlLoop(database, [setOf(set)], options);
+
+    return { loop, tasks: running(loop) };
+}
+
+/** Describe a projection of the spaces with notes. */
+function spacesOf(project: Projection["project"], options: Partial<Projection> = {}): Projection {
+    return {
+        name: "note-spaces",
+        key: "scope",
+        reads: [{ table: note, fields: ["scope"], on: { scope: "scope" } }],
+        all: [{ table: note, column: "scope" }],
+        result: "rows",
+        project,
+        ...options,
+    };
+}
+
+/** Describe a controller closing each job it reconciles, recording when past a start. */
+function closing(
+    database: DatabaseConnection,
+    clock: Simulation["clock"],
+    reconciled: [string, number][],
+    when: Controller<typeof job>["when"] = { status: "open", dueAt: { lte: now } },
+): Controller<typeof job> {
+    const start = clock.now();
+
+    return {
+        name: "job",
+        table: job,
+        when,
+        reconcile: async (rows) => {
+            for (const { id } of rows) {
+                reconciled.push([id, clock.now() - start]);
+                await update(database, job, id, { status: "done" });
+            }
+        },
+    };
 }
 
 /** Describe a controller of open jobs that records each it reconciles. */
@@ -270,38 +363,32 @@ function recording(reconciled: string[]): Controller<typeof job> {
 /** Fail a database's next transaction, before it runs or once it committed. */
 function failNext(database: DatabaseConnection, when: "before" | "after"): void {
     const transact = database.transaction.bind(database);
-    database.transaction = async (run, options) => {
+    database.transaction = async (call, options) => {
         // run only this one otherwise
         database.transaction = transact;
         if (when === "after") {
-            await transact(run, options);
+            await transact(call, options);
         }
         throw new Error("the connection was lost");
     };
 }
 
 /** Run a loop until the test ends. */
-function running(loop: ControlLoop): void {
+function running(loop: ControlLoop): TaskGroup {
     const tasks = new TaskGroup();
     tasks.run((signal) => loop.run(signal));
-    onTestFinished(async () => {
-        await tasks.close();
-    });
+    onTestFinished(() => tasks.close());
+
+    return tasks;
 }
 
 test("reconcile pending rows", async () => {
     // record an open job, a done one and a refused one
-    await using simulation = testSimulation();
-    const { database, write, telemetry } = await openJobs(simulation);
-    await database.transaction((transaction) =>
-        transaction
-            .insert(job)
-            .values([
-                { id: "open", scope: "space", status: "open", dueAt: 0 },
-                { id: "done", scope: "space", status: "done", dueAt: 0 },
-            ])
-            .execute(),
-    );
+    const { simulation, database, write, telemetry } = await openJobs();
+    await insert(database, job, [
+        { id: "open", scope: "space", status: "open", dueAt: 0 },
+        { id: "done", scope: "space", status: "done", dueAt: 0 },
+    ]);
 
     // close each reconciled job, refusing "refused" once
     const reconciled: string[] = [];
@@ -317,14 +404,10 @@ test("reconcile pending rows", async () => {
                 isRefusing = false;
                 throw Failure.error(Failure.http("PRECONDITION_FAILED", "refused"));
             }
-            await database.transaction((transaction) =>
-                transaction.update(job).set({ status: "done" }).where(eq(job.id, row.id)).execute(),
-            );
+            await update(database, job, row.id, { status: "done" });
         },
     };
-    running(
-        new ControlLoop(database, [{ projections: [], controllers: [controller], cursors: [] }]),
-    );
+    run(database, { controllers: [controller] });
 
     // reconcile the listed job, then the written ones entering pending
     await waitEqual(simulation, () => reconciled, ["open"]);
@@ -335,9 +418,7 @@ test("reconcile pending rows", async () => {
     await waitEqual(simulation, () => reconciled.toSorted(), ["later", "open", "refused"]);
 
     // reconcile the refused job again on its next change
-    await database.transaction((transaction) =>
-        transaction.update(job).set({ dueAt: 1 }).where(eq(job.id, "refused")).execute(),
-    );
+    await update(database, job, "refused", { dueAt: 1 });
     await waitEqual(simulation, () => reconciled.toSorted(), [
         "later",
         "open",
@@ -358,8 +439,7 @@ test("reconcile pending rows", async () => {
 
 test("pass a change's watermarks", async () => {
     // note each pass's watermarks
-    await using simulation = testSimulation();
-    const { database, write } = await openJobs(simulation);
+    const { simulation, database, write } = await openJobs();
     await write([{ id: "listed", status: "open", dueAt: 0 }]);
     const passes: (readonly Watermark[])[] = [];
     const controller: Controller<typeof job> = {
@@ -370,9 +450,7 @@ test("pass a change's watermarks", async () => {
             passes.push(reconciliation.after);
         },
     };
-    running(
-        new ControlLoop(database, [{ projections: [], controllers: [controller], cursors: [] }]),
-    );
+    run(database, { controllers: [controller] });
 
     // open a job after a watermark
     await waitEqual(simulation, () => passes, [[]]);
@@ -389,11 +467,10 @@ test("pass a change's watermarks", async () => {
 
 test("report why keys are due", async () => {
     // record a job open at the start
-    await using simulation = testSimulation();
-    const { database, write, recorded } = await openJobs(simulation);
+    const { simulation, database, write, world, recorded } = await openJobs();
     await write([{ id: "listed", status: "open", dueAt: 0 }]);
 
-    // close each reconciled job
+    // close each reconciled job, from a loop started within a span
     const reconciled: string[] = [];
     const controller: Controller<typeof job> = {
         name: "job",
@@ -402,17 +479,14 @@ test("report why keys are due", async () => {
         reconcile: async (rows) => {
             const row = nth(rows, 0);
             reconciled.push(row.id);
-            await database.transaction((transaction) =>
-                transaction.update(job).set({ status: "done" }).where(eq(job.id, row.id)).execute(),
-            );
+            await update(database, job, row.id, { status: "done" });
         },
     };
-    running(
-        new ControlLoop(
-            database,
-            [{ projections: [], controllers: [controller], cursors: [] }],
-            {},
-        ),
+    const scope = TelemetryScope.of(import.meta.destack.package, world.telemetry);
+    await scope.span(
+        "test.start",
+        {},
+        async () => void run(database, { controllers: [controller] }),
     );
 
     // open another job once the listed one is reconciled
@@ -420,7 +494,7 @@ test("report why keys are due", async () => {
     await write([{ id: "written", status: "open", dueAt: 0 }]);
     await waitEqual(simulation, () => reconciled, ["listed", "written"]);
 
-    // run the listed job by the start's listing, and the written one by its change, linked to its transaction's span
+    // run the listed job by the start's listing, and the written one by its change, each in a trace of its own
     const names = new Map(recorded.spans.map((span) => [span.spanContext().spanId, span.name]));
     const passes = recorded.spans
         .filter((span) => span.name === "destack.controller.pass")
@@ -432,63 +506,25 @@ test("report why keys are due", async () => {
                 link.attributes?.["db.collection.name"],
             ]),
         ]);
-    expect(passes).toEqual([
-        ['{"id":"listed"}', "start", []],
+    const traces = recorded.spans
+        .filter((span) => ["test.start", "destack.controller.pass"].includes(span.name))
+        .map((span) => span.spanContext().traceId);
+    expect([new Set(traces).size, passes]).toEqual([
+        3,
         [
-            '{"id":"written"}',
-            "change",
-            [["destack.transaction.run", "destack__db__controller_job"]],
+            ['{"id":"listed"}', "start", []],
+            [
+                '{"id":"written"}',
+                "change",
+                [["destack.transaction.run", "destack__db__controller_job"]],
+            ],
         ],
     ]);
 });
 
-test("trace a loop apart from its starter", async () => {
-    // start a loop within a span that ends at once
-    const simulation = testSimulation();
-    const { database, write, world, recorded } = await openJobs(simulation);
-    const reconciled: string[] = [];
-    const loop = new ControlLoop(database, [
-        {
-            controllers: [
-                {
-                    name: "jobs",
-                    table: job,
-                    when: { status: "open" },
-                    reconcile: async (rows) => {
-                        reconciled.push(nth(rows, 0).id);
-                    },
-                } satisfies Controller<typeof job>,
-            ],
-            projections: [],
-            cursors: [],
-        },
-    ]);
-    const scope = TelemetryScope.of(import.meta.destack.package, world.telemetry);
-    await scope.span("test.start", {}, async () => running(loop));
-
-    // select two batches after it ended
-    await loop.idle();
-    await write([{ id: "first", status: "open", dueAt: 0 }]);
-    await waitEqual(simulation, () => reconciled, ["first"]);
-    await write([{ id: "second", status: "open", dueAt: 0 }]);
-    await waitEqual(simulation, () => reconciled, ["first", "second"]);
-
-    // expect a trace of its own for each batch
-    const traces = Map.groupBy(recorded.spans, (span) => span.spanContext().traceId);
-    const started = [...traces.values()]
-        .map((spans) => spans.map((span) => span.name))
-        .filter((names) => names.includes("test.start"));
-    expect(started).toEqual([["test.start"]]);
-    const selecting = [...traces.values()].map(
-        (spans) => spans.filter((span) => span.name === "destack.controller.select").length,
-    );
-    expect(selecting.filter((count) => count > 0)).toEqual([1, 1]);
-});
-
 test("reconcile when time comes due", async () => {
     // record jobs due later, one already due, and a done one never due
-    const simulation = testSimulation();
-    const { database, write } = await openJobs(simulation);
+    const { simulation, database, write } = await openJobs();
     const clock = simulation.clock;
     const started = clock.now();
     await write([
@@ -499,40 +535,9 @@ test("reconcile when time comes due", async () => {
 
     // reconcile the open jobs due now, closing each
     const reconciled: [string, number][] = [];
-    const alarms: (number | null)[] = [];
-    const controller: Controller<typeof job> = {
-        name: "job",
-        table: job,
-        when: { status: "open", dueAt: { lte: now } },
-        reconcile: async (rows) => {
-            for (const row of rows) {
-                reconciled.push([row.id, clock.now() - started]);
-                await database.transaction((transaction) =>
-                    transaction
-                        .update(job)
-                        .set({ status: "done" })
-                        .where(eq(job.id, row.id))
-                        .execute(),
-                );
-            }
-        },
-    };
-    const loop = new ControlLoop(
-        database,
-        [{ projections: [], controllers: [controller], cursors: [] }],
-        {
-            alarm: {
-                setAlarm: async (at) => {
-                    alarms.push(at - started);
-                },
-                deleteAlarm: async () => {
-                    alarms.push(null);
-                },
-            },
-        },
-    );
-    const tasks = new TaskGroup();
-    tasks.run((signal) => loop.run(signal));
+    const { alarms, alarm } = recordAlarms(started);
+    const controller = closing(database, simulation.clock, reconciled);
+    const { loop, tasks } = run(database, { controllers: [controller] }, { alarm });
 
     // run the due job, then each later one at its time, and clear the alarm once none waits
     await loop.idle();
@@ -553,13 +558,12 @@ test("reconcile when time comes due", async () => {
 
 test("set the alarm once every controller is listed", async () => {
     // record a job due later
-    await using simulation = testSimulation();
-    const { database, write } = await openJobs(simulation);
+    const { simulation, database, write } = await openJobs();
     const started = simulation.clock.now();
     await write([{ id: "later", status: "open", dueAt: started + 60_000 }]);
 
     // list it before a projection that reads its keys in several steps and is due at once
-    const alarms: (number | null)[] = [];
+    const { alarms, alarm } = recordAlarms(started);
     const later: Controller<typeof job> = {
         name: "later",
         table: job,
@@ -574,21 +578,7 @@ test("set the alarm once every controller is listed", async () => {
         result: "process",
         project: async () => {},
     };
-    const loop = new ControlLoop(
-        database,
-        [{ projections: [scopes], controllers: [later], cursors: [] }],
-        {
-            alarm: {
-                setAlarm: async (at) => {
-                    alarms.push(at - started);
-                },
-                deleteAlarm: async () => {
-                    alarms.push(null);
-                },
-            },
-        },
-    );
-    running(loop);
+    const { loop } = run(database, { projections: [scopes], controllers: [later] }, { alarm });
 
     // set the alarm to the projection's key first, then to the later job
     await loop.idle();
@@ -597,8 +587,7 @@ test("set the alarm once every controller is listed", async () => {
 
 test("set the alarm to the next due key beside a synced follow", async () => {
     // record a followed job and one due later
-    await using simulation = testSimulation();
-    const { database, write } = await openJobs(simulation);
+    const { simulation, database, write } = await openJobs();
     const { clock } = simulation;
     const started = clock.now();
     await write([
@@ -608,7 +597,7 @@ test("set the alarm to the next due key beside a synced follow", async () => {
 
     // follow the one until stopped, and close the other as it comes due
     const reconciled: [string, number][] = [];
-    const alarms: (number | null)[] = [];
+    const { alarms, alarm } = recordAlarms(started);
     const followed: Controller<typeof job> = {
         name: "followed",
         table: job,
@@ -625,42 +614,15 @@ test("set the alarm to the next due key beside a synced follow", async () => {
         reconcile: async (rows) => {
             for (const row of rows) {
                 reconciled.push([row.id, clock.now() - started]);
-                await database.transaction((transaction) =>
-                    transaction
-                        .update(job)
-                        .set({ status: "done" })
-                        .where(eq(job.id, row.id))
-                        .execute(),
-                );
+                await update(database, job, row.id, { status: "done" });
             }
         },
     };
-    const loop = new ControlLoop(
-        database,
-        [{ projections: [], controllers: [followed, due], cursors: [] }],
-        {
-            alarm: {
-                setAlarm: async (at) => {
-                    alarms.push(at - started);
-                },
-                deleteAlarm: async () => {
-                    alarms.push(null);
-                },
-            },
-        },
-    );
-    const tasks = new TaskGroup();
-    tasks.run((signal) => loop.run(signal));
+    const { loop, tasks } = run(database, { controllers: [followed, due] }, { alarm });
 
     // set the alarm to the later job once the follow synced, also after its row changed
     await loop.idle();
-    await database.transaction((transaction) =>
-        transaction
-            .update(job)
-            .set({ dueAt: started + 1 })
-            .where(eq(job.id, "followed"))
-            .execute(),
-    );
+    await update(database, job, "followed", { dueAt: started + 1 });
     await loop.idle();
 
     // close the later job at its time, and clear the alarm once none waits
@@ -675,8 +637,7 @@ test("set the alarm to the next due key beside a synced follow", async () => {
 
 test("reconcile each key once as its time comes due", async () => {
     // record jobs due at different times
-    await using simulation = testSimulation();
-    const { database, write } = await openJobs(simulation);
+    const { simulation, database, write } = await openJobs();
     const started = simulation.clock.now();
     await write([
         { id: "first", status: "open", dueAt: started },
@@ -694,11 +655,7 @@ test("reconcile each key once as its time comes due", async () => {
             reconciled.push(...rows.map((row) => row.id));
         },
     };
-    const loop = new ControlLoop(database, [
-        { projections: [], controllers: [controller], cursors: [] },
-    ]);
-    const tasks = new TaskGroup();
-    tasks.run((signal) => loop.run(signal));
+    const { loop, tasks } = run(database, { controllers: [controller] });
 
     // pass each job as it comes due, and one again once it changes
     const passes: string[][] = [];
@@ -709,13 +666,7 @@ test("reconcile each key once as its time comes due", async () => {
     await settle();
     await simulation.jump(started + 50);
     await settle();
-    await database.transaction((transaction) =>
-        transaction
-            .update(job)
-            .set({ dueAt: started + 10 })
-            .where(eq(job.id, "first"))
-            .execute(),
-    );
+    await update(database, job, "first", { dueAt: started + 10 });
     await settle();
     await simulation.jump(started + 80);
     await settle();
@@ -725,8 +676,7 @@ test("reconcile each key once as its time comes due", async () => {
 
 test("reconcile keys due at one time in the order they were enqueued", async () => {
     // reconcile one open job at a time
-    const simulation = testSimulation();
-    const { database, write } = await openJobs(simulation);
+    const { simulation, database, write } = await openJobs();
     const reconciled: string[] = [];
     const controller: Controller<typeof job> = {
         name: "job",
@@ -735,20 +685,11 @@ test("reconcile keys due at one time in the order they were enqueued", async () 
         reconcile: async (rows) => {
             for (const row of rows) {
                 reconciled.push(row.id);
-                await database.transaction((transaction) =>
-                    transaction
-                        .update(job)
-                        .set({ status: "done" })
-                        .where(eq(job.id, row.id))
-                        .execute(),
-                );
+                await update(database, job, row.id, { status: "done" });
             }
         },
     };
-    const loop = new ControlLoop(database, [
-        { projections: [], controllers: [controller], cursors: [] },
-    ]);
-    running(loop);
+    const { loop } = run(database, { controllers: [controller] });
     await loop.idle();
 
     // open jobs due at once, in no order of their names
@@ -761,29 +702,25 @@ test("reconcile keys due at one time in the order they were enqueued", async () 
 
 test("reconcile when a date comes due", async () => {
     // record reminders due today, tomorrow and the day after, in UTC as the loop reads days
-    const simulation = testSimulation();
-    const { database } = await openJobs(simulation, [reminder, lock]);
+    const { simulation, database } = await openJobs([reminder, lock]);
     const clock = simulation.clock;
     const started = clock.now();
     const day = (days: number) => PlainDate.add(TimeZone.date("UTC", started), { days });
     const midnight = (days: number) => TimeZone.instant("UTC", day(days), "00:00") - started;
-    await database.transaction((transaction) =>
-        transaction
-            .insert(reminder)
-            .values(
-                [0, 1, 2].map((days) => ({
-                    id: day(days),
-                    scope: "space",
-                    status: "open",
-                    dueOn: day(days),
-                })),
-            )
-            .execute(),
+    await insert(
+        database,
+        reminder,
+        [0, 1, 2].map((days) => ({
+            id: day(days),
+            scope: "space",
+            status: "open",
+            dueOn: day(days),
+        })),
     );
 
     // reconcile the open reminders due today, closing each
     const reconciled: [string, number][] = [];
-    const alarms: (number | null)[] = [];
+    const { alarms, alarm } = recordAlarms(started);
     const controller: Controller<typeof reminder> = {
         name: "reminder",
         table: reminder,
@@ -791,32 +728,11 @@ test("reconcile when a date comes due", async () => {
         reconcile: async (rows) => {
             for (const row of rows) {
                 reconciled.push([row.id, clock.now() - started]);
-                await database.transaction((transaction) =>
-                    transaction
-                        .update(reminder)
-                        .set({ status: "done" })
-                        .where(eq(reminder.id, row.id))
-                        .execute(),
-                );
+                await update(database, reminder, row.id, { status: "done" });
             }
         },
     };
-    const loop = new ControlLoop(
-        database,
-        [{ projections: [], controllers: [controller], cursors: [] }],
-        {
-            alarm: {
-                setAlarm: async (at) => {
-                    alarms.push(at - started);
-                },
-                deleteAlarm: async () => {
-                    alarms.push(null);
-                },
-            },
-        },
-    );
-    const tasks = new TaskGroup();
-    tasks.run((signal) => loop.run(signal));
+    const { loop, tasks } = run(database, { controllers: [controller] }, { alarm });
 
     // run today's reminder, then each later one at its day's midnight
     await loop.idle();
@@ -837,8 +753,7 @@ test("reconcile when a date comes due", async () => {
 
 test("reconcile ungrouped rows together", async () => {
     // record two open jobs before the start
-    await using simulation = testSimulation();
-    const { database, write } = await openJobs(simulation);
+    const { simulation, database, write } = await openJobs();
     await write([
         { id: "first", status: "open", dueAt: 0 },
         { id: "second", status: "open", dueAt: 0 },
@@ -867,10 +782,7 @@ test("reconcile ungrouped rows together", async () => {
             );
         },
     };
-    const loop = new ControlLoop(database, [
-        { projections: [], controllers: [controller], cursors: [] },
-    ]);
-    running(loop);
+    const { loop } = run(database, { controllers: [controller] });
 
     // take both at the start, then a later one alone
     await loop.idle();
@@ -880,8 +792,7 @@ test("reconcile ungrouped rows together", async () => {
 
 test("compare microsecond windows", async () => {
     // record jobs due in microseconds, one past the window and one inside it
-    const simulation = testSimulation();
-    const { database, write } = await openJobs(simulation);
+    const { simulation, database, write } = await openJobs();
     const clock = simulation.clock;
     const started = clock.now();
     await write([
@@ -891,27 +802,11 @@ test("compare microsecond windows", async () => {
 
     // close each job once it is 60 milliseconds old
     const reconciled: [string, number][] = [];
-    const controller: Controller<typeof job> = {
-        name: "job",
-        table: job,
-        when: { status: "open", dueAt: { lte: now.microseconds().minus({ milliseconds: 60 }) } },
-        reconcile: async (rows) => {
-            for (const row of rows) {
-                reconciled.push([row.id, clock.now() - started]);
-                await database.transaction((transaction) =>
-                    transaction
-                        .update(job)
-                        .set({ status: "done" })
-                        .where(eq(job.id, row.id))
-                        .execute(),
-                );
-            }
-        },
-    };
-    const loop = new ControlLoop(database, [
-        { projections: [], controllers: [controller], cursors: [] },
-    ]);
-    running(loop);
+    const controller = closing(database, simulation.clock, reconciled, {
+        status: "open",
+        dueAt: { lte: now.microseconds().minus({ milliseconds: 60 }) },
+    });
+    const { loop } = run(database, { controllers: [controller] });
 
     // close the old job at once, and the young one at the first millisecond past its window
     await loop.idle();
@@ -925,17 +820,11 @@ test("compare microsecond windows", async () => {
 
 test("wake by relation", async () => {
     // record an open job in each of two spaces, and relate a note to its space's jobs
-    await using simulation = testSimulation();
-    const { database } = await openJobs(simulation);
-    await database.transaction((transaction) =>
-        transaction
-            .insert(job)
-            .values([
-                { id: "first", scope: "space", status: "open", dueAt: 0 },
-                { id: "second", scope: "other", status: "open", dueAt: 0 },
-            ])
-            .execute(),
-    );
+    const { database } = await openJobs();
+    await insert(database, job, [
+        { id: "first", scope: "space", status: "open", dueAt: 0 },
+        { id: "second", scope: "other", status: "open", dueAt: 0 },
+    ]);
     const related = defineRelations({ note, job }, (relate) => ({
         note: { jobs: relate.many.job({ from: relate.note.scope, to: relate.job.scope }) },
     }));
@@ -951,17 +840,12 @@ test("wake by relation", async () => {
             reconciled.push(nth(rows, 0).id);
         },
     };
-    const loop = new ControlLoop(database, [
-        { controllers: [controller], projections: [], cursors: [] },
-    ]);
-    running(loop);
+    const { loop } = run(database, { controllers: [controller] });
     await loop.idle();
     const listed = reconciled.splice(0).toSorted();
 
     // reconcile the first again on a note in its space
-    await database.transaction((transaction) =>
-        transaction.insert(note).values({ id: "note", scope: "space" }).execute(),
-    );
+    await insert(database, note, { id: "note", scope: "space" });
     await loop.idle();
     expect({ listed, woken: reconciled }).toEqual({
         listed: ["first", "second"],
@@ -969,62 +853,14 @@ test("wake by relation", async () => {
     });
 });
 
-test("wake by stored condition", async () => {
-    // record two waiting jobs in one space, each waiting for a note of its own name
-    await using simulation = testSimulation();
-    const { database } = await openJobs(simulation, [waiter, note, lock]);
-    await database.transaction((transaction) =>
-        transaction
-            .insert(waiter)
-            .values([
-                { id: "first", scope: "space", condition: { id: "first" } },
-                { id: "second", scope: "space", condition: { id: "second" } },
-            ])
-            .execute(),
-    );
-
-    // reconcile a waiter once a note matching its condition changes
-    const reconciled: string[] = [];
-    const controller: Controller<typeof waiter> = {
-        name: "waiter",
-        table: waiter,
-        when: { scope: "space" },
-        reads: [
-            {
-                table: note,
-                fields: ["scope"],
-                matches: { conditions: (row) => [row["condition"]], where: { scope: "space" } },
-            },
-        ],
-        reconcile: async (rows) => {
-            reconciled.push(nth(rows, 0).id);
-        },
-    };
-    const loop = new ControlLoop(database, [
-        { controllers: [controller], projections: [], cursors: [] },
-    ]);
-    running(loop);
-    await loop.idle();
-    reconciled.splice(0);
-
-    // reconcile the second alone on the note it waits for
-    await database.transaction((transaction) =>
-        transaction.insert(note).values({ id: "second", scope: "space" }).execute(),
-    );
-    await loop.idle();
-    expect(reconciled).toEqual(["second"]);
-});
-
-test("wake by a stored condition on a composite", async () => {
+test("wake by a stored condition", async () => {
     // record a waiter for a pointer to the note 'second'
-    await using simulation = testSimulation();
-    const { database } = await openJobs(simulation, [waiter, pointer, lock]);
-    await database.transaction((transaction) =>
-        transaction
-            .insert(waiter)
-            .values({ id: "waiting", scope: "space", condition: { target: { id: "second" } } })
-            .execute(),
-    );
+    const { database } = await openJobs([waiter, pointer, lock]);
+    await insert(database, waiter, {
+        id: "waiting",
+        scope: "space",
+        condition: { target: { id: "second" } },
+    });
 
     // reconcile the waiter once a pointer matching its condition changes
     const reconciled: string[] = [];
@@ -1043,39 +879,28 @@ test("wake by a stored condition on a composite", async () => {
             reconciled.push(nth(rows, 0).id);
         },
     };
-    const loop = new ControlLoop(database, [
-        { controllers: [controller], projections: [], cursors: [] },
-    ]);
-    running(loop);
+    const { loop } = run(database, { controllers: [controller] });
     await loop.idle();
     reconciled.splice(0);
 
     // pass over a pointer to another note, then wake on a pointer to the awaited one
-    const insert = (id: string, target: string) =>
-        database.transaction((transaction) =>
-            transaction
-                .insert(pointer)
-                .values({ id, scope: "space", targetScope: "space", targetId: target })
-                .execute(),
-        );
-    await insert("other", "first");
+    const point = (id: string, target: string) =>
+        insert(database, pointer, { id, scope: "space", targetScope: "space", targetId: target });
+    await point("other", "first");
     await loop.idle();
     const passed = reconciled.splice(0);
-    await insert("awaited", "second");
+    await point("awaited", "second");
     await loop.idle();
     expect({ passed, woken: reconciled }).toEqual({ passed: [], woken: ["waiting"] });
 });
 
 test("refuse misplaced now comparisons", async () => {
-    await using simulation = testSimulation();
-    const { database } = await openJobs(simulation);
+    const { database } = await openJobs();
     const declare = (when: Controller<typeof job>["when"]) => () =>
         new ControlLoop(database, [
-            {
-                projections: [],
+            setOf({
                 controllers: [{ name: "job", table: job, when, reconcile: async () => {} }],
-                cursors: [],
-            },
+            }),
         ]);
 
     expect(declare({ dueAt: { gte: now } })).toThrow(
@@ -1088,8 +913,7 @@ test("refuse misplaced now comparisons", async () => {
 
 test("reconcile at an OR branch's time", async () => {
     // keep a done job due in a minute, pending while open or once due
-    await using simulation = testSimulation();
-    const { database, world, write } = await openJobs(simulation);
+    const { simulation, database, world, write } = await openJobs();
     const start = world.clock.now();
     await write([{ id: "later", status: "done", dueAt: start + 60_000 }]);
     const reconciled: number[] = [];
@@ -1099,20 +923,10 @@ test("reconcile at an OR branch's time", async () => {
         when: { OR: [{ status: "open" }, { dueAt: { lte: now } }] },
         reconcile: async (rows) => {
             reconciled.push(world.clock.now() - start);
-            await database.transaction((transaction) =>
-                transaction
-                    .update(job)
-                    .set({ dueAt: Number.MAX_SAFE_INTEGER })
-                    .where(eq(job.id, nth(rows, 0).id))
-                    .execute(),
-            );
+            await update(database, job, nth(rows, 0).id, { dueAt: Number.MAX_SAFE_INTEGER });
         },
     };
-    const loop = new ControlLoop(database, [
-        { controllers: [controller], projections: [], cursors: [] },
-    ]);
-    const tasks = new TaskGroup();
-    tasks.run((signal) => loop.run(signal));
+    const { loop, tasks } = run(database, { controllers: [controller] });
 
     // reconcile it at its due time, not before
     await loop.idle();
@@ -1123,62 +937,11 @@ test("reconcile at an OR branch's time", async () => {
     expect({ before, after: reconciled }).toEqual({ before: [], after: [60_000] });
 });
 
-test("select jobs by change", async () => {
-    // record an open job in each of two spaces
-    await using simulation = testSimulation();
-    const { database } = await openJobs(simulation);
-    await database.transaction((transaction) =>
-        transaction
-            .insert(job)
-            .values([
-                { id: "first", scope: "space", status: "open", dueAt: 0 },
-                { id: "second", scope: "other", status: "open", dueAt: 0 },
-            ])
-            .execute(),
-    );
-
-    // reconcile each space's jobs together, selected by a note in the space
-    const reconciled: string[] = [];
-    const controller: Controller<typeof job> = {
-        name: "job",
-        table: job,
-        when: { status: "open" },
-        by: ["scope"],
-        reads: [{ table: note, fields: ["scope"], on: { scope: "scope" } }],
-        reconcile: async (rows) => {
-            reconciled.push(rows.map((row) => row.id).join(","));
-        },
-    };
-    const loop = new ControlLoop(database, [
-        { controllers: [controller], projections: [], cursors: [] },
-    ]);
-    running(loop);
-    await loop.idle();
-
-    // reconcile a space's jobs again on a note in the space
-    await database.transaction((transaction) =>
-        transaction.insert(note).values({ id: "note", scope: "space" }).execute(),
-    );
-    await loop.idle();
-    expect(reconciled.toSorted()).toEqual(["first", "first", "second"]);
-});
-
 test("wake observations selectively", async () => {
     // record a job of a space, and an order there whose watches select it
-    await using simulation = testSimulation();
-    const { database } = await openJobs(simulation, [job, note, order, lock]);
-    await database.transaction((transaction) =>
-        transaction
-            .insert(job)
-            .values({ id: "first", scope: "space", status: "open", dueAt: 0 })
-            .execute(),
-    );
-    await database.transaction((transaction) =>
-        transaction
-            .insert(order)
-            .values({ id: "order", scope: "space", generation: 1, state: "new" })
-            .execute(),
-    );
+    const { database } = await openJobs([job, note, order, lock]);
+    await insert(database, job, { id: "first", scope: "space", status: "open", dueAt: 0 });
+    await insert(database, order, { id: "order", scope: "space", generation: 1, state: "new" });
 
     // count the passes of a controller watching desired changes, and of one observing too
     const counted = { desired: 0, observing: 0 };
@@ -1202,30 +965,17 @@ test("wake observations selectively", async () => {
             counted[name] += 1;
         },
     });
-    const loop = new ControlLoop(database, [
-        {
-            projections: [],
-            controllers: [controller("desired", false), controller("observing", true)],
-            cursors: [],
-        },
-    ]);
-    running(loop);
+    const { loop } = run(database, {
+        controllers: [controller("desired", false), controller("observing", true)],
+    });
     await loop.idle();
     const started = { ...counted };
 
     // update the order's state alone, then its desired state
-    await database.transaction((transaction) =>
-        transaction.update(order).set({ state: "running" }).where(eq(order.id, "order")).execute(),
-    );
+    await update(database, order, "order", { state: "running" });
     await loop.idle();
     const noted = { ...counted };
-    await database.transaction((transaction) =>
-        transaction
-            .update(order)
-            .set({ state: "new", generation: 2 })
-            .where(eq(order.id, "order"))
-            .execute(),
-    );
+    await update(database, order, "order", { state: "new", generation: 2 });
     await loop.idle();
 
     // wake the observing watch alone on the observation, and both on the desired change
@@ -1237,50 +987,36 @@ test("wake observations selectively", async () => {
 
 test("wake a JSON key watch on its key alone", async () => {
     // record a job and a report with two conditions
-    await using simulation = testSimulation();
-    const { database } = await openJobs(simulation, [job, report, lock]);
-    await database.transaction((transaction) =>
-        transaction
-            .insert(job)
-            .values({ id: "first", scope: "space", status: "open", dueAt: 0 })
-            .execute(),
-    );
-    await database.transaction((transaction) =>
-        transaction
-            .insert(report)
-            .values({ id: "report", scope: "space", conditions: { plan: "new", serve: "new" } })
-            .execute(),
-    );
+    const { database } = await openJobs([job, report, lock]);
+    await insert(database, job, { id: "first", scope: "space", status: "open", dueAt: 0 });
+    await insert(database, report, {
+        id: "report",
+        scope: "space",
+        conditions: { plan: "new", serve: "new" },
+    });
 
     // count the passes of a controller watching the plan condition
     let passes = 0;
-    const loop = new ControlLoop(database, [
-        {
-            projections: [],
-            controllers: [
-                {
-                    name: "plan",
-                    table: job,
-                    when: { status: "open" },
-                    by: ["scope"],
-                    reads: [{ table: report, fields: ["conditions.plan"], on: { scope: "scope" } }],
-                    reconcile: async () => {
-                        passes += 1;
-                    },
+    const { loop } = run(database, {
+        controllers: [
+            {
+                name: "plan",
+                table: job,
+                when: { status: "open" },
+                by: ["scope"],
+                reads: [{ table: report, fields: ["conditions.plan"], on: { scope: "scope" } }],
+                reconcile: async () => {
+                    passes += 1;
                 },
-            ],
-            cursors: [],
-        },
-    ]);
-    running(loop);
+            },
+        ],
+    });
     await loop.idle();
     const started = passes;
 
     // change the serve condition, then the plan condition
     const write = async (conditions: Record<string, string>) => {
-        await database.transaction((transaction) =>
-            transaction.update(report).set({ conditions }).where(eq(report.id, "report")).execute(),
-        );
+        await update(database, report, "report", { conditions });
         await loop.idle();
 
         return passes - started;
@@ -1294,14 +1030,8 @@ test("wake a JSON key watch on its key alone", async () => {
 
 test("select own rows again on observations of the fields the condition reads", async () => {
     // record an order, with a controller selecting it by its scope and one by its state
-    await using simulation = testSimulation();
-    const { database } = await openJobs(simulation, [order, lock]);
-    await database.transaction((transaction) =>
-        transaction
-            .insert(order)
-            .values({ id: "order", scope: "space", generation: 1, state: "new" })
-            .execute(),
-    );
+    const { database } = await openJobs([order, lock]);
+    await insert(database, order, { id: "order", scope: "space", generation: 1, state: "new" });
     const counted = { scope: 0, state: 0 };
     const controller = (
         name: keyof typeof counted,
@@ -1314,24 +1044,17 @@ test("select own rows again on observations of the fields the condition reads", 
             counted[name] += 1;
         },
     });
-    const loop = new ControlLoop(database, [
-        {
-            projections: [],
-            controllers: [
-                controller("scope", { scope: "space" }),
-                controller("state", { state: { in: ["new", "running"] } }),
-            ],
-            cursors: [],
-        },
-    ]);
-    running(loop);
+    const { loop } = run(database, {
+        controllers: [
+            controller("scope", { scope: "space" }),
+            controller("state", { state: { in: ["new", "running"] } }),
+        ],
+    });
     await loop.idle();
     const started = { ...counted };
 
     // observe the order's state, leaving its generation
-    await database.transaction((transaction) =>
-        transaction.update(order).set({ state: "running" }).where(eq(order.id, "order")).execute(),
-    );
+    await update(database, order, "order", { state: "running" });
     await loop.idle();
 
     // select it again for the controller reading the state alone
@@ -1340,8 +1063,7 @@ test("select own rows again on observations of the fields the condition reads", 
 
 test("capture lasting transient failures", async () => {
     // record three open jobs
-    const simulation = testSimulation();
-    const { database, write, telemetry } = await openJobs(simulation);
+    const { simulation, database, write, telemetry } = await openJobs();
     await write([
         { id: "peer", status: "open", dueAt: 0 },
         { id: "broken", status: "open", dueAt: 0 },
@@ -1376,12 +1098,11 @@ test("capture lasting transient failures", async () => {
             }
         },
     };
-    const loop = new ControlLoop(
+    const { loop } = run(
         database,
-        [{ projections: [], controllers: [controller], cursors: [] }],
+        { controllers: [controller] },
         { retry: { initialInterval: 5, maximumInterval: 5 }, transientFor: 40 },
     );
-    running(loop);
 
     // capture "broken" at once and "peer" once it lasts
     const reported: [string, number, string | undefined][] = [];
@@ -1420,8 +1141,7 @@ test("capture lasting transient failures", async () => {
 
 test("wait at least the asked wait", async () => {
     // fail "asked" with a 3 s wait and "unasked" without, until each fourth attempt
-    const simulation = testSimulation();
-    const { database, write } = await openJobs(simulation);
+    const { simulation, database, write } = await openJobs();
     await write([
         { id: "asked", status: "open", dueAt: 0 },
         { id: "unasked", status: "open", dueAt: 0 },
@@ -1442,12 +1162,11 @@ test("wait at least the asked wait", async () => {
             }
         },
     };
-    const loop = new ControlLoop(
+    const { loop } = run(
         database,
-        [{ projections: [], controllers: [controller], cursors: [] }],
+        { controllers: [controller] },
         { retry: { initialInterval: 1000, maximumInterval: 60_000 } },
     );
-    running(loop);
 
     // run until both succeed
     await loop.idle();
@@ -1471,8 +1190,7 @@ test("wait at least the asked wait", async () => {
 
 test("retry a first lost race at once", async () => {
     // lose a race on the first two attempts, as a concurrent commit changed what the pass read
-    const simulation = testSimulation();
-    const { database, write } = await openJobs(simulation);
+    const { simulation, database, write } = await openJobs();
     await write([{ id: "raced", status: "open", dueAt: 0 }]);
     const clock = simulation.clock;
     const started = clock.now();
@@ -1491,12 +1209,11 @@ test("retry a first lost race at once", async () => {
             }
         },
     };
-    const loop = new ControlLoop(
+    const { loop } = run(
         database,
-        [{ projections: [], controllers: [controller], cursors: [] }],
+        { controllers: [controller] },
         { retry: { initialInterval: 60_000, maximumInterval: 60_000 } },
     );
-    running(loop);
 
     // run again at once after the first loss, and a backoff after the second
     await loop.idle();
@@ -1507,8 +1224,7 @@ test("retry a first lost race at once", async () => {
 
 test("retry undeclared failures", async () => {
     // throw a TypeError for "defect" until its third attempt, and refuse "refused" for good
-    const simulation = testSimulation();
-    const { database, write, telemetry } = await openJobs(simulation);
+    const { simulation, database, write, telemetry } = await openJobs();
     await write([
         { id: "defect", status: "open", dueAt: 0 },
         { id: "refused", status: "open", dueAt: 0 },
@@ -1530,12 +1246,11 @@ test("retry undeclared failures", async () => {
             }
         },
     };
-    const loop = new ControlLoop(
+    const { loop } = run(
         database,
-        [{ projections: [], controllers: [controller], cursors: [] }],
+        { controllers: [controller] },
         { retry: { initialInterval: 60_000, maximumInterval: 60_000 } },
     );
-    running(loop);
 
     // run until "defect" succeeds a backoff apart, with "refused" tried once
     await loop.idle();
@@ -1565,8 +1280,7 @@ test("retry undeclared failures", async () => {
 
 test("cap key concurrency", async () => {
     // record three open jobs
-    await using simulation = testSimulation();
-    const { database, write } = await openJobs(simulation);
+    const { simulation, database, write } = await openJobs();
     await write(["a", "b", "c"].map((id) => ({ id, status: "open", dueAt: 0 })));
 
     // block each reconciliation until released
@@ -1591,9 +1305,7 @@ test("cap key concurrency", async () => {
         },
     };
     const stopping = new AbortController();
-    const loop = new ControlLoop(database, [
-        { projections: [], controllers: [controller], cursors: [] },
-    ]);
+    const loop = new ControlLoop(database, [setOf({ controllers: [controller] })]);
     const tasks = new TaskGroup(stopping.signal);
     tasks.run((signal) => loop.run(signal));
     onTestFinished(async () => {
@@ -1610,9 +1322,7 @@ test("cap key concurrency", async () => {
         ["a", "b", "c"].filter((id) => !started.includes(id)),
         0,
     );
-    await database.transaction((transaction) =>
-        transaction.update(job).set({ dueAt: 1 }).where(eq(job.id, first)).execute(),
-    );
+    await update(database, job, first, { dueAt: 1 });
     found(releases, second)();
     await waitEqual(simulation, () => started, [first, second, third]);
 
@@ -1624,8 +1334,7 @@ test("cap key concurrency", async () => {
 
 test("lock keys across instances", async () => {
     // run two instances of the loop over two connections to one database
-    await using simulation = testSimulation();
-    const { storage, database, write } = await openJobs(simulation);
+    const { simulation, storage, database, write } = await openJobs();
     const other = await storage.connect([job, note, lock]);
     onTestFinished(() => other.close());
     await write([{ id: "shared", status: "open", dueAt: 0 }]);
@@ -1642,15 +1351,10 @@ test("lock keys across instances", async () => {
         },
     });
     const runs = [
-        new ControlLoop(database, [
-            { projections: [], controllers: [controllerOf("first")], cursors: [] },
-        ]),
-        new ControlLoop(other, [
-            { projections: [], controllers: [controllerOf("second")], cursors: [] },
-        ]),
+        new ControlLoop(database, [setOf({ controllers: [controllerOf("first")] })]),
+        new ControlLoop(other, [setOf({ controllers: [controllerOf("second")] })]),
     ].map((loop) => {
-        const tasks = new TaskGroup();
-        tasks.run((signal) => loop.run(signal));
+        const tasks = running(loop);
 
         return tasks;
     });
@@ -1667,8 +1371,7 @@ test("lock keys across instances", async () => {
 
 test("run again only the keys of a released lock", async () => {
     // run two instances of the loop over two connections to one database
-    await using simulation = testSimulation();
-    const { storage, database, write, telemetry } = await openJobs(simulation);
+    const { simulation, storage, database, write, telemetry } = await openJobs();
     const other = await storage.connect([job, note, lock]);
     onTestFinished(() => other.close());
     await write([{ id: "shared", status: "open", dueAt: 0 }]);
@@ -1680,13 +1383,12 @@ test("run again only the keys of a released lock", async () => {
         when: { status: "open" },
         reconcile: async () => {},
     });
-    const setOf = (names: readonly string[]) => ({
-        projections: [],
-        controllers: names.map((name) => controllerOf(name)),
-        cursors: [],
-    });
-    const first = new ControlLoop(database, [setOf(["a", "b"])]);
-    const second = new ControlLoop(other, [setOf(["a", "b"])]);
+    const named = (names: readonly string[]) =>
+        setOf({
+            controllers: names.map((name) => controllerOf(name)),
+        });
+    const first = new ControlLoop(database, [named(["a", "b"])]);
+    const second = new ControlLoop(other, [named(["a", "b"])]);
     const tasks = new TaskGroup();
     onTestFinished(() => tasks.close());
     tasks.run((signal) => first.run(signal));
@@ -1697,7 +1399,7 @@ test("run again only the keys of a released lock", async () => {
     await second.idle();
 
     // remove one controller from the first instance, releasing its lock alone
-    first.update([setOf(["b"])]);
+    first.update([named(["b"])]);
 
     // run again the waiting key of the released lock, leaving the other lock's waiting
     const requeued = () =>
@@ -1710,15 +1412,12 @@ test("run again only the keys of a released lock", async () => {
 
 test("take a lock again after a failure", async () => {
     // fail the first take of the controller's lock
-    await using simulation = testSimulation();
-    const { database, write, telemetry } = await openJobs(simulation);
+    const { simulation, database, write, telemetry } = await openJobs();
     await write([{ id: "open", status: "open", dueAt: 0 }]);
     const reconciled: string[] = [];
-    const loop = new ControlLoop(
-        database,
-        [{ projections: [], controllers: [recording(reconciled)], cursors: [] }],
-        { retry: { initialInterval: 5, maximumInterval: 5 } },
-    );
+    const loop = new ControlLoop(database, [setOf({ controllers: [recording(reconciled)] })], {
+        retry: { initialInterval: 5, maximumInterval: 5 },
+    });
     failNext(database, "before");
     running(loop);
     await loop.idle();
@@ -1737,12 +1436,11 @@ test("take a lock again after a failure", async () => {
 
 test("release the locks after a failed take", async () => {
     // commit the take of the controller's lock, and lose its answer
-    await using simulation = testSimulation();
-    const { database, write, telemetry } = await openJobs(simulation);
+    const { database, write, telemetry } = await openJobs();
     await write([{ id: "open", status: "open", dueAt: 0 }]);
     const reconciled: string[] = [];
-    const set = { projections: [], controllers: [recording(reconciled)], cursors: [] };
-    const first = new ControlLoop(database, [set]);
+    const set = { controllers: [recording(reconciled)] };
+    const first = new ControlLoop(database, [setOf(set)]);
     const tasks = new TaskGroup();
     failNext(database, "after");
     tasks.run((signal) => first.run(signal));
@@ -1755,8 +1453,7 @@ test("release the locks after a failed take", async () => {
     const failed = reconciled.splice(0);
 
     // reconcile the job in the next loop of the database
-    const second = new ControlLoop(database, [set]);
-    running(second);
+    const { loop: second } = run(database, set);
     await second.idle();
     expect({ failures, locks, failed, reconciled }).toEqual({
         failures: ['{"id":"open"}: the connection was lost'],
@@ -1768,31 +1465,24 @@ test("release the locks after a failed take", async () => {
 
 test("refuse a running reconciliation for an immediate retry once its loop stops", async () => {
     // hold one job's reconciliation until its signal aborts, keeping the abort's reason
-    await using simulation = testSimulation();
-    const { database, write } = await openJobs(simulation);
+    const { simulation, database, write } = await openJobs();
     await write([{ id: "held", status: "open", dueAt: 0 }]);
     let started = 0;
     const reasons: unknown[] = [];
-    const loop = new ControlLoop(database, [
-        {
-            projections: [],
-            controllers: [
-                {
-                    name: "job",
-                    table: job,
-                    when: { status: "open" },
-                    reconcile: async (_rows, { signal }) => {
-                        started += 1;
-                        await waitAborted(signal);
-                        reasons.push(signal.reason);
-                    },
+    const { tasks } = run(database, {
+        controllers: [
+            {
+                name: "job",
+                table: job,
+                when: { status: "open" },
+                reconcile: async (_rows, { signal }) => {
+                    started += 1;
+                    await waitAborted(signal);
+                    reasons.push(signal.reason);
                 },
-            ],
-            cursors: [],
-        },
-    ]);
-    const tasks = new TaskGroup();
-    tasks.run((signal) => loop.run(signal));
+            },
+        ],
+    });
 
     // stop the loop while the job reconciles
     await waitEqual(simulation, () => started, 1);
@@ -1809,8 +1499,7 @@ test("refuse a running reconciliation for an immediate retry once its loop stops
 
 test("follow pending keys", async () => {
     // record two open jobs
-    await using simulation = testSimulation();
-    const { database, write } = await openJobs(simulation);
+    const { simulation, database, write } = await openJobs();
     await write([
         { id: "kept", status: "open", dueAt: 0 },
         { id: "closed", status: "open", dueAt: 0 },
@@ -1831,17 +1520,11 @@ test("follow pending keys", async () => {
             events.push(`${id} stopped`);
         },
     };
-    const loop = new ControlLoop(database, [
-        { projections: [], controllers: [controller], cursors: [] },
-    ]);
-    const tasks = new TaskGroup();
-    tasks.run((signal) => loop.run(signal));
+    const { loop, tasks } = run(database, { controllers: [controller] });
     await loop.idle();
 
     // stop the closed job's follow, then every follow with the loop
-    await database.transaction((transaction) =>
-        transaction.update(job).set({ status: "done" }).where(eq(job.id, "closed")).execute(),
-    );
+    await update(database, job, "closed", { status: "done" });
     await waitEqual(simulation, () => events.includes("closed stopped"), true);
     await tasks.close();
     expect(events.toSorted()).toEqual([
@@ -1852,34 +1535,9 @@ test("follow pending keys", async () => {
     ]);
 });
 
-test("capture failing follows", async () => {
-    // record an open job
-    await using simulation = testSimulation();
-    const { database, write, telemetry } = await openJobs(simulation);
-    await write([{ id: "refused", status: "open", dueAt: 0 }]);
-
-    // fail the follow at once with a refusal
-    const controller: Controller<typeof job> = {
-        name: "job",
-        table: job,
-        when: { status: "open" },
-        follow: async () => {
-            throw Failure.error(Failure.http("FORBIDDEN", "refused"));
-        },
-    };
-    running(
-        new ControlLoop(database, [{ projections: [], controllers: [controller], cursors: [] }]),
-    );
-
-    // capture the refusal for the key
-    await simulation.until(() => telemetry.exceptions().length > 0);
-    expect(takeFailures(telemetry)).toEqual(['{"id":"refused"}: refused']);
-});
-
 test("capture failures in their pass's span", async () => {
     // record a job to reconcile and one to follow
-    await using simulation = testSimulation();
-    const { database, write, recorded, telemetry } = await openJobs(simulation);
+    const { simulation, database, write, recorded, telemetry } = await openJobs();
     await write([
         { id: "reconciled", status: "open", dueAt: 0 },
         { id: "followed", status: "pending", dueAt: 0 },
@@ -1890,7 +1548,7 @@ test("capture failures in their pass's span", async () => {
         { name: "reconcile", table: job, when: { status: "open" }, reconcile: refuse },
         { name: "follow", table: job, when: { status: "pending" }, follow: refuse },
     ];
-    running(new ControlLoop(database, [{ projections: [], controllers, cursors: [] }]));
+    run(database, { controllers });
 
     // pair each captured exception's span with the pass of its controller
     await simulation.until(() => telemetry.exceptions().length === 2);
@@ -1910,52 +1568,9 @@ test("capture failures in their pass's span", async () => {
     });
 });
 
-test("take cursor changes once", async () => {
-    // append a note in space a and one in b before the start
-    await using simulation = testSimulation();
-    const { database } = await openJobs(simulation, [note, lock]);
-    const append = (id: string, scope: string) =>
-        database.transaction((transaction) =>
-            transaction.insert(note).values({ id, scope }).execute(),
-        );
-    await append("first", "a");
-    await append("other", "b");
-
-    // take the notes past the checkpoint and move it past them
-    const taken: string[] = [];
-    const cursor: Cursor = {
-        name: "note-cursor",
-        tables: [note],
-        take: async () => {
-            const after = (await database.log.checkpoint("note-cursor")) ?? 0;
-            const page = await database.log.read({ tables: [note], after });
-            taken.push(...page.changes.map((change) => `${change.scope}/${change.key["id"]}`));
-            await database.log.move(
-                { name: "note-cursor", tables: [note] },
-                after,
-                page.sequence,
-                Number.MAX_SAFE_INTEGER,
-            );
-        },
-    };
-    const loop = new ControlLoop(database, [
-        { projections: [], controllers: [], cursors: [cursor] },
-    ]);
-    running(loop);
-
-    // take the notes appended before the start, then those appended later
-    await waitEqual(simulation, () => taken, ["a/first", "b/other"]);
-    await append("second", "a");
-    await append("again", "b");
-    await waitEqual(simulation, () => taken, ["a/first", "b/other", "a/second", "b/again"]);
-    await loop.idle();
-    expect(taken).toEqual(["a/first", "b/other", "a/second", "b/again"]);
-});
-
 test("take more changes at one instant than a key may pass", async () => {
     // append notes one at a time, each taken before the next, with the clock standing still
-    await using simulation = testSimulation();
-    const { database } = await openJobs(simulation, [note, lock]);
+    const { simulation, database } = await openJobs([note, lock]);
     const taken: string[] = [];
     const cursor: Cursor = {
         name: "note-cursor",
@@ -1972,17 +1587,12 @@ test("take more changes at one instant than a key may pass", async () => {
             );
         },
     };
-    const loop = new ControlLoop(database, [
-        { projections: [], controllers: [], cursors: [cursor] },
-    ]);
-    running(loop);
+    const { loop } = run(database, { cursors: [cursor] });
     await loop.idle();
     const started = simulation.clock.now();
     const ids = Array.from({ length: BUSY_CHANGES }, (_, index) => `note-${index}`);
     for (const id of ids) {
-        await database.transaction((transaction) =>
-            transaction.insert(note).values({ id, scope: "a" }).execute(),
-        );
+        await insert(database, note, { id, scope: "a" });
         await loop.idle();
     }
 
@@ -1993,65 +1603,13 @@ test("take more changes at one instant than a key may pass", async () => {
     });
 });
 
-test("take cursor batches by age", async () => {
-    // place the cursor and append a note before the start
-    const simulation = testSimulation();
-    const { database } = await openJobs(simulation, [note, lock]);
-    const started = simulation.clock.now();
-    await database.log.place({ name: "note-batch", tables: [note] }, Number.MAX_SAFE_INTEGER);
-    const append = (id: string) =>
-        database.transaction((transaction) =>
-            transaction.insert(note).values({ id, scope: "a" }).execute(),
-        );
-    await append("first");
-
-    // record when each page is taken, moving the checkpoint past it
-    const taken: number[] = [];
-    const cursor: Cursor = {
-        name: "note-batch",
-        tables: [note],
-        batch: { age: 50 },
-        take: async () => {
-            const after = (await database.log.checkpoint("note-batch")) ?? 0;
-            const page = await database.log.read({ tables: [note], after });
-            taken.push(simulation.clock.now() - started);
-            await database.log.move(
-                { name: "note-batch", tables: [note] },
-                after,
-                page.sequence,
-                Number.MAX_SAFE_INTEGER,
-            );
-        },
-    };
-    const loop = new ControlLoop(database, [
-        { projections: [], controllers: [], cursors: [cursor] },
-    ]);
-    const tasks = new TaskGroup();
-    tasks.run((signal) => loop.run(signal));
-
-    // take the first a batch after it, then a later append a batch after it
-    await loop.idle();
-    await simulation.jump(started + 50);
-    await loop.idle();
-    await simulation.jump(started + 60);
-    await append("second");
-    await loop.idle();
-    await simulation.jump(started + 110);
-    await loop.idle();
-    await tasks.close();
-    expect(taken).toEqual([50, 110]);
-});
-
 test("take a cursor batch by its first change across restarts", async () => {
     // place the cursor and append a note before the first start
-    const simulation = testSimulation();
-    const { database } = await openJobs(simulation, [note, lock]);
+    const { simulation, database } = await openJobs([note, lock]);
     const started = simulation.clock.now();
     const read = { name: "note-restart", tables: [note] };
     await database.log.place(read, Number.MAX_SAFE_INTEGER);
-    await database.transaction((transaction) =>
-        transaction.insert(note).values({ id: "first", scope: "a" }).execute(),
-    );
+    await insert(database, note, { id: "first", scope: "a" });
 
     // record when each page is taken
     const taken: number[] = [];
@@ -2068,11 +1626,7 @@ test("take a cursor batch by its first change across restarts", async () => {
 
     // restart the loop before the batch passes, then run it until then
     for (const until of [30, 50]) {
-        const loop = new ControlLoop(database, [
-            { projections: [], controllers: [], cursors: [cursor] },
-        ]);
-        const tasks = new TaskGroup();
-        tasks.run((signal) => loop.run(signal));
+        const { loop, tasks } = run(database, { cursors: [cursor] });
         await loop.idle();
         await simulation.jump(started + until);
         await loop.idle();
@@ -2084,8 +1638,7 @@ test("take a cursor batch by its first change across restarts", async () => {
 
 test("take a cursor again later", async () => {
     // place a cursor that waits longer than its batch
-    await using simulation = testSimulation();
-    const { database } = await openJobs(simulation, [note, lock]);
+    const { simulation, database } = await openJobs([note, lock]);
     const started = simulation.clock.now();
     const read = { name: "note-later", tables: [note] };
     await database.log.place(read, Number.MAX_SAFE_INTEGER);
@@ -2100,10 +1653,8 @@ test("take a cursor again later", async () => {
             return at < started + 80 ? started + 80 : undefined;
         },
     };
-    running(new ControlLoop(database, [{ projections: [], controllers: [], cursors: [cursor] }]));
-    await database.transaction((transaction) =>
-        transaction.insert(note).values({ id: "first", scope: "a" }).execute(),
-    );
+    run(database, { cursors: [cursor] });
+    await insert(database, note, { id: "first", scope: "a" });
 
     await waitEqual(simulation, () => taken, [50, 80]);
     expect(taken).toEqual([50, 80]);
@@ -2111,8 +1662,7 @@ test("take a cursor again later", async () => {
 
 test("run a cursor without changes", async () => {
     // place a cursor that runs every 50 ms, whose table has no change
-    await using simulation = testSimulation();
-    const { database } = await openJobs(simulation, [note, lock]);
+    const { simulation, database } = await openJobs([note, lock]);
     const started = simulation.clock.now();
     const read = { name: "note-interval", tables: [note] };
     await database.log.place(read, Number.MAX_SAFE_INTEGER);
@@ -2129,9 +1679,9 @@ test("run a cursor without changes", async () => {
     // run it at the start and after each interval, leaving no alarm
     let alarm: number | null = null;
     const left: (number | null)[] = [];
-    const loop = new ControlLoop(
+    const { loop } = run(
         database,
-        [{ projections: [], controllers: [], cursors: [cursor] }],
+        { cursors: [cursor] },
         {
             alarm: {
                 setAlarm: async (at) => {
@@ -2143,7 +1693,6 @@ test("run a cursor without changes", async () => {
             },
         },
     );
-    running(loop);
     for (const at of [0, 50, 100]) {
         await simulation.jump(started + at);
         await loop.idle();
@@ -2152,56 +1701,16 @@ test("run a cursor without changes", async () => {
     expect({ taken, left }).toEqual({ taken: [0, 50, 100], left: [null, null, null] });
 });
 
-test("set no alarm for an empty batch", async () => {
-    // place a cursor whose table has no change
-    await using simulation = testSimulation();
-    const { database } = await openJobs(simulation, [note, lock]);
-    const started = simulation.clock.now();
-    const read = { name: "note-alarm", tables: [note] };
-    await database.log.place(read, Number.MAX_SAFE_INTEGER);
-
-    // record each alarm of a loop with the cursor
-    const alarms: (number | null)[] = [];
-    const cursor: Cursor = { ...read, batch: { age: 50 }, take: async () => {} };
-    const loop = new ControlLoop(
-        database,
-        [{ projections: [], controllers: [], cursors: [cursor] }],
-        {
-            alarm: {
-                setAlarm: async (at) => {
-                    alarms.push(at - started);
-                },
-                deleteAlarm: async () => {
-                    alarms.push(null);
-                },
-            },
-        },
-    );
-    running(loop);
-    await loop.idle();
-    const empty = [...alarms];
-
-    // set it once a note is added
-    await database.transaction((transaction) =>
-        transaction.insert(note).values({ id: "first", scope: "a" }).execute(),
-    );
-    await waitEqual(simulation, () => alarms, [50]);
-
-    expect({ empty, alarms }).toEqual({ empty: [], alarms: [50] });
-});
-
 test("take cursor batches by size or age", async () => {
     // place the cursor and append a full batch before the start
-    const simulation = testSimulation();
-    const { database } = await openJobs(simulation, [note, lock]);
+    const { simulation, database } = await openJobs([note, lock]);
     const started = simulation.clock.now();
     await database.log.place({ name: "note-size", tables: [note] }, Number.MAX_SAFE_INTEGER);
     const append = (...ids: string[]) =>
-        database.transaction((transaction) =>
-            transaction
-                .insert(note)
-                .values(ids.map((id) => ({ id, scope: "a" })))
-                .execute(),
+        insert(
+            database,
+            note,
+            ids.map((id) => ({ id, scope: "a" })),
         );
     await append("a1", "a2", "a3");
 
@@ -2226,11 +1735,7 @@ test("take cursor batches by size or age", async () => {
             );
         },
     };
-    const loop = new ControlLoop(database, [
-        { projections: [], controllers: [], cursors: [cursor] },
-    ]);
-    const tasks = new TaskGroup();
-    tasks.run((signal) => loop.run(signal));
+    const { loop, tasks } = run(database, { cursors: [cursor] });
 
     // take the full batch at once, a filled one when it fills, and a short one by its age
     await loop.idle();
@@ -2251,80 +1756,14 @@ test("take cursor batches by size or age", async () => {
     ]);
 });
 
-test("project changed keys across restarts", async () => {
-    // record notes in two spaces before the first start
-    await using simulation = testSimulation();
-    const { database } = await openJobs(simulation, [note, lock]);
-    const append = (id: string, scope: string) =>
-        database.transaction((transaction) =>
-            transaction.insert(note).values({ id, scope }).execute(),
-        );
-    await append("first", "a");
-    await append("second", "b");
-
-    // project a space from its notes, listing every space with notes
-    const projected: string[] = [];
-    const projection: Projection = {
-        name: "note-spaces",
-        key: "scope",
-        reads: [{ table: note, fields: ["scope"], on: { scope: "scope" } }],
-        all: [{ table: note, column: "scope" }],
-        result: "rows",
-        project: async (key) => {
-            projected.push(key);
-        },
-    };
-    const start = async () => {
-        const loop = new ControlLoop(
-            database,
-            [{ controllers: [], projections: [projection], cursors: [], position: "control" }],
-            { positionInterval: 0 },
-        );
-        const tasks = new TaskGroup();
-        tasks.run((signal) => loop.run(signal));
-        await loop.idle();
-
-        return async () => {
-            await tasks.close();
-        };
-    };
-
-    // project both at the first start, which places the position, then the one a note touches
-    const stop = await start();
-    const initial = projected.splice(0);
-    const isPlaced = (await database.log.checkpoint("control")) !== undefined;
-    await append("third", "b");
-    await simulation.until(() => projected.length > 0);
-    const changed = projected.splice(0);
-    await stop();
-
-    // project nothing at an unchanged restart, and the space a note touched while stopped at the next
-    const unchanged = await start();
-    const restarted = projected.splice(0);
-    await unchanged();
-    await append("fourth", "a");
-    const caught = await start();
-    const resumed = projected.splice(0);
-    await caught();
-    expect({ initial: initial.toSorted(), isPlaced, changed, restarted, resumed }).toEqual({
-        initial: ["a", "b"],
-        isPlaced: true,
-        changed: ["b"],
-        restarted: [],
-        resumed: ["a"],
-    });
-});
-
-test("project the changed keys alone, and those owed at a stop, across restarts", async () => {
+test("project changed and owed keys across restarts", async () => {
     // record 1,000 notes in spaces of their own
-    await using simulation = testSimulation();
-    const { database, telemetry } = await openJobs(simulation, [note, lock]);
+    const { simulation, database, telemetry } = await openJobs([note, lock]);
     const append = (ids: readonly string[]) =>
-        database.transaction((transaction) =>
-            transaction
-                .insert(note)
-                .values(ids.map((id) => ({ id, scope: id })))
-                .execute(),
+        insert(
+            database,
+            note,
+            ids.map((id) => ({ id, scope: id })),
         );
     await append(Array.from({ length: 1000 }, (_, index) => `note-${index}`));
 
@@ -2332,33 +1771,24 @@ test("project the changed keys alone, and those owed at a stop, across restarts"
     const projected: string[] = [];
     const entered = Promise.withResolvers<void>();
     let isBlocking = false;
-    const projection: Projection = {
-        name: "note-spaces",
-        key: "scope",
-        reads: [{ table: note, fields: ["scope"], on: { scope: "scope" } }],
-        all: [{ table: note, column: "scope" }],
-        result: "rows",
-        project: async (key, { signal }) => {
-            projected.push(key);
-            if (isBlocking && key === "refused") {
-                throw new TypeError("the space is refused");
-            } else if (isBlocking && key === "stopped") {
-                entered.resolve();
-                await waitAborted(signal);
-                signal.throwIfAborted();
-            }
-        },
-    };
+    const projection = spacesOf(async (key, { signal }) => {
+        projected.push(key);
+        if (isBlocking && key === "refused") {
+            throw new TypeError("the space is refused");
+        } else if (isBlocking && key === "stopped") {
+            entered.resolve();
+            await waitAborted(signal);
+            signal.throwIfAborted();
+        }
+    });
     const alarms: number[] = [];
     const alarm = {
         setAlarm: async (at: number) => void alarms.push(at),
         deleteAlarm: async () => {},
     };
     const start = () => {
-        const set = { controllers: [], projections: [projection], cursors: [], position: "set" };
-        const loop = new ControlLoop(database, [set], { positionInterval: 0, alarm });
-        const tasks = new TaskGroup();
-        tasks.run((signal) => loop.run(signal));
+        const set = { projections: [projection], position: "set" };
+        const { loop, tasks } = run(database, set, { positionInterval: 0, alarm });
 
         return { loop, tasks };
     };
@@ -2384,47 +1814,35 @@ test("project the changed keys alone, and those owed at a stop, across restarts"
     projected.splice(0);
     telemetry.take();
 
-    // project the owed spaces alone
+    // project the owed spaces and one noted while stopped alone
+    await append(["later"]);
     isBlocking = false;
     const restartedAt = simulation.clock.now();
     alarms.splice(0);
     const fourth = start();
-    await simulation.until(() => projected.length >= 2);
+    await simulation.until(() => projected.length >= 3);
     await fourth.loop.idle();
     await fourth.tasks.close();
     const early = alarms.filter((at) => at < restartedAt);
     expect({ initial, unchanged, owed: projected.toSorted(), early }).toEqual({
         initial: 1000,
         unchanged: [],
-        owed: ["refused", "stopped"],
+        owed: ["later", "refused", "stopped"],
         early: [],
     });
 });
 
 test("project every key once the log is compacted past a position", async () => {
     // follow the spaces notes change
-    await using simulation = testSimulation();
-    const { database, world } = await openJobs(simulation, [note, lock]);
-    const append = (id: string) =>
-        database.transaction((transaction) =>
-            transaction.insert(note).values({ id, scope: id }).execute(),
-        );
+    const { database, world } = await openJobs([note, lock]);
+    const append = (id: string) => insert(database, note, { id, scope: id });
     const projected: string[] = [];
-    const projection: Projection = {
-        name: "note-spaces",
-        key: "scope",
-        reads: [{ table: note, fields: ["scope"], on: { scope: "scope" } }],
-        all: [{ table: note, column: "scope" }],
-        result: "rows",
-        project: async (key) => {
-            projected.push(key);
-        },
-    };
+    const projection = spacesOf(async (key) => {
+        projected.push(key);
+    });
     const pass = async () => {
-        const set = { controllers: [], projections: [projection], cursors: [], position: "set" };
-        const loop = new ControlLoop(database, [set], { positionInterval: 0 });
-        const tasks = new TaskGroup();
-        tasks.run((signal) => loop.run(signal));
+        const set = { projections: [projection], position: "set" };
+        const { loop, tasks } = run(database, set, { positionInterval: 0 });
         await loop.idle();
         await tasks.close();
     };
@@ -2451,36 +1869,25 @@ test("project every key once the log is compacted past a position", async () => 
 
 test("write no checkpoint above the most due keys", async () => {
     // refuse every space of some notes
-    await using simulation = testSimulation();
-    const { database, telemetry } = await openJobs(simulation, [note, lock]);
-    const projection: Projection = {
-        name: "note-spaces",
-        key: "scope",
-        reads: [{ table: note, fields: ["scope"], on: { scope: "scope" } }],
-        all: [{ table: note, column: "scope" }],
-        result: "rows",
-        concurrency: 100,
-        project: async () => {
+    const { database, telemetry } = await openJobs([note, lock]);
+    const projection = spacesOf(
+        async () => {
             throw new TypeError("the space is refused");
         },
-    };
+        { concurrency: 100 },
+    );
     const owedAfter = async (position: string, from: number, count: number) => {
         // note the spaces, and stop once each was refused
-        await database.transaction((transaction) =>
-            transaction
-                .insert(note)
-                .values(
-                    Array.from({ length: count }, (_, index) => ({
-                        id: `note-${from + index}`,
-                        scope: `space-${from + index}`,
-                    })),
-                )
-                .execute(),
+        await insert(
+            database,
+            note,
+            Array.from({ length: count }, (_, index) => ({
+                id: `note-${from + index}`,
+                scope: `space-${from + index}`,
+            })),
         );
-        const set = { controllers: [], projections: [projection], cursors: [], position };
-        const loop = new ControlLoop(database, [set], { positionInterval: 0 });
-        const tasks = new TaskGroup();
-        tasks.run((signal) => loop.run(signal));
+        const set = { projections: [projection], position };
+        const { loop, tasks } = run(database, set, { positionInterval: 0 });
         await loop.idle();
         await tasks.close();
         telemetry.take();
@@ -2499,17 +1906,9 @@ test("write no checkpoint above the most due keys", async () => {
 
 test("project keys listed by several inputs", async () => {
     // record a note in one space and an order in another before the start
-    await using simulation = testSimulation();
-    const { database } = await openJobs(simulation, [note, order, lock]);
-    await database.transaction((transaction) =>
-        transaction.insert(note).values({ id: "first", scope: "a" }).execute(),
-    );
-    await database.transaction((transaction) =>
-        transaction
-            .insert(order)
-            .values({ id: "second", scope: "b", generation: 1, state: "open" })
-            .execute(),
-    );
+    const { simulation, database } = await openJobs([note, order, lock]);
+    await insert(database, note, { id: "first", scope: "a" });
+    await insert(database, order, { id: "second", scope: "b", generation: 1, state: "open" });
 
     // project a space from its notes and orders, listing every space with either
     const projected: string[] = [];
@@ -2529,23 +1928,16 @@ test("project keys listed by several inputs", async () => {
             projected.push(key);
         },
     };
-    const loop = new ControlLoop(
+    const { loop, tasks } = run(
         database,
-        [{ controllers: [], projections: [projection], cursors: [], position: "control" }],
+        { projections: [projection], position: "control" },
         { positionInterval: 0 },
     );
-    const tasks = new TaskGroup();
-    tasks.run((signal) => loop.run(signal));
     await loop.idle();
     const listed = projected.splice(0);
 
     // add an order, which wakes its space through the order's input
-    await database.transaction((transaction) =>
-        transaction
-            .insert(order)
-            .values({ id: "third", scope: "b", generation: 1, state: "open" })
-            .execute(),
-    );
+    await insert(database, order, { id: "third", scope: "b", generation: 1, state: "open" });
     await simulation.until(() => projected.length > 0);
     await tasks.close();
 
@@ -2556,73 +1948,10 @@ test("project keys listed by several inputs", async () => {
     });
 });
 
-test("reproject interrupted keys", async () => {
-    // record a note, and project its space until the loop stops the first time
-    await using simulation = testSimulation();
-    const { database } = await openJobs(simulation, [note, lock]);
-    const append = (id: string, scope: string) =>
-        database.transaction((transaction) =>
-            transaction.insert(note).values({ id, scope }).execute(),
-        );
-    await append("first", "a");
-    const projected: string[] = [];
-    let isHeld = false;
-    const projection: Projection = {
-        name: "note-spaces",
-        key: "scope",
-        reads: [{ table: note, fields: ["scope"], on: { scope: "scope" } }],
-        all: [{ table: note, column: "scope" }],
-        result: "rows",
-        project: async (key, reconciliation) => {
-            projected.push(key);
-            if (isHeld) {
-                await waitAborted(reconciliation.signal);
-            }
-        },
-    };
-    const start = () => {
-        const loop = new ControlLoop(
-            database,
-            [{ controllers: [], projections: [projection], cursors: [], position: "control" }],
-            { positionInterval: 0 },
-        );
-        const tasks = new TaskGroup();
-        tasks.run((signal) => loop.run(signal));
-
-        return {
-            loop,
-            stop: async () => {
-                await tasks.close();
-            },
-        };
-    };
-
-    // place the position, then stop while a changed space still projects
-    const first = start();
-    await first.loop.idle();
-    projected.splice(0);
-    isHeld = true;
-    await append("second", "b");
-    await simulation.until(() => projected.length > 0);
-    const held = projected.splice(0);
-    await first.stop();
-
-    // project the space again at the next start, as its pass never finished
-    isHeld = false;
-    const second = start();
-    await second.loop.idle();
-    const resumed = projected.splice(0);
-    await second.stop();
-    expect({ held, resumed }).toEqual({ held: ["b"], resumed: ["b"] });
-});
-
 test("list in-process projections", async () => {
     // record a note, and project its space into rows and into the process
-    await using simulation = testSimulation();
-    const { database } = await openJobs(simulation, [note, lock]);
-    await database.transaction((transaction) =>
-        transaction.insert(note).values({ id: "first", scope: "a" }).execute(),
-    );
+    const { database } = await openJobs([note, lock]);
+    await insert(database, note, { id: "first", scope: "a" });
     const projected: string[] = [];
     const projectionOf = (name: string, result: Projection["result"]): Projection => ({
         name,
@@ -2636,10 +1965,8 @@ test("list in-process projections", async () => {
     });
     const start = async () => {
         const projections = [projectionOf("rows", "rows"), projectionOf("process", "process")];
-        const set = { controllers: [], projections, cursors: [], position: "control" };
-        const loop = new ControlLoop(database, [set], { positionInterval: 0 });
-        const tasks = new TaskGroup();
-        tasks.run((signal) => loop.run(signal));
+        const set = { projections, position: "control" };
+        const { loop, tasks } = run(database, set, { positionInterval: 0 });
         await loop.idle();
         await tasks.close();
 
@@ -2658,38 +1985,23 @@ test("list in-process projections", async () => {
 
 test("replay late projections", async () => {
     // place the position
-    await using simulation = testSimulation();
-    const { database } = await openJobs(simulation, [note, lock]);
-    const append = (id: string, scope: string) =>
-        database.transaction((transaction) =>
-            transaction.insert(note).values({ id, scope }).execute(),
-        );
+    const { simulation, database } = await openJobs([note, lock]);
+    const append = (id: string, scope: string) => insert(database, note, { id, scope });
     await append("first", "a");
     const projected: string[] = [];
-    const projection: Projection = {
-        name: "note-spaces",
-        key: "scope",
-        reads: [{ table: note, fields: ["scope"], on: { scope: "scope" } }],
-        all: [{ table: note, column: "scope" }],
-        result: "rows",
-        project: async (key) => {
-            projected.push(key);
-        },
-    };
+    const projection = spacesOf(async (key) => {
+        projected.push(key);
+    });
     const start = async (activation?: Promise<void>) => {
         const set = {
-            controllers: [],
             projections: [projection],
-            cursors: [],
             position: "control",
         };
-        const loop = new ControlLoop(
+        const { loop, tasks } = run(
             database,
-            [activation === undefined ? set : { ...set, activation: () => activation }],
+            activation === undefined ? set : { ...set, activation: () => activation },
             { positionInterval: 0 },
         );
-        const tasks = new TaskGroup();
-        tasks.run((signal) => loop.run(signal));
         await loop.idle();
 
         return {
@@ -2719,28 +2031,15 @@ test("replay late projections", async () => {
 
 test("save positions periodically", async () => {
     // project the spaces with notes, saving the position at most once a minute
-    await using simulation = testSimulation();
-    const { database } = await openJobs(simulation, [note, lock]);
-    const append = (id: string, scope: string) =>
-        database.transaction((transaction) =>
-            transaction.insert(note).values({ id, scope }).execute(),
-        );
+    const { database } = await openJobs([note, lock]);
+    const append = (id: string, scope: string) => insert(database, note, { id, scope });
     await append("first", "a");
-    const projection: Projection = {
-        name: "note-spaces",
-        key: "scope",
-        reads: [{ table: note, fields: ["scope"], on: { scope: "scope" } }],
-        all: [{ table: note, column: "scope" }],
-        result: "rows",
-        project: async () => {},
-    };
-    const loop = new ControlLoop(
+    const projection = spacesOf(async () => {});
+    const { loop, tasks } = run(
         database,
-        [{ controllers: [], projections: [projection], cursors: [], position: "control" }],
+        { projections: [projection], position: "control" },
         { positionInterval: 60_000 },
     );
-    const tasks = new TaskGroup();
-    tasks.run((signal) => loop.run(signal));
 
     // save at the first idle, keep that position through a change within the interval
     await loop.idle();
@@ -2762,22 +2061,11 @@ test("save positions periodically", async () => {
 
 test("save a set's position while another set's follow syncs", async () => {
     // project the spaces with notes in one set, and follow each open job in another, never synced
-    await using simulation = testSimulation();
-    const { database, write } = await openJobs(simulation, [note, job, lock]);
-    const append = (id: string, scope: string) =>
-        database.transaction((transaction) =>
-            transaction.insert(note).values({ id, scope }).execute(),
-        );
+    const { simulation, database, write } = await openJobs([note, job, lock]);
+    const append = (id: string, scope: string) => insert(database, note, { id, scope });
     await append("first", "a");
     await write([{ id: "kept", status: "open", dueAt: 0 }]);
-    const projection: Projection = {
-        name: "note-spaces",
-        key: "scope",
-        reads: [{ table: note, fields: ["scope"], on: { scope: "scope" } }],
-        all: [{ table: note, column: "scope" }],
-        result: "rows",
-        project: async () => {},
-    };
+    const projection = spacesOf(async () => {});
     const started: string[] = [];
     const follower: Controller<typeof job> = {
         name: "job",
@@ -2791,13 +2079,12 @@ test("save a set's position while another set's follow syncs", async () => {
     const loop = new ControlLoop(
         database,
         [
-            { controllers: [], projections: [projection], cursors: [], position: "control" },
-            { controllers: [follower], projections: [], cursors: [] },
+            setOf({ projections: [projection], position: "control" }),
+            setOf({ controllers: [follower] }),
         ],
         { positionInterval: 0 },
     );
-    const tasks = new TaskGroup();
-    tasks.run((signal) => loop.run(signal));
+    const tasks = running(loop);
     await waitEqual(simulation, () => started, ["kept"]);
 
     // add a note
@@ -2812,16 +2099,10 @@ test("save a set's position while another set's follow syncs", async () => {
 
 test("continue jobs in the next loop", async () => {
     // reconcile open jobs, leaving the kept one open, and project the spaces with notes
-    await using simulation = testSimulation();
-    const { database } = await openJobs(simulation, [note, job, lock]);
-    const append = (id: string, scope: string) =>
-        database.transaction((transaction) =>
-            transaction.insert(note).values({ id, scope }).execute(),
-        );
+    const { database } = await openJobs([note, job, lock]);
+    const append = (id: string, scope: string) => insert(database, note, { id, scope });
     const open = (id: string) =>
-        database.transaction((transaction) =>
-            transaction.insert(job).values({ id, scope: "a", status: "open", dueAt: 0 }).execute(),
-        );
+        insert(database, job, { id, scope: "a", status: "open", dueAt: 0 });
     await append("first", "a");
     await open("kept");
     const passed: string[] = [];
@@ -2833,36 +2114,20 @@ test("continue jobs in the next loop", async () => {
             const row = nth(rows, 0);
             passed.push(`job ${row.id}`);
             if (row.id !== "kept") {
-                await database.transaction((transaction) =>
-                    transaction
-                        .update(job)
-                        .set({ status: "done" })
-                        .where(eq(job.id, row.id))
-                        .execute(),
-                );
+                await update(database, job, row.id, { status: "done" });
             }
         },
     };
-    const projection: Projection = {
-        name: "note-spaces",
-        key: "scope",
-        reads: [{ table: note, fields: ["scope"], on: { scope: "scope" } }],
-        all: [{ table: note, column: "scope" }],
-        result: "rows",
-        project: async (key) => {
-            passed.push(`space ${key}`);
-        },
-    };
+    const projection = spacesOf(async (key) => {
+        passed.push(`space ${key}`);
+    });
     const start = async () => {
         const set = {
             controllers: [controller],
             projections: [projection],
-            cursors: [],
             position: "set",
         };
-        const loop = new ControlLoop(database, [set]);
-        const tasks = new TaskGroup();
-        tasks.run((signal) => loop.run(signal));
+        const { loop, tasks } = run(database, set);
         await loop.idle();
 
         return {
@@ -2897,8 +2162,7 @@ test("continue jobs in the next loop", async () => {
 
 test("update the sets, continuing kept jobs under their new definitions", async () => {
     // record an open job
-    await using simulation = testSimulation();
-    const { database, write } = await openJobs(simulation);
+    const { database, write } = await openJobs();
     await write([{ id: "first", status: "open", dueAt: 0 }]);
 
     // pass each open job, leaving it open, or follow it until stopped
@@ -2928,22 +2192,16 @@ test("update the sets, continuing kept jobs under their new definitions", async 
     };
 
     // run the kept and removed jobs
-    const loop = new ControlLoop(database, [
-        { controllers: [passing("kept", "kept"), removed], projections: [], cursors: [] },
-    ]);
-    const tasks = new TaskGroup();
-    tasks.run((signal) => loop.run(signal));
+    const { loop, tasks } = run(database, { controllers: [passing("kept", "kept"), removed] });
     await loop.idle();
     const started = events.splice(0);
 
     // update to the kept job reading notes, and an added job
     const notes = { table: note, fields: ["scope"], on: { scope: "scope" } };
     loop.update([
-        {
+        setOf({
             controllers: [passing("kept", "rebuilt", [notes]), passing("added", "added")],
-            projections: [],
-            cursors: [],
-        },
+        }),
     ]);
     await loop.idle();
     const updated = events.splice(0).toSorted();
@@ -2952,9 +2210,7 @@ test("update the sets, continuing kept jobs under their new definitions", async 
     await write([{ id: "second", status: "open", dueAt: 0 }]);
     await loop.idle();
     const opened = events.splice(0).toSorted();
-    await database.transaction((transaction) =>
-        transaction.insert(note).values({ id: "note", scope: "space" }).execute(),
-    );
+    await insert(database, note, { id: "note", scope: "space" });
     await loop.idle();
     const noted = events.splice(0).toSorted();
     await tasks.close();
@@ -2970,34 +2226,31 @@ test("update the sets, continuing kept jobs under their new definitions", async 
 
 test("update a set again at each step of its activation", async () => {
     // record an open job
-    await using simulation = testSimulation();
-    const { database, write } = await openJobs(simulation);
+    const { simulation, database, write } = await openJobs();
     await write([{ id: "first", status: "open", dueAt: 0 }]);
 
     // add a set, then the same set built again some turns later
     const outcomes: string[] = [];
     for (let turns = 0; turns < 40; turns += 1) {
         const loop = new ControlLoop(database, []);
-        const tasks = new TaskGroup();
-        tasks.run((signal) => loop.run(signal));
+        const tasks = running(loop);
         await loop.idle();
         const passed: string[] = [];
-        const build = () => ({
-            controllers: [
-                {
-                    name: "pass",
-                    table: job,
-                    when: { status: "open" },
-                    reconcile: async (rows: readonly { readonly id: string }[]) => {
-                        passed.push(nth(rows, 0).id);
+        const build = () =>
+            setOf({
+                controllers: [
+                    {
+                        name: "pass",
+                        table: job,
+                        when: { status: "open" },
+                        reconcile: async (rows: readonly { readonly id: string }[]) => {
+                            passed.push(nth(rows, 0).id);
+                        },
                     },
-                },
-            ],
-            projections: [],
-            cursors: [],
-            activation: async () => {},
-            position: `set ${String(turns)}`,
-        });
+                ],
+                activation: async () => {},
+                position: `set ${String(turns)}`,
+            });
         loop.update([build()]);
         for (let turn = 0; turn < turns; turn += 1) {
             await Promise.resolve();
@@ -3015,8 +2268,7 @@ test("update a set again at each step of its activation", async () => {
 
 test("list a kept controller again once its condition changes", async () => {
     // record an open and a done job
-    await using simulation = testSimulation();
-    const { database, write } = await openJobs(simulation);
+    const { database, write } = await openJobs();
     await write([
         { id: "open", status: "open", dueAt: 0 },
         { id: "done", status: "done", dueAt: 0 },
@@ -3032,16 +2284,12 @@ test("list a kept controller again once its condition changes", async () => {
             passed.push(nth(rows, 0).id);
         },
     });
-    const loop = new ControlLoop(database, [
-        { controllers: [passing("open")], projections: [], cursors: [] },
-    ]);
-    const tasks = new TaskGroup();
-    tasks.run((signal) => loop.run(signal));
+    const { loop, tasks } = run(database, { controllers: [passing("open")] });
     await loop.idle();
     const before = passed.splice(0);
 
     // update the job to the done ones, listing it again
-    loop.update([{ controllers: [passing("done")], projections: [], cursors: [] }]);
+    loop.update([setOf({ controllers: [passing("done")] })]);
     await loop.idle();
     const after = passed.splice(0);
     await tasks.close();
@@ -3050,12 +2298,10 @@ test("list a kept controller again once its condition changes", async () => {
 
 test("read a cursor's batch without a scan", async () => {
     // place a cursor of two tables, and append less than its batch
-    const { database } = await openJobs(testSimulation(), [note, lock]);
+    const { database } = await openJobs([note, lock]);
     const tables = [note, lock];
     await database.log.place({ name: "note-scan", tables }, Number.MAX_SAFE_INTEGER);
-    await database.transaction((transaction) =>
-        transaction.insert(note).values({ id: "a", scope: "a" }).execute(),
-    );
+    await insert(database, note, { id: "a", scope: "a" });
 
     // record the statements that read when its batch is due
     const all = vi.spyOn(DatabaseConnection.prototype, "all");
@@ -3066,11 +2312,7 @@ test("read a cursor's batch without a scan", async () => {
         batch: { age: 1000, size: 3 },
         take: async () => {},
     };
-    const loop = new ControlLoop(database, [
-        { projections: [], controllers: [], cursors: [cursor] },
-    ]);
-    const tasks = new TaskGroup();
-    tasks.run((signal) => loop.run(signal));
+    const { loop, tasks } = run(database, { cursors: [cursor] });
     await loop.idle();
     await tasks.close();
 
@@ -3095,8 +2337,7 @@ test("read a cursor's batch without a scan", async () => {
 
 test("take a cursor again once its version changes", async () => {
     // take a cursor over the notes at one version
-    await using simulation = testSimulation();
-    const { database } = await openJobs(simulation, [note, lock]);
+    const { database } = await openJobs([note, lock]);
     const taken: string[] = [];
     const versioned = (version: string): Cursor => ({
         name: "note-cursor",
@@ -3106,17 +2347,13 @@ test("take a cursor again once its version changes", async () => {
             taken.push(version);
         },
     });
-    const loop = new ControlLoop(database, [
-        { controllers: [], projections: [], cursors: [versioned("first")] },
-    ]);
-    const tasks = new TaskGroup();
-    tasks.run((signal) => loop.run(signal));
+    const { loop, tasks } = run(database, { cursors: [versioned("first")] });
     await loop.idle();
 
     // update it at the same version, then at another, taking it once more without a change
-    loop.update([{ controllers: [], projections: [], cursors: [versioned("first")] }]);
+    loop.update([setOf({ cursors: [versioned("first")] })]);
     await loop.idle();
-    loop.update([{ controllers: [], projections: [], cursors: [versioned("second")] }]);
+    loop.update([setOf({ cursors: [versioned("second")] })]);
     await loop.idle();
     await tasks.close();
     expect(taken).toEqual(["first", "second"]);
@@ -3124,11 +2361,8 @@ test("take a cursor again once its version changes", async () => {
 
 test("project again after a version change", async () => {
     // project a note at one version
-    await using simulation = testSimulation();
-    const { database } = await openJobs(simulation, [note, lock]);
-    await database.transaction(
-        async (transaction) => await transaction.insert(note).values({ id: "first", scope: "a" }),
-    );
+    const { database } = await openJobs([note, lock]);
+    await insert(database, note, { id: "first", scope: "a" });
     const projected: string[] = [];
     const versioned = (version: string): Projection => ({
         name: "note-spaces",
@@ -3141,17 +2375,13 @@ test("project again after a version change", async () => {
             projected.push(`${key} ${version}`);
         },
     });
-    const loop = new ControlLoop(database, [
-        { controllers: [], projections: [versioned("first")], cursors: [] },
-    ]);
-    const tasks = new TaskGroup();
-    tasks.run((signal) => loop.run(signal));
+    const { loop, tasks } = run(database, { projections: [versioned("first")] });
     await loop.idle();
 
     // update it at the same version, then at another
-    loop.update([{ controllers: [], projections: [versioned("first")], cursors: [] }]);
+    loop.update([setOf({ projections: [versioned("first")] })]);
     await loop.idle();
-    loop.update([{ controllers: [], projections: [versioned("second")], cursors: [] }]);
+    loop.update([setOf({ projections: [versioned("second")] })]);
     await loop.idle();
     await tasks.close();
     expect(projected).toEqual(["a first", "a second"]);
@@ -3159,8 +2389,7 @@ test("project again after a version change", async () => {
 
 test("take a removed job's lock again once its release ends", async () => {
     // run a job holding its lock
-    await using simulation = testSimulation();
-    const { database, write } = await openJobs(simulation);
+    const { database, write } = await openJobs();
     await write([{ id: "first", status: "open", dueAt: 0 }]);
     const controller: Controller<typeof job> = {
         name: "job",
@@ -3168,10 +2397,8 @@ test("take a removed job's lock again once its release ends", async () => {
         when: { status: "open" },
         reconcile: async () => {},
     };
-    const set = { controllers: [controller], projections: [], cursors: [] };
-    const loop = new ControlLoop(database, [set]);
-    const tasks = new TaskGroup();
-    tasks.run((signal) => loop.run(signal));
+    const set = setOf({ controllers: [controller] });
+    const { loop, tasks } = run(database, set);
     await loop.idle();
 
     // remove the job and add it back at once, then pass a new row
@@ -3188,8 +2415,7 @@ test("take a removed job's lock again once its release ends", async () => {
 
 test("continue a timed controller from its saved wake", async () => {
     // record a job due later
-    await using simulation = testSimulation();
-    const { database, write } = await openJobs(simulation);
+    const { simulation, database, write } = await openJobs();
     const started = simulation.clock.now();
     await write([{ id: "later", status: "open", dueAt: started + 50 }]);
 
@@ -3202,21 +2428,13 @@ test("continue a timed controller from its saved wake", async () => {
         reconcile: async (rows) => {
             for (const row of rows) {
                 reconciled.push(row.id);
-                await database.transaction((transaction) =>
-                    transaction
-                        .update(job)
-                        .set({ status: "done" })
-                        .where(eq(job.id, row.id))
-                        .execute(),
-                );
+                await update(database, job, row.id, { status: "done" });
             }
         },
     };
     const start = async () => {
-        const set = { controllers: [controller], projections: [], cursors: [], position: "set" };
-        const loop = new ControlLoop(database, [set], { positionInterval: 0 });
-        const tasks = new TaskGroup();
-        tasks.run((signal) => loop.run(signal));
+        const set = { controllers: [controller], position: "set" };
+        const { loop, tasks } = run(database, set, { positionInterval: 0 });
         await loop.idle();
         await tasks.close();
     };
@@ -3238,8 +2456,7 @@ test("continue a timed controller from its saved wake", async () => {
 
 test("wake at the earliest branch", async () => {
     // keep jobs pending once done and due, or due a moment later when early
-    await using simulation = testSimulation();
-    const { database, world } = await openJobs(simulation, [ticket, job, lock]);
+    const { simulation, database, world } = await openJobs([ticket, job, lock]);
     const start = world.clock.now();
     const reconciled: [string, number][] = [];
     const controller: Controller<typeof job> = {
@@ -3254,31 +2471,17 @@ test("wake at the earliest branch", async () => {
         reconcile: async (rows) => {
             const { id } = nth(rows, 0);
             reconciled.push([id, world.clock.now() - start]);
-            await database.transaction((transaction) =>
-                transaction
-                    .update(job)
-                    .set({ dueAt: Number.MAX_SAFE_INTEGER })
-                    .where(eq(job.id, id))
-                    .execute(),
-            );
+            await update(database, job, id, { dueAt: Number.MAX_SAFE_INTEGER });
         },
     };
-    const loop = new ControlLoop(database, [
-        { controllers: [controller], projections: [], cursors: [] },
-    ]);
-    running(loop);
+    const { loop } = run(database, { controllers: [controller] });
 
     // add the jobs once the loop runs, so each change sets its own wake
     await loop.idle();
-    await database.transaction((transaction) =>
-        transaction
-            .insert(job)
-            .values([
-                { id: "early", scope: "space", status: "done", dueAt: start + 60_000 },
-                { id: "late", scope: "space", status: "done", dueAt: start + 120_000 },
-            ])
-            .execute(),
-    );
+    await insert(database, job, [
+        { id: "early", scope: "space", status: "done", dueAt: start + 60_000 },
+        { id: "late", scope: "space", status: "done", dueAt: start + 120_000 },
+    ]);
 
     // reconcile each at its own time
     await loop.idle();
@@ -3294,23 +2497,15 @@ test("wake at the earliest branch", async () => {
 
 test("delete expired rows", async () => {
     // store a challenge expiring now and one expiring in a minute
-    await using simulation = testSimulation();
-    const { database, world } = await openJobs(simulation, [challenge, lock]);
+    const { simulation, database, world } = await openJobs([challenge, lock]);
     const start = world.clock.now();
-    await database.transaction((transaction) =>
-        transaction
-            .insert(challenge)
-            .values([
-                { id: "lapsed", expiresAt: start },
-                { id: "fresh", expiresAt: start + 60_000 },
-            ])
-            .execute(),
-    );
-    const loop = new ControlLoop(database, [
-        { controllers: [ControlLoop.expiry(challenge, database)], projections: [], cursors: [] },
+    await insert(database, challenge, [
+        { id: "lapsed", expiresAt: start },
+        { id: "fresh", expiresAt: start + 60_000 },
     ]);
-    const tasks = new TaskGroup();
-    tasks.run((signal) => loop.run(signal));
+    const { loop, tasks } = run(database, {
+        controllers: [ControlLoop.expiry(challenge, database)],
+    });
     const read = async () =>
         (await database.select().from(challenge)).map((row) => row.id).toSorted();
 
@@ -3326,8 +2521,7 @@ test("delete expired rows", async () => {
 
 test("relist after unlogged commits", async () => {
     // reconcile open tickets of an unlogged table
-    await using simulation = testSimulation();
-    const { database } = await openJobs(simulation, [ticket, lock]);
+    const { simulation, database } = await openJobs([ticket, lock]);
     const reconciled: string[] = [];
     const controller: Controller<typeof ticket> = {
         name: "ticket",
@@ -3339,10 +2533,7 @@ test("relist after unlogged commits", async () => {
             await database.update(ticket).set({ status: "done" }).where(eq(ticket.id, id));
         },
     };
-    const loop = new ControlLoop(database, [
-        { projections: [], controllers: [controller], cursors: [] },
-    ]);
-    running(loop);
+    const { loop } = run(database, { controllers: [controller] });
     await loop.idle();
 
     // reconcile a ticket written after the start
@@ -3352,8 +2543,7 @@ test("relist after unlogged commits", async () => {
 
 test("take a cursor after unlogged commits", async () => {
     // count the takes of a cursor over notes and unlogged tickets
-    await using simulation = testSimulation();
-    const { database } = await openJobs(simulation, [note, ticket, lock]);
+    const { simulation, database } = await openJobs([note, ticket, lock]);
     let takes = 0;
     const cursor: Cursor = {
         name: "note-cursor",
@@ -3362,10 +2552,7 @@ test("take a cursor after unlogged commits", async () => {
             takes += 1;
         },
     };
-    const loop = new ControlLoop(database, [
-        { projections: [], controllers: [], cursors: [cursor] },
-    ]);
-    running(loop);
+    const { loop } = run(database, { cursors: [cursor] });
     await loop.idle();
     const before = takes;
 
@@ -3376,62 +2563,9 @@ test("take a cursor after unlogged commits", async () => {
     expect(takes).toBe(before + 1);
 });
 
-test("reproject after compaction", async () => {
-    // project the spaces with notes, resuming from the loop's position
-    await using simulation = testSimulation();
-    const { database, world } = await openJobs(simulation, [note, lock]);
-    const append = (id: string, scope: string) =>
-        database.transaction((transaction) =>
-            transaction.insert(note).values({ id, scope }).execute(),
-        );
-    await append("first", "a");
-    const projected: string[] = [];
-    const projection: Projection = {
-        name: "note-spaces",
-        key: "scope",
-        reads: [{ table: note, fields: ["scope"], on: { scope: "scope" } }],
-        all: [{ table: note, column: "scope" }],
-        result: "rows",
-        project: async (key) => {
-            projected.push(key);
-        },
-    };
-    const start = async () => {
-        const loop = new ControlLoop(
-            database,
-            [{ controllers: [], projections: [projection], cursors: [], position: "control" }],
-            { positionInterval: 0 },
-        );
-        const tasks = new TaskGroup();
-        tasks.run((signal) => loop.run(signal));
-        await loop.idle();
-
-        return async () => {
-            await tasks.close();
-        };
-    };
-    await (
-        await start()
-    )();
-    projected.splice(0);
-
-    // note a second space while stopped
-    await append("second", "b");
-
-    // compact the log past the position's expired hold
-    const expired = world.clock.now() + 8 * 24 * 60 * 60_000;
-    await database.log.compact(expired, expired);
-
-    // project both again
-    const stop = await start();
-    await stop();
-    expect(projected.toSorted()).toEqual(["a", "b"]);
-});
-
 test("select reloaded tables by name", async () => {
     // reconcile open jobs read through a table a module loaded again defined
-    await using simulation = testSimulation();
-    const { database, write } = await openJobs(simulation);
+    const { simulation, database, write } = await openJobs();
     const reconciled: string[] = [];
     const controller: Controller<typeof reloadedJob> = {
         name: "job",
@@ -3441,10 +2575,7 @@ test("select reloaded tables by name", async () => {
             reconciled.push(nth(rows, 0).id);
         },
     };
-    const loop = new ControlLoop(database, [
-        { projections: [], controllers: [controller], cursors: [] },
-    ]);
-    running(loop);
+    const { loop } = run(database, { controllers: [controller] });
     await loop.idle();
 
     // reconcile a job written through the first definition
@@ -3454,33 +2585,22 @@ test("select reloaded tables by name", async () => {
 
 test("skip unread tables", async () => {
     // reconcile open jobs, and commit notes no controller reads
-    await using simulation = testSimulation();
-    const { database } = await openJobs(simulation);
+    const { simulation, database } = await openJobs();
     const controller: Controller<typeof job> = {
         name: "job",
         table: job,
         when: { status: "open" },
         reconcile: async () => {},
     };
-    const loop = new ControlLoop(database, [
-        { projections: [], controllers: [controller], cursors: [] },
-    ]);
-    running(loop);
+    const { loop } = run(database, { controllers: [controller] });
     await loop.idle();
 
     // count each note commit's transaction and its insert alone, past the log's first compaction
-    await database.transaction((transaction) =>
-        transaction.insert(note).values({ id: "first", scope: "space" }).execute(),
-    );
+    await insert(database, note, { id: "first", scope: "space" });
     await loop.idle();
     const before = await Recording.read(simulation.telemetry);
     for (let index = 0; index < NOTE_COMMITS; index++) {
-        await database.transaction((transaction) =>
-            transaction
-                .insert(note)
-                .values({ id: `note-${index}`, scope: "space" })
-                .execute(),
-        );
+        await insert(database, note, { id: `note-${index}`, scope: "space" });
         await yieldToEventLoop();
     }
     const statements = (await Recording.read(simulation.telemetry))
@@ -3547,11 +2667,7 @@ test("run timers between reconciliations", async () => {
             events.push("tick");
         }
     })();
-    const loop = new ControlLoop(database, [
-        { projections: [], controllers: [controller], cursors: [] },
-    ]);
-    const tasks = new TaskGroup();
-    tasks.run((signal) => loop.run(signal));
+    const { tasks } = run(database, { controllers: [controller] });
     await done.promise;
     probing.abort();
     await probe;
@@ -3567,8 +2683,7 @@ test("run timers between reconciliations", async () => {
 
 test("fail a cursor passing without moving its checkpoint", async () => {
     // run a claimed cursor whose passes never move its checkpoint, with the clock standing still
-    await using simulation = testSimulation();
-    const { database } = await openJobs(simulation, [note, lock]);
+    const { database } = await openJobs([note, lock]);
     let passes = 0;
     const cursor: Cursor = {
         name: "stuck-cursor",
@@ -3578,9 +2693,7 @@ test("fail a cursor passing without moving its checkpoint", async () => {
             passes += 1;
         },
     };
-    const loop = new ControlLoop(database, [
-        { projections: [], controllers: [], cursors: [cursor] },
-    ]);
+    const loop = new ControlLoop(database, [setOf({ cursors: [cursor] })]);
     const failure = await loop.run(new AbortController().signal).then(
         () => undefined,
         (error: unknown) => (error instanceof Error ? error.message : String(error)),
@@ -3595,8 +2708,7 @@ test("fail a cursor passing without moving its checkpoint", async () => {
 
 test("save no position of an untouched set", async () => {
     // run two positioned sets watching different tables
-    await using simulation = testSimulation();
-    const { database } = await openJobs(simulation, [job, note, lock]);
+    const { database } = await openJobs([job, note, lock]);
     const jobs: Controller<typeof job> = {
         name: "jobs",
         table: job,
@@ -3614,8 +2726,8 @@ test("save no position of an untouched set", async () => {
     const loop = new ControlLoop(
         database,
         [
-            { controllers: [jobs], projections: [], cursors: [], position: "jobs-set" },
-            { controllers: [], projections: [notes], cursors: [], position: "notes-set" },
+            setOf({ controllers: [jobs], position: "jobs-set" }),
+            setOf({ projections: [notes], position: "notes-set" }),
         ],
         { positionInterval: 0 },
     );
@@ -3624,9 +2736,7 @@ test("save no position of an untouched set", async () => {
 
     // commit a note: only notes-set advances, jobs-set stays at its initial sequence
     const initial = await database.log.checkpointed(["jobs-set", "notes-set"]);
-    await database.transaction((transaction) =>
-        transaction.insert(note).values({ id: "n1", scope: "a" }).execute(),
-    );
+    await insert(database, note, { id: "n1", scope: "a" });
     await loop.idle();
     const after = await database.log.checkpointed(["jobs-set", "notes-set"]);
 
@@ -3639,8 +2749,7 @@ test("save no position of an untouched set", async () => {
 
 test("list a set again once a release adds a table to its position", async () => {
     // save a set watching notes alone while an open job already exists
-    await using simulation = testSimulation();
-    const { database, write } = await openJobs(simulation, [job, note, lock]);
+    const { database, write } = await openJobs([job, note, lock]);
     await write([{ id: "existing", status: "open", dueAt: 0 }]);
     const notes: Projection = {
         name: "notes",
@@ -3652,7 +2761,7 @@ test("list a set again once a release adds a table to its position", async () =>
     };
     const first = new ControlLoop(
         database,
-        [{ controllers: [], projections: [notes], cursors: [], position: "app-set" }],
+        [setOf({ projections: [notes], position: "app-set" })],
         { positionInterval: 0 },
     );
     const firstTasks = new TaskGroup();
@@ -3670,12 +2779,11 @@ test("list a set again once a release adds a table to its position", async () =>
             reconciled.push(nth(rows, 0).id);
         },
     };
-    const second = new ControlLoop(
+    const { loop: second } = run(
         database,
-        [{ controllers: [jobs], projections: [notes], cursors: [], position: "app-set" }],
+        { controllers: [jobs], projections: [notes], position: "app-set" },
         { positionInterval: 0 },
     );
-    running(second);
     await second.idle();
 
     expect(reconciled).toEqual(["existing"]);
@@ -3683,12 +2791,10 @@ test("list a set again once a release adds a table to its position", async () =>
 
 test("refuse a watch of a missing column", async () => {
     // declare a controller of jobs that watches them
-    await using simulation = testSimulation();
-    const { database } = await openJobs(simulation);
+    const { database } = await openJobs();
     const declare = (watch: Partial<Watch>) => () =>
         new ControlLoop(database, [
-            {
-                projections: [],
+            setOf({
                 controllers: [
                     {
                         name: "job",
@@ -3698,8 +2804,7 @@ test("refuse a watch of a missing column", async () => {
                         reconcile: async () => {},
                     },
                 ],
-                cursors: [],
-            },
+            }),
         ]);
 
     // refuse the name in a field, a condition and either side of the keys

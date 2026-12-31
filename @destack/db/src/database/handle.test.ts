@@ -6,6 +6,7 @@ import { asc, defineTable, eq, Expression, integer, TABLE, text } from "../index
 import { DatabaseHandle } from "./handle.ts";
 import { DatabaseSnapshot } from "./snapshot.ts";
 import { testSimulation } from "@destack/test/world";
+import { openTables } from "../test/open.ts";
 
 /** Attachments with a title and the digest of their file. */
 const attachment = defineTable("attachment", {
@@ -150,10 +151,7 @@ test("count the rows a restore changes", async () => {
 
 test("write the pages that changed since a snapshot", async () => {
     // copy 1000 parcels, then change one
-    const environment = testSimulation().environment("test");
-    const opened = await TestDatabase.create([parcel], { environment, isMigrated: true });
-    onTestFinished(() => opened.close());
-    const { database } = opened;
+    const { environment, database } = await openTables([parcel]);
     const handle = { database, tables: [parcel] };
     const store = new MemoryContentStore(environment.crypto);
     const ids = Array.from({ length: 1000 }, (_, index) => `parcel-${index}`);
@@ -183,10 +181,7 @@ test("write the pages that changed since a snapshot", async () => {
 
 test("restore rows of an earlier edition", async () => {
     // copy two parcels, then change the table, one parcel and the other's presence
-    const environment = testSimulation().environment("test");
-    const opened = await TestDatabase.create([parcel], { environment, isMigrated: true });
-    onTestFinished(() => opened.close());
-    const { database } = opened;
+    const { environment, database } = await openTables([parcel]);
     const store = new MemoryContentStore(environment.crypto);
     const row = { sentBy: "Ada", streetName: "Main Street", weight: 2 };
     await database.insert(parcel).values(["a", "b"].map((id) => ({ ...row, id })));

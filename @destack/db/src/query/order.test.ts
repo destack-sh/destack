@@ -1,6 +1,5 @@
-import { expect, onTestFinished, test } from "@destack/test";
+import { expect, test } from "@destack/test";
 import { type JsonValue, schema } from "@destack/schema";
-import { TestDatabase } from "../test/database.ts";
 import { planOf } from "../test/plan.ts";
 import { sql } from "../sql/index.ts";
 import { defineTable, Table } from "../table/table.ts";
@@ -9,7 +8,7 @@ import { boolean, type ColumnValue, integer, json, text, textEnum } from "../tab
 import { Order, type OrderKey } from "./order.ts";
 import { defineRelations } from "./relation.ts";
 import type { Row } from "../table/row.ts";
-import { testSimulation } from "@destack/test/world";
+import { openTables } from "../test/open.ts";
 
 /** The random orders per dialect. */
 const ORDERS = 100;
@@ -121,12 +120,7 @@ function identify(rows: readonly Row[]): (ColumnValue | undefined)[] {
 }
 
 test("sort and page alike", async () => {
-    // run in a world of its own
-    const world = testSimulation().environment("test");
-
-    const storage = await TestDatabase.create(database, { environment: world, isMigrated: true });
-    onTestFinished(() => storage.close());
-    const connection = storage.database;
+    const { database: connection } = await openTables(database);
 
     // insert rows that often sort equal
     const seed = { value: 11 };
@@ -217,9 +211,7 @@ const file = defineTable("order_file", {
 
 test("seek to the rows after a row", async () => {
     // open a database of the files
-    const environment = testSimulation().environment("test");
-    const storage = await TestDatabase.create([file], { environment, isMigrated: true });
-    onTestFinished(() => storage.close());
+    const { storage } = await openTables([file]);
     const { database: connection } = storage;
 
     // plan the rows after one in each direction

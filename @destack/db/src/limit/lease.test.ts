@@ -1,17 +1,13 @@
-import { expect, onTestFinished, test } from "@destack/test";
-import { TestDatabase } from "../test/database.ts";
+import { expect, test } from "@destack/test";
 import { lease, Lease } from "./lease.ts";
-import { TEST_START, testSimulation } from "@destack/test/world";
+import { TEST_START } from "@destack/test/world";
+import { openTables } from "../test/open.ts";
 
 /** Open a database with the lease table. */
 async function open() {
-    const storage = await TestDatabase.create([lease], {
-        environment: testSimulation().environment("test"),
-        isMigrated: true,
-    });
-    onTestFinished(() => storage.close());
+    const { database } = await openTables([lease]);
 
-    return storage.database;
+    return database;
 }
 
 test("take over lapsed leases", async () => {

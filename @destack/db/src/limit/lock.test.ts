@@ -1,17 +1,12 @@
-import { expect, onTestFinished, test } from "@destack/test";
-import { TestDatabase } from "../test/database.ts";
+import { expect, test } from "@destack/test";
 import { lock, LockHolder } from "./lock.ts";
-import { testSimulation } from "@destack/test/world";
+import { openTables } from "../test/open.ts";
 
 /** Open a database with the lock table. */
 async function open() {
-    const storage = await TestDatabase.create([lock], {
-        environment: testSimulation().environment("test"),
-        isMigrated: true,
-    });
-    onTestFinished(() => storage.close());
+    const { database } = await openTables([lock]);
 
-    return storage.database;
+    return database;
 }
 
 test("take locks in batches", async () => {

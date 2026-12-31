@@ -1,10 +1,9 @@
 import { eq, gt } from "../sql/index.ts";
-import { expect, onTestFinished, test } from "@destack/test";
-import { TestDatabase } from "../test/database.ts";
+import { expect, test } from "@destack/test";
 import { defineTable } from "../table/table.ts";
 import { integer, json, text } from "../table/column.ts";
 import { schema } from "@destack/schema";
-import { testSimulation } from "@destack/test/world";
+import { openTables } from "../test/open.ts";
 
 /** Counters by owner and name. */
 const counter = defineTable("mutation_counter", {
@@ -17,15 +16,7 @@ const counter = defineTable("mutation_counter", {
 });
 
 test("return changed rows exactly", async () => {
-    // run in a world of its own
-    const world = testSimulation().environment("test");
-
-    const storage = await TestDatabase.create([counter], {
-        environment: world,
-        isMigrated: true,
-    });
-    onTestFinished(() => storage.close());
-    const database = storage.database;
+    const { database } = await openTables([counter]);
 
     // return inserted rows in insertion order
     expect(
@@ -99,17 +90,10 @@ const label = defineTable("mutation_label", {
 });
 
 test("insert defaults for undefined", async () => {
-    // run in a world of its own
-    const world = testSimulation().environment("test");
-
-    const storage = await TestDatabase.create([label], {
-        environment: world,
-        isMigrated: true,
-    });
-    onTestFinished(() => storage.close());
+    const { database } = await openTables([label]);
 
     // insert two labels, the second without a color
-    const inserted = await storage.database.transaction(async (transaction) => [
+    const inserted = await database.transaction(async (transaction) => [
         await transaction.insert(label).values({ id: "a", color: "red" }).returning(),
         await transaction.insert(label).values({ id: "b", color: "blue" }).returning(),
         await transaction.insert(label).values({ id: "c", color: undefined }).returning(),
@@ -135,35 +119,18 @@ const retention = defineTable("mutation_retention", {
 });
 
 test("encode string JSON defaults", async () => {
-    // run in a world of its own
-    const world = testSimulation().environment("test");
-
-    const storage = await TestDatabase.create([retention], {
-        environment: world,
-        isMigrated: true,
-    });
-    onTestFinished(() => storage.close());
+    const { database } = await openTables([retention]);
 
     // insert one retention with a window and one taking the default
-    await storage.database
-        .insert(retention)
-        .values([{ id: "a", period: { days: 1 } }, { id: "b" }]);
-    expect(await storage.database.select().from(retention).orderBy(retention.id)).toEqual([
+    await database.insert(retention).values([{ id: "a", period: { days: 1 } }, { id: "b" }]);
+    expect(await database.select().from(retention).orderBy(retention.id)).toEqual([
         { id: "a", period: { days: 1 } },
         { id: "b", period: "forever" },
     ]);
 });
 
 test("refuse unknown columns", async () => {
-    // run in a world of its own
-    const world = testSimulation().environment("test");
-
-    const storage = await TestDatabase.create([counter], {
-        environment: world,
-        isMigrated: true,
-    });
-    onTestFinished(() => storage.close());
-    const database = storage.database;
+    const { database } = await openTables([counter]);
     const stray = { owner: "ada", name: "a", value: 1, count: 2 };
     const changes = { value: 2, count: 2 };
 

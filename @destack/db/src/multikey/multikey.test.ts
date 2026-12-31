@@ -1,9 +1,8 @@
-import { expect, onTestFinished, test } from "@destack/test";
-import { testSimulation } from "@destack/test/world";
+import { expect, test } from "@destack/test";
 import { schema } from "@destack/schema";
 import { defineTable, eq, index, json, TABLE, text } from "../index.ts";
-import { TestDatabase } from "../test/database.ts";
 import { TEST_SCOPE } from "../test/database.ts";
+import { openTables } from "../test/open.ts";
 
 /** A playlist's items: tracks with a title and a length, and sections with a value. */
 const ITEMS = schema.array(schema.json());
@@ -47,12 +46,7 @@ const tracks = playlist[TABLE].entryTable("playlist_track");
 const sections = playlist[TABLE].entryTable("playlist_section");
 
 test("maintain one entry per element", async () => {
-    // run in a world of its own
-    const world = testSimulation().environment("test");
-
-    const storage = await TestDatabase.create([playlist], { environment: world, isMigrated: true });
-    onTestFinished(() => storage.close());
-    const { database } = storage;
+    const { database } = await openTables([playlist]);
     const read = async () => ({
         tracks: ordered(await database.select().from(tracks)),
         sections: ordered(await database.select().from(sections)),
@@ -95,13 +89,8 @@ test("maintain one entry per element", async () => {
 });
 
 test("fill a new index", async () => {
-    // run in a world of its own
-    const world = testSimulation().environment("test");
-
     // store a playlist without the index, then migrate to the indexed table
-    const storage = await TestDatabase.create([plain], { environment: world, isMigrated: true });
-    onTestFinished(() => storage.close());
-    const { database } = storage;
+    const { database } = await openTables([plain]);
     await database
         .insert(plain)
         .values([{ id: "a", owner: "ada", items: [{ title: "intro", seconds: 30 }] }]);

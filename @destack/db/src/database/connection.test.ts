@@ -15,6 +15,7 @@ import { post, remark, section } from "../dependent/test/fixture.ts";
 import { testSimulation } from "@destack/test/world";
 import { readApplied, readTables } from "../migration/state.ts";
 import { TEST_SCOPE } from "../test/database.ts";
+import { openTables } from "../test/open.ts";
 
 /** The counters one upsert writes and one remove deletes. */
 const COUNTERS = 201;
@@ -61,14 +62,7 @@ function counters(count: number, value: number) {
 const onSqlite = testOn("sqlite");
 
 test("upsert get and remove by key", async () => {
-    // run in a world of its own
-    const simulation = testSimulation();
-    const storage = await TestDatabase.create([counter], {
-        environment: simulation.environment("test"),
-        isMigrated: true,
-    });
-    onTestFinished(() => storage.close());
-    const database = storage.database;
+    const { simulation, database } = await openTables([counter]);
     const read = () =>
         database.select().from(counter).orderBy(asc(counter.owner), asc(counter.name));
 
@@ -116,11 +110,8 @@ test("upsert get and remove by key", async () => {
 
 test("list tables per write", async () => {
     // open posts and their remarks, sections declared later
-    const storage = await TestDatabase.create([remark, post], {
-        environment: testSimulation().environment("test"),
-    });
-    onTestFinished(() => storage.close());
-    const { state } = storage.database;
+    const { database } = await openTables([remark, post], { isMigrated: false });
+    const { state } = database;
     const cascade = (table: Table, operation: WriteOperation) =>
         [...state.cascade([table[TABLE].sqlName], operation)]
             .map((name) => name.replace("destack__db__", ""))
@@ -158,11 +149,7 @@ test("list tables per write", async () => {
 
 test("declare tables after opening", async () => {
     // open posts and their remarks, then migrate counters as another manager
-    const storage = await TestDatabase.create([remark, post], {
-        environment: testSimulation().environment("test"),
-    });
-    onTestFinished(() => storage.close());
-    const { database } = storage;
+    const { database } = await openTables([remark, post], { isMigrated: false });
     const before = sqlNames(database.tables);
     await database.migrate([counter], { scope: TEST_SCOPE, manager: "counters" });
 
@@ -183,10 +170,7 @@ test("declare tables after opening", async () => {
 
 test("skip already applied declarations", async () => {
     // migrate counters, then migrate the same declaration again
-    const simulation = testSimulation();
-    const storage = await TestDatabase.create([], { environment: simulation.environment("test") });
-    onTestFinished(() => storage.close());
-    const { database } = storage;
+    const { simulation, database } = await openTables([], { isMigrated: false });
     const applied = await database.migrate([counter], { scope: TEST_SCOPE });
     const before = await Recording.read(simulation.telemetry);
     const again = await database.migrate([counter], { scope: TEST_SCOPE });
@@ -286,10 +270,7 @@ onSqlite("find the stamp in another order", async () => {
 
 test("plan only changed tables", async () => {
     // declare a table, the same with an index, and the same with another log retention
-    const simulation = testSimulation();
-    const storage = await TestDatabase.create([], { environment: simulation.environment("test") });
-    onTestFinished(() => storage.close());
-    const { database } = storage;
+    const { database } = await openTables([], { isMigrated: false });
     const columns = { id: text("id").primaryKey(), note: text("note") };
     const plain = defineTable("connection_tally", columns);
     const indexed = defineTable("connection_tally", columns, {
@@ -318,10 +299,7 @@ test("plan only changed tables", async () => {
 
 test("read each table's manager", async () => {
     // migrate counters under one manager and tallies under another
-    const simulation = testSimulation();
-    const storage = await TestDatabase.create([], { environment: simulation.environment("test") });
-    onTestFinished(() => storage.close());
-    const { database } = storage;
+    const { database } = await openTables([], { isMigrated: false });
     const tally = defineTable("connection_tally", { id: text("id").primaryKey() });
     await database.migrate([counter], { scope: TEST_SCOPE, manager: "counters" });
     await database.migrate([tally], { scope: TEST_SCOPE, manager: "tallies" });
@@ -336,10 +314,7 @@ test("read each table's manager", async () => {
 
 test("refuse another owner's migration", async () => {
     // migrate counters as one owner, then as another
-    const simulation = testSimulation();
-    const storage = await TestDatabase.create([], { environment: simulation.environment("test") });
-    onTestFinished(() => storage.close());
-    const { database } = storage;
+    const { database } = await openTables([], { isMigrated: false });
     await database.migrate([counter], { scope: "space-a" });
     const other = await refusal(database.migrate([counter], { scope: "space-b" }));
 
@@ -356,10 +331,7 @@ test("refuse another owner's migration", async () => {
 
 test("read no scope before the first migration", async () => {
     // read the scope before and after a migration
-    const simulation = testSimulation();
-    const storage = await TestDatabase.create([], { environment: simulation.environment("test") });
-    onTestFinished(() => storage.close());
-    const { database } = storage;
+    const { database } = await openTables([], { isMigrated: false });
     const before = await database.log.scopeMaybe();
     await database.migrate([counter], { scope: "space-a" });
 

@@ -1,6 +1,5 @@
 import { asc, Placeholder, sql } from "../sql/index.ts";
-import { expect, onTestFinished, test, refusal } from "@destack/test";
-import { TestDatabase } from "../test/database.ts";
+import { expect, test, refusal } from "@destack/test";
 import { defineTable, Table } from "../table/table.ts";
 import { bigint, boolean, integer, json, real, text } from "../table/column.ts";
 import { type JsonValue, schema } from "@destack/schema";
@@ -8,7 +7,7 @@ import { Condition, type Comparable, type Scalar } from "./condition.ts";
 import { Predicate } from "./predicate.ts";
 import { Namespace } from "./namespace.ts";
 import { Order } from "./order.ts";
-import { testSimulation } from "@destack/test/world";
+import { openTables } from "../test/open.ts";
 
 /** The encoder of texts' UTF-8 bytes. */
 const UTF8 = new TextEncoder();
@@ -212,15 +211,7 @@ function draw(seed: { value: number }, depth: number): Condition {
 }
 
 test("decide random conditions alike", async () => {
-    // run in a world of its own
-    const world = testSimulation().environment("test");
-
-    const storage = await TestDatabase.create([sample], {
-        environment: world,
-        isMigrated: true,
-    });
-    onTestFinished(() => storage.close());
-    const database = storage.database;
+    const { database } = await openTables([sample]);
 
     // insert every combination of a few values, read from their JSON form
     const seed = { value: 7 };
@@ -386,22 +377,15 @@ test("refuse conditions beyond a thousand terms", () => {
 });
 
 test("match a thousand values", async () => {
-    // run in a world of its own
-    const world = testSimulation().environment("test");
-
-    const storage = await TestDatabase.create([sample], {
-        environment: world,
-        isMigrated: true,
-    });
-    onTestFinished(() => storage.close());
-    await storage.database.insert(sample).values([
+    const { database } = await openTables([sample]);
+    await database.insert(sample).values([
         { id: 1, count: 999 },
         { id: 2, count: 1000 },
     ]);
 
     // render a thousand values as a balanced tree
     const values = Array.from({ length: 1000 }, (_, index) => index);
-    const rows = await storage.database
+    const rows = await database
         .select()
         .from(sample)
         .where(

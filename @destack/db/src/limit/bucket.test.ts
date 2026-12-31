@@ -1,20 +1,16 @@
-import { expect, onTestFinished, test } from "@destack/test";
-import { TestDatabase } from "../test/database.ts";
+import { expect, test } from "@destack/test";
 import { bucket, Bucket, type BucketRequest } from "./bucket.ts";
-import { TEST_START, testSimulation } from "@destack/test/world";
+import { TEST_START } from "@destack/test/world";
+import { openTables } from "../test/open.ts";
 
 /** Ten tokens a second, three at once. */
 const LIMIT = { name: "note.create", key: "space-1", rate: { count: 10, every: 1000 }, burst: 3 };
 
 /** Open a database with the bucket table. */
 async function open() {
-    const storage = await TestDatabase.create([bucket], {
-        environment: testSimulation().environment("test"),
-        isMigrated: true,
-    });
-    onTestFinished(() => storage.close());
+    const { database } = await openTables([bucket]);
 
-    return storage.database;
+    return database;
 }
 
 test("take a burst then wait", async () => {

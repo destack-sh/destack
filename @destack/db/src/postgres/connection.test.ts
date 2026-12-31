@@ -1,7 +1,6 @@
-import { expect, onTestFinished, refusal, testOn } from "@destack/test";
-import { testSimulation } from "@destack/test/world";
+import { expect, refusal, testOn } from "@destack/test";
 import type { Session, SessionTransaction } from "../database/session.ts";
-import { TestDatabase } from "../test/database.ts";
+import { openTables } from "../test/open.ts";
 
 /** Test against PostgreSQL alone, as the file tests its own connector or host. */
 const onPostgresql = testOn("postgresql");
@@ -11,12 +10,9 @@ const WRITE: SessionTransaction = { isolationLevel: "read committed", isReadOnly
 
 /** Open the session of an empty test database, closed after the test. */
 async function openSession(): Promise<Session> {
-    const storage = await TestDatabase.create([], {
-        environment: testSimulation().environment("test"),
-    });
-    onTestFinished(() => storage.close());
+    const { database } = await openTables([], { isMigrated: false });
 
-    return storage.database.driver.session;
+    return database.driver.session;
 }
 
 onPostgresql("refuse a nested transaction beside an open sibling", async () => {

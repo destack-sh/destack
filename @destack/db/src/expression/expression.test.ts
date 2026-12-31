@@ -1,12 +1,12 @@
 import { asc } from "../sql/index.ts";
-import { expect, onTestFinished, test } from "@destack/test";
+import { expect, test } from "@destack/test";
 import { TestDatabase } from "../test/database.ts";
 import { defineTable } from "../table/table.ts";
 import type { JsonValue } from "@destack/schema";
 import { integer, json, real, text } from "../table/column.ts";
 import { schema } from "@destack/schema";
 import { Expression } from "./expression.ts";
-import { testSimulation } from "@destack/test/world";
+import { openTables } from "../test/open.ts";
 
 /** The random expressions per dialect. */
 const EXPRESSIONS = 300;
@@ -95,14 +95,7 @@ function draw(seed: { value: number }, depth: number): Expression {
 }
 
 test("compute random expressions alike", async () => {
-    // run in a world of its own
-    const world = testSimulation().environment("test");
-
-    const storage = await TestDatabase.create([sample], {
-        environment: world,
-        isMigrated: true,
-    });
-    onTestFinished(() => storage.close());
+    const { database } = await openTables([sample]);
 
     // insert random rows
     const seed = { value: 11 };
@@ -112,13 +105,13 @@ test("compute random expressions alike", async () => {
         ratio: pick(VALUES.ratio, seed),
         name: pick(VALUES.name, seed),
     }));
-    await storage.database.insert(sample).values(rows);
+    await database.insert(sample).values(rows);
 
     // compute each expression in SQL and memory alike
     for (let index = 0; index < EXPRESSIONS; index += 1) {
         const drawn = draw(seed, 3);
         Expression.require(drawn, sample);
-        const selected = await storage.database
+        const selected = await database
             .select({ value: Expression.render(drawn, sample) })
             .from(sample)
             .orderBy(asc(sample.id));
@@ -137,15 +130,8 @@ test("refuse unordered bucket starts", () => {
 });
 
 test("take the first present text", async () => {
-    // run in a world of its own
-    const world = testSimulation().environment("test");
-
-    const storage = await TestDatabase.create([sample], {
-        environment: world,
-        isMigrated: true,
-    });
-    onTestFinished(() => storage.close());
-    await storage.database.insert(sample).values([
+    const { database } = await openTables([sample]);
+    await database.insert(sample).values([
         { id: 1, name: "a" },
         { id: 2, name: null },
     ]);
@@ -153,7 +139,7 @@ test("take the first present text", async () => {
     // fall back to a literal
     const expression = Expression.coalesce(Expression.column("name"), Expression.literal("none"));
     Expression.require(expression, sample);
-    const selected = await storage.database
+    const selected = await database
         .select({ value: Expression.render(expression, sample) })
         .from(sample)
         .orderBy(asc(sample.id));
@@ -161,22 +147,15 @@ test("take the first present text", async () => {
 });
 
 test("split text alike", async () => {
-    // run in a world of its own
-    const world = testSimulation().environment("test");
-
-    const storage = await TestDatabase.create([sample], {
-        environment: world,
-        isMigrated: true,
-    });
-    onTestFinished(() => storage.close());
+    const { database } = await openTables([sample]);
     const names = ["ada@example.com", "a@b@c", "@example.com", "ada", "", null];
     const rows = names.map((name, id) => ({ id, name }));
-    await storage.database.insert(sample).values(rows);
+    await database.insert(sample).values(rows);
 
     // cut at the first separator, leaving text without one whole
     const expression = Expression.before(Expression.column("name"), "@");
     Expression.require(expression, sample);
-    const selected = await storage.database
+    const selected = await database
         .select({ value: Expression.render(expression, sample) })
         .from(sample)
         .orderBy(asc(sample.id));
@@ -188,22 +167,15 @@ test("split text alike", async () => {
 });
 
 test("replace text alike", async () => {
-    // run in a world of its own
-    const world = testSimulation().environment("test");
-
-    const storage = await TestDatabase.create([sample], {
-        environment: world,
-        isMigrated: true,
-    });
-    onTestFinished(() => storage.close());
+    const { database } = await openTables([sample]);
     const names = ["space-1", "a space-space-b", "Space-1", "ada", "", null];
     const rows = names.map((name, id) => ({ id, name }));
-    await storage.database.insert(sample).values(rows);
+    await database.insert(sample).values(rows);
 
     // replace every occurrence by a text with a pattern of JavaScript
     const expression = Expression.replace(Expression.column("name"), "space-", "$&'");
     Expression.require(expression, sample);
-    const selected = await storage.database
+    const selected = await database
         .select({ value: Expression.render(expression, sample) })
         .from(sample)
         .orderBy(asc(sample.id));
@@ -256,21 +228,14 @@ const JSON_EXPRESSIONS: readonly Expression[] = [
 ];
 
 test("compute JSON alike", async () => {
-    // run in a world of its own
-    const world = testSimulation().environment("test");
-
-    const storage = await TestDatabase.create([documents], {
-        environment: world,
-        isMigrated: true,
-    });
-    onTestFinished(() => storage.close());
+    const { database } = await openTables([documents]);
     const rows = DOCUMENTS.map((document, id) => ({ id, ...document }));
-    await storage.database.insert(documents).values(rows);
+    await database.insert(documents).values(rows);
 
     // compare each expression's SQL results, JSON read back, with its memory results
     for (const expression of JSON_EXPRESSIONS) {
         const isJson = Expression.kind(expression, documents) === "json";
-        const selected = await storage.database
+        const selected = await database
             .select({ value: Expression.render(expression, documents) })
             .from(documents)
             .orderBy(asc(documents.id));

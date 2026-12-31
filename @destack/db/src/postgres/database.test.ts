@@ -15,6 +15,7 @@ import { TestDatabase } from "../test/database.ts";
 import { first, note, revision } from "../log/test/fixture.ts";
 import { LOG_TOPIC } from "../log/schema.ts";
 import { testSimulation } from "@destack/test/world";
+import { openTables } from "../test/open.ts";
 
 /** Test against PostgreSQL alone, as the file tests its own connector or host. */
 const onPostgresql = testOn("postgresql");
@@ -146,10 +147,7 @@ const QueryPlan = schema.object({
 
 onPostgresql("list text keys in byte order through their index", async () => {
     // file the keys in reverse
-    const environment = testSimulation().environment("test");
-    const storage = await TestDatabase.create([entry], { environment, isMigrated: true });
-    onTestFinished(() => storage.close());
-    const { database } = storage;
+    const { database } = await openTables([entry]);
     await database.insert(entry).values(KEYS.toReversed().map((key) => ({ key, size: 1 })));
 
     // list the first three by key, and explain the same listing
@@ -181,10 +179,7 @@ const errand = defineTable(
 );
 
 onPostgresql("sort by a column through its index, with nulls or without", async () => {
-    const environment = testSimulation().environment("test");
-    const storage = await TestDatabase.create([errand], { environment, isMigrated: true });
-    onTestFinished(() => storage.close());
-    const { database } = storage;
+    const { database } = await openTables([errand]);
     await database.insert(errand).values([
         { id: "a", createdAt: 1, dueAt: null },
         { id: "b", createdAt: 2, dueAt: 5 },

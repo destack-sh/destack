@@ -5,6 +5,7 @@ import { testSimulation } from "@destack/test/world";
 import { SimulatedTelemetry } from "@destack/environment/simulation";
 import { asc, defineTable, sql, TABLE, text } from "../index.ts";
 import { TestDatabase } from "../test/index.ts";
+import { openTables } from "../test/open.ts";
 
 /** The notes a database keeps. */
 const note = defineTable("telemetry_note", {
@@ -70,15 +71,12 @@ test("count statements and waits", async () => {
 
 test("log a migration before and after it changes the tables", async () => {
     // open a database without the tables of a note
-    await using simulation = testSimulation();
-    const environment = simulation.environment("test");
-    const storage = await TestDatabase.create([], { environment, isMigrated: true });
-    onTestFinished(() => storage.close());
+    const { simulation, database } = await openTables([]);
     const before = simulation.telemetry.logs.length;
 
     // create them, then find them there
-    await storage.database.migrate([note], { scope: "test" });
-    await storage.database.migrate([note], { scope: "test" });
+    await database.migrate([note], { scope: "test" });
+    await database.migrate([note], { scope: "test" });
 
     // expect both records of the one migration that changed a table
     const logs = simulation.telemetry.logs.slice(before);
@@ -194,11 +192,7 @@ test("count each statement inside a transaction on the enclosing span", async ()
 
 test("announce every write", async () => {
     // open a database with two notes, its commit watch listening
-    await using simulation = testSimulation();
-    const world = simulation.environment("test");
-    const storage = await TestDatabase.create([note], { environment: world, isMigrated: true });
-    onTestFinished(() => storage.close());
-    const { database } = storage;
+    const { database } = await openTables([note]);
     await database.insert(note).values([
         { id: "a", body: "first" },
         { id: "b", body: "second" },
@@ -233,11 +227,7 @@ test("announce every write", async () => {
 
 test("notify commit waiters", async () => {
     // open a database with a note, its commit watch listening
-    await using simulation = testSimulation();
-    const world = simulation.environment("test");
-    const storage = await TestDatabase.create([note], { environment: world, isMigrated: true });
-    onTestFinished(() => storage.close());
-    const { database } = storage;
+    const { environment: world, database } = await openTables([note]);
     await database.insert(note).values([{ id: "a", body: "first" }]);
     await database.log.listening();
 

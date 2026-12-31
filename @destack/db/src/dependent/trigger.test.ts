@@ -6,17 +6,10 @@ import { asc, defineTable, eq, TABLE, Table, text } from "../index.ts";
 import { declareState } from "../migration/state.ts";
 import { photo, post, remark, section } from "./test/fixture.ts";
 import { testSimulation } from "@destack/test/world";
+import { openTables } from "../test/open.ts";
 
 test("delete dependent rows", async () => {
-    // run in a world of its own
-    const world = testSimulation().environment("test");
-
-    const storage = await TestDatabase.create([remark, post, section, photo], {
-        environment: world,
-        isMigrated: true,
-    });
-    onTestFinished(() => storage.close());
-    const { database } = storage;
+    const { database } = await openTables([remark, post, section, photo]);
     const read = async () =>
         (await database.select({ id: remark.id }).from(remark).orderBy(asc(remark.id))).map(
             (row) => row.id,
@@ -49,13 +42,7 @@ test("delete dependent rows", async () => {
 
 test("copy replica rows with dependents", async () => {
     // open posts with remarks
-    const simulation = testSimulation();
-    const storage = await TestDatabase.create([remark, post, section, photo], {
-        environment: simulation.environment("test"),
-        isMigrated: true,
-    });
-    onTestFinished(() => storage.close());
-    const { database } = storage;
+    const { simulation, database } = await openTables([remark, post, section, photo]);
     await database.transaction(async (transaction) => {
         await transaction.insert(post).values([{ id: "a" }]);
         await transaction.insert(remark).values([{ id: "1", subjectType: "post", subjectId: "a" }]);
@@ -146,10 +133,7 @@ test.each([
     ["renamed", renamed],
 ] as const)("delete %s dependents of dropped tables", async (_, staying) => {
     // reply to a letter and to a call of the same identifier
-    const environment = testSimulation().environment("test");
-    const storage = await TestDatabase.create([], { environment });
-    onTestFinished(() => storage.close());
-    const { database } = storage;
+    const { database } = await openTables([], { isMigrated: false });
     await database.migrate([reply, letter], { scope: "test" });
     await database.transaction(async (transaction) => {
         await transaction.insert(letter).values({ id: "a" });
@@ -174,10 +158,7 @@ test.each([
 
 test("refuse dropping a table that a dependent restricts", async () => {
     // leave the photos out of a release keeping their remarks
-    const environment = testSimulation().environment("test");
-    const storage = await TestDatabase.create([], { environment });
-    onTestFinished(() => storage.close());
-    const { database } = storage;
+    const { database } = await openTables([], { isMigrated: false });
     await database.migrate([remark, photo], { scope: "test" });
     const dropping = await refusal(database.migrate([remark], { scope: "test" }));
 

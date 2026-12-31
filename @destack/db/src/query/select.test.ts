@@ -1,6 +1,5 @@
-import { expect, onTestFinished, test } from "@destack/test";
+import { expect, test } from "@destack/test";
 import * as schemas from "@destack/schema";
-import { TestDatabase } from "../test/database.ts";
 import {
     bigint,
     binary,
@@ -15,9 +14,9 @@ import {
 } from "../table/column.ts";
 import { defineTable } from "../table/table.ts";
 import { asc, count, eq, sql } from "../index.ts";
-import { testSimulation } from "@destack/test/world";
 import { changeTables, first, note } from "../log/test/fixture.ts";
 import { TEST_SCOPE } from "../test/database.ts";
+import { openTables } from "../test/open.ts";
 
 /** One column of every kind. */
 const sample = defineTable("sample", {
@@ -77,13 +76,9 @@ const row = {
 
 /** Open a migrated test database. */
 async function open() {
-    const storage = await TestDatabase.create([sample, tag], {
-        environment: testSimulation().environment("test"),
-        isMigrated: true,
-    });
-    onTestFinished(() => storage.close());
+    const { database } = await openTables([sample, tag]);
 
-    return storage.database;
+    return database;
 }
 
 test("roundtrip every column kind", async () => {
@@ -153,12 +148,7 @@ test("group by expression", async () => {
 
 test("read rows with the head", async () => {
     // write three notes, titled against their insertion order
-    const simulation = testSimulation();
-    const storage = await TestDatabase.create(changeTables, {
-        environment: simulation.environment("test"),
-    });
-    onTestFinished(() => storage.close());
-    const { database } = storage;
+    const { database } = await openTables(changeTables, { isMigrated: false });
     await database.migrate(changeTables, { scope: TEST_SCOPE });
     await database.transaction((transaction) =>
         transaction

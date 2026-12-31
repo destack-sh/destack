@@ -1,12 +1,11 @@
-import { expect, onTestFinished, test } from "@destack/test";
-import { TestDatabase } from "../test/database.ts";
+import { expect, test } from "@destack/test";
 import { boolean, integer, text } from "../table/column.ts";
 import { defineTable } from "../table/table.ts";
 import { defineDatabase } from "../declare/database.ts";
 import { defineRelations } from "./relation.ts";
 import { FindOptions } from "./model.ts";
 import { Expression } from "../expression/expression.ts";
-import { testSimulation } from "@destack/test/world";
+import { openTables } from "../test/open.ts";
 
 /** Projects with tasks. */
 const project = defineTable("project", {
@@ -88,12 +87,7 @@ const database = defineDatabase({
 
 /** Open the database with two projects, five tasks, two tags and a page forest. */
 async function open() {
-    const opened = await TestDatabase.create(database, {
-        environment: testSimulation().environment("test"),
-        isMigrated: true,
-    });
-    onTestFinished(() => opened.close());
-    const connection = opened.database;
+    const { database: connection } = await openTables(database);
     await connection.insert(project).values([
         { id: "p1", name: "Garden" },
         { id: "p2", name: "House" },
