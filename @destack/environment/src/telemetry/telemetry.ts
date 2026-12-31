@@ -1,4 +1,5 @@
 import { Clock } from "../clock/clock.ts";
+import type { Level } from "./level.ts";
 import {
     type Context,
     type ContextManager,
@@ -51,6 +52,8 @@ export interface Telemetry {
     readonly meters: MeterProvider;
     /** The loggers of the packages' log records. */
     readonly loggers: LoggerProvider;
+    /** The lowest level of the log records the packages emit. */
+    readonly level: Level;
     /** The propagator writing and reading trace context and baggage across processes. */
     readonly propagator: TextMapPropagator;
     /** The manager of the context active in the running work. */
@@ -80,6 +83,7 @@ export const Telemetry = {
             tracers: { getTracer: () => new NoopTracer() },
             meters: { getMeter: () => createNoopMeter() },
             loggers: { getLogger: () => createNoopLogger() },
+            level: "info",
             propagator: W3C_PROPAGATOR,
             context,
             clock,

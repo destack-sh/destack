@@ -27,6 +27,7 @@ import { Clock } from "../clock/clock.ts";
 import type { Random } from "../random/random.ts";
 import { TraceIdGenerator } from "./generator.ts";
 import { type Finalizers, type Telemetry, W3C_PROPAGATOR } from "./telemetry.ts";
+import type { Level } from "./level.ts";
 import { SpanPath } from "./span.ts";
 import { STATEMENT_SHAPES_ATTRIBUTE, StatementShape } from "./statement.ts";
 import { EXCEPTION_EVENT, exceptionCauses } from "./exception.ts";
@@ -124,6 +125,8 @@ export class SimulatedTelemetry implements Telemetry {
     readonly meters: MeterProvider;
     /** The loggers, recording each record. */
     readonly loggers: LoggerProvider;
+    /** The lowest level of the log records the packages emit, which a test may change. */
+    level: Level = "info";
     /** The W3C propagator of trace context and baggage. */
     readonly propagator: TextMapPropagator = W3C_PROPAGATOR;
     /** The context active in each node's running work. */
@@ -188,8 +191,12 @@ export class SimulatedTelemetry implements Telemetry {
         const providers = this.#providers(
             resourceFromAttributes({ "host.name": name, "service.name": name }),
         );
+        const readLevel = () => this.level;
         const telemetry: Telemetry = {
             ...providers,
+            get level(): Level {
+                return readLevel();
+            },
             propagator: this.propagator,
             context: this.context,
             clock: this.clock,

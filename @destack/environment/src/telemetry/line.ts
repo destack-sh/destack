@@ -76,7 +76,9 @@ export class LineExporter {
     /** The processor writing each info span as one line once it ends, with its duration. */
     readonly spans: SpanProcessor;
 
-    /** The lowest level the log prints, info unless a process asks for more or less. */
+    /** The lowest level it prints. */
+    readonly level: Level;
+    /** The severity of the lowest level. */
     readonly #threshold: SeverityNumber;
     /** The format each record prints in. */
     readonly #format: LogFormat;
@@ -90,6 +92,7 @@ export class LineExporter {
     ) {
         // keep the writer, the threshold and the format, and process records and spans as they end
         this.#write = write;
+        this.level = options.level;
         [this.#threshold] = Level.severity(options.level);
         this.#format = options.format;
         this.processor = new SimpleLogRecordProcessor({ exporter: this.logs });
@@ -125,6 +128,7 @@ export class LineExporter {
                 spanProcessors: [this.spans, ...spans],
             }),
             loggers: new LoggerProvider({ processors: [this.processor, ...logs] }),
+            level: this.level,
             meters: new MeterProvider({ readers: [...metrics] }),
             // write the spans another process ended, such as a compiler's, as lines too
             ingestSpans: (ended) => {
