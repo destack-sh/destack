@@ -1977,11 +1977,10 @@ export class InstallationController {
         // fail with its checkout, wait for an unpublished release, else decide whether it runs its version
         const reader: Pick<Snapshot, "read"> = { read: (table) => call.read(table) };
         const target = new InstallationTarget(this.#target, this.#options.space);
-        const releases = SpaceReconciliation.releasesOf(call.reconciliation);
         const decision: Decision =
             target.failed ??
             target.wait?.decision ??
-            ((await target.isCurrent(reader, releases))
+            ((await target.isCurrent(reader))
                 ? { status: "true", reason: SYNCED, message: "" }
                 : {
                       status: "unknown",

@@ -845,3 +845,43 @@ test("read each release from the registry once per reconciliation pass", async (
 
     expect(releaseGets).toBe(1);
 });
+
+test("start and plan a channel installation while the registry does not answer", async () => {
+    // install notes on latest so its channel and release rows are replicated locally
+    const fixture = await TestSpace.open();
+    await fixture.serve();
+    await publishNotes(fixture, "2026.12.1", ">=2026.1.0");
+    const id = await installNotes(fixture, { kind: "channel", channel: "latest" });
+    await fixture.approve(id);
+
+    // restart the machine with registry release reads failing
+    await fixture.start({});
+    let releaseGets = 0;
+    const send = fixture.machine.send.bind(fixture.machine);
+    fixture.machine.send = async (request) => {
+        const { pathname } = new URL(request.url);
+        if (request.method === "GET" && /\/releases\/release-[^/]+$/u.test(pathname)) {
+            releaseGets += 1;
+            throw new Error("registry release read refused");
+        }
+
+        return await send(request);
+    };
+
+    // serve the restarted space and re-plan the installation without contacting the registry
+    await fixture.serve();
+    const installer = fixture.as(fixture.owner.subject).client(installationPackage);
+    await installer.installation.update({ scope: ids.space, id, trust: "trusted" });
+    await fixture.approve(id);
+    const installed = await readInstalled(fixture.database, id);
+
+    expect({
+        releaseGets,
+        trust: installed.trust,
+        isCurrent: installed.current !== null && installation.progress(installed) === "current",
+    }).toEqual({
+        releaseGets: 0,
+        trust: "trusted",
+        isCurrent: true,
+    });
+});

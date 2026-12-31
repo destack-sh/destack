@@ -473,10 +473,7 @@ export class InstallationTarget {
     }
 
     /** Report whether it targets the build its version names, by its space's rows. */
-    async isCurrent(
-        reader: Pick<Snapshot, "read">,
-        releases?: Map<string, Release>,
-    ): Promise<boolean> {
+    async isCurrent(reader: Pick<Snapshot, "read">): Promise<boolean> {
         // follow nothing without a targeted build
         const current =
             this.row.desired === null
@@ -487,13 +484,13 @@ export class InstallationTarget {
         }
         const released = current.source.kind === "release" ? current.source.version : undefined;
 
-        // compare its pinned release directly, or its channel release at its registry
+        // compare its pinned release directly, or its channel release from the space's replicated row
         if (this.row.source.kind === "release") {
             return this.row.source.version === released;
         } else if (this.row.source.kind === "channel") {
-            const version = (await readRelease(this.space.machine, this.row, releases)).version;
+            const local = await readLocalRelease(reader, this.row);
 
-            return version === released;
+            return local !== undefined && local.version === released;
         }
         // compare the build the host or a pin selects
         else {
@@ -639,7 +636,7 @@ export class InstallationTarget {
                 : await InstallationRevision.build(reader, this.row.desired.id);
         const remote =
             shipped === undefined && !this.isPending
-                ? await readRelease(this.space.machine, this.row, releases)
+                ? await readRelease(reader, this.space.machine, this.row, releases)
                 : undefined;
         const followed = installed.source.kind === "channel" ? remote?.version : undefined;
         if (
@@ -951,8 +948,8 @@ async function selectedRelease(
         return undefined;
     }
 
-    // read the release it resolved to at its registry, with its image
-    const { version, image } = await readRelease(served.machine, target.row, releases);
+    // read the release it resolved to from the space's copy first, then its registry
+    const { version, image } = await readRelease(snapshot, served.machine, target.row, releases);
 
     return { version, image };
 }
@@ -1010,13 +1007,27 @@ async function installationStates(
     return states;
 }
 
-/** Read the release an installation resolved to, reusing any fetch from this pass. */
+/** Read the release an installation resolved to from the space's replicated rows. */
+async function readLocalRelease(
+    reader: Pick<Snapshot, "read">,
+    row: Pick<Installation, "packageId" | "version">,
+): Promise<Release | undefined> {
+    // read the resolved release row from the space's local table
+    const resolved = present(row.version, `the release of ${row.packageId}`);
+    const home = schema.identifier("space").parse(resolved.scope);
+    const id = schema.identifier("release").parse(resolved.id);
+
+    return await reader.read(release.table).findFirst({ where: { scope: home, id } });
+}
+
+/** Read the release an installation resolved to, preferring the space's replicated copy. */
 async function readRelease(
+    reader: Pick<Snapshot, "read">,
     machine: Machine,
     row: Pick<Installation, "packageId" | "version">,
     releases?: Map<string, Release>,
 ): Promise<Release> {
-    // read the resolved release at its home, reusing a fetch already made in this pass
+    // reuse a fetch already made in this pass, else read the space's replicated release row
     const resolved = present(row.version, `the release of ${row.packageId}`);
     const home = schema.identifier("space").parse(resolved.scope);
     const id = schema.identifier("release").parse(resolved.id);
@@ -1025,8 +1036,14 @@ async function readRelease(
     if (existing !== undefined) {
         return existing;
     }
+    const local = await readLocalRelease(reader, row);
+    if (local !== undefined) {
+        releases?.set(key, local);
 
-    // read the release there as the machine and share it with the rest of this pass
+        return local;
+    }
+
+    // fall back to the release's registry only when the space lacks the row
     const session = await machine.session();
     const registry = session.client(registryPackage, {
         partition: home,
