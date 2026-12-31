@@ -15,7 +15,7 @@ import {
     CanvasViewport,
     CanvasZoom,
 } from "./canvas.tsx";
-import { canvasMenu, EDITOR, Plan, PLANE } from "./canvas.scenario.tsx";
+import { canvasMenu, EDITOR, PLAN, Plan, PLANE } from "./canvas.scenario.tsx";
 import { CanvasSearch } from "./search.tsx";
 import { type CanvasShape, useCanvas } from "./state.ts";
 import { CanvasSvg } from "./svg.ts";
@@ -215,6 +215,54 @@ export const canvasShape = defineScenario({
         { pointerDown: {} },
         { pointerMove: { text: "Reviewed?" }, position: { x: 170, y: -40 } },
         { pointerUp: {} },
+    ],
+});
+
+/** Build a note of a width at a place across. */
+function shapeOf(id: string, x: number, label: string, width: number): CanvasShape {
+    const [first] = PLAN;
+
+    return {
+        ...present(first, "a shape of the plan"),
+        id,
+        parent: null,
+        x,
+        y: 0,
+        rotation: 0,
+        label,
+        form: { kind: "note", width, height: 100 },
+    };
+}
+
+/** Two notes in a group. */
+const GROUPED: readonly CanvasShape[] = [
+    { ...shapeOf("group", 0, "", 0), form: { kind: "group" } },
+    { ...shapeOf("one", 0, "One", 100), parent: "group" },
+    { ...shapeOf("two", 300, "Two", 100), parent: "group" },
+];
+
+/** Drag a corner of a group out through several moves, which scale what is in it once. */
+export const canvasResizeGroup = defineScenario({
+    of: Canvas,
+    interaction: viewInteraction,
+    name: "resizeGroup",
+    layout: "fullscreen",
+    render: () => <Plan shapes={GROUPED} />,
+    when: [
+        { click: { text: "One" }, then: [{ count: { css: "[data-handle=bottom-right]" }, is: 1 }] },
+        { pointerMove: { css: "[data-handle=bottom-right]" } },
+        { pointerDown: {} },
+        { pointerMove: PLANE, position: { x: 700, y: 500 } },
+        { pointerMove: PLANE, position: { x: 600, y: 560 } },
+        { pointerMove: PLANE, position: { x: 800, y: 600 } },
+        { pointerMove: PLANE, position: { x: 760, y: 640 } },
+        {
+            pointerUp: {},
+            then: [
+                { style: "width", of: { css: "[data-shape=one]" }, is: "80px" },
+                { style: "width", of: { css: "[data-shape=two]" }, is: "80px" },
+            ],
+        },
     ],
 });
 

@@ -260,6 +260,15 @@ test("duplicate an embed with the whole reference of its object", () => {
     expect(drafts.map(({ form }) => form)).toEqual([embed]);
 });
 
+test("find the handle of a turned box", () => {
+    // press the end corner of a box turned a quarter
+    const { canvas } = canvasOf([]);
+    const box = { x: 0, y: 0, width: 200, height: 100 };
+    const offset = canvas.handleOffset(box, "bottom-right", { x: 50, y: 150 }, Math.PI / 2);
+
+    expect([Math.round(offset.x), Math.round(offset.y)]).toEqual([0, 0]);
+});
+
 test("duplicate a frame with its shapes, binding a copied arrow to the copies", () => {
     const arrow: CanvasForm = {
         kind: "arrow",
@@ -404,23 +413,34 @@ test("resize from a corner, keeping the ratio with Shift and the turned shape's 
         outline: "rectangle",
         radius: 8,
     };
-    const resized = (rotation: number, point: { x: number; y: number }, isLocked: boolean) => {
+    const resized = (
+        rotation: number,
+        point: { x: number; y: number },
+        isLocked: boolean,
+        side: CanvasHandle = "bottom-right",
+    ) => {
         const shape = { ...shapeOf("a", null, wide), rotation };
         const { canvas, changes } = canvasOf([shape]);
-        canvas.resize(shape, canvas.box(shape), "bottom-right", point, isLocked, false);
+        canvas.resize(shape, side, point, {
+            isProportional: isLocked,
+            isCentered: false,
+        });
         canvas.commit();
 
         return changes;
     };
 
-    // drag the corner of an upright box freely, then keeping its ratio, then of a box half turned
+    // drag the corner of an upright box freely, then keeping its ratio, then of a half turned box
+    //  in its own frame
     expect({
         free: resized(0, { x: 100, y: 30 }, false),
         kept: resized(0, { x: 100, y: 30 }, true),
-        turned: resized(Math.PI, { x: -10, y: -10 }, false),
+        side: resized(0, { x: 100, y: 30 }, true, "right"),
+        turned: resized(Math.PI, { x: 50, y: 30 }, false),
     }).toEqual({
         free: [{ id: "a", form: { ...wide, width: 100, height: 30 } }],
         kept: [{ id: "a", form: { ...wide, width: 100, height: 50 } }],
+        side: [{ id: "a", y: -15, form: { ...wide, width: 100, height: 50 } }],
         // the turned box keeps its far corner at (40, 20) and grows up and left
         turned: [{ id: "a", x: -10, y: -10, form: { ...wide, width: 50, height: 30 } }],
     });
@@ -568,6 +588,138 @@ test("scale a selection by the box around it, a group's shapes and a stroke's po
         { id: "g", x: 400 },
         { id: "c", form: { ...BOX, width: 80 } },
     ]);
+});
+
+/** Shapes of every kind: turned, and in a group in a group. */
+const NESTED: readonly CanvasShape[] = [
+    shapeOf("outer", null, { kind: "group" }, 100),
+    { ...shapeOf("turned", "outer", BOX, 20), y: 30, rotation: 0.5 },
+    shapeOf("inner", "outer", { kind: "group" }, 100),
+    { ...shapeOf("deep", "inner", BOX, 10), y: 50 },
+    shapeOf("words", "inner", { kind: "text", width: 80 }, 60),
+    shapeOf("ink", "inner", {
+        kind: "stroke",
+        points: [0, 0, 0.5, 40, 40, 0.5],
+        isClosed: false,
+        pen: "ink",
+    }),
+    shapeOf("line", "outer", {
+        kind: "arrow",
+        start: { kind: "free", point: { x: 0, y: 0 } },
+        end: { kind: "free", point: { x: 60, y: 90 } },
+        bend: 0,
+        route: "arc",
+        startHead: "none",
+        endHead: "arrow",
+    }),
+    shapeOf("beside", null, BOX, 400),
+];
+
+/** What a drag does with the selection at a point, given the shapes and box at its start. */
+type Drag = (
+    canvas: CanvasState,
+    from: readonly CanvasShape[],
+    before: CanvasBox,
+    point: { readonly x: number; readonly y: number },
+) => void;
+
+/** Read what a drag of some nested shapes through some points writes. */
+function editsOf(
+    selection: readonly string[],
+    drag: Drag,
+    points: readonly { readonly x: number; readonly y: number }[],
+): readonly CanvasEdit[] {
+    // start as a press does
+    const { canvas, changes } = canvasOf(NESTED);
+    void canvas.select(selection);
+    const from = canvas.movable(canvas.selection());
+    const before = present(canvas.selected(canvas.selection()), "the box around the selection");
+    canvas.begin(() => undefined);
+
+    // go through each point, then release
+    for (const point of points) {
+        drag(canvas, from, before, point);
+    }
+    canvas.end();
+    canvas.commit();
+
+    return changes;
+}
+
+test.for<[string, readonly string[], Drag]>([
+    [
+        "scale a group",
+        ["outer"],
+        (canvas, from, before, point) =>
+            canvas.scale(from, before, "bottom-right", point, false, false),
+    ],
+    [
+        "scale a group from its middle, in its ratio",
+        ["outer"],
+        (canvas, from, before, point) => canvas.scale(from, before, "top-left", point, true, true),
+    ],
+    [
+        "scale a nested group",
+        ["inner"],
+        (canvas, from, before, point) =>
+            canvas.scale(from, before, "bottom-right", point, false, false),
+    ],
+    [
+        "scale a group and a box",
+        ["outer", "beside"],
+        (canvas, from, before, point) => canvas.scale(from, before, "right", point, false, false),
+    ],
+    [
+        "resize a turned box in a group",
+        ["turned"],
+        (canvas, [shape], _, point) =>
+            canvas.resize(present(shape, "the box"), "right", point, {
+                isProportional: false,
+                isCentered: false,
+            }),
+    ],
+    [
+        "rotate a box in a group",
+        ["deep"],
+        (canvas, from, before, point) => canvas.rotate(from, before, point.x / 100),
+    ],
+    [
+        "bend an arrow in a group",
+        ["line"],
+        (canvas, [arrow], _, point) => canvas.bend(present(arrow, "the arrow"), point),
+    ],
+    [
+        "move a group and a box",
+        ["outer", "beside"],
+        (canvas, from, _, point) => {
+            canvas.revert();
+            canvas.move(from, point, true);
+        },
+    ],
+])("%s by many moves as by one", ([, selection, drag]) => {
+    // go there through points on every side
+    const end = { x: 620, y: 310 };
+    const path = [{ x: 330, y: 200 }, { x: 90, y: 20 }, { x: 900, y: 700 }, end, end];
+    const written = editsOf(selection, drag, path);
+
+    // write what the last point alone writes
+    expect(written).toEqual(editsOf(selection, drag, [end]));
+    expect(written.length > 0).toBe(true);
+});
+
+test("move a group into the frame its shapes land in", () => {
+    // draw a group of one box beside a frame
+    const { canvas, changes } = canvasOf([
+        shapeOf("frame", null, { kind: "frame", width: 200, height: 200 }, 300),
+        shapeOf("group", null, { kind: "group" }),
+        shapeOf("box", "group", BOX),
+    ]);
+    void canvas.select(["group"]);
+
+    // move it at once, as aligning does
+    canvas.move(canvas.movable(["group"]), { x: 350, y: 20 }, true);
+    canvas.commit();
+    expect(changes).toEqual([{ id: "group", parent: "frame", x: 50, y: 20 }]);
 });
 
 test("erase a shape by its outermost group, past locked ones, and remove them at the end", () => {

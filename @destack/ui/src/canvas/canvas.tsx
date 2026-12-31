@@ -2220,8 +2220,8 @@ export function CanvasSelection(): JSX.Element {
 
         return shape;
     };
-    const isArrow = () => single()?.form.kind === "arrow";
-    const isResizable = () => canvas.movable(canvas.selection()).length > 0;
+    const isResizable = () => canvas.isEditable() && canvas.movable(canvas.selection()).length > 0;
+    const isArrow = () => isResizable() && single()?.form.kind === "arrow";
     const growable = createMemo(
         (): readonly CanvasSide[] => {
             // draw on from one box, note or embed
@@ -2229,7 +2229,7 @@ export function CanvasSelection(): JSX.Element {
             const isDrawnOn =
                 lone !== undefined && ["box", "note", "embed"].includes(lone.form.kind);
 
-            return isDrawnOn && isResizable() && canvas.isEditable() ? canvas.growSides(lone) : [];
+            return isDrawnOn && isResizable() ? canvas.growSides(lone) : [];
         },
         { equals: (one, other) => one.join(" ") === other.join(" ") },
     );
@@ -2261,7 +2261,7 @@ export function CanvasSelection(): JSX.Element {
         const selected = canvas.selection().map((id) => canvas.byId().get(id));
 
         return (
-            selected.length > 0 &&
+            isResizable() &&
             selected.every((shape) => shape !== undefined && CanvasState.isRotatable(shape))
         );
     };
@@ -3793,11 +3793,22 @@ function dragHandle(
                 HANDLES.find((each) => each === handle),
                 `the handle '${handle}'`,
             );
-            const at = shape.rotation === 0 ? snapPoint(canvas, snap, point, step) : point;
-            canvas.resize(shape, before, side, at, step.shiftKey, step.altKey);
+            const at =
+                shape.rotation === 0
+                    ? snapPoint(canvas, snap, point, step)
+                    : CanvasState.rotated(point, CanvasState.center(before), -shape.rotation);
+            canvas.resize(shape, side, at, {
+                isProportional: step.shiftKey,
+                isCentered: step.altKey,
+            });
         }
     };
-    const offset = canvas.handleOffset(before, handle, pointOf(event, event.currentTarget));
+    const offset = canvas.handleOffset(
+        before,
+        handle,
+        pointOf(event, event.currentTarget),
+        shape.rotation,
+    );
     follow(
         event,
         canvas,
