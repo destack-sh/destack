@@ -57,6 +57,7 @@ import { backupServer, exportMount } from "./backup.ts";
 import type { Space, SpaceStart } from "./space.ts";
 import { handlerMount } from "../installation/handler.ts";
 import type { SocketRegistry } from "./socket.ts";
+import { Home } from "../installation/home.ts";
 import { routeServer } from "../installation/route.ts";
 
 /** The universe's types a space follows: its row, its machine, its principals and their grants. */
@@ -108,6 +109,8 @@ export class SpaceStore {
             callKey: () => space.callKey(),
             refuse: (caller, mode) => space.refuse(caller, mode),
             awaitOpen: () => space.awaitOpen(),
+            // let Home decide
+            isDecider: async (caller) => await new Home(space).isDecider(caller),
             environment: space.machine.environment,
             events: space.events,
             ephemeral: space.machine.socketRegistry.storage,

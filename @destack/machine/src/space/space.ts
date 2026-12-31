@@ -166,6 +166,7 @@ import type {
     WorkloadInstallation,
     WorkloadResource,
 } from "../runtime/runtime.ts";
+import { Home } from "../installation/home.ts";
 import { InstallationTarget } from "../installation/target.ts";
 import registryPackage from "@destack/registry/package";
 import { S3Credentials, type S3Server } from "@destack/bucket/s3";
@@ -2264,6 +2265,7 @@ export class Space {
             issuer: this.universe.issuer,
             send: (request) => this.machine.send(request),
             environment: this.machine.environment,
+            release: async () => await new Home(this).release(subject),
         });
         this.#identities.set(key, opened);
 

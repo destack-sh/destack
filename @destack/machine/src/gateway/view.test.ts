@@ -16,7 +16,7 @@ test("let a page's own space frame it, and nobody the universe's pages", () => {
         [UNIVERSE, "https://notes--home--destack.app"],
     ] as const;
     const ancestors = pages.map(([origin, host]) => {
-        const page = new URL("/approval", origin);
+        const page = new URL("/confirm", origin);
         page.searchParams.set("host", host);
 
         return OriginView.ancestors(page, UNIVERSE);
