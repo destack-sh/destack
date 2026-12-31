@@ -1571,6 +1571,16 @@ test("remove other versions' stores past the size and past a week", async () => 
         one: ["v2.1"],
         week: [],
     });
+
+    // remove an idle other version's store at once when forced past the size
+    await files.mkdir(join(root, "v3.1"), { recursive: true });
+    await files.writeFile(join(root, "v3.1", "store.db"), MARKER);
+    await files.writeTextFile(
+        join(root, "v3.1", "collection.json"),
+        JSON.stringify({ collectedAt: 0, size: 60 }),
+    );
+    await LocalBuildStore.collect(root, environment, { maxBytes: 0, isForced: true });
+    expect(await files.exists(join(root, "v3.1"))).toBe(false);
 });
 
 test("collect a store past its size within the day", async () => {

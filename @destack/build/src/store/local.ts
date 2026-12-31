@@ -1409,10 +1409,10 @@ export class LocalBuildStore
         // list the other versions' stores, the last used first
         const others = await LocalBuildStore.#others(root, files);
         for (const other of others.toSorted((left, right) => right.usedAt - left.usedAt)) {
-            // remove a store unused for a week, or for a day once the others take the size
+            // remove a store unused for a week, for a day past the size, or at once when forced
             const unused = clock.now() - other.usedAt;
             size += other.size ?? maxBytes;
-            const isExcess = size > maxBytes && unused >= USE_MILLISECONDS;
+            const isExcess = size > maxBytes && (isForced || unused >= USE_MILLISECONDS);
             if (isExcess || unused >= CACHE_MILLISECONDS) {
                 await LocalBuildStore.#removeIdle(other.directory, environment);
             }
