@@ -103,11 +103,12 @@ export const SearchOptions = {
             readonly permission?: string | undefined;
         },
     ): boolean {
-        // look for each field among the type's fields and columns
+        // look for each field among the type's fields, columns and attachments
         const { where = {}, permission } = options;
         const { columns } = type.table[TABLE];
+        const attached = new Set(type.attachments.map(({ object }) => object.plural));
         const isComplete = [...fieldsOf(where)].every(
-            (name) => name in type.fields || name in columns,
+            (name) => name in type.fields || name in columns || attached.has(name),
         );
 
         return isComplete && (permission === undefined || type.permissions.includes(permission));

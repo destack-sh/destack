@@ -9,7 +9,7 @@ import {
     TABLE,
     Table,
 } from "@destack/db";
-import type { DatabaseConnection } from "@destack/db/database";
+import type { DatabaseConnection, Snapshot } from "@destack/db/database";
 import type { Clock } from "@destack/environment";
 import type { PackageId } from "@destack/package";
 import { JsonValue, zip } from "@destack/schema";
@@ -20,13 +20,13 @@ import {
     type SearchFacets,
     SearchOptions,
     type SearchResult,
+    type SearchSort,
 } from "../client/search.ts";
 import type { ObjectType } from "../object/object.ts";
 import type { Authorization } from "../server/authorization.ts";
 import { SearchProjector, type SearchDocument } from "./projector.ts";
 import { searchDocumentTable } from "./table.ts";
 import { TextSpan } from "../sequence/mark.ts";
-import { ObjectError } from "../error/error.ts";
 
 /** Maximum candidate windows scanned when ACL post-filtering underfills. */
 const MAX_WINDOWS = 4;
@@ -64,6 +64,54 @@ interface PermittedCandidate {
     readonly shown?: readonly string[];
 }
 
+/** A document that matches a search. */
+interface Candidate {
+    /** The document. */
+    readonly document: SearchDocument;
+    /** How relevant the index finds it. */
+    readonly score: number;
+}
+
+/** A document's identifiers, with what orders it. */
+type RankedDocument = Pick<SearchDocument, "id" | "packageId" | "type" | "objectId" | "updatedAt"> &
+    Pick<Candidate, "score">;
+
+/** The documents that a search reads in windows. */
+interface WindowOptions {
+    /** The filter on the index. */
+    readonly where: Condition<SearchDocument>;
+    /** How relevant a document is to the text, undefined without a text. */
+    readonly relevance: Expression | undefined;
+    /** The types of their objects. */
+    readonly types: readonly ObjectType[];
+    /** What their objects meet, undefined for no condition. */
+    readonly listing: Omit<ObjectListing, "limit"> | undefined;
+    /** The order. */
+    readonly sort: SearchSort;
+    /** The most documents of a window. */
+    readonly size: number;
+}
+
+/** The objects of a type that a search lists. */
+export interface ObjectListing {
+    /** The condition they meet. */
+    readonly where: JsonCondition;
+    /** The most objects. */
+    readonly limit: number;
+    /** Whether to list the archived ones too. */
+    readonly includeArchived: boolean;
+    /** Whether to list the trashed ones too. */
+    readonly includeDeleted: boolean;
+}
+
+/** List the identifiers of a type's objects in a scope, the last edited first. */
+export type ObjectLister = (
+    authorization: Authorization,
+    scope: string,
+    object: ObjectType,
+    listing: ObjectListing,
+) => Promise<readonly string[]>;
+
 /** What the facets count of a document. */
 type Tally = Pick<SearchDocument, "type" | "packageId" | "creator" | "facets">;
 
@@ -81,8 +129,10 @@ export class SearchIndex {
     readonly #authorize: (
         caller: AccessContext,
         scope: string,
-        snapshot: ReturnType<DatabaseConnection["snapshot"]>,
+        snapshot: Snapshot,
     ) => Promise<Authorization>;
+    /** List a type's objects that meet a condition, by their identifiers. */
+    readonly #list: ObjectLister;
 
     /** Create the search index for a store. */
     constructor(
@@ -93,14 +143,16 @@ export class SearchIndex {
         authorize: (
             caller: AccessContext,
             scope: string,
-            snapshot: ReturnType<DatabaseConnection["snapshot"]>,
+            snapshot: Snapshot,
         ) => Promise<Authorization>,
+        list: ObjectLister,
     ) {
         // bind the database, clock, projector, and indexed object map
         this.#database = database;
         this.#clock = clock;
         this.projector = new SearchProjector(database, objects, isMissing);
         this.#authorize = authorize;
+        this.#list = list;
         this.#index(objects);
     }
 
@@ -292,10 +344,21 @@ export class SearchIndex {
         const limit = options.limit;
         const trimmed = text.trim();
         const parsed = Search.of(trimmed);
-        const { kept, compared } = SearchOptions.split(options.where);
-        const where = this.#buildWhere(scope, trimmed, parsed, options, compared);
+        const { kept: condition, compared } = SearchOptions.split(options.where);
+        const types = options.types?.filter((type) =>
+            SearchOptions.covers(type, { where: condition }),
+        );
+        if (types?.length === 0) {
+            return { hits: [], hasTitleMatch: false, tallies: new Map() };
+        }
+        const where = this.#buildWhere(
+            scope,
+            trimmed,
+            parsed,
+            { ...options, ...(types === undefined ? {} : { types }) },
+            compared,
+        );
         const isFiltered = SearchOptions.isFiltered(options);
-        const matches = SearchIndex.#matcher(kept);
 
         // page candidate windows with cursor pagination and authorize each matched type in batch
         const snapshot = this.#database.snapshot();
@@ -309,55 +372,42 @@ export class SearchIndex {
             readonly weight: number;
         }[] = [];
         const tallies = new Map<string, Tally>();
-        let after: Row | undefined;
 
         // rank directly in SQL by weighted FTS relevance, exact key, recency decay, and context boost
         const relevance = parsed.isEmpty ? undefined : this.#score(parsed, trimmed, options);
 
-        // scan up to MAX_WINDOWS cursor pages for ACL post-filtering and optional facet tallying
-        for (
-            let window = 0;
-            window < MAX_WINDOWS && (found.length < limit || tallies.size < facetLimit);
-            window++
-        ) {
-            const rawRows = await snapshot.ordered<
-                typeof searchDocumentTable,
-                { readonly relevance?: number }
-            >(searchDocumentTable, {
-                where,
-                // end with the newest object, so a larger limit begins with the same ones
-                orderBy:
-                    relevance === undefined || options.sort === "edited"
-                        ? { updatedAt: "desc", objectId: "desc" }
-                        : { relevance: "desc", updatedAt: "desc", objectId: "desc" },
-                limit: windowSize,
-                ...(after === undefined ? {} : { after }),
-                ...(relevance === undefined ? {} : { namespace: { extras: { relevance } } }),
-            });
-            if (rawRows.length === 0) {
-                break;
-            }
-            const candidates = rawRows
-                .map((row) => ({
-                    document: Table.record(searchDocumentTable, row),
-                    score: typeof row["relevance"] === "number" ? row["relevance"] : 0,
-                }))
-                .filter(({ document }) =>
-                    parsed.matchesPhrases([
-                        document.title,
-                        document.key,
-                        document.subtitle,
-                        document.body,
-                    ]),
-                );
-            // read the page's rows
+        // read windows until enough are found, or every match by a condition few objects may meet
+        const windows = this.#windows(snapshot, authorization, scope, {
+            where,
+            relevance,
+            types: types ?? [...this.#byKey.values()],
+            listing:
+                condition === undefined
+                    ? undefined
+                    : {
+                          where: condition,
+                          includeArchived: options.includeArchived === true,
+                          includeDeleted: options.includeDeleted === true,
+                      },
+            sort: options.sort ?? "relevance",
+            size: windowSize,
+        });
+        for await (const window of windows) {
+            const candidates = window.filter(({ document }) =>
+                parsed.matchesPhrases([
+                    document.title,
+                    document.key,
+                    document.subtitle,
+                    document.body,
+                ]),
+            );
             const permitted = await this.#filterPermitted(
                 snapshot,
                 authorization,
                 scope,
                 candidates.map(({ document }) => document),
                 options.permission,
-                kept === undefined ? limit - found.length : candidates.length,
+                condition === undefined ? limit - found.length : candidates.length,
             );
             for (const { document, score } of candidates) {
                 // match by the texts it shows the caller, a PRESENT result never through a filter
@@ -366,7 +416,7 @@ export class SearchIndex {
                 const isHidden =
                     (match?.access === "present" && isFiltered) ||
                     (shown !== undefined && !parsed.isEmpty && !parsed.isIn(shown));
-                if (match === undefined || isHidden || !matches(match.type, match.row)) {
+                if (match === undefined || isHidden) {
                     continue;
                 }
 
@@ -392,10 +442,11 @@ export class SearchIndex {
                     found.push({ document, match, row: match.row, weight });
                 }
             }
-            if (rawRows.length < windowSize) {
+
+            // end once enough are found and counted
+            if (found.length >= limit && tallies.size >= facetLimit) {
                 break;
             }
-            after = rawRows.at(-1);
         }
 
         // take the best by what each shows, as the index ranks by hidden texts too
@@ -427,6 +478,154 @@ export class SearchIndex {
             );
 
         return { hits, hasTitleMatch, tallies };
+    }
+
+    /** Read the documents that match in windows, best first, up to a few without a condition. */
+    async *#windows(
+        snapshot: Snapshot,
+        authorization: Authorization,
+        scope: string,
+        read: WindowOptions,
+    ): AsyncGenerator<readonly Candidate[]> {
+        // read on after each window's last row without a condition
+        const { where, relevance, listing, size } = read;
+        const { scheduler } = this.#database.state.environment;
+        if (listing === undefined) {
+            let after: Row | undefined;
+            for (let window = 0; window < MAX_WINDOWS; window++) {
+                const { candidates, last } = await this.#page(snapshot, read, after);
+                yield candidates;
+                if (candidates.length < size) {
+                    break;
+                }
+                after = last;
+            }
+
+            return;
+        }
+
+        // list the last edited objects that meet the condition
+        const { ids, isWhole } = await this.#objects(authorization, scope, read.types, listing);
+
+        // read the documents of those, all of them or the newest
+        if (isWhole || relevance === undefined) {
+            const candidates = await this.#among(snapshot, read, ids);
+            for (let start = 0; start < candidates.length; start += size) {
+                yield candidates.slice(start, start + size);
+                await scheduler.yield();
+            }
+        }
+        // rank every match of the text once, then read the documents that meet the condition
+        else {
+            const ranked = await this.#rank(snapshot, where, relevance, read.sort);
+            for (let start = 0; start < ranked.length; start += size) {
+                const window = ranked.slice(start, start + size);
+                const met = await this.#filter(authorization, scope, window, listing);
+                const rows = await snapshot.rows(searchDocumentTable, {
+                    where: { id: { in: met.map(({ id }) => id) } },
+                });
+                const documents = new Map(rows.map((row) => [row.id, row]));
+                yield met.flatMap(({ id, score }) => {
+                    const document = documents.get(id);
+
+                    return document === undefined ? [] : [{ document, score }];
+                });
+                await scheduler.yield();
+            }
+        }
+    }
+
+    /** Read the documents of some objects that match, best first. */
+    async #among(
+        snapshot: Snapshot,
+        read: WindowOptions,
+        ids: readonly string[],
+    ): Promise<readonly Candidate[]> {
+        // read as many at once as one condition allows
+        const found: Candidate[] = [];
+        for (let start = 0; start < ids.length; start += SEARCH_LIMIT) {
+            const some = { objectId: { in: ids.slice(start, start + SEARCH_LIMIT) } };
+            const where = { AND: [read.where, some] };
+            const page = { ...read, where, size: SEARCH_LIMIT };
+            found.push(...(await this.#page(snapshot, page)).candidates);
+        }
+
+        return found.toSorted((one, other) =>
+            compare(
+                read.relevance === undefined ? "edited" : read.sort,
+                { ...one.document, score: one.score },
+                { ...other.document, score: other.score },
+            ),
+        );
+    }
+
+    /** List the last edited objects of some types, and whether those are all in one window. */
+    async #objects(
+        authorization: Authorization,
+        scope: string,
+        types: readonly ObjectType[],
+        listing: Omit<ObjectListing, "limit">,
+    ): Promise<{ readonly ids: readonly string[]; readonly isWhole: boolean }> {
+        // read one more of each type than a search counts, to know whether these are all
+        const { where } = listing;
+        const limit = SEARCH_LIMIT + 1;
+        const ids: string[] = [];
+        for (const type of types.filter((each) => SearchOptions.covers(each, { where }))) {
+            ids.push(...(await this.#list(authorization, scope, type, { ...listing, limit })));
+        }
+
+        return { ids, isWhole: ids.length <= SEARCH_LIMIT };
+    }
+
+    /** Read one window of the documents that match, after a row where one is given. */
+    async #page(
+        snapshot: Snapshot,
+        read: Pick<WindowOptions, "where" | "relevance" | "sort" | "size">,
+        after?: Row,
+    ): Promise<{ readonly candidates: readonly Candidate[]; readonly last: Row | undefined }> {
+        // read the rows in the order of the search
+        const { where, relevance, sort, size } = read;
+        const rows = await snapshot.ordered<
+            typeof searchDocumentTable,
+            { readonly relevance?: number }
+        >(searchDocumentTable, {
+            where,
+            // end with the newest object, so a larger limit begins with the same ones
+            orderBy:
+                relevance === undefined || sort === "edited"
+                    ? { updatedAt: "desc", objectId: "desc" }
+                    : { relevance: "desc", updatedAt: "desc", objectId: "desc" },
+            limit: size,
+            ...(after === undefined ? {} : { after }),
+            ...(relevance === undefined ? {} : { namespace: { extras: { relevance } } }),
+        });
+        const candidates = rows.map((row) => ({
+            document: Table.record(searchDocumentTable, row),
+            score: typeof row["relevance"] === "number" ? row["relevance"] : 0,
+        }));
+
+        return { candidates, last: rows.at(-1) };
+    }
+
+    /** Rank every document that matches, by its identifiers alone. */
+    async #rank(
+        snapshot: Snapshot,
+        where: Condition<SearchDocument>,
+        relevance: Expression,
+        sort: SearchSort,
+    ): Promise<readonly RankedDocument[]> {
+        // score each match
+        const { id, packageId, type, objectId, updatedAt } = searchDocumentTable;
+        const score = Expression.select(relevance, searchDocumentTable);
+        const rows = await snapshot.database
+            .select({ id, packageId, type, objectId, updatedAt, score })
+            .from(searchDocumentTable)
+            .where(Condition.render(where, searchDocumentTable));
+
+        // order them as a window does
+        const ranked = rows.map((row) => ({ ...row, score: Number(row.score) }));
+
+        return ranked.toSorted((one, other) => compare(sort, one, other));
     }
 
     /** Suggest a typo-corrected query that finds something the caller may read. */
@@ -550,38 +749,39 @@ export class SearchIndex {
         return score;
     }
 
-    /** Compile a condition for each type with its fields. */
-    static #matcher(
-        where: JsonCondition | undefined,
-    ): (type: ObjectType, row: Row | undefined) => boolean {
-        // match every row without a condition
-        if (where === undefined) {
-            return () => true;
+    /** Filter documents by a condition, as a list of their type decides. */
+    async #filter<Document extends Pick<SearchDocument, "packageId" | "type" | "objectId">>(
+        authorization: Authorization,
+        scope: string,
+        documents: readonly Document[],
+        listing: Omit<ObjectListing, "limit">,
+    ): Promise<readonly Document[]> {
+        // list the objects of each served type that meet it, as many at once as one condition allows
+        const byType = Map.groupBy(documents, (each) => SearchIndex.#keyOf(each));
+        const met = new Set<string>();
+        for (const [key, typed] of byType) {
+            const object = this.#byKey.get(key);
+            if (object === undefined) {
+                continue;
+            }
+            for (let start = 0; start < typed.length; start += SEARCH_LIMIT) {
+                const some = typed.slice(start, start + SEARCH_LIMIT);
+                const ids = some.map(({ objectId }) => objectId);
+                const listed = await this.#list(authorization, scope, object, {
+                    ...listing,
+                    where: { AND: [listing.where, { id: { in: ids } }] },
+                    limit: ids.length,
+                });
+                listed.forEach((id) => met.add(id));
+            }
         }
 
-        // compile it once per type
-        const matchers = new Map<
-            string,
-            ((row: Readonly<Record<string, JsonValue | undefined>>) => boolean) | null
-        >();
+        return documents.filter(({ objectId }) => met.has(objectId));
+    }
 
-        return (type, row) => {
-            if (!matchers.has(type.key)) {
-                const isCovered = SearchOptions.covers(type, { where });
-                matchers.set(
-                    type.key,
-                    isCovered ? Condition.matcher(where, type.table, refuseVariable) : null,
-                );
-            }
-            const matcher = matchers.get(type.key);
-
-            return (
-                matcher !== null &&
-                matcher !== undefined &&
-                row !== undefined &&
-                matcher(JsonValue.object(Table.record(type.table, row)))
-            );
-        };
+    /** Key a document's type as the index does. */
+    static #keyOf({ packageId, type }: Pick<SearchDocument, "packageId" | "type">): string {
+        return `${packageId}/${type}`;
     }
 
     /** Build the `search_document` filter for one query. */
@@ -633,7 +833,7 @@ export class SearchIndex {
 
     /** Authorize candidate documents in batch per type, returning permitted rows by ID. */
     async #filterPermitted(
-        snapshot: ReturnType<DatabaseConnection["snapshot"]>,
+        snapshot: Snapshot,
         authorization: Authorization,
         scope: string,
         candidates: readonly SearchDocument[],
@@ -643,7 +843,7 @@ export class SearchIndex {
         // group candidates by object type
         const byType = new Map<ObjectType, SearchDocument[]>();
         for (const document of candidates) {
-            const object = this.#byKey.get(`${document.packageId}/${document.type}`);
+            const object = this.#byKey.get(SearchIndex.#keyOf(document));
             if (object === undefined || object.reading === undefined) {
                 continue;
             }
@@ -841,10 +1041,15 @@ function excerptOf(document: SearchDocument, search: Search): TextSpan[] | undef
     return start === undefined ? undefined : TextSpan.excerpt(start, document.nodes);
 }
 
-/** Refuse a variable in a search's condition. */
-function refuseVariable(variable: string): never {
-    throw ObjectError.of(
-        "READ_INVALID",
-        `variable '${variable}' is invalid: a search's condition reads only its rows`,
+/** Compare two documents by the order of a search, the newest object first among equal ones. */
+function compare(
+    sort: SearchSort,
+    one: Pick<RankedDocument, "score" | "updatedAt" | "objectId">,
+    other: Pick<RankedDocument, "score" | "updatedAt" | "objectId">,
+): number {
+    return (
+        (sort === "edited" ? 0 : other.score - one.score) ||
+        other.updatedAt - one.updatedAt ||
+        (one.objectId < other.objectId ? 1 : -1)
     );
 }

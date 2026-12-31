@@ -3096,14 +3096,6 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         };
         const fields = filters.toSorted((one, other) => rank(one) - rank(other));
 
-        // take each labeled attachment pointing to one other type, compared through that reference
-        const attached = this.attachedReferences.map(
-            (reference) =>
-                new FilterField(ObjectType.#attachedInput(reference, false), [
-                    Comparison.through(reference.field),
-                ]),
-        );
-
         // search the text of searchable objects
         const searched =
             this.search === undefined ? [] : [new FilterField(SEARCH_INPUT, [Comparison.search])];
@@ -3111,7 +3103,22 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         // compare when each was created and changed, which events do not store
         const times = RECORD_TIMES.filter(({ name }) => this.isRecordTime(name));
 
-        return [...fields, ...attached, ...times.map((time) => new FilterField(time)), ...searched];
+        return [
+            ...fields,
+            ...this.attachedFilters,
+            ...times.map((time) => new FilterField(time)),
+            ...searched,
+        ];
+    }
+
+    /** The filters by the one other object each labeled attachment refers to, such as a tag. */
+    get attachedFilters(): readonly FilterField[] {
+        return this.attachedReferences.map(
+            (reference) =>
+                new FilterField(ObjectType.#attachedInput(reference, false), [
+                    Comparison.through(reference.field),
+                ]),
+        );
     }
 
     /** List the one-click filters: what is overdue, who is missing, and what changed. */

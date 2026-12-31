@@ -1,6 +1,12 @@
 import { PackageId, PackageVersion } from "@destack/package";
 import { nested } from "../trait/nested.ts";
-import { testSimulation, testEvents, serversOf } from "../test/index.ts";
+import {
+    serversOf,
+    testEvents,
+    testIdentity,
+    TestObjectStore,
+    testSimulation,
+} from "../test/index.ts";
 import { principal, relation, through, PRESENT } from "@destack/access";
 import { TestAccess } from "@destack/access/test";
 import { defineDatabase } from "@destack/db";
@@ -10,7 +16,9 @@ import { RequestId, Scope } from "@destack/sync";
 import { testCallKey } from "@destack/object/test";
 import { expect, onTestFinished, test } from "@destack/test";
 import {
+    archivable,
     defineObject,
+    definePackage,
     field,
     numbered,
     type ObjectType,
@@ -18,9 +26,11 @@ import {
     searchable,
     shareable,
     tablesOf,
+    tagging,
     TextSequence,
+    trashable,
 } from "../index.ts";
-import type { SearchOptions } from "../client/search.ts";
+import { SEARCH_LIMIT, type SearchOptions } from "../client/search.ts";
 import { openSpace, space, spacePrincipal } from "../test/space.ts";
 import { userContext, users } from "../../tests/fixture/user.ts";
 import objectPackage from "../package.ts";
@@ -700,6 +710,139 @@ test("find only the objects the caller has a named permission on", async () => {
     expect([await titles({}), await titles({ permission: "write" })]).toEqual([
         ["Alice's plan", "Bob's plan", "Memo of the plan"],
         ["Alice's plan"],
+    ]);
+});
+
+test("search by a rare and a common attachment", async () => {
+    // serve notes with tags, beside memos without
+    const note = defineObject(
+        {
+            name: "note",
+            plural: "notes",
+            title: t`${plural(argument("count"), { one: "note", other: "notes" })}`,
+            scope: [principal.space],
+            fields: { title: field.string().labeled(t.context("label")`title`) },
+            attachments: [tagging.attach({ by: "write", label: t.context("label")`tags` })],
+            traits: [shareable({}), presentable({ title: "title" }), searchable({ text: [] })],
+        },
+        (method) => ({ create: method.create() }),
+    );
+    const memo = defineObject(
+        {
+            name: "memo",
+            plural: "memos",
+            title: t`${plural(argument("count"), { one: "memo", other: "memos" })}`,
+            scope: [principal.space],
+            fields: { title: field.string().labeled(t.context("label")`title`) },
+            traits: [shareable({}), presentable({ title: "title" }), searchable({ text: [] })],
+        },
+        (method) => ({ create: method.create() }),
+    );
+    const notes = definePackage({
+        ...testIdentity,
+        objects: [...Object.values(objectPackage.objects), note, memo],
+    });
+    await using objects = await TestObjectStore.open({
+        packages: [notes],
+        owners: [principal.user.reference(Scope.universe.id, users.alice)],
+    });
+    const client = objects.as(users.alice).client(notes);
+    const { scope } = objects;
+
+    // tag the oldest note alone, then more notes than a search counts
+    const press = await client.tag.create({ scope, name: "Press" });
+    const venue = await client.tag.create({ scope, name: "Venue" });
+    await client.note.create({ scope, title: "Plan", taggings: [{ id: press.id }] });
+    await client.memo.create({ scope, title: "Plan" });
+    const alice = userContext(users.alice, scope, { environment: objects.environment }).access();
+    const taggings = [{ id: venue.id }];
+    await objects.store.mutate(alice, {
+        id: RequestId.create(objects.environment),
+        calls: Array.from({ length: SEARCH_LIMIT + 1 }, () =>
+            note.call("create", { scope, title: "Plan", taggings }),
+        ),
+    });
+
+    // find the objects of each tag, with and without a text
+    const found = async (text: string, id: string) => {
+        const result = await objects.store.search(alice, scope, text, {
+            limit: 2,
+            facets: true,
+            where: { taggings: { tag: { id } } },
+        });
+
+        return { types: result.facets?.["type"], count: result.hits.length };
+    };
+    const rare = { types: { note: 1 }, count: 1 };
+    const common = { types: { note: SEARCH_LIMIT }, count: 2 };
+    expect([
+        await found("plan", press.id),
+        await found("", press.id),
+        await found("plan", venue.id),
+        await found("", venue.id),
+    ]).toEqual([rare, rare, common, common]);
+});
+
+test("search archived and trashed objects by an attachment", async () => {
+    // serve notes with tags, an archive and a trash
+    const note = defineObject(
+        {
+            name: "note",
+            plural: "notes",
+            title: t`${plural(argument("count"), { one: "note", other: "notes" })}`,
+            scope: [principal.space],
+            fields: { title: field.string().labeled(t.context("label")`title`) },
+            attachments: [tagging.attach({ by: "write", label: t.context("label")`tags` })],
+            traits: [
+                shareable({}),
+                presentable({ title: "title" }),
+                searchable({ text: [] }),
+                archivable({ by: "write" }),
+                trashable({ by: "write", purge: "write", retain: "record" }),
+            ],
+        },
+        (method) => ({ create: method.create() }),
+    );
+    const notes = definePackage({
+        ...testIdentity,
+        objects: [...Object.values(objectPackage.objects), note],
+    });
+    await using objects = await TestObjectStore.open({
+        packages: [notes],
+        owners: [principal.user.reference(Scope.universe.id, users.alice)],
+    });
+    const client = objects.as(users.alice).client(notes);
+    const { scope } = objects;
+
+    // tag three notes, then archive one and trash one
+    const press = await client.tag.create({ scope, name: "Press" });
+    const taggings = [{ id: press.id }];
+    const live = await client.note.create({ scope, title: "Plan", taggings });
+    const archived = await client.note.create({ scope, title: "Plan", taggings });
+    const trashed = await client.note.create({ scope, title: "Plan", taggings });
+    await client.note.archive({ scope, id: archived.id });
+    await client.note.delete({ scope, id: trashed.id });
+
+    // find the live one, and the others where the search includes them
+    const alice = userContext(users.alice, scope, { environment: objects.environment }).access();
+    const found = async (options: Partial<SearchOptions>) => {
+        const where = { taggings: { tag: { id: press.id } } };
+        const { hits } = await objects.store.search(alice, scope, "plan", {
+            limit: 5,
+            where,
+            ...options,
+        });
+
+        return new Set(hits.map(({ reference }) => reference.id));
+    };
+    expect([
+        await found({}),
+        await found({ includeArchived: true }),
+        await found({ includeDeleted: true }),
+    ]).toEqual([
+        new Set([live.id]),
+        new Set([live.id, archived.id]),
+        new Set([live.id, trashed.id]),
     ]);
 });
 

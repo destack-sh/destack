@@ -168,7 +168,7 @@ import { ObjectController, type ObjectControllerSet } from "../object/controller
 import { Chunk } from "../text/chunk.ts";
 import { Merge } from "../trait/mergeable.ts";
 import { type SearchOptions, SearchRequest, type SearchResult } from "../client/search.ts";
-import { SearchIndex } from "../search/index.ts";
+import { type ObjectListing, SearchIndex } from "../search/index.ts";
 import { CHUNKS, textChunkTable } from "../text/table.ts";
 import { Authorization } from "./authorization.ts";
 import { Reservation } from "../claim/reservation.ts";
@@ -5302,9 +5302,40 @@ export class ObjectStore {
             this.environment.clock,
             (packageId) => [...this.#missing.values()].includes(packageId),
             (caller, scope) => this.authorize(Transaction.reading(this.database), scope, caller),
+            (authorization, scope, object, listing) =>
+                this.#listed(authorization, scope, object, listing),
         );
 
         return this.#search;
+    }
+
+    /** List the identifiers of a type's objects in a scope, the last edited first. */
+    async #listed(
+        authorization: Authorization,
+        scope: string,
+        object: ObjectType,
+        { where, limit, includeArchived, includeDeleted }: ObjectListing,
+    ): Promise<readonly string[]> {
+        // read them as a list does, by what the caller may read
+        const { phases } = object.lifecycle;
+        const query = {
+            where,
+            limit,
+            orderBy: { updatedAt: "desc", id: "desc" },
+            ...(includeArchived && phases.includes("archived")
+                ? { archived: "include" as const }
+                : {}),
+            ...(includeDeleted && phases.includes("trashed")
+                ? { deleted: "include" as const }
+                : {}),
+        } as const;
+        const listed = this.graph(object).read(object, query, [scope]);
+        const audience = await this.audience(scope, authorization, object.storage);
+        const items = await this.feed.read({ listed }, audience, undefined, async (reading) =>
+            reading.read("listed"),
+        );
+
+        return items.map(({ row }) => schema.string().parse(row["id"]));
     }
 
     /** Search indexed objects in a scope, returning authorized hits in ranked order. */
