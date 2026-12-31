@@ -53,7 +53,7 @@ export function Stack() {
             const contents = contentsOf(week, (message) => locale().render(message));
 
             return new Demo(
-                new Space(contents),
+                new Space(contents, week.now),
                 week,
                 previous?.shot() ?? FIRST_SCENE.shot,
                 backupsOf(week, contents),

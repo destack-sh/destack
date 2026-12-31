@@ -501,9 +501,8 @@ function TaskBoard(properties: { readonly tasks: readonly Task[] }) {
     const locale = useLocale();
     const move = (ids: readonly string[], state: Task["state"]) => {
         for (const id of ids) {
-            demo().space.tasks.update(id, { state });
             const name = locale().render(TASK_STATES[state].label);
-            demo().space.log(id, "florian", locale().render(t`moved this to ${name}`));
+            demo().space.move(id, "florian", state, locale().render(t`moved this to ${name}`));
         }
     };
 

@@ -313,7 +313,12 @@ function Week(properties: { readonly tracking: Tracking; readonly worker: Author
         };
         store.entries.add(entry);
         store.link(entry.id, event.id);
-        store.log(entry.id, "florian", locale().render(t`tracked this from the calendar`));
+        store.log(
+            entry.id,
+            "florian",
+            locale().render(t`tracked this from the calendar`),
+            "created",
+        );
     };
 
     return (

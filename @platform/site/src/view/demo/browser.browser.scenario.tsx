@@ -19,7 +19,7 @@ export function Figure(properties: { readonly app: string }) {
     const demo = untrack(() => {
         const contents = contentsOf(story, (message) => locale().render(message));
 
-        return new Demo(new Space(contents), story, FIRST_SCENE.shot, []);
+        return new Demo(new Space(contents, story.now), story, FIRST_SCENE.shot, []);
     });
     untrack(() => demo.show(properties.app));
 

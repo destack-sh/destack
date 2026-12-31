@@ -11,6 +11,7 @@ import { Tile, TileMedia, TileTitle } from "@destack/ui/tile";
 import { For, Match, Show, Switch, useLocale } from "@destack/view";
 import { type App, apps, ownApps } from "./app";
 import { Drawn } from "./canvas";
+import { wordsIn } from "./content";
 import { useDemo } from "./demo";
 import { AppFrame, type AppView } from "./frame";
 import { History } from "./history";
@@ -51,7 +52,16 @@ export function Home() {
             });
 
     return (
-        <AppFrame views={VIEWS}>
+        <AppFrame
+            views={VIEWS}
+            actions={
+                <Show when={demo().view() === "history"}>
+                    <Button size="sm" variant="outline" onClick={() => demo().backUp()}>
+                        {locale().render(t.context("action")`Back up now`)}
+                    </Button>
+                </Show>
+            }
+        >
             <Switch
                 fallback={
                     <div {...style.attrs(styles.home)}>
@@ -163,7 +173,7 @@ function RecentCard(properties: { readonly object: SpaceObject }) {
         return object.type === "email"
             ? object.letters.at(-1)?.text
             : object.type === "task"
-              ? object.description
+              ? wordsIn(object.body)
               : undefined;
     };
 

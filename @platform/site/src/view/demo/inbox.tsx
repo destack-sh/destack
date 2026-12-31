@@ -134,10 +134,10 @@ function NoticeRow(properties: {
     const demo = useDemo();
     const locale = useLocale();
     const answer = () => {
-        demo().space.tasks.update(properties.notice.object, { state: "done" });
-        demo().space.log(
+        demo().space.move(
             properties.notice.object,
             "florian",
+            "done",
             locale().render(t.context("label")`approved this`),
         );
         properties.onAnswer?.();

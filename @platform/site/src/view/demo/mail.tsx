@@ -107,7 +107,7 @@ export function Mail() {
 
         // link and open it
         store.link(task.id, email.id);
-        store.log(task.id, "florian", locale().render(t`created this from an email`));
+        store.log(task.id, "florian", locale().render(t`created this from an email`), "created");
         demo().open(task);
     };
 

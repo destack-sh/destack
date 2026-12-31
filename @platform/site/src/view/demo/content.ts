@@ -532,43 +532,50 @@ const LINKS: SpaceContents["links"] = [
     ["book-1", "drawing"],
 ];
 
-/** The activity at first. */
+/** The activity at first: when, what with any reactions, and the task's state before, or "new". */
 const CHANGES: readonly (readonly [
     object: string,
     by: Author,
+    day: number,
+    hour: number,
     text: Message,
     reactions: Readonly<Record<string, number>> | null,
+    before?: TaskState | "new",
 ])[] = [
-    ["TASK-9", "claude", t.context("label")`finished this`, null],
-    ["drawing", "florian", t.context("label")`wrote this`, null],
-    ["TASK-1", "claude", t.context("label")`finished this`, null],
-    ["colors", "claude", t.context("label")`wrote this`, null],
-    ["emblems", "claude", t.context("label")`created this`, null],
-    ["TASK-3", "claude", t`Every emblem is on the canvas now.`, {}],
-    ["TASK-3", "florian", t`The stopwatch is my favorite.`, { "⏱️": 2 }],
-    ["TASK-3", "claude", t.context("label")`finished this`, null],
-    ["TASK-2", "florian", t`Can the dots be calmer?`, {}],
-    ["TASK-2", "claude", t`The dots are smaller now, please look again.`, { "👍": 1 }],
-    ["TASK-2", "claude", t.context("label")`finished this`, null],
-    ["mail-planet", "florian", t`We keep all three.`, { "🪐": 1 }],
-    ["workout-lower-0", "florian", t`moved this in the calendar`, null],
-    ["workout-lower-0", "florian", t`Squats at 97.5 kg next week.`, { "👍": 1 }],
-    ["book-1", "claude", t`linked How we draw icons`, null],
-    ["book-1", "florian", t`The part about doors is great.`, { "👀": 1 }],
-    ["essay", "florian", t.context("label")`wrote this`, null],
-    ["TASK-6", "florian", t.context("label")`created this`, null],
-    ["TASK-6", "claude", t`linked Introducing Destack`, null],
-    ["TASK-6", "claude", t`Is the title final?`, {}],
-    ["TASK-6", "florian", t`Yes, keep it.`, { "👍": 1 }],
-    ["TASK-12", "florian", t.context("label")`created this`, null],
-    ["TASK-12", "claude", t`All of them are ten words or less now.`, {}],
-    ["TASK-12", "florian", t`Much easier to read.`, { "👍": 1 }],
-    ["TASK-4", "claude", t`The website is in six more languages now.`, {}],
-    ["TASK-4", "claude", t`German is ready, please check it first.`, { "👀": 1 }],
-    ["TASK-5", "claude", t`asked for your review`, null],
-    ["planet", "claude", t.context("label")`drew on this`, null],
-    ["planet", "mia", t.context("label")`drew on this`, null],
+    ["TASK-9", "claude", -5, 11, t.context("label")`finished this`, null, "started"],
+    ["drawing", "florian", -5, 15, t.context("label")`wrote this`, null, "new"],
+    ["TASK-1", "claude", -5, 16.25, t.context("label")`finished this`, null, "started"],
+    ["colors", "claude", -4, 10, t.context("label")`wrote this`, null, "new"],
+    ["emblems", "claude", -4, 14.5, t.context("label")`created this`, null, "new"],
+    ["TASK-3", "claude", -3, 14.5, t`Every emblem is on the canvas now.`, {}],
+    ["TASK-3", "florian", -3, 14.75, t`The stopwatch is my favorite.`, { "⏱️": 2 }],
+    ["TASK-3", "claude", -3, 15, t.context("label")`finished this`, null, "started"],
+    ["TASK-2", "florian", -1, 10.5, t`Can the dots be calmer?`, {}],
+    ["TASK-2", "claude", -1, 11.25, t`The dots are smaller now, please look again.`, { "👍": 1 }],
+    ["TASK-2", "claude", -1, 12.5, t.context("label")`finished this`, null, "started"],
+    ["mail-planet", "florian", -1, 13.25, t`We keep all three.`, { "🪐": 1 }],
+    ["workout-lower-0", "florian", -1, 17, t`moved this in the calendar`, null],
+    ["workout-lower-0", "florian", -1, 17.1, t`Squats at 97.5 kg next week.`, { "👍": 1 }],
+    ["book-1", "claude", -1, 20, t`linked How we draw icons`, null],
+    ["book-1", "florian", -1, 20.5, t`The part about doors is great.`, { "👀": 1 }],
+    ["essay", "florian", -1, 21.25, t.context("label")`wrote this`, null, "new"],
+    ["TASK-6", "florian", 0, 8.25, t.context("label")`created this`, null, "new"],
+    ["TASK-6", "claude", 0, 8.3, t`linked Introducing Destack`, null],
+    ["TASK-6", "claude", 0, 8.5, t`Is the title final?`, {}],
+    ["TASK-6", "florian", 0, 8.6, t`Yes, keep it.`, { "👍": 1 }],
+    ["TASK-12", "florian", 0, 8.9, t.context("label")`created this`, null, "new"],
+    ["TASK-12", "claude", 0, 9.4, t`All of them are ten words or less now.`, {}],
+    ["TASK-12", "florian", 0, 9.5, t`Much easier to read.`, { "👍": 1 }],
+    ["TASK-5", "claude", 0, 9.7, t.context("label")`started this`, null, "todo"],
+    ["TASK-4", "claude", 0, 9.8, t`The website is in six more languages now.`, {}],
+    ["TASK-4", "claude", 0, 9.85, t`German is ready, please check it first.`, { "👀": 1 }],
+    ["TASK-4", "claude", 0, 9.9, t`asked for your review`, null, "started"],
+    ["planet", "claude", 0, 10.3, t.context("label")`drew on this`, null],
+    ["planet", "mia", 0, 10.5, t.context("label")`drew on this`, null],
 ];
+
+/** The hour a workout ends at. */
+const WORKOUT_END = 18.5;
 
 /** The look of the canvas's shapes. */
 const LOOK: CanvasStyle = {
@@ -687,9 +694,21 @@ export function contentsOf(story: Story, render: Render): SpaceContents {
         pageOf("writing", null, "📏", render(t.context("title")`How we write code`), WRITING),
     ];
 
-    return {
+    // read the time tracked and the training
+    const entries = ENTRIES.map(([task, by, day, start, end], index): Entry => ({
+        type: "entry",
+        body: bufferOf(""),
+        id: `entry-${String(index)}`,
+        ...workOf(task, render),
+        by,
+        start: story.at(day, wallTimeOf(start)),
+        end: end === null ? null : story.at(day, wallTimeOf(end)),
+    }));
+    const workouts = workoutsOf(story, render);
+
+    // fill the lists
+    const lists: Omit<SpaceContents, "texts"> = {
         pages,
-        texts: new Map(pages.map(({ id, body }) => [id, body.read()])),
         tasks: TASKS.map(([number, title, project, state, priority, assignee, due]): Task => ({
             type: "task",
             id: `TASK-${String(number)}`,
@@ -714,15 +733,8 @@ export function contentsOf(story: Story, render: Render): SpaceContents {
             hue,
             mark,
         })),
-        entries: ENTRIES.map(([task, by, day, start, end], index): Entry => ({
-            type: "entry",
-            id: `entry-${String(index)}`,
-            ...workOf(task, render),
-            by,
-            start: story.at(day, wallTimeOf(start)),
-            end: end === null ? null : story.at(day, wallTimeOf(end)),
-        })),
-        workouts: workoutsOf(story, render),
+        entries,
+        workouts,
         books: BOOKS.map(
             (
                 [title, author, shelf, rating, cover, art, page, length, finished, advisor],
@@ -769,15 +781,69 @@ export function contentsOf(story: Story, render: Render): SpaceContents {
                 ([task], index) => [`TASK-${String(task)}`, `entry-${String(index)}`] as const,
             ),
         ],
-        changes: CHANGES.map(([object, by, text, reactions], index): Change => ({
-            id: `change-${String(index)}`,
-            object,
-            by,
-            text: render(text),
-            isComment: reactions !== null,
-            reactions: reactions ?? {},
-        })),
+        changes: changesOf(story, entries, workouts, render),
     };
+
+    // read the text of each object
+    const objects = [
+        ...lists.pages,
+        ...lists.tasks,
+        ...lists.emails,
+        ...lists.events,
+        ...lists.contacts,
+        ...lists.entries,
+        ...lists.workouts,
+        ...lists.books,
+        ...lists.canvases,
+    ];
+
+    return { ...lists, texts: new Map(objects.map(({ id, body }) => [id, body.read()])) };
+}
+
+/** Read the activity: what everyone did, the timers started and the workouts finished. */
+function changesOf(
+    story: Story,
+    entries: readonly Entry[],
+    workouts: readonly Workout[],
+    render: Render,
+): readonly Change[] {
+    // read what everyone did
+    const told = CHANGES.map(([object, by, day, hour, text, reactions, before], index): Change => ({
+        id: `change-${String(index)}`,
+        object,
+        by,
+        text: render(text),
+        at: story.at(day, wallTimeOf(hour)),
+        act: before === "new" ? "created" : reactions === null ? "edited" : "commented",
+        before: before === undefined || before === "new" ? null : before,
+        reactions: reactions ?? {},
+    }));
+
+    // add each timer and each workout
+    const started = entries.map(({ id, by, start }): Change => ({
+        id: `change-${id}`,
+        object: id,
+        by,
+        text: render(t.context("label")`started the timer`),
+        at: start,
+        act: "created",
+        before: null,
+        reactions: {},
+    }));
+    const finished = workouts
+        .filter(({ isDone, day }) => isDone && day < story.monday)
+        .map(({ id, day }): Change => ({
+            id: `change-${id}`,
+            object: id,
+            by: "florian",
+            text: render(t.context("label")`finished this`),
+            at: story.on(day, wallTimeOf(WORKOUT_END)),
+            act: "edited",
+            before: null,
+            reactions: {},
+        }));
+
+    return [...told, ...started, ...finished].toSorted((one, other) => one.at - other.at);
 }
 
 /** Make the backups of a space at first: this morning's, last night's and last week's. */
@@ -786,14 +852,14 @@ export function backupsOf(story: Story, contents: SpaceContents): readonly Backu
     const night = {
         ...contents,
         tasks: contents.tasks.filter(({ id }) => id !== "TASK-6"),
-        changes: contents.changes.filter(({ object }) => object !== "TASK-6"),
     };
 
     return [
-        { at: story.at(0, wallTimeOf(10)), contents },
-        { at: story.at(-1, wallTimeOf(22)), contents: night },
+        { at: story.at(0, wallTimeOf(10)), by: "florian", contents },
+        { at: story.at(-1, wallTimeOf(22)), by: null, contents: night },
         {
             at: story.at(-7, wallTimeOf(22)),
+            by: null,
             contents: {
                 ...night,
                 tasks: night.tasks.slice(0, 5),

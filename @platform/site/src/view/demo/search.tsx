@@ -74,7 +74,7 @@ const PLACES: readonly {
         icon: "archive",
         run: (demo) => {
             demo.backUp();
-            demo.show("Settings", "backups");
+            demo.show("Home", "history");
         },
     },
     {

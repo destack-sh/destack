@@ -92,7 +92,11 @@ export class CommandLine {
         }
         // print the settings
         else if (app === "Settings") {
-            return view === "backups" ? "destack backups" : "destack status";
+            return "destack status";
+        }
+        // print the backups
+        else if (view === "history") {
+            return "destack backups";
         }
 
         return "destack tasks assignee:@me";
@@ -227,8 +231,7 @@ export class CommandLine {
         // change it as Tasks does, and back the same way
         const move = (next: TaskState) => {
             const name = this.#render(TASK_STATES[next].label);
-            space.tasks.update(id, { state: next });
-            space.log(id, "florian", this.#render(t`moved this to ${name}`));
+            space.move(id, "florian", next, this.#render(t`moved this to ${name}`));
         };
         move(state);
         this.#undo = () => move(task.state);

@@ -224,6 +224,9 @@ export const CREATED_TYPES = ["task", "page", "event", "email"] as const satisfi
 /** A type the reader creates in the dialog. */
 export type CreatedType = (typeof CREATED_TYPES)[number];
 
+/** What a change did to its object. */
+export type Act = "created" | "edited" | "commented";
+
 /** A line of an object's activity. */
 export type Change = {
     /** The identifier. */
@@ -234,8 +237,12 @@ export type Change = {
     readonly by: Author;
     /** What they did or wrote. */
     readonly text: string;
-    /** Whether it is a comment. */
-    readonly isComment: boolean;
+    /** The instant. */
+    readonly at: number;
+    /** What the change did to the object. */
+    readonly act: Act;
+    /** The state of the task before, null for a change that left it. */
+    readonly before: TaskState | null;
     /** The reactions to it, with how many of each. */
     readonly reactions: Readonly<Record<string, number>>;
 };

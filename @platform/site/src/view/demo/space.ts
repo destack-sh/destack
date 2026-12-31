@@ -3,6 +3,7 @@ import type { CanvasShape } from "@destack/ui/canvas";
 import { type Accessor, createSignal } from "@destack/view";
 import { bufferOf } from "./content";
 import type {
+    Act,
     Author,
     Change,
     Contact,
@@ -16,6 +17,7 @@ import type {
     Page,
     SpaceObject,
     Task,
+    TaskState,
 } from "./object";
 
 /** The contents of a space at a moment. */
@@ -129,12 +131,15 @@ export class Space {
     readonly links: Accessor<SpaceContents["links"]>;
     /** Replace the links. */
     readonly #setLinks: (change: (links: SpaceContents["links"]) => SpaceContents["links"]) => void;
+    /** The instant the space stands at. */
+    readonly #now: number;
     /** The identifiers created so far. */
     #created = 0;
 
-    /** Open a space on some contents. */
-    constructor(contents: SpaceContents) {
+    /** Open a space on some contents, at an instant. */
+    constructor(contents: SpaceContents, now: number) {
         // fill the lists
+        this.#now = now;
         this.pages = new Collection(contents.pages);
         this.tasks = new Collection(contents.tasks);
         this.emails = new Collection(contents.emails);
@@ -259,8 +264,22 @@ export class Space {
     }
 
     /** Log what someone did to an object. */
-    log(object: string, by: Author, text: string, isComment = false): void {
-        this.changes.add({ id: this.newId(), object, by, text, isComment, reactions: {} });
+    log(
+        object: string,
+        by: Author,
+        text: string,
+        act: Act = "edited",
+        before: TaskState | null = null,
+    ): void {
+        const at = this.#now;
+        this.changes.add({ id: this.newId(), object, by, text, at, act, before, reactions: {} });
+    }
+
+    /** Move a task to another state, and log what it was before. */
+    move(id: string, by: Author, state: TaskState, text: string): void {
+        const before = this.tasks.find(id)?.state ?? null;
+        this.tasks.update(id, { state });
+        this.log(id, by, text, "edited", before);
     }
 
     /** Read the contents now, such as for a backup. */
@@ -313,7 +332,7 @@ export class Space {
         return new Set([...changed, ...written]).size;
     }
 
-    /** Restore earlier contents in place. */
+    /** Restore earlier contents in place, but leave the activity, which only grows. */
     restore(earlier: SpaceContents): void {
         // restore the text of each object
         for (const { id, body } of this.objects()) {
@@ -335,7 +354,6 @@ export class Space {
         this.canvases.change(() => earlier.canvases);
         this.shapes.change(() => earlier.shapes);
         this.sharings.change(() => earlier.sharings);
-        this.changes.change(() => earlier.changes);
         this.#setLinks(() => earlier.links);
     }
 }

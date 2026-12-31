@@ -1,9 +1,8 @@
 import type { IconName } from "@destack/icon";
-import { type Message, plural, t } from "@destack/locale";
+import { type Message, t } from "@destack/locale";
 import { present } from "@destack/schema";
 import * as style from "@destack/style";
 import { color, space } from "@destack/theme/tokens.stylex";
-import { Button } from "@destack/ui/button";
 import { Icon } from "@destack/ui/icon";
 import {
     Item,
@@ -72,7 +71,6 @@ const VIEWS: readonly AppView[] = [
     { name: "notices", icon: "bell", plate: "red", title: t.context("title")`Notifications` },
     { name: "connections", icon: "globe", plate: "cyan", title: t.context("title")`Connections` },
     { name: "hosting", icon: "server", plate: "gray", title: t.context("title")`Hosting` },
-    { name: "backups", icon: "history", plate: "green", title: t.context("title")`Backups` },
 ];
 
 /** Draw your settings as Home does: whose they are, their panes, and the pane shown. */
@@ -118,9 +116,6 @@ export function Settings() {
                     </Match>
                     <Match when={demo().view() === "hosting"}>
                         <Hosting />
-                    </Match>
-                    <Match when={demo().view() === "backups"}>
-                        <Backups />
                     </Match>
                 </Switch>
             </PageMain>
@@ -223,69 +218,6 @@ function Hosting() {
                 </For>
             </SettingSection>
         </RadioGroup>
-    );
-}
-
-/** Draw the backups of your space, each with what differs since and a button to restore it. */
-function Backups() {
-    // write when a backup was made
-    const demo = useDemo();
-    const locale = useLocale();
-    const time = (at: number) =>
-        locale().date(at, {
-            weekday: "short",
-            month: "short",
-            day: "numeric",
-            hour: "numeric",
-            minute: "2-digit",
-            timeZone: demo().story.zone,
-        });
-
-    return (
-        <SettingSection
-            title={t.context("title")`Backups`}
-            action={
-                <Button
-                    size="sm"
-                    variant="outline"
-                    data-note="action"
-                    onClick={() => demo().backUp()}
-                >
-                    <Icon icon="plus" />
-                    {locale().render(t.context("action")`Back up now`)}
-                </Button>
-            }
-        >
-            <For each={demo().backups()}>
-                {(backup) => (
-                    <Item>
-                        <ItemMedia variant="icon">
-                            <Icon icon="history" />
-                        </ItemMedia>
-                        <ItemContent>
-                            <ItemTitle>{time(backup.at)}</ItemTitle>
-                            <ItemDescription>
-                                {locale().render(
-                                    demo().space.difference(backup.contents) === 0
-                                        ? t`nothing changed since`
-                                        : t`${plural(demo().space.difference(backup.contents), { one: "# object changed since", other: "# objects changed since" })}`,
-                                )}
-                            </ItemDescription>
-                        </ItemContent>
-                        <ItemActions>
-                            <Button
-                                size="sm"
-                                variant="outline"
-                                data-note="restore"
-                                onClick={() => demo().space.restore(backup.contents)}
-                            >
-                                {locale().render(t.context("action")`Restore`)}
-                            </Button>
-                        </ItemActions>
-                    </Item>
-                )}
-            </For>
-        </SettingSection>
     );
 }
 

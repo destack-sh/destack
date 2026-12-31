@@ -1,4 +1,5 @@
 import { type Message, t } from "@destack/locale";
+import { bufferOf } from "../../demo/content";
 import type { Demo } from "../../demo/demo";
 import { wallTimeOf } from "../../demo/story";
 import { Scene } from "../command/scene";
@@ -211,12 +212,12 @@ const CONVERSATIONS: Readonly<Record<"building" | "changing" | "planning", Conve
             }
 
             // close the task
-            space.tasks.update(TRANSLATION, { state: "done" });
-            space.log(TRANSLATION, "claude", render(t.context("label")`finished this`));
+            space.move(TRANSLATION, "claude", "done", render(t.context("label")`finished this`));
 
             // add the reminder
             space.events.add({
                 type: "event",
+                body: bufferOf(""),
                 id: REMINDER,
                 title: render(t.context("title")`Publish the essay`),
                 color: "orange",
@@ -227,7 +228,7 @@ const CONVERSATIONS: Readonly<Record<"building" | "changing" | "planning", Conve
                 },
             });
             space.link(REMINDER, "TASK-6");
-            space.log(REMINDER, "claude", render(t.context("label")`created this`));
+            space.log(REMINDER, "claude", render(t.context("label")`created this`), "created");
         },
     },
 };
