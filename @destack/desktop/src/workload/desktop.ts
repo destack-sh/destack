@@ -528,7 +528,7 @@ export class Desktop implements AsyncDisposable {
             await this.notify(
                 "failure",
                 this.localization.render(t`Destack could not check for updates`),
-                this.localization.render(t`This computer tries again by itself.`),
+                this.localization.render(t`Destack checks again later.`),
             );
         }
         // notify of a current release

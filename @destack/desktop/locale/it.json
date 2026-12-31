@@ -24,11 +24,6 @@
             "locations": ["src/workload/desktop.ts"],
             "translation": "Esci"
         },
-        "1i7i40raa1d9d": {
-            "source": "This computer tries again by itself.",
-            "locations": ["src/workload/desktop.ts"],
-            "translation": "Questo computer riprova da solo."
-        },
         "1ixmavakm5vnw": {
             "source": "Settings…",
             "context": "action",
@@ -169,6 +164,11 @@
             "context": "label",
             "locations": ["src/object/window.ts"],
             "translation": "Finestra"
+        },
+        "j523xukvondb": {
+            "source": "Destack checks again later.",
+            "locations": ["src/workload/desktop.ts"],
+            "translation": "Destack controllerà di nuovo più tardi."
         },
         "jd09vxyr5j44": {
             "source": "Cancel Sign-In",

@@ -24,11 +24,6 @@
             "locations": ["src/workload/desktop.ts"],
             "translation": "Sair"
         },
-        "1i7i40raa1d9d": {
-            "source": "This computer tries again by itself.",
-            "locations": ["src/workload/desktop.ts"],
-            "translation": "Este computador volta a tentar sozinho."
-        },
         "1ixmavakm5vnw": {
             "source": "Settings…",
             "context": "action",
@@ -169,6 +164,11 @@
             "context": "label",
             "locations": ["src/object/window.ts"],
             "translation": "Janela"
+        },
+        "j523xukvondb": {
+            "source": "Destack checks again later.",
+            "locations": ["src/workload/desktop.ts"],
+            "translation": "O Destack verificará de novo mais tarde."
         },
         "jd09vxyr5j44": {
             "source": "Cancel Sign-In",
