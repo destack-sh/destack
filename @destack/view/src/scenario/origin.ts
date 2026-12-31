@@ -780,6 +780,8 @@ export class ScenarioServer {
         const redirected = build.site?.redirect(pathname);
         const path = pathname.slice(1);
         const isCatalog = Catalog.at(path) !== undefined;
+        const { id } = BuildManifest.package(build.reader.manifest);
+        const address = BuildBundle.locate(pathname);
 
         // answer the document
         if (pathname === OriginPath.scenario) {
@@ -809,11 +811,12 @@ export class ScenarioServer {
             return Response.json({ ...SessionToken.of(SCENARIO_SESSION, 60), mount_blocked: true });
         }
         // answer the package module a bundle leaves to its installation
-        else if (
-            pathname ===
-            `${OriginPath.chunk}/${PackageModule.file(BuildManifest.package(build.reader.manifest).id)}`
-        ) {
+        else if (pathname === build.bundle.pathname(PackageModule.file(id), "")) {
             return await serve(build.reader, PackageModule.path);
+        }
+        // answer a file of the page's own bundle beside its platform's
+        else if (address !== undefined) {
+            return await this.#chunk(address.path, build);
         }
         // answer a file of the page's bundle, a published asset at the asset path alone
         else if (

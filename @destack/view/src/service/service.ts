@@ -63,8 +63,8 @@ function isFile(request: Request, origin: string): boolean {
     }
 
     // take the build's files by their path, as a worker loads its database's code
-    const isBuild = [OriginPath.chunk, OriginPath.asset].some((path) =>
-        url.pathname.includes(`${path}/`),
+    const isBuild = [`${OriginPath.chunk}/`, `${OriginPath.bundle}.`, `${OriginPath.asset}/`].some(
+        (path) => url.pathname.includes(path),
     );
 
     return isBuild || request.destination !== "" || DeviceCache.version(url) !== undefined;

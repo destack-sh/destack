@@ -2,7 +2,7 @@ import { BuildBundle } from "@destack/build/bundle";
 import { type Environment, Pipe } from "@destack/environment";
 import { OriginPath } from "@destack/package";
 import { FileResponse, MediaType, PackageFile } from "@destack/package/file";
-import { type Digest, present } from "@destack/schema";
+import { present } from "@destack/schema";
 import { Memo } from "./memo.ts";
 
 /** The media types a file is sent gzip-compressed in: text, scripts, JSON, SVG and WebAssembly. */
@@ -24,7 +24,7 @@ export interface BundleFile {
 export class BundleFiles {
     /** The digests and compression of the realm. */
     readonly #environment: Pick<Environment, "crypto" | "compression">;
-    /** The described files by image or bundle and path, absent where it lacks one. */
+    /** The described files by bundle and path, absent where it lacks one. */
     readonly #files = new Memo<BundleFile | undefined>();
 
     /** Describe and answer files in a realm. */
@@ -32,13 +32,13 @@ export class BundleFiles {
         this.#environment = environment;
     }
 
-    /** Describe a file of an image's or a bundle's stack once, absent when the stack lacks it. */
+    /** Describe a file of the bundles under a key once, absent when they lack it. */
     describe(
-        digest: Digest,
+        key: string,
         path: string,
         stack: () => Promise<readonly BuildBundle[]>,
     ): Promise<BundleFile | undefined> {
-        return this.#files.read(`${digest} ${path}`, async () => {
+        return this.#files.read(`${key} ${path}`, async () => {
             // locate the file across the stack
             const bundle = (await stack()).find((each) => each.has(path));
             if (bundle === undefined) {

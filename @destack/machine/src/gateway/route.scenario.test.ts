@@ -15,9 +15,9 @@ import { HEAD_PLACEHOLDER, PageHead } from "@destack/view/declare";
 import { TestViewBuild } from "./test/view.ts";
 import { type Served, openHome, install, answered } from "./test/origin.ts";
 
-/** The chunk a page's entry script loads at an origin, by digest. */
+/** The path of the chunk a page's entry script loads at an origin. */
 const PAGE_SCRIPT =
-    /<script type="module" src="\/\.destack\/chunk\/([0-9a-f]{64})\.js" async><\/script>/u;
+    /<script type="module" src="(\/\.destack\/bundle\.[0-9a-f]{64}\.[0-9a-f]{64}\/[0-9a-f]{64}\.js)" async><\/script>/u;
 
 /** The resolver the universe reads DNS over HTTPS from, Cloudflare's. */
 const RESOLVER = "cloudflare-dns.com";
@@ -224,15 +224,15 @@ test("serve a released site's scripts and assets from its bundle", async () => {
     // read the page, then its script's chunk and an asset its build publishes
     const before = served.computer.world.simulation.telemetry.spans.length;
     const [status, page] = await visit("/");
-    const digest = present(PAGE_SCRIPT.exec(page)?.[1], "the page's chunk");
+    const path = present(PAGE_SCRIPT.exec(page)?.[1], "the page's chunk");
     expect({
         status,
         page,
-        script: await visit(`/.destack/chunk/${digest}.js`),
+        script: await visit(path),
         asset: await visit("/.destack/asset/type.woff2"),
     }).toEqual({
         status: 200,
-        page: `${PageHead.links({ stylesheets: [], preloads: [], script: `/.destack/chunk/${digest}.js` })}<h1>Home</h1>`,
+        page: `${PageHead.links({ stylesheets: [], preloads: [], script: path })}<h1>Home</h1>`,
         script: [200, "const e=1;export{e as hydrated};"],
         asset: [200, "type"],
     });
@@ -290,11 +290,11 @@ test("serve a site on a hostname", async () => {
         await computer.computer.fetch(new Request(`https://${hostname}/assets/site.js`))
     ).headers.get("etag");
     const [, root] = await visit("/");
-    const digest = present(PAGE_SCRIPT.exec(root)?.[1], "the page's chunk");
+    const path = present(PAGE_SCRIPT.exec(root)?.[1], "the page's chunk");
     const script = PageHead.links({
         stylesheets: [],
         preloads: [],
-        script: `/.destack/chunk/${digest}.js`,
+        script: path,
     });
 
     // serve the site, and leave tokens and links to the installation's origin
@@ -391,19 +391,19 @@ test("serve the view a route names", async () => {
 
     // serve each route's view at its path, linked to the view's entry below the route's path
     const root = await visit("/");
-    const digest = present(PAGE_SCRIPT.exec(root[1])?.[1], "the page's chunk");
+    const path = present(PAGE_SCRIPT.exec(root[1])?.[1], "the page's chunk");
     const script = (base: string) =>
         PageHead.links({
             stylesheets: [],
             preloads: [],
-            script: `${base}/.destack/chunk/${digest}.js`,
+            script: `${base}${path}`,
         });
     const code = "const e=1;export{e as hydrated};";
     expect({
         root,
         welcome: await visit("/welcome"),
-        rootScript: await visit(`/.destack/chunk/${digest}.js`),
-        welcomeScript: await visit(`/welcome/.destack/chunk/${digest}.js`),
+        rootScript: await visit(path),
+        welcomeScript: await visit(`/welcome${path}`),
         reserved,
     }).toEqual({
         root: [200, `${script("")}<h1>Home</h1>`],

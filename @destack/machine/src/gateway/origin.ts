@@ -1,7 +1,7 @@
 import { Failure } from "@destack/error";
 import { Catalog, Locale, SOURCE_LOCALE } from "@destack/locale";
 import * as accountObject from "@destack/account/object";
-import { OriginPath, PackageId, PackageModule, Sandbox, SessionToken } from "@destack/package";
+import { OriginPath, PackageId, Sandbox, SessionToken } from "@destack/package";
 import { FileResponse, type PackageFile, VERSION_PARAMETER } from "@destack/package/file";
 import { Digest, schema, type Identifier, present, Uuid } from "@destack/schema";
 import { InstallationOrigin, SpaceAddress, SpaceOrigin } from "@destack/account/address";
@@ -313,25 +313,15 @@ export class Origin {
             return refused;
         }
     }
-    /** Read the build of the package module a path names: the page's own, else a mount's. */
-    async #package(page: Page, pathname: string): Promise<BuildReader | undefined> {
-        // read package module files alone
-        const prefix = `${OriginPath.chunk}/`;
-        const name = pathname.slice(prefix.length);
-        if (!pathname.startsWith(prefix) || !PackageModule.isFile(name)) {
-            return undefined;
-        }
+    /** Report whether a page runs an image: its own, one it mounts, or one those ran. */
+    async #isRun(page: Page, image: Digest): Promise<boolean> {
+        const isRun = (each: { readonly image: Digest }) => each.image === image;
 
-        // read the page's own
-        if (name === PackageModule.file(page.installation.packageId)) {
-            return page.reader;
-        }
-        // read a mounted installation's
-        else {
-            const mounts = await this.#mounts(page);
-
-            return mounts.find((each) => name === PackageModule.file(each.packageId))?.reader;
-        }
+        return (
+            isRun(page) ||
+            (await this.#mounts(page)).some(isRun) ||
+            (await this.#revisions(page)).some(isRun)
+        );
     }
 
     /** Read the space's installations a page runs in itself, with their images and readers. */
@@ -1584,7 +1574,9 @@ export class Origin {
         // serve a route's visitors and static chunk reads anonymously, else the cookie's person
         const isChunk =
             (request.method === "GET" || request.method === "HEAD") &&
-            url.pathname.startsWith(`${OriginPath.chunk}/`);
+            [`${OriginPath.chunk}/`, `${OriginPath.bundle}.`].some((path) =>
+                url.pathname.startsWith(path),
+            );
         const isAnonymous = isRoute(mount) || isChunk;
         const { token, sender } = Origin.#sessionsOf(request, url, mount);
         const visitor = isAnonymous
@@ -2263,31 +2255,26 @@ export class Origin {
             return await this.#developmentFile(request, url, found, policy);
         }
 
-        // serve the release's package module, else a mounted one's
+        // serve the service worker, which a browser reads again at its one address
         const chunk = BundleFiles.path(request);
-        const moduleReader = await this.#package(page, pathname);
-        if (moduleReader !== undefined) {
-            const file = await moduleReader.file(PackageModule.path);
+        const address = BuildBundle.locate(pathname);
+        if (pathname === OriginPath.service) {
+            const { file, load } = await this.#views.service();
 
-            return this.#views.files.answer(request, file, () => moduleReader.load(file.path), {
-                "cache-control": REVALIDATE,
-                "permissions-policy": policy,
-            });
+            return this.#views.files.answer(request, file, load, { "cache-control": REVALIDATE });
         }
-        // serve a bundle's file, a published asset at the asset path alone
+        // serve a file of the platform's bundle
         else if (chunk !== undefined) {
-            const { file, load } = await this.#views.describe(
-                page.image,
-                chunk,
-                () => this.#mounts(page),
-                () => this.#revisions(page),
-            );
+            const file = await this.#views.platform(chunk);
 
-            // revalidate a host module, which follows the machine's platform
-            return this.#views.files.answer(request, file, load, {
-                "cache-control": BuildBundle.isHostModule(chunk) ? REVALIDATE : IMMUTABLE,
-                "permissions-policy": policy,
-            });
+            return await this.#bundled(request, pathname, file, policy);
+        }
+        // serve a file of an app's bundle
+        else if (address !== undefined) {
+            const isRun = await this.#isRun(page, address.image);
+            const file = isRun ? await this.#views.bundled(address) : undefined;
+
+            return await this.#bundled(request, pathname, file, policy);
         }
 
         // serve a file of a dependency build the installation's import map reaches, unchanging under its digest
@@ -2809,6 +2796,24 @@ export class Origin {
         }
 
         return request.method === "HEAD" ? new Response(null, answered) : answered;
+    }
+
+    /** Serve a bundle's file, unchanging at its address, refusing one the space lacks. */
+    async #bundled(
+        request: Request,
+        pathname: string,
+        bundled: BundleFile | undefined,
+        policy: string,
+    ): Promise<Response> {
+        // refuse a file no bundle has
+        if (bundled === undefined) {
+            throw MachineError.of("VIEW_NOT_FOUND", `file '${pathname}' of the pages not found`);
+        }
+
+        return await this.#views.files.answer(request, bundled.file, bundled.load, {
+            "cache-control": IMMUTABLE,
+            "permissions-policy": policy,
+        });
     }
 
     /** Serve an asset a released page's bundles publish by name, unchanging under its name. */

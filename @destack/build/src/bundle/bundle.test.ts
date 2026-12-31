@@ -1,7 +1,7 @@
 import { BuildOrigin } from "../store/origin.ts";
 import type { Crypto } from "@destack/environment";
 import type { Runtime } from "@destack/package/runtime";
-import { PackageId, PackageModule } from "@destack/package";
+import { OriginPath, PackageId, PackageModule } from "@destack/package";
 import {
     BuildImage,
     BuildFileCache,
@@ -831,13 +831,62 @@ test("serve an app over the platform its layer ships", async () => {
         bundle: bundle.digest,
         host: bundle.host?.digest,
         stack: bundle.stack().map((each) => each.digest),
-        module: await text(second.file("host/@example/view.js")),
+        module: await text(bundle.file("host/@example/view.js")),
     }).toEqual({
         bundle: published.digest,
         host: second.digest,
         stack: [published.digest, second.digest],
-        module: `export * from "../../${view}.js";\n`,
+        module: `export * from "../../../chunk/${view}.js";\n`,
     });
+});
+
+test("load an app over a later platform beside a cache", async () => {
+    // link an app, and bind it to a platform and a later one
+    await using simulation = testSimulation();
+    const { crypto } = simulation.environment("test");
+    await using store = await TestBuildStore.create(simulation.environment("test"));
+    const linker = new BuildLinker(store, "release");
+    const firstImage = await platform(store, VIEW, crypto);
+    const added = `${VIEW["browser/index.js"]}export const added = 4;\n`;
+    const secondImage = await platform(store, { ...VIEW, "browser/index.js": added }, crypto);
+    const code = 'import { ViewModule } from "@example/view";\nexport const app = ViewModule;\n';
+    const image = await app(store, code, firstImage, crypto);
+    const linked = await linker.link("browser", [image], "dynamic");
+    const first = await linker.link("browser", [firstImage], "static");
+    const second = await linker.link("browser", [secondImage], "static");
+
+    // load the entry as a worker does: without an import map, from a cache that never revalidates
+    const cache = new Map<string, string | undefined>();
+    const load = async (bundle: BuildBundle) => {
+        const entry = found(bundle.exports, "@example/app").chunk;
+        const loaded = new Set([bundle.pathname(`${entry}.js`, "")]);
+        for (const pathname of loaded) {
+            // read the file at its address
+            const { path } = BuildBundle.locate(pathname) ?? {};
+            const chunk = pathname.slice(`${OriginPath.chunk}/`.length);
+            const source = path === undefined ? bundle.host?.file(chunk) : bundle.file(path);
+            const module = cache.get(pathname) ?? (await text(source));
+            cache.set(pathname, module);
+
+            // follow its imports
+            const url = new URL(pathname, "https://example.test");
+            for (const [, specifier = ""] of module?.matchAll(/(?:from|import)\s*"([^"]+)"/gu) ??
+                []) {
+                loaded.add(new URL(specifier, url).pathname);
+            }
+        }
+
+        return [...loaded].filter((pathname) => pathname.startsWith(`${OriginPath.chunk}/`));
+    };
+
+    // expect each load to reach the view of its own platform
+    const views = [first, second].map((bundle) => {
+        const { chunk } = found(bundle.exports, "@example/view");
+        const { imports } = found(bundle.chunks, chunk);
+
+        return [chunk, ...imports].map((each) => bundle.pathname(`${each}.js`, ""));
+    });
+    expect([await load(linked.bind(first)), await load(linked.bind(second))]).toEqual(views);
 });
 
 test("serve the files of a replaced layer for three days", async () => {
@@ -1273,12 +1322,10 @@ test("serve an app's page over the platform", async () => {
     const platformImage = await platform(store, VIEW, crypto);
     const base = await new BuildLinker(store, "release").link("browser", [platformImage], "static");
     const code = 'import { ViewModule } from "@example/view";\nexport const app = [ViewModule];\n';
-    const unbound = await new BuildLinker(store, "release").link(
-        "browser",
-        [await app(store, code, platformImage, crypto)],
-        "dynamic",
-    );
+    const image = await app(store, code, platformImage, crypto);
+    const unbound = await new BuildLinker(store, "release").link("browser", [image], "dynamic");
     const linked = unbound.bind(base);
+    const directory = `bundle.${image}.${base.digest}`;
     const head = linked.head("@example/app", "/base", "static");
 
     // expect the app's chunk, preloads, import map and stylesheet at their addresses below the base
@@ -1289,19 +1336,23 @@ test("serve an app's page over the platform", async () => {
     const content = await linked.content();
     expect({
         head,
+        location: BuildBundle.locate(linked.pathname(`${entry}.js`, "")),
+        host: await text(linked.file(BuildBundle.hostModule("@example/view"))),
         code: await text(linked.file(`${entry}.js`)),
         map: linked.file(`${entry}.js.map`),
         stylesheet: [await text(linked.file(stylesheet)), await text(base.file(stylesheet))],
         other: linked.file(`${view.chunk}.js`),
     }).toEqual({
         head: {
-            script: `/base/.destack/chunk/${entry}.js`,
+            script: `/base/.destack/${directory}/${entry}.js`,
             preloads: [view.chunk, ...viewImports].map((each) => `/base/.destack/chunk/${each}.js`),
-            stylesheets: [BuildBundle.pathname(stylesheet, "/base")],
+            stylesheets: [base.pathname(stylesheet, "/base")],
             imports: {
-                "/base/.destack/chunk/host/@example/view.js": `/base/.destack/chunk/${view.chunk}.js`,
+                [`/base/.destack/${directory}/host/@example/view.js`]: `/base/.destack/chunk/${view.chunk}.js`,
             },
         },
+        location: { image, host: base.digest, path: `${entry}.js` },
+        host: `export * from "../../../chunk/${view.chunk}.js";\n`,
         code: found(content.chunks, entry).code,
         map: undefined,
         stylesheet: [undefined, ".view { color: red; }\n"],

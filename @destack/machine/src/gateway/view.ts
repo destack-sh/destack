@@ -1,7 +1,7 @@
-import { BuildBundle } from "@destack/build/bundle";
+import { BuildBundle, type BundleLocation } from "@destack/build/bundle";
 import { copyRequest, type Telemetry } from "@destack/environment";
-import { OriginPath } from "@destack/package";
-import type { PackageFile } from "@destack/package/file";
+import { OriginPath, PackageModule } from "@destack/package";
+import { MediaType, PackageFile } from "@destack/package/file";
 import { BuildManifest, type ViewDescription } from "@destack/package/manifest";
 import { InstallationOrigin } from "@destack/account/address";
 import { Failure } from "@destack/error";
@@ -21,6 +21,9 @@ import type { Space } from "../space/space.ts";
 import { type BundleFile, BundleFiles } from "./file.ts";
 import { Memo } from "./memo.ts";
 import type { ViewMount } from "./origin.ts";
+
+/** The platform's module that runs as the pages' service worker. */
+const SERVICE_MODULE = "@destack/view/service";
 
 /** Serves view bundle assets, heads and origin path helpers. */
 export class OriginView {
@@ -56,18 +59,15 @@ export class OriginView {
         revisions: () => Promise<readonly { readonly image: Digest }[]>,
     ): Promise<BundleFile> {
         // find the file in the page's image, then in each image it mounts
-        const { store } = this.#space.machine.cache;
         let file = await this.find(image, path);
         for (const each of file === undefined ? await mounts() : []) {
             file ??= await this.find(each.image, path);
         }
 
-        // find it in the platform's earlier bundles, then in each image the space ran
-        for (const { digest } of file === undefined ? store.layer.history : []) {
-            file ??= await this.files.describe(digest, path, async () => [
-                await BuildBundle.layered(digest, store.layer, store.environment.crypto),
-            ]);
-        }
+        // find it in the platform's earlier bundles
+        file ??= await this.platform(path);
+
+        // find it in each image the space ran
         for (const each of file === undefined ? await revisions() : []) {
             file ??= await this.find(each.image, path);
         }
@@ -78,6 +78,71 @@ export class OriginView {
         }
 
         return file;
+    }
+
+    /** Find a file of the platform's bundle or its earlier ones, absent when none has it. */
+    async platform(path: string): Promise<BundleFile | undefined> {
+        // find the platform's bundle
+        const { store } = this.#space.machine.cache;
+        const { digest: current } = await store.platform("browser");
+
+        // find the file in it, then in each earlier one
+        let file: BundleFile | undefined;
+        for (const digest of [current, ...store.layer.history.map((each) => each.digest)]) {
+            file ??= await this.files.describe(digest, path, async () => [
+                await BuildBundle.layered(digest, store.layer, store.environment.crypto),
+            ]);
+        }
+
+        return file;
+    }
+
+    /** Find a file of a bound bundle, absent when the machine lacks its platform. */
+    async bundled({ image, host, path }: BundleLocation): Promise<BundleFile | undefined> {
+        // read the module of the image's package from its build
+        const { machine, builds } = this.#space;
+        const { store } = machine.cache;
+        if (PackageModule.isFile(path)) {
+            const reader = await builds.contents((await machine.builds.image(image)).root);
+            const { id } = BuildManifest.package(reader.manifest);
+            const file = await reader.file(PackageModule.path);
+
+            return path === PackageModule.file(id)
+                ? { file, load: () => reader.load(file.path) }
+                : undefined;
+        }
+
+        // refuse a platform the machine lacks
+        const { digest: current } = await store.platform("browser");
+        const isKnown =
+            host === current || store.layer.history.some(({ digest }) => digest === host);
+        if (!isKnown) {
+            return undefined;
+        }
+
+        // read any other from the bundle bound to that platform
+        return await this.files.describe(`${image} ${host}`, path, async () => {
+            const bundle = await store.bundle(image, "browser");
+
+            const platform = await BuildBundle.layered(host, store.layer, store.environment.crypto);
+
+            return [bundle.bind(platform)];
+        });
+    }
+
+    /** Describe the pages' service worker, a module of the platform's views. */
+    async service(): Promise<BundleFile> {
+        // write the module beside the platform's chunks
+        const bundle = await this.#space.machine.cache.store.platform("browser");
+        const { crypto } = this.#space.machine.environment;
+        const directory = `.${OriginPath.chunk.slice(OriginPath.root.length)}/`;
+        const module = await bundle.module(SERVICE_MODULE, directory);
+
+        // describe it
+        const path = OriginPath.service.slice(1);
+        const file = await PackageFile.describe(path, MediaType.of(path), module, crypto);
+
+        return { file, load: async () => module };
     }
 
     /** Read a page's head below a base from its bundle, once. */

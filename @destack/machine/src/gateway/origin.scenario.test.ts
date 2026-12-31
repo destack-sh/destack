@@ -136,7 +136,8 @@ test("serve the shipped release before its installation follows it", async () =>
     );
     await fixture.start({ builtins: [later] });
     const after = readShipped();
-    const path = `${OriginPath.chunk}/${PackageModule.file(notes.id)}`;
+    const { digest } = await fixture.machine.cache.store.platform("browser");
+    const path = `${OriginPath.bundle}.${String(after)}.${digest}/${PackageModule.file(notes.id)}`;
     const answer = await fixture.machine.serveHost(new Request(`https://${host}${path}`));
     const module = await answer.text();
     const loading = await readCurrent();
