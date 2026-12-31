@@ -31,7 +31,7 @@ import {
     schema,
 } from "@destack/schema";
 import { type Condition, TABLE, type Table, LogPosition } from "@destack/db";
-import { type Snapshot, Transaction } from "@destack/db/database";
+import { ReadSet, type Snapshot, Transaction } from "@destack/db/database";
 
 import { CallError } from "../error/call.ts";
 import type { RequestContext } from "./context.ts";
@@ -685,8 +685,12 @@ export class ObjectSource {
             }
         }
 
-        // read the principal's row, and stand for the principal inside the scope of the row
-        const [row] = await view.select(object.table, ["id"], [[target]]);
+        // read the principal's row, recording only that it is in its scope
+        const [row] = await view.recording(new ReadSet()).select(object.table, ["id"], [[target]]);
+        const place = row === undefined ? {} : { scope: ObjectType.scopeOf(row) };
+        view.reads?.exists(object.table, { id: target, ...place });
+
+        // stand for the principal inside the scope of the row
         const standing =
             row === undefined
                 ? undefined
