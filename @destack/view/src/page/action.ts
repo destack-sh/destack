@@ -2411,15 +2411,15 @@ export class ActionRegistry {
                 lifetime.addEventListener("abort", stop, { once: true });
             }
 
-            // run undo and redo through it
+            // run undo and redo through it while the page takes changes
             const stops = [
                 this.handle(undo, {
                     run: async () => void (await pageUndo.undo()),
-                    isEnabled: pageUndo.canUndo,
+                    isEnabled: () => !this.isEnded() && pageUndo.canUndo(),
                 }),
                 this.handle(redo, {
                     run: async () => void (await pageUndo.redo()),
-                    isEnabled: pageUndo.canRedo,
+                    isEnabled: () => !this.isEnded() && pageUndo.canRedo(),
                 }),
                 this.handle(reload, {
                     run: async () => {

@@ -1775,20 +1775,22 @@ test("run no change once a client ends", async () => {
         attaching.signal,
     );
     registry.offer(add);
+    await client.card.create({ title: "Apples" });
+    await expect.poll(() => registry.undo().canUndo()).toBe(true);
     const read = () => {
         flush();
 
         return {
             isEnded: registry.isEnded(),
-            has: [add, reload].map((action) => registry.has(action, null)),
+            has: [add, undo, reload].map((action) => registry.has(action, null)),
             isListed: registry.actions(null).includes(add),
         };
     };
     const before = read();
     ending.abort(new Error("a later page leads"));
     expect([before, read()]).toEqual([
-        { isEnded: false, has: [true, true], isListed: true },
-        { isEnded: true, has: [false, true], isListed: false },
+        { isEnded: false, has: [true, true, true], isListed: true },
+        { isEnded: true, has: [false, false, true], isListed: false },
     ]);
 });
 
