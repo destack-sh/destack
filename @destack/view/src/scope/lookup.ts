@@ -3,6 +3,7 @@ import {
     ObjectConnectionState,
     ObjectFile,
     ObjectRow,
+    Place,
     Published,
     type ObjectType,
     ScopePath,
@@ -15,7 +16,7 @@ import { useContext } from "solid-js";
 import type { Localization } from "@destack/locale";
 import { ViewError } from "../error/error.ts";
 import { ActionHost } from "../page/action.ts";
-import { ObjectLookupContext, type ViewMount } from "../page/context.ts";
+import { ObjectLookupContext, useEnvironment, type ViewMount } from "../page/context.ts";
 import { abortable } from "@destack/environment";
 import { scopeOf } from "./query.ts";
 import { openTypes } from "./replica.ts";
@@ -302,6 +303,40 @@ export function useObjects(references: Accessor<readonly ObjectReference[]>): Ob
         isComplete: () => reads().every(({ answer }) => answer().isSettled),
         loaded: () => reads().flatMap(({ loaded }) => loaded() ?? []),
     });
+}
+
+/**
+ * Place the objects a page opens as current.
+ *
+ * A new object made inside the page goes in them.
+ * One made around it starts in them only while they allow a child.
+ */
+export function useCurrent(
+    references: Accessor<readonly ObjectReference[]>,
+    page: () => Element | undefined,
+): (element: Element | null) => Place {
+    // place them alone outside a mounted view
+    if (useContext(ObjectLookupContext) === null) {
+        return () => Place.current(...references());
+    }
+    const { clock } = useEnvironment();
+    const { loaded } = useObjects(references);
+
+    return (element) => {
+        // fix them inside the page
+        const current = Place.current(...references());
+        const root = page();
+        if (element !== null && element !== root && root?.contains(element) === true) {
+            return current;
+        }
+
+        // find those in a phase without new children
+        const closed = loaded().filter(
+            ({ type, row }) => !type.lifecycle.allowsChild(type.lifecycle.phase(row, clock.now())),
+        );
+
+        return current.closing(closed.map(({ type, row }) => type.reference(row.scope, row.id)));
+    };
 }
 
 /** The objects of one type in one scope a view shows, in one query per task they join in. */

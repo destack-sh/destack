@@ -30,7 +30,7 @@ import { CoverQueueContext, useCoverPage } from "../media/cover.ts";
 import type { ObjectLookup } from "../scope/lookup.ts";
 import { type Shell, useShell } from "../frame/shell.tsx";
 import { useLocale } from "../page/locale.ts";
-import { useObject, useObjects } from "../scope/lookup.ts";
+import { useCurrent, useObject, useObjects } from "../scope/lookup.ts";
 import { LayoutCatalog } from "../scope/catalog.ts";
 import { useActionContext } from "../scope/query.ts";
 import { followRoute } from "../scope/presence.ts";
@@ -124,6 +124,9 @@ function useNullList(): () => void {
 function RouteOutlet<State extends schema.Object>(
     properties: OutletProperties<State>,
 ): JSX.Element {
+    // hold the route's element, where a lost focus moves
+    let root: HTMLDivElement | undefined;
+
     // place each object the route opens as current
     const [location, navigate] = useLocation(properties.view);
     const route = createMemo(() => location().route);
@@ -131,7 +134,7 @@ function RouteOutlet<State extends schema.Object>(
     const objects = () => Object.values(route().objects(parameters()));
     const creation = createMemo(() => route().creation(properties.view)?.creation());
     const actions = useActions();
-    onCleanup(actions.place(() => Place.current(...objects())));
+    onCleanup(actions.place(useCurrent(objects, () => root)));
 
     // create objects of the type the route lists, else of the listed type it opens, where no list is nearer
     onCleanup(
@@ -141,9 +144,6 @@ function RouteOutlet<State extends schema.Object>(
             return type === undefined ? new Place() : new Place().with(creating(type), () => ({}));
         }),
     );
-
-    // hold the route's element, where a lost focus moves
-    let root: HTMLDivElement | undefined;
 
     // show the person on the route's objects whose types take presences, where the view opens them
     if (properties.view.objects.some((type) => type.same(presence))) {
