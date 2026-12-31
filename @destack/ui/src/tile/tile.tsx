@@ -29,22 +29,18 @@ const ICON_SIZE = `calc(${size[4]} * 0.55)`;
 /** The hairline around a tile's media. */
 const RING = `inset 0 0 0 ${stroke.border} ${tile.ring}`;
 
-/** The shade over a tile that is not ready, light enough to tell its icon. */
-const SHADE = "color-mix(in oklab, black 28%, transparent)";
-
-/** The width of the ring over a tile, in its view box of 20: some 3 pixels on a tile of 48. */
-const RING_WIDTH = "1.3";
-
 /** The size of the mark on a tile's corner. */
 const MARK_SIZE = space[4];
+
+/** The width of the ring in a tile, in its view box of 20: some 3 pixels on a tile of 48. */
+const CIRCLE_WIDTH = "1.2";
 
 /** The colors of a tile's mark by its tone. */
 const MARKS = { warning: "yellow", danger: "red" } as const;
 
-/** How a shade appears over a tile. */
-const appear = style.keyframes({
-    from: { opacity: 0 },
-    to: { opacity: 1 },
+/** The turn a tile's circle repeats while it fills. */
+const turn = style.keyframes({
+    to: { transform: "rotate(360deg)" },
 });
 
 /** The styles of a tile and its parts. */
@@ -85,21 +81,6 @@ const styles = style.create({
         },
         [icons.size]: ICON_SIZE,
     },
-    // shade the whole tile behind the ring
-    progress: {
-        position: "absolute",
-        inset: 0,
-        display: "block",
-        boxSizing: "border-box",
-        inlineSize: "auto",
-        padding: "5%",
-        borderRadius: "inherit",
-        backgroundColor: SHADE,
-        color: "white",
-        animationName: appear,
-        animationDuration: motion.durationShort,
-        animationTimingFunction: motion.easingStandard,
-    },
     // sit on the corner of the tile, apart from it by a line of the ground
     mark: {
         position: "absolute",
@@ -112,6 +93,18 @@ const styles = style.create({
         borderRadius: radius.full,
         boxShadow: `0 0 0 ${stroke.mark} ${color.background}`,
         fontWeight: weight.bold,
+    },
+    // run between the icon and the edge of the tile
+    progress: {
+        position: "absolute",
+        inset: "-4%",
+        display: "block",
+        inlineSize: "auto",
+        color: tile.glyph,
+        animationName: { default: turn, "@media (prefers-reduced-motion: reduce)": "none" },
+        animationDuration: `calc(4 * ${motion.durationLong})`,
+        animationTimingFunction: "linear",
+        animationIterationCount: "infinite",
     },
     tone: (ground: string, ink: string) => ({ backgroundColor: ground, color: ink }),
     title: {
@@ -159,7 +152,7 @@ export function TileTitle(properties: TileElementProperties<HTMLSpanElement>): J
     return renderElement("span", "tile-title", properties, [text.sm, styles.title]);
 }
 
-/** Render the progress of what a tile opens as a ring over its shaded media. */
+/** Render the progress of what a tile opens as a circle in its media. */
 export function TileProgress(properties: ProgressProperties): JSX.Element {
     return (
         <Progress
@@ -168,8 +161,8 @@ export function TileProgress(properties: ProgressProperties): JSX.Element {
             xstyle={[styles.progress, properties.xstyle]}
         >
             <ProgressCircle>
-                <ProgressCircleTrack stroke-width={RING_WIDTH} />
-                <ProgressCircleRange stroke-width={RING_WIDTH} />
+                <ProgressCircleTrack stroke-width={CIRCLE_WIDTH} />
+                <ProgressCircleRange stroke-width={CIRCLE_WIDTH} />
             </ProgressCircle>
         </Progress>
     );
