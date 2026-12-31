@@ -8,6 +8,7 @@ import { Scope, ObjectReference } from "@destack/sync";
 import { expect, onTestFinished, refusal, test } from "@destack/test";
 import {
     type Action,
+    archivable,
     authored,
     comment,
     defineObject,
@@ -15,9 +16,11 @@ import {
     field,
     nested,
     type ObjectType,
+    presentable,
     shareable,
     tag,
     tagging,
+    trashable,
 } from "../index.ts";
 import { TaskGroup } from "@destack/environment";
 import { DeviceReplica } from "../device/replica.ts";
@@ -475,4 +478,66 @@ test("refuse a tag of another box", async () => {
         viewed: [shared.id],
         named: { alice: 4, bob: 2 },
     });
+});
+
+test("count the tags of listed objects", async () => {
+    // serve notes without phases, beside cards with a trash and an archive
+    const card = defineObject(
+        {
+            name: "card",
+            plural: "cards",
+            title: t`${plural(argument("count"), { one: "card", other: "cards" })}`,
+            scope: [principal.space],
+            fields: { title: field.string().labeled(t.context("label")`title`) },
+            attachments: [tagging.attach({ by: "write", label: t.context("label")`tags` })],
+            traits: [
+                shareable({}),
+                presentable({ title: "title" }),
+                archivable({ by: "write" }),
+                trashable({ by: "write", purge: "write", retain: "record" }),
+            ],
+        },
+        (method) => ({ create: method.create() }),
+    );
+    const cards = definePackage({
+        ...testIdentity,
+        objects: [...Object.values(objectPackage.objects), note, card],
+    });
+    await using objects = await TestObjectStore.open({
+        packages: [cards],
+        owners: [principal.user.reference(Scope.universe.id, users.alice)],
+    });
+    const client = objects.as(users.alice).client(cards);
+    const { scope } = objects;
+
+    // tag a note and four cards, then archive one card and trash another
+    const press = await client.tag.create({ scope, name: "Press" });
+    const taggings = [{ id: press.id }];
+    await client.note.create({ scope, title: "Plan", taggings });
+    const made = [];
+    for (const title of ["One", "Two", "Three", "Four"]) {
+        made.push(await client.card.create({ scope, title, taggings }));
+    }
+    const [archived, trashed] = made;
+    await client.card.archive({ scope, id: present(archived, "a card").id });
+    await client.card.delete({ scope, id: present(trashed, "a card").id });
+
+    // count them by type as each type's list shows them
+    const groups = await client.tagging.aggregate({
+        scope,
+        where: { OR: [note.asParent, card.asParent] },
+        groupBy: ["tag", "parentType"],
+        values: { count: { function: "count" } },
+    });
+    const counts = groups.map(({ group, values }) => [
+        ObjectReference.parse(group.tag).id,
+        group.parentType,
+        values.count,
+    ]);
+    expect(new Set(counts)).toEqual(
+        new Set([
+            [press.id, "note", 1],
+            [press.id, "card", 2],
+        ]),
+    );
 });

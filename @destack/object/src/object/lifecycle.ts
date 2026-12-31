@@ -46,6 +46,9 @@ export const PHASE_REASONS: Readonly<Record<ObjectPhase, string>> = {
 /** The phases whose objects allow new children. */
 const PARENT_PHASES: ReadonlySet<ObjectPhase> = new Set(["live", "suspended", "template"]);
 
+/** The phases a list leaves out unless its query selects them. */
+const UNLISTED_PHASES: ReadonlySet<ObjectPhase> = new Set(["trashed", "archived", "template"]);
+
 /** The method kinds only one phase allows: restoring and purging the trash, unarchiving. */
 const PHASE_KINDS: Readonly<Partial<Record<MethodKind, ObjectPhase>>> = {
     restore: "trashed",
@@ -205,6 +208,11 @@ export class ObjectLifecycle<Permissions extends string = string> {
         const left = own.filter((phase) => !phases.includes(phase));
 
         return Object.fromEntries(left.map((phase) => [MARKS[phase], { isNull: true }]));
+    }
+
+    /** Match the rows a list shows: none in the trash or the archive, and no template. */
+    get listed(): OpenCondition {
+        return this.where(this.phases.filter((phase) => !UNLISTED_PHASES.has(phase)));
     }
 
     /** Report whether an object in a phase allows new children. */

@@ -1,6 +1,7 @@
 import type { FamilyFailure } from "@destack/error";
 import type { SharePermission } from "@destack/access";
 import type { RelationGraph } from "../query/query.ts";
+import { RelationName } from "../query/name.ts";
 import {
     type FieldRevision,
     REVISION_MESSAGES,
@@ -5550,6 +5551,13 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
             this.attachments.some(({ object }) => object.isAttachment && child.same(object)) ||
             (child.table === textChunkTable && this.text.length > 0)
         );
+    }
+
+    /** Match attachments whose parent is an object of this type that a list shows. */
+    get asParent(): JsonCondition {
+        const relation = RelationName.of("parent", this.sqlName);
+
+        return Condition.json({ [relation]: this.lifecycle.listed });
     }
 
     /** Whether the type applies a trait. */
