@@ -155,6 +155,11 @@ async function notify(
         );
     }
 
+    // skip a type whose changes notify nobody
+    if (type.declared.tracked?.isSilent === true) {
+        return {};
+    }
+
     // read the object, none once it left
     const row = await call.read(type.table).findFirst({ where: { id: source.id } });
     if (row === undefined) {

@@ -5,7 +5,7 @@ import { Duration, present, Retention } from "@destack/schema";
 import { RequestId } from "@destack/sync";
 import { expect, test } from "@destack/test";
 import { type Notice, notice, subscription } from "../object/index.ts";
-import { draft, journal, notesPackage, outline } from "../test/notes.ts";
+import { draft, journal, notesPackage, outline, shelf } from "../test/notes.ts";
 import { type Person, TestNotification } from "../test/notification.ts";
 
 test("notify subscribers following all of each session of changes", async () => {
@@ -83,6 +83,29 @@ test("subscribe the author of an object only they read", async () => {
         [],
         [[fixture.subject("alice").id, "author", "participating"]],
     ]);
+});
+
+test("notify nobody of a silent type", async () => {
+    await using fixture = await TestNotification.open();
+    const { scope } = fixture;
+    const created = await fixture.call("alice", shelf.call("create", { ...scope, title: "Books" }));
+    await fixture.call(
+        "alice",
+        relationship.call("create", {
+            object: shelf.reference(scope.spaceId, created.id),
+            role: Role.EDITOR,
+            subject: fixture.subject("bob"),
+        }),
+    );
+    await fixture.simulation.idle();
+
+    // rename the shelf as bob
+    const current = await fixture.call("bob", shelf.call("get", { ...scope, id: created.id }));
+    await fixture.call("bob", shelf.call("update", { ...shelf.target(current), title: "Maps" }));
+    await fixture.simulation.idle();
+
+    // expect no notice, and no subscription of an author
+    expect([await fixture.notices(), await fixture.subscriptions()]).toEqual([[], []]);
 });
 
 test("notify of changes to an untitled top outline", async () => {

@@ -113,6 +113,27 @@ export const journal = defineObject(
     { package: NOTES },
 );
 
+/** Shelves whose changes and shares notify nobody. */
+export const shelf = defineObject(
+    {
+        name: "shelf",
+        plural: "shelves",
+        title: t`${plural(argument("count"), { one: "shelf", other: "shelves" })}`,
+        scope: space,
+        fields: {
+            /** The title. */
+            title: field.string(schema.string().min(1)),
+        },
+        access: { permissions: { create: through("scope", "manage") } },
+        traits: [shareable({}), tracked({ by: "read", isSilent: true })],
+    },
+    (method) => ({
+        create: method.create({ fields: ["title"] }),
+        update: method.update({ permission: "write", fields: ["title"] }),
+    }),
+    { package: NOTES },
+);
+
 /** Folders holding drafts, which people follow to hear of the drafts in them. */
 export const folder = defineObject(
     {
@@ -661,7 +682,7 @@ const NOTES_CATALOG: Catalog = {
 export const notesPackage = definePackage(
     {
         ...testIdentity,
-        objects: [document, folder, draft, journal, outline, meeting, agenda, talk],
+        objects: [document, folder, draft, journal, shelf, outline, meeting, agenda, talk],
     },
     { package: NOTES },
 );
