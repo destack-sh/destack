@@ -1,9 +1,24 @@
-import type { ObjectRow, ObjectType } from "@destack/object";
+import { type Action, type ObjectRow, type ObjectType, Place } from "@destack/object";
 import { present } from "@destack/schema";
 import * as style from "@destack/style";
 import { size, space } from "@destack/theme/tokens.stylex";
-import { type Accessor, createContext, type JSX, Show, useContext } from "@destack/view";
-import { ObjectPropertyControl, ObjectPropertyMember } from "../object-properties/index.ts";
+import type { ObjectReference } from "@destack/sync";
+import {
+    type Accessor,
+    createContext,
+    type JSX,
+    omit,
+    place,
+    Show,
+    useContext,
+    useEnvironment,
+    useObjects,
+} from "@destack/view";
+import {
+    ObjectPropertyControl,
+    ObjectPropertyMember,
+    PropertyLockContext,
+} from "../object-properties/index.ts";
 import { type ElementProperties, renderElement } from "../render/index.ts";
 import { ValueLineContext } from "../value-field/index.ts";
 
@@ -23,11 +38,11 @@ const styles = style.create({
         flexBasis: 0,
         minWidth: 0,
     },
-    // spread buttons over the line, their icons at its edges
+    // group buttons from the line's start, the first icon at its edge
     actions: {
         display: "flex",
         alignItems: "center",
-        justifyContent: "space-between",
+        gap: space[1],
         minHeight: size.row,
         marginInline: `calc(-1 * ${space[1]})`,
     },
@@ -40,9 +55,54 @@ export const InspectorRowsContext = createContext<Accessor<readonly ObjectRow[]>
 export type InspectorLineProperties = Omit<JSX.HTMLAttributes<HTMLDivElement>, "class"> &
     ElementProperties;
 
+/** The properties of a line of compact fields. */
+export type InspectorFieldGroupProperties = InspectorLineProperties & {
+    /** The objects whose fields it sets, the inspected ones by default. */
+    readonly objects?: readonly ObjectReference[] | undefined;
+};
+
 /** Render a line of compact fields side by side, such as X and Y. */
-export function InspectorFieldGroup(properties: InspectorLineProperties): JSX.Element {
-    return renderElement("div", "inspector-field-group", properties, styles.fields);
+export function InspectorFieldGroup(properties: InspectorFieldGroupProperties): JSX.Element {
+    const rest = omit(properties, "objects");
+    const line = () => renderElement("div", "inspector-field-group", rest, styles.fields);
+
+    return (
+        <Show when={properties.objects !== undefined} fallback={line()}>
+            <RelatedRows objects={properties.objects ?? []}>{line()}</RelatedRows>
+        </Show>
+    );
+}
+
+/** Give the fields within the rows of other objects than the inspected ones. */
+function RelatedRows(properties: {
+    /** The objects. */
+    readonly objects: readonly ObjectReference[];
+    /** The fields. */
+    readonly children: JSX.Element;
+}): JSX.Element {
+    const found = useObjects(() => properties.objects);
+
+    return (
+        <InspectorRowsContext value={() => found().map((object) => object.row)}>
+            <div ref={place(() => Place.objects(properties.objects))}>{properties.children}</div>
+        </InspectorRowsContext>
+    );
+}
+
+/** Lock the fields within while an object they lie in refuses changes, such as in the archive. */
+export function InspectorEnclosure(properties: {
+    /** The objects that the inspected ones lie in. */
+    readonly objects: readonly ObjectReference[];
+    /** The fields. */
+    readonly children: JSX.Element;
+}): JSX.Element {
+    // follow the phases of the objects around
+    const { clock } = useEnvironment();
+    const found = useObjects(() => properties.objects);
+    const isLocked = () =>
+        found().some(({ type, row }) => type.lifecycle.isLocked(row, clock.now()));
+
+    return <PropertyLockContext value={isLocked}>{properties.children}</PropertyLockContext>;
 }
 
 /** Render a line of buttons, such as the sides to align to. */
