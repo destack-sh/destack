@@ -70,6 +70,7 @@ test("open an earlier version's entry at its address with an empty state", async
         objects: {},
         selection: [],
         focus: null,
+        sections: [],
         details: null,
         scroll: null,
     };

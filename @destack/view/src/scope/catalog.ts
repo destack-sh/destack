@@ -465,6 +465,10 @@ export class LayoutQuery<Row extends ObjectRow> {
     readonly name: Accessor<string>;
     /** The lifecycle phase whose objects alone it shows, none for the live. */
     readonly phase: Accessor<QueryPhase | undefined>;
+    /** Whether the list is the page's own, rather than a section's. */
+    #isPage: boolean;
+    /** Show the list as the page's own. */
+    readonly #register: () => void;
     /** How many objects of each group it reads. */
     readonly #limit: ReturnType<typeof createLimit>;
 
@@ -473,16 +477,12 @@ export class LayoutQuery<Row extends ObjectRow> {
         // follow the person's filter
         const { key, state, change, changeOnFlush } = useLocationState();
         const object = untrack(() => properties.catalog.type.typeReference);
-        const list = () => {
-            const shown = state().list ?? null;
-            const isShown =
-                shown !== null &&
-                ObjectTypeReference.key(shown.object) === ObjectTypeReference.key(object) &&
-                shown.scope === properties.scope &&
-                canonicalize(shown.within) === canonicalize(properties.within);
-
-            return isShown ? shown : null;
-        };
+        const isOwn = (list: LocationList) =>
+            ObjectTypeReference.key(list.object) === ObjectTypeReference.key(object) &&
+            list.scope === properties.scope &&
+            canonicalize(list.within) === canonicalize(properties.within);
+        const pageList = () => [state().list ?? []].flat().find(isOwn);
+        const list = () => pageList() ?? state().sections.find(isOwn);
         const filter = createMemo<JsonCondition>((previous) => list()?.filter ?? previous ?? {}, {
             equals: (one, other) => canonicalize(one) === canonicalize(other),
         });
@@ -496,7 +496,15 @@ export class LayoutQuery<Row extends ObjectRow> {
         this.filter = filter;
         this.#properties = properties;
         this.#source = source;
-        this.#setFilter = (condition) => change({ list: untrack(() => listed(condition)) });
+        this.#isPage = false;
+
+        // write the list as the page's own, else among its sections, where equal ones share it
+        const write = (next: LocationList) => {
+            const { sections } = untrack(state);
+            const others = sections.filter((each) => !untrack(() => isOwn(each)));
+            change(this.#isPage ? { list: next } : { sections: [...others, next] });
+        };
+        this.#setFilter = (condition) => write(untrack(() => listed(condition)));
 
         // follow the time a calendar shows
         const [window, setWindow] = createSignal<TimeScale | undefined>(undefined, {
@@ -511,21 +519,27 @@ export class LayoutQuery<Row extends ObjectRow> {
         this.name = createMemo(() => this.catalog.shown(location().query.layout).name);
         this.phase = createMemo(() => location().query.phase);
 
-        // show the list in the page's entry, except in a phase, whose page lists several types
-        const isPhase = createMemo(() => this.phase() !== undefined);
-        useOutletList(() => !isPhase());
-        createEffect(
-            () => ({
-                key: key(),
-                within: canonicalize(properties.within),
-                isLive: !isPhase(),
-            }),
-            ({ isLive }) => {
-                if (isLive && untrack(list) === null) {
-                    changeOnFlush({ list: untrack(() => listed(filter())) });
-                }
-            },
-        );
+        // show the list as the page's own, except in a phase, which the entry does not state
+        this.#register = () => {
+            // write the list as the page's own from here on
+            this.#isPage = true;
+            const isLive = createMemo(() => this.phase() === undefined);
+            useOutletList(isLive);
+
+            // write it once the page shows no list or another
+            createEffect(
+                () => ({
+                    key: key(),
+                    within: canonicalize(properties.within),
+                    isLive: isLive(),
+                }),
+                (shown) => {
+                    if (shown.isLive && untrack(pageList) === undefined) {
+                        changeOnFlush({ list: untrack(() => listed(filter())) });
+                    }
+                },
+            );
+        };
 
         // place a saved layout as current once it loads, so the shell can star it
         const actions = useActions();
@@ -553,9 +567,8 @@ export class LayoutQuery<Row extends ObjectRow> {
             stored: {
                 read: () => list()?.limit,
                 write: (limit) => {
-                    const shown = untrack(list);
-                    if (shown !== null) {
-                        change({ list: { ...shown, limit } });
+                    if (untrack(this.phase) === undefined) {
+                        write({ ...untrack(() => list() ?? listed(filter())), limit });
                     }
                 },
             },
@@ -661,6 +674,11 @@ export class LayoutQuery<Row extends ObjectRow> {
             LIMITED_DISPLAYS.has(query.display.kind) &&
             this.catalog.type.isLimitable(Layout.values(query))
         );
+    }
+
+    /** Make it the list of the page around, while the component that calls lives. */
+    register(): void {
+        this.#register();
     }
 
     /** Read whether a group, or one inside it, may have more objects, and how to read them. */

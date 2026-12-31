@@ -522,6 +522,17 @@ test("leave the list of a page behind", () => {
         listAfter(null, "recipes"),
         listAfter(null, "trips"),
     ]).toEqual([list, undefined, null, null]);
+
+    // move the same way from the lists of its sections
+    const sectionsAfter = (folder: string) => {
+        const { key } = tab.navigation.currentEntry;
+        LocationState.update(tab.navigation, key, { sections: [list] });
+        moves[0]?.(folder);
+        flush();
+
+        return LocationState.read(tab.navigation.currentEntry).sections;
+    };
+    expect([sectionsAfter("trips"), sectionsAfter("recipes")]).toEqual([[list], []]);
 });
 
 test("read the first page of another filter", () => {
@@ -627,6 +638,7 @@ test("keep the objects a path alone opens in its entry, rendering its route once
             focus: null,
             list: null,
             scroll: null,
+            sections: [],
             details: null,
         });
     expect({ renders, url: tab.navigation.currentEntry.url }).toEqual({
@@ -851,6 +863,7 @@ test("place the objects the location opens as current in a panel", async () => {
             focus: null,
             list: null,
             scroll: null,
+            sections: [],
             details: null,
         },
     });

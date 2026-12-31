@@ -509,6 +509,7 @@ test("write a null list for a failed page", async () => {
                 selection: [],
                 focus: null,
                 scroll: null,
+                sections: [],
                 details: null,
                 ...state,
             },

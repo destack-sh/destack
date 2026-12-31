@@ -1,4 +1,5 @@
 import { t } from "@destack/locale";
+import { present } from "@destack/schema";
 import * as style from "@destack/style";
 import { text } from "@destack/theme/text";
 import { color, size, space, weight } from "@destack/theme/tokens.stylex";
@@ -82,7 +83,12 @@ export type SectionElementProperties<Element extends HTMLElement = HTMLElement> 
     ElementProperties;
 
 /** The identifier of the title the section around is labelled by, none outside a section. */
-const SectionTitleContext = createContext<string | undefined>(undefined);
+const SectionTitleContext = createContext<string | null>(null);
+
+/** Report whether a section is around. */
+export function useIsSection(): boolean {
+    return useContext(SectionTitleContext) !== null;
+}
 
 /** Render a section of a page, labelled by its title: a heading, then its content. */
 export function Section(properties: SectionElementProperties): JSX.Element {
@@ -107,7 +113,7 @@ export function SectionHeader(properties: SectionElementProperties<HTMLDivElemen
 export function SectionTitle(
     properties: SectionElementProperties<HTMLHeadingElement>,
 ): JSX.Element {
-    const id = useContext(SectionTitleContext);
+    const id = present(useContext(SectionTitleContext), "a section around the title");
 
     return renderElement("h2", "section-title", merge({ id }, properties), styles.title);
 }

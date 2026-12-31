@@ -20,6 +20,7 @@ import { viewInteraction } from "@destack/view/scenario";
 import { FrameContext } from "../frame/context.ts";
 import { ObjectNavigationContext } from "../object-chip/index.ts";
 import { ObjectLayoutContent } from "../object-layout/status.tsx";
+import { Section } from "../section/index.ts";
 import { InspectorList } from "./list.tsx";
 
 /** The styles of the page. */
@@ -178,6 +179,28 @@ export const inspectorListNone = defineScenario({
             call: "chore.create",
             as: "owner",
             input: { title: "Buy milk", status: "open" },
+            then: [{ count: { css: "[data-slot=facet]" }, is: 0 }],
+        },
+    ],
+});
+
+/** Leave out the counts of chores that a section of the page lists. */
+export const inspectorListSection = defineScenario({
+    of: chores,
+    interaction: viewInteraction,
+    name: "section",
+    parameters: {},
+    render: () => (
+        <Section>
+            <Outlet view={chores} />
+        </Section>
+    ),
+    when: [
+        { call: "chore.create", as: "owner", input: { title: "Sweep", status: "open" } },
+        {
+            call: "chore.create",
+            as: "owner",
+            input: { title: "Mop", status: "done" },
             then: [{ count: { css: "[data-slot=facet]" }, is: 0 }],
         },
     ],

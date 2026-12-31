@@ -55,7 +55,7 @@ import { expect, onTestFinished, test, vi } from "@destack/test";
 import { defineRoute, defineRoutes, defineView } from "../declare/view.ts";
 import { ShellContext } from "../frame/shell.tsx";
 import { frameShell } from "../test/shell.ts";
-import { NotFound, Outlet, useLink, useLocation } from "../location/index.ts";
+import { LocationState, NotFound, Outlet, useLink, useLocation } from "../location/index.ts";
 import { useLocale } from "../page/locale.ts";
 import { ActionHost, ActionRegistry } from "../page/action.ts";
 import { Boundary } from "../page/boundary.ts";
@@ -667,6 +667,7 @@ function countView(done: Promise<never>) {
 function Grouped(): JSX.Element {
     const client = useClient({ card });
     const query = new LayoutQuery(client.card, { catalog: new LayoutCatalog(card), within: {} });
+    query.register();
 
     return (
         <Loading fallback="loading">
@@ -732,6 +733,87 @@ test("read the first cards of each group, then more", async () => {
     await expect.poll(() => element.textContent).toBe('"open":50+ "done":1 ');
     navigation.back();
     await expect.poll(() => element.textContent).toBe('"open":120 "done":1 ');
+});
+
+/** Render the titles with a text, and a button that filters them. */
+function Titles(properties: { readonly name: string; readonly text: string }): JSX.Element {
+    const client = useClient({ card });
+    const query = new LayoutQuery(client.card, {
+        catalog: new LayoutCatalog(card),
+        within: { title: { ilike: `%${properties.text}%` } },
+    });
+    const titles = () => query.groups().flatMap((group) => group.rows.map(({ title }) => title));
+
+    return (
+        <button
+            type="button"
+            name={properties.name}
+            onClick={() => query.setFilter({ title: { ilike: "%r%" } })}
+        >
+            <Loading fallback="loading">
+                <span>{titles().toSorted().join()}</span>
+            </Loading>
+        </button>
+    );
+}
+
+/** Render the titles with an a twice, and those with an l. */
+function Sections(): JSX.Element {
+    return (
+        <>
+            <Titles name="a" text="a" />
+            <Titles name="same" text="a" />
+            <Titles name="l" text="l" />
+        </>
+    );
+}
+
+test("filter the lists of a page's sections apart", async () => {
+    // show three lists of cards
+    const view = defineView({
+        name: "sections",
+        title: t`Cards`,
+        objects: [card, layout, property],
+        routes: [
+            defineRoute("/", { title: t`Cards`, component: async () => ({ default: Sections }) }),
+        ],
+        component: async () => ({ default: () => <Outlet view={view} /> }),
+    });
+    const { simulation, tab } = testWorld();
+    const store = await TestObjectStore.open({
+        packages: [objectPackage, definePackage({ ...testIdentity, objects: [card] })],
+        scope: principal.space.reference(Scope.universe.id, SPACE_ID),
+        owners: [USER],
+        simulation,
+    });
+    onTestFinished(async () => await store[Symbol.asyncDispose]());
+    const space = await store.replicate(
+        { card, layout, property },
+        { scope: SPACE_ID, caller: USER },
+    );
+    for (const title of ["Bread", "Flour", "Milk", "Salt"]) {
+        await space.card.create({ title });
+    }
+    const element = await renderSpace(() => <Outlet view={view} />, space);
+    const read = () => [...element.querySelectorAll("button")].map((each) => each.textContent);
+    await expect.poll(read).toEqual(["Bread,Salt", "Bread,Salt", "Flour,Milk,Salt"]);
+
+    // filter one list, which the equal one follows
+    element.querySelector<HTMLButtonElement>('button[name="a"]')?.click();
+    await expect.poll(read).toEqual(["Bread", "Bread", "Flour,Milk,Salt"]);
+
+    // filter the other one too, and leave the page without a list of its own
+    element.querySelector<HTMLButtonElement>('button[name="l"]')?.click();
+    await expect.poll(read).toEqual(["Bread", "Bread", "Flour"]);
+    const { list, sections } = LocationState.read(tab.navigation.currentEntry);
+    const filtered = { object: card.typeReference, filter: { title: { ilike: "%r%" } } };
+    expect({ list, sections }).toEqual({
+        list: null,
+        sections: [
+            { ...filtered, within: { title: { ilike: "%a%" } } },
+            { ...filtered, within: { title: { ilike: "%l%" } } },
+        ],
+    });
 });
 
 test("show the next layout before its count, and the failure of the count", async () => {

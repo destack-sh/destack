@@ -78,6 +78,8 @@ const fields = {
     details: ObjectReference.nullable(),
     /** The list the entry shows, null for a page without one, absent until the page settles. */
     list: LocationList.nullable().exactOptional(),
+    /** The lists in sections of the page that the person filtered or read further. */
+    sections: schema.array(LocationList),
     /** Where the entry's page is scrolled to, null before the person scrolls it. */
     scroll: LocationScroll.nullable(),
 };
@@ -91,6 +93,7 @@ export const LocationChange = schema.object({
     selection: fields.selection.exactOptional(),
     focus: fields.focus.exactOptional(),
     list: fields.list,
+    sections: fields.sections.exactOptional(),
     scroll: fields.scroll.exactOptional(),
     details: fields.details.exactOptional(),
 });
@@ -116,6 +119,7 @@ export const LocationState = Object.assign(locationState, {
                 objects: {},
                 selection: [],
                 focus: null,
+                sections: [],
                 scroll: null,
                 details: null,
             }
@@ -332,11 +336,11 @@ export function useLocation<State extends schema.Object>(
 
         // keep the list of the same page, and that the route's pages show none
         const isKept = isSameParameters || (isSameRoute && current.list === null);
-        const shown =
-            isSameLayout || !current.list
-                ? current.list
-                : LocationList.filtered(current.list, current.list.filter);
+        const layOut = (each: LocationList) =>
+            isSameLayout ? each : LocationList.filtered(each, each.filter);
+        const shown = current.list ? layOut(current.list) : current.list;
         const list = isKept && shown !== undefined ? { list: shown } : undefined;
+        const sections = isSameParameters ? current.sections.map(layOut) : [];
 
         // log the move, then move
         log.info("destack.view.navigate", {
@@ -345,7 +349,15 @@ export function useLocation<State extends schema.Object>(
         });
         navigation.navigate(href, {
             history,
-            state: { objects, selection, focus, scroll, details, ...list } satisfies LocationState,
+            state: {
+                objects,
+                selection,
+                focus,
+                sections,
+                scroll,
+                details,
+                ...list,
+            } satisfies LocationState,
         });
     };
     const navigate = Object.assign(move, {

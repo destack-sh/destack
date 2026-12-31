@@ -30,6 +30,7 @@ import {
 } from "../empty/index.ts";
 import { Emblem } from "../emblem/index.ts";
 import { Loader } from "../loader/index.ts";
+import { useIsSection } from "../section/index.ts";
 import { ViewErrored } from "../view-state/index.ts";
 import { LAYOUT_PHASES } from "./phase.tsx";
 
@@ -41,12 +42,21 @@ export interface ObjectLayoutContentProperties<Row extends ObjectRow> {
     readonly children: JSX.Element;
 }
 
-/** Render a query's objects, else why there are none: loading, failed, offline or empty. */
+/**
+ * Render a query's objects, else why there are none: loading, failed, offline or empty.
+ *
+ * Outside a section, the objects are the list of the page, which the inspector shows.
+ */
 export function ObjectLayoutContent<Row extends ObjectRow>(
     properties: ObjectLayoutContentProperties<Row>,
 ): JSX.Element {
     // show what the layout shows once there is any, else what the query's status says
     const query = () => properties.query;
+
+    // list its objects as the page's own, unless a section of the page shows them
+    if (!useIsSection()) {
+        untrack(query).register();
+    }
 
     // offer creating the layout's objects with the values it shows
     const actions = useActions();
