@@ -67,7 +67,7 @@ export interface ActionPaletteProperties {
 }
 
 /** An action the palette lists, with what it runs on where the person is. */
-interface Listed {
+interface Entry {
     /** The action. */
     readonly action: Action;
     /** What it runs on, such as a tab, absent where nothing says so. */
@@ -91,7 +91,7 @@ export function ActionPalette(properties: ActionPaletteProperties): JSX.Element 
     const [origin, setOrigin] = createSignal<PaletteOrigin | null>(null, { ownedWrite: true });
     const place = () => origin()?.element ?? null;
     const [isOpen, setOpen] = createSignal(false, { ownedWrite: true });
-    const [listed, setListed] = createSignal<readonly Listed[]>([], { ownedWrite: true });
+    const [entries, setEntries] = createSignal<readonly Entry[]>([], { ownedWrite: true });
     onCleanup(
         actions.handle(palette, {
             run: ({ element }) => {
@@ -114,12 +114,12 @@ export function ActionPalette(properties: ActionPaletteProperties): JSX.Element 
                         })),
                     ),
                 )
-                .then(setListed, reportError);
+                .then(setEntries, reportError);
         },
     );
 
     // list each action, running it where the person was
-    const itemOf = ({ action, target }: Listed): PaletteItem => {
+    const itemOf = ({ action, target }: Entry): PaletteItem => {
         // show its keys, and what it runs on, else its category
         const { icon } = action;
         const shortcut = actions.shortcut(action);
@@ -152,7 +152,7 @@ export function ActionPalette(properties: ActionPaletteProperties): JSX.Element 
 
     // skip the actions that open the palette or a menu, and sort list steps last
     const items = (): readonly PaletteItem[] =>
-        listed()
+        entries()
             .filter(({ action }) => action !== palette && action !== openMenu)
             .toSorted((one, two) => Number(STEPS.has(one.action)) - Number(STEPS.has(two.action)))
             .map((each) => itemOf(each));
