@@ -589,8 +589,9 @@ export class Authorizer {
         } else {
             const cache = this.cache(snapshot.database);
             for (const [key, access] of accesses) {
-                if (!(await cache.put(key, access, read, reads, snapshot))) {
-                    Authorizer.#count(counted, CACHE_SKIPS, { kind: "position" });
+                const skip = await cache.put(key, access, read, reads, snapshot);
+                if (skip !== undefined) {
+                    Authorizer.#count(counted, CACHE_SKIPS, skip);
                 }
             }
         }
