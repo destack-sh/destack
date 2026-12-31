@@ -6,7 +6,6 @@ import {
     TextAlign,
     TextValue,
 } from "@destack/object";
-import type { Clock, Network } from "@destack/environment";
 import { t } from "@destack/locale";
 import { present } from "@destack/schema";
 import { ObjectReference } from "@destack/sync";
@@ -357,7 +356,17 @@ function TextEmbedPicture(properties: {
         get alternative() {
             return properties.alternative;
         },
-        element: () => image,
+        get name() {
+            return properties.alternative;
+        },
+        get ratio() {
+            // read the loaded size, else the size on the page
+            const shown = present(image, `the image of '${this.key}'`);
+
+            return shown.naturalHeight > 0
+                ? shown.naturalWidth / shown.naturalHeight
+                : shown.offsetWidth / shown.offsetHeight;
+        },
     };
     const thumbnail = pictures.add(picture);
 
@@ -390,13 +399,9 @@ function TextEmbedPicture(properties: {
                     size="sm"
                     aria-label={locale().render(t.context("action")`Download`)}
                     onClick={(event) =>
-                        void download(
-                            event.currentTarget,
-                            properties.source,
-                            properties.alternative,
-                            network,
-                            clock,
-                        ).catch(reportError)
+                        void new FileDialog(event.currentTarget.ownerDocument, clock)
+                            .download(properties.source, properties.alternative, network)
+                            .catch(reportError)
                     }
                 >
                     <Icon icon="download" />
@@ -411,26 +416,6 @@ function TextEmbedPicture(properties: {
             </Toolbar>
         </>
     );
-}
-
-/** Download a picture under its description. */
-async function download(
-    element: Element,
-    source: string,
-    name: string,
-    network: Pick<Network, "fetch">,
-    clock: Pick<Clock, "setTimeout">,
-): Promise<void> {
-    // read the picture with the page's session
-    const response = await network.fetch(new Request(source, { credentials: "include" }));
-    if (!response.ok) {
-        throw new TypeError(
-            `picture '${source}' is invalid: it answers '${String(response.status)}'`,
-        );
-    }
-
-    // save it to the person's files
-    new FileDialog(element.ownerDocument, clock).save(await response.blob(), name);
 }
 
 /** Render the tool that adds a caption. */
