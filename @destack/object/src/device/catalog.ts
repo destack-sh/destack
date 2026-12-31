@@ -35,6 +35,8 @@ export class DeviceCatalog {
     readonly pool: ObjectTypePool;
     /** The types the engine exports. */
     readonly #exported = ObjectTypePool.of([]);
+    /** Extracted references per object type. */
+    readonly #typeReferences = new WeakMap<ObjectType, readonly sync.ObjectTypeReference[]>();
     /** The relations between the known types. */
     #graph: RelationGraph;
     /** The device's database. */
@@ -63,10 +65,23 @@ export class DeviceCatalog {
     ): Promise<DeviceCatalog> {
         // read each scope's descriptions
         const rows = await database.snapshot().read(typeDeclaration).findMany({});
-        const parsed = rows.map((row) => ({
-            ...row,
-            description: ObjectDescription.safeParse(row.description).data,
-        }));
+        const parsedByKey = new Map<
+            string,
+            { readonly raw: JsonObject; readonly description: ObjectDescription | undefined }
+        >();
+        const parsed = rows.map((row) => {
+            // reuse an equal description across scopes
+            const cached = parsedByKey.get(row.key);
+            if (cached !== undefined && JsonValue.equals(cached.raw, row.description)) {
+                return { ...row, description: cached.description };
+            }
+
+            // parse it once
+            const description = ObjectDescription.safeParse(row.description).data;
+            parsedByKey.set(row.key, { raw: row.description, description });
+
+            return { ...row, description };
+        });
         const scopes = Map.groupBy(parsed, (row) => row.scope);
 
         // take the latest release of each type
@@ -387,7 +402,12 @@ export class DeviceCatalog {
             listed.set(key, type);
 
             // take each type it refers to
-            for (const reference of this.#exported.references(ObjectDescription.definition(type))) {
+            let references = this.#typeReferences.get(type);
+            if (references === undefined) {
+                references = this.#exported.references(ObjectDescription.definition(type));
+                this.#typeReferences.set(type, references);
+            }
+            for (const reference of references) {
                 const target = sync.ObjectTypeReference.key(reference);
                 const referenced = this.pool.objects.get(target);
                 if (referenced === undefined) {
