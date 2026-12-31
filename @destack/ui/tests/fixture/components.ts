@@ -45,6 +45,7 @@ const BROWSER: ReadonlySet<string> = new Set([
     "object-type",
     "object-upload",
     "revision",
+    "subject-field",
 ]);
 
 /** The component directories the package exports with examples, outside its styles. */
