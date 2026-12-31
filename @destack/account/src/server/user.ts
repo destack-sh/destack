@@ -94,12 +94,13 @@ async function membership(
         return "member";
     }
 
-    // find a collaborator that the space reports
+    // find a current collaborator that the space reports
     const shared = await context.read(accessRelationship).findFirst({
         where: {
             object: space.reference(found.scope, found.id),
             relation: COLLABORATOR,
             subject,
+            OR: [{ expiresAt: { isNull: true } }, { expiresAt: { gt: now } }],
         },
     });
 
