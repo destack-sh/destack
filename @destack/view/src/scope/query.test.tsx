@@ -176,3 +176,55 @@ test("complete with the rows", async () => {
         [["Apples"], "complete"],
     ]);
 });
+
+test("follow a failed query again on retry", async () => {
+    // fail the first follow
+    const { tab } = testWorld();
+    const connection = new Observable<ObjectConnectionState>(ObjectConnectionState.online);
+    const retries: ViewErroredProperties["retry"][] = [];
+    let follows = 0;
+    const open = () =>
+        Subscription.from<readonly string[]>({
+            ready: Promise.resolve(),
+            read: async () => await Promise.resolve([]),
+            latest: () => undefined,
+            async *watch(signal) {
+                follows += 1;
+                if (follows === 1) {
+                    throw Failure.error(Failure.http("INTERNAL_SERVER_ERROR", "broken"));
+                }
+                const position = { log: "cards", epoch: "0", sequence: 0 };
+                yield { value: ["Apples"], position, isComplete: true };
+                await waitAborted(signal);
+            },
+            close: async () => {},
+        });
+    const Titles = () => {
+        const titles = useQuery(() => ObjectQuery.of(card, {}, connection, open));
+
+        return <p>{titles().join(", ")}</p>;
+    };
+    const Retry = (properties: ViewErroredProperties) => {
+        retries.push(properties.retry);
+
+        return <p>failed</p>;
+    };
+    const { container } = render(
+        () => (
+            <MountRoot mount={testMount(null)}>
+                <Boundary ungranted="show" fallback={Retry}>
+                    <Loading fallback={<p>Loading</p>}>
+                        <Titles />
+                    </Loading>
+                </Boundary>
+            </MountRoot>
+        ),
+        { environment: tab },
+    );
+    await expect.poll(() => container.textContent).toBe("failed");
+
+    // follow once more
+    retries.at(-1)?.();
+    await expect.poll(() => container.textContent).toBe("Apples");
+    expect(follows).toBe(2);
+});

@@ -127,8 +127,10 @@ export function useQuery<Value>(query: () => ObjectQuery<Value>): QueryAccessor<
     });
 
     // follow its plain reads until the next question or the mount's end
+    const [attempt, setAttempt] = createSignal(0, { ownedWrite: true });
     const follow = createMemo(() => {
-        // follow until the next question or the mount's end, as the world's work until its first value
+        // follow until the next question, retry or the mount's end
+        attempt();
         const { plain } = question();
         const mount = mounted();
         const signal = stopAtCleanup(plain, mount.signal);
@@ -157,9 +159,16 @@ export function useQuery<Value>(query: () => ObjectQuery<Value>): QueryAccessor<
     const readiness = (): QueryReadiness => follow().readiness();
 
     // read each value of the follow
+    let previous: object | undefined;
     const read = createMemo(() => {
-        // measure each value until the frame that shows it
+        // follow again when a boundary retries the same failure
         const state = follow();
+        if (state.failure !== undefined && state.failure === previous) {
+            setAttempt((count) => count + 1);
+        }
+        previous = state.failure;
+
+        // measure each value until the frame that shows it
         const value = state.read();
         render(value);
 
@@ -604,6 +613,11 @@ export class QueryState<Value> {
 
         // wait once, however often the readers run
         this.#waiting = createMemo(() => this.#arrival.promise);
+    }
+
+    /** How the follow failed its readers, absent while they have a value or wait. */
+    get failure(): object | undefined {
+        return this.#latest?.status === "failed" ? this.#latest : undefined;
     }
 
     /** Read the latest value, waiting for the first and throwing the failure. */
