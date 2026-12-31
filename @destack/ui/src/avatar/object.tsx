@@ -1,6 +1,6 @@
 import { principal } from "@destack/access";
 import { argument, t } from "@destack/locale";
-import { ObjectAppearance, PresentableField } from "@destack/object";
+import { ObjectAppearance, Presentation } from "@destack/object";
 import * as style from "@destack/style";
 import { ObjectReference, Subject } from "@destack/sync";
 import { color, space, weight } from "@destack/theme/tokens.stylex";
@@ -260,7 +260,7 @@ function Found(properties: {
 
         return row === undefined || file === undefined || lookup === null
             ? undefined
-            : lookup.address(row, PresentableField.icon, file);
+            : lookup.address(row, Presentation.imageField(row.type.presentation), file);
     };
 
     return (

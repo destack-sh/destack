@@ -339,6 +339,24 @@ export const Presentation = Object.assign(PresentationSchema, {
               : undefined;
     },
 
+    /** Read the image an object is, such as an image file, none for one that only has a cover. */
+    picture(
+        presentation: Presentation,
+        row: Readonly<Record<string, JsonValue | undefined>>,
+    ): ObjectFile | undefined {
+        const { cover } = presentation;
+        const isOwn = cover !== undefined && cover.field !== PresentableField.cover;
+
+        return isOwn ? Presentation.cover(presentation, row)?.file : undefined;
+    },
+
+    /** Read the field with the image an object's icon shows: its icon's, else its picture's. */
+    imageField({ icon, cover }: Presentation): string {
+        return icon !== undefined && "field" in icon && icon.field !== undefined
+            ? icon.field
+            : (cover?.field ?? PresentableField.icon);
+    },
+
     /** Read how far an object is from its row, none where nothing counts. */
     progress(
         { progress }: Presentation,
