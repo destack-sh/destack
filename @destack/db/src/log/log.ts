@@ -44,6 +44,7 @@ import {
     type TransactionSelection,
     type LogWrite,
     type Write,
+    type LogId,
 } from "./change.ts";
 import {
     Digest,
@@ -906,6 +907,26 @@ export class Log {
         commits.recordTransactions(loaded);
 
         return entries;
+    }
+
+    /** Read the log id of the open transaction's latest change, zero before its first. */
+    async lastId(): Promise<LogId> {
+        // read nothing before the transaction's first write
+        const active = this.database.driver.transaction;
+        if (active?.identity === undefined || active.written.size + active.scripted.size === 0) {
+            return 0;
+        }
+        const transaction = await active.identity.id();
+        await active.identity.flush();
+
+        // read the last entry
+        const [row] = await this.database.all(
+            this.database.dialect === "sqlite"
+                ? sql`SELECT max(sequence) AS log_id FROM ${sql.relation(LOG)} WHERE sequence > ${Number(transaction)}`
+                : sql`SELECT max(ordinal) AS log_id FROM ${sql.relation(`${LOG}_staged`)}(0) AS staged`,
+        );
+
+        return LogColumn.nullableInteger(row?.["log_id"]) ?? 0;
     }
 
     /** Read the open transaction's own changes after a log id, in write order. */
