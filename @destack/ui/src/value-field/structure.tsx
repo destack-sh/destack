@@ -27,6 +27,7 @@ export function StructInput(
                 value={objectOf(properties.value)}
                 mixed={properties.mixed}
                 disabled={properties.disabled}
+                readonly={properties.readonly}
                 onValueChange={properties.onValueChange}
             />
         </ValueSet>
@@ -64,7 +65,7 @@ export function VariantInput(
             kinds={properties.type.kinds.map((each) => Choice.of(each, locale()))}
             value={kind()?.value}
             isMixed={properties.mixed === true}
-            disabled={properties.disabled}
+            disabled={properties.disabled === true || properties.readonly === true}
             onValueChange={choose}
         />
     );
@@ -100,6 +101,7 @@ export function VariantInput(
                         value={value()}
                         mixed={properties.mixed}
                         disabled={properties.disabled}
+                        readonly={properties.readonly}
                         onValueChange={properties.onValueChange}
                     />
                 )}
@@ -180,6 +182,8 @@ function MembersInput(properties: {
     readonly mixed: Mixed;
     /** Whether it takes no input. */
     readonly disabled: boolean | undefined;
+    /** Whether a person reads the values and does not change them. */
+    readonly readonly: boolean | undefined;
     /** Handle the object changing. */
     readonly onValueChange: (value: JsonObject) => void;
 }): JSX.Element {
@@ -208,6 +212,7 @@ function MembersInput(properties: {
                                 value={properties.value}
                                 mixed={properties.mixed}
                                 disabled={properties.disabled}
+                                readonly={properties.readonly}
                                 change={change}
                             />
                         }
@@ -220,6 +225,7 @@ function MembersInput(properties: {
                                         value={properties.value}
                                         mixed={properties.mixed}
                                         disabled={properties.disabled}
+                                        readonly={properties.readonly}
                                         change={change}
                                     />
                                 )}
@@ -242,6 +248,8 @@ interface MemberProperties {
     readonly mixed: Mixed;
     /** Whether it takes no input. */
     readonly disabled: boolean | undefined;
+    /** Whether a person reads the values and does not change them. */
+    readonly readonly: boolean | undefined;
     /** Set the member's key, or take it out to give none. */
     readonly change: (name: string, next: JsonValue | undefined) => void;
 }
@@ -273,6 +281,7 @@ function MemberInput(properties: MemberProperties): JSX.Element {
             }
             required={properties.member.presence === "required"}
             disabled={properties.disabled}
+            readonly={properties.readonly}
         >
             {(field) => <ValueInput {...field} type={properties.member.type} />}
         </ValueField>

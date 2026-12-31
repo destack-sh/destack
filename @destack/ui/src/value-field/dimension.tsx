@@ -77,6 +77,7 @@ export function NumberInput(
             format={properties.format}
             required
             disabled={properties.disabled}
+            readOnly={properties.readonly}
             value={properties.value}
             onValueChange={properties.onValueChange}
             onHighlightChange={properties.onHighlightChange}
