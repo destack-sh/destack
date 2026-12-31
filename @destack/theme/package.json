@@ -21,6 +21,7 @@
         "./theme.css": "./src/theme/theme.css",
         "./tokens.json": "./src/token/tokens.json",
         "./tokens.stylex": "./src/token/tokens.stylex.ts",
+        "./dither": "./src/brand/dither.ts",
         "./mark": "./src/brand/mark.ts",
         "./planet": "./src/brand/planet.ts",
         "./brand.stylex": "./src/brand/brand.stylex.ts",
