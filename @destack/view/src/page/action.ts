@@ -60,6 +60,7 @@ import {
     type MethodMessage,
     ObjectConnectionState,
     ObjectError,
+    type ObjectPhase,
     type ObjectRow,
     type ObjectType,
     type PackageErrors,
@@ -465,13 +466,20 @@ export class ActionHost {
             return;
         }
 
-        // read it off the object's permissions, and off what its manager leaves to people
+        // allow a child and a method only in the phases that do
+        const { lifecycle } = object;
+        const isFit = (phase: ObjectPhase): boolean =>
+            (child === undefined || lifecycle.allowsChild(phase)) &&
+            (method === undefined || lifecycle.allows(object.method(method), phase));
+
+        // read it off the object's permissions and phase, and off what its manager leaves to people
         const change =
             field === undefined ? (method === undefined ? undefined : { method }) : { field };
         const live = Subscription.map(
             decider.$source.permissions(object, { ...type, scope, id }),
-            ({ permissions, manager }) =>
+            ({ permissions, phase, manager }) =>
                 permissions.includes(permission) &&
+                isFit(phase) &&
                 (change === undefined || object.isChangeable(manager ?? {}, change)),
         );
         try {
@@ -2162,8 +2170,12 @@ export class ActionRegistry {
         const isAttaching = isAdding && object.isAttachment;
         const parents = this.#opened(references);
 
+        // refuse a new object on a locked page
+        if (call.isCreation && this.places(element).some(({ isLocked }) => isLocked)) {
+            return false;
+        }
         // refuse a parent without the attachment
-        if (isAttaching && !references.every((each) => this.#attaches(each, object))) {
+        else if (isAttaching && !references.every((each) => this.#attaches(each, object))) {
             return false;
         } else if (isAdding && parents.length > 0) {
             return parents.map((each) =>
@@ -2214,8 +2226,9 @@ export class ActionRegistry {
         const client = present(this.#host?.clients.get(host.scope), "the host's client");
         const { attachments } = client.$type(host);
         const hosted = attachments.find(({ object }) => object.same(attachment));
+        const { by } = present(hosted, "the host's attachment");
 
-        return { ...host, permission: present(hosted, "the host's attachment").by };
+        return { ...host, permission: by, child: attachment.typeReference };
     }
 
     /** Read the references in an input's value. */

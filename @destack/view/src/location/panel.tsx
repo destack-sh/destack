@@ -5,6 +5,7 @@ import { createComponent, onCleanup } from "solid-js";
 import type { View } from "../declare/view.ts";
 import { ViewBoundary } from "../page/mount.ts";
 import { useActions } from "../page/action.ts";
+import { useUnlocked } from "../scope/lookup.ts";
 import { useLocation } from "./location.ts";
 
 /** The properties of a panel outlet. */
@@ -23,10 +24,11 @@ export function PanelOutlet(properties: PanelOutletProperties): JSX.Element {
         `the panel '${properties.name}' of view '${properties.view.name}'`,
     );
 
-    // place the objects the route keeps in the entry as current
+    // place the unlocked objects of the entry as current
     const [location] = useLocation(properties.view);
     const actions = useActions();
-    onCleanup(actions.place(() => Place.current(...Object.values(location().objects))));
+    const unlocked = useUnlocked(() => Object.values(location().objects));
+    onCleanup(actions.place(() => Place.current(...unlocked())));
 
     return createComponent(ViewBoundary, {
         get children() {

@@ -15,7 +15,7 @@ import { useContext } from "solid-js";
 import type { Localization } from "@destack/locale";
 import { ViewError } from "../error/error.ts";
 import { ActionHost } from "../page/action.ts";
-import { ObjectLookupContext, type ViewMount } from "../page/context.ts";
+import { ObjectLookupContext, useEnvironment, type ViewMount } from "../page/context.ts";
 import { abortable } from "@destack/environment";
 import { scopeOf } from "./query.ts";
 import { openTypes } from "./replica.ts";
@@ -302,6 +302,26 @@ export function useObjects(references: Accessor<readonly ObjectReference[]>): Ob
         isComplete: () => reads().every(({ answer }) => answer().isSettled),
         loaded: () => reads().flatMap(({ loaded }) => loaded() ?? []),
     });
+}
+
+/** Follow which objects allow new ones in them, unlike one in the trash. */
+export function useUnlocked(
+    references: Accessor<readonly ObjectReference[]>,
+): Accessor<readonly ObjectReference[]> {
+    // allow all outside a mounted view
+    if (useContext(ObjectLookupContext) === null) {
+        return references;
+    }
+    const { clock } = useEnvironment();
+    const { loaded } = useObjects(references);
+
+    return () => {
+        const locked = loaded().filter(
+            ({ type, row }) => !type.lifecycle.allowsChild(type.lifecycle.phase(row, clock.now())),
+        );
+
+        return references().filter(({ id }) => !locked.some(({ row }) => row.id === id));
+    };
 }
 
 /** The objects of one type in one scope a view shows, in one query per task they join in. */
