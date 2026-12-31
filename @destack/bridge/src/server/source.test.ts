@@ -3303,22 +3303,39 @@ test("wait for a referenced record on a later page", async () => {
 });
 
 test("send more changes than one batch", async () => {
-    // create one entry more than a batch of a hundred
-    const { running, connect, settle, simulation, api, lost, ada, scope, parent } = await open();
+    // pause the source by one entry that a busy provider refuses
+    const { running, connect, settle, simulation, api, lost, ada, scope, parent, objects } =
+        await open();
     await using _ = running;
     await connect();
     const { entry: entries } = ada.client(agendaPackage);
     const { source: sources } = ada.client(bridgePackage);
     const place = { spaceId: scope, parent: { id: parent.id } };
-    const titles = Array.from({ length: 101 }, (_each, index) => `Made ${index}`);
-    await Promise.all(titles.map((title) => entries.create({ ...place, title, notes: [] })));
-
-    // send each once
-    await simulation.jump(simulation.clock.now() + 1);
-    const { id } = nth(await sources.findMany({ scope }), 0);
-    await sources.refresh({ spaceId: scope, id });
+    lost.limited = "writes";
+    await entries.create({ ...place, title: "Made 0", notes: [] });
     await settle();
-    expect({ there: api.size, writes: lost.writes }).toEqual({ there: 101, writes: 101 });
+
+    // create as many entries more as a batch has
+    const { store } = objects;
+    const calls = Array.from({ length: 100 }, (_each, index) =>
+        entry.call("create", { ...place, title: `Made ${index + 1}`, notes: [] }),
+    );
+    const person = principal.user.reference(Scope.universe.id, ADA);
+    const caller = AccessContext.of(Caller.of(person), store.clock.now());
+    await store.mutate(caller, { id: RequestId.create(store.environment), calls });
+    await settle();
+
+    // send a full batch, then the last one
+    lost.limited = "nothing";
+    lost.pages = 0;
+    const { dueAt } = nth(await sources.findMany({ scope }), 0);
+    await simulation.jump(present(dueAt, "the next try"));
+    await settle();
+    expect({ there: api.size, writes: lost.writes, listings: lost.pages }).toEqual({
+        there: 101,
+        writes: 101,
+        listings: 2,
+    });
 });
 
 test("pause longer each time while the provider is busy", async () => {
