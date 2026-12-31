@@ -90,17 +90,18 @@ export function PageErrored(properties: ViewErroredProperties): JSX.Element {
     return <Errored {...properties} room="page" />;
 }
 
-/** Show the wait for an app whose server gives no answer yet, saying so once it takes long. */
+/** Show the wait for an app whose server gives no answer yet, or that the browser is offline. */
 export function PageWaiting(): JSX.Element {
     // tell what it waits for before the person gives up
     const locale = useLocale();
+    const isOnline = useConnectivitySignal();
     const [isLong, setLong] = createSignal(false, { ownedWrite: true });
     new Timeout().set(() => setLong(true), OUTAGE_WAIT);
     const described = ViewState.describe("starting");
 
     return (
         <Empty
-            status="complete"
+            status={isOnline() ? "complete" : "offline"}
             data-state="starting"
             role="status"
             aria-busy="true"

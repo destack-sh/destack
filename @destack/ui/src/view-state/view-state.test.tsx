@@ -1,6 +1,6 @@
 import { Failure } from "@destack/error";
 import { ObjectError } from "@destack/object";
-import { expect, test, vi } from "@destack/test";
+import { expect, onTestFinished, test, vi } from "@destack/test";
 import {
     createSignal,
     flush,
@@ -12,7 +12,7 @@ import {
 import { ViewState } from "@destack/view/declare";
 import { ViewError } from "@destack/view/error";
 import { framedMount, render, testBrowser, testMount } from "@destack/view/test";
-import { ViewErrored, ViewLoading, ViewStateRoot } from "./index.ts";
+import { PageWaiting, ViewErrored, ViewLoading, ViewStateRoot } from "./index.ts";
 
 /** Draw a failure's state with a retry that counts its calls. */
 function draw(failure: Failure): { readonly container: HTMLElement; readonly retries: number[] } {
@@ -68,6 +68,23 @@ test("draw each state's text and way out", () => {
         ["Starting", "status", "true"],
         ["Not available right nowTry again in a moment.Try again", "alert", null],
         ["Page not foundDeleted, or no longer shared with you.Go to start", "alert", null],
+    ]);
+});
+
+test("show a waiting page offline", () => {
+    // take the browser offline, then online
+    let isOnline = false;
+    Object.defineProperty(navigator, "onLine", { configurable: true, get: () => isOnline });
+    onTestFinished(() => void Reflect.deleteProperty(navigator, "onLine"));
+    const { container } = render(() => <PageWaiting />);
+    const offline = container.textContent;
+    isOnline = true;
+    globalThis.dispatchEvent(new Event("online"));
+    flush();
+
+    expect([offline, container.textContent]).toEqual([
+        "OfflineThis shows once you are back online.",
+        "Starting\u00a0",
     ]);
 });
 
