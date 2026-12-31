@@ -218,26 +218,7 @@ export class ModuleResolution {
 
     /** Rewrite a module's bare imports to module URLs, refusing one nothing provides. */
     async rewrite(code: string, url: string): Promise<string> {
-        // locate the module's build, and parse what the module imports
-        const located = present(this.locate(url), `module '${url}' of the image`);
-        const build = present(this.#builds.get(located.build), "the module's build");
-        const map = { imports: build.imports, scopes: {} };
-        const [imports] = await parseImports(code);
-
-        // refuse a bare import neither the image nor a host provides
-        for (const { specifier } of imports) {
-            const isMissing =
-                typeof specifier === "string" &&
-                ImportMap.isBare(specifier) &&
-                !this.isExternal(specifier) &&
-                ImportMap.resolve(map, specifier, url) === undefined;
-            if (isMissing) {
-                throw PackageError.of(
-                    "BUILD_INVALID",
-                    `module '${url}' is invalid: import '${specifier}' is missing from the image`,
-                );
-            }
-        }
+        const { map, imports } = await this.#parseImports(code, url);
 
         return ImportMap.apply(map, code, imports, url);
     }
@@ -246,22 +227,31 @@ export class ModuleResolution {
     async links(
         entry: string,
         load: (url: string) => Promise<string | undefined>,
+        stop?: ReadonlySet<Digest>,
     ): Promise<PageLinks> {
-        // parse each module the entry imports, statically or on demand, in parallel per import depth
+        // parse each module the entry imports, stopping at excluded builds
+        const isStopped = (url: string) => {
+            if (stop === undefined || stop.size === 0) {
+                return false;
+            }
+            const located = this.locate(url);
+
+            return located !== undefined && stop.has(located.build);
+        };
         const reached = new Map<string, ModuleImports>();
         const seen = new Set([entry]);
-        let depth = [entry];
+        let depth = isStopped(entry) ? [] : [entry];
         while (depth.length > 0) {
             const parsed = await Promise.all(
                 depth.map(async (url) => [url, await this.#parse(url, load)] as const),
             );
             const next: string[] = [];
             for (const [url, imported] of parsed) {
-                // keep a parsed module, and queue each import not seen before
+                // keep a parsed module, and queue each unstopped import not seen before
                 if (imported !== undefined) {
                     reached.set(url, imported);
                     for (const each of [...imported.statics, ...imported.dynamics]) {
-                        if (!seen.has(each)) {
+                        if (!seen.has(each) && !isStopped(each)) {
                             seen.add(each);
                             next.push(each);
                         }
@@ -299,6 +289,32 @@ export class ModuleResolution {
         return { preloads, stylesheets: [...stylesheets], assets: [...assets] };
     }
 
+    /** Parse and validate a module's bare imports against its build's import map. */
+    async #parseImports(code: string, url: string) {
+        // locate the module's build, and parse what the module imports
+        const located = present(this.locate(url), `module '${url}' of the image`);
+        const build = present(this.#builds.get(located.build), "the module's build");
+        const map = { imports: build.imports, scopes: {} };
+        const [imports] = await parseImports(code);
+
+        // refuse a bare import neither the image nor a host provides
+        for (const { specifier } of imports) {
+            const isMissing =
+                typeof specifier === "string" &&
+                ImportMap.isBare(specifier) &&
+                !this.isExternal(specifier) &&
+                ImportMap.resolve(map, specifier, url) === undefined;
+            if (isMissing) {
+                throw PackageError.of(
+                    "BUILD_INVALID",
+                    `module '${url}' is invalid: import '${specifier}' is missing from the image`,
+                );
+            }
+        }
+
+        return { map, imports };
+    }
+
     /** Parse a module's imports once, absent for a module outside the image or without code. */
     #parse(
         url: string,
@@ -316,11 +332,10 @@ export class ModuleResolution {
                 return undefined;
             }
 
-            // list the imports of the rewritten code
-            const rewritten = await this.rewrite(loaded, url);
-            const [imports] = await parseImports(rewritten);
+            // resolve the module's imports in one pass against its build's import map
+            const { map, imports } = await this.#parseImports(loaded, url);
 
-            return ImportMap.imports({ imports: {}, scopes: {} }, rewritten, imports, url);
+            return ImportMap.imports(map, loaded, imports, url);
         })();
         this.#imports.set(url, parsing);
 

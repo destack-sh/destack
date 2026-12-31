@@ -190,3 +190,33 @@ test("link static imports and reached files", async () => {
         assets: [resolution.url(LIBRARY, "library.woff2")],
     });
 });
+
+test("stop linking at excluded builds", async () => {
+    // resolve an entry importing a hosted library and a local chunk
+    const resolution = await resolve(DEPENDENCY);
+    const entry = resolution.url(ROOT, "view.js");
+    const later = resolution.url(ROOT, "later.js");
+    const library = resolution.url(LIBRARY, "index.js");
+    const loaded: string[] = [];
+    const codes = new Map([
+        [entry, 'import "@example/library";\nconst later = import("./later.js");\n'],
+        [library, 'import "@example/dependency";\n'],
+        [later, "export {};\n"],
+        [resolution.url(DEPENDENCY, "index.js"), "export {};\n"],
+    ]);
+    const links = await resolution.links(
+        entry,
+        async (url) => {
+            loaded.push(url);
+
+            return present(codes.get(url), `the module '${url}'`);
+        },
+        new Set([LIBRARY]),
+    );
+
+    // expect the walk to skip the excluded library and its dependency completely
+    expect({ loaded, links }).toEqual({
+        loaded: [entry, later],
+        links: { preloads: [], stylesheets: [], assets: [] },
+    });
+});
