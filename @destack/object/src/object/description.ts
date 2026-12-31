@@ -2,7 +2,7 @@ import { IconDeclaration } from "@destack/icon/declare";
 import * as accessExports from "@destack/access";
 import * as objectExports from "./exports.ts";
 import { Policy, PolicySubject } from "@destack/access";
-import { TABLE, Table, DatabaseState, Placeholder } from "@destack/db";
+import { TABLE, Table, DatabaseState, Parent, Placeholder } from "@destack/db";
 import {
     defineKind,
     graph,
@@ -308,12 +308,14 @@ export const ObjectDescription = Object.assign(objectDescription, {
         ]);
 
         // add the known types nested under theirs, such as revisions under a tracked type
-        const names = new Set([...tables].flatMap((table) => table[TABLE].tags?.names ?? []));
+        const tagged = [...tables].map((table) => table[TABLE].tags?.names ?? []);
         for (const type of pooled) {
             const isNested =
                 type instanceof ObjectType &&
                 type.storage === "durable" &&
-                type.table[TABLE].parents.some(({ tag }) => names.has(tag));
+                type.table[TABLE].parents.some((parent) =>
+                    tagged.some((tags) => Parent.matches(parent, tags)),
+                );
             if (isNested) {
                 tables.add(type.table);
             }

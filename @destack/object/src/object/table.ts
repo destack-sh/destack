@@ -38,7 +38,7 @@ import type {
 import type { ArchiveBuilderMap, ArchiveColumns } from "../trait/archivable.ts";
 import type { TemplateBuilderMap } from "../trait/templated.ts";
 import type { ParentFieldMap } from "../trait/nested.ts";
-import type { TraitObject } from "../trait/trait.ts";
+import { flagTags, type TraitObject } from "../trait/trait.ts";
 import type { SuspensionFieldMap } from "../trait/suspendable.ts";
 import type { SnoozeFieldMap } from "../trait/snoozable.ts";
 import type { VerificationFieldMap } from "../trait/verifiable.ts";
@@ -347,10 +347,9 @@ export const ObjectTable = {
             object.storage === "durable"
                 ? {
                       names: [
-                          ...applied.flatMap(({ trait, options }) => [
-                              ...(trait.key === undefined ? [] : [trait.key]),
-                              ...(trait.tags?.(options) ?? []),
-                          ]),
+                          ...applied.flatMap(({ trait: { key }, options }) =>
+                              key === undefined ? [] : [key, ...flagTags(key, options)],
+                          ),
                           ObjectTypeReference.key({ packageId, type: name }),
                       ],
                       where: { parentPackageId: packageId, parentType: name },

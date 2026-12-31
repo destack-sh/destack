@@ -16,7 +16,7 @@ import type { HistoryRelation } from "../query/query.ts";
 import { Step } from "../method/step.ts";
 import type { ObjectType } from "../object/object.ts";
 import type { Procedure, ReplayFields, TargetFields } from "../method/procedure.ts";
-import { type TraitPermission, type TraitBehavior, callableTrait } from "./trait.ts";
+import { type TraitPermission, type TraitBehavior, callableTrait, traitTag } from "./trait.ts";
 import type { IconName } from "@destack/icon";
 import { type Message, t } from "@destack/locale";
 import { ObjectError } from "../error/error.ts";
@@ -43,7 +43,7 @@ const RevisionSession = schema.looseObject({
 });
 
 /** The tag of the tables whose history outlives their rows. */
-export const PERMANENT = "retained";
+export const PERMANENT = traitTag("tracked", "isPermanent");
 
 /** The options of history tracking. */
 export interface TrackedDefinition<
@@ -130,7 +130,6 @@ const trackedTrait: TraitBehavior<TrackedDefinition> = {
     options: (definition) => definition.tracked,
     columns: () => ({}),
     constraints: () => [],
-    tags: ({ isPermanent }) => (isPermanent === true ? [PERMANENT] : []),
     methods: (options) => ({
         revert: Tracked.revert(options.by),
         series: Tracked.series(),

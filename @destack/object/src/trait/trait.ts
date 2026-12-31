@@ -99,6 +99,21 @@ export type TraitPermissionOf<Definition> =
 export type Erasure<Definition, Keys extends keyof ObjectDefinition> = Omit<Definition, Keys> &
     Pick<ObjectDefinition, Keys>;
 
+/** Write the tag of the tables whose types set a boolean option of a trait. */
+export function traitTag(trait: string, option: string): string {
+    return `${trait}.${option}`;
+}
+
+/** List the tags of the boolean options that a type sets of a trait. */
+export function flagTags(trait: string, options: unknown): string[] {
+    const isRecord = typeof options === "object" && options !== null;
+    const entries: readonly (readonly [string, unknown])[] = isRecord
+        ? Object.entries(options)
+        : [];
+
+    return entries.flatMap(([option, value]) => (value === true ? [traitTag(trait, option)] : []));
+}
+
 /** A capability object types opt into. */
 export interface TraitBehavior<Options> {
     /** The definition key enabling the trait, absent for implied traits. */
@@ -121,8 +136,6 @@ export interface TraitBehavior<Options> {
     ): TableConstraint[];
     /** Add the dependents and tree the object's table has. */
     table?(options: Options, object: TraitObject): TraitTable;
-    /** List the tags the object's table has beside the trait's key. */
-    tags?(options: Options): readonly string[];
     /** Add relations, permissions and contributions to the object's policy. */
     policy?(options: Options, object: TraitObject, permissions: readonly string[]): TraitPolicy;
     /** Locate the relations the trait adds in the object's table. */

@@ -155,20 +155,22 @@ export class Table<
             return [...dependents];
         }
         const listed = new Set(dependents.map((dependent) => dependent.from()));
-        const parented = [...tables].flatMap((child) =>
-            (listed.has(child) ? [] : child[TABLE].parents)
-                .filter(
-                    ({ tag, except }) =>
-                        tags.names.includes(tag) &&
-                        (except === undefined || !tags.names.includes(except)),
-                )
-                .map((parent) => ({
-                    from: () => child,
-                    key: parent.key,
-                    where: tags.where,
-                    onDelete: parent.onDelete,
-                })),
-        );
+        const parented = [...tables].flatMap((child) => {
+            // depend by each key once, however many tags the table has of it
+            const parents = (listed.has(child) ? [] : child[TABLE].parents).filter((parent) =>
+                Parent.matches(parent, tags.names),
+            );
+            const distinct = parents.filter(
+                ({ key }, index) => parents.findIndex((parent) => parent.key === key) === index,
+            );
+
+            return distinct.map((parent) => ({
+                from: () => child,
+                key: parent.key,
+                where: tags.where,
+                onDelete: parent.onDelete,
+            }));
+        });
 
         return [...dependents, ...parented];
     }
@@ -1511,9 +1513,17 @@ export interface Parent {
     readonly key: string;
     /** Cascade or restrict the parent's deletion. */
     readonly onDelete: "cascade" | "restrict";
-    /** The tag of the tables whose rows it outlives, absent for none. */
-    readonly except?: string;
+    /** The tags of the tables that are no parents. */
+    readonly except: readonly string[];
 }
+
+/** A tag of the tables a table's rows depend on. */
+export const Parent = {
+    /** Report whether a table with some tags is one of the parents. */
+    matches({ tag, except }: Pick<Parent, "tag" | "except">, tags: readonly string[]): boolean {
+        return tags.includes(tag) && !except.some((each) => tags.includes(each));
+    },
+};
 
 /**
  * Which rows of a table a backup copies, a restore writes and an import reads from a file.

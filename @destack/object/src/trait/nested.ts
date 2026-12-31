@@ -1,10 +1,10 @@
 import { ObjectReference, ObjectTypeReference } from "@destack/sync";
 import { Duration, type Identifier, present, schema } from "@destack/schema";
-import { boolean, type ColumnBuilder, index, uniqueIndex } from "@destack/db";
+import { boolean, type ColumnBuilder, index, Parent, TABLE, uniqueIndex } from "@destack/db";
 import { type Message, t } from "@destack/locale";
 import type { ObjectTraits, ObjectType, PermissionOf } from "../object/object.ts";
 import { field, type FieldOf } from "../field/field.ts";
-import { type TraitBehavior, type TraitCapability, callableTrait } from "./trait.ts";
+import { type TraitBehavior, type TraitCapability, callableTrait, traitTag } from "./trait.ts";
 
 /** The label of a nested object's parent. */
 const PARENT = t.context("label")`parent`;
@@ -47,14 +47,24 @@ export type NestedDefinition<
     readonly capabilities?: readonly TraitCapability[];
 };
 
+/** The boolean options of a trait. */
+type FlagOf<Options> = {
+    [Name in keyof Options]-?: NonNullable<Options[Name]> extends boolean ? Name : never;
+}[keyof Options] &
+    string;
+
 /** The hosts an attachment goes on: those with a trait, or those of one type. */
 export type AttachmentOn =
     | {
-          /** The hosts' trait. */
-          readonly trait: keyof ObjectTraits;
-          /** Attach by the host's read or grant permission, else by the trait's own permission. */
-          readonly by?: "read" | "grant";
-      }
+          readonly [Trait in keyof ObjectTraits]-?: {
+              /** The hosts' trait. */
+              readonly trait: Trait;
+              /** Attach by the host's read or grant permission, else by the trait's own one. */
+              readonly by?: "read" | "grant";
+              /** The trait's option whose hosts take none, such as `isSilent` of tracked types. */
+              readonly except?: FlagOf<NonNullable<ObjectTraits[Trait]>>;
+          };
+      }[keyof ObjectTraits]
     | {
           /** The hosts' type. */
           readonly object: ObjectType;
@@ -64,9 +74,22 @@ export type AttachmentOn =
 
 /** The hosts an attachment goes on, by name, as their tables are tagged. */
 export const AttachmentOn = {
-    /** Read the tag of the hosts' tables: their trait, or their type's key. */
-    tag(on: AttachmentOn): string {
-        return "trait" in on ? on.trait : ObjectTypeReference.key(on.object.typeReference);
+    /** Read the tags of the hosts' tables: their trait without an option, or their type's key. */
+    tags(on: AttachmentOn): Pick<Parent, "tag" | "except"> {
+        // read the key of the one type
+        if ("object" in on) {
+            return { tag: ObjectTypeReference.key(on.object.typeReference), except: [] };
+        }
+
+        return {
+            tag: on.trait,
+            except: on.except === undefined ? [] : [traitTag(on.trait, on.except)],
+        };
+    },
+
+    /** Report whether a type is one of the hosts, by the tags of its table. */
+    matches(on: AttachmentOn, host: ObjectType): boolean {
+        return Parent.matches(AttachmentOn.tags(on), host.table[TABLE].tags?.names ?? []);
     },
 };
 
@@ -173,9 +196,9 @@ const nestedTrait: TraitBehavior<NestedDefinition & { readonly on?: readonly Att
     // declare a tree over the parent column
     table: (options) => {
         // read the tags of the hosts it depends on
-        const tags = [
-            ...(options.on ?? []).map((on) => AttachmentOn.tag(on)),
-            ...(options.from ?? []),
+        const hosts = [
+            ...(options.on ?? []).map((on) => AttachmentOn.tags(on)),
+            ...(options.from ?? []).map((tag) => ({ tag, except: [] })),
         ];
 
         // index a tree in its own type
@@ -183,15 +206,21 @@ const nestedTrait: TraitBehavior<NestedDefinition & { readonly on?: readonly Att
             return { tree: { id: "id", scope: "scope", parent: "parentId" } };
         }
         // depend on every host with a trait they attach to or come from
-        else if (tags.length > 0) {
+        else if (hosts.length > 0) {
             if (options.delete === "trash") {
-                throw new TypeError(`attachments on '${tags[0]}' cannot move to the trash`);
+                throw new TypeError(`attachments on '${hosts[0]?.tag}' cannot move to the trash`);
             }
             const onDelete = options.delete ?? "cascade";
+            const outlived = options.except === undefined ? [] : [options.except];
 
-            const except = options.except === undefined ? {} : { except: options.except };
-
-            return { parents: tags.map((tag) => ({ tag, key: "parentId", onDelete, ...except })) };
+            return {
+                parents: hosts.map(({ tag, except }) => ({
+                    tag,
+                    key: "parentId",
+                    onDelete,
+                    except: [...except, ...outlived],
+                })),
+            };
         }
         // depend on nothing else
         else {
