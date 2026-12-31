@@ -84,16 +84,16 @@ const styles = style.create({
     },
     title: {
         display: "flex",
+        // set its value beside the first line
+        alignItems: "baseline",
         justifyContent: "space-between",
         gap: space[2],
         inlineSize: "100%",
     },
     text: {
-        // show one short phrase, as an editor's status items do, the rest on hover
-        maxInlineSize: "48ch",
-        overflow: "hidden",
-        textOverflow: "ellipsis",
-        whiteSpace: "nowrap",
+        // wrap beside its value, inside a long word too
+        minInlineSize: 0,
+        overflowWrap: "anywhere",
     },
     value: {
         // show a short value such as `1h 12m` or `1,204 / 3,000`, the rest on hover
@@ -224,7 +224,7 @@ export function StatusPanelRow(properties: StatusPanelRowProperties): JSX.Elemen
             {/* Its text and value, its bar while it has a share, and its detail */}
             <ItemContent>
                 <ItemTitle xstyle={[styles.title, styles.line, isPlain() && styles.plain]}>
-                    <span {...style.attrs(!isPlain() && styles.text)}>{properties.row.text}</span>
+                    <span {...style.attrs(styles.text)}>{properties.row.text}</span>
                     <Show when={value()}>
                         {(shown) => <span {...style.attrs(styles.value)}>{shown()}</span>}
                     </Show>
