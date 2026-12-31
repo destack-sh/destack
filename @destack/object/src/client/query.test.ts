@@ -552,6 +552,76 @@ test("give a prepared value once, the latest alone", async () => {
     expect(seen).toEqual([0, 2, failure]);
 });
 
+test("replace a subscription once another opens", async () => {
+    // follow one of two subscriptions, noting what each gives and closes
+    const position = { log: "log", epoch: "epoch", sequence: 1 };
+    const failure = new TypeError("its chain is missing");
+    const run = async (change: "open" | "open unheard" | "close" | "fail") => {
+        const [first, second] = [new QuerySubject<string>(), new QuerySubject<string>()];
+        const opening = Promise.withResolvers<void>();
+        const seen: unknown[] = [];
+        const noted = (name: string, subject: QuerySubject<string>) => ({
+            ...followSubject(subject),
+            close: async () => {
+                seen.push(`close ${name}`);
+                subject.complete();
+            },
+        });
+        const live = Subscription.replace(noted("first", first), async () => {
+            await opening.promise;
+
+            return noted("second", second);
+        });
+        const listen = () =>
+            live.listen({
+                next: ({ value, isComplete }) => void seen.push([value, isComplete]),
+                error: (error) => void seen.push(error),
+                complete: () => void seen.push("complete"),
+            });
+
+        // give a value of each, before the change
+        first.next({ value: "alone", position, isComplete: true });
+        second.next({ value: "chain", position, isComplete: true });
+        const stop = change === "open unheard" ? undefined : listen();
+        if (change === "close") {
+            await live.close();
+        }
+
+        // open the other or fail, then listen where nobody did
+        if (change === "fail") {
+            opening.reject(failure);
+        } else {
+            opening.resolve();
+        }
+        await live.ready.catch(() => undefined);
+        const stopLast = change === "open unheard" ? listen() : undefined;
+        const latest = live.latest();
+        stop?.();
+        stopLast?.();
+
+        return { seen, latest: [latest?.value, latest?.isComplete] };
+    };
+
+    // expect the first incomplete, and the other only once it opens in place
+    expect([
+        await run("open"),
+        await run("open unheard"),
+        await run("close"),
+        await run("fail"),
+    ]).toEqual([
+        {
+            seen: [["alone", false], "close first", ["chain", true]],
+            latest: ["chain", true],
+        },
+        { seen: ["close first", ["chain", true]], latest: ["chain", true] },
+        {
+            seen: [["alone", false], "close first", "complete", "close second"],
+            latest: ["alone", false],
+        },
+        { seen: [["alone", false], failure], latest: ["alone", false] },
+    ]);
+});
+
 /** Follow a subject as a subscription. */
 function followSubject<Value>(subject: QuerySubject<Value>): Subscription<Value> {
     const latest = () => present(subject.latest, "the subject's value").value;

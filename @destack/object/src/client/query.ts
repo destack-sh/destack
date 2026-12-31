@@ -874,6 +874,87 @@ export const Subscription = {
         };
     },
 
+    /** Follow a subscription, its values incomplete, until another opens in its place. */
+    replace<Value>(
+        first: Subscription<Value>,
+        open: () => Promise<Subscription<Value>>,
+    ): Subscription<Value> {
+        // give the first's values as incomplete
+        const partial = (snapshot: QuerySnapshot<Value>) => ({ ...snapshot, isComplete: false });
+        let second: Subscription<Value> | undefined;
+        let isClosed = false;
+
+        // close the first once the other opens, or the other when closed before
+        const opening = open().then(async (live) => {
+            if (isClosed) {
+                await live.close();
+            } else {
+                second = live;
+                await first.close();
+            }
+
+            return live;
+        });
+        const ready = opening.then(async (live) => await live.ready);
+        ready.catch(() => undefined);
+
+        return {
+            ready,
+            read: async () => await (second ?? first).read(),
+            latest: () => {
+                // read the first's value until the other opens
+                const latest = first.latest();
+
+                return second === undefined
+                    ? latest === undefined
+                        ? undefined
+                        : partial(latest)
+                    : second.latest();
+            },
+            listen(observer) {
+                // follow the other at once when open
+                if (second !== undefined) {
+                    return second.listen(observer);
+                }
+
+                // follow the first until the other opens
+                let isStopped = false;
+                let stop = first.listen({
+                    next: (snapshot) => observer.next(partial(snapshot)),
+                    error: observer.error,
+                    complete: () => {
+                        // end with the first unless the other opened
+                        if (second === undefined) {
+                            observer.complete();
+                        }
+                    },
+                });
+                opening.then(
+                    (live) => {
+                        if (!isStopped && !isClosed) {
+                            stop();
+                            stop = live.listen(observer);
+                        }
+                    },
+                    (error: unknown) => {
+                        if (!isStopped && !isClosed) {
+                            observer.error(error);
+                        }
+                    },
+                );
+
+                return () => {
+                    isStopped = true;
+                    stop();
+                };
+            },
+            close: async () => {
+                isClosed = true;
+                await (second ?? first).close();
+            },
+        };
+    },
+
     /** Hold back a subscription's incomplete reads that miss something, until one has it. */
     whole<Value>(
         live: Subscription<Value>,
