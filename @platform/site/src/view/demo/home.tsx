@@ -18,6 +18,7 @@ import { Inbox, NOTICE_COUNT } from "./inbox";
 import { type SpaceObject, TYPES } from "./object";
 import { iconOf, ObjectRow, part, RowGroup } from "./part";
 import { TaskRow } from "./tasks";
+import { windows } from "./window.stylex";
 
 /** The views of Home. */
 const VIEWS: readonly AppView[] = [
@@ -80,7 +81,7 @@ export function Home() {
                                 <span {...style.attrs(part.line)}>
                                     {locale().render(t`Search or run a command`)}
                                 </span>
-                                <span {...style.attrs(text.xs, part.end)}>⌘K</span>
+                                <span {...style.attrs(text.xs, part.end, part.wide)}>⌘K</span>
                             </button>
                             <Button data-note="new" onClick={() => demo().create("task")}>
                                 <Icon icon="plus" />
@@ -227,14 +228,17 @@ const styles = style.create({
         inlineSize: "100%",
         marginInline: "auto",
         maxInlineSize: "40rem",
-        paddingBlock: space[8],
+        paddingBlock: { default: space[8], [windows.narrow]: space[3] },
         paddingInline: space[4],
     },
     greeting: { display: "grid", gap: space[1], paddingInline: space[2] },
     apps: {
         display: "grid",
         gap: space[2],
-        gridTemplateColumns: "repeat(auto-fill, minmax(5.5rem, 1fr))",
+        gridTemplateColumns: {
+            default: "repeat(auto-fill, minmax(5.5rem, 1fr))",
+            [windows.narrow]: "repeat(4, minmax(0, 1fr))",
+        },
     },
     find: { display: "flex", gap: space[2], paddingInline: space[2] },
     field: {

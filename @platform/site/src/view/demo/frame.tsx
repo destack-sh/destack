@@ -2,6 +2,7 @@ import type { IconName } from "@destack/icon";
 import type { Hue } from "@destack/style";
 import { type Message, t } from "@destack/locale";
 import * as style from "@destack/style";
+import { media } from "@destack/style/media.stylex";
 import { swatches } from "@destack/theme/swatch";
 import { text } from "@destack/theme/text";
 import { color, radius, size, space, stroke } from "@destack/theme/tokens.stylex";
@@ -455,5 +456,6 @@ const styles = style.create({
     label: { minWidth: 0, overflow: "hidden", textOverflow: "ellipsis" },
     // leave room for the count
     counted: { marginInlineEnd: space[4] },
-    keys: { marginInlineStart: "auto" },
+    // leave out the keys on a phone
+    keys: { display: { default: "inline", [media.maxMd]: "none" }, marginInlineStart: "auto" },
 });

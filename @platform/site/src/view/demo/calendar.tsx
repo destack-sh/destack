@@ -233,7 +233,7 @@ export function Schedule() {
                 }}
                 xstyle={part.fill}
             >
-                <EventCalendarHeader />
+                <EventCalendarHeader xstyle={styles.header} />
                 <EventCalendarBody>
                     <EventCalendarTime />
                     <EventCalendarMonth />
@@ -261,6 +261,8 @@ function calendarEventOf(event: Event): CalendarEvent {
 
 /** The styles of the calendar. */
 const styles = style.create({
+    // align the title with the page's
+    header: { paddingInline: space[3] },
     // fill the sidebar with the month
     month: { inlineSize: "100%", paddingInline: space[1] },
 });
