@@ -30,6 +30,12 @@ export const EmailRecord = defineRecord({
         preview: schema.string(),
         /** The plain text, empty for none. */
         text: schema.string(),
+        /** The Markdown that a person wrote here, absent for an email from the provider. */
+        body: schema.string().exactOptional(),
+        /** The Message-ID of the email that it answers, absent for none. */
+        inReplyTo: schema.string().exactOptional(),
+        /** The Message-IDs of the emails before it, the oldest first, absent for none. */
+        references: schema.array(schema.string()).exactOptional(),
         /** Whether it came or went. */
         state: schema.enum(["received", "sent"]),
         /** When it came or went, in UTC epoch milliseconds. */
