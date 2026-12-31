@@ -4045,6 +4045,44 @@ test("send corrected and restored entries", async () => {
     });
 });
 
+/** Open an agenda with an entry of the provider, and change it while a change is on its way. */
+async function openCrossing() {
+    const opened = await open();
+    const { ada, api, connect, lost, objects, scope, settle } = opened;
+    put(api, ["a"]);
+    await connect();
+    const { entry: entries } = ada.client(agendaPackage);
+    const target = { spaceId: scope, id: nth(await entries.findMany({ scope }), 0).id };
+
+    // run a change during the next write
+    const cross = (change: () => Promise<unknown>) => {
+        lost.onWrite = async () => {
+            lost.onWrite = undefined;
+            await change();
+        };
+    };
+
+    // read both sides, and the changes left
+    const read = async () => ({
+        here: (await entries.findMany({ scope })).length,
+        there: api.size,
+        unsent: (await objects.database.snapshot().read(record.table).findMany({})).filter(
+            ({ changedAt }) => changedAt !== null,
+        ).length,
+    });
+
+    return { running: opened.running, settle, entries, target, cross, read };
+}
+
+test("restore an entry during its deletion", async () => {
+    const { running, settle, entries, target, cross, read } = await openCrossing();
+    await using _ = running;
+    cross(async () => await entries.restore(target));
+    await entries.delete(target);
+    await settle();
+    expect(await read()).toEqual({ here: 1, there: 1, unsent: 0 });
+});
+
 test("keep every entry through a listing that contradicts itself, or is too large", async () => {
     // list an item, then report it as listed and deleted at once
     const { running, connect, settle, simulation, objects, api, lost, ada, scope } = await open();

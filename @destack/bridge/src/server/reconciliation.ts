@@ -713,7 +713,7 @@ export class SourceReconciliation {
                     // store the record, the progress or the refusal
                     await this.#reconcile(declaration, id, async (run) => {
                         if (answer.kind === "written") {
-                            await run.accept(answer.record, change.values);
+                            await run.accept(change.method, answer.record, change.values);
                         } else if (answer.kind === "started") {
                             run.progress(answer.progress, change.values ?? {});
                         } else if (

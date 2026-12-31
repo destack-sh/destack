@@ -398,16 +398,34 @@ export class RecordReconciliation {
             : { method: "update", values, mapping, parent, plannedAt: null };
     }
 
-    /** Store the provider's answer, null for a deleted record. */
-    async accept(answer: CollectionRecord | null, sent: JsonObject | null): Promise<void> {
-        if (answer === null) {
-            const row = this.#requireRow();
-            const { now: goneAt } = this.#source;
-            this.#step.calls.push(
-                record.call("replace", { ...record.target(row), ...EQUAL, goneAt }),
-            );
-        } else {
+    /** Store the provider's answer to a change, null for a deleted record. */
+    async accept(
+        method: RecordChange["method"],
+        answer: CollectionRecord | null,
+        sent: JsonObject | null,
+    ): Promise<void> {
+        // store the record
+        const row = this.#requireRow();
+        if (answer !== null) {
             await this.receive(answer, sent ?? {});
+        }
+        // compare the object again, which a person may have restored during its deletion
+        else if (method === "delete") {
+            const { now: goneAt, store } = this.#source;
+            const { transaction, lookup, calls } = this.#step;
+            const change = await RecordReconciliation.compare(
+                { ...row, goneAt },
+                { view: transaction.view(), lookup, type: store.requireType(row.parent) },
+            );
+            const changedAt = change === undefined ? null : goneAt;
+            calls.push(
+                record.call("replace", { ...record.target(row), ...EQUAL, goneAt, changedAt }),
+            );
+        }
+        // delete the object of a record that the provider deleted before the change
+        else {
+            const settled = { ...row, ...EQUAL };
+            await new RecordReconciliation(this.#source, this.#step, settled).remove(new Set());
         }
     }
 
