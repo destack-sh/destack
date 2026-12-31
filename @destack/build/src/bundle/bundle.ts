@@ -21,14 +21,22 @@ import type { BuildStore } from "../store/store.ts";
 const CHUNK_FILE = /^(?<digest>[0-9a-f]{64})\.js$/u;
 
 /** The format of a bundle's manifest, raised when its shape changes. */
-export const BUNDLE_FORMAT = new Format("@destack/build", "bundle", { current: 5, oldest: 5 });
+export const BUNDLE_FORMAT = new Format("@destack/build", "bundle", { current: 6, oldest: 5 });
 
 /** The cache key of linked bundles, raised when linking or Rolldown changes what a link writes. */
-export const LINK_CACHE_KEY = 33;
+export const LINK_CACHE_KEY = 39;
 
 /** A pure re-export facade chunk with no top-level state, safe to inline into a host module. */
 const REEXPORT_FACADE =
     /^(?:export\s*(?:\*|\{[^}]*\})\s*from\s*["']\.\/[0-9a-f]{64}\.js["'];?\s*)+$/u;
+
+/** A chunk that only exports the names of one other chunk. */
+const NAMED_FACADE =
+    /^export\s*\{(?<names>[^}]*)\}\s*from\s*["']\.\/(?<target>[0-9a-f]{64})\.js["'];?\s*$/u;
+
+/** A static import of names from a module of the host. */
+const STATIC_HOST_IMPORT =
+    /\bimport\s*\{(?<names>[^}]*)\}\s*from\s*["']\.\/host\/(?<specifier>[^"']+)\.js["']/gu;
 
 /** The runtimes whose code links into bundles. */
 export const BUNDLE_RUNTIMES = ["browser"] as const;
@@ -78,12 +86,22 @@ const CHUNK_PLACEHOLDER = '"\0chunk"';
 /** The URL of a file beside a chunk, as Rolldown writes an emitted file's. */
 const FILE_URL = /new URL\((?<quote>["'`])(?<path>[^"'`\\]+)\k<quote>,\s*import\.meta\.url\)/gu;
 
+/** The chunk an entry chunk only exports the names of. */
+const facade = schema.object({
+    /** The chunk. */
+    target: Digest,
+    /** The chunk's name of each export. */
+    names: schema.record(schema.string(), schema.string()),
+});
+
 /** A bundle's export. */
 const entry = schema.object({
     /** The entry chunk's digest. */
     chunk: Digest,
     /** The names. */
     names: schema.array(schema.string()),
+    /** The chunk it only exports the names of, absent for a chunk with code. */
+    facade: facade.exactOptional(),
 });
 
 /** A bundle's manifest. */
@@ -125,6 +143,9 @@ export const BuildBundleManifest = schema.object({
 
 /** A bundle's manifest. */
 export type BuildBundleManifest = schema.Infer<typeof BuildBundleManifest>;
+
+/** An export of a bundle: its entry chunk, stylesheets and assets. */
+export type BundleExport = BuildBundleManifest["exports"][string];
 
 /** A runtime whose code links into bundles. */
 export type BuildBundleRuntime = (typeof BUNDLE_RUNTIMES)[number];
@@ -207,15 +228,7 @@ export class BuildBundle {
     /** The blobs of each chunk's code and source map, and its imported chunks, by digest. */
     readonly chunks: ReadonlyMap<Digest, ChunkBlobs>;
     /** The exports by key. */
-    readonly exports: ReadonlyMap<
-        string,
-        {
-            readonly chunk: Digest;
-            readonly names: readonly string[];
-            readonly stylesheets: readonly string[];
-            readonly assets: readonly string[];
-        }
-    >;
+    readonly exports: ReadonlyMap<string, BundleExport>;
     /** The names it imports from its host, by specifier. */
     readonly imports: ReadonlyMap<string, readonly string[]>;
     /** The blob of each asset, by path. */
@@ -723,8 +736,81 @@ export class BuildBundle {
         const chunk =
             named === undefined ? undefined : this.chunks.get(Digest.parse(named["digest"]));
         const blob = named === undefined ? this.assets.get(path) : chunk?.code;
+        if (blob === undefined) {
+            return undefined;
+        }
 
-        return blob === undefined ? undefined : this.#blob(blob);
+        // import the host's chunks directly
+        return chunk?.hostImports === undefined || chunk.hostImports.length === 0
+            ? this.#blob(blob)
+            : this.#blob(blob).then((bytes) => this.#relink(bytes));
+    }
+
+    /** Read the chunk that code only exports the names of, absent for any other code. */
+    static facade(code: string): BundleExport["facade"] {
+        const matched = NAMED_FACADE.exec(code)?.groups;
+
+        return matched === undefined
+            ? undefined
+            : {
+                  target: Digest.parse(matched["target"]),
+                  names: Object.fromEntries(
+                      BuildBundle.#names(matched["names"] ?? "").map(([name, alias]) => [
+                          alias,
+                          name,
+                      ]),
+                  ),
+              };
+    }
+
+    /** Read the names of an import or export clause, each with its alias or itself. */
+    static #names(clause: string): (readonly [name: string, alias: string])[] {
+        return clause
+            .split(",")
+            .map((each) => each.trim())
+            .filter((each) => each !== "")
+            .map((each) => {
+                const [name = each, alias = name] = each.split(/\s+as\s+/u);
+
+                return [name, alias] as const;
+            });
+    }
+
+    /** Import names from the host's chunks directly where an export only passes them on. */
+    #relink(bytes: Uint8Array<ArrayBuffer>): Uint8Array<ArrayBuffer> {
+        const code = new TextDecoder().decode(bytes);
+        const linked = code.replace(
+            STATIC_HOST_IMPORT,
+            (whole, clause: string, specifier: string) => {
+                // leave an import of a module with code
+                const passed = this.#facade(specifier);
+                if (passed === undefined) {
+                    return whole;
+                }
+
+                // import each name as the chunk exports it
+                const names = BuildBundle.#names(clause).map(
+                    ([name, alias]) =>
+                        `${present(passed.names[name], `export '${name}'`)} as ${alias}`,
+                );
+
+                return `import{${names.join(",")}}from"../${CHUNK_DIRECTORY}${passed.target}.js"`;
+            },
+        );
+
+        return new TextEncoder().encode(linked);
+    }
+
+    /** Read the chunk every import of a host export can read directly, absent for none. */
+    #facade(specifier: string): BundleExport["facade"] {
+        // require static imports of names alone
+        const names = this.imports.get(specifier) ?? [WHOLE_MODULE];
+        const isWhole = names.includes(WHOLE_MODULE) || names.includes("default");
+        const isDynamic = [...this.chunks.values()].some(
+            (chunk) => chunk.dynamicHostImports?.includes(specifier) === true,
+        );
+
+        return isWhole || isDynamic ? undefined : this.host?.exports.get(specifier)?.facade;
     }
 
     /** Find the export specifier whose host path matches a bundle path, absent for none. */
@@ -849,12 +935,13 @@ export class BuildBundle {
         const { chunks: reached } = this.#reach(exported.chunk, imports);
         const { host: allHost } = this.#reach(exported.chunk, "all");
 
-        // map each reached host shim path directly to its host chunk for browser import maps
+        // map each host module the code still imports to its chunk
+        const modules = [...allHost].filter((specifier) => this.#facade(specifier) === undefined);
         const mapped =
-            allHost.size === 0
+            modules.length === 0
                 ? undefined
                 : Object.fromEntries(
-                      [...allHost].map((specifier) => {
+                      modules.map((specifier) => {
                           const target = present(
                               this.#host().exports.get(specifier),
                               `host export '${specifier}'`,
@@ -994,7 +1081,8 @@ export class BuildBundle {
         for (const specifier of hostSpecifiers) {
             const host = this.#host();
             const exported = present(host.exports.get(specifier), `host export '${specifier}'`);
-            for (const [digest, bundle] of host.#reach(exported.chunk, below).chunks) {
+            const root = this.#facade(specifier)?.target ?? exported.chunk;
+            for (const [digest, bundle] of host.#reach(root, below).chunks) {
                 reached.set(digest, bundle);
             }
         }
@@ -1262,6 +1350,7 @@ export class BuildBundle {
                     {
                         chunk: each.chunk,
                         names: [...each.names],
+                        ...(each.facade === undefined ? {} : { facade: each.facade }),
                         stylesheets: [...each.stylesheets],
                         assets: [...each.assets],
                     },

@@ -30,12 +30,24 @@ import { BuildError } from "../error/index.ts";
 import type { BuildStore } from "../store/store.ts";
 import {
     BuildBundle,
+    type BundleExport,
     type BuildBundleLinkage,
     type BuildBundleRuntime,
     LINK_CACHE_KEY,
     PUBLISHED_URL,
     WHOLE_MODULE,
 } from "./bundle.ts";
+
+/**
+ * The least entries sharing the modules of a chunk, from the most shared chunks down.
+ *
+ * A module's imports are shared by at least as many entries, so chunks never import in a circle.
+ * Each step is about a quarter of the last, so a page loads few modules it does not use.
+ */
+const SHARE_COUNTS = [64, 16, 5, 2] as const;
+
+/** The least bytes of a chunk that few entries share, about three network packets. */
+const MIN_CHUNK_SIZE = 4_096;
 
 /** The URL prefixes of builds and modules. */
 const PREFIXES = { builds: `${OriginPath.build}/`, modules: `${OriginPath.module}/` };
@@ -686,6 +698,25 @@ class BuildLink {
                             : named.get(BuildLink.#url(chunk.facadeModuleId))) ?? "[hash].js",
                     chunkFileNames: "[hash].js",
                     assetFileNames: `${ASSET_DIRECTORY}/[name]-[hash][extname]`,
+                    ...(this.linkage === "static"
+                        ? {
+                              // group the modules of a build that about as many entries share
+                              codeSplitting: {
+                                  groups: SHARE_COUNTS.map((minShareCount) => ({
+                                      name: (id: string) => {
+                                          const located = resolution.locate(BuildLink.#url(id));
+
+                                          return located === undefined
+                                              ? null
+                                              : `${located.build}:${minShareCount}`;
+                                      },
+                                      minShareCount,
+                                      minSize: minShareCount === 2 ? MIN_CHUNK_SIZE : 0,
+                                      priority: minShareCount,
+                                  })),
+                              },
+                          }
+                        : {}),
                 }),
             );
             const outputs = generated.output.filter((file) => file.type === "chunk");
@@ -723,15 +754,21 @@ class BuildLink {
                         [...entries, ...exposures].map(async ([key, url]) => {
                             // take the chunk, its stylesheets and assets
                             const chunk = present(byModule.get(url), `the entry chunk of '${key}'`);
-                            const digest = present(
+                            const addressed = present(
                                 digested.get(chunk.fileName),
                                 `chunk '${chunk.fileName}'`,
-                            ).digest;
+                            );
+                            const facade = BuildBundle.facade(addressed.code);
                             const files = await this.#files(url, resolution, reading, copied);
 
                             return [
                                 key,
-                                { chunk: digest, names: chunk.exports.toSorted(), ...files },
+                                {
+                                    chunk: addressed.digest,
+                                    names: chunk.exports.toSorted(),
+                                    ...(facade === undefined ? {} : { facade }),
+                                    ...files,
+                                },
                             ] as const;
                         }),
                     ),
@@ -758,6 +795,12 @@ class BuildLink {
                         : [],
                 ),
             ]);
+
+            // link one stylesheet: of the whole host, else of each export
+            const keys = [...exports.keys()];
+            for (const group of this.linkage === "static" ? [keys] : keys.map((key) => [key])) {
+                await BuildLink.#mergeStylesheets(group, exports, assets, crypto);
+            }
 
             return await BuildBundle.of(
                 {
@@ -881,6 +924,42 @@ class BuildLink {
         }
 
         return listed;
+    }
+
+    /** Merge the stylesheets of some exports into one, leaving out files no export lists. */
+    static async #mergeStylesheets(
+        keys: readonly string[],
+        exports: Map<string, BundleExport>,
+        assets: Map<string, Uint8Array<ArrayBuffer>>,
+        crypto: BuildStore["environment"]["crypto"],
+    ): Promise<void> {
+        // list the stylesheets, leaving a single one alone
+        const styled = keys.filter((key) => found(exports, key).stylesheets.length > 0);
+        const paths = new Set(styled.flatMap((key) => found(exports, key).stylesheets));
+        if (paths.size < 2) {
+            return;
+        }
+
+        // write them into one file, in order
+        const sheets = [...paths].map((path) => found(assets, path));
+        const newline = new TextEncoder().encode("\n");
+        const blob = new Blob(sheets.flatMap((sheet) => [sheet, newline]));
+        const merged = new Uint8Array(await blob.arrayBuffer());
+        const address = `${ASSET_DIRECTORY}/${await Digest.of(merged, crypto)}.css`;
+        assets.set(address, merged);
+        for (const key of styled) {
+            exports.set(key, { ...found(exports, key), stylesheets: [address] });
+        }
+
+        // remove files no export lists, except those that pages load by their published name
+        const listed = new Set(
+            [...exports.values()].flatMap((each) => [...each.stylesheets, ...each.assets]),
+        );
+        for (const path of paths) {
+            if (!listed.has(path) && !path.startsWith(BuildBundle.published(""))) {
+                assets.delete(path);
+            }
+        }
     }
 
     /** Collect the names imported from the host, by specifier. */

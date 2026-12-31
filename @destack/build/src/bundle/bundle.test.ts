@@ -312,9 +312,9 @@ test("digest the bundle's manifest beside its format", async () => {
     await using simulation = testSimulation();
     const { crypto } = simulation.environment("test");
     expect(await BUNDLE_FORMAT.describe(toJsonShape(BuildBundleManifest), crypto)).toEqual({
-        format: "destack.build.bundle/5",
+        format: "destack.build.bundle/6",
         oldest: 5,
-        digest: "1777589322df4bfd2ee1aa2b4ed9d3e61e5beb7bf97613f75b16b076b1c2eb51",
+        digest: "4a5d30b0968b853893974acc9d99ce55e8b936dcaa9996cfef1e51f1512b1f35",
     });
 });
 
@@ -1146,7 +1146,7 @@ test("refuse bundles of another link or format as unsupported", async () => {
         [
             "NOT_IMPLEMENTED",
             "BUNDLE_UNSUPPORTED",
-            `bundle '${old.digest}' is not supported: its format 'destack.build.bundle/1' is outside 'destack.build.bundle/5'`,
+            `bundle '${old.digest}' is not supported: its format 'destack.build.bundle/1' is outside 'destack.build.bundle/6'`,
         ],
     ]);
 });
@@ -1605,5 +1605,142 @@ test("cache static bundles without attaching them to their first image", async (
         platformAttachmentCount: 0,
         hasAppBundle: true,
         dynamicDigest: dynamic.digest,
+    });
+});
+
+test("import a grouped chunk of the host directly", async () => {
+    // build six modules sharing one, two of them with an export of the same name
+    await using simulation = testSimulation();
+    const environment = simulation.environment("test");
+    const { crypto } = environment;
+    await using store = await TestBuildStore.create(environment);
+    const long = JSON.stringify("x".repeat(5000));
+    const short = JSON.stringify("x".repeat(2500));
+    const shown = (name: string, other: string) =>
+        `import { shared } from "./shared.js";\n${other}\nconst text = ${short};\nexport const ${name} = () => shared(text);\n`;
+    const modules = {
+        "browser/shared.js": `const text = ${long};\nexport const shared = (tag) => text + tag;\n`,
+        "browser/button.js": shown("Button", 'export const Root = "button";'),
+        "browser/dialog.js": shown("Dialog", 'export const Root = "dialog";'),
+        "browser/bar.js": shown("Bar", 'export { Button } from "./button.js";'),
+        "browser/sheet.js": shown("Sheet", 'export { Dialog } from "./dialog.js";'),
+        "browser/list.js": shown("List", ""),
+        "browser/table.js": shown("Table", ""),
+    };
+    const names = ["button", "dialog", "bar", "sheet", "list", "table"];
+    const kit = await stored(
+        store,
+        {
+            name: "@example/view",
+            version: "2026.9.0",
+            modules,
+            exports: Object.fromEntries(names.map((name) => [`./${name}`, `browser/${name}.js`])),
+            imports: [],
+            stylesheets: [],
+        },
+        "library",
+        crypto,
+    );
+
+    // build an app using the two exports of the same name
+    const user = await stored(
+        store,
+        {
+            name: "@example/app",
+            version: "2026.9.0",
+            modules: {
+                "browser/index.js": [
+                    'import { Button, Root } from "@example/view/button";',
+                    'import { Dialog, Root as Other } from "@example/view/dialog";',
+                    "export const result = [Button(), Root, Dialog(), Other];",
+                    "",
+                ].join("\n"),
+            },
+            exports: { ".": "browser/index.js" },
+            imports: ["@example/view/button", "@example/view/dialog"],
+            stylesheets: [],
+        },
+        "app",
+        crypto,
+    );
+
+    // bind the app to the kit
+    const linker = new BuildLinker(store, "release");
+    const kitImage = await store.putImage(BuildImage.of(kit, { [kit]: {} }));
+    const appImage = await store.putImage(
+        BuildImage.of(user, { [user]: { "@example/view": kit }, [kit]: {} }),
+    );
+    const host = await linker.link("browser", [kitImage], "static");
+    const bound = (await linker.link("browser", [appImage], "dynamic")).bind(host);
+
+    // read what the app's chunk imports
+    const { chunk } = found(bound.exports, "@example/app");
+    const bytes = await present(bound.file(`${chunk}.js`), "the app's chunk");
+    const imported = [...new TextDecoder().decode(bytes).matchAll(/from\s*["'](?<path>[^"']+)/gu)];
+
+    // expect one chunk for both exports, imported and preloaded with its imports, without a map
+    const target = found(host.exports, "@example/view/button").facade?.target;
+    const { imports, preloads } = bound.head("@example/app", "", "static");
+    const chunks = present(
+        [...host.chunks].find(([digest]) => digest === target),
+        "the chunk",
+    )[1].imports;
+    expect({
+        targets: ["button", "dialog"].map(
+            (name) => found(host.exports, `@example/view/${name}`).facade?.target,
+        ),
+        imported: imported.map((match) => match.groups?.["path"]),
+        imports,
+        preloads,
+    }).toEqual({
+        targets: [target, target],
+        imported: [`../chunk/${target}.js`, `../chunk/${target}.js`],
+        imports: undefined,
+        preloads: [target, ...chunks].map((digest) => `/.destack/chunk/${digest}.js`),
+    });
+});
+
+test("merge the stylesheets of a host", async () => {
+    // build an export with two stylesheets, and one without
+    await using simulation = testSimulation();
+    const environment = simulation.environment("test");
+    const { crypto } = environment;
+    await using store = await TestBuildStore.create(environment);
+    const build = await stored(
+        store,
+        {
+            name: "@example/view",
+            version: "2026.9.0",
+            modules: {
+                "browser/index.js": 'export const button = "ok";\n',
+                "browser/empty.js": "export const empty = true;\n",
+                "browser/theme.css": ".theme { color: black; }",
+                "browser/ui.css": ".ui { padding: 4px; }",
+            },
+            exports: { ".": "browser/index.js", "./empty": "browser/empty.js" },
+            imports: [],
+            stylesheets: ["browser/theme.css", "browser/ui.css"],
+        },
+        "library",
+        crypto,
+    );
+    const image = await store.putImage(BuildImage.of(build, { [build]: {} }));
+    const host = await new BuildLinker(store, "release").link("browser", [image], "static");
+
+    // expect one file with both, in order
+    const { stylesheets } = found(host.exports, "@example/view");
+    const sheets = await Promise.all(
+        stylesheets.map(async (path) =>
+            new TextDecoder().decode(await present(host.file(path), `file '${path}'`)),
+        ),
+    );
+    expect({
+        sheets,
+        assets: [...host.assets.keys()],
+        empty: found(host.exports, "@example/view/empty").stylesheets,
+    }).toEqual({
+        sheets: [".theme { color: black; }\n.ui { padding: 4px; }\n"],
+        assets: stylesheets,
+        empty: [],
     });
 });
