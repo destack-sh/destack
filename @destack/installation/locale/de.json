@@ -797,6 +797,12 @@
             "locations": ["src/object/build.ts"],
             "translation": "Kompilieren"
         },
+        "3oq57rbm81y16": {
+            "source": "previous",
+            "context": "label",
+            "locations": ["src/object/installation.ts"],
+            "translation": "vorherige"
+        },
         "3ov34x9h3k2cc": {
             "source": "A year",
             "context": "option",

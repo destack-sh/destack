@@ -536,6 +536,7 @@ export class SpaceDifference {
                           ...each.row,
                           deployedId: null,
                           currentId: null,
+                          previousId: null,
                           inputs: null,
                           waits: null,
                           ...(this.isFile && caller !== null

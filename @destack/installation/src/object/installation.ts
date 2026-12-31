@@ -429,6 +429,12 @@ export const installation = defineObject(
                 .local()
                 .optional()
                 .labeled(t.context("label")`current`),
+            /** The revision whose build took traffic before, absent for the first build. */
+            previous: field
+                .reference(() => installationRevision)
+                .local()
+                .optional()
+                .labeled(t.context("label")`previous`),
             /** The installed package's title, the creator's until its build presents one. */
             title: field
                 .message()
@@ -479,6 +485,12 @@ export const installation = defineObject(
             currentInstallation: {
                 kind: "foreignKey",
                 on: ["id", "current"],
+                references: { object: () => installationRevision, on: ["installation", "id"] },
+                onDelete: "no action",
+            },
+            previousInstallation: {
+                kind: "foreignKey",
+                on: ["id", "previous"],
                 references: { object: () => installationRevision, on: ["installation", "id"] },
                 onDelete: "no action",
             },
@@ -593,6 +605,7 @@ export const installation = defineObject(
                     "waits",
                     "deployed",
                     "current",
+                    "previous",
                     "title",
                     "view",
                     "panels",
@@ -1094,12 +1107,24 @@ export const Installation = {
         outcomes: ReadonlyMap<Identifier<"installation">, InstallationOutcome>,
         signal: AbortSignal,
     ): Promise<readonly Installation[]> {
+        // read the builds of the revisions served before and now
+        const ids = rows.flatMap((row) => [row.current?.id, outcomes.get(row.id)?.revisionId]);
+        const revisions = await store.database
+            .snapshot()
+            .read(installationRevision.table)
+            .findMany({ where: { id: { in: ids.filter((id) => typeof id === "string") } } });
+        const builds = new Map(revisions.map((each) => [each.id, each.build.id]));
+
         // report each one's served revision, and why the space serves none of it
         const calls = rows.flatMap((row) => {
             // describe what the space serves of it, and skip one it records already
             const outcome = outcomes.get(row.id);
             const served = outcome?.revisionId ?? null;
             const report = Installation.served(outcome);
+            const isReplaced =
+                row.current !== null &&
+                served !== null &&
+                builds.get(row.current.id) !== builds.get(served);
             const isRecorded =
                 (row.current?.id ?? null) === served &&
                 Report.isRecorded(row, report, READY_CONDITION);
@@ -1117,6 +1142,7 @@ export const Installation = {
                                       served === null
                                           ? null
                                           : installationRevision.reference(row.scope, served),
+                                  previous: isReplaced ? row.current : row.previous,
                               },
                           },
                           READY_CONDITION,
