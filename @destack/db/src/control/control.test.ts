@@ -1,6 +1,6 @@
-import type { DatabaseConnection } from "../database/index.ts";
+import { DatabaseConnection } from "../database/connection.ts";
 import { DatabaseError } from "../error/index.ts";
-import { expect, onTestFinished, test } from "@destack/test";
+import { expect, onTestFinished, test, vi } from "@destack/test";
 import { Recording } from "@destack/test/scenario";
 import {
     Condition,
@@ -20,11 +20,13 @@ import { Composite } from "../table/composite.ts";
 import { schema } from "@destack/schema";
 import type { Projection } from "../database.ts";
 import { TestDatabase } from "../test/index.ts";
+import { planOf } from "../test/plan.ts";
 import { testSimulation } from "@destack/test/world";
 import { testHost } from "@destack/test/host";
 import { canonicalize, nth, found, PlainDate, TimeZone } from "@destack/schema";
 import { ControlLoop, type Controller, type Cursor, type Watch } from "./control.ts";
 import { now } from "../query/now.ts";
+import { render } from "../sql/index.ts";
 import type { Watermark } from "../log/index.ts";
 import { waitAborted, yieldToEventLoop, TaskGroup } from "@destack/environment";
 import type { Simulation } from "@destack/environment/simulation";
@@ -3060,6 +3062,51 @@ test("list a kept controller again once its condition changes", async () => {
     const after = passed.splice(0);
     await tasks.close();
     expect({ before, after }).toEqual({ before: ["open"], after: ["done"] });
+});
+
+test("read a cursor's batch without a scan", async () => {
+    // place a cursor of two tables, and append less than its batch
+    const { database } = await openJobs(testSimulation(), [note, lock]);
+    const tables = [note, lock];
+    await database.log.place({ name: "note-scan", tables }, Number.MAX_SAFE_INTEGER);
+    await database.transaction((transaction) =>
+        transaction.insert(note).values({ id: "a", scope: "a" }).execute(),
+    );
+
+    // record the statements that read when its batch is due
+    const all = vi.spyOn(DatabaseConnection.prototype, "all");
+    onTestFinished(() => void vi.restoreAllMocks());
+    const cursor: Cursor = {
+        name: "note-scan",
+        tables,
+        batch: { age: 1000, size: 3 },
+        take: async () => {},
+    };
+    const loop = new ControlLoop(database, [
+        { projections: [], controllers: [], cursors: [cursor] },
+    ]);
+    const tasks = new TaskGroup();
+    tasks.run((signal) => loop.run(signal));
+    await loop.idle();
+    await tasks.close();
+
+    // expect both of them to seek
+    const statements = new Map(
+        all.mock.calls.map(([statement]) => [
+            render(statement, database.dialect, database.state).text,
+            statement,
+        ]),
+    );
+    const reads = [...statements].filter(([statement]) => statement.includes("AS place"));
+    const plan = await planOf(
+        database,
+        reads.map(([, statement]) => statement),
+    );
+    const seek =
+        database.dialect === "sqlite"
+            ? "SEARCH entry USING COVERING INDEX __destack_log_table (table=? AND sequence>?)"
+            : "->  Index Only Scan using __destack_log_table on __destack_log entry";
+    expect(plan.filter((step) => step.includes("entry"))).toEqual([seek, seek]);
 });
 
 test("take a cursor again once its version changes", async () => {
