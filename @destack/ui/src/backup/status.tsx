@@ -1,7 +1,13 @@
-import { Backup, backup, BACKUP_PHASES, READY_CONDITION } from "@destack/installation/object";
+import {
+    Backup,
+    backup,
+    BACKUP_PHASES,
+    type BackupPhase,
+    READY_CONDITION,
+} from "@destack/installation/object";
 import { backupSchedule, BackupSchedule } from "@destack/installation/setting";
 import { argument, type Localization, type Message, t } from "@destack/locale";
-import { type JSX, Show, useLocale, useNow, useSetting } from "@destack/view";
+import { type JSX, Show, useClient, useLocale, useNow, useQuery, useSetting } from "@destack/view";
 import { ActionButton } from "../action/index.ts";
 import { Banner, BannerAction, BannerDescription, BannerTitle } from "../banner/index.ts";
 import {
@@ -11,10 +17,12 @@ import {
     ObjectPropertyLabel,
     ObjectPropertyItem,
 } from "../object-properties/index.ts";
-import { RelativeTime } from "../relative-time/index.ts";
-import { copyOf, useBackups, useDayTime } from "./backups.ts";
+import { copyOf, RESTORE_STEPS, useDayTime } from "./backups.ts";
 import { BackupUndoButton } from "./restore.tsx";
 import { TRY_AGAIN } from "./upload.tsx";
+
+/** The title of a restore under way, by its place among the steps. */
+const PLACED = t.context("label")`Restoring, ${argument("place")} of ${argument("count")}`;
 
 /** What a restore under way means for the people in the space. */
 const RESTORE_CLOSED = t`The space is closed to everyone until it is done.`;
@@ -45,7 +53,8 @@ export function failureOf(
 export function BackupStatus(): JSX.Element {
     // read the last backup, and one whose restore runs or failed
     const locale = useLocale();
-    const rows = useBackups();
+    const client = useClient({ backup });
+    const rows = useQuery(() => client.backup.findMany({ orderBy: { createdAt: "desc" } }));
     const shown = () => {
         const last = rows().find(({ reason }) => MADE.has(reason));
         const restored = rows().find((row) => RESTORES.has(Backup.phase(row)));
@@ -73,11 +82,20 @@ export function BackupStatus(): JSX.Element {
             : failureOf(row, description, locale());
     };
 
+    // write its phase, and the place among the steps of a restore that does not fail
+    const title = (each: BackupPhase) => {
+        const place = RESTORE_STEPS.indexOf(shown()?.restore?.step ?? "") + 1;
+
+        return each === "restoring" && place > 0
+            ? locale().render(PLACED, { place, count: RESTORE_STEPS.length })
+            : locale().render(BACKUP_PHASES[each].title);
+    };
+
     return (
         <Show when={failure() !== undefined || phase() === "restoring" ? phase() : undefined}>
             {(each) => (
                 <Banner variant={failure() === undefined ? "default" : "destructive"}>
-                    <BannerTitle>{locale().render(BACKUP_PHASES[each()].title)}</BannerTitle>
+                    <BannerTitle>{title(each())}</BannerTitle>
                     <BannerDescription>
                         {failure() ?? locale().render(RESTORE_CLOSED)}
                     </BannerDescription>
@@ -101,23 +119,27 @@ export function BackupStatus(): JSX.Element {
     );
 }
 
-/** Render when the last backup was made and the next one is, above further rows. */
+/** Render when the next backup is made, above further rows. */
 export function BackupProperties(properties: {
     /** The title, absent on a page of backups. */
     readonly title?: string | undefined;
     /** The further rows, such as the schedule. */
     readonly children?: JSX.Element;
 }): JSX.Element {
-    // read the last finished backup
+    // read the last scheduled backup, and the time of the next
     const locale = useLocale();
-    const rows = useBackups();
-    const last = () => rows().find((row) => MADE.has(row.reason) && row.copiedAt !== null);
+    const client = useClient({ backup });
+    const scheduled = useQuery(() =>
+        client.backup.findFirst({
+            where: { reason: "schedule", copiedAt: { isNotNull: true } },
+            orderBy: { createdAt: "desc" },
+        }),
+    );
     const now = useNow({ minutes: 1 });
     const write = useDayTime();
     const next = () => {
         // write the next change once the interval is over
-        const scheduled = rows().find((row) => row.reason === "schedule" && row.copiedAt !== null);
-        const time = (scheduled?.createdAt ?? 0) + BackupSchedule.interval;
+        const time = (scheduled()?.createdAt ?? 0) + BackupSchedule.interval;
         const today = now() ?? 0;
         if (time <= today) {
             return locale().render(t.context("label")`After the next change`);
@@ -134,17 +156,6 @@ export function BackupProperties(properties: {
                 {(title) => <ObjectPropertiesTitle>{title()}</ObjectPropertiesTitle>}
             </Show>
             <ObjectPropertiesValues>
-                <ObjectPropertyItem>
-                    <ObjectPropertyLabel>
-                        {locale().render(t.context("label")`Last`)}
-                    </ObjectPropertyLabel>
-                    <Show
-                        when={last()}
-                        fallback={<span>{locale().render(t.context("label")`No backup yet`)}</span>}
-                    >
-                        {(row) => <RelativeTime value={row().createdAt} />}
-                    </Show>
-                </ObjectPropertyItem>
                 <ObjectPropertyItem>
                     <ObjectPropertyLabel>
                         {locale().render(t.context("label")`Next`)}

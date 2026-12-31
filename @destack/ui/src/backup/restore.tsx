@@ -19,6 +19,7 @@ import {
     useActions,
     useClient,
     useLocale,
+    useQuery,
 } from "@destack/view";
 import { ObjectAvatar, ObjectTitle } from "../avatar/index.ts";
 import { AsyncBoundary } from "../boundary/index.ts";
@@ -28,7 +29,7 @@ import { Item } from "../item/index.ts";
 import { SkeletonText } from "../skeleton/index.ts";
 import { useToast } from "../toast/index.ts";
 import { Hint } from "../tooltip/index.ts";
-import { type BackupItem, copyOf, useBackups, useRestoring } from "./backups.ts";
+import { type BackupItem, copyOf, useRestoring } from "./backups.ts";
 import { BackupChanges, BackupPackages, BackupSign } from "./changes.tsx";
 import { BackupUnchanged, useBackupChanges } from "./contents.tsx";
 
@@ -80,7 +81,10 @@ export function useRestoreToast(row: Accessor<BackupItem>): void {
     // compare the phase with the one before
     const locale = useLocale();
     const toaster = useToast();
-    const rows = useBackups();
+    const client = useClient({ backup });
+    const rows = useQuery(() =>
+        client.backup.findMany({ where: { reason: "restore" }, orderBy: { createdAt: "desc" } }),
+    );
     const { run } = useRestore();
     createEffect(
         () => ({

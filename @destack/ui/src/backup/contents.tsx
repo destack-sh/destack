@@ -5,7 +5,7 @@ import {
     BackupComparison,
     installation,
 } from "@destack/installation/object";
-import { t } from "@destack/locale";
+import { argument, plural, t } from "@destack/locale";
 import type { ObjectType } from "@destack/object";
 import * as style from "@destack/style";
 import { ObjectTypeReference } from "@destack/sync";
@@ -28,6 +28,11 @@ import { Icon } from "../icon/index.ts";
 
 /** The most types a row shows, as many as a person compares at a glance. */
 const SHOWN_TYPES = 2;
+
+/** What a backup counts. */
+const OBJECTS = t.context(
+    "label",
+)`${plural(argument("count"), { one: "object", other: "objects" })}`;
 
 /** The styles of what a backup has. */
 const styles = style.create({
@@ -99,13 +104,16 @@ export function useInstalledPackages(): Accessor<ReadonlySet<string>> {
     return createMemo(() => new Set(installations().map(({ packageId }) => packageId)));
 }
 
-/** Render the most common types of a backup and how many others, as in "124 notes, 12 pages +1". */
-export function BackupContents(properties: {
+/** The properties of what a backup has. */
+export interface BackupContentsProperties {
     /** The backup. */
     readonly row: Pick<Backup, "contents">;
     /** The packages of the apps in the space. */
     readonly packages: ReadonlySet<string>;
-}): JSX.Element {
+}
+
+/** Render the most common types of a backup and how many others, as in "124 notes, 12 pages +1". */
+export function BackupContents(properties: BackupContentsProperties): JSX.Element {
     // list the types of apps, the most common first
     const locale = useLocale();
     const found = useTypeEntries(() => Backup.counts(properties.row));
@@ -121,7 +129,7 @@ export function BackupContents(properties: {
                 {({ type, count: { count } }, index) => (
                     <span {...style.attrs(styles.content)}>
                         {index() > 0 && ", "}
-                        {locale().number(count)} {locale().render(type.source.title, { count })}
+                        {locale().count(count)} {locale().render(type.source.title, { count })}
                     </span>
                 )}
             </For>
@@ -132,6 +140,21 @@ export function BackupContents(properties: {
                 </span>
             </Show>
         </span>
+    );
+}
+
+/** Render how many objects of apps a backup has. */
+export function BackupCount(properties: BackupContentsProperties): JSX.Element {
+    const locale = useLocale();
+    const count = () =>
+        Backup.counts(properties.row)
+            .filter(({ packageId }) => properties.packages.has(packageId))
+            .reduce((total, each) => total + each.count, 0);
+
+    return (
+        <>
+            {locale().count(count())} {locale().render(OBJECTS, { count: count() })}
+        </>
     );
 }
 

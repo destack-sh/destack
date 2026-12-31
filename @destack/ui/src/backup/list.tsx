@@ -73,34 +73,20 @@ export function BackupList(): JSX.Element {
         <ObjectLayoutContent query={query}>
             <ObjectLayoutDisplay
                 query={query}
-                row={(item) => <BackupRow {...item} packages={packages()} />}
+                row={(item) => <BackupListItem {...item} packages={packages()} />}
             />
         </ObjectLayoutContent>
     );
 }
 
 /** Render a backup in the list: what it is, what it has or how far it is, its size and time. */
-function BackupRow(
+function BackupListItem(
     properties: ObjectListItemProperties<BackupItem> & {
         /** The packages of the apps in the space. */
         readonly packages: ReadonlySet<string>;
     },
 ): JSX.Element {
-    // write the phase of one that is not copied
-    const locale = useLocale();
     const isFailed = () => Backup.isFailed(properties.item);
-    const state = () => {
-        // leave a copied one to what it has
-        const phase = Backup.phase(properties.item);
-        const reason = properties.item.conditions[READY_CONDITION]?.reason;
-        if (phase === "copied") {
-            return undefined;
-        }
-
-        return phase === "copyFailed" && reason === "DISK_EXHAUSTED"
-            ? FULL
-            : BACKUP_PHASES[phase].title;
-    };
     const value = (name: string) => ({
         object: backup,
         row: properties.item,
@@ -119,19 +105,42 @@ function BackupRow(
                     <BackupTitle row={properties.item} />
                 </ObjectListItemTitle>
                 <ObjectListItemSubtitle xstyle={styles.contents}>
-                    <Show
-                        when={state()}
-                        fallback={
-                            <BackupContents row={properties.item} packages={properties.packages} />
-                        }
-                    >
-                        {(shown) => <>{locale().capitalize(locale().render(shown()))}</>}
-                    </Show>
+                    <BackupState row={properties.item}>
+                        <BackupContents row={properties.item} packages={properties.packages} />
+                    </BackupState>
                 </ObjectListItemSubtitle>
                 <ObjectListItemValue {...value("size")} />
                 <ObjectListItemLast {...value("createdAt")} xstyle={styles.time} />
             </ObjectListItemContent>
         </ObjectListItem>
+    );
+}
+
+/** Render how far a backup is, or what it has once it is copied. */
+export function BackupState(properties: {
+    /** The backup. */
+    readonly row: BackupItem;
+    /** What it has. */
+    readonly children: JSX.Element;
+}): JSX.Element {
+    const locale = useLocale();
+    const state = () => {
+        // leave a copied one to what it has
+        const phase = Backup.phase(properties.row);
+        const reason = properties.row.conditions[READY_CONDITION]?.reason;
+        if (phase === "copied") {
+            return undefined;
+        }
+
+        return phase === "copyFailed" && reason === "DISK_EXHAUSTED"
+            ? FULL
+            : BACKUP_PHASES[phase].title;
+    };
+
+    return (
+        <Show when={state()} fallback={properties.children}>
+            {(shown) => <>{locale().capitalize(locale().render(shown()))}</>}
+        </Show>
     );
 }
 

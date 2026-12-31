@@ -32,6 +32,12 @@
             "locations": ["src/motion-field/frame.tsx"],
             "translation": "Adicionar valor"
         },
+        "10flypmtpbhs": {
+            "source": "deleted",
+            "context": "label",
+            "locations": ["src/backup/history.tsx"],
+            "translation": "excluídos"
+        },
         "10gpzq12snkbf": {
             "source": "Ghost",
             "context": "option",
@@ -165,6 +171,12 @@
             "locations": ["src/canvas/action.ts"],
             "translation": "Tracejado"
         },
+        "126w5u25q8da5": {
+            "source": "Removed",
+            "context": "label",
+            "locations": ["src/backup/history.tsx"],
+            "translation": "Removido"
+        },
         "128a0lror2wds": {
             "source": "The shape of the frame, a circle as of a profile picture.",
             "locations": ["src/cropper/cropper.tsx"],
@@ -227,6 +239,12 @@
             "context": "action",
             "locations": ["src/field/field.tsx"],
             "translation": "Usar este"
+        },
+        "1312xg7tfpegm": {
+            "source": "Updated",
+            "context": "label",
+            "locations": ["src/backup/history.tsx"],
+            "translation": "Atualizado"
         },
         "136q0598rujxq": {
             "source": "draggable",
@@ -939,11 +957,6 @@
             "locations": ["src/switch/switch.tsx"],
             "translation": "Mostra o estado, que ninguém pode mudar."
         },
-        "1cdmczhv5dhme": {
-            "source": "“{$title}”",
-            "locations": ["src/backup/history.tsx"],
-            "translation": "“{$title}”"
-        },
         "1cfsj98qx7kd8": {
             "source": "Unread",
             "context": "label",
@@ -1015,12 +1028,6 @@
             "locations": ["src/sort/state.ts"],
             "translation": "De Z a A"
         },
-        "1d92eqj0uc72m": {
-            "source": "Restored the backup from {$title}",
-            "context": "title",
-            "locations": ["src/backup/history.tsx"],
-            "translation": "Backup de {$title} restaurado"
-        },
         "1dfg4o5lqif5x": {
             "source": "Percent",
             "context": "option",
@@ -1054,12 +1061,6 @@
                 "src/position/position.ts"
             ],
             "translation": "Vertical"
-        },
-        "1dxz7t84y8vsc": {
-            "source": "No backup yet",
-            "context": "label",
-            "locations": ["src/backup/status.tsx"],
-            "translation": "Ainda sem backup"
         },
         "1e0lv3dcwqjak": {
             "source": "Unchanged",
@@ -1206,6 +1207,12 @@
             "context": "title",
             "locations": ["src/object-share/object-share.tsx"],
             "translation": "Não foi possível copiar o link"
+        },
+        "1fmx4hi9dz04j": {
+            "source": "Incomplete",
+            "context": "label",
+            "locations": ["src/backup/history.tsx"],
+            "translation": "Incompleto"
         },
         "1fp63b4dyntlt": {
             "source": "Pinned",
@@ -1909,7 +1916,11 @@
         "1o958ieve4lrd": {
             "source": "Backup",
             "context": "title",
-            "locations": ["src/backup/backup.browser.scenario.tsx", "src/backup/list.tsx"],
+            "locations": [
+                "src/backup/backup.browser.scenario.tsx",
+                "src/backup/history.tsx",
+                "src/backup/list.tsx"
+            ],
             "translation": "Backup"
         },
         "1odsh6r13c8fz": {
@@ -2629,6 +2640,12 @@
             ],
             "translation": "Posição"
         },
+        "1y4pejdzu7g4n": {
+            "source": "Imported",
+            "context": "label",
+            "locations": ["src/backup/cards.tsx", "src/backup/history.tsx"],
+            "translation": "Importado"
+        },
         "1y72v0ekni5ch": {
             "source": "Whether it is a dashed box, or none, as around a page or a message.",
             "locations": ["src/dropzone/dropzone.tsx"],
@@ -2879,6 +2896,12 @@
             "source": "Shows the number, which a person cannot change.",
             "locations": ["src/number-field/number-field.tsx"],
             "translation": "Mostra o número, que ninguém pode mudar."
+        },
+        "21uav5ijfppwu": {
+            "source": "Shared",
+            "context": "label",
+            "locations": ["src/revision/revision.tsx"],
+            "translation": "Partilhado"
         },
         "21uc1khhwt22r": {
             "source": "Whether the hours count to 12 beside a day period or to 23, the language's by default.",
@@ -3176,7 +3199,7 @@
         "25d7hfmelqn7": {
             "source": "Added",
             "context": "label",
-            "locations": ["src/connection/accounts.tsx"],
+            "locations": ["src/backup/history.tsx", "src/connection/accounts.tsx"],
             "translation": "Adicionado"
         },
         "25gm1i5jk4sr3": {
@@ -3187,7 +3210,7 @@
         "25o8riibzdewa": {
             "source": "Edited",
             "context": "label",
-            "locations": ["src/revision/revision.tsx"],
+            "locations": ["src/backup/history.tsx", "src/revision/revision.tsx"],
             "translation": "Editado"
         },
         "25q6jgv50f9cp": {
@@ -3535,6 +3558,12 @@
             "locations": ["src/object-filter/state.ts"],
             "translation": "não"
         },
+        "29va8bu4xiot0": {
+            "source": "is",
+            "context": "option",
+            "locations": ["src/object-filter/object-filter.tsx"],
+            "translation": "é"
+        },
         "29vbcq0wnnjlj": {
             "source": "Gallery",
             "context": "title",
@@ -3793,12 +3822,6 @@
             "locations": ["src/pane/drag.ts"],
             "translation": "Abaixo do painel"
         },
-        "2cclii3n0tgs2": {
-            "source": "Restoring {$title}",
-            "context": "title",
-            "locations": ["src/backup/history.tsx"],
-            "translation": "Restaurando {$title}"
-        },
         "2cehqrrskc3h5": {
             "source": "General access",
             "context": "title",
@@ -3850,12 +3873,6 @@
             "context": "option",
             "locations": ["src/diff/diff.tsx"],
             "translation": "removido"
-        },
-        "2d71ei54czmtz": {
-            "source": "Last",
-            "context": "label",
-            "locations": ["src/backup/status.tsx"],
-            "translation": "Último"
         },
         "2d9fx7o3ur7im": {
             "source": "Wraps from its last slide to its first and back.",
@@ -4005,7 +4022,7 @@
         "2ey3gk45h85rm": {
             "source": "Failed",
             "context": "label",
-            "locations": ["src/object-condition/object-condition.tsx"],
+            "locations": ["src/backup/history.tsx", "src/object-condition/object-condition.tsx"],
             "translation": "Falhou"
         },
         "2f0rsv5q9guco": {
@@ -4812,12 +4829,6 @@
             ],
             "translation": "Pesquisar"
         },
-        "2nvu252hs5ikc": {
-            "source": "{$place} of {$count}",
-            "context": "label",
-            "locations": ["src/backup/history.tsx"],
-            "translation": "{$place} de {$count}"
-        },
         "2nw9vrchtgeil": {
             "source": "Legend",
             "context": "option",
@@ -5381,7 +5392,11 @@
         "2vbbh7dg07c26": {
             "source": "Left",
             "context": "label",
-            "locations": ["src/value-field/box.tsx", "src/value-field/position.tsx"],
+            "locations": [
+                "src/revision/revision.tsx",
+                "src/value-field/box.tsx",
+                "src/value-field/position.tsx"
+            ],
             "translation": "Esquerda"
         },
         "2vckt0shj5r64": {
@@ -5789,6 +5804,12 @@
             "locations": ["src/object-layout-options/object-layout-options.tsx"],
             "translation": "Data"
         },
+        "30qtly5jdmvyp": {
+            "source": "Restored",
+            "context": "label",
+            "locations": ["src/backup/history.tsx", "src/revision/revision.tsx"],
+            "translation": "Restaurado"
+        },
         "30r801f6fs5vg": {
             "source": "Without background",
             "context": "option",
@@ -5821,6 +5842,12 @@
             ],
             "translation": "Prazo"
         },
+        "316xhej5b9cqq": {
+            "source": "Automatic",
+            "context": "label",
+            "locations": ["src/backup/cards.tsx"],
+            "translation": "Automático"
+        },
         "31858y6ux2ulb": {
             "source": "All notes",
             "context": "title",
@@ -5837,6 +5864,12 @@
             "source": "An item that deletes or cannot be undone.",
             "locations": ["src/menu/menu.tsx"],
             "translation": "Um item que elimina ou não pode ser anulado."
+        },
+        "31fyue7qgcxiw": {
+            "source": "Restoring",
+            "context": "label",
+            "locations": ["src/backup/history.tsx"],
+            "translation": "A restaurar"
         },
         "31hihbl36qgc4": {
             "source": "Whether the bar runs down the side or across the bottom.",
@@ -6047,6 +6080,12 @@
             "source": "Whether the item stands bare, outlined or on a muted fill.",
             "locations": ["src/item/item.tsx"],
             "translation": "Se o item fica sem moldura, contornado ou num preenchimento atenuado."
+        },
+        "349wa4qv0fwo6": {
+            "source": "Joined",
+            "context": "label",
+            "locations": ["src/revision/revision.tsx"],
+            "translation": "Entrou"
         },
         "34bpx21yvxmof": {
             "source": "thickness",
@@ -6718,12 +6757,6 @@
             ],
             "locations": ["src/event-calendar/state.ts"],
             "translation": ".input {$p0 :number} .match $p0 one {{{$p0} dia}} * {{{$p0} dias}}"
-        },
-        "3cg0lsus561v5": {
-            "source": "Restored {$title}",
-            "context": "title",
-            "locations": ["src/backup/history.tsx"],
-            "translation": "{$title} restaurado"
         },
         "3cguokvzxr1sv": {
             "source": [
@@ -7543,12 +7576,6 @@
             "context": "title",
             "locations": ["src/color-picker/color-picker.tsx"],
             "translation": "controlo deslizante 2D"
-        },
-        "3lovpqahgd0cw": {
-            "source": "Restored a backup",
-            "context": "title",
-            "locations": ["src/backup/history.tsx"],
-            "translation": "Backup restaurado"
         },
         "3lvps412h1uqi": {
             "source": "Exit full screen",
@@ -8469,6 +8496,12 @@
             "locations": ["src/connection/request.ts"],
             "translation": "A adicionar…"
         },
+        "4vo8odkfhdn9": {
+            "source": "Unshared",
+            "context": "label",
+            "locations": ["src/revision/revision.tsx"],
+            "translation": "Não partilhado"
+        },
         "4xlfe06k09jq": {
             "source": "A problem that needs attention soon.",
             "locations": ["src/alert/alert.tsx"],
@@ -8877,6 +8910,18 @@
             "context": "label",
             "locations": ["src/value-field/text.tsx"],
             "translation": "Definições de texto"
+        },
+        "9ihi871phnm2": {
+            "source": "Backup, {$time}",
+            "context": "title",
+            "locations": ["src/backup/history.tsx"],
+            "translation": "Backup, {$time}"
+        },
+        "9l3g3j01s88f": {
+            "source": "Restoring, {$place} of {$count}",
+            "context": "label",
+            "locations": ["src/backup/status.tsx"],
+            "translation": "A restaurar, {$place} de {$count}"
         },
         "9lnrrpsl46h4": {
             "source": "Next change",
@@ -9675,7 +9720,7 @@
         "jow7wwxahd5c": {
             "source": "Deleted",
             "context": "label",
-            "locations": ["src/activity/entry.tsx"],
+            "locations": ["src/activity/entry.tsx", "src/revision/revision.tsx"],
             "translation": "Excluído"
         },
         "jrsuz9vvulap": {
@@ -9741,6 +9786,22 @@
             "context": "label",
             "locations": ["src/center/center.tsx"],
             "translation": "centrar texto"
+        },
+        "koieksv7k734": {
+            "source": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{object}}",
+                "* {{objects}}"
+            ],
+            "context": "label",
+            "locations": ["src/backup/contents.tsx"],
+            "translation": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{objeto}}",
+                "* {{objetos}}"
+            ]
         },
         "kp7u3jomqdkt": {
             "source": "Shows a button in its corner that closes the dialog.",
@@ -9894,12 +9955,6 @@
             "context": "action",
             "locations": ["src/text-editor/actions.ts", "src/text-editor/range.tsx"],
             "translation": "Aceitar sugestão"
-        },
-        "mstdgja9vplj": {
-            "source": "Imported {$title}",
-            "context": "title",
-            "locations": ["src/backup/history.tsx"],
-            "translation": "{$title} importado"
         },
         "mtomqcfekac1": {
             "source": "Chores",
@@ -10411,6 +10466,21 @@
             "locations": ["src/text/code.tsx"],
             "translation": "Texto simples"
         },
+        "s0d97p2kxg5a": {
+            "source": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{drawing}}",
+                "* {{drawings}}"
+            ],
+            "locations": ["src/backup/backup.browser.scenario.tsx"],
+            "translation": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{desenho}}",
+                "* {{desenhos}}"
+            ]
+        },
         "s0wexirzxo9c": {
             "source": "pink",
             "context": "option",
@@ -10863,12 +10933,6 @@
             "source": "Before the pane",
             "locations": ["src/pane/drag.ts"],
             "translation": "Antes do painel"
-        },
-        "xtemn525n6rl": {
-            "source": "Restoring the backup from {$title}",
-            "context": "title",
-            "locations": ["src/backup/history.tsx"],
-            "translation": "Restaurando o backup de {$title}"
         },
         "xtex7csykaar": {
             "source": "Groups",
