@@ -2017,6 +2017,12 @@
             "locations": ["src/action/shortcut-dialog.tsx"],
             "translation": "Buscar atalhos"
         },
+        "1pvb3jymmlylv": {
+            "source": "folder",
+            "context": "label",
+            "locations": ["src/object-header/phase.browser.scenario.tsx"],
+            "translation": "pasta"
+        },
         "1pyak4cmhl0i6": {
             "source": "Filter by",
             "context": "label",
@@ -3699,6 +3705,7 @@
             "locations": [
                 "src/inspector/panel.browser.scenario.tsx",
                 "src/inspector/section.browser.scenario.tsx",
+                "src/object-header/phase.browser.scenario.tsx",
                 "src/object-header/text.browser.scenario.tsx"
             ],
             "translation": "Inspetor"
@@ -4364,6 +4371,7 @@
                 "src/object-cover/storage.browser.scenario.tsx",
                 "src/object-filter/object-filter.browser.scenario.tsx",
                 "src/object-filter/object-filter.fixture.tsx",
+                "src/object-header/phase.browser.scenario.tsx",
                 "src/object-header/text.browser.scenario.tsx",
                 "src/object-layout-options/object-layout-options.scenario.tsx",
                 "src/object-layout/actions.ts",
@@ -5575,6 +5583,12 @@
             "locations": ["src/backup/schedule.tsx"],
             "translation": "Backups semanais"
         },
+        "2xoql33tr4ek7": {
+            "source": "New paper",
+            "context": "action",
+            "locations": ["src/object-header/phase.browser.scenario.tsx"],
+            "translation": "Novo papel"
+        },
         "2xoxx67hpc1m": {
             "source": "Add {$p0}",
             "context": "action",
@@ -6452,6 +6466,16 @@
             "locations": ["src/number-field/number-field.tsx"],
             "translation": "Diminuir"
         },
+        "38liwuf0hbw1e": {
+            "source": [".input {$count :number}", ".match $count", "one {{paper}}", "* {{papers}}"],
+            "locations": ["src/object-header/phase.browser.scenario.tsx"],
+            "translation": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{papel}}",
+                "* {{papéis}}"
+            ]
+        },
         "38oiwl8f6h94s": {
             "source": "Indented beside a line, as nested items are.",
             "locations": ["src/collapsible/collapsible.tsx"],
@@ -6756,6 +6780,12 @@
             "source": "The space between cells.",
             "locations": ["src/grid/grid.tsx"],
             "translation": "O espaço entre células."
+        },
+        "3bz250yag56si": {
+            "source": "Files",
+            "context": "title",
+            "locations": ["src/object-header/phase.browser.scenario.tsx"],
+            "translation": "Ficheiros"
         },
         "3c0kmiujgagov": {
             "source": "Animate changes",
@@ -7902,6 +7932,7 @@
                 "src/action/action.ts",
                 "src/diff/actions.ts",
                 "src/frame/frame.browser.scenario.tsx",
+                "src/object-header/phase.browser.scenario.tsx",
                 "src/panel/sortable.browser.scenario.tsx"
             ],
             "translation": "Navegação"
@@ -8062,7 +8093,10 @@
                 "one {{folder}}",
                 "* {{folders}}"
             ],
-            "locations": ["src/revision/revision.browser.scenario.tsx"],
+            "locations": [
+                "src/object-header/phase.browser.scenario.tsx",
+                "src/revision/revision.browser.scenario.tsx"
+            ],
             "translation": [
                 ".input {$count :number}",
                 ".match $count",

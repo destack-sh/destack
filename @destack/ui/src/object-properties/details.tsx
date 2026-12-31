@@ -37,8 +37,8 @@ const styles = style.create({
 export function ObjectDetails(properties: {
     /** The object's type. */
     readonly object: ObjectType;
-    /** The object's identifier. */
-    readonly of: string;
+    /** The object's row. */
+    readonly row: ObjectRow;
     /** The details. */
     readonly children: JSX.Element;
 }): JSX.Element {
@@ -55,7 +55,11 @@ export function ObjectDetails(properties: {
                         {locale().render(t.context("title")`Details`)}
                     </ObjectPropertiesTitle>
                 </VisuallyHidden>
-                <ObjectSectionList object={properties.object} of={properties.of}>
+                <ObjectSectionList
+                    object={properties.object}
+                    rows={[properties.row]}
+                    of={properties.row.id}
+                >
                     {properties.children}
                 </ObjectSectionList>
             </ObjectProperties>

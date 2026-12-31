@@ -346,6 +346,7 @@ export function InspectorObject(properties: InspectorObjectProperties): JSX.Elem
             >
                 <ObjectSectionList
                     object={found()[0]?.type}
+                    rows={rows()}
                     of={properties.objects.map((each) => each.id).join(" ")}
                 >
                     {properties.children}
