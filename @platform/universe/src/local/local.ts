@@ -44,7 +44,7 @@ import {
 } from "@destack/package";
 import { BunDistribution } from "@destack/package/bun";
 import { BuildLayer } from "@destack/package/manifest";
-import { Digest, type Identifier, present, schema, Version } from "@destack/schema";
+import { Digest, nth, present, schema, Version } from "@destack/schema";
 import type { UniverseDefinition } from "@destack/universe";
 import { Universe } from "@destack/universe";
 import { Profile, Release } from "@destack/update/release";
@@ -1444,13 +1444,13 @@ export class LocalUniverse {
         });
     }
 
-    /** Start the universe and the managed machines on Bun in this process. */
+    /** Start the universe and the managed machine of its region on Bun in this process. */
     async #startBun(
         definition: UniverseDefinition,
         custody: Custody,
         mail: LocalTransport,
     ): Promise<AsyncDisposableStack> {
-        // read the distribution bundled with the universe and its managed machines
+        // read the distribution bundled with the universe and its managed machine
         const { deployment, environment } = this;
         await using stack = new AsyncDisposableStack();
         const target = DistributionPlatform.of(environment.host);
@@ -1460,78 +1460,67 @@ export class LocalUniverse {
             environment,
         );
 
-        // print the universe's emails, keeping them for sign-ins to read
-        const emails = await Mail.open({
-            transport: new PrintTransport(async (text) => {
-                this.print("mail", text);
-                await mail.push(text);
-            }),
-            origin: deployment.universe.origin,
-            environment,
-        });
+        // open the universe in the environment of the machine that serves it
+        const open = async (host: ComputerOptions["environment"]): Promise<Universe> => {
+            // print the universe's emails, keeping them for sign-ins to read
+            const emails = await Mail.open({
+                transport: new PrintTransport(async (text) => {
+                    this.print("mail", text);
+                    await mail.push(text);
+                }),
+                origin: deployment.universe.origin,
+                environment: host,
+            });
 
-        // start the universe
-        const universe = stack.use(
-            await Universe.open({
-                environment,
-                definition,
-                origin: deployment.universe,
-                database: `${await this.#server()}/${this.database}`,
-                rootKey: custody.record.universe.rootKey,
-                providers: deployment.providers(
-                    (id) => environment.process.variables[Deployment.providerSecret(id)],
-                ),
-                mail: emails,
-                directory: join(this.directory, "universe"),
-                report: (error) => Computer.capture(environment.telemetry, "universe", error),
-                distribution: DistributionManifest.releases(manifest, target),
-                layer,
-                isPublicOnly: false,
-            }),
-        );
-        this.scope.log.info("platform.universe.started", {
-            "url.full": deployment.universe.origin,
-        });
+            // start the universe
+            const universe = stack.use(
+                await Universe.open({
+                    environment: host,
+                    definition,
+                    origin: deployment.universe,
+                    database: `${await this.#server()}/${this.database}`,
+                    rootKey: custody.record.universe.rootKey,
+                    providers: deployment.providers(
+                        (id) => environment.process.variables[Deployment.providerSecret(id)],
+                    ),
+                    mail: emails,
+                    directory: join(this.directory, "universe"),
+                    report: (error) => Computer.capture(host.telemetry, "universe", error),
+                    distribution: DistributionManifest.releases(manifest, target),
+                    layer,
+                    isPublicOnly: false,
+                }),
+            );
+            this.scope.log.info("platform.universe.started", {
+                "url.full": deployment.universe.origin,
+            });
 
-        // start each managed machine of the platform's account in parallel on the distribution
+            return universe;
+        };
+
+        // start the managed machine of the platform's region, and wait until it answers healthy
+        const region = nth(deployment.regions, 0);
         const distribution = {
             manifest,
             layer,
             templates: new Map<string, Promise<Uint8Array>>(),
         };
-        const owner = await new Directory(universe.database.snapshot()).account(PLATFORM.handle);
-        const accountId = present(owner, "the platform's account");
-        await Promise.all(
-            this.deployment.regions.map(async (region) => {
-                // start the region's machine and wait until it answers healthy
-                const served = region.code === PLATFORM.regionId ? universe.listening : undefined;
-                const machine = await this.#startCloud(
-                    region,
-                    accountId,
-                    distribution,
-                    custody,
-                    served,
-                    stack,
-                );
-                const window = environment.clock.timeout(MACHINE_SERVE_MILLISECONDS);
-                await machine.machine.health.waitUp(window);
-                this.scope.log.info("platform.machine.started", {
-                    "platform.machine.name": region.machine.name,
-                    "url.full": deployment.machineOrigin(region),
-                });
-            }),
-        );
+        const started = await this.#startCloud(region, distribution, custody, open, stack);
+        await started.machine.health.waitUp(environment.clock.timeout(MACHINE_SERVE_MILLISECONDS));
+        this.scope.log.info("platform.machine.started", {
+            "platform.machine.name": region.machine.name,
+            "url.full": deployment.machineOrigin(region),
+        });
 
         return stack.move();
     }
 
-    /** Start a region's managed machine on Bun, serving the universe when given. */
+    /** Start a region's managed machine on Bun, serving the universe it opens. */
     async #startCloud(
         region: PlatformRegion,
-        accountId: Identifier<"account">,
         distribution: Pick<ComputerOptions, "manifest" | "layer" | "templates">,
         custody: Custody,
-        universe: HostListening | undefined,
+        open: (environment: ComputerOptions["environment"]) => Promise<Universe>,
         stack: AsyncDisposableStack,
     ): Promise<Computer> {
         // keep the machine's root keys and its key in memory, one keychain per service
@@ -1548,59 +1537,70 @@ export class LocalUniverse {
         await keychain(ROOT_KEYS).save(id, keys.rootKey);
         await keychain(MACHINE_KEYS).save(id, keys.key);
 
-        // listen first, and stop listening after the computer closes
-        let started: Computer | undefined;
-        const origin = new URL(deployment.machineOrigin(region));
-        const listener = environment.server.http({
-            hostname: origin.hostname,
-            port: Number(origin.port),
-            ...this.#listen(() => started, universe),
-        });
-        stack.defer(async () => listener.stop(true));
-
-        // start it enrolled as a managed machine of the platform's account in the region
+        // create its directory
         const directory = join(this.directory, "machines", name);
         await new MachineProcess(directory, environment).createDirectory();
-        const enrollment: MachineEnrollment = {
-            kind: "managed",
-            accountId,
-            universe: deployment.universe.toJSON(),
-            status: "enrolled",
-        };
         const located = await environment.files.realPath(directory);
-        started = await Computer.launch(environment, stack, async () => ({
-            isolation: "sandbox",
-            isPublicOnly: false,
-            mail: mailConnector(
-                "print",
-                new PrintTransport((text) => environment.process.stdout.write(text)),
-            ),
-            publishers: [PLATFORM.handle, ...PLATFORM.publishers],
-            entitlements: "ignore",
-            domain: LOOPBACK_DOMAIN,
-            directory: located,
-            universe: deployment.universe.origin,
-            port: Number(origin.port),
-            localObjects: DESKTOP_OBJECTS,
-            ...distribution,
-            trees: Computer.ownedTrees(located),
-            keychain,
-            toolchain: async () =>
-                (await import("@destack/package/toolchain")).Toolchain.workspace(),
-            configure: async (...args) =>
-                (await import("@destack/check")).configurePackage(...args),
-            machineId: id,
-            enrollment,
-            process: {
-                version: deployment.name,
-                pid: environment.process.id,
-                startedAt: environment.clock.now(),
-            },
-            shutdown: () =>
-                this.scope.log.info("platform.machine.signaled", {
-                    "platform.machine.name": name,
-                }),
-        }));
+
+        // start it with the universe in its own environment
+        let started: Computer | undefined;
+        started = await Computer.launch(environment, stack, async (host) => {
+            // open the universe first
+            const universe = await open(host);
+
+            // listen before the machine, and stop listening after it closes
+            const origin = new URL(deployment.machineOrigin(region));
+            const listener = environment.server.http({
+                hostname: origin.hostname,
+                port: Number(origin.port),
+                ...this.#listen(() => started, universe.listening),
+            });
+            stack.defer(async () => listener.stop(true));
+
+            // enroll it as a managed machine of the platform's account
+            const accounts = new Directory(universe.database.snapshot());
+            const accountId = await accounts.account(PLATFORM.handle);
+            const enrollment: MachineEnrollment = {
+                kind: "managed",
+                accountId: present(accountId, "the platform's account"),
+                universe: deployment.universe.toJSON(),
+                status: "enrolled",
+            };
+
+            return {
+                isolation: "sandbox",
+                isPublicOnly: false,
+                mail: mailConnector(
+                    "print",
+                    new PrintTransport((text) => environment.process.stdout.write(text)),
+                ),
+                publishers: [PLATFORM.handle, ...PLATFORM.publishers],
+                entitlements: "ignore",
+                domain: LOOPBACK_DOMAIN,
+                directory: located,
+                universe: deployment.universe.origin,
+                port: Number(origin.port),
+                localObjects: DESKTOP_OBJECTS,
+                ...distribution,
+                trees: Computer.ownedTrees(located),
+                keychain,
+                toolchain: async () =>
+                    (await import("@destack/package/toolchain")).Toolchain.workspace(),
+                configure: async (...args) =>
+                    (await import("@destack/check")).configurePackage(...args),
+                machineId: id,
+                enrollment,
+                process: {
+                    version: deployment.name,
+                    pid: environment.process.id,
+                    startedAt: environment.clock.now(),
+                },
+                shutdown: () =>
+                    this.scope.log.info("platform.machine.signaled", {
+                        "platform.machine.name": name,
+                    }),
+            };
+        });
 
         return started;
     }
@@ -1675,10 +1675,7 @@ export class LocalUniverse {
     }
 
     /** Serve a computer's requests and sockets once it starts, and the universe's at its origin. */
-    #listen(
-        computer: () => Computer | undefined,
-        universe: HostListening | undefined,
-    ): HostListening {
+    #listen(computer: () => Computer | undefined, universe: HostListening): HostListening {
         // listen through the computer's host
         const listening = () => {
             const started = computer();
@@ -1691,7 +1688,7 @@ export class LocalUniverse {
         // take each socket's events where it was accepted
         const accepted = new WeakSet<object>();
         const handler = (attachment: object) =>
-            universe !== undefined && accepted.has(attachment)
+            accepted.has(attachment)
                 ? universe.websocket
                 : present(listening(), "the started machine's listening").websocket;
 
@@ -1704,10 +1701,7 @@ export class LocalUniverse {
                 }
 
                 // send a request at the universe's origin to the universe
-                if (
-                    universe !== undefined &&
-                    this.deployment.universe.serves(request.url) !== undefined
-                ) {
+                if (this.deployment.universe.serves(request.url) !== undefined) {
                     const handed = await universe.fetch(request);
                     if (!(handed instanceof Response)) {
                         accepted.add(handed.attachment);
