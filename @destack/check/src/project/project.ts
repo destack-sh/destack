@@ -1007,13 +1007,13 @@ export class Project {
                 : [join(this.directory, "src/test/index.ts")]
             : undefined;
 
-        // split small scenario suites individually to avoid stragglers, and batch larger suites by worker count
+        // run each scenario file alone, and batch files with few or short tests
         const shardCount =
             options.mode === "watch"
                 ? 1
-                : target.tier === "scenario" && target.files.length <= workers * 2
+                : target.tier === "scenario" && options.grep === undefined
                   ? target.files.length
-                  : Math.min(workers, Math.max(1, target.files.length));
+                  : Math.min(workers, target.files.length);
         const shards = Array.from({ length: shardCount }, (_, shard) =>
             target.files.filter((_file, index) => index % shardCount === shard),
         ).filter((shard) => shard.length > 0);
