@@ -468,6 +468,36 @@ async function sharesOf(home: Served, person: Subject) {
     };
 }
 
+test("claim a share with an address at the first visit", async () => {
+    // share an article with the address of a person for some minutes
+    const { home, universe, person, share } = await openAddressed();
+    const first = await share(9);
+    await universe.simulation.idle();
+    const { updated: _, ...before } = await sharesOf(home, person.subject);
+
+    // open the space in two tabs at once, while another article is shared
+    const [second] = await Promise.all([
+        share(9),
+        TestHome.signIn(home, person),
+        TestHome.signIn(home, person),
+    ]);
+    await universe.simulation.idle();
+    const { updated, ...after } = await sharesOf(home, person.subject);
+
+    // expect the address before the visit, and the person once for both articles after it
+    const key = Contact.key(Contact.email(OTHER_EMAIL));
+    const rows = [first, second].map(({ id }) => [id, person.id]);
+    expect({ before, after }).toEqual({
+        before: { shares: [[first.id, key]], relations: [[ADDRESSEE, key]] },
+        after: { shares: rows, relations: [[COLLABORATOR, person.id]] },
+    });
+
+    // open it again, and expect nothing written
+    await TestHome.signIn(home, person);
+    await universe.simulation.idle();
+    expect(await sharesOf(home, person.subject)).toEqual({ ...after, updated });
+});
+
 test("relate a space to an address until its share ends", async () => {
     // share an article with an address, and end the share
     const { universe, home, person, owner, share } = await openAddressed();

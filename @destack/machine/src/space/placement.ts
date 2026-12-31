@@ -11,6 +11,7 @@ import {
 import { job } from "@destack/workflow";
 import { MAIN_DATABASE } from "@destack/installation/declare";
 import * as accountObject from "@destack/account/object";
+import { Addressee } from "@destack/account/server";
 import {
     ADMITTED_CONDITION,
     LIMIT_CONTROLLER,
@@ -47,6 +48,7 @@ import type { ObjectStore } from "@destack/object/server";
 import {
     AccessContext,
     Caller,
+    Contact,
     principal,
     Authorization,
     Relationship,
@@ -590,6 +592,78 @@ export class SpaceProjector {
                 row.machineId === null ? [] : [row.machineId],
             ),
         ];
+    }
+
+    /** Declare the projection of the shares with an address to the person who proves it. */
+    claims(store: ObjectStore): Projection {
+        return {
+            name: "destack.space.claim",
+            key: "id",
+            result: "process",
+            all: [{ table: accountObject.space.table, column: "id" }],
+            reads: [
+                // read the shares with addresses
+                {
+                    table: relationship.table,
+                    where: { subjectType: principal.contact.name },
+                    fields: ["subjectId", "expiresAt"],
+                    on: { id: "scope" },
+                },
+                // read the addresses of the people with a session
+                {
+                    table: accountObject.spaceSession.table,
+                    fields: ["email", "revokedAt"],
+                    on: { id: "spaceId" },
+                },
+            ],
+            project: async (key) => this.#claim(key, store),
+        };
+    }
+
+    /** Relate the people with a session to what the space shares with their address. */
+    async #claim(key: string, store: ObjectStore): Promise<void> {
+        // act only for the hosted space
+        if (key !== this.#spaceId) {
+            return;
+        }
+
+        // read the shares with addresses
+        const reader = this.#database.snapshot();
+        const scope = this.#spaceId;
+        const relationships = reader.read(relationship.table);
+        const shared = await relationships.findMany({
+            where: {
+                scope,
+                roleId: { isNotNull: true },
+                subject: { type: principal.contact.name },
+            },
+        });
+        if (shared.length === 0) {
+            return;
+        }
+
+        // read who proved one of the addresses at the space
+        const emails = shared.map(({ subject }) => Contact.read(subject.id).address);
+        const sessions = await reader.read(accountObject.spaceSession.table).findMany({
+            where: { space: { id: scope }, email: { in: emails }, revokedAt: { isNull: true } },
+        });
+        const people = new Map(sessions.map((session) => [session.scope, session.email]));
+
+        // relate each person the same way as their address
+        const now = store.clock.now();
+        for (const [person, email] of people) {
+            const subject = principal.user.reference(Scope.universe.id, person);
+            const contact = Contact.key(Contact.email(present(email, "the session's address")));
+            const owned = await relationships.findMany({ where: { scope, subject } });
+            const calls = Addressee.claim(
+                shared.filter((each) => each.subject.id === contact),
+                { subject, owned, now },
+            ).flat();
+            if (calls.length > 0) {
+                const id = RequestId.create(this.#environment);
+                await store.mutate(store.as(relationship, now), { id, calls }, { scope });
+            }
+        }
     }
 
     /** Declare the projection of the space's collaborators and addressees. */
