@@ -20,6 +20,9 @@ const EXCEPTION = "exception";
 /** The component appending exports, whose own requests are never repeated. */
 const INTAKE = "intake";
 
+/** The lowest severity a space stores, info of OpenTelemetry. */
+const INFO_SEVERITY = 9;
+
 /** The OTLP/HTTP signals by their paths below the mount's. */
 const SIGNALS: ReadonlyMap<string, OtlpSignal> = new Map([
     ["/traces", "traces"],
@@ -97,9 +100,14 @@ export class OtlpIntake {
             items.push(resource.items(visitor === undefined ? { issues } : { issues, visitor }));
         }
 
+        // skip logs below info, not those without a severity
+        const logs = items
+            .flatMap((each) => each.log)
+            .filter((entry) => entry.severity === 0 || entry.severity >= INFO_SEVERITY);
+
         // append the exceptions and the records in one mutation as the forwarder, a call per batch
         const appended = [
-            [log, items.flatMap((each) => each.log)],
+            [log, logs],
             [span, items.flatMap((each) => each.span)],
             [metric, items.flatMap((each) => each.metric)],
             [visit, items.flatMap((each) => each.visit)],
