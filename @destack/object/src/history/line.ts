@@ -2,7 +2,7 @@ import { argument, type Message, t } from "@destack/locale";
 import { type JsonValue, schema } from "@destack/schema";
 import { Subject } from "@destack/sync";
 import { type RoleName, Role } from "@destack/access";
-import { present } from "@destack/schema";
+import { type Identifier, present } from "@destack/schema";
 import type { MethodKind } from "../method/kind.ts";
 
 /**
@@ -71,22 +71,46 @@ const ROLE_TERMS: { readonly [Name in RoleName]: Message } = {
     Editor: t.context("label")`editor`,
 };
 
-/** A share: a subject's predefined role before and after. */
+/** A role as a share records it, with the name it had then. */
+const ShareRole = schema.object({
+    /** The role's identifier. */
+    id: schema.identifier("role"),
+    /** The role's name, such as "Editor". */
+    name: schema.string(),
+});
+/** A role as a share records it, with the name it had then. */
+export type ShareRole = schema.Infer<typeof ShareRole>;
+
+/** A share: a subject's role before and after. */
 export const RevisionShare = Object.assign(
     schema.object({
         /** The person or agent shared with, or anyone with the link. */
         subject: Subject,
-        /** The role before, null for a new share. */
-        before: schema.identifier("role").nullable(),
-        /** The role after, null for a revoke. */
-        after: schema.identifier("role").nullable(),
+        /** The role before, by identifier alone in an older revision, null for a new share. */
+        before: ShareRole.or(schema.identifier("role")).nullable(),
+        /** The role after, by identifier alone in an older revision, null for a revoke. */
+        after: ShareRole.or(schema.identifier("role")).nullable(),
     }),
     {
-        /** Read the word for a predefined role in a revision line, such as "editor". */
-        term(id: string): Message {
-            const role = present(Role.predefined(id), `the predefined role '${id}'`);
+        /** Read a role of a share, a predefined one where only its identifier is stored. */
+        role(stored: ShareRole | Identifier<"role">): ShareRole {
+            if (typeof stored !== "string") {
+                return stored;
+            }
+            const { id, name } = present(
+                Role.predefined(stored),
+                `the predefined role '${stored}'`,
+            );
 
-            return ROLE_TERMS[role.name];
+            return { id, name };
+        },
+
+        /** Read the text for a role in a revision line, such as "editor", else its name. */
+        term(stored: ShareRole | Identifier<"role">): Message | string {
+            const { id, name } = RevisionShare.role(stored);
+            const predefined = Role.predefined(id);
+
+            return predefined === undefined ? name : ROLE_TERMS[predefined.name];
         },
     },
 );

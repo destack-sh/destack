@@ -15,6 +15,7 @@ import {
     receipt,
     Shape,
     relationship,
+    role,
     TITLE_LINE,
 } from "@destack/object";
 import objectPackage from "@destack/object/package";
@@ -171,6 +172,43 @@ test("notify the person a document is shared with", async () => {
         entry.notice.reason,
     ]);
     expect(told).toEqual([["Launch plan: alice shared this with you", "share"]]);
+});
+
+test("notify a share by a role of the space", async () => {
+    // create a role
+    await using fixture = await TestNotification.open();
+    await fixture.space.role("Reader", [document.permission("read")], []);
+    const { database } = fixture.space;
+    const reader = present(
+        await database
+            .snapshot()
+            .read(role.table)
+            .findFirst({ where: { name: "Reader" } }),
+        "the role 'Reader'",
+    );
+
+    // share a document with bob by it
+    const { spaceId } = fixture.scope;
+    const plan = await fixture.call(
+        "alice",
+        document.call("create", { ...fixture.scope, title: "Launch plan", body: [] }),
+    );
+    await fixture.call(
+        "alice",
+        relationship.call("create", {
+            object: document.reference(spaceId, plan.id),
+            role: role.reference(spaceId, reader.id),
+            subject: fixture.subject("bob"),
+        }),
+    );
+    await fixture.simulation.idle();
+
+    // expect one notice without a text
+    const told = (await fixture.inbox("bob")).entries.map(({ notice: each }) => [
+        NotificationContent.of(each).line(),
+        each.body,
+    ]);
+    expect(told).toEqual([["Launch plan: alice shared this with you", ""]]);
 });
 
 test("notify a share with an email contact", async () => {
@@ -650,7 +688,7 @@ test("mention only readers of a guarded text, without its passage", async () => 
         "alice",
         document.call("create", { ...scope, title: "Launch plan", body: [] }),
     );
-    for (const [person, role] of [
+    for (const [person, given] of [
         ["bob", Role.VIEWER],
         ["carol", Role.EDITOR],
     ] as const) {
@@ -658,7 +696,7 @@ test("mention only readers of a guarded text, without its passage", async () => 
             "alice",
             relationship.call("create", {
                 object: document.reference(scope.spaceId, plan.id),
-                role,
+                role: given,
                 subject: fixture.subject(person),
             }),
         );

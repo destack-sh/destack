@@ -15,6 +15,7 @@ import {
     revision,
     type RevisionKind,
     type RevisionLine,
+    RevisionShare,
     textChunk,
 } from "@destack/object";
 import { InlineIcon, Mention } from "@destack/object/markdown";
@@ -239,7 +240,8 @@ async function notify(
         present(titles.get(Subject.key(subject)), `the title of '${subject.id}'`);
 
     // read the predefined role a share grants
-    const role = Role.predefined(session.share?.after ?? null);
+    const granted = session.share?.after ?? null;
+    const role = granted === null ? undefined : Role.predefined(RevisionShare.role(granted).id);
 
     // notify each rule from the position on
     for (const rule of rules.slice(start)) {
@@ -294,9 +296,9 @@ async function notify(
             if (text !== "") {
                 return text;
             }
-            // tell a share's recipient their role
-            else if (audience.kind === "shared" && role !== undefined) {
-                return locale.render(ROLE_TITLES[role.name]);
+            // describe a predefined role to a share's recipient
+            else if (audience.kind === "shared") {
+                return role === undefined ? "" : locale.render(ROLE_TITLES[role.name]);
             }
             // say when the object of a reminder starts, nothing for one that moved since
             else if (date !== null) {

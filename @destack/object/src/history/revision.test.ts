@@ -14,10 +14,19 @@ import { definePackage } from "../declare/package.ts";
 import { type Call, RequestId, Scope, Subject } from "@destack/sync";
 import { ObjectRemote } from "../client/index.ts";
 import { expect, expectTypeOf, onTestFinished, refusal, test } from "@destack/test";
-import { anyone, Contact, principal, relation, through, union, Role } from "@destack/access";
+import {
+    anyone,
+    Contact,
+    principal,
+    relation,
+    type RolePermission,
+    through,
+    union,
+    Role,
+} from "@destack/access";
 import { asc, type Condition, defineDatabase, eq, Expression, type LogPosition } from "@destack/db";
 import { TEST_SCOPE, TestDatabase } from "@destack/db/test";
-import { present, schema, type Identifier } from "@destack/schema";
+import { present, schema, Identifier } from "@destack/schema";
 import {
     Revision,
     revision,
@@ -45,9 +54,10 @@ import { subjectContext, testCallKey, testServerContext } from "@destack/object/
 import { request, type RequestInput } from "../../tests/fixture/request.ts";
 import objectPackage from "../package.ts";
 import { relationship } from "../access/relationship.ts";
+import { role, rolePermission } from "../access/role.ts";
 import { argument, Localization, plural, t } from "@destack/locale";
 import { ObjectStore } from "../server/store.ts";
-import { REVISION_MESSAGES } from "./line.ts";
+import { REVISION_MESSAGES, RevisionShare } from "./line.ts";
 import { RelationGraph } from "../query/query.ts";
 import type { ReadMoment } from "../replica/replica.ts";
 import * as audit from "../audit/index.ts";
@@ -107,6 +117,12 @@ const proposal = defineObject(
         update: method.update(),
     }),
 );
+
+/** The predefined roles as a share records them. */
+const roles = {
+    viewer: { id: Role.VIEWER.id, name: "Viewer" },
+    editor: { id: Role.EDITOR.id, name: "Editor" },
+};
 
 /** Binders that count the papers a reader sees in them. */
 const binder = defineObject(
@@ -841,7 +857,7 @@ test("record a link share as a grant to anyone", async () => {
         .lines(present(share, "the link's revision"), {})
         .map((line) => page.render(line, {}, localization, () => "anyone with the link"));
     expect([share?.share, texts]).toEqual([
-        { subject: everyone, before: null, after: Role.EDITOR.id },
+        { subject: everyone, before: null, after: roles.editor },
         [`shared with ${isolate("anyone with the link")} as ${isolate("editor")}`],
     ]);
 });
@@ -868,13 +884,74 @@ test("write a role change as one share revision", async () => {
     );
     expect([shares.map((each) => [each.kind, each.share]), texts]).toEqual([
         [
-            ["grant", { subject: bob, before: null, after: Role.VIEWER.id }],
-            ["grant", { subject: bob, before: Role.VIEWER.id, after: Role.EDITOR.id }],
+            ["grant", { subject: bob, before: null, after: roles.viewer }],
+            ["grant", { subject: bob, before: roles.viewer, after: roles.editor }],
         ],
         [
             [`shared with ${isolate("Bob")} as ${isolate("viewer")}`],
             [`changed ${isolate("Bob")} from ${isolate("viewer")} to ${isolate("editor")}`],
         ],
+    ]);
+});
+
+test("record shares by a role of the space", async () => {
+    // declare a role of the space on a page for bob, then remove it with its share
+    const { call, store, environment, at } = await servePages();
+    const created = await call(page, "create", { title: "Plan", body: "draft" });
+    const object = page.reference(spaceId, created.id);
+    const bob = principal.user.reference("universe", users.bob);
+    const manager = {
+        installationId: Identifier.create("installation", environment),
+        packageId: page.typeReference.packageId,
+        name: "reader",
+    };
+    const declare = async (permissions: RolePermission[]) =>
+        await store.mutate(store.as(role), {
+            calls: [
+                role.call("declare", {
+                    scope: spaceId,
+                    name: "Reader",
+                    description: "Reads pages",
+                    permissions,
+                    subjects: [bob],
+                    object,
+                    manager,
+                }),
+            ],
+            id: RequestId.create(environment),
+        });
+    await declare([page.permission("read")]);
+    await at(MINUTE);
+    await declare([]);
+
+    // expect the role's name in both revisions
+    const listed = await call(revision, "list", {});
+    const shares = listed.items
+        .filter((each) => each.share !== null)
+        .toSorted((left, right) => left.startedAt - right.startedAt);
+    const localization = Localization.of("en", [], { timeZone: "UTC" });
+    const write = (each: (typeof shares)[number]) =>
+        page.lines(each, {}).map((line) => page.render(line, {}, localization, () => "Bob"));
+    const granted = present(shares[0]?.share?.after, "the shared role");
+    const reader = { id: RevisionShare.role(granted).id, name: "Reader" };
+    expect(shares.map((each) => [each.kind, each.share, write(each)])).toEqual([
+        [
+            "grant",
+            { subject: bob, before: null, after: reader },
+            [`shared with ${isolate("Bob")} as ${isolate("Reader")}`],
+        ],
+        [
+            "revoke",
+            { subject: bob, before: reader, after: null },
+            [`stopped sharing with ${isolate("Bob")} as ${isolate("Reader")}`],
+        ],
+    ]);
+
+    // read a share stored with its role's identifier alone
+    const stored = present(shares[0], "the first share");
+    const earlier = { subject: bob, before: null, after: Role.VIEWER.id };
+    expect(write({ ...stored, share: earlier })).toEqual([
+        `shared with ${isolate("Bob")} as ${isolate("viewer")}`,
     ]);
 });
 
@@ -914,7 +991,7 @@ test("move a claimed share to its person", async () => {
         .filter((each) => each.share !== null)
         .toSorted((left, right) => left.startedAt - right.startedAt)
         .map(({ kind, share, caller, changes }) => ({ kind, share, caller: caller.id, changes }));
-    const [viewer, editor] = [Role.VIEWER.id, Role.EDITOR.id];
+    const { viewer, editor } = roles;
     const by = { caller: users.alice };
     expect(shares).toEqual([
         {
@@ -957,12 +1034,12 @@ test("write the caller's own share as joining and leaving", async () => {
     );
     const own = {
         ...grant,
-        share: { subject: grant.caller, before: null, after: Role.EDITOR.id },
+        share: { subject: grant.caller, before: null, after: roles.editor },
     };
     const left = { ...grant, kind: "revoke" as const };
     const leaving = {
         ...left,
-        share: { subject: grant.caller, before: Role.EDITOR.id, after: null },
+        share: { subject: grant.caller, before: roles.editor, after: null },
     };
     const localization = Localization.of("en", [], { timeZone: "UTC" });
     const texts = [own, leaving].map((each) =>
@@ -1611,6 +1688,8 @@ async function servePages(added: readonly ObjectType[] = []) {
         badge,
         textChunk,
         relationship,
+        role,
+        rolePermission,
     ];
     const databaseOf = (further: readonly ObjectType[]) =>
         defineDatabase({

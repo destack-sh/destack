@@ -35,6 +35,7 @@ import {
     Manager,
     type Explanation,
     accessRelationship,
+    accessRole,
     Relationship,
     Role,
 } from "@destack/access";
@@ -191,7 +192,7 @@ import { Observable } from "../client/observable.ts";
 import { Outbox, type OutboxOptions } from "./outbox.ts";
 import { ACTION_KIND, PackageDescription } from "../declare/description.ts";
 import { TrackedHistory } from "./tracked.ts";
-import type { RevisionShare } from "../history/line.ts";
+import type { RevisionShare, ShareRole } from "../history/line.ts";
 import { Settlement } from "./settlement.ts";
 import { TelemetryScope } from "@destack/telemetry";
 import type { Execution } from "../method/execution.ts";
@@ -7103,7 +7104,7 @@ export class ObjectStore {
             }
             // record its role change
             else {
-                for (const share of ObjectStore.#share(object, change)) {
+                for (const share of await ObjectStore.#share(context, object, change)) {
                     await TrackedHistory.share(context, object, type, share, from);
                 }
             }
@@ -7111,7 +7112,11 @@ export class ObjectStore {
     }
 
     /** Read a relationship change as a share. */
-    static #share(reference: ObjectReference, change: RowChange): RevisionShare[] {
+    static async #share(
+        context: MethodCall,
+        reference: ObjectReference,
+        change: RowChange,
+    ): Promise<RevisionShare[]> {
         // read each side's share role on this object
         const role = (row: Row | null) => {
             // skip a missing side
@@ -7119,14 +7124,12 @@ export class ObjectStore {
                 return undefined;
             }
             const relationship = Relationship.decode(Table.record(accessRelationship, row));
-            const predefined =
-                "role" in relationship ? Role.predefined(relationship.role) : undefined;
             const isOwn =
                 ObjectReference.key(relationship.object) === ObjectReference.key(reference);
 
-            return predefined === undefined || !isOwn
+            return !("role" in relationship) || !isOwn
                 ? undefined
-                : { subject: relationship.subject, role: predefined.id };
+                : { subject: relationship.subject, role: relationship.role };
         };
         const before = role(change.before);
         const after = role(change.after);
@@ -7137,7 +7140,32 @@ export class ObjectStore {
             return [];
         }
 
-        return [{ subject, before: before?.role ?? null, after: after?.role ?? null }];
+        // record each role with its name
+        const named = async (side: typeof before) =>
+            side === undefined ? null : await ObjectStore.#shareRole(context, side.role);
+
+        return [{ subject, before: await named(before), after: await named(after) }];
+    }
+
+    /** Read the name of a role a share gives, also of one the transaction removed. */
+    static async #shareRole(context: MethodCall, id: string): Promise<ShareRole> {
+        // read a predefined role
+        const predefined = Role.predefined(id);
+        if (predefined !== undefined) {
+            return { id: predefined.id, name: predefined.name };
+        }
+
+        // read a role of the scope, else the row the transaction removed
+        const { transaction } = context;
+        const role = await transaction
+            .read(accessRole)
+            .findFirst({ where: { id: schema.identifier("role").parse(id) } });
+        const removed = transaction.changes.changes.find(
+            ({ table, before }) => table === accessRole && before?.["id"] === id,
+        )?.before;
+        const row = role ?? Table.record(accessRole, present(removed, `the role '${id}'`));
+
+        return { id: row.id, name: row.name };
     }
 
     /** List an object's history relations whose rows the call's transaction wrote. */
