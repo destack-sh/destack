@@ -140,9 +140,8 @@ function Errored(
     const shown = () => ViewState.of(properties.failure);
     const isPassing = () =>
         shown() === "failed" || (shown() !== "starting" && Failure.isTransient(properties.failure));
-    const isRetried = () =>
-        isPassing() &&
-        (properties.retry !== null || RELOADED_REASONS.has(properties.failure.reason));
+    const isReloaded = () => RELOADED_REASONS.has(properties.failure.reason);
+    const isRetried = () => isPassing() && (properties.retry !== null || isReloaded());
     const isPage = () => properties.room !== "part";
     const isSignedOut = () =>
         shown() === "unauthorized" && properties.failure.reason !== "SESSION_UNAUTHENTICATED";
@@ -217,7 +216,7 @@ function Errored(
 
     // draw again, or load the page again where only a new page recovers
     const retry = () => {
-        if (RELOADED_REASONS.has(properties.failure.reason)) {
+        if (isReloaded()) {
             navigation.reload();
         } else {
             properties.retry?.();
@@ -300,7 +299,11 @@ function Errored(
                     </Button>
                 ) : isRetried() ? (
                     <Button variant="outline" onClick={retry}>
-                        {locale().render(t.context("action")`Try again`)}
+                        {locale().render(
+                            isReloaded()
+                                ? t.context("action")`Reload`
+                                : t.context("action")`Try again`,
+                        )}
                     </Button>
                 ) : undefined}
             </EmptyContent>
