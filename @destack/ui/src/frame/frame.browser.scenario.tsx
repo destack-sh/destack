@@ -1,10 +1,11 @@
 import { t } from "@destack/locale";
-import { defineAction } from "@destack/object";
+import { defineAction, favorite, Place } from "@destack/object";
 import { defineScenario } from "@destack/scenario";
 import {
     createSignal,
     handle,
     type JSX,
+    place,
     Show,
     useClient,
     useQuery,
@@ -179,11 +180,13 @@ function Article(): JSX.Element {
     return (
         <Show when={articles()[0]}>
             {(row) => (
-                <FrameHeader>
-                    <FrameObjectActions object={article} row={row()}>
-                        <Button size="sm">Publish</Button>
-                    </FrameObjectActions>
-                </FrameHeader>
+                <div ref={place(() => Place.current(article.reference(row().scope, row().id)))}>
+                    <FrameHeader>
+                        <FrameObjectActions object={article} row={row()}>
+                            <Button size="sm">Publish</Button>
+                        </FrameObjectActions>
+                    </FrameHeader>
+                </div>
             )}
         </Show>
     );
@@ -193,7 +196,7 @@ function Article(): JSX.Element {
 const articles = defineView({
     name: "articles",
     title: t.context("title")`Notes`,
-    objects: [article],
+    objects: [article, favorite],
     routes: [
         defineRoute("/", {
             title: t.context("title")`Notes`,
@@ -226,6 +229,10 @@ export const frameObject = defineScenario({
                 { count: { role: "button", name: "Copy link" }, is: 0 },
                 { count: { role: "button", name: "Favorite" }, is: 1 },
             ],
+        },
+        {
+            click: { role: "button", name: "Favorite" },
+            then: [{ count: { css: "[aria-pressed=true]" }, is: 1 }],
         },
     ],
 });

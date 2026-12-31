@@ -1,9 +1,17 @@
 import { plural, t } from "@destack/locale";
 import { Rating } from "@destack/schema";
+import * as style from "@destack/style";
+import { swatch } from "@destack/theme/tokens.stylex";
 import { For, type JSX, useLocale } from "@destack/view";
 import { Icon } from "../icon/index.ts";
 import { ToggleGroup, ToggleGroupItem } from "../toggle-group/index.ts";
 import type { InputProperties } from "./input.tsx";
+
+/** The styles of a rating. */
+const styles = style.create({
+    // color a given star
+    star: { color: swatch.yellowMark },
+});
 
 /** The most stars a rating shows by default, as rating widgets show five. */
 const STARS = 5;
@@ -39,7 +47,10 @@ export function RatingInput(
                             )`${plural(star, { one: "# star", other: "# stars" })}`,
                         )}
                     >
-                        <Icon icon={star <= rating() ? "fill/star" : "star"} />
+                        <Icon
+                            icon={star <= rating() ? "fill/star" : "star"}
+                            xstyle={star <= rating() && styles.star}
+                        />
                     </ToggleGroupItem>
                 )}
             </For>
