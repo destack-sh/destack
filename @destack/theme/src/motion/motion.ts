@@ -168,7 +168,7 @@ export const transition = style.create({
     },
     /** A surface taking or losing the hover layer, such as a row, a tab or a button. */
     hover: {
-        transitionProperty: "background-color, color, border-color",
+        transitionProperty: "background-color, color, border-color, opacity",
         transitionDuration: motion.durationShort,
         transitionTimingFunction: motion.easingStandard,
     },

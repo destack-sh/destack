@@ -81,7 +81,7 @@ export const state = style.create({
             ":is([data-menu-open])": color.hover,
             ":hover": { default: null, [media.hover]: color.hover },
         },
-        transitionProperty: "background-color, color, border-color",
+        transitionProperty: "background-color, color, border-color, opacity",
         transitionDuration: motion.durationShort,
         transitionTimingFunction: motion.easingStandard,
     },
