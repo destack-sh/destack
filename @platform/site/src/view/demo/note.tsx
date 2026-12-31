@@ -22,9 +22,9 @@ import {
 import { isMotionReduced, ListTransition } from "@destack/view/motion";
 import { type Demo, useDemo } from "./demo";
 import { Marker } from "./marker";
-import { ChipLabel, ContactFace, ObjectChip, Reactions } from "./part";
+import { ContactFace, Reactions } from "./part";
 import { Rich } from "./rich";
-import { mentions, type Note, NOTE_LIMIT, notesOf, type Say } from "./comment";
+import { type Note, NOTE_LIMIT, notesOf, type Say } from "./comment";
 
 /** The canvas line width of an arrow, the canvas's medium stroke. */
 const STROKE = 3;
@@ -59,10 +59,13 @@ const NUDGES = [
 ] as const;
 
 /** What a covered pixel costs on what the notes are on, and on the app around. */
-const COST = { area: 12, app: 1 } as const;
+const COST = { area: 12, app: 4 } as const;
 
 /** What a pixel of distance costs, as much as covering a line of the app a quarter card wide. */
 const DISTANCE_COST = 60;
+
+/** What a pixel off the level of the element costs, so a card stands beside it. */
+const LEVEL_COST = 30;
 
 /** What a card on the other side costs, as much as an arrow across most of the app. */
 const SIDE_COST = 48_000;
@@ -92,28 +95,55 @@ const APPS =
 /** What shows only a part of its content at a time: an app, a phone, or a conversation. */
 const PAGES = '[data-component="SitePage"], [data-note="messages"]';
 
-/** How far an arrow bends off its straight line, as a share of its length. */
-const BEND = 0.22;
+/** Where an arrow may leave a card and reach an element, as shares of a side. */
+const SHARES = [0.2, 0.5, 0.8] as const;
 
-/** The most pixels an arrow bends, so a long one stays near its line. */
-const BEND_LIMIT = 34;
+/** The pixels an arrow heads straight out of a card, and straight at its element. */
+const LEAD = 12;
+
+/** The points along an arrow that are checked for what it crosses. */
+const SAMPLES = 20;
+
+/** What each such point costs in pixels of length: over text or a control, and over a card. */
+const CROSSING_COST = { obstacle: 60, card: 600 } as const;
+
+/** The controls and pictures an arrow should not cross, besides text. */
+const OBSTACLES = "button, input, img, [data-app]";
 
 /** An arrow with an open head at its end. */
 const ENDS: ArrowEnds = { kind: "arrow", startHead: "none", endHead: "arrow" };
 
-/** A side of a box. */
-type Side = "top" | "right" | "bottom" | "left";
+/** The sides of a box, each with the direction out of it. */
+const SIDES = {
+    top: { x: 0, y: -1 },
+    right: { x: 1, y: 0 },
+    bottom: { x: 0, y: 1 },
+    left: { x: -1, y: 0 },
+} as const satisfies Readonly<Record<string, Point>>;
 
-/** The pixels from which a card stands beside its element, its arrow level. */
-const ASIDE = 12;
-
-/** The side across from each side. */
-const ACROSS: Readonly<Record<Side, Side>> = {
-    top: "bottom",
-    right: "left",
-    bottom: "top",
-    left: "right",
+/** A place on a side of a box. */
+type Anchor = {
+    /** The side. */
+    readonly side: keyof typeof SIDES;
+    /** How far along the side, from 0 to 1. */
+    readonly share: number;
 };
+
+/** Where an arrow leaves its card and where it reaches the element. */
+type Route = {
+    /** Its start on the card. */
+    readonly start: Anchor;
+    /** Its end on the element. */
+    readonly end: Anchor;
+};
+
+/** The places on the sides of a box where an arrow may start or end. */
+const ANCHORS: readonly Anchor[] = (["top", "right", "bottom", "left"] as const).flatMap((side) =>
+    SHARES.map((share) => ({ side, share })),
+);
+
+/** The routes an arrow may take. */
+const ROUTES: readonly Route[] = ANCHORS.flatMap((start) => ANCHORS.map((end) => ({ start, end })));
 
 /** The size of a card. */
 type Size = {
@@ -145,6 +175,12 @@ type Place = {
     readonly isMoved: boolean;
 };
 
+/** A card's place with the route of its arrow. */
+type RoutedPlace = Place & {
+    /** The route. */
+    readonly route: Route;
+};
+
 /** The notes on what the demo shows: those whose elements are in view, and their boxes. */
 export class NoteState {
     /** The box of each note's element, once measured. */
@@ -158,7 +194,7 @@ export class NoteState {
     constructor(demo: Accessor<Demo>, section: Accessor<HTMLElement | undefined>) {
         // read the notes on the place shown
         const environment = useEnvironment();
-        const all = createMemo(() => notesOf(demo().shot(), demo().form()), {
+        const all = createMemo(() => notesOf(demo()), {
             equals: isSameNotes,
         });
 
@@ -312,14 +348,12 @@ export function NoteList(properties: { readonly state: NoteState }) {
                                     <NoteNumber number={index() + 1} />
                                     <div>
                                         <For each={note.says}>
-                                            {(say) => (
-                                                <Rich message={say.text}>
-                                                    {(name) => <Chip name={name} />}
-                                                </Rich>
-                                            )}
+                                            {(say) => <Rich message={say.text} />}
                                         </For>
                                     </div>
-                                    <Reactions reactions={note.reactions} />
+                                    <div {...style.attrs(styles.under)}>
+                                        <Reactions reactions={note.reactions} />
+                                    </div>
                                 </div>
                             )}
                         </For>
@@ -371,12 +405,12 @@ export function Notes(properties: { readonly state: NoteState }) {
     };
 
     // place each card that covers neither another card nor another note's element
-    const places = createMemo<ReadonlyMap<Note, Place>>((before) => {
+    const places = createMemo<ReadonlyMap<Note, RoutedPlace>>((before) => {
         // leave a narrow window to the list
         const section = properties.state.section();
         const placed = new Map<Note, Place>();
         if (section === undefined || window.innerWidth < WIDE) {
-            return placed;
+            return new Map();
         }
 
         // place one after another, half of them on each side
@@ -410,7 +444,17 @@ export function Notes(properties: { readonly state: NoteState }) {
             }
         }
 
-        return placed;
+        // run the arrows once every card stands
+        const obstacles = [...boxesIn(section, OBSTACLES), ...textBoxesIn(section)];
+        const all = [...placed.values()].map(({ card }) => card);
+
+        return new Map(
+            [...placed].map(([note, place]) => {
+                const others = all.filter((card) => card !== place.card);
+
+                return [note, { ...place, route: routeOf(place, obstacles, others) }];
+            }),
+        );
     });
 
     // draw each card placed, until the motion of its leaving ends
@@ -592,14 +636,14 @@ function shiftOf({ card, box }: Place): Point {
 /** Draw a note as a card with an arrow to its element, at its last place while it leaves. */
 function Card(properties: {
     readonly note: Note;
-    readonly place: Place | undefined;
+    readonly place: RoutedPlace | undefined;
     readonly index: number;
     readonly attributes: ReturnType<ListTransition<Note>["attributes"]>;
     readonly onMove: (to: Point) => void;
     readonly onClose: () => void;
 }) {
     // remember the last place
-    const place = createMemo<Place>((before) =>
+    const place = createMemo<RoutedPlace>((before) =>
         present(properties.place ?? before, "a place for the card"),
     );
 
@@ -618,7 +662,7 @@ function Card(properties: {
 /** Draw a card at its place, its arrow attached while it glides. */
 function PlacedCard(properties: {
     readonly note: Note;
-    readonly place: Place;
+    readonly place: RoutedPlace;
     readonly index: number;
     readonly attributes: ReturnType<ListTransition<Note>["attributes"]>;
     readonly onMove: (to: Point) => void;
@@ -628,7 +672,7 @@ function PlacedCard(properties: {
     const locale = useLocale();
     const [card, setCard] = createSignal<HTMLElement>();
     const box = useGlide(() => properties.place, card);
-    const line = () => arrowOf(box(), properties.place.box);
+    const line = () => lineOf(box(), properties.place.box, properties.place.route);
 
     // come in after the cards before it, from its element
     const isLeaving = () => properties.attributes.inert;
@@ -747,35 +791,9 @@ function Message(properties: { readonly say: Say }) {
                 <div {...style.attrs(styles.author)}>
                     {demo().space.contacts.find(properties.say.author)?.title}
                 </div>
-                <Rich message={properties.say.text}>{(name) => <Chip name={name} />}</Rich>
+                <Rich message={properties.say.text} />
             </div>
         </div>
-    );
-}
-
-/** Draw a mention as a chip, which opens its object if any. */
-function Chip(properties: { readonly name: string }) {
-    // find the object mentioned
-    const demo = useDemo();
-    const locale = useLocale();
-    const mention = () => present(mentions[properties.name], `mention ${properties.name}`);
-    const object = () => {
-        const id = mention().object;
-
-        return id === undefined ? undefined : demo().space.find(id);
-    };
-
-    return (
-        <Show
-            when={object()}
-            fallback={
-                <ChipLabel icon={mention().icon} hue={mention().hue}>
-                    {locale().render(mention().label)}
-                </ChipLabel>
-            }
-        >
-            {(shown) => <ObjectChip object={shown()} />}
-        </Show>
     );
 }
 
@@ -824,12 +842,31 @@ function boxesIn(section: HTMLElement, selector: string): readonly Box[] {
     );
 }
 
+/** Find the boxes of the text in the section, less that of the notes. */
+function textBoxesIn(section: HTMLElement): readonly Box[] {
+    // walk over the text of the demo
+    const origin = section.getBoundingClientRect();
+    const walker = document.createTreeWalker(section, NodeFilter.SHOW_TEXT, (node) =>
+        node.parentElement?.closest("[data-notes]") === null
+            ? NodeFilter.FILTER_ACCEPT
+            : NodeFilter.FILTER_REJECT,
+    );
+    const range = document.createRange();
+    const boxes: Box[] = [];
+    for (let node = walker.nextNode(); node !== null; node = walker.nextNode()) {
+        range.selectNodeContents(node);
+        boxes.push(...[...range.getClientRects()].map((rectangle) => boxIn(rectangle, origin)));
+    }
+
+    return boxes;
+}
+
 /** Find the boxes of the notes' elements. */
 function boxesOf(section: HTMLElement, found: ReadonlyMap<Note, Element>): ReadonlyMap<Note, Box> {
     const origin = section.getBoundingClientRect();
 
     return new Map(
-        [...found].map(([note, element]) => [note, boxIn(element.getBoundingClientRect(), origin)]),
+        [...found].map(([note, element]) => [note, boxIn(Marker.boxOf(element), origin)]),
     );
 }
 
@@ -967,6 +1004,7 @@ function placeOf(box: Box, size: Size, around: Surroundings): Place | undefined 
         sum(areas.map((area) => overlapOf(card, area))) * COST.area +
         sum(apps.map((app) => overlapOf(card, app))) * COST.app +
         distanceOf(card, box) * DISTANCE_COST +
+        Math.abs(card.y + card.height / 2 - (box.y + box.height / 2)) * LEVEL_COST +
         (isLeft(card) === around.isLeft ? 0 : SIDE_COST) +
         (before === undefined || (card.x === before.x && card.y === before.y) ? 0 : MOVE_COST);
     const [best] = room
@@ -997,34 +1035,125 @@ function distanceOf(one: Box, other: Box): number {
     return Math.hypot(Math.max(0, across), Math.max(0, down));
 }
 
-/** Run the arrow of a card to the nearest side of what it is on. */
-function arrowOf(card: Box, box: Box) {
-    // compare how far the card is off each side
-    const off: Readonly<Record<Side, number>> = {
-        top: box.y - (card.y + card.height),
-        right: card.x - (box.x + box.width),
-        bottom: card.y - (box.y + box.height),
-        left: box.x - (card.x + card.width),
-    };
-    const beside = (["left", "right"] as const).find((each) => off[each] > ASIDE);
-    const side = beside ?? (off.top > off.bottom ? "top" : "bottom");
+/** Pick the route of an arrow that is short and crosses the least. */
+function routeOf({ card, box }: Place, obstacles: readonly Box[], cards: readonly Box[]): Route {
+    // look only at what stands between, and not around the element
+    const area = joined(card, box);
+    const near = obstacles.filter((each) => isOverlapping(each, area) && !isOverlapping(each, box));
 
-    return lineOf(card, box, side);
+    // add up what each route crosses
+    const costOf = (route: Route) => {
+        // measure its length
+        const points = pointsOf(lineOf(card, box, route));
+        const length = sum(
+            points.slice(1).map((point, index) => {
+                const last = present(points[index], "the point before");
+
+                return Math.hypot(point.x - last.x, point.y - last.y);
+            }),
+        );
+
+        // count the points over what stands in its way
+        const crossed = (boxes: readonly Box[]) =>
+            points.filter((point) => boxes.some((each) => isInside(point, each))).length;
+
+        return (
+            length +
+            crossed(near) * CROSSING_COST.obstacle +
+            crossed([...cards, card, box]) * CROSSING_COST.card +
+            (isOutward(card, box, route) ? 0 : CROSSING_COST.card)
+        );
+    };
+    const [best] = ROUTES.map((route) => ({ route, cost: costOf(route) })).toSorted(
+        (one, other) => one.cost - other.cost,
+    );
+
+    return present(best, "a route").route;
 }
 
-/** Run an arrow from a card back to a side of a box, bent to one side. */
-function lineOf(card: Box, box: Box, side: Side) {
-    // join the middles of the sides that face each other
-    const start = sideOf(card, ACROSS[side], 0);
-    const end = sideOf(box, side, CLEARANCE);
-    const length = Math.hypot(end.x - start.x, end.y - start.y);
-    const bend = Math.min(BEND, BEND_LIMIT / Math.max(1, length));
+/** Report whether an arrow heads out of its card, and comes at its element from outside. */
+function isOutward(card: Box, box: Box, route: Route): boolean {
+    // compare the pull with the directions out of both
+    const { start, pull, end } = bendOf(card, box, route);
+    const out = SIDES[route.start.side];
+    const back = SIDES[route.end.side];
+
+    return (
+        (pull.x - start.x) * out.x + (pull.y - start.y) * out.y >= LEAD / 2 &&
+        (pull.x - end.x) * back.x + (pull.y - end.y) * back.y >= LEAD / 2
+    );
+}
+
+/** Find the ends of an arrow and the point that pulls it, so it arrives square to its side. */
+function bendOf(card: Box, box: Box, route: Route) {
+    // stand on both sides, off the element
+    const start = anchorOf(card, route.start, 0);
+    const end = anchorOf(box, route.end, CLEARANCE);
+    const isLevel = SIDES[route.start.side].x !== 0;
+
+    // pull level with a side, and above or below a top or bottom
+    const pull =
+        SIDES[route.end.side].x === 0
+            ? { x: end.x, y: isLevel ? start.y : (start.y + end.y) / 2 }
+            : { x: isLevel ? (start.x + end.x) / 2 : start.x, y: end.y };
+
+    return { start, pull, end };
+}
+
+/** Run an arrow from a card to a box along a route. */
+function lineOf(card: Box, box: Box, route: Route) {
+    // put the middle half way to the pull
+    const { start, pull, end } = bendOf(card, box, route);
     const middle = {
-        x: (start.x + end.x) / 2 - (end.y - start.y) * bend,
-        y: (start.y + end.y) / 2 + (end.x - start.x) * bend,
+        x: pull.x / 2 + (start.x + end.x) / 4,
+        y: pull.y / 2 + (start.y + end.y) / 4,
     };
 
     return { start, middle, end, corners: [] };
+}
+
+/** List points along an arrow, less its ends. */
+function pointsOf({ start, middle, end }: ReturnType<typeof lineOf>): readonly Point[] {
+    return Array.from({ length: SAMPLES - 1 }, (_, index) => {
+        // weigh the ends and the middle of the curve
+        const share = (index + 1) / SAMPLES;
+        const first = (1 - share) * (1 - 2 * share);
+        const second = 4 * share * (1 - share);
+        const third = share * (2 * share - 1);
+
+        return {
+            x: start.x * first + middle.x * second + end.x * third,
+            y: start.y * first + middle.y * second + end.y * third,
+        };
+    });
+}
+
+/** Find a place on a side of a box, some pixels off it. */
+function anchorOf({ x, y, width, height }: Box, { side, share }: Anchor, distance: number): Point {
+    const out = SIDES[side];
+
+    return {
+        x: x + (out.x === 0 ? width * share : (width * (out.x + 1)) / 2 + out.x * distance),
+        y: y + (out.y === 0 ? height * share : (height * (out.y + 1)) / 2 + out.y * distance),
+    };
+}
+
+/** Find the box around two boxes. */
+function joined(one: Box, other: Box): Box {
+    const x = Math.min(one.x, other.x);
+    const y = Math.min(one.y, other.y);
+
+    return {
+        x,
+        y,
+        width: Math.max(one.x + one.width, other.x + other.width) - x,
+        height: Math.max(one.y + one.height, other.y + other.height) - y,
+    };
+}
+
+/** Report whether a point is in a box. */
+function isInside(point: Point, { x, y, width, height }: Box): boolean {
+    return point.x > x && point.x < x + width && point.y > y && point.y < y + height;
 }
 
 /** Report whether two boxes overlap. */
@@ -1038,26 +1167,13 @@ function isOverlapping(one: Box, other: Box): boolean {
 }
 
 /** Read a rectangle on screen as a box in the section. */
-function boxIn(rectangle: DOMRect, origin: DOMRect): Box {
+function boxIn(rectangle: Box, origin: DOMRect): Box {
     return {
-        x: rectangle.left - origin.left,
-        y: rectangle.top - origin.top,
+        x: rectangle.x - origin.x,
+        y: rectangle.y - origin.y,
         width: rectangle.width,
         height: rectangle.height,
     };
-}
-
-/** Read the middle of a box's side, some pixels off it. */
-function sideOf({ x, y, width, height }: Box, side: Side, distance: number) {
-    if (side === "top") {
-        return { x: x + width / 2, y: y - distance };
-    } else if (side === "bottom") {
-        return { x: x + width / 2, y: y + height + distance };
-    } else if (side === "left") {
-        return { x: x - distance, y: y + height / 2 };
-    } else {
-        return { x: x + width + distance, y: y + height / 2 };
-    }
 }
 
 /** Draw a line in along its length. */
@@ -1111,8 +1227,11 @@ const styles = style.create({
         alignItems: "start",
         columnGap: space[2],
         display: "grid",
-        gridTemplateColumns: "auto minmax(0, 1fr) auto",
+        gridTemplateColumns: "auto minmax(0, 1fr)",
+        rowGap: space[1],
     },
+    // stand under the text, beside the number
+    under: { gridColumnStart: 2 },
     numbers: {
         display: { default: "none", [media.maxLg]: "block" },
         inset: 0,
