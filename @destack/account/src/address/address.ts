@@ -9,7 +9,7 @@ import { BOOKMARK_HEADER } from "@destack/object/client";
 import { RepositoryName } from "@destack/package";
 import { ObjectReference } from "@destack/sync";
 import { Label } from "./label.ts";
-import { APPROVAL_REQUEST_PATH, STOP_PATH } from "../authentication/path.ts";
+import { STOP_PATH } from "../authentication/path.ts";
 
 /** The longest DNS label, which one wildcard certificate covers (RFC 1035 2.3.4). */
 const LABEL_LENGTH = 63;
@@ -88,7 +88,6 @@ export const UNIVERSE_PAGES = {
     signOut: "sign-out",
     consent: "consent",
     verification: "verification",
-    approval: "approval",
     grants: "grants",
     stop: "stop",
     security: "security",
@@ -124,7 +123,6 @@ export const ObjectPermalink = {
 /** What a path at the universe's origin addresses. */
 export type UniversePath =
     | "issuer"
-    | "approval"
     | "stop"
     | "link"
     | "object"
@@ -202,9 +200,7 @@ export class UniverseOrigin {
     /** Read what a path addresses below a universe's origin. */
     static path(pathname: string): UniversePath | undefined {
         // read the paths the universe answers before the issuer's, which they are below
-        if (pathname === `${OAUTH_PATH}${APPROVAL_REQUEST_PATH}`) {
-            return "approval";
-        } else if (pathname === `${OAUTH_PATH}${STOP_PATH}`) {
+        if (pathname === `${OAUTH_PATH}${STOP_PATH}`) {
             return "stop";
         } else if (pathname === OAUTH_PATH || pathname.startsWith(`${OAUTH_PATH}/`)) {
             return "issuer";
