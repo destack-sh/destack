@@ -279,6 +279,7 @@ export function stubPopovers(): void {
     const show = Object.getOwnPropertyDescriptor(prototype, "showPopover");
     const hide = Object.getOwnPropertyDescriptor(prototype, "hidePopover");
     const matches = Object.getOwnPropertyDescriptor(Element.prototype, "matches");
+    const closest = Object.getOwnPropertyDescriptor(Element.prototype, "closest");
     const original: unknown = matches?.value;
     if (typeof original !== "function") {
         throw new TypeError("element matches method is missing");
@@ -322,6 +323,14 @@ export function stubPopovers(): void {
             return match(this, selectors.replaceAll(":popover-open", "[data-popover-open]"));
         },
     });
+    Object.defineProperty(Element.prototype, "closest", {
+        configurable: true,
+        value(this: Element, selectors: string): Element | null {
+            return this.matches(selectors)
+                ? this
+                : (this.parentElement?.closest(selectors) ?? null);
+        },
+    });
 
     // toggle the popover a clicked button targets, as its default action
     document.addEventListener("click", toggleTarget);
@@ -332,6 +341,7 @@ export function stubPopovers(): void {
         restore(prototype, "showPopover", show);
         restore(prototype, "hidePopover", hide);
         restore(Element.prototype, "matches", matches);
+        restore(Element.prototype, "closest", closest);
 
         // stop toggling targets
         document.removeEventListener("click", toggleTarget);
