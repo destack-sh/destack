@@ -28,7 +28,7 @@ export const BrowserEnvironment = {
             clock: BrowserClock.system,
             // keep the realm's context, which the build carries across awaits
             telemetry: Telemetry.none(BrowserClock.system, BrowserContext.install()),
-            network: { ...Network.browser, origin: location.origin },
+            network: Network.browser(location.origin),
             workers: WorkerHost.system,
             storage: Storage.system,
             locks: LockManager.system,

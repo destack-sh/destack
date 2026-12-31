@@ -21,7 +21,7 @@ test("stream bodies until abort", async () => {
     // read the first chunk, then abort the request and read again
     try {
         const aborting = new AbortController();
-        const response = await Network.browser.fetch(
+        const response = await Network.browser("http://localhost").fetch(
             new Request(listener.url, { signal: aborting.signal }),
         );
         if (response.body === null) {
@@ -62,12 +62,14 @@ test("read a closed peer as unavailable in the browser's fetch", async () => {
     await listener.stop();
 
     // fetch it, reading the refusal as its caller does
-    const refusal = await Network.browser.fetch(new Request(url)).then(
-        () => {
-            throw new TypeError("the closed peer answered");
-        },
-        (error: unknown) => Failure.of(error),
-    );
+    const refusal = await Network.browser("http://localhost")
+        .fetch(new Request(url))
+        .then(
+            () => {
+                throw new TypeError("the closed peer answered");
+            },
+            (error: unknown) => Failure.of(error),
+        );
 
     expect([refusal.reason, refusal.code, Failure.isTransient(refusal)]).toEqual([
         "FETCH_UNAVAILABLE",
