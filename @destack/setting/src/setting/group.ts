@@ -39,6 +39,7 @@ export const SettingPage = schema.enum([
     "agents",
     "space",
     "roles",
+    "tags",
     "groups",
 ]);
 /** A page of the settings with groups of the engine. */
