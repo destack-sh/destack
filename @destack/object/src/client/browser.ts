@@ -390,14 +390,21 @@ export class ChannelReplica<
         if (lacking.length === 0) {
             return;
         }
-        const declared = lacking.map((reference) => {
-            const key = ObjectTypeReference.key(reference);
-
-            return present(pool.objects.get(key), `the type ${key}`);
-        });
+        const declared = lacking.flatMap(
+            (reference) => pool.objects.get(ObjectTypeReference.key(reference)) ?? [],
+        );
 
         // tell the tab's readers, with the types' extensions
         this.$objects.set(RelationGraph.withExtensions([...this.$objects.value, ...declared]));
+
+        // refuse a type the home lacks
+        const [unknown] = this.#lacking(lacking);
+        if (unknown !== undefined) {
+            throw ObjectError.of(
+                "TYPE_NOT_FOUND",
+                `object type ${unknown.type} of '${unknown.packageId}' not found`,
+            );
+        }
     }
 
     /** Open a scope's tab over this one's party, acting as this one by default. */

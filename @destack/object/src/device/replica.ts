@@ -267,6 +267,8 @@ export class DeviceReplica<
     #routes: Routes;
     /** The client's last declaration. */
     #declaration: Promise<void> = Promise.resolve();
+    /** The keys of the types that unsettled declarations requested. */
+    readonly #requested = new Set<string>();
     /** The last migration of a base client's store. */
     #migration: Promise<void> = Promise.resolve();
     /** The base client's clients by scope, itself among them. */
@@ -761,16 +763,50 @@ export class DeviceReplica<
 
     /** Replicate more object types in the client's scope, as the scope's home describes them. */
     $declare(types: readonly sync.ObjectTypeReference[]): Promise<void> {
-        // describe the bare types after the last declaration
+        // request the bare types at once, without those of earlier declarations
         const bare = types.map((type) => sync.ObjectTypeReference.of(type));
-        const declaration = this.#declaration.then(async () => {
-            const described = await this.#describe(bare);
-            await this.#migrateNext(async () => {
-                const declared = this.#declare(bare, described);
-                await (this.#base ?? this).#store(new Map([[this, declared]]), this.#catalog);
-                await this.#apply(declared);
+        const earlier = [...this.#requested];
+        const missing = this.#missing(bare)
+            .map((reference) => sync.ObjectTypeReference.key(reference))
+            .filter((key) => !this.#requested.has(key));
+        const description = this.#describe(bare, earlier);
+        description.catch(() => undefined);
+        for (const key of missing) {
+            this.#requested.add(key);
+        }
+
+        // declare them after the last declaration
+        const declaration = this.#declaration
+            .then(async () => {
+                // request them again without an earlier declaration that failed
+                const { objects } = this.#catalog.pool;
+                const isComplete = earlier.every((key) => objects.has(key));
+                const described = await (isComplete ? description : this.#describe(bare));
+
+                // migrate the store to them, then refuse the types the home lacks
+                const keys = new Set(described.map((each) => ObjectDescription.key(each)));
+                const lacking = this.#missing(bare).filter(
+                    (reference) => !keys.has(sync.ObjectTypeReference.key(reference)),
+                );
+                const known = bare.filter((reference) => !lacking.includes(reference));
+                await this.#migrateNext(async () => {
+                    const declared = this.#declare(known, described);
+                    await (this.#base ?? this).#store(new Map([[this, declared]]), this.#catalog);
+                    await this.#apply(declared);
+                });
+                const [unknown] = lacking;
+                if (unknown !== undefined) {
+                    throw ObjectError.of(
+                        "TYPE_NOT_FOUND",
+                        `object type ${unknown.type} of '${unknown.packageId}' not found`,
+                    );
+                }
+            })
+            .finally(() => {
+                for (const key of missing) {
+                    this.#requested.delete(key);
+                }
             });
-        });
         this.#declaration = declaration.catch(() => undefined);
 
         return declaration;
@@ -793,22 +829,35 @@ export class DeviceReplica<
         );
     }
 
-    /** Describe the given types the client and its pool lack at the scope's home. */
-    async #describe(types: readonly sync.ObjectTypeReference[]): Promise<ObjectDescription[]> {
-        // take the types neither has
+    /** List the given types the client and its pool lack. */
+    #missing(types: readonly sync.ObjectTypeReference[]): sync.ObjectTypeReference[] {
         const known = this.#known();
         const { objects } = this.#catalog.pool;
-        const missing = types.filter((reference) => {
+
+        return types.filter((reference) => {
             const key = sync.ObjectTypeReference.key(reference);
 
             return !known.has(key) && !objects.has(key);
         });
+    }
+
+    /** Describe the given types the client lacks at the scope's home, without requested ones. */
+    async #describe(
+        types: readonly sync.ObjectTypeReference[],
+        requested: readonly string[] = [],
+    ): Promise<ObjectDescription[]> {
+        // select the types neither the client nor an earlier request has
+        const missing = this.#missing(types).filter(
+            (reference) => !requested.includes(sync.ObjectTypeReference.key(reference)),
+        );
         if (missing.length === 0) {
             return [];
         }
 
-        // ask for them without the known ones
-        const request = { types: missing, known: [...known].filter((key) => objects.has(key)) };
+        // request them without the known ones
+        const { objects } = this.#catalog.pool;
+        const known = [...this.#known()].filter((key) => objects.has(key));
+        const request = { types: missing, known: [...known, ...requested] };
 
         return await this.#remote.types(this.$scope, request, this.#closing.signal);
     }
