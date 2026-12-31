@@ -1,4 +1,5 @@
-import { schema } from "@destack/schema";
+import { type JsonObject, schema } from "@destack/schema";
+import { ENGINE } from "@destack/db";
 import { expect, onTestFinished, test } from "@destack/test";
 import { BrowserSimulation } from "@destack/environment/browser/simulation";
 import { testSimulation } from "../test/index.ts";
@@ -290,6 +291,63 @@ test("leave a device for the greater build of pages that start at once", async (
     );
     expect(isGreaterFailed).toBe(false);
 });
+
+test("leave a device for a page of a later engine", async () => {
+    // start a page, and hear from one of a later engine that started before it
+    const { failure, messages, start } = await elect({
+        engine: "9999.1.0",
+        build: "build-0",
+        start: 0,
+    });
+
+    // expect the page to yield without an answer
+    expect(failure).toEqual(
+        ObjectError.of(
+            "BUILD_CONFLICT",
+            "cannot lead device 'notes': a later page runs build 'build-0'",
+        ),
+    );
+    expect(messages).toEqual([{ engine: ENGINE, build: "build-1", start }]);
+});
+
+test("answer a page of an earlier engine", async () => {
+    // start a page, and hear from one of an earlier engine that started after it
+    const { failure, messages, start } = await elect({
+        engine: "2000.1.0",
+        build: "build-2",
+        start: Number.MAX_SAFE_INTEGER,
+    });
+
+    // expect the page to lead on, and to send itself again
+    const candidate = { engine: ENGINE, build: "build-1", start };
+    expect(failure).toBeUndefined();
+    expect(messages).toEqual([candidate, candidate]);
+});
+
+/** Start a page, send it another page's message, and list its failure, messages and start. */
+async function elect(
+    other: JsonObject,
+): Promise<{ failure: unknown; messages: unknown[]; start: number }> {
+    // listen as the other page
+    const simulation = testSimulation();
+    const environment = new BrowserSimulation(simulation).environment("browser");
+    const port = environment.broadcast.open("destack:notes:election");
+    const messages: unknown[] = [];
+    port.on((message) => void messages.push(message));
+
+    // start the page, then send the message
+    const start = environment.clock.now();
+    const page = DeviceElection.start("notes", "build-1", async () => async () => {}, environment);
+    onTestFinished(() => page.close());
+    let failure: unknown;
+    page.failed.catch((error: unknown) => void (failure = error));
+    await simulation.idle();
+    port.send(other);
+    await simulation.idle();
+    port.close();
+
+    return { failure, messages, start };
+}
 
 /** Serve a tab's node without replicas to the parties of the device's channel. */
 function serveChannel(tab: string, environment: SimulatedBrowserEnvironment): ObjectChannelServer {
