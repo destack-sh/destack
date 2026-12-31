@@ -311,11 +311,17 @@ export class InstallationController {
                 ...sameSpace,
             },
             // space row, placement, settings and account entitlements
-            { table: space.table, fields: ["scope"], where: { id: served.id } },
+            {
+                table: space.table,
+                fields: ["scope"],
+                where: { id: served.id },
+                on: { scope: "id" },
+            },
             {
                 table: placement.table,
                 fields: ["machineId", "targetId", "status", "epoch"],
-                where: { space: { id: served.id } },
+                where: { spaceId: served.id },
+                on: { scope: "spaceId" },
             },
             { table: setting.table, fields: ["value"], ...sameSpace },
             ...Entitlement.watches.map(({ on: _on, ...watch }) => ({ ...watch, isListing: true })),
