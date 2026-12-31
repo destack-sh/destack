@@ -152,6 +152,35 @@ test("read only once the text takes no more edits", () => {
     ]);
 });
 
+test("hide the grips once the text ends", () => {
+    // point at the line, then end the edits and point at it again
+    stubPopovers();
+    const text = new EndedText(TextSchema.of(...RICH_TEXT));
+    text.replace("Ship it");
+    const shown = vi.spyOn(HTMLElement.prototype, "showPopover");
+    const { container } = render(() => (
+        <TextEditor text={text} kinds={TEXT_EDITOR_BLOCKS} marks={TEXT_EDITOR_MARKS}>
+            <TextEditorContent aria-label="Notes" />
+            <TextEditorHandle />
+        </TextEditor>
+    ));
+    const point = () => {
+        const line = present(container.querySelector("[data-line]"), "the line");
+        line.dispatchEvent(new PointerEvent("pointermove", { bubbles: true }));
+        flush();
+
+        return shown.mock.contexts.map((element) =>
+            element instanceof HTMLElement ? [element.dataset["target"], element.isConnected] : [],
+        );
+    };
+    const open = point();
+    text.ending.abort(new TypeError("a later page writes the text"));
+    flush();
+    shown.mockClear();
+
+    expect([open, point()]).toEqual([[["line", true]], []]);
+});
+
 test("report the caret entering and leaving a commented range", () => {
     // comment on a word away from the caret
     stubPopovers();
