@@ -1,3 +1,4 @@
+import { present } from "@destack/schema";
 import { expect, test } from "@destack/test";
 import { createMemo, createSignal, flush, type QueryStatus } from "@destack/view";
 import { renderHook } from "@destack/view/test";
@@ -182,10 +183,16 @@ test("open and leave a page", () => {
     const onPage = [palette.page().id, shownIds(palette)];
     palette.command.pop();
     flush();
+    const back = palette.page().id;
 
-    expect({ onPage, back: palette.page().id }).toEqual({
+    // open it at a text
+    palette.open({ ...present(assign.page, "the people page")(), text: "ad" });
+    flush();
+
+    expect({ onPage, back, text: palette.command.search.value() }).toEqual({
         onPage: ["people", [[], ["ada"]]],
         back: "root",
+        text: "ad",
     });
     expect(() => palette.drill(entryOf("demo", "Record the demo", ran))).toThrow(
         new TypeError("palette entry 'demo' is invalid: opens no page"),
@@ -193,7 +200,7 @@ test("open and leave a page", () => {
 });
 
 test("limit long groups", () => {
-    // search two hundred tasks by a word the last starts with
+    // search two hundred tasks by a word the last starts with, and list those its owner found
     const ran: string[] = [];
     const tasks = Array.from({ length: 200 }, (_task, i) =>
         entryOf(`task ${String(i)}`, i === 199 ? "Pack the case" : `Case ${String(i)} pack`, ran),
@@ -202,7 +209,16 @@ test("limit long groups", () => {
         id: "root",
         title: "Tasks",
         icon: "command",
-        groups: [{ id: "tasks", title: "Tasks", status: () => "complete", items: () => tasks }],
+        groups: [
+            { id: "tasks", title: "Tasks", status: () => "complete", items: () => tasks },
+            {
+                id: "found",
+                title: "Found",
+                ranking: "owner",
+                status: () => "complete",
+                items: () => tasks.map((task) => ({ ...task, id: `found ${task.id}` })),
+            },
+        ],
     };
     const { result } = renderHook(() => {
         const command = new CommandState(new AutocompleteState({}));
@@ -223,8 +239,8 @@ test("limit long groups", () => {
     const found = shownIds(result);
 
     expect([all.map((ids) => ids.length), found.map((ids) => ids.length), found[1]?.[0]]).toEqual([
-        [0, 50],
-        [0, 20],
+        [0, 50, 200],
+        [0, 20, 200],
         "task 199",
     ]);
 });

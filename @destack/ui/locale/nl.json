@@ -3846,6 +3846,12 @@
             "locations": ["src/object-share/object-share.tsx"],
             "translation": "Algemene toegang"
         },
+        "2cjjso1cpg58l": {
+            "source": "{$count}+ results",
+            "context": "label",
+            "locations": ["src/palette/palette.tsx"],
+            "translation": "{$count}+ resultaten"
+        },
         "2cozjm6ge447r": {
             "source": "A framed field, as in a form.",
             "locations": ["src/input/input.tsx"],
@@ -4790,6 +4796,7 @@
             "locations": [
                 "src/action/action.ts",
                 "src/canvas/search.tsx",
+                "src/command/command.tsx",
                 "src/dialog/dialog.tsx",
                 "src/history/history.tsx",
                 "src/palette/palette.tsx",

@@ -5,6 +5,7 @@ import {
     type Accessor,
     createMemo,
     createSignal,
+    type InfiniteQueryAccessor,
     type JSX,
     QueryStatus,
     type Setter,
@@ -20,7 +21,7 @@ const RECENT_SHOWN = 5;
 /** The entries of a group a palette lists, as many as a person reads before they search. */
 const GROUP_SHOWN = 50;
 
-/** The best entries of a group a search lists, about two screens, as typing on narrows it. */
+/** The best entries of a group the palette ranks for a search, about two screens. */
 const SEARCH_SHOWN = 20;
 
 /** The uses a palette remembers, the least frecent dropping out past it. */
@@ -99,6 +100,8 @@ export interface PaletteGroup {
     readonly text?: Accessor<string | undefined>;
     /** Whether the entries are whole, "complete" for those that wait for no answer. */
     readonly status: Accessor<QueryStatus>;
+    /** The query that lists more entries as a person scrolls, absent for a group that is whole. */
+    readonly more?: Pick<InfiniteQueryAccessor<unknown>, "hasNext" | "isFetching" | "fetchNext">;
 }
 
 /** A page of a palette: its groups of entries and its search's placeholder. */
@@ -111,6 +114,8 @@ export interface PalettePage {
     readonly icon?: CommandIcon;
     /** The text the empty search shows. */
     readonly placeholder?: string;
+    /** The text its search starts with, empty when absent. */
+    readonly text?: string;
     /** The groups of entries. */
     readonly groups: readonly PaletteGroup[];
 }
@@ -261,6 +266,11 @@ export class PaletteState {
             title: page.title,
             ...(page.icon === undefined ? {} : { icon: page.icon }),
         });
+
+        // start with the page's text
+        if (page.text !== undefined) {
+            this.command.search.type(page.text);
+        }
     }
 
     /** Open or close an entry's actions panel. */
@@ -300,11 +310,13 @@ export class PaletteState {
         // put the recent entries first on the root while the search is empty
         const recent = search.isEmpty && this.command.pages().length === 0 ? this.#recent() : [];
         const shown = new Set(recent.map((item) => item.id));
-        const limit = search.isEmpty ? GROUP_SHOWN : SEARCH_SHOWN;
+        const most = search.isEmpty ? GROUP_SHOWN : SEARCH_SHOWN;
         const groups = ranked
             .map(({ group, items }) => ({
                 group,
-                items: items.filter((item) => !shown.has(item.id)).slice(0, limit),
+                items: items
+                    .filter((item) => !shown.has(item.id))
+                    .slice(0, group.ranking === "owner" ? undefined : most),
             }))
             // show a group on the empty search while it waits for its entries
             .filter(

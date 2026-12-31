@@ -5,12 +5,14 @@ import { DeclarationReference } from "@destack/package/declare";
 import { isSameList, present } from "@destack/schema";
 import { argument, plural, t } from "@destack/locale";
 import * as style from "@destack/style";
+import { media } from "@destack/style/media.stylex";
 import { transition } from "@destack/theme/motion";
 import { color, radius, shadow, space, stroke, swatch, width } from "@destack/theme/tokens.stylex";
 import {
     type Accessor,
     type ActionRegistry,
     createContext,
+    createEffect,
     createMemo,
     createSignal,
     For,
@@ -60,9 +62,16 @@ import { Excerpt } from "../excerpt/index.ts";
 import { OpenContext } from "../layer/index.ts";
 import { KbdShortcut } from "../kbd/index.ts";
 import { Loader } from "../loader/index.ts";
+import { LoadMore } from "../load-more/index.ts";
 import { useListBox } from "../list-box/index.ts";
 import { ToggleGroup, ToggleGroupItem } from "../toggle-group/index.ts";
-import { type PaletteItem, PaletteState, type PalettePage, type PaletteResults } from "./state.ts";
+import {
+    type PaletteItem,
+    PaletteState,
+    type PalettePage,
+    type PaletteResult,
+    type PaletteResults,
+} from "./state.ts";
 
 /** The styles of a palette's actions panel and its entries' marks. */
 const styles = style.create({
@@ -102,6 +111,10 @@ const styles = style.create({
         borderBlockEndStyle: "solid",
         borderBlockEndColor: color.border,
     },
+    // leave the key out under a finger
+    tabKey: {
+        display: { default: null, [media.pointerCoarse]: "none" },
+    },
     tabEnd: {
         marginInlineStart: "auto",
     },
@@ -120,6 +133,9 @@ const TAB_KEYS = 9;
 const RESULTS = t.context(
     "label",
 )`${plural(argument("count"), { one: "# result", other: "# results" })}`;
+
+/** The results of a palette that lists only the first of them. */
+const MORE_RESULTS = t.context("label")`${argument("count")}+ results`;
 
 /** The results of a palette that never opened. */
 const NONE: PaletteResults = { recent: [], groups: [] };
@@ -213,6 +229,8 @@ export interface PaletteProperties {
     readonly tabs?: readonly PalettePage[];
     /** Handle a person switching to another root page. */
     readonly onTabChange?: (id: string) => void;
+    /** Handle a page opening over the root, or the root showing again, without an id. */
+    readonly onPageChange?: (id: string | undefined) => void;
     /** Close the palette. */
     readonly close: () => void;
     /** The typed text, which an owner that searches itself controls. */
@@ -239,6 +257,12 @@ export function Palette(properties: PaletteProperties): JSX.Element {
         onUsesChange: (uses) => properties.onUsesChange(uses),
         close: properties.close,
     });
+
+    // read which page opened or closed
+    createEffect(
+        () => command.page(),
+        (id) => properties.onPageChange?.(id),
+    );
 
     // rank the entries once there are any
     const isOpen = useContext(OpenContext);
@@ -412,7 +436,7 @@ export function PaletteTabs(properties: {
                         )}
                     </For>
                 </ToggleGroup>
-                <KbdShortcut keys="tab" />
+                <KbdShortcut keys="tab" xstyle={styles.tabKey} />
                 <div {...style.attrs(styles.tabEnd)}>{properties.children}</div>
             </div>
         </Show>
@@ -453,12 +477,12 @@ export function PaletteList(): JSX.Element {
                     {(result) => (
                         <CommandGroup forceMount>
                             <CommandGroupLabel>{result().group.title}</CommandGroupLabel>
-                            <For each={result().items} keyed={(item) => item.id}>
-                                {(item) => (
+                            <For each={entriesOf(result())} keyed={({ item }) => item.id}>
+                                {(entry) => (
                                     <PaletteEntry
-                                        item={item()}
+                                        item={entry().item}
                                         state={content.state}
-                                        text={result().group.text?.()}
+                                        search={entry().search}
                                     />
                                 )}
                             </For>
@@ -466,6 +490,11 @@ export function PaletteList(): JSX.Element {
                             {/* Entries on their way */}
                             <Show when={result().items.length === 0}>
                                 <CommandItemSkeleton />
+                            </Show>
+
+                            {/* More entries */}
+                            <Show when={result().group.more}>
+                                {(more) => <LoadMore query={more()} />}
                             </Show>
                         </CommandGroup>
                     )}
@@ -493,16 +522,17 @@ export function PaletteStatus(properties: {
     // count the entries of the groups a search found
     const content = usePaletteContent();
     const locale = useLocale();
-    const count = () =>
-        content
-            .results()
-            .groups.filter(({ group }) => group.text !== undefined)
-            .reduce((sum, { items }) => sum + items.length, 0);
+    const found = () => content.results().groups.filter(({ group }) => group.text !== undefined);
+    const count = () => found().reduce((sum, { items }) => sum + items.length, 0);
+
+    // add a plus where a group has more
+    const message = () =>
+        found().some(({ group }) => group.more?.hasNext() === true) ? MORE_RESULTS : RESULTS;
 
     return (
         <CommandFooterLocation>
             {properties.children ?? (
-                <Show when={count() > 0}>{locale().render(RESULTS, { count: count() })}</Show>
+                <Show when={count() > 0}>{locale().render(message(), { count: count() })}</Show>
             )}
         </CommandFooterLocation>
     );
@@ -605,11 +635,10 @@ function PaletteEntry(properties: {
     readonly item: PaletteItem;
     /** The palette, which runs it. */
     readonly state: PaletteState;
-    /** The text it matches, the typed one when absent. */
-    readonly text?: string | undefined;
+    /** The search it marks, the typed one when absent. */
+    readonly search?: Search | undefined;
 }): JSX.Element {
     const value = untrack(() => properties.item.id);
-    const search = () => (properties.text === undefined ? undefined : Search.of(properties.text));
 
     return (
         <CommandItem
@@ -627,12 +656,12 @@ function PaletteEntry(properties: {
             <CommandItemIcon>{drawIcon(properties.item.icon)}</CommandItemIcon>
             <CommandItemLabel>
                 <CommandItemTitle>
-                    <Highlight text={properties.item.title} search={search()} />
+                    <Highlight text={properties.item.title} search={properties.search} />
                 </CommandItemTitle>
                 <Show when={properties.item.subtitle}>
                     {(subtitle) => (
                         <CommandItemDescription>
-                            <Highlight text={subtitle()} search={search()} />
+                            <Highlight text={subtitle()} search={properties.search} />
                         </CommandItemDescription>
                     )}
                 </Show>
@@ -652,7 +681,7 @@ function PaletteEntry(properties: {
                 >
                     {(excerpt) => (
                         <CommandItemDescription>
-                            <Excerpt spans={excerpt()} search={search()} />
+                            <Excerpt spans={excerpt()} search={properties.search} />
                         </CommandItemDescription>
                     )}
                 </Show>
@@ -792,6 +821,17 @@ function ObjectActions(properties: {
             </For>
         </CommandGroup>
     );
+}
+
+/** Pair a group's entries with the search they mark, so each row follows only its entry. */
+function entriesOf({ group, items }: PaletteResult): readonly {
+    readonly item: PaletteItem;
+    readonly search: Search | undefined;
+}[] {
+    const text = group.text?.();
+    const search = text === undefined ? undefined : Search.of(text);
+
+    return items.map((item) => ({ item, search }));
 }
 
 /** Read the keys that switch to a tab by its place. */

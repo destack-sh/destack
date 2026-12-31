@@ -35,6 +35,7 @@
             "locations": [
                 "src/action/action.ts",
                 "src/canvas/search.tsx",
+                "src/command/command.tsx",
                 "src/dialog/dialog.tsx",
                 "src/history/history.tsx",
                 "src/palette/palette.tsx",
