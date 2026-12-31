@@ -186,6 +186,8 @@ export interface Projection {
     }[];
     /** Where its result lives: in rows, or in the process, which lists it at each start. */
     readonly result: "rows" | "process";
+    /** The version of the inputs it reads beyond its tables, which wakes it once it changes. */
+    readonly version?: string;
     /** Project one key from its inputs as they are now. */
     readonly project: (key: string, reconciliation: Reconciliation) => Promise<void>;
     /** The most keys it projects at once, one by default. */
@@ -546,9 +548,9 @@ export class ControlLoop {
             }
         }
 
-        // find the kept controllers with a changed condition and the kept cursors with a changed version
+        // find the running jobs with a changed condition or version
         const relisted = declared.flatMap(({ definition }, index) => {
-            // compare a kept job's condition or version with its new one
+            // compare the condition or version of a running job with its new one
             const job = nth(jobs, index);
             const before = job.definition;
             const isConditionChanged =
@@ -557,8 +559,8 @@ export class ControlLoop {
                 ControlLoop.#conditionText(before.when) !==
                     ControlLoop.#conditionText(definition.when);
             const isVersionChanged =
-                ControlLoop.#isCursor(before) &&
-                ControlLoop.#isCursor(definition) &&
+                !("when" in before) &&
+                !("when" in definition) &&
                 before.version !== definition.version;
 
             return previous.has(job) && (isConditionChanged || isVersionChanged) ? [job] : [];
