@@ -240,6 +240,11 @@
             "locations": ["src/error/error.ts"],
             "translation": "Este backup é de outra versão do Destack e não pode ser restaurado."
         },
+        "1r7do3dkbdyxs": {
+            "source": "The disk is full.",
+            "locations": ["src/object/backup.ts"],
+            "translation": "O disco está cheio."
+        },
         "1r7g10g1psn2k": {
             "source": "Add",
             "context": "action",
@@ -726,11 +731,6 @@
             "context": "title",
             "locations": ["src/package.ts"],
             "translation": "Pilha"
-        },
-        "3dvgqme346uai": {
-            "source": "The disk is full. Free some space.",
-            "locations": ["src/object/backup.ts"],
-            "translation": "O disco está cheio. Libere espaço."
         },
         "3ef5ds3g3ssm": {
             "source": "missing files",

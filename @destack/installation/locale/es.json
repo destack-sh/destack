@@ -240,6 +240,11 @@
             "locations": ["src/error/error.ts"],
             "translation": "Esta copia de seguridad es de otra versión de Destack y no se puede restaurar."
         },
+        "1r7do3dkbdyxs": {
+            "source": "The disk is full.",
+            "locations": ["src/object/backup.ts"],
+            "translation": "El disco está lleno."
+        },
         "1r7g10g1psn2k": {
             "source": "Add",
             "context": "action",
@@ -726,11 +731,6 @@
             "context": "title",
             "locations": ["src/package.ts"],
             "translation": "Pila"
-        },
-        "3dvgqme346uai": {
-            "source": "The disk is full. Free some space.",
-            "locations": ["src/object/backup.ts"],
-            "translation": "El disco está lleno. Libera espacio."
         },
         "3ef5ds3g3ssm": {
             "source": "missing files",

@@ -566,7 +566,7 @@ export const backup = defineObject(
                         controller: CREATE_CONTROLLER,
                         title: t.context("label")`Backup`,
                         reasons: {
-                            DISK_EXHAUSTED: t`The disk is full. Free some space.`,
+                            DISK_EXHAUSTED: t`The disk is full.`,
                             FILE_INVALID: t`The file is incomplete or damaged. Choose another one.`,
                             REGISTRY_UNAVAILABLE: t`The registry cannot be reached. Check the network.`,
                             [BACKUP_INCOMPLETE]: t`Restore the backup made before to undo it.`,
