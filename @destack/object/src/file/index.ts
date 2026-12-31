@@ -1,3 +1,4 @@
+export * from "./adjustment.ts";
 export * from "./client.ts";
 export * from "./file.ts";
 export * from "./image.ts";
