@@ -3084,12 +3084,30 @@ export class ActionRegistry {
         window.addEventListener("blur", () => this.#setAlternate(false), { signal });
 
         // remember where the person last was, apart from the buttons and menus running actions there
+        const outside = new WeakMap<Element, Element | null>();
         window.addEventListener(
             "focusin",
-            ({ target }) => {
-                if (target instanceof Element && target.closest(RUNNERS) === null) {
-                    this.nearest(target).#setLast(target);
+            ({ target, relatedTarget }) => {
+                // leave a focus on the page itself
+                if (!(target instanceof Element)) {
+                    return;
                 }
+                const actions = this.nearest(target);
+
+                // read where they were, before a dialog where it gives the focus back
+                const closed =
+                    relatedTarget instanceof Element ? relatedTarget.closest("dialog") : null;
+                const isReturned = closed !== null && !closed.contains(target);
+                const last = isReturned ? (outside.get(closed) ?? null) : untrack(actions.last);
+
+                // note where they were outside a dialog that takes the focus
+                const opened = target.closest("dialog");
+                if (opened !== null && !opened.contains(last)) {
+                    outside.set(opened, last);
+                }
+
+                // stay there on an element that runs actions itself
+                actions.#setLast(target.closest(RUNNERS) === null ? target : last);
             },
             { signal },
         );
