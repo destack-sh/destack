@@ -136,7 +136,7 @@ export function ObjectChip(properties: { readonly object: SpaceObject }) {
 }
 
 /** Draw the icon and the underlined label of a chip. */
-export function ChipLabel(properties: {
+function ChipLabel(properties: {
     readonly icon: IconName;
     readonly hue: Hue;
     readonly children: JSX.Element;

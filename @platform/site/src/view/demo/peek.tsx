@@ -60,7 +60,7 @@ export function ObjectPeek(properties: { readonly object: SpaceObject }) {
                         {(task) => <StateIcon state={task().state} />}
                     </Show>
                 </HeaderIcon>
-                <HeaderTitle>{properties.object.title}</HeaderTitle>
+                <HeaderTitle data-note="object">{properties.object.title}</HeaderTitle>
                 <span {...style.attrs(part.end)}>
                     <Button
                         isIconOnly
@@ -124,7 +124,9 @@ function ObjectFields(properties: { readonly object: SpaceObject }) {
                     ],
                     [
                         t.context("label")`Due`,
-                        locale().plainDate(object.due, { month: "short", day: "numeric" }),
+                        <span data-due={object.id}>
+                            {locale().plainDate(object.due, { month: "short", day: "numeric" })}
+                        </span>,
                     ],
                     ...(tracked(object.id) === 0
                         ? []

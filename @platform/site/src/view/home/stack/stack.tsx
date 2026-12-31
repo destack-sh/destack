@@ -4,16 +4,19 @@ import { t } from "@destack/locale";
 import { createEffect, createMemo, createSignal, Show, untrack, useLocale } from "@destack/view";
 import { createReducedMotion } from "@destack/view/motion";
 import { createVisibilityObserver } from "@destack/view/primitives/intersection-observer";
+import { createMediaQuery } from "@destack/view/primitives/media";
+import { createTimer } from "@destack/view/primitives/timer";
 
+import { SecondWindow } from "../../demo/second";
 import { SpaceWindow } from "../../demo/browser";
 import { backupsOf, contentsOf } from "../../demo/content";
 import { Demo, DemoContext } from "../../demo/demo";
 import { NoteList, Notes, NoteState } from "../../demo/note";
 import { Phone } from "../../demo/phone";
-import { FIRST_SCENE } from "../../demo/scene";
+import { FIRST_SCENE, isSameShot } from "../../demo/scene";
 import { Space } from "../../demo/space";
 import { type Story, useStory } from "../../demo/story";
-import { SceneSwitcher } from "../../demo/switcher";
+import { NARROW_QUERY, SceneSwitcher } from "../../demo/switcher";
 import { Terminal } from "../../demo/terminal";
 import { measure } from "../../layout/measure.stylex";
 import { lattice } from "../../layout/lattice.stylex";
@@ -21,6 +24,9 @@ import { Heading, type SectionHeading } from "../heading/heading";
 import { type Assistant, AssistantContext, assistants } from "../figure/agent";
 import { AgentChat, AssistantItems, createBeat, Dock, DockDivider } from "../command/chat";
 import { type Conversation, conversationOf } from "./scene";
+
+/** The milliseconds a tour stays on an object, time to compare it with the last. */
+const TOUR_PERIOD = 4000;
 
 /** The passage of the title drawn underlined. */
 const OWN = t.context("title")`own`;
@@ -65,8 +71,36 @@ export function Stack() {
     // show a phone, a terminal or an agent beside the browser
     const form = () => demo().form();
     const isBeside = () => form() !== "browser" && form() !== "desktop";
+    const isNarrow = createMediaQuery(NARROW_QUERY);
     const hasAgent = () => form() === "agent";
     const notes = new NoteState(demo, section);
+
+    // go on through the tour until the reader touches the demo
+    const [isTouched, setTouched] = createSignal(false, { ownedWrite: true });
+    const isWatched = () => !isReduced() && isShown() && !isTouched();
+    createEffect(
+        () => [demo().tour(), form()] as const,
+        () => void setTouched(false),
+    );
+    createTimer(
+        () => {
+            // find the shot after the one shown
+            const tour = demo().tour();
+            const at = tour.findIndex((shot) => isSameShot(shot, demo().shot()));
+            const next = tour[(at + 1) % tour.length];
+
+            // show it
+            if (next !== undefined) {
+                demo().play(next);
+            }
+        },
+        () => (isWatched() && demo().tour().length > 0 ? TOUR_PERIOD : false),
+        "interval",
+    );
+    const touch = () => {
+        demo().stay();
+        setTouched(true);
+    };
 
     // run the conversation about the app shown once, then stay at its end
     const conversation = createMemo((): Conversation => conversationOf(demo().app()));
@@ -118,12 +152,15 @@ export function Stack() {
                     {/* Your space */}
                     <div
                         ref={setStage}
+                        onPointerDown={touch}
+                        onKeyDown={touch}
                         {...style.attrs(
                             lattice.cell,
                             lattice.figureCell,
                             styles.stage,
                             isBeside() ? styles.half : styles.whole,
                             form() === "phone" && styles.wide,
+                            form() === "apps" && styles.alone,
                         )}
                     >
                         <SpaceWindow />
@@ -152,6 +189,17 @@ export function Stack() {
                     <Show when={form() === "terminal"}>
                         <div {...style.attrs(lattice.cell, lattice.figureCell, styles.side)}>
                             <Terminal />
+                        </div>
+                    </Show>
+
+                    {/* Another app of yours */}
+                    <Show when={form() === "apps" && !isNarrow()}>
+                        <div
+                            onPointerDown={touch}
+                            onKeyDown={touch}
+                            {...style.attrs(lattice.cell, lattice.figureCell, styles.side)}
+                        >
+                            <SecondWindow isRunning={isWatched()} />
                         </div>
                     </Show>
 
@@ -195,11 +243,11 @@ const styles = style.create({
         gridTemplateRows: { default: "auto auto minmax(0, 1fr) auto", [media.maxLg]: "auto" },
         height: { default: `max(${measure.section}, 44rem)`, [media.maxLg]: "auto" },
     },
-    // leave room for notes beside two windows
+    // leave room for a note on each side of both windows
     flanked: {
-        paddingInline: {
-            default: "max(0px, (100% - max(56rem, 100vw - 18rem)) / 2)",
-            [media.maxLg]: 0,
+        maxWidth: {
+            default: "clamp(46rem, 100vw - 34rem, 76rem)",
+            [media.maxLg]: measure.width,
         },
     },
     scenes: {
@@ -223,7 +271,7 @@ const styles = style.create({
     whole: {
         boxSizing: "border-box",
         gridColumn: "1 / -1",
-        inlineSize: { default: "clamp(46rem, 100vw - 31rem, 76rem)", [media.maxLg]: "100%" },
+        inlineSize: { default: "clamp(46rem, 100vw - 34rem, 76rem)", [media.maxLg]: "100%" },
         justifySelf: "center",
         paddingInlineEnd: { default: "1.25rem", [media.maxLg]: measure.inset },
         paddingInlineStart: { default: "1.25rem", [media.maxLg]: measure.inset },
@@ -232,9 +280,12 @@ const styles = style.create({
     half: {
         display: { default: "grid", [media.maxLg]: "none" },
         gridColumn: { default: "1 / 7", [media.maxLg]: "1 / -1" },
+        paddingInlineStart: { default: "1.25rem", [media.maxLg]: measure.inset },
     },
     // leave a phone its width, and stand in for it in a narrow window
     wide: { display: "grid", gridColumn: { default: "1 / 8", [media.maxLg]: "1 / -1" } },
+    // keep the first of two apps in a narrow window
+    alone: { display: "grid" },
     slim: {
         display: { default: "grid", [media.maxLg]: "none" },
         gridColumn: "8 / -1",
@@ -242,7 +293,7 @@ const styles = style.create({
     side: {
         gridColumn: { default: "7 / -1", [media.maxLg]: "1 / -1" },
         gridTemplateRows: { default: "minmax(0, 1fr)", [media.maxLg]: "27rem" },
-        paddingInlineEnd: measure.inset,
+        paddingInlineEnd: { default: "1.25rem", [media.maxLg]: measure.inset },
         position: "relative",
     },
 });

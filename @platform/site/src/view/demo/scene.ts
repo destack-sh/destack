@@ -17,7 +17,7 @@ export type Shot = {
 };
 
 /** What the space runs in: a window of its own, or a window beside the browser. */
-export type Form = "browser" | "desktop" | "phone" | "terminal" | "agent";
+export type Form = "browser" | "desktop" | "apps" | "phone" | "terminal" | "agent";
 
 /** Each form with its icon and title, in the order the switcher shows them. */
 export const FORMS: readonly {
@@ -30,6 +30,7 @@ export const FORMS: readonly {
 }[] = [
     { name: "browser", icon: "app-window", title: t.context("title")`Browser` },
     { name: "desktop", icon: "laptop", title: t.context("title")`Desktop app` },
+    { name: "apps", icon: "columns-2", title: t.context("title")`Two apps` },
     { name: "phone", icon: "smartphone", title: t.context("title")`Phone` },
     { name: "terminal", icon: "terminal", title: t.context("title")`Terminal` },
     { name: "agent", icon: "bot", title: t.context("title")`Your agent` },
@@ -43,17 +44,28 @@ export type Scene = {
     readonly title: Message;
     /** What it shows. */
     readonly shot: Shot;
+    /** The shots it goes on to one after the other, none to stay on its own. */
+    readonly tour: readonly Shot[];
     /** What it types in the search, null for nothing. */
     readonly words: Message | null;
     /** The form it needs, null for any. */
     readonly form: Form | null;
 };
 
+/** Objects of apps that ship with the space and of your own, all with the same inspector. */
+const STANDARDS: readonly Shot[] = [
+    { app: "Tasks", object: "TASK-5" },
+    { app: "Mail", object: "mail-planet" },
+    { app: "Workouts", object: "workout-lower-0" },
+    { app: "Books", object: "book-1" },
+];
+
 /** The first scene. */
 export const FIRST_SCENE: Scene = {
-    name: "workspace",
-    title: t.context("title")`workspace`,
+    name: "suite",
+    title: t.context("title")`suite`,
     shot: { app: "Home" },
+    tour: [],
     words: null,
     form: null,
 };
@@ -62,16 +74,26 @@ export const FIRST_SCENE: Scene = {
 export const SCENES: readonly Scene[] = [
     FIRST_SCENE,
     {
-        name: "relations",
-        title: t.context("title")`relations`,
-        shot: { app: "Tasks", object: "TASK-6" },
+        name: "standards",
+        title: t.context("title")`standards`,
+        shot: { app: "Tasks", object: "TASK-5" },
+        tour: STANDARDS,
         words: null,
         form: null,
+    },
+    {
+        name: "integration",
+        title: t.context("title")`integration`,
+        shot: { app: "Tasks", object: "TASK-12" },
+        tour: [],
+        words: null,
+        form: "apps",
     },
     {
         name: "search",
         title: t.context("title")`search`,
         shot: { app: "Home", search: "" },
+        tour: [],
         words: t.context("label")`planet`,
         form: null,
     },
@@ -79,13 +101,15 @@ export const SCENES: readonly Scene[] = [
         name: "multiplayer",
         title: t.context("title")`multiplayer`,
         shot: { app: "Canvas" },
+        tour: [],
         words: null,
         form: null,
     },
     {
-        name: "builder",
-        title: t.context("title")`builder`,
+        name: "engine",
+        title: t.context("title")`engine`,
         shot: { app: "Time" },
+        tour: [],
         words: null,
         form: null,
     },
@@ -93,6 +117,7 @@ export const SCENES: readonly Scene[] = [
         name: "forks",
         title: t.context("title")`forks`,
         shot: { app: "Mail" },
+        tour: [],
         words: null,
         form: "agent",
     },
@@ -100,13 +125,15 @@ export const SCENES: readonly Scene[] = [
         name: "agents",
         title: t.context("title")`agents`,
         shot: { app: "Tasks" },
+        tour: [],
         words: null,
         form: "agent",
     },
     {
-        name: "snapshots",
-        title: t.context("title")`snapshots`,
-        shot: { app: "Settings", view: "backups" },
+        name: "history",
+        title: t.context("title")`history`,
+        shot: { app: "Home", view: "history" },
+        tour: [],
         words: null,
         form: null,
     },

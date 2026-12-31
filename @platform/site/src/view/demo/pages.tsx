@@ -1,8 +1,9 @@
 import { t } from "@destack/locale";
 import * as style from "@destack/style";
 import { text } from "@destack/theme/text";
-import { icon, space } from "@destack/theme/tokens.stylex";
+import { color, icon, space } from "@destack/theme/tokens.stylex";
 import { Glyph } from "@destack/ui/glyph";
+import { Icon } from "@destack/ui/icon";
 import { PanelMenuButton, PanelMenuItem } from "@destack/ui/panel";
 import type { TextNodeProperties } from "@destack/ui/text";
 import {
@@ -135,6 +136,9 @@ function PageEditor(properties: { readonly page: Page }) {
                 />
             </span>
 
+            {/* Backlinks */}
+            <Backlinks page={properties.page} />
+
             {/* Text */}
             <TextEditor
                 text={properties.page.body}
@@ -177,6 +181,28 @@ function PageEditor(properties: { readonly page: Page }) {
     );
 }
 
+/** Draw a row of the objects that link to a page, none for a page without. */
+function Backlinks(properties: { readonly page: Page }) {
+    // find them, whichever side the link started on
+    const demo = useDemo();
+    const locale = useLocale();
+    const linked = () => demo().space.linked(properties.page.id);
+
+    return (
+        <Show when={linked().length > 0}>
+            <div
+                role="group"
+                aria-label={locale().render(t.context("label")`Backlinks`)}
+                data-note="backlinks"
+                {...style.attrs(text.sm, styles.backlinks)}
+            >
+                <Icon icon="corner-left-up" size={14} xstyle={styles.arrow} />
+                <For each={linked()}>{(object) => <ObjectChip object={object} />}</For>
+            </div>
+        </Show>
+    );
+}
+
 /** Draw a mention of an object as its chip. */
 function PageMention(properties: TextNodeProperties) {
     const demo = useDemo();
@@ -208,6 +234,16 @@ const styles = style.create({
         marginBlock: space[3],
         maxInlineSize: "100%",
     },
+    backlinks: {
+        alignItems: "center",
+        columnGap: space[3],
+        display: "flex",
+        flexWrap: "wrap",
+        inlineSize: "fit-content",
+        marginBlockEnd: space[4],
+        rowGap: space[1],
+    },
+    arrow: { color: color.mutedForeground },
     title: {
         backgroundColor: "transparent",
         borderWidth: 0,

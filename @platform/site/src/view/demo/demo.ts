@@ -30,6 +30,8 @@ export class Demo {
     readonly search: Accessor<string | undefined>;
     /** The type of the object being created, undefined for none. */
     readonly creating: Accessor<CreatedType | undefined>;
+    /** The shots the demo goes through by itself, none once the reader looks around. */
+    readonly tour: Accessor<readonly Shot[]>;
     /** The form the space is in. */
     readonly form: Accessor<Form>;
 
@@ -45,6 +47,8 @@ export class Demo {
     readonly #setSearch: (typed: string | undefined) => void;
     /** Start creating an object, or stop. */
     readonly #setCreating: (type: CreatedType | undefined) => void;
+    /** Go through other shots. */
+    readonly #setTour: (shots: readonly Shot[]) => void;
     /** Show the space in another form. */
     readonly #setForm: (form: Form) => void;
 
@@ -71,6 +75,7 @@ export class Demo {
         });
         const [search, setSearch] = createSignal(shot.search, { ownedWrite: true });
         const [creating, setCreating] = createSignal(shot.creating, { ownedWrite: true });
+        const [tour, setTour] = createSignal<readonly Shot[]>([], { ownedWrite: true });
         const [taken, setTaken] = createSignal(form, { ownedWrite: true });
         this.app = shown;
         this.view = view;
@@ -82,8 +87,20 @@ export class Demo {
         this.#setOpened = (id) => void setOpened(id);
         this.#setSearch = (typed) => void setSearch(typed);
         this.#setCreating = (type) => void setCreating(type);
+        this.tour = tour;
+        this.#setTour = (shots) => void setTour(shots);
         this.form = taken;
         this.#setForm = (next) => void setTaken(next);
+    }
+
+    /** Go through shots one after the other, from the first. */
+    travel(shots: readonly Shot[]): void {
+        this.#setTour(shots);
+    }
+
+    /** Stay on what is shown. */
+    stay(): void {
+        this.#setTour([]);
     }
 
     /** Show a shot. */

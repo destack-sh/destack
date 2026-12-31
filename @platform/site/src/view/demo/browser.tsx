@@ -1,6 +1,9 @@
 import { t } from "@destack/locale";
 import { present } from "@destack/schema";
 import * as style from "@destack/style";
+import { surfaces } from "@destack/theme/surface.stylex";
+import { swatches } from "@destack/theme/swatch";
+import { swatch } from "@destack/theme/tokens.stylex";
 import { Icon } from "@destack/ui/icon";
 import { Mark } from "@destack/ui/mark";
 import { Shell, ShellBar, ShellBarItem, useShell } from "@destack/ui/shell";
@@ -19,13 +22,14 @@ import { browserStyles } from "../home/figure/browser";
 import { Cast } from "../home/figure/cast";
 import { Portrait } from "../home/figure/portrait";
 import { TrafficLights } from "../layout/window";
-import { appOf, apps, ownApps, home, settings } from "./app";
+import { type App, appOf, apps, ownApps, home, settings } from "./app";
 import { Schedule } from "./calendar";
 import { Canvases } from "./canvas";
 import { Contacts } from "./contacts";
 import { Create } from "./create";
 import { useDemo } from "./demo";
 import { Home } from "./home";
+import { NOTICE_COUNT } from "./inbox";
 import { Mail } from "./mail";
 import { Books } from "./books";
 import { TimeTracker } from "./time";
@@ -84,10 +88,18 @@ export function SpaceWindow() {
 
 /** Draw the bars of a browser: its tabs, then the address of the app shown. */
 function BrowserBars() {
-    // title the tab and the address by the app shown
+    // title the tab by the object open in its app, and the address by the app
     const demo = useDemo();
     const locale = useLocale();
     const app = () => appOf(demo().app());
+    const title = () => {
+        // read the object open
+        const id = demo().opened();
+        const object = id === undefined ? undefined : demo().space.find(id);
+        const own = locale().render(app().title);
+
+        return object === undefined ? own : `${object.title} · ${own}`;
+    };
 
     return (
         <div data-component="Toolbar" {...style.attrs(browserStyles.bars)}>
@@ -95,10 +107,8 @@ function BrowserBars() {
             <div {...style.attrs(browserStyles.tabs)}>
                 <TrafficLights />
                 <span {...style.attrs(browserStyles.tab)}>
-                    <Mark variant="tile" xstyle={browserStyles.favicon} />
-                    <span {...style.attrs(browserStyles.url)}>
-                        {locale().render(app().title)} · Destack
-                    </span>
+                    <TabIcon app={app()} />
+                    <span {...style.attrs(browserStyles.url)}>{title()}</span>
                     <Icon icon="x" size={12} />
                 </span>
                 <Icon icon="plus" size={14} />
@@ -125,6 +135,32 @@ function BrowserBars() {
                 </span>
             </div>
         </div>
+    );
+}
+
+/** Draw an app's favicon as Home does: its icon on its tile, with a dot for new notices. */
+function TabIcon(properties: { readonly app: App }) {
+    return (
+        <Show
+            when={properties.app !== home}
+            fallback={<Mark variant="tile" xstyle={browserStyles.favicon} />}
+        >
+            <span
+                data-favicon={properties.app.name}
+                {...style.attrs(
+                    browserStyles.favicon,
+                    styles.favicon(
+                        swatches[properties.app.color].solid,
+                        swatches[properties.app.color].label,
+                    ),
+                )}
+            >
+                <Icon icon={properties.app.icon} size={12} xstyle={styles.glyph} />
+                <Show when={NOTICE_COUNT > 0}>
+                    <span {...style.attrs(styles.dot)} />
+                </Show>
+            </span>
+        </Show>
     );
 }
 
@@ -217,4 +253,24 @@ function SpaceBar() {
 /** The styles of the bar. */
 const styles = style.create({
     mark: { display: "inline-flex" },
+    favicon: (fill: string, ink: string) => ({
+        alignItems: "center",
+        backgroundColor: fill,
+        color: ink,
+        display: "inline-flex",
+        justifyContent: "center",
+        position: "relative",
+    }),
+    // stroke the glyph as the real favicon does
+    glyph: { strokeWidth: "1.25px" },
+    dot: {
+        backgroundColor: swatch.accentSolid,
+        blockSize: "5px",
+        borderRadius: "999px",
+        boxShadow: `0 0 0 1px ${surfaces.ground}`,
+        inlineSize: "5px",
+        insetBlockStart: "-1px",
+        insetInlineEnd: "-1px",
+        position: "absolute",
+    },
 });

@@ -41,7 +41,7 @@ const UNREAD: readonly Notice[] = [
         actor: "claude",
         object: "TASK-6",
         text: t`commented on this`,
-        quote: t`Should the header link to it too?`,
+        quote: t`Is the title final?`,
         minutes: 12,
     },
     {
