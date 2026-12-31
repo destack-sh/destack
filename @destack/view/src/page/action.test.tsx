@@ -1875,6 +1875,51 @@ test("follow an action's values once a client ends", async () => {
     expect(read()).toBe("false open");
 });
 
+test("show an action whose check cannot be read", async () => {
+    // refuse one page its scope, and end the connection of the other
+    const refusal = ObjectError.of(
+        "CHAIN_REPLICAS_DENIED",
+        "scope 'board' is forbidden: ada cannot read it",
+    );
+    const outage = ObjectError.of(
+        "CONNECTION_BLOCKED",
+        "cannot read card: the connection is offline",
+    );
+    const shown = [];
+    for (const failure of [refusal, outage]) {
+        const actions = new ActionRegistry();
+        const attaching = new AbortController();
+        onTestFinished(() => attaching.abort());
+        actions.attach(
+            {
+                open: () => Promise.reject(failure),
+                clients: new Map(),
+                scope: "board",
+                installation: "installation-1",
+                person: PERSON,
+            },
+            attaching.signal,
+        );
+
+        // read it in a page beside a text, and once
+        const { container } = render(
+            () => {
+                const own = useAction(() => ({ action: card.action("create"), element: null }));
+
+                return <Loading>{`Cards ${String(own.isPermitted())}`}</Loading>;
+            },
+            { actions },
+        );
+        await expect.poll(() => (flush(), container.textContent)).not.toBe("");
+        shown.push([container.textContent, await actions.isPermitted(card.action("create"), null)]);
+    }
+
+    expect(shown).toEqual([
+        ["Cards false", false],
+        ["Cards undefined", undefined],
+    ]);
+});
+
 test("close each check once its reader stops", async () => {
     // count the checks open at the board
     const [client, , , scope] = await openBoards({ card });

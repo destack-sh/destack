@@ -103,6 +103,9 @@ import type { MenuEntry, MenuEntryOrigin, MenuEntryState } from "./menu.ts";
 /** What a person reads once they name someone on an object who cannot see it. */
 const CANNOT_SEE = t.context("title")`${argument("name")} cannot see this`;
 
+/** The states of a failed check that refuse the person, as the home answered it. */
+const REFUSED_STATES: ReadonlySet<ViewState> = new Set(["forbidden", "not-found"]);
+
 /** Why a person's creation does not start. */
 const CANNOT_CREATE = t`You cannot create ${argument("objects")} here.`;
 
@@ -1000,12 +1003,12 @@ export class ActionRegistry {
         return await until(read);
     }
 
-    /** Decide an action's checks once, none passing before the page has a host. */
+    /** Decide an action's checks once, undefined where one cannot be read. */
     async isPermitted(
         action: Action,
         element: Element | null,
         given: JsonObject = {},
-    ): Promise<boolean> {
+    ): Promise<boolean | undefined> {
         // read the checks once the values around the action load
         const { checks } = await this.#loaded(() => ({
             checks: this.checks(action, element, given),
@@ -1019,7 +1022,7 @@ export class ActionRegistry {
         // take the first answer
         const deciding = new AbortController();
         try {
-            for await (const isPermitted of this.permits(checks, deciding.signal)) {
+            for await (const isPermitted of this.decide(checks, deciding.signal)) {
                 return isPermitted;
             }
 
@@ -2297,6 +2300,34 @@ export class ActionRegistry {
         );
     }
 
+    /** Follow whether the person passes some checks, undefined where one cannot be read. */
+    async *decide(
+        checks: readonly PermissionCheck[],
+        signal: AbortSignal,
+    ): AsyncGenerator<boolean | undefined> {
+        try {
+            yield* this.permits(checks, signal);
+        } catch (error: unknown) {
+            // end with its reader
+            if (signal.aborted) {
+                return;
+            }
+
+            // log why it ended
+            const failure = Failure.of(error);
+            const environment = this.#environment;
+            if (environment !== undefined) {
+                TelemetryScope.of(import.meta.destack.package, environment.telemetry).log.warn(
+                    "destack.action.undecided",
+                    Failure.attributes(failure),
+                );
+            }
+
+            // refuse where the home says no, and leave the rest undecided
+            yield REFUSED_STATES.has(ViewState.of(failure)) ? false : undefined;
+        }
+    }
+
     /** Write the command that runs an action with values, a line for each target or parent. */
     async command(
         action: Action,
@@ -3380,7 +3411,7 @@ export class ActionRegistry {
 
         // tell a person who may not create there, before asking them for anything
         const isCreating = handler === undefined && call?.isCreation === true;
-        if (isCreating && !(await this.isPermitted(action, element, given))) {
+        if (isCreating && (await this.isPermitted(action, element, given)) === false) {
             const objects: Message = { ...call.object.source.title, values: { count: 2 } };
             this.#reports.at(-1)?.({
                 ...ActionRegistry.change(action, given, null),
@@ -3721,7 +3752,7 @@ export class ActionRegistry {
         const isNone = found.length === 0 && live.latest()?.isComplete === true;
         const isFirst = isNone && (await query).length === 0;
 
-        return isFirst && (await this.isPermitted(creation, element, started))
+        return isFirst && (await this.isPermitted(creation, element, started)) === true
             ? { input, creation, values: started }
             : undefined;
     }

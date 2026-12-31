@@ -387,7 +387,7 @@ function followChecks(
         const stopping = new AbortController();
         onCleanup(() => stopping.abort());
 
-        return decisions(actions.permits(current, stopping.signal), clock, stopping.signal);
+        return decisions(actions.decide(current, stopping.signal), clock, stopping.signal);
     };
 
     return createMemo(decide, { lazy: true });
@@ -395,7 +395,7 @@ function followChecks(
 
 /** Follow a check's decisions, undefined before a late first one. */
 async function* decisions(
-    decided: AsyncGenerator<boolean>,
+    decided: AsyncGenerator<boolean | undefined>,
     clock: Clock,
     signal: AbortSignal,
 ): AsyncGenerator<boolean | undefined> {
