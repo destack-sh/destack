@@ -694,9 +694,9 @@ export class MenuState<Payload = unknown> {
         else if (this.search !== undefined) {
             focusControl(content);
         }
-        // take the menu itself
+        // take the menu itself, which may still slide in from outside the window
         else if (this.#focus === "menu") {
-            content.focus();
+            content.focus({ preventScroll: true });
         }
         // take the first or last available item, else a control, such as a submenu's field
         else {
@@ -1794,7 +1794,7 @@ function activate(event: RenderEvent<KeyboardEvent>): void {
 function focusControl(element: HTMLElement): void {
     const tabbables = tabbablesIn(element);
     const marked = tabbables.find((each) => each.autofocus);
-    (marked ?? tabbables[0] ?? element).focus();
+    (marked ?? tabbables[0] ?? element).focus({ preventScroll: true });
 }
 
 /** Focus an element, else what takes the focus in it first. */
