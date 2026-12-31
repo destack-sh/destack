@@ -15,6 +15,7 @@ import {
 import { createEffect } from "../solid/effect.ts";
 import {
     archivable,
+    templated,
     type Action,
     creating,
     Keybinding,
@@ -1920,6 +1921,67 @@ test("close each check once its reader stops", async () => {
     }
     reading.abort();
     await expect.poll(() => [opened, open]).toEqual([[2], 0]);
+});
+
+test("check creating a type the page lacks", async () => {
+    // let a person write leaflets of their own but no posters, and leave both out of the page's types
+    const [leaflet, poster] = (["leaflet", "poster"] as const).map((name) =>
+        defineObject(
+            {
+                name,
+                plural: `${name}s`,
+                title: t`${plural(argument("count"), { one: "sheet", other: "sheets" })}`,
+                scope: board,
+                fields: { owner: field.reference(principal.user).caller() },
+                access: {
+                    permissions: {
+                        read: relation("owner"),
+                        write: name === "leaflet" ? relation("owner") : none(),
+                    },
+                },
+                traits: [templated({ by: "write" })],
+            },
+            (method) => ({
+                create: method.create({ title: t`New sheet` }),
+                clear: method.mutation({
+                    title: t`Clear`,
+                    permission: "write",
+                    target: "scope",
+                    output: schema.null(),
+                }),
+            }),
+        ),
+    );
+    const [leaflets, posters] = [present(leaflet, "leaflets"), present(poster, "posters")];
+    const [client, , open] = await openBoards({ card }, [leaflets, posters]);
+    const actions = new ActionRegistry();
+    const attaching = new AbortController();
+    onTestFinished(() => attaching.abort());
+    actions.attach(
+        {
+            open,
+            clients: new Map([[client.$scope, client]]),
+            scope: client.$scope,
+            installation: "installation-1",
+            person: PERSON,
+        },
+        attaching.signal,
+    );
+
+    // decide a creation and a template of each, and a method on the scope alone
+    const decided = [];
+    for (const type of [leaflets, posters]) {
+        decided.push([
+            type.name,
+            await actions.isPermitted(type.action("create"), null),
+            await actions.isPermitted(type.action("createTemplate"), null),
+            await actions.isPermitted(type.action("clear"), null),
+        ]);
+    }
+    expect(decided).toEqual([
+        ["leaflet", true, true, true],
+        ["poster", false, false, true],
+    ]);
 });
 
 test("offer to add what the home alone attaches to a memo", async () => {

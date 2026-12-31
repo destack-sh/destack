@@ -2178,24 +2178,26 @@ export class ActionRegistry {
             return [...adding, ...referred];
         }
         // check nothing for another method on the scope
-        const client = this.#clientOf(object.typeReference, this.#host?.scope);
-        if (!call.isCreation || client === undefined) {
+        const isCreating = call.isCreation || object.method(call.method).authorization === "create";
+        if (!isCreating) {
             return [];
         }
-        // check creating it in the space
-        else if (object.parent === undefined || object.parent.optional) {
-            return [object.creationCheck(client.$scope, undefined, call.method), ...referred];
+        // check creating it in the space, the page's own for a type that no client has
+        const client = this.#clientOf(object.typeReference, this.#host.scope);
+        const scope = client?.$scope ?? this.#host.scope;
+        if (object.parent === undefined || object.parent.optional) {
+            return [object.creationCheck(scope, undefined, call.method), ...referred];
         }
 
         // check having a parent of its one type, while the person has not chosen one
-        const [possible, ...others] = object.parents(client.$objects.value);
+        const [possible, ...others] = object.parents(client?.$objects.value ?? []);
 
         return possible === undefined || others.length > 0
             ? []
             : [
                   {
                       ...possible.typeReference,
-                      scope: client.$scope,
+                      scope,
                       id: null,
                       permission: object.parent.add,
                       child: object.typeReference,
