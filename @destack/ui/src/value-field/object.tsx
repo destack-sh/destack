@@ -5,12 +5,11 @@ import { weight } from "@destack/theme/tokens.stylex";
 import { ObjectReference } from "@destack/sync";
 import { createMemo, type JSX, Show, useActions, useLocale } from "@destack/view";
 import { Button } from "../button/index.ts";
-import { Autocomplete } from "../autocomplete/index.ts";
 import { FoundInput } from "./found.tsx";
 import { useFieldSize } from "../field/index.ts";
 import { ObjectChip, ObjectChipIcon, ObjectChipTitle } from "../object-chip/index.ts";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from "../dropdown-menu/index.ts";
-import { MenuPick, useMenuInput } from "../menu/index.ts";
+import { MenuAutocomplete, MenuPick, useMenuInput } from "../menu/index.ts";
 import type { ValueInputProperties } from "./value-field.tsx";
 
 /** The styles of an object's input. */
@@ -48,7 +47,7 @@ function ObjectChipInput(
     const fieldSize = useFieldSize();
 
     return (
-        <Autocomplete filter={null}>
+        <MenuAutocomplete filter={null}>
             <DropdownMenu>
                 {/* The chosen object by its icon and title */}
                 <DropdownMenuTrigger
@@ -74,7 +73,7 @@ function ObjectChipInput(
                     <ObjectChipPick {...properties} />
                 </DropdownMenuContent>
             </DropdownMenu>
-        </Autocomplete>
+        </MenuAutocomplete>
     );
 }
 

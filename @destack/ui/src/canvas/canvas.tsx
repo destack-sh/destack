@@ -804,7 +804,7 @@ export function CanvasViewport(properties: CanvasViewportProperties): JSX.Elemen
 
     // follow the pen on the view, and create the canvas's menu
     let pen: "unused" | "up" | "down" = "unused";
-    const menu = new MenuState(null, {}, useMenuSearch(null));
+    const menu = new MenuState(null, {}, useMenuSearch());
     const [menuPoint, setMenuPoint] = createSignal<CanvasPoint>({ x: 0, y: 0 });
 
     // pan and zoom by two fingers or a pinch, dropping what the first finger started

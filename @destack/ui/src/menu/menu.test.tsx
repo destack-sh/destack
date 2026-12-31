@@ -4,9 +4,11 @@ import { present } from "@destack/schema";
 import { createSignal, flush, type JSX } from "@destack/view";
 import { focused, press, render, stubPopovers } from "@destack/view/test";
 import { Autocomplete, AutocompleteInput } from "../autocomplete/index.ts";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from "../dropdown-menu/index.ts";
 import { mergeProperties } from "../render/index.ts";
 import {
     Menu,
+    MenuAutocomplete,
     MenuCheckboxItem,
     MenuChoiceCreate,
     MenuContent,
@@ -119,7 +121,7 @@ test("navigate items by keys", () => {
 
 /** Render a menu with a search, a separator and a note for no results. */
 function SearchedMenu(properties: { readonly onSelect: (name: string) => void }): JSX.Element {
-    const state = new MenuState(null, {}, useMenuSearch(null));
+    const state = new MenuState(null, {}, useMenuSearch());
 
     return (
         <Menu state={state}>
@@ -185,9 +187,9 @@ test("filter items by a search and run the highlighted one", () => {
     const chosen: string[] = [];
     stubPopovers();
     const { container } = render(() => (
-        <Autocomplete>
+        <MenuAutocomplete>
             <SearchedMenu onSelect={(name) => chosen.push(name)} />
-        </Autocomplete>
+        </MenuAutocomplete>
     ));
     open(container);
     const document = container.ownerDocument;
@@ -229,6 +231,38 @@ test("filter items by a search and run the highlighted one", () => {
         searched: ["Paste"],
         empty: ["No results"],
         chosen: ["Paste"],
+    });
+});
+
+test("leave the page's search alone", () => {
+    // open a menu without a search beside the page's field, and pick its second item by the keys
+    const chosen: string[] = [];
+    stubPopovers();
+    const { container } = render(() => (
+        <Autocomplete defaultValue="launch">
+            <AutocompleteInput aria-label="Search" />
+            <DropdownMenu>
+                <DropdownMenuTrigger>Order</DropdownMenuTrigger>
+                <DropdownMenuContent>
+                    <Items onSelect={(name) => chosen.push(name)} />
+                </DropdownMenuContent>
+            </DropdownMenu>
+        </Autocomplete>
+    ));
+    const input = present(container.querySelector("input"), "the field");
+    const controls = input.getAttribute("aria-controls");
+    present(container.querySelector("button"), "the trigger").click();
+    flush();
+    const items = [...container.querySelectorAll("[data-slot=menu-item]:not([hidden])")];
+    const texts = items.slice(0, 2).map((item) => item.textContent);
+    walk(["ArrowDown", "Enter"]);
+
+    // expect every item to show, the pick to run, and the field to keep its text
+    expect({ controls, texts, chosen, value: input.value }).toEqual({
+        controls: null,
+        texts: ["Copy", "Paste"],
+        chosen: ["Paste"],
+        value: "launch",
     });
 });
 

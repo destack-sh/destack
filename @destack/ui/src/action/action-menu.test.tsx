@@ -36,8 +36,8 @@ import {
     MenuEntryList,
 } from "./index.ts";
 import { mainActions } from "./action-menu.tsx";
-import { Autocomplete } from "../autocomplete/index.ts";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from "../dropdown-menu/index.ts";
+import { MenuAutocomplete } from "../menu/index.ts";
 
 /** A chore with more properties than a bar has room for, which people archive and delete. */
 const chore = defineObject(
@@ -495,14 +495,14 @@ test("fold actions without keys", async () => {
         };
 
         return (
-            <Autocomplete>
+            <MenuAutocomplete>
                 <DropdownMenu defaultOpen>
                     <DropdownMenuTrigger>Note</DropdownMenuTrigger>
                     <DropdownMenuContent>
                         <MenuEntryList source={source} main={[arrange]} />
                     </DropdownMenuContent>
                 </DropdownMenu>
-            </Autocomplete>
+            </MenuAutocomplete>
         );
     });
     flush();
@@ -560,14 +560,14 @@ test("enable an entry in its place", () => {
         };
 
         return (
-            <Autocomplete>
+            <MenuAutocomplete>
                 <DropdownMenu defaultOpen>
                     <DropdownMenuTrigger>Note</DropdownMenuTrigger>
                     <DropdownMenuContent>
                         <MenuEntryList source={source} />
                     </DropdownMenuContent>
                 </DropdownMenu>
-            </Autocomplete>
+            </MenuAutocomplete>
         );
     });
     flush();

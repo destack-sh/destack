@@ -51,7 +51,7 @@ export type DropdownMenuTriggerProperties<Payload = unknown> = ElementProperties
 export function DropdownMenu<Payload = unknown>(
     properties: MenuRootProperties<Payload>,
 ): JSX.Element {
-    const search = useMenuSearch(null);
+    const search = useMenuSearch();
     const menu = stateOf(properties, () => new MenuState<Payload>(null, properties, search));
 
     return <Menu state={menu}>{properties.children}</Menu>;

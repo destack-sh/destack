@@ -60,7 +60,7 @@ const styles = style.create({
 export function ContextMenu<Payload = unknown>(
     properties: MenuRootProperties<Payload>,
 ): JSX.Element {
-    const search = useMenuSearch(null);
+    const search = useMenuSearch();
     const state = stateOf(properties, () => new MenuState<Payload>(null, properties, search));
 
     return <Menu state={state}>{properties.children}</Menu>;

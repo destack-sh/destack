@@ -49,7 +49,8 @@ import { type Direction, t } from "@destack/locale";
 import { field } from "@destack/object";
 import {
     AutocompleteContext,
-    type AutocompleteState,
+    type AutocompleteProperties,
+    AutocompleteState,
     AutocompleteInput,
     type AutocompleteInputProperties,
 } from "../autocomplete/index.ts";
@@ -132,6 +133,9 @@ const MENU_CHECK_ITEM_PROPERTIES = {
 
 /** The menu of the nearest menu, null outside one. */
 const MenuContext = createContext<MenuState | null>(null);
+
+/** The search of the next menu inside, null without one. */
+const MenuSearchContext = createContext<AutocompleteState | null>(null);
 
 /** The selected value of the nearest radio group of a menu, null outside one. */
 const MenuRadioContext = createContext<MenuRadioState | null>(null);
@@ -1038,11 +1042,20 @@ export function useMenu(): MenuState {
     return menu;
 }
 
-/** Read the search a new menu follows: the nearest one its parent menu does not follow. */
-export function useMenuSearch(parent: MenuState | null): AutocompleteState | undefined {
-    const search = useContext(AutocompleteContext) ?? undefined;
+/** Give the menu inside a search that filters its items. */
+export function MenuAutocomplete(
+    properties: AutocompleteProperties & { readonly children?: JSX.Element },
+): JSX.Element {
+    return (
+        <MenuSearchContext value={new AutocompleteState(properties)}>
+            {properties.children}
+        </MenuSearchContext>
+    );
+}
 
-    return search === parent?.search ? undefined : search;
+/** Read the search of a new menu, undefined for a menu without one. */
+export function useMenuSearch(): AutocompleteState | undefined {
+    return useContext(MenuSearchContext) ?? undefined;
 }
 
 /** Hold the open state of a top menu, or of a submenu of the nearest menu without one passed. */
@@ -1054,7 +1067,7 @@ export function Menu<Payload = unknown>(properties: {
     let menu = untrack(() => properties.state);
     if (menu === undefined) {
         const parent = useMenu();
-        menu = new MenuState<Payload>(parent, {}, useMenuSearch(parent));
+        menu = new MenuState<Payload>(parent, {}, useMenuSearch());
     }
 
     return <MenuContext value={menu}>{menu.state.render(properties.children)}</MenuContext>;
@@ -1199,7 +1212,14 @@ function MenuEntries(properties: {
         return () => menu.settle(false);
     });
 
-    return <>{properties.children}</>;
+    // give them the menu's own search alone, not the page's around it
+    return (
+        <MenuSearchContext value={null}>
+            <AutocompleteContext value={menu.search ?? null}>
+                {properties.children}
+            </AutocompleteContext>
+        </MenuSearchContext>
+    );
 }
 
 /** The properties of a menu's content, its anchor and placement included. */
