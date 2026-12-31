@@ -1,10 +1,19 @@
-import { argument, plural, t } from "@destack/locale";
+import { argument, type Message, plural, t } from "@destack/locale";
 import { AsyncBoundary } from "../boundary/index.ts";
-import { type ObjectRow, type ObjectType, Place, type QueryPhase, template } from "@destack/object";
+import {
+    type ObjectRow,
+    type ObjectType,
+    Place,
+    type QueryPhase,
+    template,
+    Trashable,
+} from "@destack/object";
+import { ObjectReference } from "@destack/sync";
 import { Duration, present, schema } from "@destack/schema";
 import * as style from "@destack/style";
 import { space } from "@destack/theme/tokens.stylex";
 import {
+    createMemo,
     createSignal,
     For,
     type JSX,
@@ -186,6 +195,7 @@ function ObjectPhaseList(properties: ObjectPhaseSectionProperties): JSX.Element 
     const isCreatable = () =>
         query.phase() === "template" && object.lifecycle.templated !== undefined;
     const isShown = () => !query.isEmpty() || isCreatable();
+    const blockOf = useBlocks(object);
     const sections = untrack(() => properties.sections);
     sections.add({ isEmpty: () => !isShown(), status: query.groups.status });
     const locale = useLocale();
@@ -202,7 +212,7 @@ function ObjectPhaseList(properties: ObjectPhaseSectionProperties): JSX.Element 
                         <SectionCount>{locale().number(query.count())}</SectionCount>
                     </AsyncBoundary>
                     <SectionActions>
-                        <ObjectPhaseActions query={query} />
+                        <ObjectPhaseActions query={query} blockOf={blockOf} />
                     </SectionActions>
                     <ObjectPhaseDescription query={query} />
                 </SectionHeader>
@@ -221,6 +231,19 @@ function ObjectPhaseList(properties: ObjectPhaseSectionProperties): JSX.Element 
                                     <Show when={query.phase() === "template"}>
                                         <ObjectPhaseSchedule row={item.item} />
                                     </Show>
+                                    <Show
+                                        when={
+                                            query.phase() === "trashed"
+                                                ? blockOf(item.item)
+                                                : undefined
+                                        }
+                                    >
+                                        {(reason) => (
+                                            <ObjectListItemMeta>
+                                                {locale().render(reason())}
+                                            </ObjectListItemMeta>
+                                        )}
+                                    </Show>
                                 </ObjectLayoutListItem>
                             )}
                         />
@@ -231,10 +254,34 @@ function ObjectPhaseList(properties: ObjectPhaseSectionProperties): JSX.Element 
     );
 }
 
+/** Follow why objects of a type stay in the trash, absent for one that may go. */
+function useBlocks(object: ObjectType): (row: ObjectRow) => Message | undefined {
+    // read the types that block, of those the view opens
+    const { objects } = useFrame();
+    const blocks = Trashable.blocks(object, objects).map(({ type, where, reason }) => {
+        // follow them
+        const client = useClient({ blocking: type });
+        const found = useQuery(() => client.blocking.findMany({ where }));
+
+        // list the objects they are in, none before the device has them
+        const blocked = createMemo(() => {
+            const rows = found.status() === "pending" ? [] : found();
+
+            return new Set(rows.map((row) => ObjectReference.parse(row["parent"]).id));
+        });
+
+        return { blocked, reason };
+    });
+
+    return (row) => blocks.find(({ blocked }) => blocked().has(row.id))?.reason;
+}
+
 /** Render what a section's phase offers on all its objects: emptying the trash, a new template. */
 function ObjectPhaseActions<Row extends ObjectRow>(properties: {
     /** The objects the section shows. */
     readonly query: LayoutQuery<Row>;
+    /** Read why an object stays in the trash, absent for one that may go. */
+    readonly blockOf: (row: ObjectRow) => Message | undefined;
 }): JSX.Element {
     // read the type and its purge, which stay for the part's lifetime
     const query = untrack(() => properties.query);
@@ -246,12 +293,13 @@ function ObjectPhaseActions<Row extends ObjectRow>(properties: {
         query
             .groups()
             .flatMap((group) => group.rows)
+            .filter((row) => properties.blockOf(row) === undefined)
             .map((row) => type.reference(row.scope, row.id));
 
     return (
         <>
-            {/* Empty the trash */}
-            <Show when={query.phase() === "trashed" ? purge : undefined}>
+            {/* Empty the trash of the objects that may go */}
+            <Show when={query.phase() === "trashed" && all().length > 0 ? purge : undefined}>
                 {(found) => (
                     <span ref={place(() => Place.objects(all()))}>
                         <ActionButton action={type.action(found()[0])} variant="outline" size="sm">

@@ -1,5 +1,6 @@
-import { t } from "@destack/locale";
-import { layout, revision, template } from "@destack/object";
+import { principal, through } from "@destack/access";
+import { argument, plural, t } from "@destack/locale";
+import { defineObject, field, layout, nested, revision, template } from "@destack/object";
 import { defineScenario } from "@destack/scenario";
 import { definePhaseRoute, defineRoutes, defineView } from "@destack/view/declare";
 import { viewInteraction } from "@destack/view/scenario";
@@ -7,11 +8,34 @@ import { FrameRoot } from "../frame/frame.tsx";
 import { person } from "../test/person.ts";
 import { note } from "../test/wiki.ts";
 
+/** A person's shifts, whose open ones keep the person in the trash. */
+const shift = defineObject(
+    {
+        name: "shift",
+        plural: "shifts",
+        title: t`${plural(argument("count"), { one: "shift", other: "shifts" })}`,
+        scope: [principal.space],
+        fields: { isOpen: field.boolean().default(true) },
+        access: {
+            permissions: { read: through("parent", "read"), write: through("parent", "write") },
+        },
+        traits: [
+            nested({
+                in: person,
+                add: "write",
+                delete: "cascade",
+                block: { where: { isOpen: true }, reason: t`A shift is still open.` },
+            }),
+        ],
+    },
+    (method) => ({ create: method.create() }),
+);
+
 /** A notebook, whose routes list notes and people, with their phases. */
 const notebook = defineView({
     name: "notebook",
     title: t.context("title")`Notebook`,
-    objects: [note, person, template, layout, revision],
+    objects: [note, person, shift, template, layout, revision],
     component: async () => ({ default: () => <FrameRoot view={notebook} /> }),
     routes: [
         ...Object.values(defineRoutes(note, { list: async () => ({ default: () => null }) })),
@@ -61,5 +85,38 @@ export const objectPhaseTemplates = defineScenario({
     then: [
         { count: { role: "heading", name: "Notes" }, is: 1 },
         { count: { text: "Standup" }, is: 1 },
+    ],
+});
+
+/** Empty a trash where one person still has a shift, who stays with the reason. */
+export const objectPhaseEmptied = defineScenario({
+    of: notebook,
+    interaction: viewInteraction,
+    name: "emptied",
+    from: objectPhaseEmpty,
+    parameters: {},
+    when: [
+        { call: "person.create", as: "owner", input: { name: "Ada" }, bind: "ada" },
+        { call: "person.create", as: "owner", input: { name: "Grace" }, bind: "grace" },
+        { call: "person.create", as: "owner", input: { name: "Lena" }, bind: "lena" },
+        { call: "shift.create", as: "owner", input: { parent: "$ada.reference" } },
+        { call: "person.delete", as: "owner", input: { id: "$ada.id" } },
+        { call: "person.delete", as: "owner", input: { id: "$grace.id" } },
+        { call: "person.delete", as: "owner", input: { id: "$lena.id" } },
+        {
+            click: { role: "button", name: "Empty trash" },
+            then: [
+                { count: { role: "alertdialog", name: "Delete 2 people forever?" }, is: 1 },
+                { count: { text: "You cannot undo this." }, is: 1 },
+            ],
+        },
+        { click: { role: "button", name: "Delete forever", within: { role: "alertdialog" } } },
+    ],
+    then: [
+        { count: { text: "A shift is still open." }, is: 1 },
+        { count: { text: "Ada" }, is: 1 },
+        { count: { text: "Grace" }, is: 0 },
+        { count: { text: "2 people deleted forever" }, is: 1 },
+        { count: { role: "button", name: "Empty trash" }, is: 0 },
     ],
 });

@@ -1140,6 +1140,16 @@
             "locations": ["src/popover/popover.tsx"],
             "translation": "Lascia il focus dov’è e si chiude con Esc o con un clic all’esterno."
         },
+        "1eu58sxm8zc6y": {
+            "source": [".input {$count :number}", ".match $count", "one {{shift}}", "* {{shifts}}"],
+            "locations": ["src/object-phase/object-phase.browser.scenario.tsx"],
+            "translation": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{turno}}",
+                "* {{turni}}"
+            ]
+        },
         "1eycrsx4xrry9": {
             "source": "Search",
             "context": "action",
@@ -5004,6 +5014,11 @@
             "context": "option",
             "locations": ["src/popover/popover.tsx", "src/tabs/tabs.tsx"],
             "translation": "Adattato"
+        },
+        "2pugiqofmxv5y": {
+            "source": "A shift is still open.",
+            "locations": ["src/object-phase/object-phase.browser.scenario.tsx"],
+            "translation": "Un turno è ancora aperto."
         },
         "2punu7s1miqtg": {
             "source": "then",
