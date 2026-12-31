@@ -1,7 +1,7 @@
 import { installation, declaration, installationRevision } from "@destack/installation/object";
 import { t } from "@destack/locale";
 import { client, space, user } from "@destack/account/object";
-import { definePackage } from "@destack/object";
+import { approval, definePackage } from "@destack/object";
 import { command, start } from "./view/view.ts";
 import { setting } from "@destack/setting/object";
 
@@ -31,13 +31,16 @@ export default definePackage({
                     universe: [user.permission("read")],
                     // list the account's spaces
                     account: [space.permission("list")],
-                    // list, read and open the space's installations, with their revisions and declarations
+                    // list, read and open the space's installations, with their revisions and declarations,
+                    //  and decide its approvals
                     space: [
                         installation.permission("list"),
                         installation.permission("read"),
                         installation.permission("open"),
                         installationRevision.permission("read"),
                         declaration.permission("read"),
+                        approval.permission("read"),
+                        approval.permission("decide"),
                     ],
                 },
             },

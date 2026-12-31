@@ -67,6 +67,7 @@ import {
     Caller,
     CONTAINED,
     Grant,
+    InstallationId,
     principal,
 } from "@destack/access";
 import { Exchange, type ExchangeSubject } from "@destack/access/token";
@@ -139,7 +140,7 @@ import {
     ObjectConnection,
 } from "@destack/object/client";
 import { type Credential, Session } from "@destack/account/client";
-import { graph, PackageId, PackageRelease } from "@destack/package";
+import { graph, PackageId, PackageRelease, type PackageVersion } from "@destack/package";
 import {
     canonicalize,
     Digest,
@@ -2267,6 +2268,98 @@ export class Space {
             .parse(present(placed, `the placement of ${this.id}`).scope);
     }
 
+    /** Report whether a caller is Home of this space or of its person's own, as published. */
+    async canApprove(caller: AccessContext): Promise<boolean> {
+        // require Home acting for a person
+        const actor = nth(caller.actors, 0);
+        const person = caller.subject;
+        if (!principal.user.is(person) || !(await this.#isHome(actor))) {
+            return false;
+        }
+
+        // read the package that the universe installs as Home
+        const record = await accountObject.Space.read(this.database.snapshot(), this.id);
+        const expected = record.installations.find(
+            ({ name }) => name === accountObject.HOME_INSTALLATION,
+        )?.packageId;
+        if (expected === undefined) {
+            return false;
+        }
+
+        // allow any build of Home in the person's own space
+        const own = accountObject.Account.home(accountObject.Account.personal(person.id));
+        if (actor.scope === this.id && this.id === own) {
+            return (await this.#home(actor))?.packageId === expected;
+        }
+        // require the published Home in this space
+        else if (actor.scope === this.id) {
+            return (await this.homeRelease(actor))?.id === expected;
+        }
+        // require the published Home that the person's own space states
+        else {
+            return actor.scope === own && caller.credential?.release?.id === expected;
+        }
+    }
+
+    /** Read the published release that Home runs, absent for a build or another installation. */
+    async homeRelease(subject: Subject): Promise<PackageVersion | undefined> {
+        // read the image Home runs
+        const found = await this.#home(subject);
+        if (found === undefined) {
+            return undefined;
+        }
+        const image = await this.running(this.database.snapshot(), found.packageId, found);
+        if (image === undefined) {
+            return undefined;
+        }
+
+        // require a shipped image or the publisher's release, stating none while the registry is away
+        const { cache, distribution, scope } = this.machine;
+        const isPublished =
+            distribution.images.has(image) ||
+            (await cache.isPublished(found.packageId, image).catch((error: unknown) => {
+                if (!Failure.isTransient(Failure.of(error))) {
+                    throw error;
+                }
+                scope.log.warn("destack.home.release.unavailable", {
+                    "destack.space.id": this.id,
+                });
+
+                return false;
+            }));
+        if (!isPublished) {
+            return undefined;
+        }
+        const { root } = await this.builds.image(image);
+
+        return BuildManifest.package(await this.builds.get(root));
+    }
+
+    /** Read the installation of this space's Home, absent for another subject. */
+    async #home(subject: Subject): Promise<Installation | undefined> {
+        const isOwn = subject.scope === this.id && (await this.#isHome(subject));
+
+        return isOwn
+            ? await this.database
+                  .snapshot()
+                  .read(installation.table)
+                  .findFirst({ where: { id: installation.identifier(subject.id) } })
+            : undefined;
+    }
+
+    /** Report whether a subject is the installation of Home in its space. */
+    async #isHome(subject: Subject): Promise<boolean> {
+        if (!principal.installation.is(subject)) {
+            return false;
+        }
+        const { crypto } = this.machine.environment;
+        const scope = { id: subject.scope };
+
+        return (
+            subject.id === (await InstallationId.of(scope, accountObject.HOME_INSTALLATION, crypto))
+        );
+    }
+
     /** Act as the space or one of its installations, calling out as it, reusing its tokens. */
     identityOf(subject: Subject): Identity {
         // reuse the subject's identity and its tokens
@@ -2281,6 +2374,7 @@ export class Space {
             issuer: this.universe.issuer,
             send: (request) => this.machine.send(request),
             environment: this.machine.environment,
+            release: async () => await this.homeRelease(subject),
         });
         this.#identities.set(key, opened);
 

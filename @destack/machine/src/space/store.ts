@@ -108,6 +108,7 @@ export class SpaceStore {
             callKey: () => space.callKey(),
             refuse: (caller, mode) => space.refuse(caller, mode),
             awaitOpen: () => space.awaitOpen(),
+            canApprove: (caller) => space.canApprove(caller),
             environment: space.machine.environment,
             events: space.events,
             ephemeral: space.machine.socketRegistry.storage,
