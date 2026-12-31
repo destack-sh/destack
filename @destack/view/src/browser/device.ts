@@ -158,6 +158,7 @@ export class PageDevice {
                 session: authorization.session,
                 build: context.build,
                 log: address.searchParams.get(LOG_PARAMETER),
+                logLevel: context.logLevel ?? "info",
             };
 
             return schema.jsonObject().parse(request);

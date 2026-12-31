@@ -105,7 +105,7 @@ test("open a visitor's device", async () => {
 
     // expect the space for the visitor, and the person's own scope
     const { id } = context.installation;
-    const common = { root, session: null, build: context.build, log: null };
+    const common = { root, session: null, build: context.build, log: null, logLevel: "info" };
     const { space, user } = context;
     expect(requests).toEqual([
         { ...common, name: `${id}.${space}`, scope: space, caller: ANONYMOUS },

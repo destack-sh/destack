@@ -221,6 +221,7 @@ test("serve notes' origin by session", async () => {
                 universe: computer.world.universe.origin,
                 pages: computer.world.universe.universe.origin.pages,
                 catalogs: [],
+                logLevel: "info",
                 locale: "en",
                 timeZone: "UTC",
                 user: ANONYMOUS,

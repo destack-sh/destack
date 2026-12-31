@@ -1,5 +1,6 @@
 import { principal } from "@destack/access";
 import { SpaceAddress } from "@destack/account/address";
+import { LEVELS } from "@destack/environment";
 import { DeclarationName, OriginPath } from "@destack/package";
 import { type PackageFile, VERSION_PARAMETER } from "@destack/package/file";
 import { InstallationName } from "@destack/object";
@@ -189,6 +190,8 @@ const viewContext = schema.object({
     pages: schema.url(),
     /** The catalogs the page's builds serve, each language's together. */
     catalogs: schema.array(catalogSet),
+    /** The lowest level of the log records the page and its worker emit, info when absent. */
+    logLevel: schema.enum(LEVELS).exactOptional(),
 });
 
 /** The view name in a scenario page's context. */

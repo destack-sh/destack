@@ -215,6 +215,7 @@ test("launch a view", async () => {
             universe: computer.world.universe.origin,
             pages: computer.world.universe.universe.origin.pages,
             catalogs: [],
+            logLevel: "info",
             locale: "en-GB",
             timeZone: "Europe/London",
             user: person,

@@ -1,4 +1,4 @@
-import type { Environment } from "@destack/environment";
+import { type Environment, Level } from "@destack/environment";
 import type { BrowserCapability } from "@destack/environment/browser";
 import { connectWasmSqlite, WasmClient } from "@destack/db/browser";
 import { broadcastChannel } from "@destack/db/channel";
@@ -64,6 +64,7 @@ export function serveDevice(
             const telemetry = await startWorkerTelemetry(
                 exporter.options(source, {
                     local,
+                    level: request.log === null ? request.logLevel : Level.parse(request.log),
                     meters: () => TelemetryMeterProvider.none(),
                     ...(request.log === null ? {} : { ratio: 1 }),
                 }),

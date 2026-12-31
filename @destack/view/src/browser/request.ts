@@ -1,7 +1,7 @@
 import { layout, ObjectType, property, relationship } from "@destack/object";
 import type { Caller } from "@destack/access";
 import { TokenCache } from "@destack/access/token";
-import type { Clock, Network } from "@destack/environment";
+import { LEVELS, type Clock, type Network } from "@destack/environment";
 import { Failure } from "@destack/error";
 import { OriginPath, SessionToken } from "@destack/package";
 import { Digest, present, schema } from "@destack/schema";
@@ -84,6 +84,8 @@ export const DeviceRequest = Object.assign(
         build: Digest.nullable(),
         /** The lowest level the page's address asks its console to log, null for none. */
         log: schema.string().min(1).nullable(),
+        /** The lowest level of the log records the worker emits without one. */
+        logLevel: schema.enum(LEVELS),
     }),
     {
         /** Add the root's session to a request, none for a cookie. */

@@ -2,7 +2,7 @@ import { IconSprite } from "@destack/icon";
 import { Catalog } from "@destack/locale";
 import { createComponent, createSignal } from "solid-js";
 import { TelemetryScope } from "@destack/telemetry";
-import type { Environment } from "@destack/environment";
+import { Level, type Environment } from "@destack/environment";
 import type { BrowserCapability } from "@destack/environment/browser";
 import "../styles/styles.ts";
 import { OriginPath } from "@destack/package";
@@ -600,15 +600,17 @@ export async function mount(
     );
 
     // print the page's records to its console from its address's level, and keep every trace then
-    const level = address.searchParams.get(LOG_PARAMETER);
-    const local = LineExporter.at(release, level);
+    const parameter = address.searchParams.get(LOG_PARAMETER);
+    const local = LineExporter.at(release, parameter);
+    const level = parameter === null ? (context.logLevel ?? "info") : Level.parse(parameter);
     const telemetry = await startTelemetry(
         exporter.options(
             { name: view.package.name, version: release },
             {
                 local,
+                level,
                 meters: () => TelemetryMeterProvider.none(),
-                ...(level === null ? {} : { ratio: 1 }),
+                ...(parameter === null ? {} : { ratio: 1 }),
             },
         ),
         browser,

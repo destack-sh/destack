@@ -1003,6 +1003,7 @@ export class Origin {
             universe: this.#space.universe.origin,
             pages: this.#space.universe.pages,
             catalogs,
+            logLevel: this.#space.machine.environment.telemetry.level,
             locale: language.locale,
             timeZone: language.timeZone,
             user: visitor.subject,
@@ -2642,6 +2643,7 @@ export class Origin {
             universe: this.#space.universe.origin,
             pages: this.#space.universe.pages,
             catalogs,
+            logLevel: this.#space.machine.environment.telemetry.level,
             locale: language.locale,
             timeZone: language.timeZone,
             ...(visitor.kind === "person"
