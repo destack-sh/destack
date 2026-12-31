@@ -26,6 +26,7 @@ import {
     type Select,
     type Table,
 } from "../table/index.ts";
+import { isSameDefinition } from "../table/description.ts";
 import { canonicalize, found, JsonValue, nth, present, schema, Uuid } from "@destack/schema";
 import { type Link, TelemetryScope } from "@destack/telemetry";
 import { PackageName } from "@destack/package";
@@ -600,7 +601,7 @@ export class ControlLoop {
                 .map((table) => table[TABLE].sqlName);
         }
 
-        // follow the new watched tables, once per name
+        // follow the changed definitions of the watched tables, once per name
         const watched = [
             ...new Map(
                 jobs
@@ -608,10 +609,15 @@ export class ControlLoop {
                     .map((table) => [table[TABLE].sqlName, table]),
             ).values(),
         ].filter((table) => table[TABLE].retention !== "none");
-        const before = new Set(this.#watched.map((table) => table[TABLE].sqlName));
+        const before = new Map(this.#watched.map((table) => [table[TABLE].sqlName, table]));
+        const { dialect } = this.database;
         const isRetabled =
             watched.length !== before.size ||
-            watched.some((table) => !before.has(table[TABLE].sqlName));
+            watched.some((table) => {
+                const known = before.get(table[TABLE].sqlName);
+
+                return known === undefined || !isSameDefinition(known, table, dialect);
+            });
         this.#watched = watched;
         if (isRetabled) {
             this.#retables.notify();

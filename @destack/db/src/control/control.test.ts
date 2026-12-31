@@ -18,11 +18,12 @@ import {
 } from "../index.ts";
 import { Composite } from "../table/composite.ts";
 import { schema } from "@destack/schema";
-import { TestDatabase } from "../test/index.ts";
+import { TestDatabase, TEST_SCOPE } from "../test/database.ts";
+import { Expression } from "../expression/expression.ts";
 import { planOf } from "../test/plan.ts";
 import { testSimulation } from "@destack/test/world";
 import { testHost } from "@destack/test/host";
-import { canonicalize, nth, found, PlainDate, TimeZone } from "@destack/schema";
+import { canonicalize, nth, found, PlainDate, TimeZone, Version } from "@destack/schema";
 import {
     ControlLoop,
     type Controller,
@@ -31,8 +32,10 @@ import {
     type Projection,
     type Watch,
 } from "./control.ts";
+import type { Row } from "../table/row.ts";
 import { now } from "../query/now.ts";
 import { render } from "../sql/index.ts";
+import { Log } from "../log/log.ts";
 import type { Watermark } from "../log/index.ts";
 import { waitAborted, yieldToEventLoop, TaskGroup } from "@destack/environment";
 import type { Simulation } from "@destack/environment/simulation";
@@ -263,6 +266,20 @@ async function openJobs(tables: readonly Table[] = [job, note, lock]) {
         );
 
     return { simulation, storage, database, write, world, recorded, telemetry };
+}
+
+/** Define tasks whose size is a text. */
+function defineSized() {
+    return defineTable(
+        "controller_sized",
+        {
+            id: text("id").primaryKey(),
+            scope: text("scope").notNull(),
+            size: text("size").notNull(),
+        },
+        { log: {} },
+        { package: { ...import.meta.destack.package, version: Version.parse("2026.10.0") } },
+    );
 }
 
 /** Insert rows in a transaction. */
@@ -2222,6 +2239,86 @@ test("update the sets, continuing kept jobs under their new definitions", async 
         opened: ["added second", "rebuilt second"],
         noted: ["rebuilt first", "rebuilt second"],
     });
+});
+
+/** Tasks whose size is a text. */
+const sizedText = defineSized();
+
+/** Tasks of the next release, whose size is a number. */
+const sizedNumber = defineTable(
+    "controller_sized",
+    {
+        id: text("id").primaryKey(),
+        scope: text("scope").notNull(),
+        size: integer("size").notNull(),
+    },
+    {
+        log: {},
+        convert: {
+            2: {
+                size: Expression.literal(1),
+            },
+        },
+    },
+    { package: { ...import.meta.destack.package, version: Version.parse("2026.11.0") } },
+);
+
+test("follow on after an equal definition", async () => {
+    // follow the tasks of a release
+    const { database } = await openJobs([sizedText, note, lock]);
+    const follow = vi.spyOn(Log.prototype, "follow");
+    onTestFinished(() => void vi.restoreAllMocks());
+    const passing = (table: typeof sizedText): ControllerSet =>
+        setOf({
+            controllers: [
+                { name: "sized", table, when: { scope: "space" }, reconcile: async () => {} },
+            ],
+        });
+    const { loop, tasks } = run(database, passing(sizedText));
+    await loop.idle();
+
+    // define them again
+    const follows = [follow.mock.calls.length];
+    loop.update([passing(defineSized())]);
+    await loop.idle();
+    follows.push(follow.mock.calls.length);
+    await tasks.close();
+    expect(follows).toEqual([1, 1]);
+});
+
+test("follow a converted table", async () => {
+    // pass each task of a release, and each note
+    const { simulation, database } = await openJobs([sizedText, note, lock]);
+    const passed: unknown[] = [];
+    const passing = (sized: typeof sizedText | typeof sizedNumber): ControllerSet => {
+        const condition = {
+            when: { scope: "space" },
+            reconcile: async (rows: readonly Row[]) => {
+                passed.push(...rows.map((row) => row["size"] ?? row["id"]));
+            },
+        };
+
+        return setOf({
+            controllers: [
+                { ...condition, name: "sized", table: sized },
+                { ...condition, name: "note", table: note },
+            ],
+        });
+    };
+    const { loop } = run(database, passing(sizedText));
+    await loop.idle();
+
+    // convert the table while the loop follows it, then pass a note
+    await database.migrate([sizedNumber, note, lock], { scope: TEST_SCOPE });
+    await insert(database, note, { id: "note", scope: "space" });
+    await simulation.until(() => passed.length > 0);
+    await loop.idle();
+
+    // update the loop to the next release, then write one of its tasks
+    loop.update([passing(sizedNumber)]);
+    await insert(database, sizedNumber, { id: "first", scope: "space", size: 3 });
+    await loop.idle();
+    expect(passed).toEqual(["note", 3]);
 });
 
 test("update a set again at each step of its activation", async () => {

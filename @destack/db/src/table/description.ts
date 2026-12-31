@@ -141,6 +141,15 @@ export function describeTable(table: Table, dialect: Dialect): TableDescription 
     return described;
 }
 
+/** Report whether two tables have the same description and edition in a dialect. */
+export function isSameDefinition(table: Table, other: Table, dialect: Dialect): boolean {
+    return (
+        table === other ||
+        (table[TABLE].edition === other[TABLE].edition &&
+            JsonValue.equals(describeTable(table, dialect), describeTable(other, dialect)))
+    );
+}
+
 /** Describe a table's columns, constraints and indexes in a dialect. */
 function describe(table: Table, dialect: Dialect): TableDescription {
     // collect the declared constraints
