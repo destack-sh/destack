@@ -32,7 +32,7 @@ import { Failure } from "@destack/error";
 import { Replica } from "./replica.ts";
 import { Prediction } from "../prediction/prediction.ts";
 import { predictionTables } from "../prediction/table.ts";
-import { replicaTables, replicaPosition, replicaKey } from "./table.ts";
+import { replicaKey, replicaPosition, replicaSubscription, replicaTables } from "./table.ts";
 import type { Resumption } from "./publication.ts";
 import { Subject } from "../call/subject.ts";
 import { SyncError } from "../error/error.ts";
@@ -3314,6 +3314,71 @@ test("refuse duplicate keys of home rows", async () => {
             ],
         ],
     });
+});
+
+test("skip unchanged subscriptions on registration", async () => {
+    // replicate once with a subscription, then change only the replica's scopes
+    const simulation = testSimulation({ seed: 1, start: START });
+    const local = await open({ simulation, tables: [note, ...replicaTables] });
+    const notes = new Replica({ name: "notes", scope: "inbox", tables: [note] });
+    const subscription = {
+        name: "notes",
+        publication: "notes",
+        scope: "inbox",
+        target: "inbox",
+        parameters: { filter: "all" },
+    };
+    const options = {
+        isHome: () => false,
+        subscription,
+        audience: "reader" as const,
+        direction: "pull" as const,
+    };
+    await Array.fromAsync(
+        notes.apply(
+            local,
+            (async function* () {
+                yield {
+                    reset: true,
+                    complete: true,
+                    scopes: ["inbox"],
+                    changes: [],
+                    position: { log: LOG, epoch: LOG, sequence: 1 },
+                };
+            })(),
+            options,
+        ),
+    );
+    const { sequence: afterFirst } = await local.log.position();
+
+    // apply a second page with changed scopes and the exact same subscription
+    await Array.fromAsync(
+        notes.apply(
+            local,
+            (async function* () {
+                yield {
+                    reset: false,
+                    complete: true,
+                    scopes: ["inbox", "extra"],
+                    changes: [],
+                    position: { log: LOG, epoch: LOG, sequence: 2 },
+                };
+            })(),
+            options,
+        ),
+    );
+
+    // expect the replica row updated with no new replica_subscription change in the log
+    const { changes } = await local.log.read({
+        after: afterFirst,
+        tables: [replicaSubscription],
+    });
+    const [stored] = await local.select().from(nth(replicaTables, 1));
+
+    expect({
+        scopes: stored?.["scopes"],
+        subscriptionChanges: changes.length,
+    }).toEqual({ scopes: ["inbox", "extra"], subscriptionChanges: 0 });
 });
 
 /** List the titles of a database's notes. */

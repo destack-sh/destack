@@ -1765,6 +1765,7 @@ export class Replica {
             .values({ ...key, ...registration })
             .onConflictDoUpdate({ target: [replica.name, replica.scope], set: registration });
         await this.#writeLiving(transaction, record);
+        // skip writing the subscription when its stored row already matches
         if (subscription !== undefined) {
             const columns = ReplicaSet.subscriptionColumns(
                 key,
@@ -1772,13 +1773,22 @@ export class Replica {
                 audience,
                 options.direction,
             );
-            await transaction
-                .insert(replicaSubscription)
-                .values(columns)
-                .onConflictDoUpdate({
-                    target: [replicaSubscription.name, replicaSubscription.scope],
-                    set: columns,
-                });
+            const [existing] = await transaction
+                .select()
+                .from(replicaSubscription)
+                .where(this.#match(replicaSubscription));
+            const isSame =
+                existing !== undefined &&
+                JsonValue.equals(columns, Table.completeRow(replicaSubscription, existing));
+            if (!isSame) {
+                await transaction
+                    .insert(replicaSubscription)
+                    .values(columns)
+                    .onConflictDoUpdate({
+                        target: [replicaSubscription.name, replicaSubscription.scope],
+                        set: columns,
+                    });
+            }
         }
     }
 
