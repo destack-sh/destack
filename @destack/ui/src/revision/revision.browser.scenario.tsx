@@ -68,14 +68,17 @@ const folder = defineObject(
         scope: [principal.space],
         fields: {
             /** The title. */
-            title: field.string().labeled(t.context("label")`title`),
+            label: field.string().labeled(t.context("label")`title`),
         },
         access: {
             permissions: { read: through("scope", "read"), write: through("scope", "write") },
         },
-        traits: [tracked({ by: "write" }), presentable({ title: "title" })],
+        traits: [tracked({ by: "write", isRetained: true }), presentable({ title: "label" })],
     },
-    (method) => ({ create: method.create({ permission: "write" }) }),
+    (method) => ({
+        create: method.create({ permission: "write" }),
+        delete: method.delete({ permission: "write" }),
+    }),
 );
 
 /** A notebook showing its changes. */
@@ -107,7 +110,7 @@ const notebook = defineView({
 const TITLES = { css: "[data-slot=object-list-item-title]" } as const;
 
 /** The rows of changes. */
-const ROWS = { css: "[data-slot=object-list-item-subtitle]" } as const;
+const ROWS = { css: "[data-slot=revision-word]" } as const;
 
 /** List the creation of a note. */
 export const revisionCreation = defineScenario({
@@ -127,7 +130,7 @@ export const revisionCreation = defineScenario({
     then: [{ texts: ROWS, is: ["Created"] }],
 });
 
-/** List a change by its day, with the value before and after. */
+/** List a change by its day, in one word. */
 export const revisionLayout = defineScenario({
     of: notebook,
     interaction: viewInteraction,
@@ -140,11 +143,11 @@ export const revisionLayout = defineScenario({
     ],
     then: [
         { texts: { role: "columnheader" }, is: ["Today"] },
-        { texts: ROWS, is: ["SummaryTwo daysThree days", "Created"] },
+        { texts: ROWS, is: ["Edited", "Created"] },
     ],
 });
 
-/** Rename a note, with the title before and after in the title of a short row. */
+/** Rename a note, whose changes all have its new title. */
 export const revisionRename = defineScenario({
     of: notebook,
     interaction: viewInteraction,
@@ -157,8 +160,8 @@ export const revisionRename = defineScenario({
         { call: "note.update", as: "owner", input: { id: "$note", title: "Launch plan for May" } },
     ],
     then: [
-        { texts: TITLES, is: ["Offsite → Launch plan for May", "Launch plan for May"] },
-        { texts: ROWS, is: ["Created"] },
+        { texts: TITLES, is: ["Launch plan for May", "Launch plan for May"] },
+        { texts: ROWS, is: ["Edited", "Created"] },
     ],
 });
 
@@ -175,7 +178,7 @@ export const revisionUndo = defineScenario({
             then: [
                 {
                     texts: ROWS,
-                    is: ["SummaryThree daysTwo days", "SummaryTwo daysThree days", "Created"],
+                    is: ["Edited", "Edited", "Created"],
                 },
             ],
         },
@@ -195,11 +198,26 @@ export const revisionUndoCreation = defineScenario({
             then: [
                 {
                     texts: ROWS,
-                    is: ["Moved to trash", "SummaryTwo daysThree days", "Created"],
+                    is: ["Deleted", "Edited", "Created"],
                 },
             ],
         },
     ],
+});
+
+/** Delete a folder for good, whose changes have its last title. */
+export const revisionRemoved = defineScenario({
+    of: notebook,
+    interaction: viewInteraction,
+    name: "removed",
+    from: revisionCreation,
+    parameters: {},
+    when: [
+        { wait: 60_000 },
+        { call: "folder.create", as: "owner", input: { label: "Plans" }, bind: "folder" },
+        { call: "folder.delete", as: "owner", input: { id: "$folder" } },
+    ],
+    then: [{ texts: TITLES, is: ["Plans", "Plans", "Offsite"] }],
 });
 
 /** Open the changes by type. */
@@ -224,7 +242,7 @@ export const revisionTypes = defineScenario({
         {
             call: "folder.create",
             as: "owner",
-            input: { title: "Plans" },
+            input: { label: "Plans" },
             then: [
                 {
                     texts: { css: "[data-slot=facet-item] [data-slot=item]" },
