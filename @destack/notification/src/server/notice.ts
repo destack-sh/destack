@@ -149,15 +149,16 @@ async function notify(
     // read its type, waiting for a starting store
     const source = { ...session.parent, scope: call.scope };
     const type = call.requireType(source);
-    if (!type.attaches(notice)) {
-        throw new TypeError(
-            `object ${type.name} is invalid: it has revisions but does not take notices`,
-        );
-    }
 
     // skip a type whose changes notify nobody
     if (type.declared.tracked?.isSilent === true) {
         return {};
+    }
+    // refuse another that takes no notices
+    else if (!type.attaches(notice)) {
+        throw new TypeError(
+            `object ${type.name} is invalid: it has revisions but does not take notices`,
+        );
     }
 
     // read the object, none once it left
