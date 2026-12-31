@@ -91,8 +91,37 @@ export interface OutletProperties<State extends schema.Object> {
     readonly xstyle?: style.Styles;
 }
 
-/** Show the view's route for the page's location, acting on the objects it opens. */
+/** Show the view's route for the page's location, or the failure of a location without one. */
 export function Outlet<State extends schema.Object>(
+    properties: OutletProperties<State>,
+): JSX.Element {
+    const writeNullList = useNullList();
+
+    return createComponent(ViewBoundary, {
+        explain: () => {
+            onSettled(writeNullList);
+
+            return undefined;
+        },
+        get children() {
+            return createComponent(RouteOutlet<State>, properties);
+        },
+    });
+}
+
+/** Write null as the list of the page's entry, unless the entry has one. */
+function useNullList(): () => void {
+    const entry = useLocationState();
+
+    return () => {
+        if (untrack(entry.state).list === undefined) {
+            entry.changeOnFlush({ list: null });
+        }
+    };
+}
+
+/** Show the route of a location, acting on the objects it opens. */
+function RouteOutlet<State extends schema.Object>(
     properties: OutletProperties<State>,
 ): JSX.Element {
     // place each object the route opens as current
@@ -151,11 +180,15 @@ export function Outlet<State extends schema.Object>(
 
     // ask the homes of the route's objects why the page misses one, for its tab too
     const lookup = useContext(ObjectLookupContext);
+    const writeNullList = useNullList();
     const [absence, setAbsence] = createSignal<ViewState>("not-found", { ownedWrite: true });
     const [missing, setMissing] = createSignal<Missing | undefined>(undefined, {
         ownedWrite: true,
     });
     const explain = (thrown: unknown, retry: () => void) => {
+        // tell the panels of the failed route
+        onSettled(writeNullList);
+
         // leave another failure as it is, and one without an object to ask for
         const [first, ...others] = untrack(objects);
         const isMissing = Failure.of(thrown).reason === "OBJECT_NOT_FOUND";
@@ -173,21 +206,32 @@ export function Outlet<State extends schema.Object>(
         });
     };
 
-    // show the route again once the objects the page missed arrive, as when they are shared
+    // show the route again once the objects the page missed arrive or change, as when they are shared
     if (lookup !== null) {
         const arrived = useObjects(() => missing()?.objects ?? []);
         const found = () => {
+            // wait until each is there or gone
             const missed = missing();
+            const rows = arrived().map(({ row }) => row);
+            const isThere = rows.length === missed?.objects.length;
+            if (missed === undefined || !(isThere || arrived.isComplete())) {
+                return undefined;
+            }
 
-            return missed !== undefined && arrived().length === missed.objects.length
-                ? missed
-                : undefined;
+            return { retry: missed.retry, version: isThere ? canonicalize(rows) : undefined };
         };
         onBrowser(() => {
-            createEffect(found, (missed) => {
-                if (missed !== undefined) {
+            let tried: string | undefined;
+            createEffect(found, (current) => {
+                // forget the tried objects once one is gone
+                if (current !== undefined && current.version === undefined) {
+                    tried = undefined;
+                }
+                // try the objects that arrived or changed
+                else if (current !== undefined && current.version !== tried) {
+                    tried = current.version;
                     setMissing(undefined);
-                    missed.retry();
+                    current.retry();
                 }
             });
         });
@@ -237,14 +281,13 @@ export function Outlet<State extends schema.Object>(
             onBrowser(() => {
                 createEffect(
                     () => {
-                        const isBare =
-                            settled() === shownKey() && !lists().some((isShown) => isShown());
+                        const isListed = lists().some((isShown) => isShown());
 
-                        return isBare ? entry.key() : undefined;
+                        return settled() === shownKey() && !isListed ? entry.key() : undefined;
                     },
-                    (bare) => {
-                        if (bare !== undefined && untrack(entry.state).list === undefined) {
-                            entry.changeOnFlush({ list: null });
+                    (key) => {
+                        if (key !== undefined) {
+                            writeNullList();
                         }
                     },
                 );
