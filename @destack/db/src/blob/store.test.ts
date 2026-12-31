@@ -886,3 +886,76 @@ test("retire released blobs", async () => {
         ],
     });
 });
+
+test("close read-ahead bodies when a write fails", async () => {
+    // refuse the second blob in storage while later blobs are already open in the window
+    const { environment, storage, store } = await openBlobs();
+    storage.write = async (entries) => {
+        for (const [index, entry] of entries.entries()) {
+            if (index === 1) {
+                throw new Error("storage refused the second blob");
+            }
+            for await (const chunk of entry.body) {
+                void chunk;
+            }
+        }
+
+        return { placements: [], lockedUntil: null };
+    };
+    const active = new Set<string>();
+    const closed = new Set<string>();
+    const uploads = await Promise.all(
+        ["first", "second", "third", "fourth"].map(async (label) => {
+            const bytes = new TextEncoder().encode(label);
+            const digest = await Digest.of(bytes, environment.crypto);
+
+            return {
+                digest,
+                size: bytes.byteLength,
+                open: async (): Promise<AsyncIterable<Uint8Array>> => {
+                    active.add(label);
+
+                    return {
+                        [Symbol.asyncIterator]() {
+                            let isDone = false;
+
+                            return {
+                                next: async () => {
+                                    if (isDone) {
+                                        closed.add(label);
+
+                                        return { done: true, value: undefined };
+                                    }
+                                    isDone = true;
+
+                                    return { done: false, value: bytes };
+                                },
+                                return: async () => {
+                                    closed.add(label);
+
+                                    return { done: true, value: undefined };
+                                },
+                            };
+                        },
+                    };
+                },
+            };
+        }),
+    );
+
+    // expect the write to fail and every opened body to end
+    const failure = await store
+        .put(uploads)
+        .then(() => undefined)
+        .catch((error: unknown) => (error instanceof Error ? error.message : String(error)));
+
+    expect({
+        failure,
+        active: [...active].toSorted(),
+        closed: [...closed].toSorted(),
+    }).toEqual({
+        failure: "storage refused the second blob",
+        active: ["first", "fourth", "second", "third"],
+        closed: ["first", "fourth", "second", "third"],
+    });
+});

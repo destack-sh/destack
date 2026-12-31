@@ -32,6 +32,12 @@ const GRACE_MILLISECONDS = 60 * 60_000;
 /** The bytes a fetch gathers into one pack: 64 MiB, about 13 of R2's 5 MiB parts. */
 const PACK_BYTES = 64 * 1024 * 1024;
 
+/** The bytes of missing blobs `#put` opens ahead: 2 MiB, plus at most one file over that. */
+const PREFETCH_BYTES = 2 * 1024 * 1024;
+
+/** The missing blobs `#put` opens ahead of the pack writer at once, under open-file limits. */
+const PREFETCH_COUNT = 64;
+
 /** The bytes of scattered blobs a batch reads ahead: 8 MiB, a sixteenth of a Worker's 128 MB. */
 const AHEAD_BYTES = 8 * 1024 * 1024;
 
@@ -185,23 +191,53 @@ export class BlobStore<Storage extends BlobStorage = BlobStorage> implements Con
             ? await this.#leaseLocked(digests, lease.until)
             : await this.lease(digests, lease.until);
 
-        // store the missing ones in one pack, each body opened as the pack reaches it
-        const entries: BlobEntry[] = unique
-            .filter((upload) => !leased.has(upload.digest))
-            .map(({ digest, size, open }) => ({
+        // store the missing ones in one pack, reading ahead in write order
+        const missing = unique.filter((upload) => !leased.has(upload.digest));
+        if (missing.length > 0) {
+            const window = new Map<number, Promise<AsyncIterable<Uint8Array>>>();
+            const pending = missing.entries();
+            let windowBytes = 0;
+            const fill = (): void => {
+                while (window.size < PREFETCH_COUNT && windowBytes < PREFETCH_BYTES) {
+                    const { value: next } = pending.next();
+                    if (next === undefined) {
+                        return;
+                    }
+                    const [index, upload] = next;
+                    const body = Promise.resolve().then(() => upload.open());
+                    void body.catch(() => undefined);
+                    window.set(index, body);
+                    windowBytes += upload.size;
+                }
+            };
+            const entries: BlobEntry[] = missing.map(({ digest, size }, index) => ({
                 digest,
                 size,
                 body: (async function* () {
-                    yield* await open();
+                    // keep the read-ahead window full in write order
+                    fill();
+                    const body = present(window.get(index), `blob ${digest} in read-ahead window`);
+                    window.delete(index);
+                    windowBytes -= size;
+                    yield* await body;
                 })(),
             }));
-        if (entries.length > 0) {
             const lockedUntil = lease.isLocked ? lease.until : null;
-            const written = await this.storage.write(entries, lockedUntil);
-            const until = lease.isLocked
-                ? present(written.lockedUntil, "the locked write's lock end")
-                : lease.until;
-            await this.record(written.placements, { ...lease, until });
+            try {
+                const written = await this.storage.write(entries, lockedUntil);
+                const until = lease.isLocked
+                    ? present(written.lockedUntil, "the locked write's lock end")
+                    : lease.until;
+                await this.record(written.placements, { ...lease, until });
+            } finally {
+                // close any bodies still open in the window on success or failure
+                await Promise.allSettled(
+                    [...window.values()].map(async (body) => {
+                        const iterable = await body;
+                        await iterable[Symbol.asyncIterator]().return?.();
+                    }),
+                );
+            }
         }
     }
 

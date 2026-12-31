@@ -2114,49 +2114,16 @@ export class BuildStore<
             object.kind === "file" ? !packed.has(object.digest) : !rows.has(object.digest),
         );
 
-        // store the files from the layer, prefetching up to PACK_BYTES
+        // store the files from the layer
         const copiedFiles = copied.filter((object) => object.kind === "file");
-        const prefetched = new Map<
-            number,
-            { readonly size: number; readonly read: Promise<Uint8Array<ArrayBuffer>> }
-        >();
-        let prefetchedBytes = 0;
-        let nextPrefetch = 0;
-        const fillPrefetch = (): void => {
-            while (nextPrefetch < copiedFiles.length) {
-                const item = copiedFiles[nextPrefetch];
-                if (item === undefined) {
-                    break;
-                }
-                const size = present(
-                    this.layer.size(item.digest),
-                    `the layered blob ${item.digest}`,
-                );
-                if (prefetched.size > 0 && prefetchedBytes + size > PACK_BYTES) {
-                    break;
-                }
-                prefetched.set(nextPrefetch, {
-                    size,
-                    read: present(this.layer.read(item.digest), `the layered blob ${item.digest}`),
-                });
-                prefetchedBytes += size;
-                nextPrefetch += 1;
-            }
-        };
         await this.blobs.put(
-            copiedFiles.map(({ digest }, index) => ({
+            copiedFiles.map(({ digest }) => ({
                 digest,
                 size: present(this.layer.size(digest), `the layered blob ${digest}`),
-                open: async () => {
-                    // keep the prefetch window full up to PACK_BYTES ahead of the pack writer
-                    fillPrefetch();
-                    const entry = found(prefetched, index);
-                    const bytes = await entry.read;
-                    prefetched.delete(index);
-                    prefetchedBytes -= entry.size;
-
-                    return BuildStore.#chunks(bytes);
-                },
+                open: async () =>
+                    BuildStore.#chunks(
+                        await present(this.layer.read(digest), `the layered blob ${digest}`),
+                    ),
             })),
             this.#lease,
         );

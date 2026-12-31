@@ -1985,6 +1985,145 @@ test("copy up a lower layer's external toolchain file", async () => {
     expect(new TextDecoder().decode(await reader.load("notes.md"))).toBe("notes");
 });
 
+test("copy up a lower layer with duplicates and large files", async () => {
+    // write two builds in a lower layer sharing a duplicate file and exceeding PACK_BYTES in total
+    const simulation = testSimulation();
+    const environment = simulation.environment("test");
+    const { files, crypto } = environment;
+    const directory = await files.makeTemporaryDirectory("test-lower-copyup-");
+    await using distributor = await LocalBuildStore.temporary(environment);
+    const sharedText = "shared-duplicate-content-".repeat(64);
+    const alreadyStoredText = "already-stored-content-".repeat(64);
+    const firstLarge = "a".repeat(1_200_000);
+    const secondLarge = "b".repeat(1_200_000);
+    const thirdLarge = "c".repeat(1_200_000);
+    const libraryOne = await distributor.put(
+        await written(
+            "export const one = 1;",
+            crypto,
+            LIBRARY,
+            {},
+            {
+                "shared.txt": sharedText,
+                "stored.txt": alreadyStoredText,
+                "first.txt": firstLarge,
+                "second.txt": secondLarge,
+            },
+        ),
+    );
+    const libraryTwo = await distributor.put(
+        await written(
+            "export const two = 2;",
+            crypto,
+            { id: "package-00000000-0000-7000-8000-00000000a003", name: "@example/extra" },
+            {},
+            {
+                "shared.txt": sharedText,
+                "third.txt": thirdLarge,
+            },
+        ),
+    );
+    const secondBuild = await distributor.put(
+        await written("export const library = 3;", crypto, LIBRARY),
+    );
+    const firstPath = join(directory, "layer-1");
+    const secondPath = join(directory, "layer-2");
+    await distributor.writeLayer(
+        [await imageAlone(distributor, libraryOne), await imageAlone(distributor, libraryTwo)],
+        [],
+        firstPath,
+        "computer",
+    );
+    await distributor.writeLayer(
+        [await imageAlone(distributor, secondBuild)],
+        [],
+        secondPath,
+        "computer",
+    );
+    const firstLayer = await BuildLayer.open(firstPath, environment);
+    const secondLayer = await BuildLayer.open(secondPath, environment);
+
+    // retain an app referencing both lower-layer builds and pre-store one file in the blob store
+    const storePath = join(directory, "store");
+    const machinePath = join(directory, "machine");
+    await using blobs = await LocalBuildStore.open(storePath, environment);
+    const appBuild = await written("export const app = 1;", crypto, ANSWER, {
+        [LIBRARY.name]: "2026.9.0",
+        "@example/extra": "2026.9.0",
+    });
+    let appImage: Digest;
+    {
+        await using first = await LocalBuildStore.of({
+            blobs: blobs.blobs,
+            directory: machinePath,
+            trees: LocalBuildStore.ownedTrees(machinePath),
+            environment,
+            layer: firstLayer,
+        });
+        const built = await first.put(appBuild);
+        appImage = await first.putImage(
+            BuildImage.of(built, {
+                [libraryOne]: {},
+                [libraryTwo]: {},
+                [built]: { [LIBRARY.name]: libraryOne, "@example/extra": libraryTwo },
+            }),
+        );
+        await first.retain("space:test", new Set([appImage]));
+    }
+    const storedBytes = new TextEncoder().encode(alreadyStoredText);
+    const storedDigest = await Digest.of(storedBytes, crypto);
+    await blobs.blobs.put([
+        {
+            digest: storedDigest,
+            size: storedBytes.byteLength,
+            open: async () =>
+                (async function* () {
+                    yield storedBytes;
+                })(),
+        },
+    ]);
+
+    // copy up the lower layer over the second layer, then drop the lower layer
+    {
+        await using second = await LocalBuildStore.of({
+            blobs: blobs.blobs,
+            directory: machinePath,
+            trees: LocalBuildStore.ownedTrees(machinePath),
+            environment,
+            layer: secondLayer.over(firstLayer),
+        });
+        await second.copyUpLower();
+    }
+
+    // read every copied file with no lower layer mounted
+    await using reopened = await LocalBuildStore.of({
+        blobs: blobs.blobs,
+        directory: machinePath,
+        trees: LocalBuildStore.ownedTrees(machinePath),
+        environment,
+        layer: secondLayer,
+    });
+    const oneReader = await reopened.contents(libraryOne);
+    const twoReader = await reopened.contents(libraryTwo);
+    const decoder = new TextDecoder();
+
+    expect({
+        sharedOne: decoder.decode(await oneReader.load("shared.txt")),
+        sharedTwo: decoder.decode(await twoReader.load("shared.txt")),
+        stored: decoder.decode(await oneReader.load("stored.txt")),
+        firstLength: (await oneReader.load("first.txt")).byteLength,
+        secondLength: (await oneReader.load("second.txt")).byteLength,
+        thirdLength: (await twoReader.load("third.txt")).byteLength,
+    }).toEqual({
+        sharedOne: sharedText,
+        sharedTwo: sharedText,
+        stored: alreadyStoredText,
+        firstLength: firstLarge.length,
+        secondLength: secondLarge.length,
+        thirdLength: thirdLarge.length,
+    });
+});
+
 test("refuse to record an image with a missing build", async () => {
     // write an image blob referencing a build absent from both blobs and any layer
     const simulation = testSimulation();
