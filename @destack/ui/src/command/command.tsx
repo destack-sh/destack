@@ -148,17 +148,15 @@ const styles = style.create({
         borderRadius: radius[3],
         color: color.foreground,
     },
-    // start the icon and the words on the options' edges, past the list's inset
+    // set the search as the first row: the options' height and edges, past the list's inset
     search: {
         display: "flex",
         alignItems: "center",
         gap: space.rowGap,
         flexShrink: 0,
-        height: size[3],
+        height: size.row,
+        marginBlockStart: space.popupInset,
         paddingInline: `calc(${space.popupInset} + ${space.rowInset})`,
-        borderBottomStyle: "solid",
-        borderBottomWidth: stroke.border,
-        borderBottomColor: color.border,
         color: color.mutedForeground,
     },
     // write at the options' size, at least 16px for a touch to keep its page unzoomed
@@ -328,8 +326,13 @@ const dialogStyles = style.create({
         minHeight: 0,
         borderRadius: "inherit",
     },
+    // part the search from the results as the head of the dialog
     search: {
         height: size[4],
+        marginBlockStart: 0,
+        borderBottomStyle: "solid",
+        borderBottomWidth: stroke.border,
+        borderBottomColor: color.border,
     },
     // read as the text typed after it
     page: {
