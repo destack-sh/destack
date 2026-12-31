@@ -3,11 +3,15 @@ import * as accountObject from "@destack/account/object";
 import type { CatalogueBucketHost } from "@destack/bucket/catalogue";
 import {
     and,
+    blobTable,
     desc,
     eq,
+    inArray,
     isNotNull,
+    isNull,
     Key,
     type LogPosition,
+    or,
     type Row,
     Table,
     TABLE,
@@ -26,9 +30,12 @@ import {
     backup,
     type BackupRestore,
     BACKUP_INCOMPLETE,
+    build,
     type Installation,
     installation,
+    installationRevision,
     type BackupOmission,
+    LIVE_BUILD_STATES,
     READY_CONDITION,
     RESTORED_CONDITION,
 } from "@destack/installation/object";
@@ -215,9 +222,13 @@ export class SpaceRestore {
             const installed = await this.#installed(difference);
             await database.transaction(
                 async (transaction) => {
+                    // record the copy and the step
                     await this.#insertCopy(transaction, copy, restore, difference.position);
                     await this.#advance(transaction, { ...restore, step: "write", pending });
+
+                    // write the installations, then the builds they need
                     await installed.write(transaction);
+                    await this.#restoreBuilds(transaction);
                 },
                 { constraints: "deferred" },
             );
@@ -595,6 +606,62 @@ export class SpaceRestore {
         database.state.declare(tables);
 
         return tables;
+    }
+
+    /** Make the expired builds of installations live, or run the live ones of their sources. */
+    async #restoreBuilds(transaction: DatabaseConnection): Promise<void> {
+        // find the expired builds with files that installations select or target
+        const { table } = build;
+        const { table: installations } = installation;
+        const { table: revisions } = installationRevision;
+        const expired = await transaction
+            .selectDistinct({ id: table.id, key: table.key })
+            .from(installations)
+            .leftJoin(revisions, eq(revisions.id, installations.desiredId))
+            .innerJoin(
+                table,
+                or(eq(table.id, installations.versionId), eq(table.id, revisions.buildId)),
+            )
+            .innerJoin(blobTable, eq(blobTable.digest, table.image))
+            .where(isNotNull(table.expiredAt));
+
+        // make each one live, or replace it
+        for (const { id, key } of expired) {
+            // find the live build of its source
+            const [live] = await transaction
+                .select({ id: table.id })
+                .from(table)
+                .where(
+                    and(
+                        eq(table.key, key),
+                        inArray(table.state, LIVE_BUILD_STATES),
+                        isNull(table.expiredAt),
+                    ),
+                );
+
+            // make it live without one
+            if (live === undefined) {
+                await transaction.update(table).set({ expiredAt: null }).where(eq(table.id, id));
+            }
+            // else run that one
+            else {
+                await transaction
+                    .update(revisions)
+                    .set({ buildId: live.id })
+                    .where(eq(revisions.buildId, id));
+                const selected = await transaction
+                    .update(installations)
+                    .set({ versionId: live.id })
+                    .where(eq(installations.versionId, id))
+                    .returning({ id: installations.id, source: installations.source });
+                for (const row of selected.filter(({ source }) => source.kind === "build")) {
+                    await transaction
+                        .update(installations)
+                        .set({ source: { kind: "build", build: live.id } })
+                        .where(eq(installations.id, row.id));
+                }
+            }
+        }
     }
 
     /** Compare the installations and resources. */

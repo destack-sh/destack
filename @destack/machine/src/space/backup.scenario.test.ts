@@ -1,5 +1,6 @@
 import { accessRelationship, AccessContext, Caller, principal, Role } from "@destack/access";
 import { BuildError } from "@destack/build/error";
+import { buildAttachment, buildReference } from "@destack/build/table";
 import { BucketError } from "@destack/bucket/error";
 import { S3Location, S3Signature } from "@destack/bucket/s3";
 import { and, blobTable, eq, inArray, ne, TABLE } from "@destack/db";
@@ -25,6 +26,8 @@ import { contentOf, differencesOf, openSpace, resourcesOf } from "../../tests/fi
 import { fill, journal, JOURNAL_PACKAGE } from "../../tests/fixture/journal.ts";
 import type { InstanceSpec } from "../runtime/index.ts";
 import { FILES, JOTTER, TestRelease } from "../test/release.ts";
+import { installNotes, main, notesBuild, recordBuild } from "../test/deployment.ts";
+import { ids } from "../test/index.ts";
 import { TestRuntime } from "../test/runtime.ts";
 import { TestSpace } from "../test/space.ts";
 import { SpaceDifference } from "./difference.ts";
@@ -32,6 +35,12 @@ import { SpaceExport } from "./export.ts";
 import { SpaceRestore } from "./restore.ts";
 import { SpaceSnapshot, TemporaryBlobs } from "./snapshot.ts";
 import { Space } from "./space.ts";
+
+/** The longest lease of a file that no row references. */
+const DAY_MILLISECONDS = 24 * 60 * 60_000;
+
+/** How long a file waits for its deletion once no row references it. */
+const GRACE_MILLISECONDS = 60 * 60_000;
 
 /** A runtime that runs a function for each instance it starts. */
 class StartingRuntime extends TestRuntime {
@@ -107,6 +116,134 @@ async function copiesOf(fixture: TestSpace) {
                 .map(() => [undoesId, conditions[object.RESTORED_CONDITION]?.status]),
         );
 }
+
+/** Collect blobs past the leases of a copy and the grace. */
+async function collect(fixture: TestSpace): Promise<void> {
+    const { blobs } = await fixture.space;
+    for (const milliseconds of [DAY_MILLISECONDS, GRACE_MILLISECONDS]) {
+        await fixture.simulation.jump(fixture.environment.clock.now() + milliseconds);
+        await blobs.collect();
+    }
+}
+
+/** Install an app from a build, back it up, and purge it after two more builds. */
+async function openExpired() {
+    // install the app, and back it up
+    const fixture = await TestSpace.open();
+    await fixture.serve();
+    const { id: spaceId, environment } = fixture;
+    await installNotes(fixture, ids.notes, await notesBuild([main], environment.crypto));
+    const owner = fixture.as(fixture.owner.subject).stepUp().client(installationPackage);
+    const { build: first } = await runningOf(fixture);
+    const { id } = await owner.backup.create({ spaceId, title: "Before the trip" });
+    await fixture.simulation.idle();
+
+    // run two later builds, and purge it
+    for (const version of ["2026.9.1", "2026.9.2"]) {
+        const { crypto } = environment;
+        await recordBuild(fixture, await notesBuild([main], crypto, {}, ["main"], {}, version));
+    }
+    await owner.installation.purge({ scope: spaceId, id: ids.notes });
+    await fixture.simulation.idle();
+
+    // read its build
+    const { table } = object.build;
+    const buildOf = async () => {
+        const rows = await fixture.database.select().from(table).where(eq(table.id, first));
+
+        return nth(rows, 0);
+    };
+
+    return { fixture, owner, id, buildOf };
+}
+
+/** Read what an app runs. */
+async function runningOf(fixture: TestSpace) {
+    // read the build of its current revision
+    const { installation, installationRevision } = object;
+    const [app] = await fixture.database
+        .select()
+        .from(installation.table)
+        .where(eq(installation.table.id, ids.notes));
+    const [current] = await fixture.database
+        .select()
+        .from(installationRevision.table)
+        .where(eq(installationRevision.table.id, present(app?.currentId, "a revision")));
+
+    return {
+        source: app?.source,
+        build: present(current?.buildId, "its build"),
+        previous: app?.previousId,
+    };
+}
+
+test("restore an app whose build expired", async () => {
+    // list every file of the expired build
+    const { fixture, owner, id, buildOf } = await openExpired();
+    const { id: spaceId } = fixture;
+    const { id: built, image, expiredAt } = await buildOf();
+    const files = new Set([present(image, "the image")]);
+    const references = await fixture.database.select().from(buildReference);
+    const attachments = await fixture.database.select().from(buildAttachment);
+    for (const file of files) {
+        const needed = [
+            ...references.filter(({ manifest }) => manifest === file),
+            ...attachments.filter(({ subject }) => subject === file),
+        ];
+        needed.forEach(({ digest }) => {
+            files.add(digest);
+        });
+    }
+    expect([files.size > 1, expiredAt !== null]).toEqual([true, true]);
+
+    // collect past the grace, and export the backup
+    await collect(fixture);
+    const space = await fixture.space;
+    const { table } = object.backup;
+    const [row] = await fixture.database.select().from(table).where(eq(table.id, id));
+    const exported = new SpaceExport(space);
+    const { blobs } = await exported.read(exported.write(present(row, "the backup")));
+    expect({
+        missing: await space.blobs.missing([...files]),
+        left: [...files.difference(new Set(blobs))],
+    }).toEqual({ missing: [], left: [] });
+
+    // restore the backup, and run the app of then
+    await owner.backup.restore({ spaceId, id });
+    await fixture.simulation.idle();
+    expect(await runningOf(fixture)).toEqual({
+        source: { kind: "build", build: built },
+        build: built,
+        previous: null,
+    });
+    expect((await buildOf()).expiredAt).toBe(null);
+    expect(fixture.takeRefusals()).toEqual([]);
+});
+
+test("restore an app whose source was built again", async () => {
+    // build the source of the expired build again
+    const { fixture, owner, id, buildOf } = await openExpired();
+    const { id: spaceId, environment } = fixture;
+    const expired = await buildOf();
+    const later = Identifier.create("build", environment);
+    const finishedAt = environment.clock.now();
+    await fixture.database.transaction(async (transaction) => {
+        await transaction
+            .insert(object.build.table)
+            .values({ ...expired, id: later, expiredAt: null, finishedAt });
+    });
+
+    // restore the backup, which runs the later build
+    await owner.backup.restore({ spaceId, id });
+    await fixture.simulation.idle();
+    expect(await runningOf(fixture)).toEqual({
+        source: { kind: "build", build: later },
+        build: later,
+        previous: null,
+    });
+    expect((await buildOf()).expiredAt).toBe(expired.expiredAt);
+    expect(fixture.takeRefusals()).toEqual([]);
+});
 
 test("back up and restore a space", async () => {
     // write objects, a file and two repositories
