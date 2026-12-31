@@ -20,6 +20,21 @@
             "locations": ["src/declare/state.ts"],
             "translation": "No se puede conectar con Destack"
         },
+        "136xgpi0bwafi": {
+            "source": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{{$count} stays.}}",
+                "* {{{$count} stay.}}"
+            ],
+            "locations": ["src/page/action.ts"],
+            "translation": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{{$count} se queda.}}",
+                "* {{{$count} se quedan.}}"
+            ]
+        },
         "13fkn5acl6tv1": {
             "source": "Text size",
             "context": "title",
@@ -199,6 +214,21 @@
             "context": "title",
             "locations": ["src/declare/state.ts"],
             "translation": "Este espacio está sin conexión"
+        },
+        "2aveko650ef3m": {
+            "source": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{{$count} stays: {$reason}}}",
+                "* {{{$count} stay: {$reason}}}"
+            ],
+            "locations": ["src/page/action.ts"],
+            "translation": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{{$count} se queda: {$reason}}}",
+                "* {{{$count} se quedan: {$reason}}}"
+            ]
         },
         "2dh2su1rufpes": {
             "source": "Memory",

@@ -553,6 +553,7 @@ export const Toaster = defineComponent({
                 manager.show(result.message("success"), {
                     id: result.key,
                     icon: result.run.action.icon,
+                    ...(result.left === null ? {} : { description: result.left }),
                 });
             }
             // tell a removal, and a finger's run of an app's action, offering to undo it

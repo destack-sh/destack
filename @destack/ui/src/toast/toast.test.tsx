@@ -509,7 +509,7 @@ test("keep the reason of a refused deletion after another change", () => {
             which === "failure" ? t`Could not delete the note` : t`Note deleted`,
     };
     change(deletion, "mutation-1");
-    report?.({ ...told, kind: "succeeded", run: deletion, next: null });
+    report?.({ ...told, kind: "succeeded", run: deletion, next: null, left: null });
     flush();
     const seen = [shown(container)];
     report?.({ ...told, kind: "failed", description: t`Closed.`, arguments: {} });
@@ -523,6 +523,34 @@ test("keep the reason of a refused deletion after another change", () => {
         ["default: Note deleted"],
         ["error: Could not delete the note"],
         ["error: Could not delete the note"],
+    ]);
+});
+
+test("tell how many objects a purge left", () => {
+    // report a purge that left two of its objects
+    stubPopovers();
+    const actions = new ActionRegistry();
+    let report: ActionReport | undefined;
+    vi.spyOn(actions, "report").mockImplementation((given) => {
+        report = given;
+
+        return () => {};
+    });
+    const { container } = render(() => <Toaster />, { actions });
+    report?.({
+        key: "note.purge",
+        message: () => t`3 notes deleted forever`,
+        kind: "succeeded",
+        run: { action: note.action("purge"), place: null },
+        next: null,
+        left: t`2 stay.`,
+    });
+    flush();
+
+    const description = container.querySelector("[data-slot=toast-description]");
+    expect([shown(container), description?.textContent]).toEqual([
+        ["default: 3 notes deleted forever"],
+        "2 stay.",
     ]);
 });
 

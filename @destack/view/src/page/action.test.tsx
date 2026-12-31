@@ -1,5 +1,12 @@
 import { ObjectPath } from "../declare/address.ts";
-import { Localization, type Message, t, argument, plural } from "@destack/locale";
+import {
+    Localization,
+    type Message,
+    t,
+    argument,
+    plural,
+    SOURCE_LOCALIZATION,
+} from "@destack/locale";
 import { expect, expectTypeOf, onTestFinished, test, vi } from "@destack/test";
 import { Failure } from "@destack/error";
 import {
@@ -42,7 +49,7 @@ import {
 } from "@destack/object";
 import { PackageId } from "@destack/package";
 import { DeclarationReference } from "@destack/package/declare";
-import { schema, type JsonObject, JsonValue, present, TimeZone } from "@destack/schema";
+import { schema, type JsonObject, JsonValue, nth, present, TimeZone } from "@destack/schema";
 import {
     type ActionHandler,
     type ActionPage,
@@ -2989,6 +2996,7 @@ test("tell a deletion, then undo it", async () => {
                 key: `action-${note.package.id}/note.delete`,
                 run: { action: deletion, place: part },
                 next: null,
+                left: null,
             },
         ],
         titles: ["⁨“⁨Groceries⁩”⁩ moved to trash"],
@@ -4009,6 +4017,110 @@ test("confirm permanent removal", async () => {
         titles: ["Apples"],
         state: [["Bread open"], ["Cheese open"]],
     });
+});
+
+test("purge objects one by one", async () => {
+    // define crates that an open lock keeps in the trash
+    const crate = defineObject(
+        {
+            name: "crate",
+            plural: "crates",
+            title: t`${plural(argument("count"), { one: "crate", other: "crates" })}`,
+            scope: board,
+            fields: {
+                owner: field.reference(principal.user).caller(),
+                name: field.string(schema.string()),
+            },
+            access: {
+                permissions: { read: relation("owner"), write: relation("owner") },
+                reserved: ["read", "write"],
+            },
+            traits: [trashable({ within: { days: 30 }, by: "write" })],
+        },
+        (method) => ({ list: method.list(), create: method.create({ permission: "read" }) }),
+    );
+    const lock = defineObject(
+        {
+            name: "lock",
+            plural: "locks",
+            title: t`${plural(argument("count"), { one: "lock", other: "locks" })}`,
+            scope: board,
+            fields: { isOpen: field.boolean() },
+            access: {
+                permissions: { read: through("parent", "read"), write: through("parent", "write") },
+            },
+            traits: [
+                nested({
+                    in: crate,
+                    add: "write",
+                    delete: "cascade",
+                    block: { where: { isOpen: true }, reason: t`The lock is open.` },
+                }),
+            ],
+        },
+        (method) => ({ list: method.list(), create: method.create({ permission: "read" }) }),
+    );
+
+    // purge three crates, one of them locked, by a device with the locks and by one without
+    const run = async (objects: { crate: typeof crate; lock?: typeof lock }) => {
+        const [client, , , , home] = await openBoards(objects, "lock" in objects ? [] : [lock]);
+        const served = definePackage({ ...testIdentity, objects: [board, crate, lock] });
+        const { crate: crates, lock: locks } = home.as(PERSON).client(served);
+        const scope = client.$scope;
+        const within = { boardId: scope };
+        const ids: string[] = [];
+        for (const name of ["A", "B", "C"]) {
+            ids.push((await crates.create({ ...within, name })).id);
+        }
+        const parent = crate.reference(scope, nth(ids, 1));
+        await locks.create({ ...within, parent, isOpen: true });
+        for (const id of ids) {
+            await crates.delete({ ...within, id });
+        }
+        const trashed = client.crate.findMany({ deleted: "only" });
+        trashed.subscribe();
+        await expect.poll(async () => (await trashed).length).toBe(3);
+
+        // press it, and wait for the homes
+        const actions = new ActionRegistry();
+        const attaching = new AbortController();
+        onTestFinished(() => attaching.abort());
+        actions.attach(
+            {
+                open: ActionHost.closed,
+                clients: new Map([[scope, client]]),
+                scope,
+                installation: "installation-1",
+                person: PERSON,
+            },
+            attaching.signal,
+        );
+        actions.prompt(async () => await Promise.resolve({ values: {}, again: null }));
+        const told: unknown[] = [];
+        actions.report((result) => {
+            const { kind } = result;
+            const title = SOURCE_LOCALIZATION.render(result.message("success"));
+            const left =
+                kind === "succeeded" && result.left !== null
+                    ? SOURCE_LOCALIZATION.render(result.left)
+                    : null;
+            told.push([kind, title, left]);
+        });
+        const purge = crate.action("purge");
+        const references = ids.map((id) => crate.reference(scope, id));
+        await actions.run(purge, null, JsonValue.object(purge.on(references)));
+        const stored = async () => await home.database.select().from(crate.table);
+        await expect.poll(async () => (await stored()).map(({ name }) => name)).toEqual(["B"]);
+        await expect.poll(() => told.length).toBe("lock" in objects ? 1 : 2);
+
+        return told;
+    };
+
+    const partial = ["succeeded", "⁨2 ⁨crates⁩⁩ deleted forever", "1 stays: ⁨The lock is open.⁩"];
+    expect([await run({ crate, lock }), await run({ crate })]).toEqual([
+        [partial],
+        [["succeeded", "⁨3 ⁨crates⁩⁩ deleted forever", null], partial],
+    ]);
 });
 
 test("confirm removing a given object by its title", async () => {

@@ -20,6 +20,21 @@
             "locations": ["src/declare/state.ts"],
             "translation": "Impossible de joindre Destack"
         },
+        "136xgpi0bwafi": {
+            "source": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{{$count} stays.}}",
+                "* {{{$count} stay.}}"
+            ],
+            "locations": ["src/page/action.ts"],
+            "translation": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{{$count} reste.}}",
+                "* {{{$count} restent.}}"
+            ]
+        },
         "13fkn5acl6tv1": {
             "source": "Text size",
             "context": "title",
@@ -199,6 +214,21 @@
             "context": "title",
             "locations": ["src/declare/state.ts"],
             "translation": "Cet espace est hors ligne"
+        },
+        "2aveko650ef3m": {
+            "source": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{{$count} stays: {$reason}}}",
+                "* {{{$count} stay: {$reason}}}"
+            ],
+            "locations": ["src/page/action.ts"],
+            "translation": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{{$count} reste : {$reason}}}",
+                "* {{{$count} restent : {$reason}}}"
+            ]
         },
         "2dh2su1rufpes": {
             "source": "Memory",

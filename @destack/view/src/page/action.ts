@@ -33,6 +33,7 @@ import {
     KeyPress,
     type Localization,
     Message,
+    plural,
     SOURCE_LOCALIZATION,
     type Shortcut,
     t,
@@ -64,6 +65,7 @@ import {
     type ObjectPhase,
     type ObjectType,
     type PackageErrors,
+    ParentBlock,
     type PermissionCheck,
     Place,
     relationship,
@@ -108,6 +110,12 @@ const REFUSED_STATES: ReadonlySet<ViewState> = new Set(["forbidden", "not-found"
 
 /** Why a person's creation does not start. */
 const CANNOT_CREATE = t`You cannot create ${argument("objects")} here.`;
+
+/** How many objects a purge left in the trash. */
+const LEFT = t`${plural(argument("count"), { one: "# stays", other: "# stay" })}.`;
+
+/** How many objects a purge left in the trash, and why. */
+const LEFT_REASON = t`${plural(argument("count"), { one: "# stays", other: "# stay" })}: ${argument("reason")}`;
 
 /** The principals a person shares an object with by naming them on it. */
 const NAMED = [principal.user, principal.agent];
@@ -657,6 +665,8 @@ export type ActionResult = ActionChange &
               readonly run: ActionRun;
               /** The object the person goes on to, made by their own unasked creation. */
               readonly next: ObjectReference | null;
+              /** The objects a purge of several left with their shared reason, null for none. */
+              readonly left: Message | null;
           }
         | {
               readonly kind: "unshared";
@@ -3527,6 +3537,14 @@ export class ActionRegistry {
             let results: readonly unknown[];
             if (handler === undefined) {
                 const called = present(call, "the call of an action without a handler");
+
+                // purge several objects one by one
+                const targets = ActionRegistry.#purged(called, resolved.values);
+                if (targets.length > 1) {
+                    return await this.#purge(called, resolved, targets, run);
+                }
+
+                // read the change with its one target's title
                 const read = async () => {
                     const title = await this.#title(called, resolved.values);
 
@@ -3879,9 +3897,7 @@ export class ActionRegistry {
 
         // call it for each space's targets together
         const given = resolved.values[target];
-        const references = schema
-            .array(ObjectReference)
-            .parse(Array.isArray(given) ? given : [given]);
+        const references = ActionRegistry.#targetsOf(call, resolved.values);
         const spaces = Map.groupBy(references, (reference) => reference.scope);
         const results = await Promise.all(
             [...spaces].map(async ([scope, targets]) => {
@@ -3906,6 +3922,138 @@ export class ActionRegistry {
         );
 
         return results.flat();
+    }
+
+    /** Read the objects some values give a call's target. */
+    static #targetsOf({ target }: ActionCall, values: JsonObject): ObjectReference[] {
+        const given = target === undefined ? [] : values[target];
+
+        return schema.array(ObjectReference).parse(Array.isArray(given) ? given : [given]);
+    }
+
+    /** List the objects a call purges one by one, none where the person confirms who they are. */
+    static #purged(call: ActionCall, values: JsonObject): ObjectReference[] {
+        const { kind, permission } = call.object.method(call.method);
+        const isElevated = call.object.policy.definition.elevated?.[permission] !== undefined;
+
+        return kind === "purge" && !isElevated ? ActionRegistry.#targetsOf(call, values) : [];
+    }
+
+    /** Purge objects as one change each, so one that stays leaves the others to go. */
+    async #purge(
+        call: ActionCall,
+        resolved: ActionResolution,
+        targets: readonly ObjectReference[],
+        run: ActionRun,
+    ): Promise<readonly unknown[]> {
+        // purge each space's objects with its client
+        const { action } = run;
+        const name = present(call.target, "the target of a purge");
+        const settling = new AbortController();
+        const host = present(this.#host, "the page's host");
+        const spaces = [...Map.groupBy(targets, ({ scope }) => scope)];
+        const purged = await Promise.all(
+            spaces.map(async ([scope, each]) => {
+                const own = await host.client(scope, settling.signal);
+
+                return each.map((target) => {
+                    const values = { ...resolved.values, [name]: [target] };
+
+                    return { target, submission: own.$perform(action, { ...resolved, values }) };
+                });
+            }),
+        );
+        const purges = purged.flat();
+
+        // tell what the device decided once the frame paints
+        const predicted = await Promise.allSettled(
+            purges.map(({ submission }) => submission.predicted),
+        );
+        const refusals = predicted.map((result) => ActionRegistry.#leaving(result));
+        let known = refusals;
+        const tell = () => {
+            const left = purges.map(({ target }, index) => ({ target, error: known[index] }));
+            this.#tellPurge(call, run, resolved.values, left);
+        };
+        this.#painted(tell).catch((error: unknown) => globalThis.reportError(error));
+
+        // tell it anew where a home refused more, and let go of the clients
+        const answer = async () => {
+            // wait for each answer
+            const answered = await Promise.allSettled(purges.map(({ submission }) => submission));
+            settling.abort();
+
+            // tell where one stays that the device let go, or the other way
+            known = answered.map((result) => ActionRegistry.#leaving(result));
+            const isSame = known.every(
+                (error, index) => (error === undefined) === (refusals[index] === undefined),
+            );
+            if (!isSame) {
+                tell();
+            }
+        };
+        answer().catch((error: unknown) => globalThis.reportError(error));
+
+        return predicted.flatMap((result) => (result.status === "fulfilled" ? result.value : []));
+    }
+
+    /** Read why a purge left its object, absent for one gone or gone before. */
+    static #leaving(result: PromiseSettledResult<unknown>): unknown {
+        const isLeft =
+            result.status === "rejected" && Failure.of(result.reason).code !== "NOT_FOUND";
+
+        return isLeft ? result.reason : undefined;
+    }
+
+    /** Tell how many objects a purge removed and left, with the reason they share. */
+    #tellPurge(
+        call: ActionCall,
+        run: ActionRun,
+        values: JsonObject,
+        purges: readonly { readonly target: ObjectReference; readonly error: unknown }[],
+    ): void {
+        // fail for an error nobody declares
+        const { action } = run;
+        const name = present(call.target, "the target of a purge");
+        const errors = purges.map(({ error }) => error).filter((error) => error !== undefined);
+        const broken = errors.find((error) => !Failure.isRefusal(error));
+        if (broken !== undefined) {
+            this.fail(ActionRegistry.change(action, values, null), broken);
+
+            return;
+        }
+
+        // read the reason the refusals share
+        const described = errors.map((error) => this.describe(Failure.of(error), []));
+        const texts = new Set(described.map((each) => JSON.stringify(each)));
+        const reason = texts.size === 1 ? described[0] : undefined;
+
+        // tell a failure where all stay
+        const gone = purges.filter(({ error }) => error === undefined).map(({ target }) => target);
+        if (gone.length === 0) {
+            this.#reports.at(-1)?.({
+                ...ActionRegistry.change(action, values, null),
+                kind: "failed",
+                description: reason?.description ?? null,
+                arguments: reason?.arguments ?? {},
+            });
+        }
+        // else tell how many went, and how many stay
+        else {
+            const count = errors.length;
+            const block = ParentBlock.safeParse(reason?.arguments).data?.reason;
+            const left =
+                block === undefined
+                    ? { ...LEFT, values: { count } }
+                    : { ...LEFT_REASON, values: { count, reason: block } };
+            this.#reports.at(-1)?.({
+                ...ActionRegistry.change(action, { ...values, [name]: gone }, null),
+                kind: "succeeded",
+                run,
+                next: null,
+                left: count === 0 ? null : left,
+            });
+        }
     }
 
     /** Report whether other values can fix a refusal. */
@@ -3962,22 +4110,24 @@ export class ActionRegistry {
             "destack.action.reports": this.#reports.length,
         });
 
-        // tell it at once off a page
+        // tell it unless its home refused it before
         const change = await titling;
-        const report = () => {
+        await this.#painted(() => {
             if (!isRefused()) {
-                this.#reports.at(-1)?.({ ...change, kind: "succeeded", run, next });
+                this.#reports.at(-1)?.({ ...change, kind: "succeeded", run, next, left: null });
             }
-        };
+        });
+    }
+
+    /** Tell something once the frame paints, at once off a page. */
+    async #painted(tell: () => void): Promise<void> {
         const environment = this.#environment;
         if (environment === undefined) {
-            report();
-        }
-        // else tell it once the frame paints
-        else {
+            tell();
+        } else {
             await environment.scheduler.task(async () => {
                 await environment.display.frame();
-                report();
+                tell();
             });
         }
     }

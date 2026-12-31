@@ -20,6 +20,21 @@
             "locations": ["src/declare/state.ts"],
             "translation": "Destack is niet bereikbaar"
         },
+        "136xgpi0bwafi": {
+            "source": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{{$count} stays.}}",
+                "* {{{$count} stay.}}"
+            ],
+            "locations": ["src/page/action.ts"],
+            "translation": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{{$count} blijft.}}",
+                "* {{{$count} blijven.}}"
+            ]
+        },
         "13fkn5acl6tv1": {
             "source": "Text size",
             "context": "title",
@@ -199,6 +214,21 @@
             "context": "title",
             "locations": ["src/declare/state.ts"],
             "translation": "Deze ruimte is offline"
+        },
+        "2aveko650ef3m": {
+            "source": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{{$count} stays: {$reason}}}",
+                "* {{{$count} stay: {$reason}}}"
+            ],
+            "locations": ["src/page/action.ts"],
+            "translation": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{{$count} blijft: {$reason}}}",
+                "* {{{$count} blijven: {$reason}}}"
+            ]
         },
         "2dh2su1rufpes": {
             "source": "Memory",
