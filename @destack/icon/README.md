@@ -179,7 +179,7 @@ export interface EmblemLook {
     readonly reach: number;
     /** The share of its own lean that the object keeps, 0 to stand upright. */
     readonly lean: number;
-    /** Whether it has details and fine dots, which need 64 pixels to read. */
+    /** Whether it has details, which need 64 pixels to read. */
     readonly isDetailed: boolean;
 }
 ```
@@ -282,7 +282,7 @@ Draw the version of an object that most people already know, and leave the space
 1. Choose an object you can touch, and name it after the object: `piggy-bank`, not `finance`.
 2. Draw it on a box of 100 × 100, as large as its siblings.
 3. Fill one or two shapes with `hue`, and the others with `paper`.
-4. Move the `light` of one shape aside, which leaves its dotted side.
+4. Move the `light` of one shape aside, which leaves its dark side: 18% of the shape's width, or 10% where small marks stand there.
 5. Mark a line that is too thin for a tile with `isDetail`.
 6. Mark a line beside the object with `isLoose`, which draws it in the color of the shadow.
 7. Give it one `gesture` that the object makes in life, such as a lid that opens.

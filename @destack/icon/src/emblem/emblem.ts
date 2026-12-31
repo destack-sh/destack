@@ -1,4 +1,4 @@
-/** What fills a body: the light side, the dotted side, the app's color or a dark band. */
+/** What fills a body: the light side, the dark side, the app's color or a dark band. */
 export type EmblemFill = "paper" | "shade" | "hue" | "band";
 
 /** A direction and distance on the 100 grid. */
@@ -25,7 +25,7 @@ export interface EmblemBody extends Part {
     readonly kind: "body";
     /** What fills it. */
     readonly fill: EmblemFill;
-    /** How far the light side moves off the dotted side, none for one flat side. */
+    /** How far the light side moves off the dark side, none for one flat side. */
     readonly light?: Offset;
     /** Whether it lies on another part. */
     readonly isFlat?: boolean;
@@ -145,26 +145,22 @@ export interface EmblemLook {
     readonly reach: number;
     /** The share of its own lean that the object keeps, 0 to stand upright. */
     readonly lean: number;
-    /** Whether it has details and fine dots, which need 64 pixels to read. */
+    /** Whether it has details, which need 64 pixels to read. */
     readonly isDetailed: boolean;
 }
 
-/** The dots of an emblem's dotted side, which flow while its app is busy. */
-export interface EmblemDots {
-    /** The id of the pattern that the dotted sides fill with. */
+/** The shade of an emblem's dark side, which moves while its app is busy. */
+export interface EmblemShade {
+    /** The id of the pattern that the dark sides fill with. */
     readonly id: string;
-    /** The side of a dot's cell on the 100 grid. */
-    readonly cell: number;
-    /** The radius of a dot. */
-    readonly radius: number;
-    /** The turn that keeps the rows at 45 degrees on the tile. */
+    /** The transform that keeps the pattern on the grid of the tile, however the object leans. */
     readonly transform: string;
 }
 
 /** An emblem drawn in one look, in the layers that move apart. */
 export interface EmblemLayers {
-    /** The dots, which whoever shows the emblem draws as a pattern. */
-    readonly dots: EmblemDots;
+    /** The shade, which whoever shows the emblem draws as a pattern. */
+    readonly shade: EmblemShade;
     /** The markup of the clips the object uses. */
     readonly clips: string;
     /** The place of both layers on the 100 grid of the tile. */
@@ -177,20 +173,11 @@ export interface EmblemLayers {
     readonly object: string;
 }
 
-/** The side of a cell of dots on the 100 grid. */
-const CELL = 5.2;
-
-/** The radius of a dot, which inks a quarter of its cell. */
-const DOT = 1.42;
-
 /** The share of the tile the object fills. */
 const SCALE = 0.8;
 
 /** The width of the paper around a raised line. */
 const RIM = 3.3;
-
-/** The dots that flow over a flat shade while its app is busy, larger to stay visible. */
-const FLOW = { cell: 9, dot: 2.5 } as const;
 
 /** The length of a gesture in milliseconds, with the last of its swing. */
 const DURATION = 1100;
@@ -231,7 +218,7 @@ const CARD: { readonly turn: number; readonly center: Offset; readonly part: Emb
         kind: "body",
         fill: "paper",
         path: "M25 18H75Q83 18 83 26V80Q83 88 75 88H25Q17 88 17 80V26Q17 18 25 18Z",
-        light: { x: 10, y: 0 },
+        light: { x: 14, y: 0 },
     },
 };
 
@@ -263,15 +250,13 @@ export class Emblem {
         const transform = `translate(${middle} ${middle}) rotate(${turn}) scale(${SCALE}) translate(${center.x * -1} ${center.y * -1})`;
         const fall = `rotate(${turn * -1}) translate(${reach} ${reach}) rotate(${turn})`;
 
-        // keep the dots at 45 degrees at every angle
-        const dots = {
-            id: pen.dots,
-            cell: isDetailed ? CELL : FLOW.cell,
-            radius: isDetailed ? DOT : FLOW.dot,
-            transform: `rotate(${45 - turn})`,
+        // undo the place of the object for its shade
+        const shade = {
+            id: pen.shade,
+            transform: `translate(${center.x} ${center.y}) scale(${1 / SCALE}) rotate(${turn * -1}) translate(${middle * -1} ${middle * -1})`,
         };
 
-        return { dots, clips: pen.clips(), transform, fall, shadow, object };
+        return { shade, clips: pen.clips(), transform, fall, shadow, object };
     }
 
     /** Sample the gesture as a list of frames for each part. */
@@ -339,8 +324,8 @@ class Pen {
     readonly #look: EmblemLook;
     /** The start of its ids. */
     readonly #id: string;
-    /** The id of the pattern of dots. */
-    readonly dots: string;
+    /** The id of the pattern of the shade. */
+    readonly shade: string;
     /** The clips so far. */
     readonly #clips: string[] = [];
 
@@ -351,7 +336,7 @@ class Pen {
 
         // start its ids
         this.#id = id;
-        this.dots = `${id}-dots`;
+        this.shade = `${id}-shade`;
     }
 
     /** Draw a part. */
@@ -406,26 +391,23 @@ class Pen {
         return stroke(path, color, width * this.#look.weight);
     }
 
-    /** Fill a body, its light side moved off its dotted side. */
+    /** Fill a body, its light side moved off its dark side. */
     #body(part: EmblemBody, index: number): string {
         // fill one side flat
         const { hue, band, paper } = this.#look.colors;
-        const shade = `url(#${this.dots})`;
+        const shade = `url(#${this.shade})`;
         const fills = { paper, shade, hue, band };
         if (part.light === undefined) {
-            const under = this.#look.isDetailed && part.fill === "shade" ? paper : undefined;
+            const under = part.fill === "shade" ? fill(part.path, paper) : "";
 
-            return (
-                (under === undefined ? "" : fill(part.path, under)) +
-                fill(part.path, fills[part.fill])
-            );
+            return under + fill(part.path, fills[part.fill]);
         }
 
         // clip the light side to the body
         const clip = `${this.#id}-${index}`;
         this.#clips.push(`<clipPath id="${clip}"><path d="${part.path}"/></clipPath>`);
         const base = part.fill === "hue" ? hue : paper;
-        const under = this.#look.isDetailed ? fill(part.path, base) : "";
+        const under = fill(part.path, base);
         const moved = `translate(${part.light.x * -1} ${part.light.y * -1})`;
 
         return `${under}${fill(part.path, shade)}<g clip-path="url(#${clip})"><path d="${part.path}" fill="${fills[part.fill]}" transform="${moved}"/></g>`;

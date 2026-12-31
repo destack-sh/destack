@@ -19,12 +19,12 @@ test("match every emblem to an icon", () => {
     expect([...EMBLEMS.keys()].filter((name) => !names.has(name))).toEqual([]);
 });
 
-test("shade a side of every emblem with dots", () => {
+test("shade a side of every emblem", () => {
     // find the emblems that could not show their app busy
     const plain = [...EMBLEMS].filter(([, drawing]) => {
-        const { dots, object } = new Emblem(drawing).draw(LOOK, "id");
+        const { shade, object } = new Emblem(drawing).draw(LOOK, "id");
 
-        return !object.includes(`url(#${dots.id})`);
+        return !object.includes(`url(#${shade.id})`);
     });
 
     expect(plain).toEqual([]);
@@ -75,6 +75,6 @@ test("draw an icon on a card", () => {
     const { object } = Emblem.card("<path/>").draw(LOOK, "id");
 
     expect(object).toMatchInlineSnapshot(
-        `"<g data-part="card"><path d="M25 18H75Q83 18 83 26V80Q83 88 75 88H25Q17 88 17 80V26Q17 18 25 18Z" fill="url(#id-dots)"/><g clip-path="url(#id-0)"><path d="M25 18H75Q83 18 83 26V80Q83 88 75 88H25Q17 88 17 80V26Q17 18 25 18Z" fill="paper" transform="translate(-10 0)"/></g><path d="M25 18H75Q83 18 83 26V80Q83 88 75 88H25Q17 88 17 80V26Q17 18 25 18Z" fill="none" stroke="ink" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/></g><g data-part="card"><g transform="translate(20.5 28) scale(2.1)" color="ink" fill="none" stroke="ink" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path/></g></g>"`,
+        `"<g data-part="card"><path d="M25 18H75Q83 18 83 26V80Q83 88 75 88H25Q17 88 17 80V26Q17 18 25 18Z" fill="paper"/><path d="M25 18H75Q83 18 83 26V80Q83 88 75 88H25Q17 88 17 80V26Q17 18 25 18Z" fill="url(#id-shade)"/><g clip-path="url(#id-0)"><path d="M25 18H75Q83 18 83 26V80Q83 88 75 88H25Q17 88 17 80V26Q17 18 25 18Z" fill="paper" transform="translate(-14 0)"/></g><path d="M25 18H75Q83 18 83 26V80Q83 88 75 88H25Q17 88 17 80V26Q17 18 25 18Z" fill="none" stroke="ink" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/></g><g data-part="card"><g transform="translate(20.5 28) scale(2.1)" color="ink" fill="none" stroke="ink" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path/></g></g>"`,
     );
 });
