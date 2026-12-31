@@ -176,7 +176,8 @@ export class RecordReconciliation {
         // keep a deletion that is still to send
         const isMade = row.values === null;
         const isDeletable = declaration.methods.delete !== undefined;
-        if (isTrashed(object) && row.goneAt === null && (isOwn || isMade) && isDeletable) {
+        const isUnsent = row.goneAt === null || sent !== undefined;
+        if (isTrashed(object) && isUnsent && (isOwn || isMade) && isDeletable) {
             await RecordReconciliation.#manage(this.#step.transaction, type, object, manager);
 
             return await this.#store(item, reference, "changed");

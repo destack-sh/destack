@@ -4083,6 +4083,22 @@ test("restore an entry during its deletion", async () => {
     expect(await read()).toEqual({ here: 1, there: 1, unsent: 0 });
 });
 
+test("delete an entry during its restoration", async () => {
+    // delete it on both sides first
+    const { running, settle, entries, target, cross, read } = await openCrossing();
+    await using _ = running;
+    await entries.delete(target);
+    await settle();
+    const deleted = await read();
+
+    // restore it, and delete it again
+    cross(async () => await entries.delete(target));
+    await entries.restore(target);
+    await settle();
+    const none = { here: 0, there: 0, unsent: 0 };
+    expect({ deleted, again: await read() }).toEqual({ deleted: none, again: none });
+});
+
 test("keep every entry through a listing that contradicts itself, or is too large", async () => {
     // list an item, then report it as listed and deleted at once
     const { running, connect, settle, simulation, objects, api, lost, ada, scope } = await open();
