@@ -1315,6 +1315,38 @@ export class Computer implements AsyncDisposable {
             : { kind: "system" };
     }
 
+    /** Start a computer that stores and delivers the telemetry of its process until the cleanup. */
+    static async launch(
+        base: ComputerOptions["environment"],
+        cleanup: AsyncDisposableStack,
+        compose: (
+            environment: ComputerOptions["environment"],
+        ) => Promise<Omit<ComputerOptions, "environment">>,
+    ): Promise<Computer> {
+        // record the telemetry of the process from its start
+        let running: Computer | undefined;
+        const telemetry = await Computer.#startTelemetry(base, () => running);
+        const environment = Environment.instrument(base, telemetry);
+        const started = await Computer.start({ ...(await compose(environment)), environment });
+
+        // shut the telemetry down after the machine
+        running = started;
+        cleanup.defer(() => telemetry.shutdown());
+        cleanup.use(started);
+
+        // deliver the stored telemetry until the machine stops
+        const stopping = new AbortController();
+        const delivering = started.deliver(stopping.signal);
+        cleanup.defer(() => delivering);
+        cleanup.defer(() => {
+            running = undefined;
+            stopping.abort();
+        });
+        cleanup.defer(() => telemetry.flush());
+
+        return started;
+    }
+
     /** Serve this computer until shutdown, with its device's local objects. */
     static async run(
         bundle: Pick<
@@ -1354,89 +1386,78 @@ export class Computer implements AsyncDisposable {
         await machineProcess.claim(cleanup);
         const directory = await files.realPath(configuration.directory);
 
-        // record the telemetry of the process from its start
-        let running: Computer | undefined;
-        const telemetry = await Computer.#startTelemetry(base, () => running);
-        const instruments = TelemetryScope.of(MACHINE_PACKAGE, telemetry);
-        const environment = Environment.instrument(base, telemetry);
-
-        // choose the keys' store, and log it
-        const store = Computer.keychainStore(directory, configuration.universe, environment);
-        instruments.log.info("destack.keychain.chosen", { "destack.keychain.store": store.kind });
-
-        // compose the machine with the system's keychains, this channel's distribution and its toolchain
+        // stop on the machine's own shutdown or the configuration's signal
         const stopping = new AbortController();
         const signals = configuration.signal === undefined ? [] : [configuration.signal];
         const signal = AbortSignal.any([stopping.signal, ...signals]);
-        const home = MachineHome.current(environment);
-        const installed = home.distribution(environment);
-        const { isStandalone } = environment.process.runtime;
-        const opened = new Once<Toolchain>();
-        const toolchain = () => opened.get(() => installed.distribution.toolchain());
-        const manifest = await BunDistribution.read(configuration.resources, environment.files);
-        const keychain = (service: string) => new BunKeychain(service, environment.files, store);
-        if (configuration.machine !== undefined) {
-            await keychain(MACHINE_KEYS).save(configuration.machine.id, configuration.machine.key);
-        }
-        // choose the plain HTTP loopback port for internal callers
+
+        // start it on the plain HTTP loopback port for internal callers
         const originPort = configuration.probePort ?? port;
-        const started = await Computer.start({
-            isolation: "sandbox",
-            isPublicOnly: configuration.isPublicOnly,
-            ...(configuration.sandboxLimits === undefined
-                ? {}
-                : { sandboxLimits: configuration.sandboxLimits }),
-            mail: configuration.mail,
-            publishers: configuration.publishers,
-            entitlements: configuration.entitlements,
-            domain: configuration.domain,
-            directory,
-            environment,
-            universe: configuration.universe,
-            port: originPort,
-            ...(configuration.machine === undefined
-                ? {}
-                : {
-                      machineId: configuration.machine.id,
-                      enrollment: configuration.machine.enrollment,
-                  }),
-            ...(configuration.endpoint === undefined ? {} : { endpoint: configuration.endpoint }),
-            ...(configuration.databases === undefined
-                ? {}
-                : { databases: configuration.databases }),
-            ...(configuration.roles === undefined ? {} : { roles: configuration.roles }),
-            ...(configuration.relay === undefined ? {} : { relay: configuration.relay }),
-            ...bundle,
-            manifest,
-            layer: await Computer.#layer(configuration.resources, manifest, toolchain, environment),
-            trees: Computer.ownedTrees(directory),
-            keychain,
-            process: {
-                version: MACHINE_PACKAGE.version,
-                pid: environment.process.id,
-                startedAt: environment.clock.now(),
-            },
-            ...(isStandalone ? { distribution: installed } : {}),
-            toolchain,
-            shutdown: () => stopping.abort(),
-        });
-        // shut the telemetry down after the machine
-        running = started;
-        cleanup.defer(() => telemetry.shutdown());
-        cleanup.use(started);
+        const started = await Computer.launch(base, cleanup, async (environment) => {
+            // choose the keys' store, and log it
+            const store = Computer.keychainStore(directory, configuration.universe, environment);
+            TelemetryScope.of(MACHINE_PACKAGE, environment.telemetry).log.info(
+                "destack.keychain.chosen",
+                { "destack.keychain.store": store.kind },
+            );
+            const keychain = (service: string) =>
+                new BunKeychain(service, environment.files, store);
+            if (configuration.machine !== undefined) {
+                const { id, key } = configuration.machine;
+                await keychain(MACHINE_KEYS).save(id, key);
+            }
 
-        // deliver the stored telemetry until the machine stops
-        const delivering = started.deliver(signal);
-        cleanup.defer(() => delivering);
-        cleanup.defer(() => {
-            running = undefined;
-            stopping.abort();
-        });
-        cleanup.defer(() => telemetry.flush());
+            // compose the machine with this channel's distribution and its toolchain
+            const { isStandalone } = environment.process.runtime;
+            const installed = MachineHome.current(environment).distribution(environment);
+            const opened = new Once<Toolchain>();
+            const toolchain = () => opened.get(() => installed.distribution.toolchain());
+            const { resources } = configuration;
+            const manifest = await BunDistribution.read(resources, environment.files);
 
-        // note the machine's start and stop in its telemetry
-        const note = (event: string, attributes: Readonly<Record<string, number>> = {}) =>
-            instruments.log.info(event, attributes);
+            return {
+                isolation: "sandbox",
+                isPublicOnly: configuration.isPublicOnly,
+                ...(configuration.sandboxLimits === undefined
+                    ? {}
+                    : { sandboxLimits: configuration.sandboxLimits }),
+                mail: configuration.mail,
+                publishers: configuration.publishers,
+                entitlements: configuration.entitlements,
+                domain: configuration.domain,
+                directory,
+                universe: configuration.universe,
+                port: originPort,
+                ...(configuration.machine === undefined
+                    ? {}
+                    : {
+                          machineId: configuration.machine.id,
+                          enrollment: configuration.machine.enrollment,
+                      }),
+                ...(configuration.endpoint === undefined
+                    ? {}
+                    : { endpoint: configuration.endpoint }),
+                ...(configuration.databases === undefined
+                    ? {}
+                    : { databases: configuration.databases }),
+                ...(configuration.roles === undefined ? {} : { roles: configuration.roles }),
+                ...(configuration.relay === undefined ? {} : { relay: configuration.relay }),
+                ...bundle,
+                manifest,
+                layer: await Computer.#layer(resources, manifest, toolchain, environment),
+                trees: Computer.ownedTrees(directory),
+                keychain,
+                process: {
+                    version: MACHINE_PACKAGE.version,
+                    pid: environment.process.id,
+                    startedAt: environment.clock.now(),
+                },
+                ...(isStandalone ? { distribution: installed } : {}),
+                toolchain,
+                shutdown: () => stopping.abort(),
+            };
+        });
+        const { scope, environment } = started.machine;
 
         // publish the endpoint once the listener opens
         await serveProcess({
@@ -1471,7 +1492,7 @@ export class Computer implements AsyncDisposable {
             shutdown: () => stopping.abort(),
             close: async () => {
                 // note the stop while the machine's telemetry still runs, then close everything
-                note("destack.machine.stopped");
+                scope.log.info("destack.machine.stopped");
                 await cleanup.disposeAsync();
             },
             ready: async ([address, loopback]) => {
@@ -1497,8 +1518,8 @@ export class Computer implements AsyncDisposable {
                 if (stopReady !== undefined) {
                     cleanup.defer(stopReady);
                 }
-                note("destack.machine.started", {
-                    "process.pid": environment.process.id,
+                scope.log.info("destack.machine.started", {
+                    "process.pid": base.process.id,
                     "server.port": Number(address?.port ?? listening),
                 });
             },
