@@ -1,3 +1,4 @@
+import { Markdown } from "@destack/object/markdown";
 import { expect, test } from "@destack/test";
 import { testHost } from "@destack/test/host";
 import { Html } from "./html.ts";
@@ -29,6 +30,35 @@ test("read the lines of an email that Gmail wrote", () => {
         "<blockquote><div>When?</div></blockquote>";
 
     expect(new Html(html).text()).toBe("Hi Ada,\nsee you.\n\nBob\n\nWhen?");
+});
+
+test("write an email from Markdown", () => {
+    // write each block, a list in a list, and characters that HTML reads
+    const markdown = [
+        "## Move **in**",
+        "Hi _Ada_ & [the <team>](https://example.org/?a=1&b=2),",
+        "- Tea\n  1. Green\n  2. Black\n- Cake",
+        "3. Third",
+        "> When?",
+        "```\n1 < 2\n```",
+        "---",
+    ].join("\n\n");
+    const html = Html.of(Markdown.parse(markdown));
+
+    expect([html.source, html.text()]).toEqual([
+        "<h2>Move <strong>in</strong></h2>" +
+            '<p>Hi <em>Ada</em> &amp; <a href="https://example.org/?a=1&amp;b=2">the &lt;team&gt;</a>,</p>' +
+            "<ul><li>Tea<ol><li>Green</li><li>Black</li></ol></li><li>Cake</li></ul>" +
+            '<ol start="3"><li>Third</li></ol><blockquote>When?</blockquote>' +
+            "<pre><code>1 &lt; 2</code></pre><hr>",
+        "Move in\n\nHi Ada & the <team>,\n\n- Tea\n\n- Green\n- Black\n\n- Cake\n\n- Third\n\nWhen?\n\n1 < 2",
+    ]);
+});
+
+test("refuse a block that no email shows", () => {
+    const blocks = Markdown.parse("| a |\n| - |\n| b |");
+    const message = "block tableCell is invalid: must be one that an email shows";
+    expect(() => Html.of(blocks)).toThrow(new TypeError(message));
 });
 
 test("convert a description to Markdown", () => {

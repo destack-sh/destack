@@ -1,3 +1,21 @@
+import type { TextBlock, TextSpan } from "@destack/object";
+import { schema } from "@destack/schema";
+
+/** The marks that a written text can have, the outermost first, with their tags. */
+const STYLES = { bold: "strong", italic: "em", underline: "u", strike: "s", code: "code" } as const;
+
+/** The value of a heading. */
+const Heading = schema.looseObject({ level: schema.number().int().min(1).max(6) });
+
+/** The value of a list item. */
+const ListItem = schema.looseObject({
+    style: schema.string(),
+    start: schema.number().int().default(1),
+});
+
+/** The value of a link. */
+const Link = schema.looseObject({ href: schema.string() });
+
 /** The characters of HTML entities. */
 const ENTITIES: Readonly<Record<string, string>> = {
     "&nbsp;": " ",
@@ -162,6 +180,23 @@ export class Html {
             .trim();
     }
 
+    /**
+     * Write a formatted text for an email.
+     *
+     * It knows paragraphs, headings, quotes, lists, code, rules and the marks of text.
+     */
+    static of(blocks: readonly TextBlock[]): Html {
+        return new Html(blocksOf(blocks));
+    }
+
+    /** Encode the characters that HTML reads as markup, the ampersand first. */
+    static encode(text: string): string {
+        return ['"', "<", ">"].reduce(
+            (before, character) => before.replaceAll(character, entityOf(character)),
+            text.replaceAll("&", "&amp;"),
+        );
+    }
+
     /** Decode the entities of a text, the ampersand last. */
     static decode(text: string): string {
         // decode numbers, except one without a character
@@ -227,4 +262,82 @@ function contentEndOf(html: string, name: string, from: number): number {
     end.lastIndex = from;
 
     return end.exec(html)?.index ?? html.length;
+}
+
+/** Find the entity of a character, the character itself without one. */
+function entityOf(character: string): string {
+    return Object.entries(ENTITIES).find(([, each]) => each === character)?.[0] ?? character;
+}
+
+/** Write blocks, the items of one list together. */
+function blocksOf(blocks: readonly TextBlock[]): string {
+    // group the items that follow each other
+    const written: string[] = [];
+    let open: "ul" | "ol" | undefined;
+    for (const block of blocks) {
+        // end a list before another block or style
+        const item = block.type === "list" ? ListItem.parse(block.value) : undefined;
+        const list = item === undefined ? undefined : item.style === "number" ? "ol" : "ul";
+        if (open !== undefined && open !== list) {
+            written.push(`</${open}>`);
+        }
+
+        // start a list before its first item
+        if (item !== undefined && open !== list) {
+            const start = list === "ol" && item.start !== 1 ? ` start="${item.start}"` : "";
+            written.push(`<${list}${start}>`);
+        }
+        open = list;
+        written.push(blockOf(block));
+    }
+
+    return [...written, ...(open === undefined ? [] : [`</${open}>`])].join("");
+}
+
+/** Write a block with the blocks inside. */
+function blockOf({ type, value, spans, blocks }: TextBlock): string {
+    // write its text and the blocks inside first
+    const text = spansOf(spans);
+    const inside = blocksOf(blocks);
+    if (type === "list") {
+        return `<li>${text}${inside}</li>`;
+    } else if (type === "heading") {
+        const { level } = Heading.parse(value);
+
+        return `<h${level}>${text}</h${level}>${inside}`;
+    } else if (type === "quote") {
+        return `<blockquote>${text}${inside}</blockquote>`;
+    } else if (type === "codeBlock") {
+        return `<pre><code>${text}</code></pre>`;
+    } else if (type === "divider") {
+        return "<hr>";
+    } else if (type === "paragraph") {
+        return `<p>${text === "" ? "<br>" : text}</p>${inside}`;
+    }
+
+    // refuse a block that only a space shows
+    throw new TypeError(`block ${type} is invalid: must be one that an email shows`);
+}
+
+/** Write text with its marks. */
+function spansOf(spans: readonly TextSpan[]): string {
+    const written = spans.map((span) => {
+        // refuse a node, which only a space can show
+        if (!("text" in span)) {
+            throw new TypeError("text is invalid: must be without mentions and other nodes");
+        }
+
+        // write the marks from the inside
+        const { marks = {} } = span;
+        const text = Html.encode(span.text).replaceAll("\n", "<br>");
+        const styled = Object.entries(STYLES)
+            .toReversed()
+            .filter(([name]) => marks[name] !== undefined)
+            .reduce((inner, [, tag]) => `<${tag}>${inner}</${tag}>`, text);
+        const link = marks["link"] === undefined ? undefined : Link.parse(marks["link"]);
+
+        return link === undefined ? styled : `<a href="${Html.encode(link.href)}">${styled}</a>`;
+    });
+
+    return written.join("");
 }
