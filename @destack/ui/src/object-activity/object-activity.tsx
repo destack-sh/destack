@@ -137,8 +137,8 @@ export interface ObjectActivityState {
     readonly isFilterable: Accessor<boolean>;
     /** The fields of the type's properties, as queries name them. */
     readonly properties: Accessor<Readonly<Record<string, Field>>>;
-    /** The key of the entry of the person's last comment, absent before the first. */
-    readonly ownEntry: Accessor<string | undefined>;
+    /** The key of the entry the person just added, which the list scrolls to. */
+    readonly newEntry: Accessor<string | undefined>;
     /** Whether a thread quotes the object's text. */
     readonly isQuoting: Accessor<boolean>;
     /** Whether the person may comment on the object now. */
@@ -261,21 +261,21 @@ export function useObjectActivity(properties: ObjectActivityProperties): ObjectA
     });
 
     // comment on the object, or on the selected objects in it
-    const [ownEntry, setOwnEntry] = createSignal<string | undefined>(undefined, {
+    const [newEntry, setNewEntry] = createSignal<string | undefined>(undefined, {
         ownedWrite: true,
     });
     const send = async (body: readonly TextSpan[]): Promise<void> => {
         // send the comment
         const { selected } = properties;
-        const created = threads.start(
+        const submission = threads.start(
             body,
             selected === undefined ? undefined : { kind: "objects", objects: selected },
         );
 
-        // name its entry at once, then wait for its home
-        const row = await created.predicted;
-        setOwnEntry(threadKey(row.id));
-        await created;
+        // show its entry at once, then wait for its home
+        const row = await submission.predicted;
+        setNewEntry(threadKey(row.id));
+        await submission;
     };
 
     return {
@@ -289,7 +289,7 @@ export function useObjectActivity(properties: ObjectActivityProperties): ObjectA
         isQuoting: createMemo(() => comments().some(({ selection }) => Comment.isText(selection))),
         isCommentable: () => threads.isAnswerable(),
         threads,
-        ownEntry,
+        newEntry,
         send,
     };
 }
@@ -436,7 +436,7 @@ function ObjectActivityEnd(properties: {
 }): JSX.Element {
     // follow the comment once its entry shows
     const shown = createMemo(() => {
-        const key = properties.activity.ownEntry();
+        const key = properties.activity.newEntry();
 
         return properties.activity.entries().find((entry) => entry.key === key)?.key;
     });
@@ -720,7 +720,7 @@ export class ObjectActivityThreads implements ActivityThreads {
     ): Submission<MethodOutput<typeof comment, "create">> {
         // send the first comment
         const { scope, packageId, type, id } = LookupObject.reference(untrack(this.#host));
-        const created = this.#client.comment.create({
+        const submission = this.#client.comment.create({
             ...comment.in(scope),
             parent: { packageId, type, id },
             body: [...body],
@@ -728,9 +728,9 @@ export class ObjectActivityThreads implements ActivityThreads {
         });
 
         // report its refusal
-        void created.then(undefined, (error: unknown) => this.#report("create", error));
+        void submission.then(undefined, (error: unknown) => this.#report("create", error));
 
-        return created;
+        return submission;
     }
 
     /** Reply in a thread, failing on a refusal. */

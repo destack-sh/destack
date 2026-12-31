@@ -168,6 +168,31 @@ test("show a drag until the owner's write settles", async () => {
     });
 });
 
+test("show a drag while the owner gives its value again", async () => {
+    // follow an owner that writes the committed value later
+    const [value, setValue] = createSignal([50]);
+    const written = Promise.withResolvers<void>();
+    const { container } = render(() => (
+        <Slider value={value()} aria-label="Volume" onValueCommitted={() => written.promise} />
+    ));
+
+    // drag and release, then give the same value before the write lands
+    drag(container, 0, 80);
+    release(container, 0);
+    await wait(0);
+    setValue([50]);
+    flush();
+    const pending = thumbs(container);
+    written.resolve();
+    await wait(0);
+    flush();
+
+    expect({ pending, written: thumbs(container) }).toEqual({
+        pending: ["80"],
+        written: ["50"],
+    });
+});
+
 test("refuse unmatched thumbs", () => {
     const { container } = render(() => (
         <Errored fallback={(error) => String(error())}>

@@ -1,8 +1,8 @@
 /** The layers Escape closes by itself: modal dialogs, and popovers but manual ones. */
 const LAYERS = "dialog:modal, :popover-open:not([popover=manual])";
 
-/** Find the layer around an element that takes the next Escape, absent outside one. */
-export function escapeLayerOf(element: Element): Element | undefined {
+/** Find the open dialog or popover around an element, which Escape closes. */
+export function openLayerOf(element: Element): Element | undefined {
     return element.closest(LAYERS) ?? undefined;
 }
 

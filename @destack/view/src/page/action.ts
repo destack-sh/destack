@@ -88,7 +88,7 @@ import { FamilyError, Failure } from "@destack/error";
 import { ViewError } from "../error/index.ts";
 import { ObjectPath } from "../declare/address.ts";
 import { ViewState } from "../declare/state.ts";
-import { escapeLayerOf } from "../primitives/escape.ts";
+import { openLayerOf } from "../primitives/escape.ts";
 import {
     canonicalize,
     type JsonObject,
@@ -2694,7 +2694,7 @@ export class ActionRegistry {
 
     /** List what the elements around an element give, the innermost first, the page last. */
     #targets(element: Element | null): ActionTarget[] {
-        // follow the places of each element, and take those that give any
+        // follow the places of each element, and leave out those that give none
         const giving = this.#path(element).filter((given) => {
             given.follow();
 
@@ -2944,7 +2944,7 @@ export class ActionRegistry {
 
         // leave Escape in an open layer to it
         const isEscape = event.key === "Escape" && focus !== null;
-        const layer = isEscape ? escapeLayerOf(focus) : undefined;
+        const layer = isEscape ? openLayerOf(focus) : undefined;
         const around = [part, layer].filter((each) => each !== undefined);
         const bindings = this.actions(focus).flatMap((action) => {
             // take one handled in the part, where its focus may be
@@ -3251,7 +3251,7 @@ export class ActionRegistry {
         window.addEventListener("blur", () => this.#setAlternate(false), { signal });
 
         // remember where the person last was, apart from the buttons and menus running actions there
-        const outside = new WeakMap<Element, Element | null>();
+        const origins = new WeakMap<Element, Element | null>();
         window.addEventListener(
             "focusin",
             ({ target, relatedTarget }) => {
@@ -3262,15 +3262,15 @@ export class ActionRegistry {
                 const actions = this.nearest(target);
 
                 // read where they were, before a dialog where it gives the focus back
-                const closed =
+                const from =
                     relatedTarget instanceof Element ? relatedTarget.closest("dialog") : null;
-                const isReturned = closed !== null && !closed.contains(target);
-                const last = isReturned ? (outside.get(closed) ?? null) : untrack(actions.last);
+                const isReturn = from !== null && !from.contains(target);
+                const last = isReturn ? (origins.get(from) ?? null) : untrack(actions.last);
 
                 // note where they were outside a dialog that takes the focus
-                const opened = target.closest("dialog");
-                if (opened !== null && !opened.contains(last)) {
-                    outside.set(opened, last);
+                const into = target.closest("dialog");
+                if (into !== null && !into.contains(last)) {
+                    origins.set(into, last);
                 }
 
                 // stay there on an element that runs actions itself

@@ -7,7 +7,13 @@ import type { JSX } from "@destack/view";
 import { IconTile, type IconTileProperties } from "../icon/index.ts";
 import { icons } from "../icon/icons.stylex.ts";
 import { tile } from "../icon/tile.stylex.ts";
-import { Progress, type ProgressProperties, useProgress } from "../progress/index.ts";
+import {
+    Progress,
+    ProgressCircle,
+    ProgressCircleRange,
+    ProgressCircleTrack,
+    type ProgressProperties,
+} from "../progress/index.ts";
 import { type ElementProperties, renderElement } from "../render/index.ts";
 import { Hint } from "../tooltip/index.ts";
 
@@ -23,22 +29,18 @@ const ICON_SIZE = `calc(${size[4]} * 0.55)`;
 /** The hairline around a tile's media. */
 const RING = `inset 0 0 0 ${stroke.border} ${tile.ring}`;
 
-/** The shade over a tile that is not ready, light enough to tell its icon. */
-const SHADE = "color-mix(in oklab, black 48%, transparent)";
-
-/** The light that crosses a tile that is not ready. */
-const LIGHT = "color-mix(in oklab, white 34%, transparent)";
-
 /** The size of the mark on a tile's corner. */
 const MARK_SIZE = space[4];
+
+/** The width of the ring in a tile, in its view box of 20: some 3 pixels on a tile of 48. */
+const CIRCLE_WIDTH = "1.2";
 
 /** The colors of a tile's mark by its tone. */
 const MARKS = { warning: "yellow", danger: "red" } as const;
 
-/** How a light crosses a tile, then rests until the next time. */
-const cross = style.keyframes({
-    "0%": { transform: "translateX(-100%)" },
-    "60%, 100%": { transform: "translateX(100%)" },
+/** The turn a tile's circle repeats while it fills. */
+const turn = style.keyframes({
+    to: { transform: "rotate(360deg)" },
 });
 
 /** The styles of a tile and its parts. */
@@ -79,41 +81,6 @@ const styles = style.create({
         },
         [icons.size]: ICON_SIZE,
     },
-    // cover the whole tile
-    progress: {
-        position: "absolute",
-        inset: 0,
-        display: "block",
-        inlineSize: "auto",
-        overflow: "hidden",
-        borderRadius: "inherit",
-    },
-    // rise fast at first, then ever slower towards the end of the step
-    shade: {
-        position: "absolute",
-        inset: 0,
-        backgroundImage: `linear-gradient(to top, transparent, ${SHADE} 12%)`,
-        forcedColorAdjust: "none",
-        transitionProperty: "transform",
-        transitionDuration: `calc(16 * ${motion.durationLong})`,
-        transitionTimingFunction: motion.easingEmphasised,
-    },
-    rise: (share: number) => ({
-        transform: {
-            default: `translateY(${String(-100 * share)}%)`,
-            "@starting-style": "none",
-        },
-    }),
-    light: {
-        position: "absolute",
-        inset: 0,
-        backgroundImage: `linear-gradient(105deg, transparent 30%, ${LIGHT} 50%, transparent 70%)`,
-        transform: "translateX(-100%)",
-        animationName: { default: cross, "@media (prefers-reduced-motion: reduce)": "none" },
-        animationDuration: `calc(4 * ${motion.durationLong})`,
-        animationTimingFunction: motion.easingStandard,
-        animationIterationCount: "infinite",
-    },
     // sit on the corner of the tile, apart from it by a line of the ground
     mark: {
         position: "absolute",
@@ -126,6 +93,18 @@ const styles = style.create({
         borderRadius: radius.full,
         boxShadow: `0 0 0 ${stroke.mark} ${color.background}`,
         fontWeight: weight.bold,
+    },
+    // run between the icon and the edge of the tile
+    progress: {
+        position: "absolute",
+        inset: "-4%",
+        display: "block",
+        inlineSize: "auto",
+        color: tile.glyph,
+        animationName: { default: turn, "@media (prefers-reduced-motion: reduce)": "none" },
+        animationDuration: `calc(4 * ${motion.durationLong})`,
+        animationTimingFunction: "linear",
+        animationIterationCount: "infinite",
     },
     tone: (ground: string, ink: string) => ({ backgroundColor: ground, color: ink }),
     title: {
@@ -173,7 +152,7 @@ export function TileTitle(properties: TileElementProperties<HTMLSpanElement>): J
     return renderElement("span", "tile-title", properties, [text.sm, styles.title]);
 }
 
-/** Render the progress of what a tile opens as a shade that rises off its media. */
+/** Render the progress of what a tile opens as a circle in its media. */
 export function TileProgress(properties: ProgressProperties): JSX.Element {
     return (
         <Progress
@@ -181,17 +160,12 @@ export function TileProgress(properties: ProgressProperties): JSX.Element {
             {...properties}
             xstyle={[styles.progress, properties.xstyle]}
         >
-            <TileShade />
-            <span {...style.attrs(styles.light)} />
+            <ProgressCircle>
+                <ProgressCircleTrack stroke-width={CIRCLE_WIDTH} />
+                <ProgressCircleRange stroke-width={CIRCLE_WIDTH} />
+            </ProgressCircle>
         </Progress>
     );
-}
-
-/** Render the shade over the share of a tile that is not done. */
-function TileShade(): JSX.Element {
-    const progress = useProgress();
-
-    return <span {...style.attrs(styles.shade, styles.rise(progress.share() ?? 0))} />;
 }
 
 /** The properties of a tile's mark. */

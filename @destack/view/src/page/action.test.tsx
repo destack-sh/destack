@@ -1003,7 +1003,7 @@ test("leave Escape to an open popover", async () => {
     });
 
     // press it in the popover, then on the page
-    const taken = [button, document.body].map((target) => {
+    const isPrevented = [button, document.body].map((target) => {
         const event = new KeyboardEvent("keydown", {
             key: "Escape",
             bubbles: true,
@@ -1015,7 +1015,7 @@ test("leave Escape to an open popover", async () => {
     });
     await Promise.resolve();
 
-    expect({ ran, taken }).toEqual({ ran: ["clear"], taken: [false, true] });
+    expect({ ran, isPrevented }).toEqual({ ran: ["clear"], isPrevented: [false, true] });
 });
 
 test("list actions once their handlers load", async () => {
