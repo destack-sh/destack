@@ -8,6 +8,7 @@ import {
     reaction,
     revision,
     type Field,
+    type MethodOutput,
     type ObjectRow,
     type ObjectType,
     TextSpan,
@@ -18,7 +19,7 @@ import {
     tracked,
 } from "@destack/object";
 import { TaskGroup } from "@destack/environment";
-import type { ObjectClient } from "@destack/object/client";
+import type { ObjectClient, Submission } from "@destack/object/client";
 import * as style from "@destack/style";
 import { ObjectReference } from "@destack/sync";
 import { surfaces } from "@destack/theme/surface.stylex";
@@ -77,6 +78,10 @@ const styles = style.create({
         backgroundColor: surfaces.ground,
         boxShadow: `0 ${space[4]} 0 ${surfaces.ground}`,
     },
+    // scroll the panel's padding into view too
+    margin: {
+        scrollMarginBlockEnd: space[4],
+    },
 });
 
 /** The properties of one object's activity. */
@@ -132,6 +137,8 @@ export interface ObjectActivityState {
     readonly isFilterable: Accessor<boolean>;
     /** The fields of the type's properties, as queries name them. */
     readonly properties: Accessor<Readonly<Record<string, Field>>>;
+    /** The key of the entry of the person's last comment, absent before the first. */
+    readonly ownEntry: Accessor<string | undefined>;
     /** Whether a thread quotes the object's text. */
     readonly isQuoting: Accessor<boolean>;
     /** Whether the person may comment on the object now. */
@@ -195,7 +202,7 @@ export function useObjectActivity(properties: ObjectActivityProperties): ObjectA
         ActivityEntry.order<ObjectActivityEntry>([
             ...shown().map((row) => ({
                 kind: "thread" as const,
-                key: `thread ${row.first.id}`,
+                key: threadKey(row.first.id),
                 time: row.first.createdAt,
                 row,
             })),
@@ -254,12 +261,21 @@ export function useObjectActivity(properties: ObjectActivityProperties): ObjectA
     });
 
     // comment on the object, or on the selected objects in it
+    const [ownEntry, setOwnEntry] = createSignal<string | undefined>(undefined, {
+        ownedWrite: true,
+    });
     const send = async (body: readonly TextSpan[]): Promise<void> => {
+        // send the comment
         const { selected } = properties;
-        await threads.start(
+        const created = threads.start(
             body,
             selected === undefined ? undefined : { kind: "objects", objects: selected },
         );
+
+        // name its entry at once, then wait for its home
+        const row = await created.predicted;
+        setOwnEntry(threadKey(row.id));
+        await created;
     };
 
     return {
@@ -273,8 +289,14 @@ export function useObjectActivity(properties: ObjectActivityProperties): ObjectA
         isQuoting: createMemo(() => comments().some(({ selection }) => Comment.isText(selection))),
         isCommentable: () => threads.isAnswerable(),
         threads,
+        ownEntry,
         send,
     };
+}
+
+/** Write the key of a thread's entry from its first comment. */
+function threadKey(id: string): string {
+    return `thread ${id}`;
 }
 
 /** Follow whether the person may comment on an object: its type and phase let them. */
@@ -401,9 +423,33 @@ export function ObjectActivityTimeline(
                         />
                     </ActivityComposer>
                 </div>
+                <ObjectActivityEnd activity={properties.activity} />
             </Show>
         </AsyncBoundary>
     );
+}
+
+/** Render the end of an activity, which scrolls into view with each comment the person sends. */
+function ObjectActivityEnd(properties: {
+    /** The object's activity. */
+    readonly activity: ObjectActivityState;
+}): JSX.Element {
+    // follow the comment once its entry shows
+    const shown = createMemo(() => {
+        const key = properties.activity.ownEntry();
+
+        return properties.activity.entries().find((entry) => entry.key === key)?.key;
+    });
+
+    // scroll to it, just above the comment field
+    const [end, setEnd] = createSignal<HTMLElement>();
+    createEffect(shown, (key) => {
+        if (key !== undefined) {
+            untrack(end)?.scrollIntoView({ block: "nearest" });
+        }
+    });
+
+    return <div ref={setEnd} {...style.attrs(styles.margin)} />;
 }
 
 /** Render an entry of one object's activity. */
@@ -667,20 +713,24 @@ export class ObjectActivityThreads implements ActivityThreads {
         return this.#isCommentable();
     }
 
-    /** Start a thread on a selection, on the whole object without one, failing on a refusal. */
-    async start(body: readonly TextSpan[], selection?: CommentSelection): Promise<void> {
+    /** Start a thread on a selection, on the whole object without one, reporting a refusal. */
+    start(
+        body: readonly TextSpan[],
+        selection?: CommentSelection,
+    ): Submission<MethodOutput<typeof comment, "create">> {
+        // send the first comment
         const { scope, packageId, type, id } = LookupObject.reference(untrack(this.#host));
-        try {
-            await this.#client.comment.create({
-                ...comment.in(scope),
-                parent: { packageId, type, id },
-                body: [...body],
-                ...(selection === undefined ? {} : { selection }),
-            });
-        } catch (error) {
-            this.#report("create", error);
-            throw error;
-        }
+        const created = this.#client.comment.create({
+            ...comment.in(scope),
+            parent: { packageId, type, id },
+            body: [...body],
+            ...(selection === undefined ? {} : { selection }),
+        });
+
+        // report its refusal
+        void created.then(undefined, (error: unknown) => this.#report("create", error));
+
+        return created;
     }
 
     /** Reply in a thread, failing on a refusal. */

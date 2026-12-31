@@ -104,7 +104,9 @@ export function ObjectCommentList(properties: {
                 isCommentable={threads.isAnswerable()}
                 isCommenting={state.open() === properties.row.id}
                 label={locale().render(t.context("label")`Comment`)}
-                onComment={async (body) => await threads.start(body)}
+                onComment={async (body) => {
+                    await threads.start(body);
+                }}
                 onClose={() => state.setOpen(undefined)}
             />
         </ActivityMentionMenuContext>

@@ -118,7 +118,7 @@ export function ObjectCommentPopover(properties: {
         properties.onDraftChange(undefined);
 
         // give them back after a refusal, unless the person writes the next one
-        await created.catch(() => {
+        await created.then(undefined, () => {
             if (properties.draft === undefined) {
                 properties.onDraftChange({ ...started, body });
             }
