@@ -6,25 +6,20 @@ import { SimulatedClock } from "../simulation/index.ts";
 /** A network that never comes back, whose waits end with their interval. */
 const AWAY = { online: (signal: AbortSignal) => waitAborted(signal) };
 
-test("grow waits with full jitter", () => {
-    // double up to four seconds and jitter
+test("grow, jitter and round waits", () => {
+    // double up to four seconds, jitter, and grow 1001 ms by half
     const policy = RetryPolicy.of({ maximumInterval: 4000 });
     const jittered = { ...policy, jitter: "full" as const };
+    const grown = RetryPolicy.of({ initialInterval: 1001, backoffCoefficient: 1.5 });
     expect([
         [1, 2, 3, 4].map((failures) => RetryPolicy.interval(policy, failures, () => 0.5)),
         [1, 2, 3, 4].map((failures) => RetryPolicy.interval(jittered, failures, () => 0.5)),
+        [RetryPolicy.interval(jittered, 1, () => 1 / 3), RetryPolicy.interval(grown, 2, () => 0.5)],
     ]).toEqual([
         [1000, 2000, 4000, 4000],
         [500, 1000, 2000, 2000],
+        [334, 1502],
     ]);
-});
-
-test("retry until stopped or maxed", () => {
-    const bounded = RetryPolicy.of({ maximumAttempts: 3 });
-    expect([
-        RetryPolicy.isRetried(RetryPolicy.of(), 1000),
-        [1, 2, 3].map((failures) => RetryPolicy.isRetried(bounded, failures)),
-    ]).toEqual([true, [true, true, false]]);
 });
 
 test("back off until the policy stops", async () => {
@@ -100,16 +95,6 @@ test("end a wait once the network comes back", async () => {
 
     // expect the wait ended without the clock moving
     expect(clock.now()).toBe(0);
-});
-
-test("round waits up", () => {
-    // jitter a second by a third, and grow 1001 ms by half
-    const jittered = { ...RetryPolicy.of(), jitter: "full" as const };
-    const grown = RetryPolicy.of({ initialInterval: 1001, backoffCoefficient: 1.5 });
-    expect([
-        RetryPolicy.interval(jittered, 1, () => 1 / 3),
-        RetryPolicy.interval(grown, 2, () => 0.5),
-    ]).toEqual([334, 1502]);
 });
 
 test("draw jitter from the seed", () => {

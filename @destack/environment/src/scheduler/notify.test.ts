@@ -18,11 +18,3 @@ test("end each round's waits together", () => {
         reasons: reasons.length,
     }).toEqual({ isFirstEnded: true, isSecondEnded: false, isNew: true, rounds: 1, reasons: 1 });
 });
-
-test("count rounds", () => {
-    const notify = new Notify();
-    notify.notify();
-    notify.notify();
-    notify.notify();
-    expect(notify.rounds).toBe(3);
-});

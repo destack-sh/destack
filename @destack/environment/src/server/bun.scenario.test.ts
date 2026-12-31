@@ -19,35 +19,22 @@ const MESSAGE_BYTES = 1024 * 1024;
 /** The pause between two counts of sent messages, 100 times one message on loopback. */
 const SETTLE_MILLISECONDS = 200;
 
-test("answer past Bun's idle timeout", async () => {
-    // answer a request after a pause, without a header before
-    const listener = BunServer.http({
-        hostname: "127.0.0.1",
-        port: 0,
-        fetch: async () => {
-            await Bun.sleep(PAUSE_MILLISECONDS);
-
-            return new Response("late");
-        },
-    });
-
-    // expect the answer in place of a closed connection
-    try {
-        const answer = await fetch(listener.url);
-        expect(await answer.text()).toBe("late");
-    } finally {
-        await listener.stop(true);
-    }
-});
-
-test("hold streams open", async () => {
-    // stream two parts a pause apart, past the idle timeout, as the type asked for
+test("answer and stream past Bun's idle timeout", async () => {
+    // answer after a pause, or stream two parts a pause apart as the type asked for
     const encoder = new TextEncoder();
     const listener = BunServer.http({
         hostname: "127.0.0.1",
         port: 0,
-        fetch: (request) =>
-            new Response(
+        fetch: async (request) => {
+            // answer late without a header before
+            const type = request.headers.get("accept") ?? "";
+            if (type === "text/plain") {
+                await Bun.sleep(PAUSE_MILLISECONDS);
+
+                return new Response("late");
+            }
+
+            return new Response(
                 new ReadableStream({
                     async start(controller) {
                         controller.enqueue(encoder.encode("first\n"));
@@ -56,57 +43,18 @@ test("hold streams open", async () => {
                         controller.close();
                     },
                 }),
-                { headers: { "content-type": request.headers.get("accept") ?? "" } },
-            ),
-    });
-
-    // read an event stream and a stream of JSON lines in full
-    try {
-        const read = async (accept: string) =>
-            (await fetch(listener.url, { headers: { accept } })).text();
-        const streams = await Promise.all(["text/event-stream", NDJSON_TYPE].map(read));
-        expect(streams).toEqual(["first\nsecond\n", "first\nsecond\n"]);
-    } finally {
-        await listener.stop(true);
-    }
-});
-
-test("send past the buffer limit", async () => {
-    // send every message as the socket opens, each after the previous one's buffer took it
-    const sent = Promise.withResolvers<void>();
-    const listener = BunServer.http<undefined>({
-        hostname: "127.0.0.1",
-        port: 0,
-        fetch: () => ({ attachment: undefined }),
-        websocket: {
-            open: (socket) => {
-                const sending = async () => {
-                    for (let index = 0; index < MESSAGE_COUNT; index++) {
-                        await socket.send(new Uint8Array(MESSAGE_BYTES).fill(index));
-                    }
-                };
-                sending().then(sent.resolve, sent.reject);
-            },
-            message: () => {},
+                { headers: { "content-type": type } },
+            );
         },
     });
 
-    // receive every message, reading each one's first byte
+    // read the late answer, an event stream and a stream of JSON lines in full
     try {
-        const firsts: number[] = [];
-        const received = Promise.withResolvers<void>();
-        const socket = new WebSocket(listener.url.href.replace(/^http/u, "ws"));
-        socket.binaryType = "arraybuffer";
-        socket.addEventListener("message", (event: MessageEvent<ArrayBuffer>) => {
-            firsts.push(new Uint8Array(event.data)[0] ?? -1);
-            if (firsts.length === MESSAGE_COUNT) {
-                received.resolve();
-            }
-        });
-        await Promise.all([sent.promise, received.promise]);
-        socket.close();
-
-        expect(firsts).toEqual(Array.from({ length: MESSAGE_COUNT }, (_, index) => index));
+        const read = async (accept: string) =>
+            (await fetch(listener.url, { headers: { accept } })).text();
+        const types = ["text/plain", "text/event-stream", NDJSON_TYPE];
+        const answers = await Promise.all(types.map(read));
+        expect(answers).toEqual(["late", "first\nsecond\n", "first\nsecond\n"]);
     } finally {
         await listener.stop(true);
     }
@@ -123,7 +71,7 @@ test("wait for a paused client", async () => {
             open: (socket) => {
                 const sending = async () => {
                     for (let index = 0; index < MESSAGE_COUNT; index++) {
-                        await socket.send(new Uint8Array(MESSAGE_BYTES));
+                        await socket.send(new Uint8Array(MESSAGE_BYTES).fill(index));
                         count++;
                     }
                 };
@@ -142,13 +90,13 @@ test("wait for a paused client", async () => {
         const socket = network.forward(upgrade, listener.url.href.replace(/^http/u, "ws"));
         const received = Promise.withResolvers<void>();
         const paused = Promise.withResolvers<void>();
-        let read = 0;
-        socket.addEventListener("message", () => {
-            read++;
-            if (read === 1) {
+        const firsts: (number | undefined)[] = [];
+        socket.addEventListener("message", (event: MessageEvent<ArrayBuffer>) => {
+            firsts.push(new Uint8Array(event.data)[0]);
+            if (firsts.length === 1) {
                 socket.pause();
                 paused.resolve();
-            } else if (read === MESSAGE_COUNT) {
+            } else if (firsts.length === MESSAGE_COUNT) {
                 received.resolve();
             }
         });
@@ -166,7 +114,10 @@ test("wait for a paused client", async () => {
         socket.resume();
         await received.promise;
         socket.close();
-        expect([isWaiting, read]).toEqual([true, MESSAGE_COUNT]);
+        expect([isWaiting, firsts]).toEqual([
+            true,
+            Array.from({ length: MESSAGE_COUNT }, (_, index) => index),
+        ]);
     } finally {
         await listener.stop(true);
     }
@@ -246,110 +197,26 @@ test("discard waiting sends once a socket closes", async () => {
 test("require a trusted client certificate when ca is set", async () => {
     // generate server cert, trusted client CA + cert, and untrusted client CA + cert
     const directory = mkdtempSync(join(tmpdir(), "destack-mtls-"));
-    const openssl = (...arguments_: string[]) =>
-        execFileSync("openssl", arguments_, { cwd: directory, stdio: "pipe" });
+    const openssl = (command: string) =>
+        execFileSync("openssl", command.split(" "), { cwd: directory, stdio: "pipe" });
     try {
-        openssl(
-            "req",
-            "-x509",
-            "-newkey",
-            "rsa:2048",
-            "-nodes",
-            "-keyout",
-            "server.key",
-            "-out",
-            "server.crt",
-            "-days",
-            "1",
-            "-subj",
-            "/CN=127.0.0.1",
-            "-addext",
-            "subjectAltName=IP:127.0.0.1",
-        );
-        openssl(
-            "req",
-            "-x509",
-            "-newkey",
-            "rsa:2048",
-            "-nodes",
-            "-keyout",
-            "trusted-ca.key",
-            "-out",
-            "trusted-ca.crt",
-            "-days",
-            "1",
-            "-subj",
-            "/CN=TrustedCA",
-        );
-        openssl(
-            "req",
-            "-newkey",
-            "rsa:2048",
-            "-nodes",
-            "-keyout",
-            "client-ok.key",
-            "-out",
-            "client-ok.csr",
-            "-subj",
-            "/CN=client-ok",
-        );
-        openssl(
-            "x509",
-            "-req",
-            "-in",
-            "client-ok.csr",
-            "-CA",
-            "trusted-ca.crt",
-            "-CAkey",
-            "trusted-ca.key",
-            "-CAcreateserial",
-            "-out",
-            "client-ok.crt",
-            "-days",
-            "1",
-        );
-        openssl(
-            "req",
-            "-x509",
-            "-newkey",
-            "rsa:2048",
-            "-nodes",
-            "-keyout",
-            "other-ca.key",
-            "-out",
-            "other-ca.crt",
-            "-days",
-            "1",
-            "-subj",
-            "/CN=OtherCA",
-        );
-        openssl(
-            "req",
-            "-newkey",
-            "rsa:2048",
-            "-nodes",
-            "-keyout",
-            "client-bad.key",
-            "-out",
-            "client-bad.csr",
-            "-subj",
-            "/CN=client-bad",
-        );
-        openssl(
-            "x509",
-            "-req",
-            "-in",
-            "client-bad.csr",
-            "-CA",
-            "other-ca.crt",
-            "-CAkey",
-            "other-ca.key",
-            "-CAcreateserial",
-            "-out",
-            "client-bad.crt",
-            "-days",
-            "1",
-        );
+        const authority = (name: string, subject: string, extension = "") =>
+            openssl(
+                `req -x509 -newkey rsa:2048 -nodes -days 1 -keyout ${name}.key -out ${name}.crt -subj /CN=${subject}${extension}`,
+            );
+        const certify = (name: string, issuer: string) => {
+            openssl(
+                `req -newkey rsa:2048 -nodes -keyout ${name}.key -out ${name}.csr -subj /CN=${name}`,
+            );
+            openssl(
+                `x509 -req -in ${name}.csr -CA ${issuer}.crt -CAkey ${issuer}.key -CAcreateserial -out ${name}.crt -days 1`,
+            );
+        };
+        authority("server", "127.0.0.1", " -addext subjectAltName=IP:127.0.0.1");
+        authority("trusted-ca", "TrustedCA");
+        authority("other-ca", "OtherCA");
+        certify("client-ok", "trusted-ca");
+        certify("client-bad", "other-ca");
 
         const read = (name: string) => readFileSync(join(directory, name), "utf8");
         const serverCert = read("server.crt");

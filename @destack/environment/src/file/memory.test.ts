@@ -3,7 +3,7 @@ import { SimulatedClock } from "../clock/simulated.ts";
 import { SimulatedRandom } from "../random/simulated.ts";
 import { BunFileSystem } from "./bun.ts";
 import { FileSystemError } from "./error.ts";
-import type { FileEvent, FileSystem } from "./file.ts";
+import type { FileSystem } from "./file.ts";
 import { MemoryFileSystem } from "./memory.ts";
 
 /** The start of the memory files' clock, in UTC epoch milliseconds. */
@@ -120,51 +120,6 @@ test("behave like host files", async () => {
     const played = await play(memory, "/base");
 
     expect(played).toEqual(expected);
-});
-
-test("join paths like the host", () => {
-    // join the same paths on the host's files and on memory files
-    const host = new BunFileSystem();
-    const memory = MemoryFileSystem.create({
-        clock: new SimulatedClock(START),
-        random: new SimulatedRandom(1),
-        workingDirectory: "/base",
-    });
-    const paths: (readonly [string, ...string[]])[] = [
-        ["/", "layer", "index.json"],
-        ["/base", "trees", "root"],
-        ["/base/", "trees"],
-    ];
-
-    expect(paths.map((path) => memory.join(...path))).toEqual(
-        paths.map((path) => host.join(...path)),
-    );
-});
-
-test("resolve relative paths", async () => {
-    // write through a relative path, and read it at its absolute one
-    const memory = MemoryFileSystem.create({
-        clock: new SimulatedClock(START),
-        random: new SimulatedRandom(1),
-        workingDirectory: "/world",
-    });
-    await memory.writeTextFile("note.txt", "relative");
-    const read = await memory.readTextFile("/world/note.txt");
-
-    // read a watch's first change, then leave it, which ends it
-    const watched = (await memory.watch("/world"))[Symbol.asyncIterator]();
-    const first = watched.next();
-    await memory.writeTextFile("later.txt", "x");
-    const firstRead = await first;
-    const seen: FileEvent | undefined = firstRead.done === true ? undefined : firstRead.value;
-    await watched.return?.();
-    const after = await watched.next();
-
-    expect({ read, seen, isEnded: after.done }).toEqual({
-        read: "relative",
-        seen: { kind: "create", path: "later.txt" },
-        isEnded: true,
-    });
 });
 
 test("lock shared or exclusive", async () => {

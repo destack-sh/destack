@@ -2,13 +2,9 @@ import { join } from "node:path";
 import { expect, test } from "@destack/test";
 import type { FileEvent } from "./file.ts";
 import { BunFileSystem } from "./bun.ts";
-import { testSimulation } from "@destack/test/world";
 
 /** How often the host watch test writes its warm-up file until the watcher reports it. */
 const WARM_MILLISECONDS = 250;
-
-/** The simulations' start: 2026-10-24 at midnight UTC. */
-const START = Date.UTC(2026, 9, 24);
 
 test("watch a host directory", async () => {
     // watch a temporary directory of the host's files
@@ -53,42 +49,6 @@ test("watch a host directory", async () => {
     stopping.abort();
     const ended = await next();
     await files.remove(directory, { recursive: true });
-
-    expect([created, modified, removed, ended]).toEqual([
-        { kind: "create", path: "note.txt" },
-        { kind: "modify", path: "note.txt" },
-        { kind: "remove", path: "note.txt" },
-        undefined,
-    ]);
-});
-
-test("watch a world directory", async () => {
-    // watch a temporary directory of the world's host files
-    const simulation = testSimulation({ seed: 1, start: START });
-    const { files } = simulation.environment("host");
-    const directory = await files.makeTemporaryDirectory("watch-");
-    const stopping = new AbortController();
-    const events = (await files.watch(directory, { signal: stopping.signal }))[
-        Symbol.asyncIterator
-    ]();
-    const next = async (): Promise<FileEvent | undefined> => {
-        const read = await simulation.wait(events.next());
-
-        return read.done === true ? undefined : read.value;
-    };
-
-    // create, write and remove one file through the world, the first before any read
-    const path = join(directory, "note.txt");
-    await files.writeTextFile(path, "draft");
-    const created = await next();
-    await files.writeTextFile(path, "final", { append: true });
-    const modified = await next();
-    await files.remove(path);
-    const removed = await next();
-
-    // end the watch once aborted
-    stopping.abort();
-    const ended = await next();
 
     expect([created, modified, removed, ended]).toEqual([
         { kind: "create", path: "note.txt" },

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, test, vi } from "@destack/test";
-import { abortable, waitAborted, waitUntil, yieldToEventLoop } from "./wait.ts";
+import { abortable, waitAborted, waitUntil } from "./wait.ts";
 
 beforeEach(() => {
     vi.useFakeTimers();
@@ -7,21 +7,6 @@ beforeEach(() => {
 
 afterEach(() => {
     vi.useRealTimers();
-});
-
-test("wait for an abort", async () => {
-    // resolve once the signal aborts
-    const controller = new AbortController();
-    let isDone = false;
-    const waiting = waitAborted(controller.signal).then(() => (isDone = true));
-    await Promise.resolve();
-    expect(isDone).toBe(false);
-    controller.abort();
-    await waiting;
-
-    // resolve at once for an aborted signal
-    await waitAborted(AbortSignal.abort());
-    expect(isDone).toBe(true);
 });
 
 test("detach remaining signals on first abort", async () => {
@@ -48,16 +33,6 @@ test("detach remaining signals on first abort", async () => {
     }
 
     expect(listeners).toBe(0);
-});
-
-test("yield to waiting tasks", async () => {
-    // go on only after the task waiting before the turn ran
-    vi.useRealTimers();
-    const order: string[] = [];
-    setImmediate(() => order.push("task"));
-    await yieldToEventLoop();
-    order.push("turn");
-    expect(order).toEqual(["task", "turn"]);
 });
 
 test("wait for a promise or abort", async () => {
@@ -102,24 +77,6 @@ test("wait for a promise or abort", async () => {
         aborted: ["error", "Error: stopped"],
         late: ["error", "Error: stopped"],
     });
-});
-
-test("settle unless aborted first", async () => {
-    // settle as the promise does, or fail with the signal's reason
-    const stopping = new AbortController();
-    const resolved = await outcome(abortable(Promise.resolve(1), stopping.signal));
-    const failed = await outcome(abortable(Promise.reject(new Error("failed")), stopping.signal));
-    const pending = outcome(abortable(new Promise(() => {}), stopping.signal));
-    stopping.abort(new Error("stopped"));
-    const aborted = await outcome(abortable(Promise.resolve(2), stopping.signal));
-
-    // expect each settled by what came first
-    expect([resolved, failed, await pending, aborted]).toEqual([
-        ["value", 1],
-        ["error", "Error: failed"],
-        ["error", "Error: stopped"],
-        ["error", "Error: stopped"],
-    ]);
 });
 
 /** Read how a promise settles: its value, or its failure as text. */

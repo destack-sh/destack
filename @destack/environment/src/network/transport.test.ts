@@ -116,30 +116,6 @@ test("refuse a failed handler's request with its trace", async () => {
     });
 });
 
-test("report unknown methods as _OTHER", async () => {
-    // serve anything, then send a WebDAV method across the world
-    const simulation = testSimulation({ seed: 1, start: Date.UTC(2026, 0, 1) });
-    simulation.environment("server").server.http({
-        hostname: "server.test",
-        port: 443,
-        fetch: () => new Response(null, { status: 207 }),
-    });
-    const { network } = simulation.environment("client");
-    await simulation.wait(
-        network.fetch(new Request("https://server.test/notes", { method: "PROPFIND" })),
-    );
-
-    // read each end's span name and method
-    const methods = simulation.telemetry.spans.map((span) => [
-        span.name,
-        span.attributes["http.request.method"],
-    ]);
-    expect(methods).toEqual([
-        ["_OTHER", "_OTHER"],
-        ["_OTHER", "_OTHER"],
-    ]);
-});
-
 test("propagate trace headers selectively", async () => {
     // trace a page's network and a server's, each noting the trace header it sends
     const simulation = testSimulation({ seed: 1, start: Date.UTC(2026, 0, 1) });

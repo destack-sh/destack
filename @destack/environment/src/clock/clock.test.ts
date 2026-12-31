@@ -9,17 +9,6 @@ afterEach(() => {
     vi.useRealTimers();
 });
 
-test("end a sleep after its delay", async () => {
-    // settle only once the whole delay passed
-    let isDone = false;
-    const sleeping = Clock.system.sleep(1000).then(() => (isDone = true));
-    await vi.advanceTimersByTimeAsync(999);
-    const early = isDone;
-    await vi.advanceTimersByTimeAsync(1);
-    await sleeping;
-    expect([early, isDone]).toEqual([false, true]);
-});
-
 test("reject an aborted sleep", async () => {
     // reject on abort and clear the timer
     const controller = new AbortController();

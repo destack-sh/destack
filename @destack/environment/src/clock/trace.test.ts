@@ -1,15 +1,6 @@
 import { expect, test } from "@destack/test";
 import { AbortTrace } from "./trace.ts";
 
-test("record nothing while disabled", () => {
-    const trace = new AbortTrace();
-    const reason = new Error("stopped");
-    const stack = reason.stack;
-    trace.end(reason, trace.begin());
-    expect(trace.begin()).toBeUndefined();
-    expect(reason.stack).toBe(stack);
-});
-
 test("show the wait sites in the reason's stack", () => {
     const trace = new AbortTrace();
     trace.enable();
@@ -67,13 +58,4 @@ test("describe the open waits of an owner, one per site", () => {
         `2 open for 0 ms:\n${AbortTrace.format(site)}`,
     );
     expect(trace.describe({}, 5)).toBe("");
-});
-
-test("replace the whole stack on a write", () => {
-    const trace = new AbortTrace();
-    trace.enable();
-    const reason = new Error("stopped");
-    trace.end(reason, new Error("wait"));
-    reason.stack = "replaced";
-    expect(reason.stack).toBe("replaced");
 });

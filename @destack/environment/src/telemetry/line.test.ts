@@ -9,6 +9,42 @@ import { LineExporter } from "./line.ts";
 import { SpanRunner } from "./runner.ts";
 import { SpanPath } from "./span.ts";
 
+/** Open a log writing its lines into a list, with a runner of its spans. */
+function openLog() {
+    const lines: string[] = [];
+    const telemetry = new LineExporter((line) => lines.push(line)).telemetry(
+        Clock.system,
+        new AsyncLocalStorageContextManager().enable(),
+    );
+    const span = SpanRunner.of(
+        telemetry.tracers.getTracer("@example/notes"),
+        telemetry.meters.getMeter("@example/notes"),
+        telemetry,
+    );
+
+    return { lines, telemetry, span };
+}
+
+/** Write lines without times, each identifier named by the order it first appears in. */
+function named(lines: readonly string[]): string[] {
+    // number an identifier once
+    const ids: string[] = [];
+    const name = (id: string) => {
+        if (!ids.includes(id)) {
+            ids.push(id);
+        }
+
+        return `#${ids.indexOf(id)}`;
+    };
+
+    return lines.map((line) =>
+        line
+            .replace(/^\d\d:\d\d:\d\d\.\d{3} /u, "")
+            .replace(/duration_ms=\d+/u, "duration_ms=…")
+            .replaceAll(/(?<=[=,-])[\da-f]{16,32}\b/gu, name),
+    );
+}
+
 test("write records as lines", async () => {
     // log an event and an exception to a runtime's log
     const lines: [string, SeverityNumber][] = [];
@@ -79,17 +115,8 @@ test("stop writing once the output fails", async () => {
 
 test("join records to the span they are written in", async () => {
     // log an exception inside a span
-    const lines: string[] = [];
-    const telemetry = new LineExporter((line) => lines.push(line)).telemetry(
-        Clock.system,
-        new AsyncLocalStorageContextManager().enable(),
-    );
+    const { lines, telemetry, span } = openLog();
     const logger = telemetry.loggers.getLogger("@example/notes");
-    const span = SpanRunner.of(
-        telemetry.tracers.getTracer("@example/notes"),
-        telemetry.meters.getMeter("@example/notes"),
-        telemetry,
-    );
     const time = Date.UTC(2026, 10, 18, 12, 4, 31, 456);
     const context = await span("notes.save", {}, (saving) => {
         logger.emit({
@@ -112,16 +139,7 @@ test("join records to the span they are written in", async () => {
 
 test("write info spans and failed spans as lines", async () => {
     // run an info span, a failing info span, a debug span and a failing debug span on a runtime's log
-    const lines: string[] = [];
-    const telemetry = new LineExporter((line) => lines.push(line)).telemetry(
-        Clock.system,
-        new AsyncLocalStorageContextManager().enable(),
-    );
-    const span = SpanRunner.of(
-        telemetry.tracers.getTracer("@example/notes"),
-        telemetry.meters.getMeter("@example/notes"),
-        telemetry,
-    );
+    const { lines, telemetry, span } = openLog();
     await span(
         "notes.start",
         { "notes.count": 2 },
@@ -147,23 +165,7 @@ test("write info spans and failed spans as lines", async () => {
     }).catch(() => undefined);
 
     // write the info spans with their durations, traces and parents, and each failed one as an error
-    const ids: string[] = [];
-    const named = (id: string) => {
-        // name each identifier by the order it first appears in
-        if (!ids.includes(id)) {
-            ids.push(id);
-        }
-
-        return `#${ids.indexOf(id)}`;
-    };
-    expect(
-        lines.map((line) =>
-            line
-                .replace(/^\d\d:\d\d:\d\d\.\d{3} /u, "")
-                .replace(/duration_ms=\d+/u, "duration_ms=…")
-                .replaceAll(/(?<==)[\da-f]{16,32}\b/gu, named),
-        ),
-    ).toEqual([
+    expect(named(lines)).toEqual([
         "INFO  notes.open duration_ms=… trace_id=#0 span_id=#1 parent_span_id=#2\n",
         "INFO  notes.start notes.count=2 duration_ms=… trace_id=#0 span_id=#2\n",
         'ERROR notes.load destack.error.cause="no space left on the device" error.type=INTERNAL_SERVER_ERROR duration_ms=… trace_id=#3 span_id=#4 Error: the disk is gone\nError: the disk is gone\n    at notes\nCaused by: Error: no space left on the device\n    at notes\n',
@@ -173,39 +175,14 @@ test("write info spans and failed spans as lines", async () => {
 
 test("write linked spans", async () => {
     // run a root span linked to an earlier one
-    const lines: string[] = [];
-    const telemetry = new LineExporter((line) => lines.push(line)).telemetry(
-        Clock.system,
-        new AsyncLocalStorageContextManager().enable(),
-    );
-    const span = SpanRunner.of(
-        telemetry.tracers.getTracer("@example/notes"),
-        telemetry.meters.getMeter("@example/notes"),
-        telemetry,
-    );
+    const { lines, span } = openLog();
     const cause = await span("notes.write", {}, (written) => written.spanContext(), {
         level: "info",
     });
     await span("notes.pass", {}, () => undefined, { level: "info", links: [{ context: cause }] });
 
     // expect the pass's line to name the write's trace and span as its link
-    const ids: string[] = [];
-    const named = (id: string) => {
-        // name each identifier by the order it first appears in
-        if (!ids.includes(id)) {
-            ids.push(id);
-        }
-
-        return `#${ids.indexOf(id)}`;
-    };
-    expect(
-        lines.map((line) =>
-            line
-                .replace(/^\d\d:\d\d:\d\d\.\d{3} /u, "")
-                .replace(/duration_ms=\d+/u, "duration_ms=…")
-                .replaceAll(/(?<=[=,-])[\da-f]{16,32}\b/gu, named),
-        ),
-    ).toEqual([
+    expect(named(lines)).toEqual([
         "INFO  notes.write duration_ms=… trace_id=#0 span_id=#1\n",
         "INFO  notes.pass duration_ms=… trace_id=#2 span_id=#3 links=#0-#1\n",
     ]);

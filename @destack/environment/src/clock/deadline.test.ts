@@ -23,10 +23,12 @@ test("derive deadlines", async () => {
         at: [deadline.at, tighter.at, looser.at],
         remaining: [deadline.remaining(), tighter.remaining()],
         aborted: [deadline.signal.aborted, tighter.signal.aborted, cancelled.signal.aborted],
+        passed: [Deadline.isPassed(tighter.signal), Deadline.isPassed(cancelled.signal)],
     }).toEqual({
         at: [6000, 3000, 6000],
         remaining: [3000, 0],
         aborted: [false, true, true],
+        passed: [true, false],
     });
 });
 
@@ -57,22 +59,6 @@ test("set deadlines in contexts and write them in headers", () => {
         header: "1800",
         read: [1800, undefined, undefined],
     });
-});
-
-test("tell a passed deadline from a cancel", async () => {
-    // pass one deadline, and cancel another
-    const clock = new SimulatedClock(1000);
-    const passed = Deadline.after(100, clock);
-    const cancel = new AbortController();
-    const cancelled = Deadline.after(100, clock, cancel.signal);
-    cancel.abort();
-    clock.advance(100);
-    await yieldToEventLoop();
-
-    expect([Deadline.isPassed(passed.signal), Deadline.isPassed(cancelled.signal)]).toEqual([
-        true,
-        false,
-    ]);
 });
 
 test("race work against a deadline", async () => {

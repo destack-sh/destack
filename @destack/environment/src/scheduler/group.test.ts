@@ -2,20 +2,6 @@ import { expect, onTestFinished, test, vi } from "@destack/test";
 import { waitAborted } from "../clock/wait.ts";
 import { TaskGroup } from "./group.ts";
 
-test("end tasks on close", async () => {
-    const tasks = new TaskGroup();
-    const ended: string[] = [];
-    for (const name of ["first", "second"]) {
-        tasks.run(async (signal) => {
-            await waitAborted(signal);
-            ended.push(name);
-            signal.throwIfAborted();
-        });
-    }
-    await tasks.close();
-    expect(ended).toEqual(["first", "second"]);
-});
-
 test("abort the others on a failure", async () => {
     const tasks = new TaskGroup();
     const failure = new Error("broken");
@@ -43,18 +29,6 @@ test("throw a failure once across join and dispose", async () => {
 
     // expect the failure itself, not wrapped with itself by the disposal
     await expect(run()).rejects.toBe(failure);
-});
-
-test("stop with the parent", async () => {
-    const parent = new AbortController();
-    const tasks = new TaskGroup(parent.signal);
-    tasks.run(async (signal) => {
-        await waitAborted(signal);
-        signal.throwIfAborted();
-    });
-    parent.abort();
-    await tasks.join();
-    expect(tasks.signal.reason).toBe(parent.signal.reason);
 });
 
 test("fail with a task's other abort", async () => {

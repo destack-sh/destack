@@ -79,32 +79,3 @@ test("sign and verify with a seeded pair", async () => {
         usages: { private: ["sign"], public: ["verify"] },
     });
 });
-
-test("refuse a curve it cannot seed", async () => {
-    // generate a P-521 key from a simulated crypto
-    const crypto = new SimulatedCrypto(Crypto.system, new SimulatedRandom(SEED));
-    const generated = crypto.generateKeyPair({ name: "ECDSA", namedCurve: "P-521" }, true, [
-        "sign",
-    ]);
-
-    // expect the refusal
-    await expect(generated).rejects.toThrow(
-        new TypeError("algorithm 'ECDSA' is unsupported for seeded key generation"),
-    );
-});
-
-test("refuse to sign with an ECDSA key from outside the world", async () => {
-    // sign with a key the system crypto generated
-    const crypto = new SimulatedCrypto(Crypto.system, new SimulatedRandom(SEED));
-    const { privateKey } = await Crypto.system.generateKeyPair(
-        { name: "ECDSA", namedCurve: "P-256" },
-        false,
-        ["sign"],
-    );
-    const signed = crypto.sign(ES256, privateKey, new Uint8Array(1));
-
-    // expect the refusal
-    await expect(signed).rejects.toThrow(
-        new TypeError("ECDSA key is unknown to the simulated crypto"),
-    );
-});

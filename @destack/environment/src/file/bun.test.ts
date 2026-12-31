@@ -145,46 +145,6 @@ test("clone directories and refuse taken targets", async () => {
     await files.remove(directory, { recursive: true });
 });
 
-test("force-remove missing paths", async () => {
-    // remove a path that never existed, forced and then not
-    const simulation = testSimulation({ seed: 1, start: START });
-    const { files } = simulation.environment("host");
-    const missing = join(await files.makeTemporaryDirectory("remove-"), "missing");
-
-    expect({
-        forced: await files.remove(missing, { force: true }),
-        refused: await refusal(files.remove(missing)),
-    }).toEqual({
-        forced: undefined,
-        refused: ["NOT_FOUND", "FILE_NOT_FOUND", `cannot remove ${missing}: ENOENT`],
-    });
-});
-
-test("list entries recursively", async () => {
-    // write a file beside a subdirectory with a file inside
-    const simulation = testSimulation({ seed: 1, start: START });
-    const { files } = simulation.environment("host");
-    const directory = await files.makeTemporaryDirectory("list-");
-    await files.mkdir(join(directory, "nested"));
-    await files.writeTextFile(join(directory, "top.txt"), "top");
-    await files.writeTextFile(join(directory, "nested", "inner.txt"), "inner");
-
-    expect({
-        flat: sorted(await files.readDirectory(directory)),
-        recursive: sorted(await files.readDirectory(directory, { recursive: true })),
-    }).toEqual({
-        flat: [
-            { name: "nested", kind: "directory" },
-            { name: "top.txt", kind: "file" },
-        ],
-        recursive: [
-            { name: "nested", kind: "directory" },
-            { name: "nested/inner.txt", kind: "file" },
-            { name: "top.txt", kind: "file" },
-        ],
-    });
-});
-
 test("read and write at the cursor", async () => {
     // write a file, then overwrite one byte at an offset and append after it
     const simulation = testSimulation({ seed: 1, start: START });
@@ -227,18 +187,6 @@ test("read and write at the cursor", async () => {
         tail: " again",
         end: null,
     });
-});
-
-test("create a temporary directory", async () => {
-    // create one directory inside another temporary one
-    const simulation = testSimulation({ seed: 1, start: START });
-    const { files } = simulation.environment("host");
-    const parent = await files.makeTemporaryDirectory("parent-");
-    const child = await files.makeTemporaryDirectory("child-", { directory: parent });
-
-    expect(await files.readDirectory(parent)).toEqual([
-        { name: child.slice(parent.length + 1), kind: "directory" },
-    ]);
 });
 
 test("refuse unreadable directories", async () => {

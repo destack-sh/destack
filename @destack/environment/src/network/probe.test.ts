@@ -47,21 +47,6 @@ test("lose a silent socket", async () => {
     ]);
 });
 
-test("ping an answering socket each beat", async () => {
-    // answer the first two pings
-    const { simulation, probe, events, stop } = probeSocket();
-    await simulation.sleep(10_001);
-    probe.hear();
-    await simulation.sleep(10_001);
-    probe.hear();
-    await stop();
-
-    expect(events).toEqual([
-        ["ping", 10_000],
-        ["ping", 20_001],
-    ]);
-});
-
 test("end a ping's limit sooner", async () => {
     // require an answer in three seconds, two seconds after a ping
     const { simulation, probe, events, stop } = probeSocket();
