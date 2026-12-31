@@ -13,6 +13,7 @@ export const NotificationError = defineErrorFamily({
         TEXT_INVALID: {},
 
         // denied
+        ACTOR_DENIED: {},
         RECIPIENT_DENIED: {},
     },
 });

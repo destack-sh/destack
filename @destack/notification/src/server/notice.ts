@@ -64,8 +64,9 @@ export function noticeServer(server: NotificationServer): ObjectServer<typeof no
                 // answer as the declaration of the release the space installs
                 const { packageId, name } = call.target;
                 const declared = await server.notification(call, packageId, name);
+                const { action, text } = call.input;
 
-                return declared.act(call.input.action, call.input.text, call);
+                return declared.act(action, text, await server.caller(declared, call), call);
             },
         },
         controllers: [

@@ -1,13 +1,16 @@
 import {
+    answer,
+    Approval,
     EVERY_SCOPE,
     type MethodCall,
+    type MethodCallOf,
     type ObjectType,
     relationship,
     type RowShape,
     Shape,
 } from "@destack/object";
 import objectPackage from "@destack/object/package";
-import { accessRequests } from "../object/access.ts";
+import { accessRequests, approveAccess, rejectAccess } from "../object/access.ts";
 import { approvals } from "../object/approval.ts";
 import { change } from "../object/change.ts";
 import { mention } from "../object/mention.ts";
@@ -17,15 +20,16 @@ import { share, spaceShare } from "../object/share.ts";
 import { reply, thread } from "../object/thread.ts";
 import type { TableCondition } from "@destack/db";
 import type { Snapshot } from "@destack/db/database";
-import { principal } from "@destack/access";
+import { type AccessContext, Caller, Grant, principal } from "@destack/access";
 import { Account, account, agent, space, user } from "@destack/account/object";
 import { notice } from "../object/notice.ts";
 import { subscription } from "../object/subscription.ts";
 import type { ServerDefinition } from "@destack/object/server";
+import { installation } from "@destack/installation/object";
 import type { PackageId } from "@destack/package";
 import { NotificationError } from "../error/error.ts";
 import { Localization } from "@destack/locale";
-import { type Duration, type Identifier, schema } from "@destack/schema";
+import { type Duration, type Identifier, present, schema } from "@destack/schema";
 import {
     NOTIFICATION_KIND,
     NotificationDescription,
@@ -58,6 +62,13 @@ export const ENGINE_RULES = [
     approvals,
     accessRequests,
 ];
+
+/** The actions on the engine's notices that Home runs as its person alone. */
+const PERSONAL_ACTIONS: ReadonlySet<string> = new Set([
+    answer.name,
+    approveAccess.name,
+    rejectAccess.name,
+]);
 
 /** The principals who take part in objects. */
 const PARTICIPANTS = [user, agent] as const;
@@ -121,6 +132,46 @@ export class NotificationServer {
         }
 
         return NotificationType.of(declared.description);
+    }
+
+    /** Read who runs the action of a notice: its caller, or in Home the app that declares it. */
+    async caller(
+        type: NotificationType,
+        context: MethodCallOf<typeof notice, "act">,
+    ): Promise<AccessContext> {
+        // run the action of a caller acting directly
+        const { caller, input, now, scope, target } = context;
+        if (caller.actors.length === 0) {
+            return caller;
+        }
+        // require Home of any other caller
+        else if (!(await Approval.isDecider(context))) {
+            throw NotificationError.of(
+                "ACTOR_DENIED",
+                `action '${input.action}' is forbidden: a notice is answered by its person or in Home`,
+            );
+        }
+
+        // run a listed action of the engine as the person alone
+        const isEngine = ENGINE_RULES.includes(type);
+        if (isEngine && PERSONAL_ACTIONS.has(input.action)) {
+            return Caller.alone(caller);
+        }
+
+        // run any other within the person's grant to the app
+        const where = { packageId: target.packageId };
+        const installed = present(
+            await context.read(installation).findFirst({ where }),
+            `the installation of '${target.packageId}'`,
+        );
+        const parties = {
+            delegator: caller.subject,
+            delegate: principal.installation.reference(scope, installed.id),
+        };
+        const reader = context.execution.transaction.view();
+        const { actors, grants, permissions } = await Grant.act(reader, parties, now);
+
+        return { ...caller, actors, grants, permissions };
     }
 
     /** Read the rules on an object type, the ones naming people first. */
