@@ -247,6 +247,16 @@ function DeclaredValue(properties: ObjectFieldValueProperties): JSX.Element {
     const isIdentifier = () =>
         properties.name === "number" && properties.object.isIdentified && value() !== undefined;
 
+    // read when it was last edited, which every list writes relative to now
+    const updatedAt = () => {
+        const { object, name } = properties;
+        const time = value();
+
+        return name === "updatedAt" && object.isRecordTime(name) && typeof time === "number"
+            ? time
+            : undefined;
+    };
+
     return (
         <Switch
             fallback={<Value type={type()} value={value()} time={properties.time ?? "relative"} />}
@@ -256,6 +266,7 @@ function DeclaredValue(properties: ObjectFieldValueProperties): JSX.Element {
                     {ObjectAppearance.identifier(properties.object, properties.row)}
                 </span>
             </Match>
+            <Match when={updatedAt()}>{(time) => <RelativeTime value={time()} />}</Match>
             <Match when={period(properties, value())}>
                 {(shown) => <span {...style.attrs(styles.title)}>{shown()}</span>}
             </Match>
