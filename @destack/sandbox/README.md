@@ -91,6 +91,7 @@ Each platform restricts the process with its own mechanisms.
 | network      | a network namespace, with a proxy to the hosts    | a Seatbelt profile and proxy |
 | processes    | a process namespace                               |                              |
 | system calls | a seccomp filter that allows the calls in a list  |                              |
+| `limits`     | a cgroup per sandbox, in one with a limit for all |                              |
 
 ### Sandboxes
 
