@@ -1,7 +1,6 @@
 import { type Call, RequestId, Scope } from "@destack/sync";
 import {
     eq,
-    type Relation,
     type RecordImage,
     type TableCondition,
     type Row,
@@ -81,7 +80,7 @@ type ObjectWork<Object extends ObjectType> =
 /** A type's reactive behavior beside its methods: the objects with work, and the work. */
 export type ObjectController<Object extends ObjectType = ObjectType> = {
     /** The other rows the work reads, whose changed fields wake the objects they relate to. */
-    readonly reads?: readonly ObjectWatch[];
+    readonly reads?: readonly Watch[];
     /** The keys worked on at once, one by default. */
     readonly concurrency?: number;
 } & ObjectTrigger<Object>;
@@ -116,12 +115,6 @@ type ObjectTrigger<Object extends ObjectType> =
           /** The controlled objects a pass reports Synced on, its own by default. */
           readonly reports?: ObjectReport<Object>;
       } & Exclude<ObjectWork<Object>, { follow: unknown }>);
-
-/** Another table whose changed rows wake the keys its relations reach, by name or as a relation. */
-export type ObjectWatch = Omit<Watch, "path"> & {
-    /** The relations from a changed row to the rows holding the keys, none for the row itself. */
-    readonly path?: readonly (string | Relation)[];
-};
 
 /** The controlled objects a controller reports Synced on, as Crossplane's managed resource. */
 export interface ObjectReport<Object extends ObjectType = ObjectType> {
@@ -239,9 +232,7 @@ export const ObjectController = {
             when: object.table[TABLE].condition(declared.when),
             by: object.table[TABLE].stored(key),
             reads: [
-                ...(declared.reads ?? []).map((watch) =>
-                    ObjectController.watch(store, object, watch),
-                ),
+                ...ObjectController.reads(object, declared),
                 ObjectController.released(),
             ],
             ...(declared.concurrency === undefined ? {} : { concurrency: declared.concurrency }),
@@ -310,7 +301,7 @@ export const ObjectController = {
         const field = object.table[TABLE].composites[keyed]?.keyColumn ?? keyed;
         const keyColumn = object.table[TABLE].column(field);
         const all = declared.for ?? { table: object.table, column: field };
-        const reads = declared.reads ?? [];
+        const reads = ObjectController.reads(object, declared);
         const keys = declared.keys ?? "all";
         const scope = TelemetryScope.of(import.meta.destack.package, store.environment.telemetry);
 
@@ -327,7 +318,7 @@ export const ObjectController = {
             key: field,
             reads: [
                 ...(isOwnWatched ? [] : [own]),
-                ...reads.map((watch) => ObjectController.watch(store, object, watch)),
+                ...reads,
                 ...(keys === "changed" ? [] : [ObjectController.released()]),
             ],
             all: [all],
@@ -369,34 +360,21 @@ export const ObjectController = {
         return Object.keys(table[TABLE].logged).filter((field) => !REPORT_FIELDS.has(field));
     },
 
-    /** Resolve a type's watch along its path, refusing a watch of the type's own report. */
-    watch(store: ObjectStore, object: ObjectType, declared: ObjectWatch): Watch {
-        // refuse watching its own report, which would wake the controller that wrote it
-        const report = declared.fields.find((field) => REPORT_FIELDS.has(field));
-        if (report !== undefined && declared.table === object.table) {
+    /** Read a controller's declared watches, refusing one of its type's own report. */
+    reads(object: ObjectType, declared: ObjectController): readonly Watch[] {
+        // refuse a watch of its type's own report
+        const reads = declared.reads ?? [];
+        const report = reads
+            .filter(({ table }) => table === object.table)
+            .flatMap(({ fields }) => fields.filter((field) => REPORT_FIELDS.has(field)))[0];
+        if (report !== undefined) {
             throw ObjectError.of(
                 "WATCH_INVALID",
-                `watch of '${declared.table[TABLE].name}' is invalid: it reads '${report}', its own report`,
+                `watch of '${object.table[TABLE].name}' is invalid: it reads '${report}', its own report`,
             );
         }
 
-        // leave a watch without a path as it is
-        const { path, ...rest } = declared;
-        if (path === undefined) {
-            return rest;
-        }
-
-        // follow each named relation from the table the path reached
-        let table: Table = declared.table;
-        const relations = path.map((step) => {
-            const relation =
-                typeof step === "string" ? store.relations.relations.get(table, step) : step;
-            table = relation.table;
-
-            return relation;
-        });
-
-        return { ...rest, path: relations };
+        return reads;
     },
 
     /** Select the rows of active scopes the store writes now, fenced ones only for a mover. */

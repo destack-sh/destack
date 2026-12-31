@@ -1,7 +1,8 @@
 import { placement, Space } from "@destack/account/object";
 import { principal } from "@destack/access";
 import type { SelectRecord } from "@destack/db";
-import type { ObjectWatch, Decision } from "@destack/object";
+import type { Decision } from "@destack/object";
+import type { Watch } from "@destack/db/database";
 import type { ObjectStore } from "@destack/object/server";
 import { ObjectReference, RequestId, Scope } from "@destack/sync";
 import { transfer } from "@destack/installation/object";
@@ -16,7 +17,7 @@ export const Scheduler = {
             on: { id: "scope" },
         },
         { table: placement.table, fields: ["machineId", "schedule"], on: { id: "spaceId" } },
-    ] satisfies ObjectWatch[],
+    ] satisfies Watch[],
 
     /** Move a served space where the universe decides, cancelling its own dropped move. */
     async schedule(
