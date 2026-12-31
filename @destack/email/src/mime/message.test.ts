@@ -20,6 +20,9 @@ const DRAFT: Draft = {
 /** The Message-ID and boundary digest of notices@destack.app and the key security-notice-01. */
 const DIGEST = "82598023bb81d5b125fb169a337de9fd";
 
+/** The bytes of a file: 60 zeros, which base64 writes over two lines. */
+const PIXEL = new Uint8Array(60);
+
 /** The text part of the message every test varies. */
 const TEXT_PART = [
     "Content-Type: text/plain; charset=utf-8",
@@ -127,6 +130,106 @@ test("compose html after text as multipart/alternative", async () => {
             "",
         ].join("\r\n"),
     );
+});
+
+test("compose files", async () => {
+    const { crypto } = testSimulation().environment("message");
+
+    // write an image in the text and two files below it
+    const message = await MimeMessage.compose(
+        {
+            ...DRAFT,
+            bcc: ["eve@example.com"],
+            html: '<img src="cid:image-1">',
+            files: [
+                { name: "dot.png", type: "image/png", content: PIXEL, contentId: "image-1" },
+                { name: 'Größe "a".txt', type: "text/plain", content: PIXEL },
+                { name: "empty.bin", type: "application/octet-stream", content: new Uint8Array() },
+            ],
+        },
+        crypto,
+    );
+
+    expect(message.content).toBe(
+        [
+            "From: Destack <notices@destack.app>",
+            "To: ada@example.com",
+            "Bcc: eve@example.com",
+            "Subject: New sign-in",
+            "Date: Tue, 29 Sep 2026 10:00:00 +0000",
+            `Message-ID: <${DIGEST}@destack.app>`,
+            "MIME-Version: 1.0",
+            "Content-Type: multipart/mixed;",
+            ` boundary="=_mixed_${DIGEST}"`,
+            "",
+            `--=_mixed_${DIGEST}`,
+            "Content-Type: multipart/related;",
+            ` boundary="=_related_${DIGEST}"`,
+            "",
+            `--=_related_${DIGEST}`,
+            "Content-Type: multipart/alternative;",
+            ` boundary="=_${DIGEST}"`,
+            "",
+            `--=_${DIGEST}`,
+            ...TEXT_PART.slice(0, -1),
+            `--=_${DIGEST}`,
+            "Content-Type: text/html; charset=utf-8",
+            "Content-Transfer-Encoding: quoted-printable",
+            "",
+            '<img src=3D"cid:image-1">',
+            `--=_${DIGEST}--`,
+            `--=_related_${DIGEST}`,
+            "Content-Type: image/png",
+            "Content-Transfer-Encoding: base64",
+            'Content-Disposition: inline; filename="dot.png"',
+            "Content-ID: <image-1>",
+            "",
+            "A".repeat(76),
+            "AAAA",
+            `--=_related_${DIGEST}--`,
+            `--=_mixed_${DIGEST}`,
+            "Content-Type: text/plain",
+            "Content-Transfer-Encoding: base64",
+            "Content-Disposition: attachment;",
+            " filename*=UTF-8''Gr%C3%B6%C3%9Fe%20%22a%22.txt",
+            "",
+            "A".repeat(76),
+            "AAAA",
+            `--=_mixed_${DIGEST}`,
+            "Content-Type: application/octet-stream",
+            "Content-Transfer-Encoding: base64",
+            'Content-Disposition: attachment; filename="empty.bin"',
+            "",
+            "",
+            `--=_mixed_${DIGEST}--`,
+            "",
+        ].join("\r\n"),
+    );
+});
+
+test("refuse malformed files", async () => {
+    const { crypto } = testSimulation().environment("message");
+    const file = { name: "dot.png", type: "image/png", content: PIXEL };
+
+    // compose each with a line break
+    const failures = await Promise.all(
+        [
+            { ...DRAFT, files: [{ ...file, type: "image/png\r\nBcc: eve@example.com" }] },
+            { ...DRAFT, files: [{ ...file, contentId: "one>\r\n" }] },
+        ].map((draft) => refusal(MimeMessage.compose(draft, crypto))),
+    );
+    expect(failures).toEqual([
+        [
+            "BAD_REQUEST",
+            "HEADER_INVALID",
+            `media type "image/png\\r\\nBcc: eve@example.com" is invalid: must be a type and a subtype`,
+        ],
+        [
+            "BAD_REQUEST",
+            "HEADER_INVALID",
+            `content id "one>\\r\\n" is invalid: must be letters, digits and dots`,
+        ],
+    ]);
 });
 
 test("encode non-ASCII headers", async () => {

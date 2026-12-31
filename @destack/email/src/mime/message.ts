@@ -9,6 +9,18 @@ const DIGEST_HEX_LENGTH = 32;
 /** The longest quoted-printable line before its `=`: RFC 2045 limits lines to 76 characters. */
 const QUOTED_PRINTABLE_LIMIT = 75;
 
+/** The longest line of base64 in a body (RFC 2045 6.8). */
+const BASE64_LINE_LENGTH = 76;
+
+/** A media type without parameters, such as image/png. */
+const MEDIA_TYPE = /^[\w.+-]+\/[\w.+-]+$/u;
+
+/** A content identifier without its angle brackets (RFC 2392). */
+const CONTENT_ID = /^[\w.+-]+(?:@[\w.-]+)?$/u;
+
+/** A file name that a quoted parameter writes as it stands. */
+const QUOTABLE_NAME = /^[\x20\x21\x23-\x5B\x5D-\x7E]+$/u;
+
 /** An RFC 5322 field name: printable ASCII except the colon. */
 const FIELD_NAME = /^[\x21-\x39\x3B-\x7E]+$/u;
 
@@ -27,6 +39,18 @@ const STRUCTURAL_HEADERS = new Set([
     "content-transfer-encoding",
 ]);
 
+/** A file of a message. */
+export interface Attachment {
+    /** The file's name. */
+    readonly name: string;
+    /** The media type, such as image/png. */
+    readonly type: string;
+    /** The bytes. */
+    readonly content: Uint8Array;
+    /** The identifier by which the HTML body shows the file, absent for one below the text. */
+    readonly contentId?: string;
+}
+
 /** The fields a sender writes, which the composer turns into an RFC 5322 message. */
 export interface Draft {
     /** The author's mailbox, whose domain ends the Message-ID. */
@@ -35,6 +59,8 @@ export interface Draft {
     readonly to: readonly string[];
     /** The carbon copy recipients' mailboxes. */
     readonly cc?: readonly string[];
+    /** The blind copy recipients' mailboxes, for a provider that removes the field as it sends. */
+    readonly bcc?: readonly string[];
     /** The mailbox replies go to. */
     readonly replyTo?: string;
     /** The subject line. */
@@ -47,6 +73,8 @@ export interface Draft {
     readonly text: string;
     /** The HTML body, which makes the message multipart/alternative after the text. */
     readonly html?: string;
+    /** The files, those with a content identifier shown in the HTML body. */
+    readonly files?: readonly Attachment[];
     /** The extra header fields, written after the structural ones. */
     readonly headers?: Readonly<Record<string, string>>;
 }
@@ -81,15 +109,16 @@ export class MimeMessage {
         const digest = await digestKey(from.address, draft.key, crypto);
         const author = from.tokens().join(" ");
         const messageId = `<${digest}@${from.domain}>`;
-        const boundary = `=_${digest}`;
 
         // write the structural headers, skipping empty address lists
         const to = draft.to.map((mailbox) => Mailbox.parse(mailbox));
         const cc = (draft.cc ?? []).map((mailbox) => Mailbox.parse(mailbox));
+        const bcc = (draft.bcc ?? []).map((mailbox) => Mailbox.parse(mailbox));
         const headers = [
             Header.mailboxes("From", [from]),
             ...(to.length === 0 ? [] : [Header.mailboxes("To", to)]),
             ...(cc.length === 0 ? [] : [Header.mailboxes("Cc", cc)]),
+            ...(bcc.length === 0 ? [] : [Header.mailboxes("Bcc", bcc)]),
             ...(draft.replyTo === undefined
                 ? []
                 : [Header.mailboxes("Reply-To", [Mailbox.parse(draft.replyTo)])]),
@@ -115,25 +144,30 @@ export class MimeMessage {
             headers.push(Header.unstructured(name, value));
         }
 
-        // write only a text body
-        const text = writePart("text/plain", draft.text);
-        if (draft.html === undefined) {
-            return new MimeMessage(author, messageId, `${writeHeaders(headers)}${text}`);
-        }
+        // write the text, with the HTML as its alternative
+        const { text, html, files = [] } = draft;
+        const plain = writePart("text/plain", text);
+        const body =
+            html === undefined
+                ? plain
+                : writeMultipart("alternative", `=_${digest}`, [
+                      plain,
+                      writePart("text/html", html),
+                  ]);
 
-        // write both bodies as alternatives, text first
-        const html = writePart("text/html", draft.html);
-        const alternative = new Header("Content-Type", [
-            "multipart/alternative;",
-            `boundary="${boundary}"`,
-        ]);
-        const body = `--${boundary}\r\n${text}--${boundary}\r\n${html}--${boundary}--\r\n`;
+        // add the files the HTML shows, then the others
+        const shown = files.filter((file) => file.contentId !== undefined);
+        const others = files.filter((file) => file.contentId === undefined);
+        const related =
+            shown.length === 0
+                ? body
+                : writeMultipart("related", `=_related_${digest}`, [body, ...shown.map(writeFile)]);
+        const content =
+            others.length === 0
+                ? related
+                : writeMultipart("mixed", `=_mixed_${digest}`, [related, ...others.map(writeFile)]);
 
-        return new MimeMessage(
-            author,
-            messageId,
-            `${writeHeaders([...headers, alternative])}\r\n${body}`,
-        );
+        return new MimeMessage(author, messageId, `${writeHeaders(headers)}${content}`);
     }
 }
 
@@ -158,6 +192,76 @@ function writePart(type: "text/plain" | "text/html", body: string): string {
     ]);
 
     return `${headers}\r\n${writeQuotedPrintable(body)}\r\n`;
+}
+
+/** Write body parts as one multipart body, each after the boundary. */
+function writeMultipart(
+    subtype: "alternative" | "related" | "mixed",
+    boundary: string,
+    parts: readonly string[],
+): string {
+    const type = new Header("Content-Type", [`multipart/${subtype};`, `boundary="${boundary}"`]);
+    const written = parts.map((part) => `--${boundary}\r\n${part}`).join("");
+
+    return `${type.write()}\r\n${written}--${boundary}--\r\n`;
+}
+
+/** Write a file as a base64 body part, shown in the HTML body or below it. */
+function writeFile(file: Attachment): string {
+    // refuse a malformed media type or identifier
+    const { name, type, content, contentId } = file;
+    if (!MEDIA_TYPE.test(type)) {
+        throw MailError.of(
+            "HEADER_INVALID",
+            `media type ${JSON.stringify(type)} is invalid: must be a type and a subtype`,
+        );
+    } else if (contentId !== undefined && !CONTENT_ID.test(contentId)) {
+        throw MailError.of(
+            "HEADER_INVALID",
+            `content id ${JSON.stringify(contentId)} is invalid: must be letters, digits and dots`,
+        );
+    }
+
+    // write its headers
+    const isShown = contentId !== undefined;
+    const headers = writeHeaders([
+        new Header("Content-Type", [type]),
+        new Header("Content-Transfer-Encoding", ["base64"]),
+        new Header("Content-Disposition", [
+            isShown ? "inline;" : "attachment;",
+            writeFileName(name),
+        ]),
+        ...(isShown ? [new Header("Content-ID", [`<${contentId}>`])] : []),
+    ]);
+
+    // break its bytes into lines
+    const encoded = content.toBase64();
+    const lines: string[] = [];
+    for (let at = 0; at < encoded.length; at += BASE64_LINE_LENGTH) {
+        lines.push(encoded.slice(at, at + BASE64_LINE_LENGTH));
+    }
+
+    return `${headers}\r\n${lines.join("\r\n")}\r\n`;
+}
+
+/** Write a file name as a parameter, other text than printable ASCII in UTF-8 (RFC 2231). */
+function writeFileName(name: string): string {
+    // write a plain name in quotes
+    if (QUOTABLE_NAME.test(name)) {
+        return `filename="${name}"`;
+    }
+
+    // escape each byte outside an attribute's characters
+    const bytes = new TextEncoder().encode(name);
+    const escaped = Array.from(bytes, (byte) => {
+        const character = String.fromCharCode(byte);
+
+        return /[\w.-]/u.test(character)
+            ? character
+            : `%${byte.toString(16).toUpperCase().padStart(2, "0")}`;
+    });
+
+    return `filename*=UTF-8''${escaped.join("")}`;
 }
 
 /** Write an RFC 5322 date-time in UTC, such as `Tue, 29 Sep 2026 10:00:00 +0000`. */
