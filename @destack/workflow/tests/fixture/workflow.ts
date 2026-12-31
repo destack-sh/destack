@@ -27,11 +27,12 @@ import {
     type ObjectType,
     Package,
     role,
+    trashable,
 } from "@destack/object";
 import type { ObjectConnection } from "@destack/object/client";
 import objectPackage from "@destack/object/package";
 import { defineServer, serveObject } from "@destack/object/server";
-import { Identifier, schema } from "@destack/schema";
+import { Identifier, schema, Retention } from "@destack/schema";
 import { type Call, RequestId, Scope, Subject } from "@destack/sync";
 import { Table } from "@destack/db";
 import { onTestFinished } from "@destack/test";
@@ -96,6 +97,7 @@ export const note = defineObject(
             },
             elevated: { archive: { assurance: 2, maxAge: ARCHIVE_AGE } },
         },
+        traits: [trashable({ within: Retention.month, by: "write" })],
     },
     (method) => ({
         create: method.create(),

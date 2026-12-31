@@ -117,6 +117,31 @@ test("expire undecided reviews", async () => {
     expect(run?.["output"]).toBe("requested");
 });
 
+test("fail a review of a note in the trash", async () => {
+    // move the note to the trash before the review starts
+    const { fixture, id } = await openReview();
+    const { note: notes } = fixture.served.as(alice).client(notesPackage);
+    await notes.delete({ spaceId: fixture.served.scope, id });
+    await fixture.start(() => review.start({ id }, actor()));
+
+    // expect the reason on the run after one attempt, and nobody asked
+    const [run] = await fixture.waitUntil((rows) => rows[0]?.["state"] === "failed");
+    expect({
+        failure: run?.["failure"],
+        attempts: run?.["attempts"],
+        approvals: await approvalsOf(fixture.served),
+    }).toEqual({
+        failure: {
+            domain: "@destack/object",
+            code: "PRECONDITION_FAILED",
+            reason: "OBJECT_BLOCKED",
+            message: `cannot add to note '${id}': in the trash`,
+        },
+        attempts: 0,
+        approvals: [],
+    });
+});
+
 /** Decide an approval as its approver through the package's client. */
 async function decideApproval(
     fixture: TestWorkflow,
