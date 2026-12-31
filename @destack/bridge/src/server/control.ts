@@ -54,28 +54,30 @@ export function controlSource(
                     return;
                 }
 
-                // compare the object with its record
-                const view = database.snapshot();
-                const row = await view
-                    .read(record.table)
-                    .findFirst({ where: { parent: { id: key } } });
-                const mark =
-                    row === undefined
-                        ? await markCreation(store, view, type, key, at)
-                        : await markChange(store, view, type, row, at);
+                // read and mark in one transaction, as a run may end meanwhile
+                await database.commit(async (transaction) => {
+                    // compare the object with its record
+                    const view = transaction.view();
+                    const row = await view
+                        .read(record.table)
+                        .findFirst({ where: { parent: { id: key } } });
+                    const mark =
+                        row === undefined
+                            ? await markCreation(store, view, type, key, at)
+                            : await markChange(store, view, type, row, at);
+                    if (mark === undefined) {
+                        return;
+                    }
 
-                // mark the record, and wake its source unless busy
-                if (mark !== undefined) {
+                    // mark the record, and wake its source unless busy or due by then
                     const { conditions, dueAt } = mark.row;
                     const isBusy = conditions[SYNCED_CONDITION]?.reason === BUSY;
-                    const isPlanned = mark.at === null || mark.at > at;
-                    const next = isPlanned ? Math.min(dueAt ?? Infinity, mark.at ?? Infinity) : at;
-                    const wake = { dueAt: isBusy || next === Infinity ? dueAt : next };
-                    await mutate([
-                        mark.call,
-                        Report.call(source, mark.row, { fields: wake }, SYNCED_CONDITION),
-                    ]);
-                }
+                    const next = mark.at === null ? Infinity : Math.max(mark.at, at);
+                    const report = { fields: { dueAt: next } };
+                    const wake = Report.call(source, mark.row, report, SYNCED_CONDITION);
+                    const isDue = isBusy || next === Infinity || (dueAt ?? Infinity) <= next;
+                    await mutate(isDue ? [mark.call] : [mark.call, wake], { transaction });
+                });
             },
         });
     });
