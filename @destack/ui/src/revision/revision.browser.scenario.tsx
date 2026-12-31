@@ -73,7 +73,7 @@ const folder = defineObject(
         access: {
             permissions: { read: through("scope", "read"), write: through("scope", "write") },
         },
-        traits: [tracked({ by: "write", isRetained: true }), presentable({ title: "label" })],
+        traits: [tracked({ by: "write", isPermanent: true }), presentable({ title: "label" })],
     },
     (method) => ({
         create: method.create({ permission: "write" }),
