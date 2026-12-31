@@ -24,7 +24,7 @@ const Person = schema.looseObject({
 });
 
 /** A printed list of spaces, by name. */
-const Listed = schema.array(schema.looseObject({ name: schema.string() }));
+const List = schema.array(schema.looseObject({ name: schema.string() }));
 
 /** Type a mailed code as it was mailed. */
 function typed(code: string): string {
@@ -287,13 +287,13 @@ test("sign up", async () => {
     const spaces = await terminal.run(["spaces", "--json"]);
     const refused = await terminal.run(["spaces", "--save", "Mine", "--json"]);
     const person = Person.parse(JSON.parse(whoami.output));
-    const listed = Listed.parse(JSON.parse(spaces.output));
+    const list = List.parse(JSON.parse(spaces.output));
 
     // sign Ada up into a new home, signed in there, beside her spaces on this computer's machine
     expect({
         signedUp,
         whoami: [whoami.code, whoami.error, person.name, person.status, person.space],
-        spaces: [spaces.code, spaces.error, listed.map((space) => space.name)],
+        spaces: [spaces.code, spaces.error, list.map((space) => space.name)],
         refused: refused.error,
     }).toEqual({
         signedUp: {
