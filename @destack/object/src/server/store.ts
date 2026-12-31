@@ -74,7 +74,6 @@ import {
     type ControllerSet,
     type Controller,
     type DatabaseConnection,
-    type KeyFields,
     ReadSet,
     type Reconciliation,
     type RowChange,
@@ -5071,14 +5070,6 @@ export class ObjectStore {
                     .execute();
             }
         });
-    }
-
-    /** Wake a running controller for one key so it runs a pass immediately. */
-    async wake(controller: string, key: KeyFields): Promise<void> {
-        const running = await this.#loop.promise;
-        if (!running.stopping.aborted) {
-            running.loop.wake(controller, key);
-        }
     }
 
     /** Settle once the running loop has no key due now or running, or at a deadline. */

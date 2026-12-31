@@ -126,6 +126,8 @@ export const Resolution = schema.object({
     resolved: schema.object({ version: ObjectReference.nullable() }).nullable(),
     /** The wait for an engine that runs the selected release, null for none. */
     waiting: Decision.nullable(),
+    /** The image of the release pulled onto the machine, null without a pull. */
+    pulled: Digest.nullable(),
 });
 /** The release an installation's source resolves to on this machine. */
 export type Resolution = schema.Infer<typeof Resolution>;

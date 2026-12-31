@@ -673,12 +673,6 @@
             "locations": ["src/object/installation.ts"],
             "translation": "Daten nach dem Entfernen"
         },
-        "35hit0ei7n6dd": {
-            "source": "Download",
-            "context": "action",
-            "locations": ["src/object/installation.ts"],
-            "translation": "Herunterladen"
-        },
         "35k1u4want4dg": {
             "source": "Every space has a Home.",
             "locations": ["src/error/error.ts"],
@@ -824,17 +818,6 @@
             ],
             "locations": ["src/object/mail.ts"],
             "translation": ".input {$count :number} .match $count one {{Maildienst}} * {{Maildienste}}"
-        },
-        "3qxsyotqtkmo5": {
-            "source": "Could not download {$objects}",
-            "locations": ["src/object/installation.ts"],
-            "translation": "{$objects} konnte nicht heruntergeladen werden"
-        },
-        "3rj6ejylq4ldf": {
-            "source": "Download",
-            "context": "label",
-            "locations": ["src/object/installation.ts"],
-            "translation": "Download"
         },
         "3rmlbf0u43tky": {
             "source": [".input {$count :number}", ".match $count", "one {{build}}", "* {{builds}}"],
@@ -1041,11 +1024,6 @@
             "source": "Cannot run here",
             "locations": ["src/object/backup.ts"],
             "translation": "Läuft hier nicht"
-        },
-        "kg42qzfvjtmy": {
-            "source": "Download of {$objects} finished",
-            "locations": ["src/object/installation.ts"],
-            "translation": "Download von {$objects} abgeschlossen"
         },
         "lkb3ofkcg7l6": {
             "source": [
