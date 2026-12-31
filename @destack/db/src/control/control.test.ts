@@ -34,7 +34,8 @@ import {
 } from "./control.ts";
 import type { Row } from "../table/row.ts";
 import { now } from "../query/now.ts";
-import { render } from "../sql/index.ts";
+import { render, sql } from "../sql/index.ts";
+import { LOG } from "../log/schema.ts";
 import { Log } from "../log/log.ts";
 import type { Watermark } from "../log/index.ts";
 import { waitAborted, yieldToEventLoop, TaskGroup } from "@destack/environment";
@@ -2394,8 +2395,22 @@ test("list a kept controller again once its condition changes", async () => {
 });
 
 test("read a cursor's batch without a scan", async () => {
+    // write the changes of other tables, and measure the log for PostgreSQL's planner
+    const others = Array.from({ length: 60 }, (_, index) =>
+        defineTable(
+            `controller_other_${index}`,
+            { id: text("id").primaryKey(), scope: text("scope").notNull() },
+            { log: {} },
+        ),
+    );
+    const { database } = await openJobs([note, lock, ...others]);
+    const rows = Array.from({ length: 50 }, (_, index) => ({ id: String(index), scope: "a" }));
+    for (const other of others) {
+        await insert(database, other, rows);
+    }
+    await database.run(sql`ANALYZE ${sql.relation(LOG)}`);
+
     // place a cursor of two tables, and append less than its batch
-    const { database } = await openJobs([note, lock]);
     const tables = [note, lock];
     await database.log.place({ name: "note-scan", tables }, Number.MAX_SAFE_INTEGER);
     await insert(database, note, { id: "a", scope: "a" });
