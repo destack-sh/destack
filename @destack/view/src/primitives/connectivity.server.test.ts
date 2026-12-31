@@ -2,7 +2,7 @@ import { expect, test } from "@destack/test";
 import {
     createConnectivitySignal,
     createNetworkInformation,
-    useConnectivitySignal,
+    useConnectivity,
     useNetworkInformation,
 } from "./connectivity.ts";
 
@@ -11,7 +11,7 @@ test("read online on the server", () => {
 
     expect([
         createConnectivitySignal()(),
-        useConnectivitySignal()(),
+        useConnectivity()(),
         network.online(),
         network.effectiveType(),
         useNetworkInformation().rtt(),

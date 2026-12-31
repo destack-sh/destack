@@ -22,7 +22,7 @@ import {
     ViewErroredContext,
     ViewLoadingContext,
 } from "@destack/view";
-import { useConnectivitySignal } from "@destack/view/primitives/connectivity";
+import { useConnectivity } from "@destack/view/primitives/connectivity";
 import { Timeout } from "@destack/view/primitives/timer";
 import { createVisibilityObserver } from "@destack/view/primitives/intersection-observer";
 import { type ViewErroredProperties, ViewState } from "@destack/view/declare";
@@ -94,7 +94,7 @@ export function PageErrored(properties: ViewErroredProperties): JSX.Element {
 export function PageWaiting(): JSX.Element {
     // tell what it waits for before the person gives up
     const locale = useLocale();
-    const isOnline = useConnectivitySignal();
+    const isOnline = useConnectivity();
     const [isLong, setLong] = createSignal(false, { ownedWrite: true });
     new Timeout().set(() => setLong(true), OUTAGE_WAIT);
     const described = ViewState.describe("starting");
@@ -131,7 +131,7 @@ function Errored(
     const locale = useLocale();
     const environment = useEnvironment();
     const actions = useActions();
-    const isOnline = useConnectivitySignal();
+    const isOnline = useConnectivity();
     const shown = () => ViewState.of(properties.failure);
     const isPassing = () =>
         shown() === "failed" || (shown() !== "starting" && Failure.isTransient(properties.failure));

@@ -151,7 +151,7 @@ export function createNetworkInformation(): NetworkInformationReturn {
 }
 
 /** Follow whether the browser is online through one listener shared by every user. */
-export const useConnectivitySignal: () => Accessor<boolean> =
+export const useConnectivity: () => Accessor<boolean> =
     createHydratableSingletonRoot(createConnectivitySignal);
 
 /** Follow the network's state through one set of listeners shared by every user. */

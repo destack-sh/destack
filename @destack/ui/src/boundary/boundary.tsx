@@ -1,6 +1,6 @@
 import { t } from "@destack/locale";
 import { Boundary, type Component, type JSX, Loading, merge, useLocale } from "@destack/view";
-import { useConnectivitySignal } from "@destack/view/primitives/connectivity";
+import { useConnectivity } from "@destack/view/primitives/connectivity";
 import { type ViewErroredProperties, ViewState } from "@destack/view/declare";
 import * as style from "@destack/style";
 import { color, size, space } from "@destack/theme/tokens.stylex";
@@ -74,7 +74,7 @@ export function AsyncBoundary(properties: AsyncBoundaryProperties): JSX.Element 
 export function BoundaryFailure(properties: ViewErroredProperties): JSX.Element {
     // read the failure's text
     const locale = useLocale();
-    const isOnline = useConnectivitySignal();
+    const isOnline = useConnectivity();
     const state = () => ViewState.of(properties.failure);
     const title = () => locale().render(ViewState.describe(state()).title);
     const description = () => {
