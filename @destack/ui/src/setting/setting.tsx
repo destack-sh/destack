@@ -80,7 +80,7 @@ export function SettingList(properties: {
                         <ItemGroup variant="inset">
                             <For each={run.settings}>
                                 {(setting) => (
-                                    <SettingRow
+                                    <SettingItem
                                         setting={setting}
                                         search={properties.search}
                                         placed={properties.placed}
@@ -96,7 +96,7 @@ export function SettingList(properties: {
 }
 
 /** Render a setting's row: its title and description, then its control beside them. */
-export function SettingRow(properties: {
+export function SettingItem(properties: {
     /** The setting. */
     readonly setting: Setting;
     /** The search whose matches its texts mark, an empty one outside search. */
