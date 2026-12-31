@@ -692,12 +692,17 @@ export class SpaceProjector {
                     on: { id: "objectId" },
                 },
             ],
-            project: async (key) => this.#collaborator(key, store, remote),
+            project: async (key, { signal }) => this.#collaborator(key, signal, store, remote),
         };
     }
 
     /** Match the space's collaborators and addressees to whom its objects are shared with. */
-    async #collaborator(key: string, store: ObjectStore, remote: ObjectRemote): Promise<void> {
+    async #collaborator(
+        key: string,
+        signal: AbortSignal,
+        store: ObjectStore,
+        remote: ObjectRemote,
+    ): Promise<void> {
         // act only for the hosted space
         if (key !== this.#spaceId) {
             return;
@@ -765,14 +770,15 @@ export class SpaceProjector {
             );
         const calls = [...added, ...removed];
 
-        // write the changes as the space
+        // write the changes as the space, and wait for the replica to have them
         if (calls.length > 0) {
-            await ObjectRemote.mutate(
+            const { watermark } = await ObjectRemote.mutate(
                 remote,
                 row.scope,
                 { id: RequestId.create(this.#environment), calls },
                 Caller.of(principal.space.reference(Scope.universe.id, row.id)),
             );
+            await store.waitWatermarks([watermark], signal);
         }
     }
 
