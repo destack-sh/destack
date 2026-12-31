@@ -39,7 +39,15 @@ import { note, notebook, notesPackage, notesDatabase } from "../test/note.ts";
 import { space, openSpace, spacePrincipal } from "../test/space.ts";
 import { users, userContext } from "../../tests/fixture/user.ts";
 import { createRouterClient } from "@destack/object/server";
-import { defineDatabase, Lease, LEASE_MILLISECONDS, lock, TABLE, type Table } from "@destack/db";
+import {
+    bucket,
+    defineDatabase,
+    Lease,
+    LEASE_MILLISECONDS,
+    lock,
+    TABLE,
+    type Table,
+} from "@destack/db";
 import { replicaCaller } from "../replica/caller.ts";
 import { SYSTEM_TABLES } from "../stack/db.ts";
 import { Caller } from "@destack/access";
@@ -2960,6 +2968,44 @@ test("call the package's own methods for a person while preparing, within their 
     expect({ denied: denied.slice(0, 2), signed: signed.title }).toEqual({
         denied: ["FORBIDDEN", "PERMISSION_DENIED"],
         signed: "Lease, stamped",
+    });
+});
+
+/** List the expiries of a store over some system tables. */
+async function expiries(tables: readonly Table[]): Promise<string[]> {
+    // store the tables beside a card's
+    const environment = testSimulation().environment("host");
+    const storage = await TestDatabase.create(
+        defineDatabase({ name: "store", tables: [...tables, card.table] }),
+        { environment, isMigrated: true, scope: spaceId },
+    );
+    onTestFinished(() => storage.close());
+
+    // serve cards over them
+    const store = new ObjectStore({
+        chain: async () => undefined,
+        environment,
+        principal: spacePrincipal(spaceId),
+        servers: serversOf([card]),
+        callKey: testCallKey,
+        events: await testEvents(storage.database, environment),
+        origin: { package: card.package },
+        partitions: [spaceId],
+    });
+
+    return store
+        .control()
+        .flatMap((set) => set.controllers.map(({ name }) => name))
+        .filter((name) => name.endsWith(".expire"));
+}
+
+test("expire the tables of its database", async () => {
+    // expire the buckets where they are stored
+    const whole = await expiries(SYSTEM_TABLES);
+    const without = await expiries(SYSTEM_TABLES.filter((table) => table !== bucket));
+    expect({ whole, without }).toEqual({
+        whole: ["destack.segment.expire", "destack.destack_bucket.expire"],
+        without: ["destack.segment.expire"],
     });
 });
 

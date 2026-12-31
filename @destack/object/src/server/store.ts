@@ -4762,11 +4762,7 @@ export class ObjectStore {
         // run the store's own jobs once synced
         const { served } = this.#catalog;
         const servedIds = new Set(served.map((entry) => entry.package.id));
-        const tables = [
-            ...this.#catalog.tables,
-            ...served.flatMap((entry) => entry.package.tables),
-        ];
-        const expiring = [...new Set(tables)].filter((table) => table[TABLE].expiry !== undefined);
+        const expiring = this.database.tables.filter((table) => table[TABLE].expiry !== undefined);
         const store: ControllerSet = {
             controllers: [
                 ...this.#storeControllers(),
