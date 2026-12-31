@@ -1180,6 +1180,21 @@ export class MemorySpace {
         return hasEphemeral;
     }
 
+    /** Read who makes a call: a bound space, a person, or the store without either. */
+    #caller(step: CallStep, home: ObjectStore): Subject {
+        // read a space among the outputs
+        if (step.as?.startsWith("$") === true) {
+            const { id } = CallStep.input({ id: step.as }, this.outputs, () => null);
+
+            return principal.space.reference(
+                Scope.universe.id,
+                schema.identifier("space").parse(id),
+            );
+        }
+
+        return step.as === undefined ? home.principal : this.#principal(step.as);
+    }
+
     /** Read a person's principal by name. */
     #principal(name: string): ViewContext["user"] {
         return name === MemorySpace.#owner
@@ -1192,7 +1207,7 @@ export class MemorySpace {
         // list the new names
         const names = new Set(
             steps.flatMap((step) => [
-                ...(step.as === undefined ? [] : [step.as]),
+                ...(step.as === undefined || step.as.startsWith("$") ? [] : [step.as]),
                 ...Reference.people(step.input),
             ]),
         );
@@ -1217,20 +1232,29 @@ export class MemorySpace {
     }
 
     /** Find the home in the scope of a call, else the first of its type, else the universe's. */
-    #holder(type: string, universe: ObjectStore, input: JsonObject) {
-        // find the home in the scope of the call, else the first
+    #holder(type: string, method: string, universe: ObjectStore, input: JsonObject) {
+        // find the home in the scope of the call
         const isType = ({ name }: ObjectType) => Casing.camel(name) === type;
         const homes = [...this.homes].flatMap(([scope, home]) => {
             const object = home.objects.find(isType);
 
             return object === undefined ? [] : [{ scope, object, home }];
         });
-        const found = homes.find(({ scope }) => scope === input["scope"]) ?? homes[0];
+        const [first] = homes;
+        const field = first?.object.route.field;
+        const place =
+            first?.object.methods[method]?.locate?.(input) ??
+            (field === undefined ? Scope.universe.id : input[field]);
+        const found = homes.find(({ scope }) => scope === place);
         if (found !== undefined) {
             return found;
         }
+        // find the first home for a call without its scope
+        else if (first !== undefined && place === undefined) {
+            return first;
+        }
 
-        // fall back to the universe's own types, such as spaces
+        // fall back to the universe's own types and scopes, such as spaces
         const object = present(universe.objects.find(isType), `the scope holding '${type}'`);
 
         return { scope: Scope.universe.id, object, home: universe };
@@ -1247,8 +1271,8 @@ export class MemorySpace {
         // find the home of the scope holding the call's type, or the universe's
         const { type, method } = CallStep.target(step.call);
         const input = CallStep.input(step.input, this.outputs, (name) => this.#principal(name));
-        const { scope, object, home } = this.#holder(type, universe, input);
-        const caller = step.as === undefined ? home.principal : this.#principal(step.as);
+        const { scope, object, home } = this.#holder(type, method, universe, input);
+        const caller = this.#caller(step, home);
         const built = object.callFrom(method, input, scope, home.environment);
         const targetScope =
             built.kind === "mutation"
@@ -1304,10 +1328,10 @@ export class MemorySpace {
         // find the home of the scope holding the call's type, or the universe's
         const { outputs } = this;
         const input = CallStep.input(step.input, outputs, (name) => this.#principal(name));
-        const { scope, object, home } = this.#holder(type, universe, input);
+        const { scope, object, home } = this.#holder(type, method, universe, input);
 
         // call it there as the person, or as the store without one, binding its answer under the step's name
-        const caller = step.as === undefined ? home.principal : this.#principal(step.as);
+        const caller = this.#caller(step, home);
         const answer = this.#isInternal(step)
             ? await MemorySpace.#runInternal(home, object, method, input, scope)
             : await this.#runRouted(home, object, method, input, scope, caller);

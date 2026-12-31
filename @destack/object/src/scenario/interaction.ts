@@ -3,8 +3,8 @@ import { type JsonObject, JsonValue, present, schema } from "@destack/schema";
 import { ObjectReference } from "@destack/sync";
 import type { ObjectType } from "../object/object.ts";
 
-/** A person by name, such as `alice`, `owner` or `member0`. */
-export const Actor = schema.string().regex(/^[a-z][a-zA-Z0-9]*$/u);
+/** A person by name, such as `alice` or `owner`, or a bound space, such as `$studio`. */
+export const Actor = schema.string().regex(/^\$?[a-z][a-zA-Z0-9]*$/u);
 
 /** A type and its method, such as `notebook.create`. */
 const Method = schema.string().regex(/^[a-z][a-zA-Z0-9]*\.[a-z][a-zA-Z0-9]*$/u);
