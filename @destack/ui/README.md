@@ -901,7 +901,7 @@ import { Field, FieldConflict, FieldError, FieldLabel } from "@destack/ui/field"
 import { Form, FormError, FormStatus, FormSubmit } from "@destack/ui/form";
 import { Input } from "@destack/ui/input";
 import { NumberField } from "@destack/ui/number-field";
-import { useDraft, useForm } from "@destack/view";
+import { FormDraft, useDraft, useForm } from "@destack/view";
 
 /** A trip. */
 const Trip = schema.object({
@@ -913,17 +913,22 @@ const Trip = schema.object({
 /** A trip. */
 type Trip = schema.Infer<typeof Trip>;
 
+/** A trip a person still edits. */
+const TripEdits = schema.object({
+    title: schema.string().exactOptional(),
+    guests: schema.int().exactOptional(),
+});
+
 /** Edit a trip, keeping its edits on all the person's devices until they are saved. */
 export function EditTrip(properties: {
     readonly trip: Trip;
     readonly save: (trip: Trip) => Promise<void>;
 }) {
-    const { kept, keep } = useDraft(() => `${properties.trip.id}/edit`);
     const form = useForm({
         values: () => properties.trip,
         schema: Trip,
         submit: (trip) => properties.save(trip),
-        draft: { schema: schema.object({ title: schema.string().exactOptional() }), kept, keep },
+        draft: useDraft(() => `${properties.trip.id}/edit`, FormDraft.schema<Trip>(TripEdits)),
     });
 
     return (

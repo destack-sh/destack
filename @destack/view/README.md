@@ -188,17 +188,23 @@ The device stores the files its pages load, and a service worker reads them for 
 
 ```tsx
 import { schema } from "@destack/schema";
-import { useDraft, useForm } from "@destack/view";
+import { FormDraft, useDraft, useForm } from "@destack/view";
+import type { ObjectReference } from "@destack/sync";
+
+/** The task. */
+declare const task: ObjectReference;
+
+/** A title a person still writes. */
+const TitleEdits = schema.object({ title: schema.string().exactOptional() });
 
 /** Rename the task. */
 declare function rename(title: string): Promise<void>;
 
-const { kept, keep } = useDraft(() => "task-1/title");
 const form = useForm({
     values: () => ({ title: "Plan the launch" }),
     schema: schema.object({ title: schema.string().min(1) }),
     submit: ({ title }) => rename(title),
-    draft: { schema: schema.object({ title: schema.string().exactOptional() }), kept, keep },
+    draft: useDraft(() => ({ object: task, field: "title" }), FormDraft.schema(TitleEdits)),
 });
 const field = form.field("title");
 ```
@@ -241,13 +247,13 @@ export class FormField<Value> {
 }
 ```
 
-Every form stores its edits in a draft until they are saved.
-A person who leaves the page loses nothing.
+Every form stores its edits in a draft until they are saved, and a draft its schema refuses reads as none.
+`useDraft` writes once the person pauses, and deletes the draft as soon as its value is undefined.
 
-| Draft                      | Where it keeps the edits                   |
-| -------------------------- | ------------------------------------------ |
-| `useDraft(key)`            | on all the person's devices, under the key |
-| `FormDraft.memory(schema)` | in the page, for scenarios and tests       |
+| Draft                      | Where the edits are                                    |
+| -------------------------- | ------------------------------------------------------ |
+| `useDraft(target, schema)` | on all the person's devices, with the object and field |
+| `createDraft()`            | in the page, for a form that closes with it            |
 
 ### Actions
 
@@ -746,24 +752,30 @@ export default function Counter() {
 
 ```tsx
 import { schema } from "@destack/schema";
-import { Show, useDraft, useForm } from "@destack/view";
+import type { ObjectReference } from "@destack/sync";
+import { FormDraft, Show, useDraft, useForm } from "@destack/view";
 
 /** A note's title. */
 const Title = schema.object({ title: schema.string().min(1).max(20) });
 
+/** A title a person still writes. */
+const TitleEdits = schema.object({ title: schema.string().exactOptional() });
+
 /** Rename a note, and keep its unsaved edits on all the person's devices. */
 export function RenameNote(properties: {
-    readonly id: string;
+    readonly note: ObjectReference;
     readonly title: string;
     readonly rename: (title: string) => Promise<void>;
 }) {
-    // edit the title, kept as a draft until it is saved
-    const { kept, keep } = useDraft(() => `${properties.id}/title`);
+    // edit the title, as a draft until it is saved
     const form = useForm({
         values: () => ({ title: properties.title }),
         schema: Title,
         submit: ({ title }) => properties.rename(title),
-        draft: { schema: schema.object({ title: schema.string().exactOptional() }), kept, keep },
+        draft: useDraft(
+            () => ({ object: properties.note, field: "title" }),
+            FormDraft.schema(TitleEdits),
+        ),
     });
     const title = form.field("title");
 

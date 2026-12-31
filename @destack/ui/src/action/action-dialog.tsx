@@ -47,7 +47,7 @@ import {
     useClient,
     type FormField,
     useForm,
-    FormDraft,
+    createDraft,
     LayoutCatalog,
     type ActionQuestions,
     usePageWindow,
@@ -174,7 +174,7 @@ const CHIP_OBJECTS = 2;
 const NUMBERED = 9;
 
 /** The values an action's form keeps while open, as JSON writes them. */
-const KEPT_VALUES = schema.record(schema.string(), schema.json());
+const ACTION_VALUES = schema.record(schema.string(), schema.json());
 
 /** The objects a confirmation names before it counts the rest, which fit a phone's height. */
 const LISTED_REMOVALS = 5;
@@ -1193,7 +1193,7 @@ function ActionForm(properties: {
                 finish({ ...values, [parentInput.name]: reference });
             });
         },
-        draft: FormDraft.memory(KEPT_VALUES),
+        draft: createDraft(),
     });
     const values = (): JsonObject => form.values();
     const give = (name: string, value: JsonValue | undefined) => form.field(name).set(value);
@@ -2303,7 +2303,7 @@ function valuesOf(
     inputs: readonly ActionInput[],
     locale: Accessor<Localization>,
 ): schema.Schema {
-    return KEPT_VALUES.superRefine((values, context) => {
+    return ACTION_VALUES.superRefine((values, context) => {
         for (const input of inputs) {
             // leave an empty optional value, a missing parent and one the input takes
             const value = values[input.name];

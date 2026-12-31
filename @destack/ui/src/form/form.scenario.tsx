@@ -2,7 +2,7 @@ import { defineScenario } from "@destack/scenario";
 import { schema } from "@destack/schema";
 import * as style from "@destack/style";
 import { space } from "@destack/theme/tokens.stylex";
-import { createSignal, FormDraft, Repeat, useEnvironment, useForm } from "@destack/view";
+import { createSignal, createDraft, Repeat, useEnvironment, useForm } from "@destack/view";
 import { Button } from "../button/index.ts";
 import { Checkbox } from "../checkbox/index.ts";
 import { DateField } from "../date-field/index.ts";
@@ -44,18 +44,6 @@ const Trip = schema.object({
     note: schema.string().max(200),
     isInsured: schema.boolean(),
     isAgreed: schema.literal(true),
-});
-
-/** A trip's edits, as its page keeps them. */
-const TripEdits = schema.object({
-    title: schema.string().exactOptional(),
-    email: schema.string().exactOptional(),
-    guests: schema.int().exactOptional(),
-    day: schema.string().exactOptional(),
-    room: schema.string().exactOptional(),
-    note: schema.string().exactOptional(),
-    isInsured: schema.boolean().exactOptional(),
-    isAgreed: schema.boolean().exactOptional(),
 });
 
 /** A trip as a person fills it in. */
@@ -111,7 +99,7 @@ export const formTrip = defineScenario({
                 }
                 setSaved(values);
             },
-            draft: FormDraft.memory<TripDraft>(TripEdits),
+            draft: createDraft(),
         });
 
         return (
@@ -198,14 +186,7 @@ export const formGuests = defineScenario({
 
                 return undefined;
             },
-            draft: FormDraft.memory<{ readonly guests: readonly { readonly name: string }[] }>(
-                schema.object({
-                    guests: schema
-                        .array(schema.object({ name: schema.string() }).readonly())
-                        .readonly()
-                        .exactOptional(),
-                }),
-            ),
+            draft: createDraft(),
         });
         const list = form.field("guests");
 
@@ -246,14 +227,14 @@ export const fieldConflictTitle = defineScenario({
     render: () => {
         // change the title from outside
         const [title, setTitle] = createSignal("Groceries");
-        const form = useForm({
+        const form = useForm<{ readonly title: string }>({
             values: () => ({ title: title() }),
             submit: (values) => {
                 setTitle(values.title);
 
                 return undefined;
             },
-            draft: FormDraft.memory(schema.object({ title: schema.string().exactOptional() })),
+            draft: createDraft(),
         });
 
         return (
@@ -314,14 +295,14 @@ export const formDraft = defineScenario({
     render: () => {
         // keep the note and its draft
         const [note, setNote] = createSignal("");
-        const form = useForm({
+        const form = useForm<{ readonly note: string }>({
             values: () => ({ note: note() }),
             submit: (values) => {
                 setNote(values.note);
 
                 return undefined;
             },
-            draft: FormDraft.memory(schema.object({ note: schema.string().exactOptional() })),
+            draft: createDraft(),
         });
 
         return (

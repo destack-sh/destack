@@ -5,6 +5,7 @@ import { Submission } from "@destack/object/client";
 import { schema } from "@destack/schema";
 import { makePageLeave } from "../location/leave.ts";
 import { useLocale } from "../page/locale.ts";
+import type { DraftState } from "../scope/draft.ts";
 import { type Accessor, createSignal, onSettled, type Setter, untrack } from "../solid/reactive.ts";
 
 /** The message of a problem whose schema has no words of its own for it. */
@@ -29,22 +30,12 @@ export interface FormOptions<Values extends object> {
     ) => Submission<unknown> | Promise<unknown> | undefined;
     /** When the form submits, as it is asked to by default. */
     readonly mode?: FormMode | undefined;
-    /** Where the edits outlive the page until they are saved, such as `useDraft`'s synced draft. */
-    readonly draft: FormDraft<Values>;
+    /** Where the edits are until they are saved: `useDraft` syncs them, `createDraft` does not. */
+    readonly draft: DraftState<FormDraft<Values>>;
 }
 
-/** The edits of a form its owner keeps, such as in a synced draft. */
+/** The edits of a form and what they started from, as JSON writes them. */
 export interface FormDraft<Values extends object> {
-    /** What reads kept edits back, dropping those of another shape. */
-    readonly schema: schema.Schema<Partial<Values>>;
-    /** Read the kept edits and the values they started from, none without any. */
-    readonly kept: () => unknown;
-    /** Keep the edits and the values they started from, none once there are none. */
-    readonly keep: (kept: FormKept<Values> | undefined) => void;
-}
-
-/** A form's edits and the values they started from, as JSON writes them. */
-export interface FormKept<Values extends object> {
     /** The edited values, the fields edited to nothing left out. */
     readonly edits: Partial<Values>;
     /** The values the edits started from, the fields that started from nothing left out. */
@@ -58,19 +49,19 @@ export interface FormKept<Values extends object> {
     };
 }
 
-/** The edits of a form its owner keeps. */
+/** The edits of a form and what they started from. */
 export const FormDraft = {
-    /** Keep a form's edits in the page's memory, which outlives the form but not the page. */
-    memory<Values extends object>(shape: schema.Schema<Partial<Values>>): FormDraft<Values> {
-        let kept: unknown;
+    /** Describe the draft of a form by the schema of its edits, which accepts unfinished values. */
+    schema<Values extends object>(
+        edits: schema.Schema<Partial<Values>>,
+    ): schema.Schema<FormDraft<Values>> {
+        const names = schema.array(schema.string());
 
-        return {
-            schema: shape,
-            kept: () => kept,
-            keep: (next) => {
-                kept = next;
-            },
-        };
+        return schema.object({
+            edits,
+            base: edits,
+            absent: schema.object({ edits: names, base: names }),
+        });
     },
 };
 
@@ -405,38 +396,28 @@ export class FormControl<Values extends object> {
         this.#setStatus("idle");
     }
 
-    /** Take the edits the draft kept, leaving those of another shape. */
+    /** Start from the edits of the draft, if it has any. */
     restore(): void {
-        // read them as their schema does
-        const { draft } = this.#options;
-        const names = schema.array(schema.string());
-        const parsed = schema
-            .object({
-                edits: draft.schema,
-                base: draft.schema,
-                absent: schema.object({ edits: names, base: names }),
-            })
-            .safeParse(draft.kept());
-        if (parsed.success) {
-            const { edits, base, absent } = parsed.data;
-            this.#edits = withAbsent(edits, absent.edits);
-            this.#base = withAbsent(base, absent.base);
+        const draft = this.#options.draft.value();
+        if (draft !== undefined) {
+            this.#edits = withAbsent(draft.edits, draft.absent.edits);
+            this.#base = withAbsent(draft.base, draft.absent.base);
             this.#setRevision((count) => count + 1);
         }
     }
 
-    /** Keep the edits in the draft, or none without any. */
+    /** Write the edits into the draft, or delete it without any. */
     #store(): void {
         // write the fields whose value is nothing by name, as JSON leaves them out
         const isEdited = Object.keys(this.#edits).length > 0;
         const edits = absentOf(this.#edits);
         const base = absentOf(this.#base);
-        const kept = {
+        const draft = {
             edits: without(this.#edits, edits),
             base: without(this.#base, base),
             absent: { edits, base },
         };
-        this.#options.draft.keep(isEdited ? kept : undefined);
+        this.#options.draft.set(isEdited ? draft : undefined);
     }
 
     /** Edit a field's value, and submit it in change mode. */
@@ -616,7 +597,7 @@ export class FormControl<Values extends object> {
 
 /** Edit some values, as a form does. */
 export function useForm<Values extends object>(options: FormOptions<Values>): FormControl<Values> {
-    // take the kept edits once the page is the browser's
+    // read the draft once the page is the browser's
     const locale = useLocale();
     const form = new FormControl(options, locale);
     onSettled(() => form.restore());

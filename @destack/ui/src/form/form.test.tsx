@@ -1,7 +1,7 @@
 import { schema } from "@destack/schema";
 import { present } from "@destack/schema";
 import { expect, test } from "@destack/test";
-import { createSignal, flush, FormDraft, Repeat, useForm } from "@destack/view";
+import { createSignal, flush, createDraft, Repeat, useForm } from "@destack/view";
 import { render, wait } from "@destack/view/test";
 import { Checkbox } from "../checkbox/index.ts";
 import { Field, FieldConflict, FieldError, FieldLabel } from "../field/index.ts";
@@ -55,14 +55,7 @@ function draw() {
 
                 return answer.promise;
             },
-            draft: FormDraft.memory<Trip>(
-                schema.object({
-                    title: schema.string().exactOptional(),
-                    guests: schema.int().exactOptional(),
-                    isInsured: schema.boolean().exactOptional(),
-                    isAgreed: schema.boolean().exactOptional(),
-                }),
-            ),
+            draft: createDraft(),
         });
 
         return (
@@ -158,17 +151,15 @@ test("show what controls and the draft refuse at once", () => {
     // ask for a name and an address by the controls, and for a yes by the draft
     const sent: unknown[] = [];
     const { container } = render(() => {
-        const form = useForm({
+        const form = useForm<{
+            readonly name: string;
+            readonly email: string;
+            readonly isAgreed: boolean;
+        }>({
             values: () => ({ name: "", email: "", isAgreed: false }),
             schema: schema.object({ isAgreed: schema.literal(true) }),
             submit: (values) => void sent.push(values),
-            draft: FormDraft.memory(
-                schema.object({
-                    name: schema.string().exactOptional(),
-                    email: schema.string().exactOptional(),
-                    isAgreed: schema.boolean().exactOptional(),
-                }),
-            ),
+            draft: createDraft(),
         });
 
         return (
@@ -242,10 +233,10 @@ test("offer what someone else set meanwhile", () => {
 
 test("keep a control its caller sets", () => {
     const { container } = render(() => {
-        const form = useForm({
+        const form = useForm<{ readonly title: string }>({
             values: () => ({ title: "Lake" }),
             submit: () => undefined,
-            draft: FormDraft.memory(schema.object({ title: schema.string().exactOptional() })),
+            draft: createDraft(),
         });
 
         return (
@@ -263,9 +254,7 @@ test("edit a growing list", () => {
         const form = useForm<{ readonly names: readonly string[] }>({
             values: () => ({ names: ["Ada", "Grace"] }),
             submit: () => undefined,
-            draft: FormDraft.memory<{ readonly names: readonly string[] }>(
-                schema.object({ names: schema.array(schema.string()).readonly().exactOptional() }),
-            ),
+            draft: createDraft(),
         });
         const names = form.field("names");
 

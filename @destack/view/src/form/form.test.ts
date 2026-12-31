@@ -4,6 +4,7 @@ import { schema } from "@destack/schema";
 import { expect, test } from "@destack/test";
 import { createSignal, flush } from "../solid/reactive.ts";
 import { wait } from "../test/index.ts";
+import { createDraft, type DraftState } from "../scope/draft.ts";
 import { FormControl, FormDraft, type FormOptions } from "./form.ts";
 
 /** The first strong isolate MessageFormat 2 places around a placeholder's value. */
@@ -45,13 +46,7 @@ function open(options: Partial<FormOptions<Shopping>> = {}) {
 
                 return answer.promise;
             },
-            draft: FormDraft.memory<Shopping>(
-                schema.object({
-                    title: schema.string().exactOptional(),
-                    count: schema.int().exactOptional(),
-                    items: schema.array(schema.object({ name: schema.string() })).exactOptional(),
-                }),
-            ),
+            draft: createDraft(),
             ...options,
         },
         () => ENGLISH,
@@ -284,15 +279,7 @@ test("submit cleared optionals as absent", () => {
                 title: schema.string(),
                 count: schema.int().exactOptional(),
             }),
-            draft: FormDraft.memory<{
-                readonly title: string;
-                readonly count?: number | undefined;
-            }>(
-                schema.object({
-                    title: schema.string().exactOptional(),
-                    count: schema.int().exactOptional(),
-                }),
-            ),
+            draft: createDraft(),
             submit: (values) => {
                 submitted.push(values);
 
@@ -317,15 +304,17 @@ test("submit cleared optionals as absent", () => {
 test("keep a cleared field through a JSON draft", () => {
     // keep the draft as JSON, as a synced draft writes it
     type Order = { readonly title: string; readonly count?: number | undefined };
-    let kept: unknown;
-    const draft: FormDraft<Order> = {
-        schema: schema.object({
+    const shape = FormDraft.schema<Order>(
+        schema.object({
             title: schema.string().exactOptional(),
             count: schema.int().exactOptional(),
         }),
-        kept: () => kept,
-        keep: (next) => {
-            kept = JSON.parse(JSON.stringify(next ?? null));
+    );
+    let stored: string | undefined;
+    const draft: DraftState<FormDraft<Order>> = {
+        value: () => (stored === undefined ? undefined : shape.parse(JSON.parse(stored))),
+        set: (next) => {
+            stored = next === undefined ? undefined : JSON.stringify(next);
         },
     };
     const edit = () =>
@@ -353,9 +342,7 @@ test("refuse unions by closest member", () => {
                     schema.object({ kind: schema.literal("square"), side: schema.number() }),
                 ]),
             }),
-            draft: FormDraft.memory<{ readonly shape: unknown }>(
-                schema.object({ shape: schema.unknown() }),
-            ),
+            draft: createDraft(),
             submit: () => undefined,
         },
         () => ENGLISH,
@@ -368,28 +355,21 @@ test("refuse unions by closest member", () => {
 });
 
 test("keep drafts across pages", async () => {
-    // keep the edits as a draft's owner does
-    let kept: unknown;
-    const draft = {
-        schema: schema.object({ title: schema.string().exactOptional() }),
-        kept: () => kept,
-        keep: (next: unknown) => void (kept = next),
-    };
-    const first = open({ draft });
-    first.title.set("Market");
-    const edited = kept;
-    const second = open({ draft });
-    second.form.restore();
+    // edit the title, then open the form again
+    const draft = createDraft<FormDraft<Shopping>>();
+    open({ draft }).title.set("Market");
     flush();
-    const restored = [second.title.value(), second.form.isEdited()];
-    second.form.submit();
-    await second.settle((answer) => answer.resolve());
-    const saved = kept;
-    kept = { edits: { title: 4 }, base: {} };
-    const third = open({ draft });
-    third.form.restore();
+    const edited = draft.value();
+    const { form, title, settle } = open({ draft });
+    form.restore();
+    flush();
+    const restored = [title.value(), form.isEdited()];
 
-    expect([edited, restored, saved, third.title.value()]).toEqual([
+    // save the title, which deletes the draft
+    form.submit();
+    await settle((answer) => answer.resolve());
+
+    expect([edited, restored, draft.value()]).toEqual([
         {
             edits: { title: "Market" },
             base: { title: "Groceries" },
@@ -397,7 +377,6 @@ test("keep drafts across pages", async () => {
         },
         ["Market", true],
         undefined,
-        "Groceries",
     ]);
 });
 
@@ -409,12 +388,7 @@ test("explain by the schema", () => {
                 title: schema.string().min(1, "Give the trip a title"),
                 count: schema.int().min(1),
             }),
-            draft: FormDraft.memory<{ readonly title: string; readonly count: number }>(
-                schema.object({
-                    title: schema.string().exactOptional(),
-                    count: schema.int().exactOptional(),
-                }),
-            ),
+            draft: createDraft(),
             submit: () => undefined,
         },
         () => ENGLISH,
@@ -440,12 +414,7 @@ test("skip earlier submissions in conflicts", () => {
 });
 
 test("show changes under a draft", () => {
-    let kept: unknown;
-    const draft = {
-        schema: schema.object({ title: schema.string().exactOptional() }),
-        kept: () => kept,
-        keep: (next: unknown) => void (kept = next),
-    };
+    const draft = createDraft<FormDraft<Shopping>>();
     open({ draft }).title.set("Market");
     const { form, title, change } = open({ draft });
     change({ title: "Fair" });

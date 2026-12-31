@@ -1,8 +1,8 @@
 import { ObjectFile } from "@destack/object";
 import { testFileClient } from "@destack/object/test";
-import { type JsonValue, present, schema } from "@destack/schema";
+import { type JsonValue, present } from "@destack/schema";
 import { expect, test } from "@destack/test";
-import { flush, FormDraft, useForm } from "@destack/view";
+import { flush, createDraft, useForm } from "@destack/view";
 import { render, testBrowser, wait } from "@destack/view/test";
 import { Form } from "../form/index.ts";
 import { FileInput, FilesContext } from "./index.ts";
@@ -24,7 +24,7 @@ function open() {
 
                 return undefined;
             },
-            draft: FormDraft.memory(schema.record(schema.string(), schema.json())),
+            draft: createDraft(),
         });
         const shown = present(form, "the form");
 
