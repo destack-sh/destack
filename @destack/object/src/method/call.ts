@@ -2159,13 +2159,24 @@ export class MethodCall<
         };
     }
 
+    /** Match the rows with the given values, each in the column that stores it. */
+    #equal(this: MethodCall, values: Readonly<Record<string, unknown>>): OpenCondition {
+        const definition = this.object.table[TABLE];
+
+        return {
+            AND: Object.entries(MATCH.parse(values)).map(([column, value]) =>
+                definition.compare(column, value === null ? { isNull: true } : value),
+            ),
+        };
+    }
+
     /** Read the listed objects a bulk call matches, the permitted ones on a server. */
     async #matchingRows(this: MethodCall) {
         // match the values of live objects in the call's scope
         const table = this.object.table;
-        const matched = MATCH.parse(this.input["where"]);
+        const equal = this.#equal(Table.values(table, Row.parse(this.input["where"])));
         const live = this.object.lifecycle.where(["live", "suspended"]);
-        const where = { AND: [Condition.equal({ ...matched, scope: this.scope }), live] };
+        const where = { AND: [equal, { scope: this.scope }, live] };
 
         // read the matches, filtering the permitted ones at the home
         const rows = await this.#permitted(await this.transaction.read(table).findMany({ where }));
@@ -2964,14 +2975,9 @@ export class MethodCall<
                 `answering a ${this.object.name} on an id conflict needs the caller's id`,
             );
         }
-        const matched = MATCH.parse(
+        const equal = this.#equal(
             Object.fromEntries(columns.map((column) => [column, keyed[column]])),
         );
-        const equal = {
-            AND: Object.entries(matched).map(([column, value]) =>
-                definition.compare(column, value === null ? { isNull: true } : value),
-            ),
-        };
 
         // match only the rows a partial unique index covers
         const where = covered === undefined ? equal : { AND: [equal, covered] };

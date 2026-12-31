@@ -41,6 +41,7 @@ const book = defineObject(
         create: method.create({ fields: ["shelf"] }),
         update: method.update({ fields: ["isTidy"] }),
         tidy: method.updateMany({ fields: ["isTidy"], match: ["shelf"] }),
+        tidyAll: method.updateMany({ fields: ["isTidy"], match: ["owner"] }),
     }),
 );
 
@@ -240,6 +241,10 @@ test("invoke as the caller", async () => {
         ["shelf.tidy"],
         ["frank true", "frank true", "grace false"],
     ]);
+
+    // match user-1's books by their owner
+    const owner = principal.user.reference(Scope.universe.id, users.frank);
+    expect(await call(book, "tidyAll", { where: { owner }, isTidy: false })).toEqual({ count: 2 });
 });
 
 test("invoke as the space", async () => {
