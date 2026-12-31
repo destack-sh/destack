@@ -1,7 +1,7 @@
 import { createResolvedAddressGuard } from "@anthropic-ai/sandbox-runtime/dist/sandbox/resolved-address-guard.js";
 import { expect, onTestFinished, refusal, test } from "@destack/test";
 import { testHost } from "@destack/test/host";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { SandboxOptions } from "../sandbox/message.ts";
 import {
     launcherNetworkConfiguration,
@@ -191,8 +191,8 @@ test("wrap linux command with delegated cgroup path", () => {
     });
 });
 
-test("create and clean up delegated sandbox cgroup", async () => {
-    // simulate a delegated cgroup parent with /server subgroup
+test("limit all sandboxes together", async () => {
+    // simulate a delegated cgroup parent with /server subgroup on a host of 4 GiB
     const host = testHost();
     const root = await host.files.makeTemporaryDirectory("destack-cgroup-");
     onTestFinished(() => host.files.remove(root, { recursive: true, force: true }));
@@ -201,6 +201,7 @@ test("create and clean up delegated sandbox cgroup", async () => {
     const removedPaths: string[] = [];
     const environment = {
         ...host,
+        host: { ...host.host, memory: 4 * 1024 ** 3 },
         files: {
             ...host.files,
             readTextFile: async (path: string) =>
@@ -219,7 +220,11 @@ test("create and clean up delegated sandbox cgroup", async () => {
     };
     const limits = { memoryBytes: 536_870_912, cpuPercent: 100, maxTasks: 64 };
     const created = await SandboxCgroup.create(limits, environment, root);
+    const pool = join(unitDirectory, "sandboxes");
     const written = {
+        parent: dirname(created.directory),
+        poolMax: await host.files.readTextFile(join(pool, "memory.max")),
+        poolSubtree: await host.files.readTextFile(join(pool, "cgroup.subtree_control")),
         subtree: await host.files.readTextFile(join(unitDirectory, "cgroup.subtree_control")),
         memoryMax: await host.files.readTextFile(join(created.directory, "memory.max")),
         swapMax: await host.files.readTextFile(join(created.directory, "memory.swap.max")),
@@ -229,6 +234,10 @@ test("create and clean up delegated sandbox cgroup", async () => {
     await host.files.writeTextFile(join(created.directory, "cgroup.procs"), "");
     await created.remove(environment);
     const existsAfterRemove = await host.files.exists(created.directory);
+
+    // prune the folder a stopped launcher left
+    await SandboxCgroup.create(limits, environment, root);
+    const pruned = await SandboxCgroup.pruneOrphans(environment, undefined, root);
 
     // refuse when /proc/self/cgroup is missing (never run without limits)
     const missingCgroupEnvironment = {
@@ -247,10 +256,14 @@ test("create and clean up delegated sandbox cgroup", async () => {
     expect({
         written,
         existsAfterRemove,
+        pruned,
         removedCount: removedPaths.length,
         missingCgroup,
     }).toEqual({
         written: {
+            parent: pool,
+            poolMax: `${2.5 * 1024 ** 3}\n`,
+            poolSubtree: "+memory +cpu +pids",
             subtree: "+memory +cpu +pids",
             memoryMax: "536870912\n",
             swapMax: "0\n",
@@ -258,7 +271,8 @@ test("create and clean up delegated sandbox cgroup", async () => {
             pidsMax: "64\n",
         },
         existsAfterRemove: false,
-        removedCount: 1,
+        pruned: 1,
+        removedCount: 2,
         missingCgroup: [
             "INTERNAL_SERVER_ERROR",
             "START_BROKEN",

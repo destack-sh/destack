@@ -63,6 +63,13 @@ const CGROUP_CONTROLLERS = "+memory +cpu +pids";
 /** Maximum wait for a killed sandbox cgroup to drain before removing it (5 s). */
 const CGROUP_DRAIN_ATTEMPTS = 500;
 
+/**
+ * The memory all sandboxes together leave to the server and the system, 1.5 GiB.
+ *
+ * The server needs about 256 MiB and 128 MiB for each of 8 open spaces, the system 256 MiB.
+ */
+const RESERVED_MEMORY = 1536 * 1024 * 1024;
+
 /** A delegated Linux cgroup v2 leaf directory enforcing one sandbox's resource limits. */
 export class SandboxCgroup {
     /** Absolute path to the leaf cgroup directory under `/sys/fs/cgroup`. */
@@ -79,27 +86,21 @@ export class SandboxCgroup {
         scope?: TelemetryScope,
         root: string = CGROUP_ROOT,
     ): Promise<number> {
-        // locate this process's delegated parent cgroup
+        // locate the pool of this process's sandboxes
         const { files } = environment;
-        const raw = await files.readTextFile("/proc/self/cgroup").catch(() => undefined);
-        const match = raw === undefined ? null : /^0::(.*)$/mu.exec(raw);
-        if (match === null || match[1] === undefined) {
+        const pool = await SandboxCgroup.pool(environment, root);
+        if (pool === undefined) {
             return 0;
         }
-        const selfRelative = match[1].replace(/^\/+/u, "");
-        const parentRelative = selfRelative.endsWith("/server")
-            ? selfRelative.slice(0, -"/server".length)
-            : selfRelative;
-        const parentDirectory = parentRelative === "" ? root : join(root, parentRelative);
 
         // remove empty sandbox-* directories; active ones with live processes fail rmdir
-        const entries = await files.readDirectory(parentDirectory).catch(() => []);
+        const entries = await files.readDirectory(pool).catch(() => []);
         let removed = 0;
         for (const entry of entries) {
             if (!entry.name.startsWith("sandbox-")) {
                 continue;
             }
-            const target = join(parentDirectory, entry.name);
+            const target = join(pool, entry.name);
             const procs = await files.readTextFile(join(target, "cgroup.procs")).catch(() => "");
             if (procs.trim() !== "") {
                 continue;
@@ -121,31 +122,40 @@ export class SandboxCgroup {
         return removed;
     }
 
-    /** Create a leaf cgroup v2 directory with memory, swap, CPU, and task limits. */
+    /** Locate the cgroup of all sandboxes beside this process, or nothing without cgroup v2. */
+    static async pool(
+        environment: Environment<"files">,
+        root: string = CGROUP_ROOT,
+    ): Promise<string | undefined> {
+        // read this process's cgroup, which the service manager may place in a subgroup
+        const raw = await environment.files.readTextFile("/proc/self/cgroup").catch(() => "");
+        const relative = /^0::\/*(.*)$/mu.exec(raw)?.[1];
+
+        return relative === undefined
+            ? undefined
+            : join(root, relative.replace(/(^|\/)server$/u, ""), "sandboxes");
+    }
+
+    /** Create a leaf cgroup v2 directory with memory, swap, CPU, and task limits in the pool. */
     static async create(
         limits: SandboxLimits,
-        environment: Environment<"files">,
+        environment: Environment<"files" | "host">,
         root: string = CGROUP_ROOT,
         scope?: TelemetryScope,
     ): Promise<SandboxCgroup> {
-        // locate this process's delegated parent cgroup from /proc/self/cgroup
-        const { files, random } = environment;
-        const raw = await files.readTextFile("/proc/self/cgroup").catch(() => undefined);
-        const match = raw === undefined ? null : /^0::(.*)$/mu.exec(raw);
-        if (match === null || match[1] === undefined) {
+        // locate the pool of this process's sandboxes
+        const { files, host, random } = environment;
+        const pool = await SandboxCgroup.pool(environment, root);
+        if (pool === undefined) {
             throw SandboxError.of(
                 "START_BROKEN",
                 "cannot apply sandbox limits: Linux cgroup v2 hierarchy is unavailable",
             );
         }
-        const selfRelative = match[1].replace(/^\/+/u, "");
-        const parentRelative = selfRelative.endsWith("/server")
-            ? selfRelative.slice(0, -"/server".length)
-            : selfRelative;
-        const parentDirectory = parentRelative === "" ? root : join(root, parentRelative);
-        const cgroupDirectory = join(parentDirectory, `sandbox-${Uuid.v4(random)}`);
+        const parentDirectory = dirname(pool);
+        const cgroupDirectory = join(pool, `sandbox-${Uuid.v4(random)}`);
 
-        // enable controllers on the delegated parent, create the leaf cgroup, and write limits
+        // enable controllers on the delegated parent
         try {
             await files.writeTextFile(
                 join(parentDirectory, "cgroup.subtree_control"),
@@ -157,7 +167,13 @@ export class SandboxCgroup {
                 "error.message": error instanceof Error ? error.message : String(error),
             });
         }
+
+        // limit the memory of all sandboxes together, then this one's resources
+        const pooled = Math.max(host.memory / 2, host.memory - RESERVED_MEMORY);
         try {
+            await files.mkdir(pool, { recursive: true });
+            await files.writeTextFile(join(pool, "memory.max"), `${Math.floor(pooled)}\n`);
+            await files.writeTextFile(join(pool, "cgroup.subtree_control"), CGROUP_CONTROLLERS);
             await files.mkdir(cgroupDirectory);
             await files.writeTextFile(
                 join(cgroupDirectory, "memory.max"),
@@ -174,7 +190,7 @@ export class SandboxCgroup {
             const detail = error instanceof Error ? error.message : String(error);
             throw SandboxError.of(
                 "START_BROKEN",
-                `cannot apply sandbox limits in '${parentDirectory}': ${detail}`,
+                `cannot apply sandbox limits in '${pool}': ${detail}`,
             );
         }
 
