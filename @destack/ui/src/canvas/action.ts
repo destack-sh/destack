@@ -654,7 +654,16 @@ export const exportShapes = defineAction({
     summary: t.context("action")`Export as ${argument("format")}`,
     icon: "download",
     category: t.context("title")`File`,
-    input: { format: FORMATS },
+    input: {
+        format: FORMATS,
+        background: field
+            .boolean({
+                false: { title: t.context("option")`Without background`, icon: "square" },
+                true: { title: t.context("option")`With background`, icon: "palette" },
+            })
+            .optional()
+            .labeled(t.context("label")`background`),
+    },
 });
 
 /** Copy a picture of the selected shapes, or of the whole canvas without any. */

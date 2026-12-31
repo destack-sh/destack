@@ -907,7 +907,15 @@ export function CanvasViewport(properties: CanvasViewportProperties): JSX.Elemen
         const dialog = new FileDialog(view.ownerDocument, environment.clock);
         const unexport = actions.handle(exportShapes, {
             isEnabled: () => canvas.exportable().length > 0,
-            run: ({ values }) => exportCanvas(canvas, values.format, view, dialog, environment),
+            run: ({ values }) =>
+                exportCanvas(
+                    canvas,
+                    values.format,
+                    values.background !== false,
+                    view,
+                    dialog,
+                    environment,
+                ),
         });
         const unimport = actions.handle(importShapes, {
             isEnabled: () => canvas.isEditable(),
@@ -972,7 +980,7 @@ export function CanvasViewport(properties: CanvasViewportProperties): JSX.Elemen
         const uncopy = actions.handle(copyImage, {
             isEnabled: () => canvas.exportable().length > 0,
             run: async () => {
-                const png = await pictureOf(canvas, view, environment);
+                const png = await pictureOf(canvas, true, view, environment);
                 await writeClipboard([new ClipboardItem({ [png.type]: png })]);
             },
         });
@@ -4019,6 +4027,7 @@ function handleCursor(handle: CanvasHandle): string {
 async function exportCanvas(
     canvas: CanvasState,
     format: "json" | "png" | "svg",
+    isBackdropShown: boolean,
     view: HTMLElement,
     dialog: FileDialog,
     environment: Environment,
@@ -4033,12 +4042,13 @@ async function exportCanvas(
     else if (format === "svg") {
         const shapes = canvas.exportable();
         const images = await imagesOf(canvas, shapes, environment.network);
-        const svg = new CanvasSvg(canvas, view, images).write(shapes);
+        const svg = new CanvasSvg(canvas, view, images).write(shapes, isBackdropShown);
         dialog.save(new Blob([svg], { type: "image/svg+xml" }), `${name}.svg`);
     }
     // paint them
     else {
-        dialog.save(await pictureOf(canvas, view, environment), `${name}.png`);
+        const png = await pictureOf(canvas, isBackdropShown, view, environment);
+        dialog.save(png, `${name}.png`);
     }
 }
 
@@ -4062,6 +4072,7 @@ async function imagesOf(
 /** Paint the shapes an export takes as a PNG, with a margin around them. */
 async function pictureOf(
     canvas: CanvasState,
+    isBackdropShown: boolean,
     view: HTMLElement,
     environment: Environment,
 ): Promise<Blob> {
@@ -4081,7 +4092,7 @@ async function pictureOf(
     // draw a copy with those shapes alone, at their own size
     const adapt = (copy: HTMLElement): void => {
         // move the backdrop with the shapes, left out of a selection's picture
-        if (isWhole && canvas.options.backdrop !== undefined) {
+        if (isWhole && isBackdropShown && canvas.options.backdrop !== undefined) {
             const step = `${String(canvas.grid())}px`;
             copy.style.backgroundSize = `${step} ${step}`;
             copy.style.backgroundPosition = `${String(PICTURE_MARGIN - box.x)}px ${String(PICTURE_MARGIN - box.y)}px`;

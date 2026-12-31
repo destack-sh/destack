@@ -415,7 +415,7 @@ function Picture(): JSX.Element {
             event.currentTarget.closest<HTMLElement>("[data-slot=canvas]"),
             "the canvas",
         );
-        const svg = new CanvasSvg(canvas, view).write(canvas.exportable());
+        const svg = new CanvasSvg(canvas, view).write(canvas.exportable(), true);
         setSource(`data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`);
     };
 
@@ -511,7 +511,7 @@ function FlagPicture(): JSX.Element {
     // write it once the page can read colors
     const write = (view: HTMLElement): void => {
         const images = new Map(FLAGS.map(({ id }) => [id, FLAG] as const));
-        const svg = new CanvasSvg(canvas, view, images).write(FLAGS);
+        const svg = new CanvasSvg(canvas, view, images).write(FLAGS, true);
         setSource(`data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`);
     };
 

@@ -1,7 +1,10 @@
 import { t } from "@destack/locale";
-import { present } from "@destack/schema";
+import type { Action } from "@destack/object";
+import { type JsonObject, present } from "@destack/schema";
 import {
     createMemo,
+    createSignal,
+    For,
     type JSX,
     Show,
     useAction,
@@ -18,6 +21,7 @@ import {
     InspectorActionField,
     InspectorActions,
     InspectorFieldGroup,
+    InspectorInputField,
 } from "../inspector/index.ts";
 import { PanelSection } from "../panel/index.ts";
 import {
@@ -25,6 +29,7 @@ import {
     clearStart,
     cropPicture,
     distributeShapes,
+    exportShapes,
     openPicture,
     OUTLINES,
     replacePicture,
@@ -95,6 +100,39 @@ export function CanvasStartSection(): JSX.Element {
     );
 }
 
+/** Render how a person saves the canvas as a file: its format, and whether its backdrop shows. */
+export function CanvasExportSection(): JSX.Element {
+    // keep the choices for the next export
+    const action: Action = exportShapes;
+    const own = useAction(() => ({ action, isFollowed: false }));
+    const [values, setValues] = createSignal<JsonObject>({ format: "png", background: true });
+
+    return (
+        <Show when={own.isEnabled()}>
+            <PanelSection label={t.context("label")`export`} icon="download" add={null}>
+                <InspectorFieldGroup>
+                    <For each={action.inputs}>
+                        {(input) => (
+                            <InspectorInputField
+                                input={input}
+                                values={[values()[input.name] ?? null]}
+                                onValueChange={(value) =>
+                                    setValues((before) => ({ ...before, [input.name]: value }))
+                                }
+                            />
+                        )}
+                    </For>
+                    <ActionButton
+                        action={action}
+                        given={values()}
+                        variant="secondary"
+                        size="sm"
+                        isIconOnly
+                    />
+                </InspectorFieldGroup>
+            </PanelSection>
+        </Show>
+    );
 }
 
 /** Render the inspector of the tool in hand while it draws the next shape, else its children. */

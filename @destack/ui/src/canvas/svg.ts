@@ -69,7 +69,7 @@ export class CanvasSvg {
     }
 
     /** Write shapes back to front, in a document as large as they are. */
-    write(shapes: readonly CanvasShape[]): string {
+    write(shapes: readonly CanvasShape[], isBackdropShown: boolean): string {
         // read the box around them, with a margin
         if (shapes.length === 0) {
             throw new TypeError("cannot write an SVG of a canvas without shapes");
@@ -82,7 +82,7 @@ export class CanvasSvg {
 
         // lay the backdrop under the whole canvas, left out of a selection
         const isWhole = shapes.length === this.canvas.shapes().length;
-        const backdrop = isWhole ? this.#backdrop(extent) : [];
+        const backdrop = isWhole && isBackdropShown ? this.#backdrop(extent) : [];
         const drawn = shapes.map((shape) => this.#shape(shape)).filter((each) => each !== "");
 
         return [
