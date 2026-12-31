@@ -479,7 +479,7 @@ export class ScenarioServer {
         });
     }
 
-    /** Send a frame of a view's path to the view's first scenario. */
+    /** Send a frame of a view's path to the scenario page, which opens the view alone. */
     frame(request: Request): Response | undefined {
         // take only frames
         const url = new URL(request.url);
@@ -503,7 +503,7 @@ export class ScenarioServer {
         );
         const { view, path } = ViewDescription.read(views, url.pathname);
 
-        // show the view's first scenario at its path
+        // open the view at its path
         const location = new URL(OriginPath.scenario, url);
         location.search = url.search;
         location.searchParams.set(

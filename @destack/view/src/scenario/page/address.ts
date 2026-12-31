@@ -53,28 +53,27 @@ export const ScenarioAddress = Object.assign(scenarioAddress, {
         // read the address's scenario and view
         const named = url.searchParams.get("name");
         const view = url.searchParams.get(VIEW_PARAMETER);
+        const [first] = scenarios;
 
-        // find the first scenario of the view, or of the page
-        const first =
-            view === null ? scenarios[0] : scenarios.find((name) => name.startsWith(`${view}.`));
-
-        // take the address's own scenario
+        // read the address's own scenario
         if (named !== null) {
             return named;
         }
-        // else the first of its view, or of the page
-        else if (first !== undefined) {
-            return first;
-        }
-        // else its view bare
+        // else its view alone, as a frame opens it
         else if (view !== null && views.includes(view)) {
             return `${view}.${BARE_SCENARIO}`;
         }
+        // else refuse a view that the page lacks
+        else if (view !== null) {
+            throw new TypeError(`the page has no view '${view}'`);
+        }
+        // else the first one of the page
+        else if (first !== undefined) {
+            return first;
+        }
         // else refuse
         else {
-            throw new TypeError(
-                view === null ? "the page has no scenario" : `view '${view}' has no scenario`,
-            );
+            throw new TypeError("the page has no scenario");
         }
     },
 

@@ -17,15 +17,13 @@ test("find the scenario an address shows", () => {
         named: scenario("name=shell.find&view=settings"),
         view: scenario("view=settings"),
         page: scenario(""),
-        bare: scenario("view=command"),
     }).toEqual({
         named: "shell.find",
-        view: "settings.open",
+        view: "settings.bare",
         page: "shell.open",
-        bare: "command.bare",
     });
 });
 
 test("refuse a view the page lacks", () => {
-    expect(() => scenario("view=nowhere")).toThrow(new TypeError("view 'nowhere' has no scenario"));
+    expect(() => scenario("view=nowhere")).toThrow(new TypeError("the page has no view 'nowhere'"));
 });
