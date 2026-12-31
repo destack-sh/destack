@@ -39,8 +39,12 @@ async function send(
     call: MethodCallOf<typeof record, "retry" | "restart">,
     { progress, changedAt }: { progress: RecordProgress | null; changedAt: number },
 ) {
-    // require a refusal, as a change under way would go twice
+    // require the permission to change the object
     const { target, now } = call;
+    const type = call.requireType(target.parent);
+    await call.require(type.permission("write"), target.parent);
+
+    // require a refusal, as a change under way would go twice
     if (target.refusedAt === null) {
         throw BridgeError.of("RECORD_INVALID", `record '${target.id}' is invalid: must be refused`);
     }
