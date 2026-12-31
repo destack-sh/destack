@@ -93,6 +93,21 @@ const styles = style.create({
             insetInlineStart: `anchor(${anchor} left)`,
         },
     }),
+    // fill the window, below the clock of a phone
+    full: {
+        borderStartEndRadius: 0,
+        borderStartStartRadius: 0,
+        borderWidth: 0,
+        height: "100dvh",
+        maxHeight: "none",
+        paddingBlockStart: `max(${space.surfaceInset}, env(safe-area-inset-top))`,
+    },
+    // fill the frame of a window inside the page
+    framedFull: (anchor: string) => ({
+        height: "auto",
+        insetBlockStart: `anchor(${anchor} top)`,
+        paddingBlockStart: space.surfaceInset,
+    }),
     // stand on the keyboard where that covers the end of the frame
     framedRaised: (anchor: string, keyboard: string) => ({
         insetBlockEnd: `max(anchor(${anchor} bottom), ${keyboard})`,
@@ -192,6 +207,8 @@ export function useSheetTitle(): Accessor<style.Styles> {
 export class OverlaySheet {
     /** Whether the overlay shows as a sheet, else beside its anchor. */
     readonly isShown: Accessor<boolean>;
+    /** Whether the sheet fills the window, as one to write or search in does. */
+    readonly isFull: Accessor<boolean>;
     /** The room a home indicator takes under the sheet, in CSS pixels. */
     readonly #bottom: Accessor<number>;
     /** The frame of a window inside the page, null for the viewport. */
@@ -205,13 +222,19 @@ export class OverlaySheet {
     /** The drag that pulls the sheet down to close it. */
     readonly swipe: Swipe;
 
-    /** Follow the window of an overlay that takes the focus, is on the page, and closes. */
-    constructor(isFocusing: Accessor<boolean>, isPresent: Accessor<boolean>, close: () => void) {
+    /** Follow the window of an overlay: whether it takes the focus, is on the page and fills it. */
+    constructor(
+        isFocusing: Accessor<boolean>,
+        isPresent: Accessor<boolean>,
+        close: () => void,
+        isFilling: Accessor<boolean> = () => false,
+    ) {
         // rise in a compact window, over its keyboard
         const pageWindow = usePageWindow();
         this.#bottom = pageWindow.bottom;
         this.#frame = pageWindow.frame;
         this.isShown = createMemo(() => pageWindow.size() === "compact" && isFocusing());
+        this.isFull = () => this.isShown() && isFilling();
 
         // follow the keyboard
         const covered = createMemo(() => (isPresent() ? createKeyboardInset() : undefined));
@@ -255,6 +278,8 @@ export class OverlaySheet {
             styles.sheet,
             styles.room(`${String(this.#bottom())}px`),
             this.#frame !== null && styles.framed(this.#frame.anchor, this.#frame.radius),
+            this.isFull() && styles.full,
+            this.isFull() && this.#frame !== null && styles.framedFull(this.#frame.anchor),
             covered > 0 && styles.covering(`${String(covered)}px`),
             this.swipe.style(),
             keyboard > 0 &&

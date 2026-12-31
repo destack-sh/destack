@@ -126,6 +126,10 @@ const styles = style.create({
     closeSheet: {
         top: `calc(${space[5]} + ${space[3]} + ${text.baseFontSize} * ${text.baseLineHeight} / 2 - ${size[2]} / 2)`,
     },
+    // keep it on the title's line below the clock of a phone
+    closeFull: {
+        top: `calc(max(${space.surfaceInset}, env(safe-area-inset-top)) + ${text.baseFontSize} * ${text.baseLineHeight} / 2 - ${size[2]} / 2)`,
+    },
     header: {
         display: "flex",
         flexDirection: "column",
@@ -312,8 +316,8 @@ export interface DialogContentAttributes extends Omit<
     JSX.DialogHtmlAttributes<HTMLDialogElement>,
     "class" | "onClose"
 > {
-    /** Where it stands: in the window or a compact one's sheet by default, else by its styles. */
-    readonly placement?: "window" | "custom";
+    /** Where it stands: a sheet on a phone, over the whole window as `full`, or by its styles. */
+    readonly placement?: "window" | "full" | "custom";
     /** Whether the content stays rendered while the dialog is closed, for opening it at once. */
     readonly keepMounted?: boolean;
     /** The StyleX styles applied after the dialog's styles. */
@@ -445,6 +449,7 @@ export const DialogContent = defineComponent({
                 properties.placement !== "custom" && dialog.isModal() && !dialog.state.isAdopted(),
             () => dialog.state.isPresent(),
             () => dialog.close(),
+            () => properties.placement === "full",
         );
 
         // show or close the dialog element as the state changes
@@ -517,7 +522,7 @@ export const DialogContent = defineComponent({
                                         properties.keepMounted === true || dialog.state.isPresent()
                                     }
                                 >
-                                    <Show when={sheet.isShown()}>
+                                    <Show when={sheet.isShown() && !sheet.isFull()}>
                                         <OverlaySheetHeader sheet={sheet} title={undefined} />
                                     </Show>
                                     <OverlaySheetContext value={sheet}>
@@ -535,7 +540,9 @@ export const DialogContent = defineComponent({
                                             }
                                             xstyle={[
                                                 styles.close,
-                                                sheet.isShown() && styles.closeSheet,
+                                                sheet.isFull()
+                                                    ? styles.closeFull
+                                                    : sheet.isShown() && styles.closeSheet,
                                             ]}
                                         >
                                             <Icon icon="x" />

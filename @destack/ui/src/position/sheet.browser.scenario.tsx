@@ -1,6 +1,7 @@
 import { defineScenario } from "@destack/scenario";
 import { type JSX, PageWindow, PageWindowContext } from "@destack/view";
 import { viewInteraction } from "@destack/view/scenario";
+import { Dialog, DialogContent, DialogTitle } from "../dialog/index.ts";
 import {
     DropdownMenu,
     DropdownMenuContent,
@@ -142,6 +143,37 @@ export const popoverSheetInFrame = defineScenario({
                     is: "20px",
                 },
             ],
+        },
+    ],
+});
+
+/** A dialog to write in on a phone, over the whole window. */
+export const dialogFull = defineScenario({
+    of: Dialog,
+    interaction: viewInteraction,
+    name: "full",
+    layout: "fullscreen",
+    globals: { device: "phone" },
+    render: () => (
+        <Dialog defaultOpen>
+            <DialogContent placement="full">
+                <DialogTitle>New note</DialogTitle>
+                <Input aria-label="Title" />
+            </DialogContent>
+        </Dialog>
+    ),
+    when: [
+        {
+            wait: 0,
+            then: [
+                { style: "width", of: { role: "dialog" }, is: "393px" },
+                { style: "height", of: { role: "dialog" }, is: "852px" },
+                { style: "border-top-left-radius", of: { role: "dialog" }, is: "0px" },
+            ],
+        },
+        {
+            click: { role: "button", name: "Close" },
+            then: [{ count: { role: "dialog" }, is: 0 }],
         },
     ],
 });

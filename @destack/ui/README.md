@@ -1297,6 +1297,14 @@ Parts adapt to the size of their window and pane, so an app leaves widths to the
 | `medium`   | below 1024 px | a pane's inspector opens over its content                         |
 | `expanded` | from 1024 px  | the regions stand beside the content                              |
 
+In a compact window, what a person does in an overlay decides how it opens.
+
+| What the person does       | How it opens             | Which part                                                |
+| -------------------------- | ------------------------ | --------------------------------------------------------- |
+| chooses or confirms        | a sheet from the bottom  | `Popover`, `DropdownMenu`, `DialogContent`, `AlertDialog` |
+| writes or searches         | the whole window         | `DialogContent` with `placement="full"`                   |
+| types `/` or `@` in a text | a small menu at the text | `TextEditor`                                              |
+
 A part reads the size of its window, the width of its pane, or the pointer.
 
 | Source                   | What it describes                                            |
