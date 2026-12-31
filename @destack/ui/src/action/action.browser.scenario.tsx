@@ -58,6 +58,25 @@ export const actionCreateOpen = defineScenario({
     ],
 });
 
+/** The creation of an object on a phone, over the whole window. */
+export const actionCreateOnPhone = defineScenario({
+    of: wiki,
+    interaction: viewInteraction,
+    name: "createOnPhone",
+    from: actionNotes,
+    parameters: {},
+    globals: { device: "phone" },
+    when: [
+        {
+            click: { role: "button", name: "New note" },
+            then: [
+                { focused: {}, is: "Title" },
+                { style: "height", of: { role: "dialog" }, is: "852px" },
+            ],
+        },
+    ],
+});
+
 /** Save a note as a template, then make it the default. */
 export const actionCreateFromDefaultTemplate = defineScenario({
     of: wiki,

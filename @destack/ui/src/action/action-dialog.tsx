@@ -218,6 +218,7 @@ const styles = style.create({
     form: {
         display: "flex",
         flexDirection: "column",
+        flexGrow: 1,
         gap: space[4],
         minHeight: 0,
     },
@@ -237,6 +238,7 @@ const styles = style.create({
     creation: {
         display: "flex",
         flexDirection: "column",
+        flexGrow: 1,
         rowGap: space[4],
         minHeight: 0,
     },
@@ -245,6 +247,7 @@ const styles = style.create({
         display: "flex",
         flexDirection: "column",
         gap: space[4],
+        marginBlockStart: "auto",
     },
     row: {
         flexDirection: "row",
@@ -1204,8 +1207,12 @@ function ActionForm(properties: {
     const files =
         type === undefined ? null : { collection: useClient({ type }).type, object: null };
 
-    // create by a round button under a thumb in a compact window, else by a named one
+    // fill a compact window to create an object or write a text
     const pageWindow = usePageWindow();
+    const isText = inputs.some((input) => richTextOf(input.type) !== undefined);
+    const isFilling = isText && untrack(pageWindow.size) === "compact";
+
+    // create by a round button under a thumb in a compact window, else by a named one
     const isRound = () => isCreation && pageWindow.size() === "compact";
     const submission = (): JSX.Element => (
         <Show
@@ -1307,9 +1314,9 @@ function ActionForm(properties: {
         }
     };
 
-    // stand beside the control the person pressed, except a new object's composer
+    // stand beside the control the person pressed, except a composer
     const { anchor } = question;
-    if (anchor !== null && ActionQuestion.isBeside(question)) {
+    if (anchor !== null && !isFilling && ActionQuestion.isBeside(question)) {
         return (
             <Popover open={properties.prompt.isOpen()} onOpenChange={close}>
                 <PopoverContent anchor={anchor} align="start" xstyle={styles.anchored}>
@@ -1324,7 +1331,7 @@ function ActionForm(properties: {
 
     return (
         <Dialog open={properties.prompt.isOpen()} onOpenChange={close}>
-            <DialogContent>
+            <DialogContent placement={isCreation || isText ? "full" : "window"}>
                 <DialogHeader>
                     <DialogTitle xstyle={isCreation && [typography.text.sm, styles.kicker]}>
                         {locale().render(action.title)}
