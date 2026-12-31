@@ -6,6 +6,7 @@ import { PackageVersion } from "@destack/package";
 import { type BuildReader, MemoryBuild } from "@destack/package/manifest";
 import { type JsonObject, type JsonValue, nth, present } from "@destack/schema";
 import {
+    type Busy,
     COLLECTION_KIND,
     type CollectionRecord,
     type CollectionType,
@@ -42,7 +43,7 @@ export class TestBridge {
     /** The records at the provider. */
     records: CollectionRecord[] = [];
     /** Answer a creation, by default with the record as it is. */
-    create: (record: CollectionRecord) => Write = (record) => ({ kind: "written", record });
+    create: (record: CollectionRecord) => Busy | Write = (record) => ({ kind: "written", record });
 
     /** Create a bridge for its types of records, parents first. */
     constructor(...records: readonly RecordType[]) {
@@ -64,7 +65,7 @@ export class TestBridge {
     }
 
     /** Create a record of the only type that the provider creates. */
-    async #create({ key, parent, values }: CreateInput): Promise<Write> {
+    async #create({ key, parent, values }: CreateInput): Promise<Busy | Write> {
         // answer the creation
         const { reference } = nth(this.creates, 0);
         const answer = this.create({
