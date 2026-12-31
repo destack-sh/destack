@@ -1568,42 +1568,39 @@ export class LocalUniverse {
             status: "enrolled",
         };
         const located = await environment.files.realPath(directory);
-        started = stack.use(
-            await Computer.start({
-                isolation: "sandbox",
-                isPublicOnly: false,
-                mail: mailConnector(
-                    "print",
-                    new PrintTransport((text) => environment.process.stdout.write(text)),
-                ),
-                publishers: [PLATFORM.handle, ...PLATFORM.publishers],
-                entitlements: "ignore",
-                domain: LOOPBACK_DOMAIN,
-                directory: located,
-                universe: deployment.universe.origin,
-                port: Number(origin.port),
-                environment,
-                localObjects: DESKTOP_OBJECTS,
-                ...distribution,
-                trees: Computer.ownedTrees(located),
-                keychain,
-                toolchain: async () =>
-                    (await import("@destack/package/toolchain")).Toolchain.workspace(),
-                configure: async (...args) =>
-                    (await import("@destack/check")).configurePackage(...args),
-                machineId: id,
-                enrollment,
-                process: {
-                    version: deployment.name,
-                    pid: environment.process.id,
-                    startedAt: environment.clock.now(),
-                },
-                shutdown: () =>
-                    this.scope.log.info("platform.machine.signaled", {
-                        "platform.machine.name": name,
-                    }),
-            }),
-        );
+        started = await Computer.launch(environment, stack, async () => ({
+            isolation: "sandbox",
+            isPublicOnly: false,
+            mail: mailConnector(
+                "print",
+                new PrintTransport((text) => environment.process.stdout.write(text)),
+            ),
+            publishers: [PLATFORM.handle, ...PLATFORM.publishers],
+            entitlements: "ignore",
+            domain: LOOPBACK_DOMAIN,
+            directory: located,
+            universe: deployment.universe.origin,
+            port: Number(origin.port),
+            localObjects: DESKTOP_OBJECTS,
+            ...distribution,
+            trees: Computer.ownedTrees(located),
+            keychain,
+            toolchain: async () =>
+                (await import("@destack/package/toolchain")).Toolchain.workspace(),
+            configure: async (...args) =>
+                (await import("@destack/check")).configurePackage(...args),
+            machineId: id,
+            enrollment,
+            process: {
+                version: deployment.name,
+                pid: environment.process.id,
+                startedAt: environment.clock.now(),
+            },
+            shutdown: () =>
+                this.scope.log.info("platform.machine.signaled", {
+                    "platform.machine.name": name,
+                }),
+        }));
 
         return started;
     }
