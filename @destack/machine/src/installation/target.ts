@@ -48,7 +48,6 @@ import { Digest, type DigestCrypto, Identifier, present, schema, Version } from 
 import { ObjectReference, replicaKey, Scope, type Subject } from "@destack/sync";
 import { channel, packageObject, type Release, release } from "@destack/registry/object";
 import { principal } from "@destack/access";
-import registryPackage from "@destack/registry/package";
 import type { Binder } from "../resource/binding.ts";
 import { Account, account, claim, space } from "@destack/account/object";
 import { Failure } from "@destack/error";
@@ -67,6 +66,7 @@ export interface RevisionOptions {
         | "builds"
         | "database"
         | "machine"
+        | "localRoot"
         | "root"
         | "runBuildExport"
         | "pull"
@@ -483,11 +483,13 @@ export class InstallationTarget {
         }
         const released = current.source.kind === "release" ? current.source.version : undefined;
 
-        // compare its pinned or channel release's version at its registry
-        if (this.row.source.kind === "release" || this.row.source.kind === "channel") {
-            const version = (await readRelease(this.space.machine, this.row)).version;
+        // compare its pinned release directly, or its channel release from the space's replicated row
+        if (this.row.source.kind === "release") {
+            return this.row.source.version === released;
+        } else if (this.row.source.kind === "channel") {
+            const local = await readLocalRelease(reader, this.row);
 
-            return version === released;
+            return local !== undefined && local.version === released;
         }
         // compare the build the host or a pin selects
         else {
@@ -569,6 +571,31 @@ export class InstallationTarget {
         return { ...chosen, ...described };
     }
 
+    /** Resolve its source and pull the build it runs next before writing. */
+    async prepare(reader: Pick<Snapshot, "read">): Promise<{
+        readonly resolved: InstallationTarget | undefined;
+        readonly waiting: Report | undefined;
+        readonly pulled: SelectedBuild | undefined;
+    }> {
+        // resolve the row its source names and pull a release it follows onto the machine
+        const { target: resolved, waiting } = await this.resolve(reader);
+        const pulled = await this.space.machine.scope.span(
+            "destack.installation.pull",
+            this.attributes,
+            async () => await resolved?.pull(reader),
+        );
+
+        // pull the build it stays on, as the distribution replaces its own
+        if (pulled === undefined && !this.isDistribution && this.row.desired !== null) {
+            const desired = await InstallationRevision.build(reader, this.row.desired.id);
+            if (desired !== undefined && !(await this.space.isLoadable(desired.image))) {
+                await this.space.pull(this.row.packageId, desired.image);
+            }
+        }
+
+        return { resolved, waiting, pulled };
+    }
+
     /** Pull the release it follows, none before its package has a release. */
     async pull(reader: Pick<Snapshot, "read">): Promise<SelectedBuild | undefined> {
         // leave an installation following a build of the space
@@ -595,32 +622,25 @@ export class InstallationTarget {
             return undefined;
         }
 
-        // leave a channel's release while it is still the targeted one and the machine holds its image
+        // read the release it follows
+        const followed = shipped ?? (await readRelease(reader, this.space.machine, this.row));
+
+        // leave a channel's release the machine already has
         const current =
             this.row.desired === null
                 ? undefined
                 : await InstallationRevision.build(reader, this.row.desired.id);
-        const followed =
-            installed.source.kind === "channel"
-                ? (await readRelease(this.space.machine, this.row)).version
-                : undefined;
         if (
-            followed !== undefined &&
+            kind === "channel" &&
             current?.source.kind === "release" &&
-            current.source.version === followed &&
+            current.source.image === followed.image &&
             (await this.space.isLoadable(current.source.image))
         ) {
             return undefined;
         }
 
-        // resolve the distribution's release, or its release or channel's at its registry
-        const resolved = shipped ?? (await selectedRelease(reader, this, this.space));
-        if (resolved === undefined) {
-            return undefined;
-        }
-
         // pull its image onto the machine, which has the files of the current one
-        const { image } = resolved;
+        const { image } = followed;
         const has =
             current?.source.kind === "release"
                 ? [{ kind: "image" as const, digest: current.source.image }]
@@ -910,10 +930,7 @@ async function selectedRelease(
         return undefined;
     }
 
-    // read the release it resolved to at its registry, with its image
-    const { version, image } = await readRelease(served.machine, target.row);
-
-    return { version, image };
+    return await readRelease(snapshot, served.machine, target.row);
 }
 
 /** Describe what a build with stored types requires of its space's main database. */
@@ -969,19 +986,35 @@ async function installationStates(
     return states;
 }
 
-/** Read the release an installation resolved to, at its registry. */
-async function readRelease(
-    machine: Machine,
+/** Read the release an installation resolved to from the space's replicated rows. */
+async function readLocalRelease(
+    reader: Pick<Snapshot, "read">,
     row: Pick<Installation, "packageId" | "version">,
-): Promise<Release> {
-    // read the resolved release at its home
+): Promise<Release | undefined> {
+    // read the resolved release row from the space's local table
     const resolved = present(row.version, `the release of ${row.packageId}`);
     const home = schema.identifier("space").parse(resolved.scope);
     const id = schema.identifier("release").parse(resolved.id);
 
-    // read the release there as the machine
-    const session = await machine.session();
-    const registry = session.client(registryPackage, { partition: home, url: machine.directory });
+    return await reader.read(release.table).findFirst({ where: { scope: home, id } });
+}
 
-    return await registry.release.get({ scope: home, id });
+/** Read the version and image an installation resolved to, from the space or else its registry. */
+async function readRelease(
+    reader: Pick<Snapshot, "read">,
+    machine: Machine,
+    row: Pick<Installation, "packageId" | "version">,
+): Promise<Pick<Release, "version" | "image">> {
+    // read the space's copy
+    const local = await readLocalRelease(reader, row);
+    if (local !== undefined) {
+        return { version: local.version, image: local.image };
+    }
+
+    // read a release the space has no copy of at its registry
+    const resolved = present(row.version, `the release of ${row.packageId}`);
+    const home = schema.identifier("space").parse(resolved.scope);
+    const id = schema.identifier("release").parse(resolved.id);
+
+    return await machine.cache.readRelease(home, id);
 }

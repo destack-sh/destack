@@ -167,15 +167,10 @@ export function installationServer(
             },
             reconcile: {
                 prepare: async (call) => {
-                    // resolve the row its source names and pull a release it follows onto the machine
+                    // resolve its release and pull its builds onto the machine
                     const reader: Pick<Snapshot, "read"> = { read: (table) => call.read(table) };
                     const selected = new InstallationTarget(call.target, options.space);
-                    const { target: resolved, waiting } = await selected.resolve(reader);
-                    const pulled = await options.space.machine.scope.span(
-                        "destack.installation.pull",
-                        selected.attributes,
-                        async () => await resolved?.pull(reader),
-                    );
+                    const { resolved, waiting, pulled } = await selected.prepare(reader);
 
                     // tell a source without a release from one the space does not read yet
                     const isAsked = resolved === undefined && call.target.deletedAt === null;

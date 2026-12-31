@@ -1894,7 +1894,19 @@ export class Space {
         });
     }
 
-    /** Open an image's root build, shared across spaces via BuildCache. */
+    /** Open the root build of an image already on this machine, absent without pulling. */
+    async localRoot(image: Digest): Promise<BuildReader | undefined> {
+        if (!(await this.isLoadable(image))) {
+            return undefined;
+        }
+        const opened = await this.machine.builds.image(image);
+
+        return this.machine.cache
+            .image(image)
+            .root(() => this.machine.builds.contents(opened.root));
+    }
+
+    /** Open the root build of an image, pulling it onto this machine first when absent. */
     async root(packageId: PackageId, image: Digest): Promise<BuildReader> {
         // pull through this space, as another space's pull may wait for this one to serve
         const pulled = await this.pull(packageId, image);

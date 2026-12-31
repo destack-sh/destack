@@ -398,14 +398,29 @@ export class InstallationController {
             return { isChanged: false, error: firstError, state: current };
         }
 
-        // plan the installations that stay in one mutation, falling back per row if any fails
+        // pull the builds of several live installations at once
         const live = pending.filter((row) => row.deletedAt === null);
-        const isBatched =
-            live.length > 1 &&
-            (await InstallationController.#planBatch(served, store, live, reconciliation));
+        const failures = new Map<string, unknown>();
+        if (live.length > 1) {
+            await Promise.all(
+                live.map((row) =>
+                    new InstallationTarget(row, served)
+                        .prepare(snapshot)
+                        .catch((error: unknown) => {
+                            failures.set(row.id, error);
+                        }),
+                ),
+            );
+        }
 
-        // plan the rest one at a time, the uninstalled ones among them
-        const rest = isBatched ? pending.filter((row) => row.deletedAt !== null) : pending;
+        // plan the live installations with their builds in one mutation
+        const pulled = live.filter((row) => !failures.has(row.id));
+        const isBatched =
+            pulled.length > 1 &&
+            (await InstallationController.#planBatch(served, store, pulled, reconciliation));
+
+        // plan the others one at a time, or record why their builds are missing
+        const rest = isBatched ? pending.filter((row) => !pulled.includes(row)) : pending;
         for (const row of rest) {
             const context = ObjectController.context(
                 store,
@@ -414,10 +429,15 @@ export class InstallationController {
                 [row],
                 reconciliation,
             );
-            const failure = await InstallationController.#planOne(served, row, context);
-            if (failure !== undefined) {
-                firstError ??= failure;
-            }
+            const failure = failures.has(row.id)
+                ? await InstallationController.fail(
+                      failures.get(row.id),
+                      row,
+                      context,
+                      served.machine.scope,
+                  )
+                : await InstallationController.#planOne(served, row, context);
+            firstError ??= failure;
         }
 
         // re-read once after planning to check whether any desired revision or plan finalizer moved
@@ -1389,10 +1409,13 @@ export class InstallationController {
             return false;
         }
 
-        // compare the bindings of its declarations
+        // compare the bindings of its declarations without downloading inside the write transaction
         return await this.#span("current", async () => {
-            // read what the build declares
-            const root = await this.#options.space.root(this.#target.packageId, chosen.image);
+            // read what the build declares from local storage alone
+            const root = await this.#options.space.localRoot(chosen.image);
+            if (root === undefined) {
+                return false;
+            }
             const declarations = await root.declarations();
 
             return this.#options.binder.isCurrent(reader, this.#target, targeted, declarations);

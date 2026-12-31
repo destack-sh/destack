@@ -53,6 +53,9 @@ import { findOwnerHome } from "./registry.ts";
 /** The declarations of images a machine keeps, the least recently used dropped first. */
 const DECLARED_IMAGES = 16;
 
+/** The versions and images of releases a machine caches, about 200 bytes each. */
+const CACHED_RELEASES = 256;
+
 /** The dependency build resolutions kept per machine, least recently used dropped first. */
 const RESOLVED_DEPENDENCIES = 64;
 
@@ -219,6 +222,8 @@ export class BuildCache {
     readonly #images: Cache<BuildImageEntry>;
     /** Cached dependency resolutions by manifest digest. */
     readonly #dependencies: Cache<Promise<PackageBuild | undefined>>;
+    /** Cached versions and images of releases read at their registry, by release. */
+    readonly #versions: Cache<Pick<Release, "version" | "image">>;
     /** In-flight pulls by package, root kind, digest and runtime set. */
     readonly #pulling = new Map<string, Promise<void>>();
     /** Resolved release versions by package and version. */
@@ -250,6 +255,11 @@ export class BuildCache {
         this.#dependencies = new Cache({
             name: "machine_dependencies",
             capacity: RESOLVED_DEPENDENCIES,
+            telemetry,
+        });
+        this.#versions = new Cache({
+            name: "machine_releases",
+            capacity: CACHED_RELEASES,
             telemetry,
         });
     }
@@ -732,6 +742,24 @@ export class BuildCache {
             }));
 
         return declared.filter((type) => type.package.id === root);
+    }
+
+    /** Read a release's version and image at its registry once, as neither ever changes. */
+    readRelease(
+        home: Identifier<"space">,
+        id: Identifier<"release">,
+    ): Promise<Pick<Release, "version" | "image">> {
+        return this.#versions.load(`${home} ${id}`, async () => {
+            // read the release at its home as the machine
+            const session = await this.#options.session();
+            const registry = session.client(registryPackage, {
+                partition: home,
+                url: this.#options.directory,
+            });
+            const { version, image } = await registry.release.get({ scope: home, id });
+
+            return { version, image };
+        });
     }
 
     /** Find the release a version or channel selects at its registry, none if unpublished. */

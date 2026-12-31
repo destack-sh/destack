@@ -734,3 +734,153 @@ test("identify declared installations", async () => {
     );
     expect(installed).toEqual(declared);
 });
+
+test("create a second installation while a download hangs", async () => {
+    // publish releases of two packages
+    const fixture = await TestSpace.open();
+    await fixture.serve();
+    const firstImage = await fixture.publish(
+        await fixtureBuild(ids.package, "2026.9.0", fixture.environment.crypto),
+    );
+    const secondImage = await fixture.publish(
+        await fixtureBuild(
+            ids.homePackage,
+            "2026.9.0",
+            fixture.environment.crypto,
+            "@example/tasks",
+        ),
+    );
+
+    // block the first release's pull
+    const served = await fixture.space;
+    const pull = served.pull.bind(served);
+    const reached = Promise.withResolvers<void>();
+    const stalled = Promise.withResolvers<void>();
+    served.pull = async (packageId, image, has) => {
+        if (image === firstImage) {
+            reached.resolve();
+            await stalled.promise;
+        }
+
+        return await pull(packageId, image, has);
+    };
+
+    // start installing the first package and wait until its download hangs
+    const installer = fixture.as(fixture.owner.subject).client(installationPackage);
+    const first = await installer.installation.create({
+        scope: ids.space,
+        packageId: ids.package,
+        name: "first",
+        source: { kind: "release", version: "2026.9.0" },
+        trust: "untrusted",
+    });
+    let createdSecondName: string;
+    let secondId: Identifier<"installation">;
+    try {
+        await fixture.simulation.wait(reached.promise);
+
+        // install the second package while the first download is still hanging
+        const second = await installer.installation.create({
+            scope: ids.space,
+            packageId: ids.homePackage,
+            name: "second",
+            source: { kind: "release", version: "2026.9.0" },
+            trust: "untrusted",
+        });
+        secondId = second.id;
+        createdSecondName = (await installer.installation.get({ scope: ids.space, id: second.id }))
+            .name;
+    } finally {
+        stalled.resolve();
+    }
+
+    // verify both installations plan their releases once the first download resumes
+    await fixture.simulation.idle();
+    const [firstInstalled, secondInstalled] = await Promise.all([
+        readInstalled(fixture.database, first.id),
+        readInstalled(fixture.database, secondId),
+    ]);
+    expect({
+        secondName: createdSecondName,
+        firstDesired: firstInstalled.desired !== null,
+        secondDesired: secondInstalled.desired !== null,
+        isDistinct: firstImage !== secondImage,
+    }).toEqual({
+        secondName: "second",
+        firstDesired: true,
+        secondDesired: true,
+        isDistinct: true,
+    });
+});
+
+test("read a release at its registry once", async () => {
+    // publish one release of notes
+    const fixture = await TestSpace.open();
+    await fixture.serve();
+    await fixture.publish(await fixtureBuild(ids.package, "2026.9.0", fixture.environment.crypto));
+
+    // count the release reads of the machine
+    let releaseGets = 0;
+    const send = fixture.machine.send.bind(fixture.machine);
+    fixture.machine.send = async (request) => {
+        const { pathname } = new URL(request.url);
+        if (request.method === "GET" && /\/releases\/release-[^/]+$/u.test(pathname)) {
+            releaseGets += 1;
+        }
+
+        return await send(request);
+    };
+
+    // install notes
+    const installer = fixture.as(fixture.owner.subject).client(installationPackage);
+    await installer.installation.create({
+        scope: ids.space,
+        packageId: ids.package,
+        name: "notes",
+        source: { kind: "release", version: "2026.9.0" },
+        trust: "untrusted",
+    });
+    await fixture.simulation.idle();
+
+    expect(releaseGets).toBe(1);
+});
+
+test("start and plan a channel installation while the registry does not answer", async () => {
+    // install notes on latest so its channel and release rows are replicated locally
+    const fixture = await TestSpace.open();
+    await fixture.serve();
+    await publishNotes(fixture, "2026.12.1", ">=2026.1.0");
+    const id = await installNotes(fixture, { kind: "channel", channel: "latest" });
+    await fixture.approve(id);
+
+    // restart the machine with registry release reads failing
+    await fixture.start({});
+    let releaseGets = 0;
+    const send = fixture.machine.send.bind(fixture.machine);
+    fixture.machine.send = async (request) => {
+        const { pathname } = new URL(request.url);
+        if (request.method === "GET" && /\/releases\/release-[^/]+$/u.test(pathname)) {
+            releaseGets += 1;
+            throw new Error("registry release read refused");
+        }
+
+        return await send(request);
+    };
+
+    // serve the restarted space and re-plan the installation without contacting the registry
+    await fixture.serve();
+    const installer = fixture.as(fixture.owner.subject).client(installationPackage);
+    await installer.installation.update({ scope: ids.space, id, trust: "trusted" });
+    await fixture.approve(id);
+    const installed = await readInstalled(fixture.database, id);
+
+    expect({
+        releaseGets,
+        trust: installed.trust,
+        isCurrent: installed.current !== null && installation.progress(installed) === "current",
+    }).toEqual({
+        releaseGets: 0,
+        trust: "trusted",
+        isCurrent: true,
+    });
+});
