@@ -201,7 +201,11 @@ const styles = style.create({
         display: "flex",
         flex: 1,
         flexDirection: "column",
-        gap: space[1],
+        // set the lines of a dense row together
+        gap: {
+            default: space[1],
+            [style.when.ancestor(":is([data-size=xs])", itemMarker)]: 0,
+        },
     },
     title: {
         display: "flex",
