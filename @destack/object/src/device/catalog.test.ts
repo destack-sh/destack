@@ -108,6 +108,7 @@ test.for([
     { stored: "of another format" },
     { stored: "with an unknown value" },
     { stored: "without a type it refers to" },
+    { stored: "without a type it counts" },
 ] as const)("open with a stored type $stored and push the queued change", async ({ stored }) => {
     // declare notes and queue a notebook on a device that does not push
     const { database, home, open, start } = await openNotes();
@@ -118,6 +119,7 @@ test.for([
 
     // break one stored type
     const isNotebook = eq(typeDeclaration.key, ObjectTypeReference.key(notebook.typeReference));
+    const isNote = eq(typeDeclaration.key, ObjectTypeReference.key(note.typeReference));
     const isSpace = eq(typeDeclaration.key, ObjectTypeReference.key(space.typeReference));
     const unknown = { ...ObjectDescription.of(notebook), definition: { fields: { $other: 1 } } };
     await database.transaction(async (transaction) => {
@@ -136,8 +138,12 @@ test.for([
                 .where(isNotebook);
         }
         // delete the space the notes refer to
-        else {
+        else if (stored === "without a type it refers to") {
             await transaction.delete(typeDeclaration).where(isSpace);
+        }
+        // delete the notes that the notebook counts
+        else {
+            await transaction.delete(typeDeclaration).where(isNote);
         }
     });
 

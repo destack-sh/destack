@@ -414,9 +414,7 @@ export class RelationGraph {
         // add each type once, as the graph may list a copy of a given one
         const found = [...types];
         for (const type of found) {
-            const read = Object.values(type.rollups)
-                .flatMap((each) => Expression.rollups(each))
-                .map(({ via }) => this.related(type, via).object);
+            const read = RelationGraph.counted(type).map((via) => this.related(type, via).object);
             for (const object of read) {
                 if (!found.some((each) => each.same(object))) {
                     found.push(object);
@@ -454,20 +452,36 @@ export class RelationGraph {
         object: ObjectType,
         name: string,
     ): { readonly object: ObjectType; readonly relation: Relation } {
-        // read the relation, refusing a name the type does not relate by
-        const relation = this.relations.of(object.table)[name];
-        const target =
-            relation === undefined
-                ? undefined
-                : this.objects.find((entry) => entry.table === relation.table);
-        if (relation === undefined || target === undefined) {
+        // refuse a name the type does not relate by
+        const found = this.find(object, name);
+        if (found === undefined) {
             throw ObjectError.of(
                 "INCLUDE_INVALID",
                 `include '${name}' is invalid: unknown to object ${object.name}`,
             );
         }
 
-        return { object: target, relation };
+        return found;
+    }
+
+    /** Find the object type a relation of a type leads to, undefined for one the graph lacks. */
+    find(
+        object: ObjectType,
+        name: string,
+    ): { readonly object: ObjectType; readonly relation: Relation } | undefined {
+        const relation = this.relations.of(object.table)[name];
+        const target = this.objects.find((entry) => entry.table === relation?.table);
+
+        return relation === undefined || target === undefined
+            ? undefined
+            : { object: target, relation };
+    }
+
+    /** List the relations that the rollups of a type read. */
+    static counted(type: ObjectType): string[] {
+        const rollups = Object.values(type.rollups).flatMap((each) => Expression.rollups(each));
+
+        return [...new Set(rollups.map(({ via }) => via))];
     }
 
     /** Read a field's value type. */

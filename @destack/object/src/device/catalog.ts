@@ -105,8 +105,24 @@ export class DeviceCatalog {
                 invalid.set(scope, refused);
             }
         }
+
+        // refuse a scope's types that count a type without a description
+        const catalog = new DeviceCatalog(pool, database, instruments);
+        for (const [scope, declared] of scopes) {
+            const types = declared.flatMap(({ key }) => pool.objects.get(key) ?? []);
+            const [missing] = catalog.#references(types).missing;
+            if (missing !== undefined && !invalid.has(scope)) {
+                invalid.set(
+                    scope,
+                    ObjectError.of(
+                        "DECLARATION_INVALID",
+                        `stored types are invalid: '${missing}' is not stored with them`,
+                    ),
+                );
+            }
+        }
         if (invalid.size === 0) {
-            return new DeviceCatalog(pool, database, instruments);
+            return catalog;
         }
 
         // delete the invalid scopes' types with their follows, which their homes describe again
@@ -200,9 +216,9 @@ export class DeviceCatalog {
         this.#graph = new RelationGraph([...this.pool.objects.values()]);
     }
 
-    /** List some types with those all their rollups read. */
-    withRollups(types: readonly ObjectType[]): ObjectType[] {
-        return this.#graph.withRollups(types);
+    /** List some types with those they refer to and those their rollups read. */
+    withReferences(types: readonly ObjectType[]): ObjectType[] {
+        return this.#references(types).listed;
     }
 
     /** List the keys of some types without those that refer to a type the catalog lacks. */
@@ -300,7 +316,7 @@ export class DeviceCatalog {
         const named = [...called, ...queried.map(({ key }) => key), ...live];
         const lacking = [...new Set(named)].filter((key) => !known.has(key));
 
-        // take each with the types it refers to, leaving out one that lacks any
+        // read each with the types it refers to or counts, leaving out one that lacks any
         const missing = new Map<string, readonly string[]>();
         const types: ObjectType[] = [];
         for (const key of lacking) {
@@ -321,7 +337,7 @@ export class DeviceCatalog {
             });
         }
 
-        return this.withRollups(types).filter((type) => !served.some((each) => each.same(type)));
+        return [...new Set(types)].filter((type) => !served.some((each) => each.same(type)));
     }
 
     /** Delete the stored types nothing in their scope needs, and list the keys of the others. */
@@ -352,7 +368,7 @@ export class DeviceCatalog {
                             (key) => queries.has(key) || called.has(key),
                         ) || tables.has(type.sqlName),
                 );
-            const { listed } = this.#references(this.withRollups(types));
+            const { listed } = this.#references(types);
             const keys = new Set(
                 listed.map((type) => sync.ObjectTypeReference.key(type.typeReference)),
             );
@@ -414,6 +430,16 @@ export class DeviceCatalog {
                     missing.add(target);
                 } else {
                     pending.push(referenced);
+                }
+            }
+
+            // take each type its rollups read
+            for (const via of RelationGraph.counted(type)) {
+                const counted = this.#graph.find(type, via)?.object;
+                if (counted === undefined) {
+                    missing.add(`${key}.${via}`);
+                } else {
+                    pending.push(counted);
                 }
             }
         }

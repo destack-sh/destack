@@ -2699,7 +2699,7 @@ test("permit what the person has yet to confirm", async () => {
     );
 });
 
-test("declare the types a rollup reads", async () => {
+test("declare the types that a type counts", async () => {
     // open a device
     const simulation = testSimulation();
     const world = simulation.environment("test");
@@ -2729,6 +2729,7 @@ test("declare the types a rollup reads", async () => {
         "draft",
         "note",
         "notebook",
+        "space",
     ]);
 });
 

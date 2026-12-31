@@ -912,15 +912,15 @@ export class DeviceReplica<
             ),
         });
 
-        return this.#withRollups(declared);
+        return this.#withReferences(declared);
     }
 
-    /** List some types with the types their rollups read that the client lacks. */
-    #withRollups(types: readonly ObjectType[], catalog = this.#catalog): ObjectType[] {
+    /** List some types with those they refer to or count that the client lacks. */
+    #withReferences(types: readonly ObjectType[], catalog = this.#catalog): ObjectType[] {
         const known = this.$objects.value;
 
         return catalog
-            .withRollups(types)
+            .withReferences(types)
             .filter((type) => types.includes(type) || !known.some((each) => each.same(type)));
     }
 
@@ -1067,7 +1067,7 @@ export class DeviceReplica<
                     const known = client.$objects.value;
                     const own = upgraded.filter((type) => known.some((each) => each.same(type)));
 
-                    return [client, client.#withRollups(own, catalog)] as const;
+                    return [client, client.#withReferences(own, catalog)] as const;
                 }),
             );
 
