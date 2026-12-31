@@ -34,6 +34,8 @@ export const ActionEntry = schema.object({
             type: ObjectTypeReference,
             /** The name of the input titling the object. */
             title: schema.string().min(1),
+            /** Whether it attaches the object to the open one. */
+            isAttached: schema.boolean(),
         })
         .nullable(),
 });

@@ -4253,6 +4253,38 @@ test("drop the search results of another condition or type at once", async () =>
     expect({ conditioned, typed: container.textContent }).toEqual({ conditioned: "", typed: "" });
 });
 
+test("title only what reads by its title", () => {
+    // define a type whose untitled objects read as their time
+    const copy = defineObject(
+        {
+            name: "copy",
+            plural: "copies",
+            title: t`${plural(argument("count"), { one: "copy", other: "copies" })}`,
+            scope: board,
+            fields: {
+                title: field
+                    .string()
+                    .optional()
+                    .labeled(t`title`),
+                at: field.time().labeled(t`time`),
+            },
+            access: { permissions: { read: none() } },
+            traits: [presentable({ title: "title", time: "at" })],
+        },
+        (method) => ({ create: method.create({ permission: "read" }) }),
+    );
+    const localization = Localization.of("en", [], { timeZone: "UTC" });
+    const creates = [card, copy].map(
+        (type) =>
+            new ActionRegistry().paletteEntry(type.action("create"), null, localization).creates,
+    );
+
+    expect(creates).toEqual([
+        { type: card.typeReference, title: "title", isAttached: false },
+        null,
+    ]);
+});
+
 test("list more search results", async () => {
     // create five cards of one word on a board
     const { actions, clients } = await openPage();
@@ -4558,5 +4590,43 @@ test("find the first parent of a creation until there is one", async () => {
     expect(parents).toEqual([
         ["parent", "journal.create", { title: "Journal", timeZone: "Europe/Zurich" }],
         undefined,
+    ]);
+});
+
+test("read whether a creation attaches", () => {
+    // attach a term, which needs a parent, to a page
+    const term = defineObject(
+        {
+            name: "term",
+            plural: "terms",
+            title: t`${plural(argument("count"), { one: "term", other: "terms" })}`,
+            fields: { title: field.string() },
+            access: { permissions: { read: through("parent", "read") } },
+            traits: [nested({ in: "any", add: "write" })],
+        },
+        (method) => ({ define: method.create({ title: t`New term` }) }),
+    );
+    const page = defineObject(
+        {
+            name: "page",
+            plural: "pages",
+            title: t`${plural(argument("count"), { one: "page", other: "pages" })}`,
+            fields: {},
+            access: { permissions: { read: none(), write: none() } },
+            attachments: [term.attach({ by: "write" })],
+        },
+        (method) => ({ create: method.create({ permission: "write" }) }),
+    );
+
+    // expect one type and title, with and without a parent
+    const localization = Localization.of("en", [], { timeZone: "UTC" });
+    const registry = new ActionRegistry();
+    const creates = [...page.attachers(), term.action("define"), page.action("create")].map(
+        (action) => registry.paletteEntry(action, null, localization).creates,
+    );
+    expect(creates).toEqual([
+        { type: term.typeReference, title: "title", isAttached: true },
+        { type: term.typeReference, title: "title", isAttached: false },
+        null,
     ]);
 });

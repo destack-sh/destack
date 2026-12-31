@@ -2827,6 +2827,9 @@ export class ActionRegistry {
                   call.object.declared.icon ??
                   action.icon);
 
+        // title no object that reads as its time, such as a backup
+        const isTitled = call?.title !== undefined && call.object.presentation.time === undefined;
+
         return {
             packageId: action.package.id,
             name: action.reference.name,
@@ -2834,10 +2837,13 @@ export class ActionRegistry {
             icon: icon ?? null,
             category: category === undefined ? null : localization.render(category),
             keybindings,
-            creates:
-                call?.title === undefined
-                    ? null
-                    : { type: call.object.typeReference, title: call.title },
+            creates: isTitled
+                ? {
+                      type: call.object.typeReference,
+                      title: call.title,
+                      isAttached: call.parent !== undefined,
+                  }
+                : null,
         };
     }
 
