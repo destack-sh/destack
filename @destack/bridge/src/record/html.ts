@@ -1,3 +1,18 @@
+import { type TextBlock, type TextSpan, TextValue } from "@destack/object";
+import { schema } from "@destack/schema";
+
+/** The tag of each text mark, outermost first. */
+const STYLES = { bold: "strong", italic: "em", underline: "u", strike: "s", code: "code" } as const;
+
+/** The value of a heading. */
+const Heading = schema.looseObject({ level: schema.number().int().min(1).max(6) });
+
+/** The value of a list item. */
+const ListItem = schema.looseObject({
+    style: schema.string(),
+    start: schema.number().int().default(1),
+});
+
 /** The characters of HTML entities. */
 const ENTITIES: Readonly<Record<string, string>> = {
     "&nbsp;": " ",
@@ -162,6 +177,23 @@ export class Html {
             .trim();
     }
 
+    /**
+     * Write formatted text as HTML for an email.
+     *
+     * It supports paragraphs, headings, quotes, lists, code, dividers and text marks.
+     */
+    static of(blocks: readonly TextBlock[]): Html {
+        return new Html(blocksOf(blocks));
+    }
+
+    /** Escape the special characters of HTML, ampersands first. */
+    static encode(text: string): string {
+        return ['"', "<", ">"].reduce(
+            (before, character) => before.replaceAll(character, entityOf(character)),
+            text.replaceAll("&", "&amp;"),
+        );
+    }
+
     /** Decode the entities of a text, the ampersand last. */
     static decode(text: string): string {
         // decode numbers, except one without a character
@@ -227,4 +259,84 @@ function contentEndOf(html: string, name: string, from: number): number {
     end.lastIndex = from;
 
     return end.exec(html)?.index ?? html.length;
+}
+
+/** Find the entity of a character, or return the character. */
+function entityOf(character: string): string {
+    return Object.entries(ENTITIES).find(([, each]) => each === character)?.[0] ?? character;
+}
+
+/** Write blocks, with consecutive items in one list. */
+function blocksOf(blocks: readonly TextBlock[]): string {
+    // group consecutive list items
+    const written: string[] = [];
+    let open: "ul" | "ol" | undefined;
+    for (const block of blocks) {
+        // end the open list
+        const item = block.type === "list" ? ListItem.parse(block.value) : undefined;
+        const list = item === undefined ? undefined : item.style === "number" ? "ol" : "ul";
+        if (open !== undefined && open !== list) {
+            written.push(`</${open}>`);
+        }
+
+        // start a new list
+        if (item !== undefined && open !== list) {
+            const start = list === "ol" && item.start !== 1 ? ` start="${item.start}"` : "";
+            written.push(`<${list}${start}>`);
+        }
+        open = list;
+        written.push(blockOf(block));
+    }
+
+    return [...written, ...(open === undefined ? [] : [`</${open}>`])].join("");
+}
+
+/** Write a block and its children. */
+function blockOf({ type, value, spans, blocks }: TextBlock): string {
+    // write the text and the children
+    const text = spansOf(spans);
+    const inside = blocksOf(blocks);
+    if (type === "list") {
+        return `<li>${text}${inside}</li>`;
+    } else if (type === "heading") {
+        const { level } = Heading.parse(value);
+
+        return `<h${level}>${text}</h${level}>${inside}`;
+    } else if (type === "quote") {
+        return `<blockquote>${text}${inside}</blockquote>`;
+    } else if (type === "codeBlock") {
+        return `<pre><code>${text}</code></pre>`;
+    } else if (type === "divider") {
+        return "<hr>";
+    } else if (type === "paragraph") {
+        return `<p>${text === "" ? "<br>" : text}</p>${inside}`;
+    }
+
+    // refuse other blocks
+    throw new TypeError(`block ${type} is invalid: must be one that an email shows`);
+}
+
+/** Write spans with their marks. */
+function spansOf(spans: readonly TextSpan[]): string {
+    const written = spans.map((span) => {
+        // refuse mentions and other nodes
+        if (!("text" in span)) {
+            throw new TypeError("text is invalid: must be without mentions and other nodes");
+        }
+
+        // apply the marks, innermost first
+        const { marks = {} } = span;
+        const text = Html.encode(span.text).replaceAll("\n", "<br>");
+        const styled = Object.entries(STYLES)
+            .toReversed()
+            .filter(([name]) => marks[name] !== undefined)
+            .reduce((inner, [, tag]) => `<${tag}>${inner}</${tag}>`, text);
+
+        // add a link to an outside address
+        const link = TextValue.link.safeParse(marks["link"]);
+
+        return link.success ? `<a href="${Html.encode(link.data.href)}">${styled}</a>` : styled;
+    });
+
+    return written.join("");
 }
