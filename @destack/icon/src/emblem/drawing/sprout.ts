@@ -11,7 +11,7 @@ export const sproutEmblem: EmblemDrawing = {
             kind: "body",
             fill: "paper",
             path: "M50 40Q46 10 10 12Q12 44 50 40Z",
-            light: { x: 6, y: 0 },
+            light: { x: 10, y: 0 },
         },
         { name: "leaf2", kind: "body", fill: "hue", path: "M50 32Q54 2 90 4Q88 36 50 32Z" },
         {
@@ -19,7 +19,7 @@ export const sproutEmblem: EmblemDrawing = {
             kind: "body",
             fill: "paper",
             path: "M22 62H78L72 95H28Z",
-            light: { x: 10, y: 0 },
+            light: { x: 13, y: 0 },
         },
         {
             name: "rim",

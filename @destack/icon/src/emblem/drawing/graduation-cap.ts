@@ -10,7 +10,7 @@ export const graduationCapEmblem: EmblemDrawing = {
             kind: "body",
             fill: "hue",
             path: "M23 44V72Q50 93 77 72V44Z",
-            light: { x: 8, y: 0 },
+            light: { x: 12, y: 0 },
         },
         {
             name: "board",

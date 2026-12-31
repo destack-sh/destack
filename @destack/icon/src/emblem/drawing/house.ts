@@ -16,7 +16,7 @@ export const houseEmblem: EmblemDrawing = {
             kind: "body",
             fill: "paper",
             path: "M21.1 48.6L51.1 21.7L78.7 46.3L81.5 88.8L19.5 90.5Z",
-            light: { x: 15, y: 0 },
+            light: { x: 14, y: 0 },
         },
         {
             name: "house",

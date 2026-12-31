@@ -10,7 +10,7 @@ export const phoneEmblem: EmblemDrawing = {
             kind: "body",
             fill: "paper",
             path: "M29 44H71Q75 60 88 76Q91 80 91 85V88Q91 93 86 93H14Q9 93 9 88V85Q9 80 12 76Q25 60 29 44Z",
-            light: { x: 9, y: 0 },
+            light: { x: 17, y: 0 },
         },
         {
             name: "dial",

@@ -12,7 +12,7 @@ export const craneEmblem: EmblemDrawing = {
             kind: "body",
             fill: "paper",
             path: "M29 27L38 2L47 27V92H29Z",
-            light: { x: 5, y: 0 },
+            light: { x: 6, y: 0 },
         },
         { name: "tower", kind: "line", path: "M31 46L45 58L31 70L45 82", width: 4.6 },
         {
@@ -32,7 +32,7 @@ export const craneEmblem: EmblemDrawing = {
             kind: "body",
             fill: "paper",
             path: "M67 54L93 54Q95 54 95 56L95 74Q95 76 93 76L67 76Q65 76 65 74L65 56Q65 54 67 54Z",
-            light: { x: 6, y: 0 },
+            light: { x: 8, y: 0 },
         },
         {
             name: "foot",

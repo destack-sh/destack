@@ -17,7 +17,7 @@ export const voteEmblem: EmblemDrawing = {
             kind: "body",
             fill: "paper",
             path: "M12 53H88V88Q88 94 82 94H18Q12 94 12 88Z",
-            light: { x: 10, y: 0 },
+            light: { x: 16, y: 0 },
         },
         {
             name: "lid",

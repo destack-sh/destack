@@ -10,7 +10,7 @@ export const appWindowEmblem: EmblemDrawing = {
             kind: "body",
             fill: "paper",
             path: "M20 17H80Q89 17 89 26V75Q89 84 80 84H20Q11 84 11 75V26Q11 17 20 17Z",
-            light: { x: 13, y: 0 },
+            light: { x: 17, y: 0 },
         },
         {
             name: "body",

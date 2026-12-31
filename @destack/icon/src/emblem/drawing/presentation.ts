@@ -11,7 +11,7 @@ export const presentationEmblem: EmblemDrawing = {
             kind: "body",
             fill: "paper",
             path: "M13 22L87 22Q90 22 90 25L90 75Q90 78 87 78L13 78Q10 78 10 75L10 25Q10 22 13 22Z",
-            light: { x: 9, y: 0 },
+            light: { x: 17, y: 0 },
         },
         {
             name: "bar",

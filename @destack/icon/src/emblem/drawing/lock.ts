@@ -16,7 +16,7 @@ export const lockEmblem: EmblemDrawing = {
             kind: "body",
             fill: "paper",
             path: "M17.9 62a32.2 32.2 0 1 1 64.4 0a32.2 32.2 0 1 1 -64.4 0Z",
-            light: { x: 12, y: 6 },
+            light: { x: 13, y: 6 },
         },
         {
             name: "key",

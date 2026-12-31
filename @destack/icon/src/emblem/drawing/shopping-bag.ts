@@ -11,7 +11,7 @@ export const shoppingBagEmblem: EmblemDrawing = {
             kind: "body",
             fill: "paper",
             path: "M19 30H81L88 85Q89 93 81 93H19Q11 93 12 85Z",
-            light: { x: 12, y: 0 },
+            light: { x: 16, y: 0 },
         },
         { name: "smile", kind: "line", path: "M34 48Q35 68 50 68T65 48", width: 6.6 },
     ],

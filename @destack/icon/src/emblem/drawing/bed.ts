@@ -24,7 +24,7 @@ export const bedEmblem: EmblemDrawing = {
             kind: "body",
             fill: "hue",
             path: "M4 56H96V80Q96 88 88 88H12Q4 88 4 80Z",
-            light: { x: 12, y: 0 },
+            light: { x: 19, y: 0 },
         },
         {
             name: "fold",

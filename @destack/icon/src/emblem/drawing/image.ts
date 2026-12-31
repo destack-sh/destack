@@ -10,7 +10,7 @@ export const imageEmblem: EmblemDrawing = {
             kind: "body",
             fill: "hue",
             path: "M13 12L87 12Q92 12 92 17L92 83Q92 88 87 88L13 88Q8 88 8 83L8 17Q8 12 13 12Z",
-            light: { x: 9, y: 0 },
+            light: { x: 18, y: 0 },
         },
         {
             name: "picture",

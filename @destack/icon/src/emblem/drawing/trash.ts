@@ -10,7 +10,7 @@ export const trashEmblem: EmblemDrawing = {
             kind: "body",
             fill: "paper",
             path: "M21 36H77L73 87Q72.4 94 65.4 94H32.6Q25.6 94 25 87Z",
-            light: { x: 11, y: 0 },
+            light: { x: 13, y: 0 },
         },
         { name: "can", kind: "line", path: "M40 50L41.6 79M58 50L56.4 79", width: 5.8 },
         { name: "lid", kind: "rod", path: "M42 17L44 9L60 13L58 21", width: 8 },

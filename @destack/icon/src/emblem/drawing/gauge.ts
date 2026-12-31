@@ -10,7 +10,7 @@ export const gaugeEmblem: EmblemDrawing = {
             kind: "body",
             fill: "paper",
             path: "M5 62A45 45 0 0 1 95 62V74Q95 83 86 83H14Q5 83 5 74Z",
-            light: { x: 7, y: 3 },
+            light: { x: 18, y: 8 },
         },
         {
             name: "zone",

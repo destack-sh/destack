@@ -28,7 +28,7 @@ export const landmarkEmblem: EmblemDrawing = {
             kind: "body",
             fill: "paper",
             path: "M47 8Q50 6 53 8L91 31Q95 34 95 38V44H5V38Q5 34 9 31Z",
-            light: { x: 12, y: 0 },
+            light: { x: 19, y: 0 },
         },
         {
             name: "coin",

@@ -10,7 +10,7 @@ export const shieldEmblem: EmblemDrawing = {
             kind: "body",
             fill: "paper",
             path: "M50 5Q68 18 90 18V48Q90 80 50 97Q10 80 10 48V18Q32 18 50 5Z",
-            light: { x: 8, y: 3 },
+            light: { x: 17, y: 6 },
         },
         {
             name: "half",

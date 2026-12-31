@@ -16,7 +16,7 @@ export const sunEmblem: EmblemDrawing = {
             kind: "body",
             fill: "paper",
             path: "M23 50a27 27 0 1 1 54 0a27 27 0 1 1 -54 0Z",
-            light: { x: 7, y: 4 },
+            light: { x: 11, y: 6 },
         },
     ],
     gesture: [{ feel: "roll", turn: 360, pivot: { x: 50, y: 50 } }],

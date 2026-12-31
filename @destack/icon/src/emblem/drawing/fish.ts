@@ -10,7 +10,7 @@ export const fishEmblem: EmblemDrawing = {
             kind: "body",
             fill: "paper",
             path: "M28 14H72Q95 30 95 57C95 80 77 94 50 94S5 80 5 57Q5 30 28 14Z",
-            light: { x: 9, y: 0 },
+            light: { x: 19, y: 0 },
         },
         { name: "water", kind: "line", path: "M17 41Q27 35 37 41T57 41T80 41", width: 5 },
         {

@@ -19,7 +19,7 @@ export const tractorEmblem: EmblemDrawing = {
             kind: "body",
             fill: "paper",
             path: "M3 67a27 27 0 1 1 54 0a27 27 0 1 1 -54 0Z",
-            light: { x: 6, y: 3 },
+            light: { x: 11, y: 5 },
         },
         {
             name: "wheel1",

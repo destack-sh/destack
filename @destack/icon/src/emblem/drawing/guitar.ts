@@ -22,7 +22,7 @@ export const guitarEmblem: EmblemDrawing = {
             kind: "body",
             fill: "paper",
             path: "M50 38C63 38 70 45 68 53C67 59 78 63 78 77C78 91 66 99 50 99S22 91 22 77C22 63 33 59 32 53C30 45 37 38 50 38Z",
-            light: { x: 9, y: 0 },
+            light: { x: 13, y: 0 },
         },
         { name: "hole", kind: "mark", path: "M41 63a9 9 0 1 1 18 0a9 9 0 1 1 -18 0Z" },
         {

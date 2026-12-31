@@ -14,7 +14,7 @@ export const alarmClockEmblem: EmblemDrawing = {
             kind: "body",
             fill: "paper",
             path: "M18 54a32 32 0 1 1 64 0a32 32 0 1 1 -64 0Z",
-            light: { x: 9, y: 4 },
+            light: { x: 13, y: 6 },
         },
         { name: "hands", kind: "line", path: "M34 43L50 55L67 43", width: 7 },
         { name: "hands", kind: "mark", path: "M45 55a5 5 0 1 1 10 0a5 5 0 1 1 -10 0Z" },

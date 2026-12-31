@@ -10,7 +10,7 @@ export const washingMachineEmblem: EmblemDrawing = {
             kind: "body",
             fill: "paper",
             path: "M17 5L83 5Q90 5 90 12L90 88Q90 95 83 95L17 95Q10 95 10 88L10 12Q10 5 17 5Z",
-            light: { x: 9, y: 0 },
+            light: { x: 17, y: 0 },
         },
         {
             name: "panel",

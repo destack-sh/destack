@@ -17,7 +17,7 @@ export const pianoEmblem: EmblemDrawing = {
             kind: "body",
             fill: "paper",
             path: "M10 42L90 42Q94 42 94 46L94 80Q94 84 90 84L10 84Q6 84 6 80L6 46Q6 42 10 42Z",
-            light: { x: 0, y: 8 },
+            light: { x: 0, y: 10 },
         },
         {
             name: "keys",

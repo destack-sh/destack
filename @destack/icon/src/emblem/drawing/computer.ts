@@ -11,7 +11,7 @@ export const computerEmblem: EmblemDrawing = {
             kind: "body",
             fill: "paper",
             path: "M23 11H77Q84 11 84 18V79H16V18Q16 11 23 11Z",
-            light: { x: 9, y: 0 },
+            light: { x: 15, y: 0 },
         },
         {
             name: "body",

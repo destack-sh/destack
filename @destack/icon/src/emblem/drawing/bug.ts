@@ -10,7 +10,7 @@ export const bugEmblem: EmblemDrawing = {
             kind: "body",
             fill: "paper",
             path: "M29 24H71Q71 31 77 35Q82 39 82 47V84Q82 94 72 94H28Q18 94 18 84V47Q18 39 23 35Q29 31 29 24Z",
-            light: { x: 10, y: 0 },
+            light: { x: 14, y: 0 },
         },
         {
             name: "lid",

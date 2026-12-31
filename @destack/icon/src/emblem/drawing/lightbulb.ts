@@ -17,7 +17,7 @@ export const lightbulbEmblem: EmblemDrawing = {
             kind: "body",
             fill: "hue",
             path: "M50 4A33 33 0 0 1 70.5 63Q66 67 65 75H35Q34 67 29.5 63A33 33 0 0 1 50 4Z",
-            light: { x: 6, y: 5 },
+            light: { x: 12, y: 9 },
         },
         { name: "wire", kind: "line", path: "M43 74L39 47L50 55L61 47L57 74", width: 4.6 },
     ],

@@ -16,7 +16,7 @@ export const clipboardEmblem: EmblemDrawing = {
             kind: "body",
             fill: "paper",
             path: "M26 26L72 26Q75 26 75 29L75 84Q75 87 72 87L26 87Q23 87 23 84L23 29Q23 26 26 26Z",
-            light: { x: 8, y: 0 },
+            light: { x: 12, y: 0 },
             isFlat: true,
         },
         { name: "ticks", kind: "line", path: "M31 42L36 47L44 37M31 60L36 65L44 55", width: 6 },

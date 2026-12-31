@@ -16,7 +16,7 @@ export const dramaEmblem: EmblemDrawing = {
             kind: "body",
             fill: "paper",
             path: "M3 24Q34 35 66 22V58Q64 91 35 95Q5 91 3 58Z",
-            light: { x: 8, y: 0 },
+            light: { x: 14, y: 0 },
         },
         {
             name: "eyes",

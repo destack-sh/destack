@@ -10,7 +10,7 @@ export const pillBottleEmblem: EmblemDrawing = {
             kind: "body",
             fill: "paper",
             path: "M28 24H72V30Q82 32 82 42V86Q82 94 74 94H26Q18 94 18 86V42Q18 32 28 30Z",
-            light: { x: 10, y: 0 },
+            light: { x: 14, y: 0 },
         },
         {
             name: "label",

@@ -17,7 +17,7 @@ export const scissorsEmblem: EmblemDrawing = {
             kind: "body",
             fill: "paper",
             path: "M43 62L75 5Q84 14 78 28L56 68Z",
-            light: { x: 6, y: 0 },
+            light: { x: 9, y: 0 },
         },
         {
             name: "ring1",

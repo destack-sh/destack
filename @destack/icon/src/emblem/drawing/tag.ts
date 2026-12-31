@@ -10,7 +10,7 @@ export const tagEmblem: EmblemDrawing = {
             kind: "body",
             fill: "hue",
             path: "M12 24Q12 12 24 12H45Q50 12 54 16L91 53Q96 58 91 63L63 91Q58 96 53 91L16 54Q12 50 12 45Z",
-            light: { x: 5, y: 7 },
+            light: { x: 7, y: 9 },
         },
         {
             name: "hole",

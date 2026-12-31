@@ -11,7 +11,7 @@ export const receiptEmblem: EmblemDrawing = {
             kind: "body",
             fill: "paper",
             path: "M23 9L31 4L39 9L47 4L55 9L63 4L71 9L79 4V74Q79 95 62 95Q71 91 69 76H23Z",
-            light: { x: 8, y: 0 },
+            light: { x: 13, y: 0 },
         },
         {
             name: "text",

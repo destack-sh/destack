@@ -10,7 +10,7 @@ export const milestoneEmblem: EmblemDrawing = {
             kind: "body",
             fill: "paper",
             path: "M43 12Q43 6 50 6T57 12V92H43Z",
-            light: { x: 6, y: 0 },
+            light: { x: 5, y: 0 },
         },
         {
             name: "upper",
@@ -24,7 +24,7 @@ export const milestoneEmblem: EmblemDrawing = {
             kind: "body",
             fill: "paper",
             path: "M80 50H30L14 61.5L30 73H80Q84 73 84 69V54Q84 50 80 50Z",
-            light: { x: 11, y: 0 },
+            light: { x: 15, y: 0 },
         },
         { name: "lower", kind: "line", path: "M38 61.5H60", width: 5.4 },
     ],

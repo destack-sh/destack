@@ -18,7 +18,7 @@ export const candleEmblem: EmblemDrawing = {
             kind: "body",
             fill: "paper",
             path: "M33 46Q33 41 38 41H62Q67 41 67 46V86H33Z",
-            light: { x: 8, y: 0 },
+            light: { x: 9, y: 0 },
         },
         { name: "dish", kind: "body", fill: "hue", path: "M12 78H84Q82 95 68 95H28Q14 95 12 78Z" },
     ],

@@ -10,7 +10,7 @@ export const breadEmblem: EmblemDrawing = {
             kind: "body",
             fill: "hue",
             path: "M30 13H76Q99 15 98 34Q97 43 90 47V80Q90 89 81 89H32Z",
-            light: { x: 8, y: 0 },
+            light: { x: 15, y: 0 },
         },
         { name: "loaf", kind: "line", path: "M69 21Q76 26 76 36", width: 5.4 },
         {

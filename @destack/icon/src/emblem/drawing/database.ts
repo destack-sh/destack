@@ -10,7 +10,7 @@ export const databaseEmblem: EmblemDrawing = {
             kind: "body",
             fill: "paper",
             path: "M12 22V79A38 14 0 0 0 88 79V22Z",
-            light: { x: 11, y: 0 },
+            light: { x: 16, y: 0 },
         },
         {
             name: "bands",

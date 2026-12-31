@@ -10,14 +10,14 @@ export const bikeEmblem: EmblemDrawing = {
             kind: "body",
             fill: "paper",
             path: "M-2 67a23 23 0 1 1 46 0a23 23 0 1 1 -46 0ZM8 67a13 13 0 1 0 26 0a13 13 0 1 0 -26 0Z",
-            light: { x: 4, y: 0 },
+            light: { x: 7, y: 0 },
         },
         {
             name: "wheels",
             kind: "body",
             fill: "paper",
             path: "M56 67a23 23 0 1 1 46 0a23 23 0 1 1 -46 0ZM66 67a13 13 0 1 0 26 0a13 13 0 1 0 -26 0Z",
-            light: { x: 4, y: 0 },
+            light: { x: 7, y: 0 },
         },
         {
             name: "frame",

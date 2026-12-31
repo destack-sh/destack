@@ -10,14 +10,14 @@ export const mushroomEmblem: EmblemDrawing = {
             kind: "body",
             fill: "paper",
             path: "M37 54H63Q60 72 68 85Q70 95 58 95H42Q30 95 32 85Q40 72 37 54Z",
-            light: { x: 6, y: 0 },
+            light: { x: 9, y: 0 },
         },
         {
             name: "cap",
             kind: "body",
             fill: "hue",
             path: "M5 54Q7 7 50 7T95 54Q95 64 84 64H16Q5 64 5 54Z",
-            light: { x: 9, y: 0 },
+            light: { x: 19, y: 0 },
         },
         {
             name: "spots",

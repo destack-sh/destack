@@ -23,7 +23,7 @@ export const walletEmblem: EmblemDrawing = {
             kind: "body",
             fill: "paper",
             path: "M7 41H80Q89 41 89 50V82Q89 91 80 91H16Q7 91 7 82Z",
-            light: { x: 10, y: 0 },
+            light: { x: 17, y: 0 },
         },
         { name: "strap", kind: "body", fill: "hue", path: "M96 56V76H71Q61 76 61 66T71 56Z" },
         { name: "strap", kind: "mark", path: "M68.4 66a4.6 4.6 0 1 1 9.2 0a4.6 4.6 0 1 1 -9.2 0Z" },

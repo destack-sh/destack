@@ -10,7 +10,7 @@ export const stickyNoteEmblem: EmblemDrawing = {
             kind: "body",
             fill: "paper",
             path: "M14 14Q48 18 86 12Q83 40 87 65L64 88Q38 85 13 88Q17 50 14 14Z",
-            light: { x: 9, y: 0 },
+            light: { x: 16, y: 0 },
         },
         { name: "fold", kind: "body", fill: "hue", path: "M87 65Q74 63 65 66Q67 76 64 88Z" },
         {

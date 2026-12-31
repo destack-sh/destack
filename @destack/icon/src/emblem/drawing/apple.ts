@@ -18,7 +18,7 @@ export const appleEmblem: EmblemDrawing = {
             kind: "body",
             fill: "paper",
             path: "M50 36C58 27 71 26 78 34C86 45 81 63 73 74C67 83 59 85 50 79C41 85 33 83 27 74C19 63 14 45 22 34C29 26 42 27 50 36Z",
-            light: { x: 7, y: 0 },
+            light: { x: 14, y: 0 },
             isFlat: true,
         },
         {

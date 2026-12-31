@@ -11,7 +11,7 @@ export const targetEmblem: EmblemDrawing = {
             kind: "body",
             fill: "paper",
             path: "M9 52a39 39 0 1 1 78 0a39 39 0 1 1 -78 0Z",
-            light: { x: 9, y: 4 },
+            light: { x: 15, y: 7 },
         },
         {
             name: "ring",

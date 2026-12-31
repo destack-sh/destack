@@ -11,7 +11,7 @@ export const newspaperEmblem: EmblemDrawing = {
             kind: "body",
             fill: "paper",
             path: "M14 9H72Q77 9 77 14V82Q77 92 87 92H20Q9 92 9 82V14Q9 9 14 9Z",
-            light: { x: 8, y: 0 },
+            light: { x: 17, y: 0 },
         },
         { name: "title", kind: "line", path: "M21 23H65", width: 10 },
         {

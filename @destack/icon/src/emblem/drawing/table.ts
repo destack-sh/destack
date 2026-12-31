@@ -10,7 +10,7 @@ export const tableEmblem: EmblemDrawing = {
             kind: "body",
             fill: "paper",
             path: "M14 12H86Q94 12 94 20V80Q94 88 86 88H14Q6 88 6 80V20Q6 12 14 12Z",
-            light: { x: 9, y: 0 },
+            light: { x: 18, y: 0 },
         },
         { name: "lines", kind: "line", path: "M35 32V88M65 32V88M6 51H94M6 70H94", width: 4.6 },
         {

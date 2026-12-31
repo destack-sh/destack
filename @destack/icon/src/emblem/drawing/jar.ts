@@ -10,7 +10,7 @@ export const jarEmblem: EmblemDrawing = {
             kind: "body",
             fill: "paper",
             path: "M29 25H71Q71 32 77 36Q82 40 82 48V84Q82 94 72 94H28Q18 94 18 84V48Q18 40 23 36Q29 32 29 25Z",
-            light: { x: 8, y: 0 },
+            light: { x: 14, y: 0 },
         },
         {
             name: "coins",

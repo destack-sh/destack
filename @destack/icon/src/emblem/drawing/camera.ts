@@ -16,7 +16,7 @@ export const cameraEmblem: EmblemDrawing = {
             kind: "body",
             fill: "paper",
             path: "M14 25H33L40 13H62L69 25H86Q94 25 94 33V78Q94 86 86 86H14Q6 86 6 78V33Q6 25 14 25Z",
-            light: { x: 10, y: 0 },
+            light: { x: 18, y: 0 },
         },
         {
             name: "lens",

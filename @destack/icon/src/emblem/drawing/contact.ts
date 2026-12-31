@@ -22,7 +22,7 @@ export const contactEmblem: EmblemDrawing = {
             kind: "body",
             fill: "paper",
             path: "M24.6 19L70.4 17.8Q76.8 17.8 77 24.2L78.4 80Q78.4 86.4 72 86.6L26.4 87.8Q20 87.8 19.8 81.4L18.4 25.4Q18.4 19.2 24.6 19Z",
-            light: { x: 11, y: 0 },
+            light: { x: 13, y: 0 },
         },
         {
             name: "friend",

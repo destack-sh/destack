@@ -10,7 +10,7 @@ export const lighthouseEmblem: EmblemDrawing = {
             kind: "body",
             fill: "paper",
             path: "M34 35H66L75 88H25Z",
-            light: { x: 9, y: 0 },
+            light: { x: 12, y: 0 },
         },
         {
             name: "band",

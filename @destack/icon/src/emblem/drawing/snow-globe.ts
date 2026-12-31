@@ -16,7 +16,7 @@ export const snowGlobeEmblem: EmblemDrawing = {
             kind: "body",
             fill: "paper",
             path: "M16 44a34 34 0 1 1 68 0a34 34 0 1 1 -68 0Z",
-            light: { x: 10, y: 6 },
+            light: { x: 13, y: 7 },
         },
         {
             name: "planet",

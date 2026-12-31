@@ -10,7 +10,7 @@ export const clapperboardEmblem: EmblemDrawing = {
             kind: "body",
             fill: "paper",
             path: "M13 40L87 40Q92 40 92 45L92 87Q92 92 87 92L13 92Q8 92 8 87L8 45Q8 40 13 40Z",
-            light: { x: 10, y: 0 },
+            light: { x: 18, y: 0 },
         },
         {
             name: "band",

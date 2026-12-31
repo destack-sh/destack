@@ -10,7 +10,7 @@ export const flaskConicalEmblem: EmblemDrawing = {
             kind: "body",
             fill: "paper",
             path: "M37 12H63V38L89 82Q94 94 82 94H18Q6 94 11 82L37 38Z",
-            light: { x: 9, y: 0 },
+            light: { x: 17, y: 0 },
         },
         {
             name: "liquid",

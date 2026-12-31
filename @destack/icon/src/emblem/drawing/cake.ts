@@ -10,7 +10,7 @@ export const cakeEmblem: EmblemDrawing = {
             kind: "body",
             fill: "paper",
             path: "M3 45H97V83Q97 90 90 90H10Q3 90 3 83Z",
-            light: { x: 12, y: 0 },
+            light: { x: 19, y: 0 },
         },
         {
             name: "cream",

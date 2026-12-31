@@ -11,7 +11,7 @@ export const factoryEmblem: EmblemDrawing = {
             kind: "body",
             fill: "paper",
             path: "M5 90V46L31 28V46L57 28V46L80 30V90Z",
-            light: { x: 9, y: 0 },
+            light: { x: 16, y: 0 },
         },
         {
             name: "windows",

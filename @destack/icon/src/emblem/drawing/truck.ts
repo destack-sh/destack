@@ -17,7 +17,7 @@ export const truckEmblem: EmblemDrawing = {
             kind: "body",
             fill: "paper",
             path: "M8 16L58 16Q63 16 63 21L63 74Q63 79 58 79L8 79Q3 79 3 74L3 21Q3 16 8 16Z",
-            light: { x: 10, y: 0 },
+            light: { x: 13, y: 0 },
         },
         {
             name: "wheel",

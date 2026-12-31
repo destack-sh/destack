@@ -12,7 +12,7 @@ export const webcamEmblem: EmblemDrawing = {
             kind: "body",
             fill: "paper",
             path: "M15 41a35 35 0 1 1 70 0a35 35 0 1 1 -70 0Z",
-            light: { x: 9, y: 5 },
+            light: { x: 13, y: 7 },
         },
         {
             name: "eye",

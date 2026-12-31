@@ -16,7 +16,7 @@ export const luggageEmblem: EmblemDrawing = {
             kind: "body",
             fill: "paper",
             path: "M22 20L78 20Q87 20 87 29L87 81Q87 90 78 90L22 90Q13 90 13 81L13 29Q13 20 22 20Z",
-            light: { x: 10, y: 0 },
+            light: { x: 16, y: 0 },
         },
         {
             name: "straps",

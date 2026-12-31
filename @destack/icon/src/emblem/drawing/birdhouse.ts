@@ -16,7 +16,7 @@ export const birdhouseEmblem: EmblemDrawing = {
             kind: "body",
             fill: "paper",
             path: "M19 40L50 14L81 40V84H19Z",
-            light: { x: 11, y: 0 },
+            light: { x: 14, y: 0 },
         },
         { name: "hole", kind: "mark", path: "M39 51a11 11 0 1 1 22 0a11 11 0 1 1 -22 0Z" },
         { name: "perch", kind: "rod", path: "M50 71V72", width: 11 },

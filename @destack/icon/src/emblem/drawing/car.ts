@@ -10,7 +10,7 @@ export const carEmblem: EmblemDrawing = {
             kind: "body",
             fill: "hue",
             path: "M3 64Q3 50 17 47Q26 17 50 17T81 47Q97 50 97 64V74Q97 79 91 79H9Q3 79 3 74Z",
-            light: { x: 9, y: 0 },
+            light: { x: 19, y: 0 },
         },
         {
             name: "windows",

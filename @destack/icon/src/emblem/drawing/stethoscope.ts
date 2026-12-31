@@ -22,7 +22,7 @@ export const stethoscopeEmblem: EmblemDrawing = {
             kind: "body",
             fill: "paper",
             path: "M68 45a9 9 0 1 1 18 0a9 9 0 1 1 -18 0Z",
-            light: { x: 4, y: 0 },
+            light: { x: 6, y: 0 },
             isFlat: true,
         },
     ],

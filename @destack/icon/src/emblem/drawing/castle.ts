@@ -12,7 +12,7 @@ export const castleEmblem: EmblemDrawing = {
             kind: "body",
             fill: "paper",
             path: "M4 94V28H12V37H20V28H30V60H41V52H46V60H54V52H59V60H70V28H80V37H88V28H96V94Z",
-            light: { x: 9, y: 0 },
+            light: { x: 19, y: 0 },
         },
         {
             name: "gate",

@@ -11,7 +11,7 @@ export const briefcaseEmblem: EmblemDrawing = {
             kind: "body",
             fill: "paper",
             path: "M17 27L83 27Q92 27 92 36L92 79Q92 88 83 88L17 88Q8 88 8 79L8 36Q8 27 17 27Z",
-            light: { x: 11, y: 0 },
+            light: { x: 18, y: 0 },
         },
         {
             name: "flap",

@@ -23,7 +23,7 @@ export const folderEmblem: EmblemDrawing = {
             kind: "body",
             fill: "paper",
             path: "M7 51H91V80Q91 90 81 90H17Q7 90 7 80Z",
-            light: { x: 13, y: 0 },
+            light: { x: 18, y: 0 },
         },
         { name: "front", kind: "line", path: "M21 76H42", width: 5.6 },
     ],

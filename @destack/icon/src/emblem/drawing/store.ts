@@ -10,7 +10,7 @@ export const storeEmblem: EmblemDrawing = {
             kind: "body",
             fill: "paper",
             path: "M16 38L84 38Q87 38 87 41L87 89Q87 92 84 92L16 92Q13 92 13 89L13 41Q13 38 16 38Z",
-            light: { x: 9, y: 0 },
+            light: { x: 16, y: 0 },
         },
         { name: "door", kind: "mark", path: "M56 91V63Q56 60 59 60H70Q73 60 73 63V91Z" },
         {

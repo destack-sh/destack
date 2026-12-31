@@ -16,7 +16,7 @@ export const boneEmblem: EmblemDrawing = {
             kind: "body",
             fill: "hue",
             path: "M16 54H84L95 86Q97 93 90 93H10Q3 93 5 86Z",
-            light: { x: 11, y: 0 },
+            light: { x: 19, y: 0 },
         },
         {
             name: "paw",

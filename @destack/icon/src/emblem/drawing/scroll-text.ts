@@ -10,7 +10,7 @@ export const scrollTextEmblem: EmblemDrawing = {
             kind: "body",
             fill: "paper",
             path: "M22 20H78V80H22Z",
-            light: { x: 9, y: 0 },
+            light: { x: 13, y: 0 },
         },
         { name: "text", kind: "line", path: "M34 39H65M34 51H52", width: 5.6 },
         {

@@ -22,7 +22,7 @@ export const cookingPotEmblem: EmblemDrawing = {
             kind: "body",
             fill: "paper",
             path: "M11 40H89V76Q89 92 73 92H27Q11 92 11 76Z",
-            light: { x: 11, y: 0 },
+            light: { x: 17, y: 0 },
         },
         {
             name: "knob",

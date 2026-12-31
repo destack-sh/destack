@@ -18,7 +18,7 @@ export const typewriterEmblem: EmblemDrawing = {
             kind: "body",
             fill: "paper",
             path: "M19 52H81L91 84Q92.4 91 85 91H15Q7.6 91 9 84Z",
-            light: { x: 9, y: 0 },
+            light: { x: 17, y: 0 },
         },
         { name: "keys", kind: "mark", path: "M27 64.6a4 4 0 1 1 8 0a4 4 0 1 1 -8 0Z" },
         { name: "keys", kind: "mark", path: "M39.6 64.6a4 4 0 1 1 8 0a4 4 0 1 1 -8 0Z" },

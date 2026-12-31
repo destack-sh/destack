@@ -10,7 +10,7 @@ export const hardHatEmblem: EmblemDrawing = {
             kind: "body",
             fill: "paper",
             path: "M14 66C14 38 29 22 50 22S86 38 86 66Z",
-            light: { x: 11, y: 0 },
+            light: { x: 15, y: 0 },
         },
         {
             name: "ridge",

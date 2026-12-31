@@ -11,7 +11,7 @@ export const wineEmblem: EmblemDrawing = {
             kind: "body",
             fill: "paper",
             path: "M22 4H78Q86 56 50 58Q14 56 22 4Z",
-            light: { x: 9, y: 0 },
+            light: { x: 13, y: 0 },
         },
         {
             name: "drink",

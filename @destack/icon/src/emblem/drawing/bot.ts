@@ -18,7 +18,7 @@ export const botEmblem: EmblemDrawing = {
             kind: "body",
             fill: "paper",
             path: "M25 28H75Q86 28 86 39V75Q86 86 75 86H25Q14 86 14 75V39Q14 28 25 28Z",
-            light: { x: 12, y: 0 },
+            light: { x: 15, y: 0 },
         },
         {
             name: "body",

@@ -11,7 +11,7 @@ export const microscopeEmblem: EmblemDrawing = {
             kind: "body",
             fill: "paper",
             path: "M37.5 3.8L52.9 8.2Q56.7 9.3 55.6 13.2L43.5 55.5Q42.4 59.3 38.5 58.2L23.1 53.8Q19.3 52.7 20.4 48.8L32.5 6.5Q33.6 2.7 37.5 3.8Z",
-            light: { x: 6, y: 0 },
+            light: { x: 9, y: 0 },
         },
         {
             name: "eyepiece",
@@ -30,7 +30,7 @@ export const microscopeEmblem: EmblemDrawing = {
             kind: "body",
             fill: "paper",
             path: "M18 81L82 81Q88 81 88 87L88 89Q88 95 82 95L18 95Q12 95 12 89L12 87Q12 81 18 81Z",
-            light: { x: 9, y: 0 },
+            light: { x: 16, y: 0 },
         },
     ],
     gesture: [{ parts: ["tube", "eyepiece"], shift: { x: 2, y: -6 } }],

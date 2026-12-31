@@ -17,7 +17,7 @@ export const backpackEmblem: EmblemDrawing = {
             kind: "body",
             fill: "paper",
             path: "M15 46Q15 11 50 11T85 46V83Q85 95 73 95H27Q15 95 15 83Z",
-            light: { x: 9, y: 0 },
+            light: { x: 15, y: 0 },
         },
         {
             name: "pocket",

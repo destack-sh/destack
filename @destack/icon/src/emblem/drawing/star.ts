@@ -10,7 +10,7 @@ export const starEmblem: EmblemDrawing = {
             kind: "body",
             fill: "hue",
             path: "M45.5 9Q50 1 54.5 9L64 29Q66 33 70 33.500L91 36.500Q99 38 93.5 44L78 60Q75 63 75.8 67L79 88Q80 97 72 93L54 83.500Q50 81.5 46 83.500L28 93Q20 97 21 88L24.2 67Q25 63 22 60L6.5 44Q1 38 9 36.500L30 33.500Q34 33 36 29Z",
-            light: { x: 6, y: 6 },
+            light: { x: 13, y: 13 },
         },
         {
             name: "face",

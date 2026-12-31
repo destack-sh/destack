@@ -10,7 +10,7 @@ export const fileTextEmblem: EmblemDrawing = {
             kind: "body",
             fill: "paper",
             path: "M27 9H61L82 30V83Q82 91 74 91H27Q19 91 19 83V17Q19 9 27 9Z",
-            light: { x: 12, y: 0 },
+            light: { x: 14, y: 0 },
         },
         {
             name: "page",

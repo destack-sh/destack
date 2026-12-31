@@ -11,7 +11,7 @@ export const armchairEmblem: EmblemDrawing = {
             kind: "body",
             fill: "hue",
             path: "M21 62V24Q21 5 50 5T79 24V62Z",
-            light: { x: 9, y: 0 },
+            light: { x: 13, y: 0 },
         },
         { name: "back", kind: "line", path: "M39 20V44M59 20V44", width: 5 },
         {

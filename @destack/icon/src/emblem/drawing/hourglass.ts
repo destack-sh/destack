@@ -10,7 +10,7 @@ export const hourglassEmblem: EmblemDrawing = {
             kind: "body",
             fill: "paper",
             path: "M27 16H73C73 37 57 43 57 51S73 65 73 86H27C27 65 43 59 43 51S27 37 27 16Z",
-            light: { x: 8, y: 0 },
+            light: { x: 11, y: 0 },
         },
         {
             name: "sand",

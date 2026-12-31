@@ -11,7 +11,7 @@ export const searchEmblem: EmblemDrawing = {
             kind: "body",
             fill: "paper",
             path: "M10.5 43.1a32.8 32.8 0 1 1 65.5 0a32.8 32.8 0 1 1 -65.5 0Z",
-            light: { x: 10, y: 8 },
+            light: { x: 11, y: 9 },
         },
         { name: "body", kind: "line", path: "M26.3 40.9Q28.6 29.1 39.4 25.5", width: 5.6 },
     ],

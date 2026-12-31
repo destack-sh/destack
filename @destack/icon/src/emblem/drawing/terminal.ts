@@ -16,7 +16,7 @@ export const terminalEmblem: EmblemDrawing = {
             kind: "body",
             fill: "paper",
             path: "M16 9L84 9Q94 9 94 19L94 73Q94 83 84 83L16 83Q6 83 6 73L6 19Q6 9 16 9Z",
-            light: { x: 9, y: 0 },
+            light: { x: 18, y: 0 },
         },
         {
             name: "screen",

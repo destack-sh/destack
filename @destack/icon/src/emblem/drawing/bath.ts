@@ -12,7 +12,7 @@ export const bathEmblem: EmblemDrawing = {
             kind: "body",
             fill: "paper",
             path: "M8 46H92V56Q92 86 66 86H34Q8 86 8 56Z",
-            light: { x: 11, y: 0 },
+            light: { x: 18, y: 0 },
         },
         {
             name: "rim",

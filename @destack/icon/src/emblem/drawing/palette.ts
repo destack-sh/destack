@@ -10,7 +10,7 @@ export const paletteEmblem: EmblemDrawing = {
             kind: "body",
             fill: "paper",
             path: "M46 23.4C25 22.8 9.4 37.4 10.2 56.6C11 75.6 26.4 89 44.6 88C53.4 87.4 55.4 81.4 53.2 75.4C50.6 68.4 56 63.8 63 64.2L73.4 64.8C82.6 65 88 58.8 87 50.2C84.8 34 67 24 46 23.4Z",
-            light: { x: 12, y: 5 },
+            light: { x: 15, y: 6 },
         },
         {
             name: "dab0",

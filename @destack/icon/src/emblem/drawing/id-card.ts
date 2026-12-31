@@ -13,7 +13,7 @@ export const idCardEmblem: EmblemDrawing = {
             kind: "body",
             fill: "paper",
             path: "M27 35L73 35Q81 35 81 43L81 82Q81 90 73 90L27 90Q19 90 19 82L19 43Q19 35 27 35Z",
-            light: { x: 12, y: 0 },
+            light: { x: 9, y: 0 },
         },
         {
             name: "card",

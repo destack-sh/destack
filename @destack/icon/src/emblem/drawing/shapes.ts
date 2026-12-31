@@ -10,7 +10,7 @@ export const shapesEmblem: EmblemDrawing = {
             kind: "body",
             fill: "paper",
             path: "M14 53L43 53Q47 53 47 57L47 86Q47 90 43 90L14 90Q10 90 10 86L10 57Q10 53 14 53Z",
-            light: { x: 8, y: 0 },
+            light: { x: 9, y: 0 },
         },
         {
             name: "square",
@@ -29,7 +29,7 @@ export const shapesEmblem: EmblemDrawing = {
             kind: "body",
             fill: "paper",
             path: "M28.6 47.4L49.4 11.6Q51 9 52.6 11.6L73.4 47.4Z",
-            light: { x: 9, y: 0 },
+            light: { x: 11, y: 0 },
         },
     ],
     gesture: [

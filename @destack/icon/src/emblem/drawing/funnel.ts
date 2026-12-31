@@ -10,7 +10,7 @@ export const funnelEmblem: EmblemDrawing = {
             kind: "body",
             fill: "paper",
             path: "M12 25L41 60V84Q41 88 44.6 89.6L54 93.4Q59 95 59 90V60L88 25Z",
-            light: { x: 12, y: 0 },
+            light: { x: 16, y: 0 },
         },
         {
             name: "body",

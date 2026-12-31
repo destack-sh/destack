@@ -16,7 +16,7 @@ export const ticketEmblem: EmblemDrawing = {
             kind: "body",
             fill: "paper",
             path: "M8 33H92V46A9 9 0 0 0 92 64V77H8V64A9 9 0 0 0 8 46Z",
-            light: { x: 8, y: 0 },
+            light: { x: 18, y: 0 },
         },
         { name: "tear", kind: "line", path: "M68 41V45M68 53V57M68 65V69", width: 5 },
         {

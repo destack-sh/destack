@@ -10,7 +10,7 @@ export const giftEmblem: EmblemDrawing = {
             kind: "body",
             fill: "paper",
             path: "M15 49H85V86Q85 93 78 93H22Q15 93 15 86Z",
-            light: { x: 12, y: 0 },
+            light: { x: 15, y: 0 },
         },
         {
             name: "ribbon",

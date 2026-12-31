@@ -12,7 +12,7 @@ export const bookmarkEmblem: EmblemDrawing = {
             kind: "body",
             fill: "hue",
             path: "M22 7H86V74H22Q12 74 12 84V17Q12 7 22 7Z",
-            light: { x: 9, y: 0 },
+            light: { x: 16, y: 0 },
         },
         { name: "ribbon", kind: "body", fill: "paper", path: "M52 7H72V60L62 50L52 60Z" },
     ],

@@ -23,7 +23,7 @@ export const mailboxEmblem: EmblemDrawing = {
             kind: "body",
             fill: "paper",
             path: "M31 24H71Q93 24 93 46V73H31Z",
-            light: { x: 8, y: 0 },
+            light: { x: 14, y: 0 },
         },
         { name: "door", kind: "body", fill: "hue", path: "M7 48Q7 24 30 24T53 48V73H7Z" },
         { name: "letter", kind: "body", fill: "paper", path: "M-1 45L36 40L39 61L2 66Z" },

@@ -10,7 +10,7 @@ export const campfireEmblem: EmblemDrawing = {
             kind: "body",
             fill: "hue",
             path: "M50 3C54 18 77 27 77 52C77 69 65 79 50 79S23 69 23 52C23 41 29 36 32 26Q40 30 41 37C48 28 51 16 50 3Z",
-            light: { x: 8, y: 0 },
+            light: { x: 12, y: 0 },
         },
         {
             name: "flame",

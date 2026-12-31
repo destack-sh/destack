@@ -16,7 +16,7 @@ export const calendarEmblem: EmblemDrawing = {
             kind: "body",
             fill: "paper",
             path: "M16.8 38L84.1 36.4L85 77.4Q85 85.4 77 85.6L26 86.6Q17.8 86.6 17.6 78.4Z",
-            light: { x: 10, y: 0 },
+            light: { x: 15, y: 0 },
         },
         {
             name: "page",

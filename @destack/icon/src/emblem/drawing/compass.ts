@@ -16,7 +16,7 @@ export const compassEmblem: EmblemDrawing = {
             kind: "body",
             fill: "hue",
             path: "M9 54a41 41 0 1 1 82 0a41 41 0 1 1 -82 0Z",
-            light: { x: 7, y: 3 },
+            light: { x: 16, y: 7 },
         },
         {
             name: "face",

@@ -11,7 +11,7 @@ export const trainFrontEmblem: EmblemDrawing = {
             kind: "body",
             fill: "paper",
             path: "M34 4H66Q84 4 84 24V72Q84 84 72 84H28Q16 84 16 72V24Q16 4 34 4Z",
-            light: { x: 11, y: 0 },
+            light: { x: 15, y: 0 },
         },
         {
             name: "window",

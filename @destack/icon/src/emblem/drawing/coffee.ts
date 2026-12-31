@@ -12,7 +12,7 @@ export const coffeeEmblem: EmblemDrawing = {
             kind: "body",
             fill: "paper",
             path: "M8 26H80V44Q80 82 54 82H34Q8 82 8 44Z",
-            light: { x: 10, y: 0 },
+            light: { x: 15, y: 0 },
         },
         {
             name: "rim",

@@ -11,7 +11,7 @@ export const sailboatEmblem: EmblemDrawing = {
             kind: "body",
             fill: "paper",
             path: "M54 4Q86 26 90 58H54Z",
-            light: { x: 8, y: 0 },
+            light: { x: 9, y: 0 },
         },
         { name: "sail2", kind: "body", fill: "hue", path: "M42 16Q18 34 11 58H42Z" },
         { name: "hull", kind: "body", fill: "hue", path: "M3 67H97Q91 92 73 92H27Q9 92 3 67Z" },

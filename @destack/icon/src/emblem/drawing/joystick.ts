@@ -11,7 +11,7 @@ export const joystickEmblem: EmblemDrawing = {
             kind: "body",
             fill: "hue",
             path: "M32 19a18 18 0 1 1 36 0a18 18 0 1 1 -36 0Z",
-            light: { x: 5, y: 3 },
+            light: { x: 8, y: 5 },
         },
         {
             name: "collar",
@@ -24,7 +24,7 @@ export const joystickEmblem: EmblemDrawing = {
             kind: "body",
             fill: "paper",
             path: "M19 60H81Q87 60 88 65L94 87Q96 94 88 94H12Q4 94 6 87L12 65Q13 60 19 60Z",
-            light: { x: 10, y: 0 },
+            light: { x: 18, y: 0 },
         },
         { name: "button", kind: "mark", path: "M67 77a6 6 0 1 1 12 0a6 6 0 1 1 -12 0Z" },
     ],

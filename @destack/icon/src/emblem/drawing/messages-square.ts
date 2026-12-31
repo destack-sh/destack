@@ -16,7 +16,7 @@ export const messagesSquareEmblem: EmblemDrawing = {
             kind: "body",
             fill: "paper",
             path: "M20 36H58Q68 36 68 46V66Q68 76 58 76H41L24 91L26 76H20Q10 76 10 66V46Q10 36 20 36Z",
-            light: { x: 9, y: 0 },
+            light: { x: 13, y: 0 },
         },
         { name: "body", kind: "mark", path: "M21 56.4a4.4 4.4 0 1 1 8.8 0a4.4 4.4 0 1 1 -8.8 0Z" },
         {

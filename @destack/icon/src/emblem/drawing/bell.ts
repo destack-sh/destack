@@ -22,7 +22,7 @@ export const bellEmblem: EmblemDrawing = {
             kind: "body",
             fill: "paper",
             path: "M50 19C32 19 26 32 26 47C26 62 20.6 66.4 15 73.6Q12.4 79.4 19 79.4H81Q87.6 79.4 85 73.6C79.4 66.4 74 62 74 47C74 32 68 19 50 19Z",
-            light: { x: 14, y: 0 },
+            light: { x: 15, y: 0 },
         },
         {
             name: "sound",

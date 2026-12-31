@@ -23,7 +23,7 @@ export const timerEmblem: EmblemDrawing = {
             kind: "body",
             fill: "paper",
             path: "M17 57a33 33 0 1 1 66 0a33 33 0 1 1 -66 0Z",
-            light: { x: 10, y: 4 },
+            light: { x: 13, y: 5 },
         },
         {
             name: "wedge",

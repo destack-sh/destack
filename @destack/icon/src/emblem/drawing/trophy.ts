@@ -12,7 +12,7 @@ export const trophyEmblem: EmblemDrawing = {
             kind: "body",
             fill: "paper",
             path: "M23 8H77V32Q77 65 50 65T23 32Z",
-            light: { x: 11, y: 0 },
+            light: { x: 12, y: 0 },
         },
         {
             name: "star",

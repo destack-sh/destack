@@ -17,7 +17,7 @@ export const micEmblem: EmblemDrawing = {
             kind: "body",
             fill: "paper",
             path: "M50 3L50 3Q70 3 70 23L70 43Q70 63 50 63L50 63Q30 63 30 43L30 23Q30 3 50 3Z",
-            light: { x: 9, y: 0 },
+            light: { x: 10, y: 0 },
         },
         {
             name: "band",

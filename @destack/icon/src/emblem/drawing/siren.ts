@@ -17,7 +17,7 @@ export const sirenEmblem: EmblemDrawing = {
             kind: "body",
             fill: "hue",
             path: "M23 76V52A27 27 0 0 1 77 52V76Z",
-            light: { x: 6, y: 4 },
+            light: { x: 11, y: 8 },
         },
         {
             name: "bulb",
@@ -32,7 +32,7 @@ export const sirenEmblem: EmblemDrawing = {
             kind: "body",
             fill: "paper",
             path: "M17 73H83Q89 73 89 79V87Q89 93 83 93H17Q11 93 11 87V79Q11 73 17 73Z",
-            light: { x: 7, y: 0 },
+            light: { x: 17, y: 0 },
         },
     ],
     gesture: [

@@ -10,7 +10,7 @@ export const soccerBallEmblem: EmblemDrawing = {
             kind: "body",
             fill: "paper",
             path: "M6 50a44 44 0 1 1 88 0a44 44 0 1 1 -88 0Z",
-            light: { x: 8, y: 5 },
+            light: { x: 16, y: 9 },
         },
         {
             name: "patch",

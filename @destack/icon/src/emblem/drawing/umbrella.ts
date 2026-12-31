@@ -12,7 +12,7 @@ export const umbrellaEmblem: EmblemDrawing = {
             kind: "body",
             fill: "paper",
             path: "M7 58C7 35 26 21 50 21S93 35 93 58Q78 47 64 58Q50 47 36 58Q22 47 7 58Z",
-            light: { x: 11, y: 0 },
+            light: { x: 18, y: 0 },
         },
         {
             name: "canopy",

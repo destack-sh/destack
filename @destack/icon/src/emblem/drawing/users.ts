@@ -10,7 +10,7 @@ export const usersEmblem: EmblemDrawing = {
             kind: "body",
             fill: "paper",
             path: "M44 82Q44 48 66 48T92 74V78Q92 82 88 82Z",
-            light: { x: 9, y: 0 },
+            light: { x: 11, y: 0 },
         },
         {
             name: "back",
@@ -24,7 +24,7 @@ export const usersEmblem: EmblemDrawing = {
             kind: "body",
             fill: "hue",
             path: "M8 90Q8 57 37 57T66 90Q66 94 62 94H12Q8 94 8 90Z",
-            light: { x: 9, y: 0 },
+            light: { x: 13, y: 0 },
         },
         {
             name: "front",

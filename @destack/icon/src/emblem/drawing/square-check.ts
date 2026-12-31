@@ -10,7 +10,7 @@ export const squareCheckEmblem: EmblemDrawing = {
             kind: "body",
             fill: "paper",
             path: "M25.4 27.6L68.4 26.4Q76.8 26.4 77 34.8L78.2 79Q78.2 87.2 70 87.4L27.4 88.6Q19 88.6 18.8 80.2L17.6 36Q17.4 27.8 25.4 27.6Z",
-            light: { x: 14, y: 0 },
+            light: { x: 13, y: 0 },
         },
         {
             name: "tick",

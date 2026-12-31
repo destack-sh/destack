@@ -18,7 +18,7 @@ export const cashRegisterEmblem: EmblemDrawing = {
             kind: "body",
             fill: "paper",
             path: "M25 35H75Q80 35 81 40L90 72H10L19 40Q20 35 25 35Z",
-            light: { x: 10, y: 0 },
+            light: { x: 17, y: 0 },
         },
         {
             name: "keys",

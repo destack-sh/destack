@@ -12,7 +12,7 @@ export const iceCreamConeEmblem: EmblemDrawing = {
             kind: "body",
             fill: "paper",
             path: "M18 47A32 32 0 1 1 82 47Q79 61 69 54Q61 67 50 55Q39 67 31 54Q21 61 18 47Z",
-            light: { x: 9, y: 0 },
+            light: { x: 14, y: 0 },
         },
         {
             name: "cherry",

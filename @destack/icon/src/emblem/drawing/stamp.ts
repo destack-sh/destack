@@ -10,7 +10,7 @@ export const stampEmblem: EmblemDrawing = {
             kind: "body",
             fill: "paper",
             path: "M50 5C64 5 71 14 69 25C67 35 60 38 60 48V56H40V48C40 38 33 35 31 25C29 14 36 5 50 5Z",
-            light: { x: 8, y: 0 },
+            light: { x: 9, y: 0 },
         },
         {
             name: "block",

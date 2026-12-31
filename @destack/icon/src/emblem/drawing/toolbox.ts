@@ -12,7 +12,7 @@ export const toolboxEmblem: EmblemDrawing = {
             kind: "body",
             fill: "paper",
             path: "M10 46L90 46Q95 46 95 51L95 87Q95 92 90 92L10 92Q5 92 5 87L5 51Q5 46 10 46Z",
-            light: { x: 11, y: 0 },
+            light: { x: 19, y: 0 },
         },
         {
             name: "clasp",

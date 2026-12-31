@@ -11,7 +11,7 @@ export const treeDeciduousEmblem: EmblemDrawing = {
             kind: "body",
             fill: "hue",
             path: "M50 3C64 3 73 12 74 21C88 22 97 34 92 46C93 60 80 69 67 65C58 73 42 73 33 65C20 69 7 60 8 46C3 34 12 22 26 21C27 12 36 3 50 3Z",
-            light: { x: 10, y: 4 },
+            light: { x: 16, y: 7 },
         },
         { name: "crown", kind: "line", path: "M34 34Q36 27 43 25M56 48Q63 48 67 42", width: 5.4 },
     ],

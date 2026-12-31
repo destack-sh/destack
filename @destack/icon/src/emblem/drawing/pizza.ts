@@ -10,7 +10,7 @@ export const pizzaEmblem: EmblemDrawing = {
             kind: "body",
             fill: "paper",
             path: "M12 22H88L54 94Q50 100 46 94Z",
-            light: { x: 10, y: 0 },
+            light: { x: 16, y: 0 },
         },
         {
             name: "salami",

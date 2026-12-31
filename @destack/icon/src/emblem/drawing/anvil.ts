@@ -10,7 +10,7 @@ export const anvilEmblem: EmblemDrawing = {
             kind: "body",
             fill: "paper",
             path: "M9 53H67Q82 53 91 45.6V58Q83 71 65 72Q62 78 67 82.6H78V92H23V82.6H34Q39 78 36 72Q17 69 9 53Z",
-            light: { x: 0, y: 8 },
+            light: { x: 0, y: 11 },
         },
         { name: "hammer", kind: "rod", path: "M50 28L86 9", width: 8 },
         {

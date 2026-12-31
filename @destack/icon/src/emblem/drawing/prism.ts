@@ -14,7 +14,7 @@ export const prismEmblem: EmblemDrawing = {
             kind: "body",
             fill: "paper",
             path: "M43 17Q47 11 51 17L79 78Q82 86 74 86H20Q12 86 15 78Z",
-            light: { x: 11, y: 0 },
+            light: { x: 14, y: 0 },
         },
         { name: "glass", kind: "line", path: "M34 56L43 38", width: 5 },
     ],

@@ -17,7 +17,7 @@ export const bookOpenEmblem: EmblemDrawing = {
             kind: "body",
             fill: "paper",
             path: "M89 24Q65 16 50 29V84Q65 73 89 79Z",
-            light: { x: 9, y: 0 },
+            light: { x: 10, y: 0 },
         },
         { name: "page", kind: "body", fill: "paper", path: "M50 29Q53 12 74 7V58Q55 64 50 84Z" },
         { name: "text", kind: "line", path: "M20 38Q30 35 40 40M20 52Q30 49 40 54", width: 5.4 },

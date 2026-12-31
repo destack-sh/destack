@@ -17,7 +17,7 @@ export const conciergeBellEmblem: EmblemDrawing = {
             kind: "body",
             fill: "paper",
             path: "M12 72A38 42 0 0 1 88 72Z",
-            light: { x: 12, y: 0 },
+            light: { x: 16, y: 0 },
         },
         { name: "shine", kind: "line", path: "M27 60Q31 46 42 42", width: 5.4 },
         {

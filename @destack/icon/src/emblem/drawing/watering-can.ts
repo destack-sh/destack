@@ -18,7 +18,7 @@ export const wateringCanEmblem: EmblemDrawing = {
             kind: "body",
             fill: "paper",
             path: "M39 40H78L82 91H35Z",
-            light: { x: 9, y: 0 },
+            light: { x: 11, y: 0 },
         },
         {
             name: "rim",

@@ -17,7 +17,7 @@ export const megaphoneEmblem: EmblemDrawing = {
             kind: "body",
             fill: "paper",
             path: "M37 33Q61 30 78 11V82Q61 63 37 61Z",
-            light: { x: 0, y: 9 },
+            light: { x: 0, y: 15 },
         },
         { name: "back", kind: "body", fill: "hue", path: "M37 33V61H20Q8 61 8 47T20 33Z" },
         {

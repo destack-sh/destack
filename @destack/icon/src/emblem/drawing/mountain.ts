@@ -18,7 +18,7 @@ export const mountainEmblem: EmblemDrawing = {
             kind: "body",
             fill: "paper",
             path: "M5 90Q-1 90 2 84L45 33Q50 27 55 33L86 84Q88 90 82 90Z",
-            light: { x: 12, y: 0 },
+            light: { x: 18, y: 0 },
         },
         { name: "snow", kind: "line", path: "M27 56L37 62L45 53L54 63L66 54", width: 5.6 },
     ],

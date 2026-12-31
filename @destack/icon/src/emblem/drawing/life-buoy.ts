@@ -10,7 +10,7 @@ export const lifeBuoyEmblem: EmblemDrawing = {
             kind: "body",
             fill: "paper",
             path: "M10 51a40 40 0 1 1 80 0a40 40 0 1 1 -80 0ZM34 51a16 16 0 1 0 32 0a16 16 0 1 0 -32 0Z",
-            light: { x: 9, y: 5 },
+            light: { x: 15, y: 8 },
         },
         {
             name: "band",

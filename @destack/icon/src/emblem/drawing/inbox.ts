@@ -23,7 +23,7 @@ export const inboxEmblem: EmblemDrawing = {
             kind: "body",
             fill: "hue",
             path: "M10 62H34Q36.6 73 50 73T66 62H90V80Q90 88 82 88H18Q10 88 10 80Z",
-            light: { x: 10, y: 0 },
+            light: { x: 17, y: 0 },
         },
     ],
     gesture: [{ parts: ["letter"], shift: { x: 0, y: -9 } }],

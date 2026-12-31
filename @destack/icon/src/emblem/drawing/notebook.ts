@@ -16,7 +16,7 @@ export const notebookEmblem: EmblemDrawing = {
             kind: "body",
             fill: "paper",
             path: "M24 7L76 7Q82 7 82 13L82 83Q82 89 76 89L24 89Q18 89 18 83L18 13Q18 7 24 7Z",
-            light: { x: 10, y: 0 },
+            light: { x: 14, y: 0 },
         },
         {
             name: "marble",

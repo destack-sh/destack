@@ -13,7 +13,7 @@ export const lampEmblem: EmblemDrawing = {
             kind: "body",
             fill: "paper",
             path: "M33 9H67Q71 9 73 13L90 50Q92 56 86 56H14Q8 56 10 50L27 13Q29 9 33 9Z",
-            light: { x: 13, y: 0 },
+            light: { x: 17, y: 0 },
         },
         { name: "foot", kind: "body", fill: "hue", path: "M24 94Q26 81 40 81H60Q74 81 76 94Z" },
     ],

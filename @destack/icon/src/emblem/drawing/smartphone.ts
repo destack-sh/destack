@@ -10,7 +10,7 @@ export const smartphoneEmblem: EmblemDrawing = {
             kind: "body",
             fill: "paper",
             path: "M34 7H66Q76 7 76 17V83Q76 93 66 93H34Q24 93 24 83V17Q24 7 34 7Z",
-            light: { x: 9, y: 0 },
+            light: { x: 12, y: 0 },
         },
         {
             name: "body",

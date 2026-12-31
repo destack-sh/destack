@@ -11,7 +11,7 @@ export const globeEmblem: EmblemDrawing = {
             kind: "body",
             fill: "paper",
             path: "M10 43a34 34 0 1 1 68 0a34 34 0 1 1 -68 0Z",
-            light: { x: 7, y: 4 },
+            light: { x: 13, y: 7 },
         },
         {
             name: "land",

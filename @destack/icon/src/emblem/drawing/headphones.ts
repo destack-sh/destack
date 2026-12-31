@@ -29,7 +29,7 @@ export const headphonesEmblem: EmblemDrawing = {
             kind: "body",
             fill: "hue",
             path: "M81 47L84 47Q95 47 95 58L95 80Q95 91 84 91L81 91Q70 91 70 80L70 58Q70 47 81 47Z",
-            light: { x: 8, y: 0 },
+            light: { x: 7, y: 0 },
         },
     ],
     gesture: [{ turn: 9, pivot: { x: 50, y: 90 }, shift: { x: 0, y: -4 } }],

@@ -13,7 +13,7 @@ export const babyCarriageEmblem: EmblemDrawing = {
             kind: "body",
             fill: "paper",
             path: "M6 47H92Q90 78 62 78H36Q8 78 6 47Z",
-            light: { x: 10, y: 0 },
+            light: { x: 18, y: 0 },
         },
         {
             name: "wheels",

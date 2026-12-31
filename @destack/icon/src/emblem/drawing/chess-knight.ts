@@ -10,7 +10,7 @@ export const chessKnightEmblem: EmblemDrawing = {
             kind: "body",
             fill: "paper",
             path: "M31 80C30 64 48 58 46 47C38 50 32 58 23 56C13 54 12 46 17 40L30 20Q35 9 46 9L53 0L60 11C82 18 87 46 72 80Z",
-            light: { x: 10, y: 0 },
+            light: { x: 14, y: 0 },
         },
         { name: "eye", kind: "mark", path: "M39.5 26a4.5 4.5 0 1 1 9 0a4.5 4.5 0 1 1 -9 0Z" },
         { name: "mane", kind: "line", path: "M62 27Q70 42 65 58", width: 6 },

@@ -16,7 +16,7 @@ export const filesEmblem: EmblemDrawing = {
             kind: "body",
             fill: "paper",
             path: "M22.6 20L51 19L70.6 38.4L71.8 82.4Q71.8 86.6 67.6 86.8L23.6 88Q19.4 88 19.2 83.8L18.2 24.2Q18.2 20.2 22.6 20Z",
-            light: { x: 9, y: 0 },
+            light: { x: 12, y: 0 },
         },
         {
             name: "front",

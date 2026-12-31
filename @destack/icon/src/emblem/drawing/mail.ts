@@ -10,7 +10,7 @@ export const mailEmblem: EmblemDrawing = {
             kind: "body",
             fill: "paper",
             path: "M15.4 27L83 25.6Q89.4 25.6 89.6 32L90.6 75Q90.6 81.4 84.2 81.6L17 83Q10.6 83 10.4 76.6L9.4 33.4Q9.2 27.2 15.4 27Z",
-            light: { x: 10, y: 0 },
+            light: { x: 17, y: 0 },
         },
         {
             name: "flap",

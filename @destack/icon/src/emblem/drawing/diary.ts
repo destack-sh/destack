@@ -16,7 +16,7 @@ export const diaryEmblem: EmblemDrawing = {
             kind: "body",
             fill: "hue",
             path: "M23 8L73 8Q80 8 80 15L80 81Q80 88 73 88L23 88Q16 88 16 81L16 15Q16 8 23 8Z",
-            light: { x: 10, y: 0 },
+            light: { x: 14, y: 0 },
         },
         { name: "spine", kind: "mark", path: "M28 8H34V88H28Z" },
         {

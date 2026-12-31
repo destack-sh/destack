@@ -10,7 +10,7 @@ export const moonEmblem: EmblemDrawing = {
             kind: "body",
             fill: "hue",
             path: "M56 5A46 46 0 1 0 95 68A37 37 0 1 1 56 5Z",
-            light: { x: 0, y: 6 },
+            light: { x: 0, y: 19 },
         },
         {
             name: "crater",

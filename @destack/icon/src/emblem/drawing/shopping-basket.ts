@@ -11,7 +11,7 @@ export const shoppingBasketEmblem: EmblemDrawing = {
             kind: "body",
             fill: "paper",
             path: "M9 42H91L82 86Q81 93 74 93H26Q19 93 18 86Z",
-            light: { x: 10, y: 0 },
+            light: { x: 17, y: 0 },
         },
         { name: "weave", kind: "line", path: "M34 58L37 80M50 58V80M66 58L63 80", width: 5.4 },
         {

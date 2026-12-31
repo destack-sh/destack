@@ -10,7 +10,7 @@ export const mapEmblem: EmblemDrawing = {
             kind: "body",
             fill: "paper",
             path: "M10 22L24 17L37 23L52 17L66 23L79 17L91 23L88 38L92 52L88 66L91 82L77 88L63 82L49 88L35 82L22 88L9 82L12 67L8 52L12 37Z",
-            light: { x: 9, y: 0 },
+            light: { x: 11, y: 0 },
         },
         {
             name: "route",

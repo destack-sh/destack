@@ -12,7 +12,7 @@ export const tvEmblem: EmblemDrawing = {
             kind: "body",
             fill: "hue",
             path: "M14 27L86 27Q96 27 96 37L96 78Q96 88 86 88L14 88Q4 88 4 78L4 37Q4 27 14 27Z",
-            light: { x: 8, y: 0 },
+            light: { x: 19, y: 0 },
         },
         {
             name: "screen",

@@ -16,7 +16,7 @@ export const mapPinEmblem: EmblemDrawing = {
             kind: "body",
             fill: "hue",
             path: "M50 88Q17 57 17 36A33 33 0 0 1 83 36Q83 57 50 88Z",
-            light: { x: 7, y: 4 },
+            light: { x: 12, y: 7 },
         },
         {
             name: "hole",

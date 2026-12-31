@@ -23,7 +23,7 @@ export const penToolEmblem: EmblemDrawing = {
             kind: "body",
             fill: "paper",
             path: "M53 25L75 47Q73 65 34 78Q42 45 53 25Z",
-            light: { x: 6, y: 5 },
+            light: { x: 7, y: 6 },
         },
         { name: "collar", kind: "body", fill: "paper", path: "M50 24L56 17L83 44L76 50Z" },
         { name: "slit", kind: "line", path: "M37 75L52 60", width: 4.6 },

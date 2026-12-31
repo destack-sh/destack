@@ -10,7 +10,7 @@ export const creditCardEmblem: EmblemDrawing = {
             kind: "body",
             fill: "paper",
             path: "M12 19H88Q97 19 97 28V72Q97 81 88 81H12Q3 81 3 72V28Q3 19 12 19Z",
-            light: { x: 9, y: 0 },
+            light: { x: 19, y: 0 },
         },
         { name: "stripe", kind: "body", fill: "hue", path: "M3 33H97V48H3Z", isFlat: true },
         {

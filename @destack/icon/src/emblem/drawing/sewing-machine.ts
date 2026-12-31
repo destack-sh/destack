@@ -22,7 +22,7 @@ export const sewingMachineEmblem: EmblemDrawing = {
             kind: "body",
             fill: "paper",
             path: "M18 18H78Q90 18 90 30V78H66V50H36V60H16Q10 60 10 54V26Q10 18 18 18Z",
-            light: { x: 9, y: 0 },
+            light: { x: 17, y: 0 },
         },
         { name: "needle", kind: "line", path: "M23 60V73", width: 5 },
         {
