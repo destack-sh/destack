@@ -9,11 +9,12 @@ import {
     type ObjectType,
     PointSelection,
     type revision,
+    type TextRope,
     TextSpan,
     TextState,
 } from "@destack/object";
 import { TaskGroup } from "@destack/environment";
-import { JsonValue, present } from "@destack/schema";
+import { JsonValue, present, schema } from "@destack/schema";
 import { ObjectReference } from "@destack/sync";
 import {
     type Accessor,
@@ -21,13 +22,14 @@ import {
     createEffect,
     createMemo,
     createSignal,
+    type DraftState,
     For,
     type JSX,
     onCleanup,
     Show,
-    untrack,
     useAction,
     useContext,
+    useDraft,
     useEnvironment,
     useObject,
     useSelection,
@@ -228,6 +230,19 @@ export interface ActivityThreads {
 
 /** The threads of the activity around, null where nothing answers them. */
 export const ActivityThreadsContext = createContext<ActivityThreads | null>(null);
+
+/** The line a text starts with where nothing says another. */
+const PARAGRAPH = { type: "paragraph", value: null, depth: 0 };
+
+/** The words of a comment that a person writes. */
+const CommentBody = schema.array(TextSpan).readonly();
+
+/** Follow the person's unsent comment on an object, on all their devices. */
+export function useCommentDraft(
+    object: Accessor<ObjectReference>,
+): DraftState<readonly TextSpan[]> {
+    return useDraft(() => ({ object: object(), field: "comment" }), CommentBody);
+}
 
 /** The words of a comment form. */
 interface ActivityDraft {
@@ -605,6 +620,7 @@ export function ActivityThreadCard(properties: {
                         isCommentable={threads?.isAnswerable() === true}
                         isCommenting={isReplying()}
                         label={locale().render(t.context("label")`Reply`)}
+                        object={referenceOf(properties.first)}
                         onComment={async (body) =>
                             await present(threads, "a thread's verbs").reply(properties.first, body)
                         }
@@ -626,6 +642,8 @@ export function ActivityCommentList(properties: {
     readonly isCommenting: boolean;
     /** The label of the field. */
     readonly label: string;
+    /** The object the field comments on, a comment for a reply. */
+    readonly object: ObjectReference;
     /** Send the field's words, failing on a refusal. */
     readonly onComment: (body: readonly TextSpan[]) => Promise<void>;
     /** Close the field once sent or on Escape. */
@@ -658,8 +676,9 @@ export function ActivityCommentList(properties: {
                             }
                         }}
                     >
-                        <ActivityCommentField
+                        <ActivityDraftField
                             label={properties.label}
+                            object={properties.object}
                             onComment={async (body) => {
                                 await properties.onComment(body);
                                 properties.onClose();
@@ -790,59 +809,94 @@ export function ActivitySession(properties: {
 export function ActivityCommentForm(properties: {
     /** Send the comment's words, failing on a refusal. */
     readonly onComment: (body: readonly TextSpan[]) => Promise<void>;
-    /** The words it starts with. */
-    readonly body?: readonly TextSpan[];
+    /** The words not sent yet. */
+    readonly draft: DraftState<readonly TextSpan[]>;
     /** Follow whether there is nothing to send. */
     readonly onBlankChange?: ((isBlank: boolean) => void) | undefined;
     /** The frame with its field and buttons. */
     readonly children: JSX.Element;
 }): JSX.Element {
-    // start the draft from the given words
-    const draft = new LocalTextBuffer(COMMENT_TEXT);
-    const given = untrack(() => properties.body ?? []);
-    if (given.length > 0) {
-        new TextState(draft).insert(given);
-    }
+    // read the words
+    const text = new LocalTextBuffer(COMMENT_TEXT);
+    const read = (rope: TextRope = text.read()): readonly TextSpan[] | undefined => {
+        // skip a blank text
+        const words = rope.read();
+        if (words.text().trim() === "") {
+            return undefined;
+        }
 
-    // follow whether there is something to send
-    const [isBlank, setBlank] = createSignal(given.length === 0, { ownedWrite: true });
+        // drop a plain first paragraph, which an insertion writes and typing does not
+        const [first, ...rest] = words.spans(COMMENT_TEXT);
+        const isPlain =
+            first !== undefined && "node" in first && JsonValue.equals(first.node, PARAGRAPH);
+
+        return first === undefined || isPlain ? rest : [first, ...rest];
+    };
+
+    // show the draft, such as the words from another device
+    let latest: readonly TextSpan[] | undefined;
+    createEffect(
+        () => properties.draft.value(),
+        (body) => {
+            // leave the words this form wrote
+            if (JsonValue.equals(body, latest)) {
+                return;
+            }
+
+            // replace the words
+            latest = body;
+            void text.replace("");
+            if (body !== undefined && body.length > 0) {
+                new TextState(text).insert(body);
+            }
+        },
+    );
+
+    // write each change into the draft, which a blank text deletes
+    const [isBlank, setBlank] = createSignal(true, { ownedWrite: true });
     const stopping = new AbortController();
     onCleanup(() => stopping.abort());
     TaskGroup.detached(stopping.signal).run(async (signal) => {
-        for await (const rope of draft.watch(signal)) {
-            const isEmpty = rope.read().text().trim() === "";
-            setBlank(isEmpty);
-            properties.onBlankChange?.(isEmpty);
+        for await (const rope of text.watch(signal)) {
+            // follow whether there is something to send
+            const body = read(rope);
+            setBlank(body === undefined);
+            properties.onBlankChange?.(body === undefined);
+
+            // write the words
+            if (!JsonValue.equals(body, latest)) {
+                latest = body;
+                properties.draft.set(body);
+            }
         }
     });
     onCleanup(() => {
         properties.onBlankChange?.(true);
     });
 
-    // send the draft
+    // send the words
     const send = async () => {
-        // skip a blank draft
-        const written = draft.read().read();
-        if (written.text().trim() === "") {
+        // skip a blank text
+        const body = read();
+        if (body === undefined) {
             return;
         }
 
-        // clear the draft while it sends
-        const body = written.spans(COMMENT_TEXT);
-        await draft.replace("");
+        // clear the text while it sends
+        await text.replace("");
 
         // give the words back on a refusal
         try {
             await properties.onComment(body);
         } catch {
-            if (draft.read().read().text().trim() === "") {
-                new TextState(draft).insert(body);
+            if (read() === undefined) {
+                new TextState(text).insert(body);
             }
         }
     };
 
     return (
-        <ActivityDraftContext value={{ text: draft, isBlank }}>
+        <ActivityDraftContext value={{ text, isBlank }}>
             <Composer onSubmit={() => void send()}>{properties.children}</Composer>
         </ActivityDraftContext>
     );
@@ -892,8 +946,8 @@ export function ActivityCommentField(properties: {
     readonly label: string;
     /** Send the comment's words, failing on a refusal. */
     readonly onComment: (body: readonly TextSpan[]) => Promise<void>;
-    /** The words it starts with. */
-    readonly body?: readonly TextSpan[];
+    /** The words not sent yet. */
+    readonly draft: DraftState<readonly TextSpan[]>;
     /** Follow whether there is nothing to send. */
     readonly onBlankChange?: (isBlank: boolean) => void;
     /** Whether it has the focus once shown. */
@@ -906,7 +960,7 @@ export function ActivityCommentField(properties: {
     return (
         <ActivityCommentForm
             onComment={properties.onComment}
-            body={properties.body ?? []}
+            draft={properties.draft}
             onBlankChange={properties.onBlankChange}
         >
             <div data-slot="activity-comment-field" {...style.attrs(styles.answer)}>
@@ -927,15 +981,37 @@ export function ActivityCommentField(properties: {
     );
 }
 
+/** Render a field to comment that reads its draft once it opens. */
+function ActivityDraftField(properties: {
+    /** The label of the field. */
+    readonly label: string;
+    /** The object it comments on. */
+    readonly object: ObjectReference;
+    /** Send the comment's words, failing on a refusal. */
+    readonly onComment: (body: readonly TextSpan[]) => Promise<void>;
+}): JSX.Element {
+    const draft = useCommentDraft(() => properties.object);
+
+    return (
+        <ActivityCommentField
+            label={properties.label}
+            draft={draft}
+            onComment={properties.onComment}
+        />
+    );
+}
+
 /** Render a field to comment, with its send button. */
 export function ActivityComposer(properties: {
+    /** The words not sent yet. */
+    readonly draft: DraftState<readonly TextSpan[]>;
     /** Send the comment's words, failing on a refusal. */
     readonly onComment: (body: readonly TextSpan[]) => Promise<void>;
     /** The menus of its text. */
     readonly children?: JSX.Element;
 }): JSX.Element {
     return (
-        <ActivityCommentForm onComment={properties.onComment}>
+        <ActivityCommentForm draft={properties.draft} onComment={properties.onComment}>
             <ComposerFrame size="sm" variant="outline">
                 <ActivityCommentInput>{properties.children}</ActivityCommentInput>
                 <ComposerAddon>

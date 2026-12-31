@@ -5,6 +5,7 @@ import * as style from "@destack/style";
 import { color, radius, space, stroke } from "@destack/theme/tokens.stylex";
 import {
     type Accessor,
+    createDraft,
     createMemo,
     createSignal,
     For,
@@ -18,6 +19,7 @@ import {
 import {
     Activity,
     ActivityCommentField,
+    useCommentDraft,
     type ActivityCommentRow,
     ActivityThread,
 } from "../activity/index.ts";
@@ -139,21 +141,25 @@ export function ObjectCommentPopover(properties: {
             >
                 {/* A fresh field per draft */}
                 <Show when={shown()} keyed>
-                    {(started) => (
-                        <ActivityCommentField
-                            label={locale().render(t.context("label")`Comment`)}
-                            onComment={send}
-                            body={started.body}
-                            onBlankChange={setBlank}
-                            autofocus
-                        >
-                            <ObjectMentionMenu
-                                object={properties.object.type}
-                                scope={properties.object.row.scope}
-                                id={properties.object.row.id}
-                            />
-                        </ActivityCommentField>
-                    )}
+                    {(started) => {
+                        const draft = createDraft(started.body);
+
+                        return (
+                            <ActivityCommentField
+                                label={locale().render(t.context("label")`Comment`)}
+                                onComment={send}
+                                draft={draft}
+                                onBlankChange={setBlank}
+                                autofocus
+                            >
+                                <ObjectMentionMenu
+                                    object={properties.object.type}
+                                    scope={properties.object.row.scope}
+                                    id={properties.object.row.id}
+                                />
+                            </ActivityCommentField>
+                        );
+                    }}
                 </Show>
             </PopoverContent>
         </Popover>
@@ -245,6 +251,9 @@ function ObjectThread(properties: {
             : current;
     };
     const threads = useObjectThreads(() => properties.object);
+    const draft = useCommentDraft(() =>
+        comment.reference(properties.thread.scope, properties.thread.id),
+    );
     const [answer, setAnswer] = createSignal<HTMLElement | undefined>(undefined, {
         ownedWrite: true,
     });
@@ -269,6 +278,7 @@ function ObjectThread(properties: {
                 <div ref={setAnswer} {...style.attrs(styles.answer)}>
                     <ActivityCommentField
                         label={locale().render(t.context("label")`Reply`)}
+                        draft={draft}
                         onComment={async (body) => await threads.reply(properties.thread, body)}
                         onBlankChange={properties.onBlankChange}
                         autofocus

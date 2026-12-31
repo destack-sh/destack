@@ -50,6 +50,7 @@ import {
 import {
     Activity,
     ActivityComposer,
+    useCommentDraft,
     type ActivityCommentRow,
     ActivityEntry,
     ActivityMentionMenuContext,
@@ -415,17 +416,39 @@ export function ObjectActivityTimeline(
             {/* Comment field */}
             <Show when={properties.activity.isCommentable()}>
                 <div {...style.attrs(styles.end)}>
-                    <ActivityComposer onComment={properties.activity.send}>
-                        <ObjectMentionMenu
-                            object={properties.object}
-                            scope={properties.row.scope}
-                            id={properties.row.id}
-                        />
-                    </ActivityComposer>
+                    <ObjectActivityComposer
+                        object={properties.object}
+                        row={properties.row}
+                        activity={properties.activity}
+                    />
                 </div>
                 <ObjectActivityEnd activity={properties.activity} />
             </Show>
         </AsyncBoundary>
+    );
+}
+
+/** Render the field to comment on an object, with the person's draft. */
+function ObjectActivityComposer(properties: {
+    /** The object's type. */
+    readonly object: ObjectType;
+    /** The object. */
+    readonly row: ObjectRow;
+    /** The object's activity. */
+    readonly activity: ObjectActivityState;
+}): JSX.Element {
+    const draft = useCommentDraft(() =>
+        properties.object.reference(properties.row.scope, properties.row.id),
+    );
+
+    return (
+        <ActivityComposer draft={draft} onComment={properties.activity.send}>
+            <ObjectMentionMenu
+                object={properties.object}
+                scope={properties.row.scope}
+                id={properties.row.id}
+            />
+        </ActivityComposer>
     );
 }
 

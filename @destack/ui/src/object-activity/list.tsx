@@ -104,6 +104,7 @@ export function ObjectCommentList(properties: {
                 isCommentable={threads.isAnswerable()}
                 isCommenting={state.open() === properties.row.id}
                 label={locale().render(t.context("label")`Comment`)}
+                object={state.type.reference(properties.row.scope, properties.row.id)}
                 onComment={async (body) => {
                     await threads.start(body);
                 }}

@@ -897,6 +897,7 @@ Problems show as a person leaves a field and go as they fix it, and a submit foc
 
 ```tsx
 import { schema } from "@destack/schema";
+import type { ObjectReference } from "@destack/sync";
 import { Field, FieldConflict, FieldError, FieldLabel } from "@destack/ui/field";
 import { Form, FormError, FormStatus, FormSubmit } from "@destack/ui/form";
 import { Input } from "@destack/ui/input";
@@ -921,6 +922,7 @@ const TripEdits = schema.object({
 
 /** Edit a trip, keeping its edits on all the person's devices until they are saved. */
 export function EditTrip(properties: {
+    readonly object: ObjectReference;
     readonly trip: Trip;
     readonly save: (trip: Trip) => Promise<void>;
 }) {
@@ -928,7 +930,10 @@ export function EditTrip(properties: {
         values: () => properties.trip,
         schema: Trip,
         submit: (trip) => properties.save(trip),
-        draft: useDraft(() => `${properties.trip.id}/edit`, FormDraft.schema<Trip>(TripEdits)),
+        draft: useDraft(
+            () => ({ object: properties.object, field: "trip" }),
+            FormDraft.schema<Trip>(TripEdits),
+        ),
     });
 
     return (
