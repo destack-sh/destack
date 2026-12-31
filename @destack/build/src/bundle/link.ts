@@ -846,8 +846,8 @@ class BuildLink {
             : [...exported, ...pages].flatMap((each) => each.stylesheets);
         const ownAssets = exported.flatMap((each) => each.assets);
 
-        // add the reached builds' stylesheets and assets
-        const links = await resolution.links(url, reading.load);
+        // add the reached non-hosted builds' stylesheets and assets
+        const links = await resolution.links(url, reading.load, this.#hostedBuilds);
         const own = (paths: readonly string[]) => paths.map((each) => resolution.url(build, each));
         const stylesheets = [...new Set([...own(ownStylesheets), ...links.stylesheets])];
         const assets = [...new Set([...own(ownAssets), ...links.assets])];
@@ -856,13 +856,8 @@ class BuildLink {
             assets: [],
         };
         for (const file of [...stylesheets, ...assets]) {
-            // leave the host's files to its exports
-            const located = present(resolution.locate(file), `file '${file}'`);
-            if (this.#hostedBuilds.has(located.build)) {
-                continue;
-            }
-
             // find the file's published name, if any
+            const located = present(resolution.locate(file), `file '${file}'`);
             const name = await this.published(located.build, located.path);
 
             // take a published file by its name
