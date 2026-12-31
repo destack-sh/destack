@@ -95,7 +95,7 @@ export const objectShareLink = defineScenario({
             then: [
                 { count: { role: "button", name: "Anyone with the link" }, is: 1 },
                 { count: { text: "bob@example.test" }, is: 1 },
-                { count: { text: "Invited" }, is: 1 },
+                { count: { text: "Not opened yet" }, is: 1 },
                 { count: { role: "button", name: "Copy link", within: { role: "dialog" } }, is: 1 },
             ],
         },

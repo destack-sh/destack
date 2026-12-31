@@ -218,7 +218,6 @@ function iconOf(roleId: RoleId): IconName {
 const KINDS: Readonly<Record<string, Message>> = {
     agent: t.context("label")`Agent`,
     group: t.context("label")`Group`,
-    contact: t.context("label")`Invited`,
 };
 
 /** The role each permission reaches for a principal without a relationship, highest first. */
@@ -1141,10 +1140,29 @@ function ObjectShareSubject(properties: {
     };
     const kind = () => KINDS[properties.subject.type];
 
+    // say why the access gives nothing yet, or no longer
+    const isAddress = () => principal.contact.is(properties.subject);
+    const reason = () => {
+        if (properties.isEnded === true) {
+            return t.context("label")`No longer in the space`;
+        }
+
+        return isAddress() ? t.context("label")`Not opened yet` : undefined;
+    };
+
     return (
         <Item size="xs">
             <ItemMedia xstyle={properties.isEnded === true && styles.ended}>
-                <SubjectAvatar subject={properties.subject} size="sm" />
+                <Show
+                    when={isAddress()}
+                    fallback={<SubjectAvatar subject={properties.subject} size="sm" />}
+                >
+                    <Avatar aria-hidden="true" size="sm">
+                        <AvatarFallback>
+                            <Icon icon="mail" />
+                        </AvatarFallback>
+                    </Avatar>
+                </Show>
             </ItemMedia>
             <ItemContent>
                 <ItemTitle xstyle={properties.isEnded === true && styles.quiet}>
@@ -1157,10 +1175,8 @@ function ObjectShareSubject(properties: {
                 </ItemTitle>
 
                 {/* Why the access gives nothing */}
-                <Show when={properties.isEnded}>
-                    <ItemDescription>
-                        {locale().render(t.context("label")`No longer in the space`)}
-                    </ItemDescription>
+                <Show when={reason()}>
+                    {(shown) => <ItemDescription>{locale().render(shown())}</ItemDescription>}
                 </Show>
             </ItemContent>
 

@@ -1481,6 +1481,12 @@
             ],
             "translation": "Aktionen suchen"
         },
+        "1jqisrn7sfpe7": {
+            "source": "Not opened yet",
+            "context": "label",
+            "locations": ["src/object-share/object-share.tsx"],
+            "translation": "Noch nicht geöffnet"
+        },
         "1jtw678yk5tda": {
             "source": "The most elements in one row, above which they always stack.",
             "locations": ["src/switcher/switcher.tsx"],
@@ -8291,12 +8297,6 @@
             "context": "option",
             "locations": ["src/composer/composer.tsx"],
             "translation": "Erhöht"
-        },
-        "3u3im8sz2rg76": {
-            "source": "Invited",
-            "context": "label",
-            "locations": ["src/object-share/object-share.tsx"],
-            "translation": "Eingeladen"
         },
         "3u72ika9c3kbj": {
             "source": "Even out the panes",
