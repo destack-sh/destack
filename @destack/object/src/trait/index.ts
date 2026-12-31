@@ -36,7 +36,7 @@ export {
     type ResourceType,
     type Resource,
 } from "./provisioned.ts";
-export { Reversion, tracked, Tracked, type TrackedDefinition } from "./tracked.ts";
+export { RETAINED, Reversion, tracked, Tracked, type TrackedDefinition } from "./tracked.ts";
 export { nested, ParentInput } from "./nested.ts";
 export { expiring, Expiring, type ExpiryRule } from "./expiring.ts";
 export { published, Published, type PublishedDefinition } from "./published.ts";

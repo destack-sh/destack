@@ -29,6 +29,8 @@ export type NestedDefinition<
     readonly once?: boolean;
     /** Delete children with their parent, trash them with it, or refuse deleting it. */
     readonly delete?: "cascade" | "trash" | "restrict";
+    /** The tag of the hosts that these objects outlive. */
+    readonly except?: string;
     /** Whether changes of an object belong to the history of its parent of one type. */
     readonly history?: Parent extends ObjectType ? boolean : never;
     /** What an object is called inside its parent, such as sub-task, else its type's title. */
@@ -187,7 +189,9 @@ const nestedTrait: TraitBehavior<NestedDefinition & { readonly on?: readonly Att
             }
             const onDelete = options.delete ?? "cascade";
 
-            return { parents: tags.map((tag) => ({ tag, key: "parentId", onDelete })) };
+            const except = options.except === undefined ? {} : { except: options.except };
+
+            return { parents: tags.map((tag) => ({ tag, key: "parentId", onDelete, ...except })) };
         }
         // depend on nothing else
         else {

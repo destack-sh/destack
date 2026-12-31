@@ -40,7 +40,7 @@ import type { TextEdit } from "../sequence/index.ts";
 import { user } from "../../tests/fixture/schema.ts";
 import { openSpace, space, spacePrincipal } from "../test/space.ts";
 import { userContext, users } from "../../tests/fixture/user.ts";
-import { testCallKey, testServerContext } from "@destack/object/test";
+import { subjectContext, testCallKey, testServerContext } from "@destack/object/test";
 import { request, type RequestInput } from "../../tests/fixture/request.ts";
 import objectPackage from "../package.ts";
 import { relationship } from "../access/relationship.ts";
@@ -294,6 +294,37 @@ const ticket = defineObject(
     (method) => ({
         create: method.create(),
         update: method.update(),
+    }),
+);
+
+/** Badges of a person, whose history outlives them, except the drafts. */
+const badge = defineObject(
+    {
+        name: "badge",
+        plural: "badges",
+        title: t`${plural(argument("count"), { one: "badge", other: "badges" })}`,
+        scope: space,
+        fields: {
+            owner: field.reference(principal.user).caller().hidden(),
+            title: field.string().labeled(t.context("label")`title`),
+            uses: field.integer().default(0),
+        },
+        access: {
+            permissions: { read: relation("owner"), write: relation("owner") },
+        },
+        traits: [
+            tracked({
+                by: "write",
+                except: ["owner", "uses"],
+                where: { NOT: { title: { startsWith: "draft" } } },
+                isRetained: true,
+            }),
+        ],
+    },
+    (method) => ({
+        create: method.create(),
+        update: method.update(),
+        delete: method.delete(),
     }),
 );
 
@@ -932,6 +963,61 @@ test("record trash, restore, archive and unarchive as revisions", async () => {
     ]);
 });
 
+test("retain the history of a removed object", async () => {
+    // change a badge and a draft, then remove both
+    const { call, at, store, environment } = await servePages();
+    const { id } = await call(badge, "create", { title: "Gate" });
+    const draft = await call(badge, "create", { title: "draft" });
+    await at(30 * MINUTE);
+    await call(badge, "update", { id, title: "Door" });
+    await call(badge, "update", { id: draft.id, uses: 2 });
+    await at(60 * MINUTE);
+    await call(badge, "delete", { id });
+    await call(badge, "delete", { id: draft.id });
+
+    // read its revisions as the space, its only manager
+    const localization = Localization.of("en", [], { timeZone: "UTC" });
+    const context = subjectContext(spacePrincipal(spaceId), spaceId, { environment });
+    const listed = await request(store, revision, "list", spaceId, {}, context);
+    const sessions = listed.items.toSorted((left, right) => left.startedAt - right.startedAt);
+    const removedAt = 60 * MINUTE;
+    expect(
+        sessions.map((each) => ({
+            parent: each.parent.id,
+            fields: each.fields,
+            removedAt: each.removedAt,
+            lines: badge
+                .lines(each, {})
+                .map((line) => badge.render(line, {}, localization, (subject) => subject.id)),
+        })),
+    ).toEqual([
+        {
+            parent: id,
+            fields: { title: { before: null, after: "Gate" } },
+            removedAt,
+            lines: [`created ${isolate("badge")}`],
+        },
+        {
+            parent: id,
+            fields: { title: { before: "Gate", after: "Door" } },
+            removedAt,
+            lines: [`changed ${isolate("title")} from ${isolate("Gate")} to ${isolate("Door")}`],
+        },
+        {
+            parent: id,
+            fields: {
+                title: { before: "Door", after: null },
+                deletedAt: { before: null, after: removedAt },
+            },
+            removedAt,
+            lines: [`deleted ${isolate("badge")}`],
+        },
+    ]);
+
+    // read none as the person whose badge it was
+    expect((await call(revision, "list", {})).items).toEqual([]);
+});
+
 test("drop a session whose changes undo each other", async () => {
     // retitle a ticket and retitle it back in one session
     const { call } = await servePages();
@@ -1445,6 +1531,7 @@ async function servePages() {
         goal,
         sticker,
         ticket,
+        badge,
         textChunk,
         relationship,
     ];

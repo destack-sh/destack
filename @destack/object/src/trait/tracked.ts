@@ -8,7 +8,7 @@ import {
     schema,
 } from "@destack/schema";
 import { type Call, RequestId } from "@destack/sync";
-import { TABLE, type Row, Table, LogPosition } from "@destack/db";
+import { type Condition, TABLE, type Row, Table, LogPosition } from "@destack/db";
 import type { Snapshot } from "@destack/db/database";
 import { defineMethod, type Method } from "../method/method.ts";
 import type { MethodCall } from "../method/call.ts";
@@ -42,6 +42,9 @@ const RevisionSession = schema.looseObject({
     relations: schema.array(schema.string()),
 });
 
+/** The tag of the tables whose history outlives their rows. */
+export const RETAINED = "retained";
+
 /** The options of history tracking. */
 export interface TrackedDefinition<
     Permissions extends string = string,
@@ -50,6 +53,12 @@ export interface TrackedDefinition<
     readonly session?: Duration;
     /** The fields without a history, such as the count of an issue's events. */
     readonly except?: readonly string[];
+    /** The objects with a history, every object when absent. */
+    readonly where?: Condition;
+    /** Whether the history outlives a removed object, read by the managers of its scope. */
+    readonly isRetained?: boolean;
+    /** Whether its changes notify nobody, as for the apps and settings of a space. */
+    readonly isSilent?: boolean;
     /** What its entries in a history are, such as restores, the type itself by default. */
     readonly entries?: { readonly title: Message; readonly icon: IconName };
 }
@@ -121,6 +130,7 @@ const trackedTrait: TraitBehavior<TrackedDefinition> = {
     options: (definition) => definition.tracked,
     columns: () => ({}),
     constraints: () => [],
+    tags: ({ isRetained }) => (isRetained === true ? [RETAINED] : []),
     methods: (options) => ({
         revert: Tracked.revert(options.by),
         series: Tracked.series(),

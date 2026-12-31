@@ -347,9 +347,10 @@ export const ObjectTable = {
             object.storage === "durable"
                 ? {
                       names: [
-                          ...applied.flatMap(({ trait }) =>
-                              trait.key === undefined ? [] : [trait.key],
-                          ),
+                          ...applied.flatMap(({ trait, options }) => [
+                              ...(trait.key === undefined ? [] : [trait.key]),
+                              ...(trait.tags?.(options) ?? []),
+                          ]),
                           ObjectTypeReference.key({ packageId, type: name }),
                       ],
                       where: { parentPackageId: packageId, parentType: name },
