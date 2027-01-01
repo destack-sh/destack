@@ -154,7 +154,7 @@ export class RecordReconciliation {
         const isPlanned = isOpen && mapping.isPlanned;
         const theirs = {
             // take the sent values of a planned object
-            ...(isPlanned ? pick(sent ?? row.progress?.values ?? {}, mapping.fields) : {}),
+            ...(isPlanned ? mapping.pick(sent ?? row.progress?.values ?? {}) : {}),
             ...(await mapping.objectValues(item.values, lookup)),
         };
         const manager = await this.#manager(mapping, item, Object.keys(theirs));

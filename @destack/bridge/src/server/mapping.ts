@@ -88,6 +88,13 @@ export class RecordMapping {
         return this.#root === undefined ? undefined : ObjectReference.parse(object[this.#root]).id;
     }
 
+    /** Pick the values of the fields, without missing ones. */
+    pick(values: JsonObject): JsonObject {
+        return Object.fromEntries(
+            Object.entries(values).filter(([name]) => this.fields.includes(name)),
+        );
+    }
+
     /** List the fields that people can change on both sides. */
     writable(fields: readonly string[] | null): readonly string[] {
         return this.fields.filter(

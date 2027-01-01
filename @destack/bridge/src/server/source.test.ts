@@ -269,6 +269,7 @@ const letter = defineObject(
                 .labeled(t.context("label")`agenda`),
             text: field.string().labeled(t.context("label")`text`),
             page: field.file().optional().hidden(),
+            pictures: field.json(schema.array(schema.jsonObject())).default([]).hidden(),
             state: field
                 .enum({
                     draft: { title: t.context("option")`Draft` },
@@ -354,6 +355,7 @@ const LetterRecord = defineRecord(
             text: schema.string(),
             state: schema.enum(["draft", "sent"]),
             page: schema.string().exactOptional(),
+            pictures: schema.array(schema.jsonObject()).exactOptional(),
         }),
     },
     FILES,
@@ -378,7 +380,7 @@ const agendaSource = defineSource(
                 object: letter,
                 record: LetterRecord,
                 root: "agenda",
-                fields: ["text", "state", { name: "page", format: "html" }],
+                fields: ["text", "state", { name: "page", format: "html" }, "pictures"],
                 createAt: "sendAt",
             },
         ],
@@ -5144,69 +5146,87 @@ test("edit an unconfirmed letter without sending it", async () => {
     });
 });
 
-test("skip a letter of an earlier backup", async () => {
-    for (const isKeyed of [true, false]) {
-        // copy the rows of a planned letter
-        const opened = await openLetters();
-        const { running, simulation, scope, objects, post, records, sources, plan, wait, read } =
-            opened;
-        await using _ = running;
-        await plan(simulation.clock.now() + MINUTE);
-        const tables = [record.table, letter.table, conversation.table, source.table];
-        const copies = await Promise.all(
-            tables.map(async (table) => ({
-                table,
-                rows: await objects.database.select().from(table),
-            })),
-        );
+/** Send a planned letter, then write the rows of an earlier backup back. */
+async function restoreLetters(isKeyed: boolean) {
+    // copy the rows of a planned letter
+    const opened = await openLetters();
+    const { simulation, scope, objects, post, sources, plan, wait, read } = opened;
+    await plan(simulation.clock.now() + MINUTE);
+    const tables = [record.table, letter.table, conversation.table, source.table];
+    const copies = await Promise.all(
+        tables.map(async (table) => ({
+            table,
+            rows: await objects.database.select().from(table),
+        })),
+    );
 
-        // send it, then write the copied rows back an hour later
-        await wait(MINUTE);
-        await wait(HOUR);
-        const sent = await read();
-        await objects.database.transaction(async (transaction) => {
-            // delete the inner rows first, and insert them last
-            for (const { table } of copies) {
-                await transaction.delete(table).where(sql`true`);
-            }
-            for (const { table, rows } of copies.toReversed()) {
-                await (rows.length === 0 ? undefined : transaction.insert(table).values(rows));
-            }
-        });
-
-        // list it with its key, or without
-        post.letters = post.letters.map((each) => ({
-            ...each,
-            ...(isKeyed ? {} : { key: null }),
-        }));
-        const { id } = nth(await sources.findMany({ scope }), 0);
-        await wait(HOUR);
-        await sources.refresh({ spaceId: scope, id });
-        await wait(HOUR);
-        const refused = (await records.findMany({ scope })).find(
-            ({ refusedAt }) => refusedAt !== null,
-        );
-        if (refused !== undefined) {
-            await records.retry({ spaceId: scope, id: refused.id });
+    // send the letter, then write the copied rows back an hour later
+    await wait(MINUTE);
+    await wait(HOUR);
+    const sent = await read();
+    await objects.database.transaction(async (transaction) => {
+        // delete the inner rows first, and insert the inner rows last
+        for (const { table } of copies) {
+            await transaction.delete(table).where(sql`true`);
         }
-        await wait(HOUR);
+        for (const { table, rows } of copies.toReversed()) {
+            await (rows.length === 0 ? undefined : transaction.insert(table).values(rows));
+        }
+    });
 
-        // expect it once at the provider
-        const { here, there, drafts, refused: reasons } = await read();
-        expect({
-            sent,
-            here: sorted(here.map((each) => each.map(String))),
-            there,
-            drafts,
-            reasons,
-        }).toEqual({
-            sent: SENT,
-            here: isKeyed ? ["Hello: sent"] : ["Hello: draft", "Hello: sent"],
-            there: ["Hello"],
-            drafts: 1,
-            reasons: isKeyed ? [] : ["unconfirmed"],
-        });
-    }
+    // list the record with the key, or without
+    post.letters = post.letters.map((each) => ({ ...each, ...(isKeyed ? {} : { key: null }) }));
+    const { id } = nth(await sources.findMany({ scope }), 0);
+    await wait(HOUR);
+    await sources.refresh({ spaceId: scope, id });
+    await wait(HOUR);
+
+    return { ...opened, sent };
+}
+
+test("find a letter of an earlier backup", async () => {
+    // list the letter, whose pictures the provider leaves out
+    const { running, scope, all, sources, sent, read } = await restoreLetters(true);
+    await using _ = running;
+    const [found] = await all.findMany({ scope });
+    const [followed] = await sources.findMany({ scope });
+
+    expect({
+        sent,
+        read: await read(),
+        values: [found?.text, found?.state, found?.page, found?.pictures],
+        synced: followed?.conditions["synced"]?.reason,
+    }).toEqual({
+        sent: SENT,
+        read: SENT,
+        values: ["Hello", "sent", null, []],
+        synced: "Synced",
+    });
+});
+
+test("skip a letter without its key", async () => {
+    // check the letter that the backup still plans
+    const { running, scope, records, sent, wait, read } = await restoreLetters(false);
+    await using _ = running;
+    const refused = (await records.findMany({ scope })).find(({ refusedAt }) => refusedAt !== null);
+    await records.retry({ spaceId: scope, id: present(refused, "the refused record").id });
+    await wait(HOUR);
+
+    // expect the letter once at the provider
+    const { here, there, drafts, refused: reasons } = await read();
+    expect({
+        sent,
+        here: sorted(here.map((each) => each.map(String))),
+        there,
+        drafts,
+        reasons,
+    }).toEqual({
+        sent: SENT,
+        here: ["Hello: draft", "Hello: sent"],
+        there: ["Hello"],
+        drafts: 1,
+        reasons: ["unconfirmed"],
+    });
 });
 
 /** Open an agenda with a conversation of two letters, whose provider has a trash. */
