@@ -43,19 +43,6 @@ export class NotificationContent {
     email(): Content {
         return { channel: "email", subject: this.line(), text: this.body };
     }
-
-    /** Write the object over what happened and the words, as a banner shows them. */
-    banner(): { readonly title: string; readonly body: string } {
-        // lead with what happened where it is of several objects
-        if (this.object === undefined) {
-            return { title: this.title, body: this.body };
-        }
-
-        // put the words last, which a locked screen cuts first
-        const lines = [this.title, this.body].filter((line) => line !== "");
-
-        return { title: this.object, body: lines.join("\n") };
-    }
 }
 
 /** The content a declaration writes: what happened, over who did it. */
