@@ -6767,6 +6767,8 @@ export const TAGS: Readonly<Partial<Record<(typeof ICON_NAMES)[number], readonly
     "gamepad-search": ["search"],
     "trophy-plus": ["plus"],
     "puzzle-plus": ["plus"],
+    "gamepad-off": ["disabled"],
+    "vr-headset-off": ["disabled"],
     "keycap-a": ["key", "keyboard", "shortcut"],
     "keycap-b": ["key", "keyboard", "shortcut"],
     "keycap-c": ["key", "keyboard", "shortcut"],
