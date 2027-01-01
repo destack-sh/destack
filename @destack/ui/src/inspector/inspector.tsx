@@ -315,7 +315,9 @@ export function InspectorTitle(properties: {
                     fallback={drawn()}
                 >
                     <ObjectIconInput object={type} row={properties.object.row}>
-                        <GlyphPickerTrigger xstyle={styles.headerIcon} />
+                        <GlyphPickerTrigger xstyle={styles.headerIcon}>
+                            {drawn()}
+                        </GlyphPickerTrigger>
                     </ObjectIconInput>
                 </Show>
             </HeaderIcon>

@@ -1,4 +1,4 @@
-import type { ObjectRow, ObjectType } from "@destack/object";
+import { ObjectAppearance, type ObjectRow, type ObjectType } from "@destack/object";
 import { type JsonValue, present } from "@destack/schema";
 import { Hue } from "@destack/style";
 import { type JSX, Show, untrack, useActions, useClient, useLocale } from "@destack/view";
@@ -96,6 +96,7 @@ function ObjectIconEditor(properties: ObjectIconInputProperties): JSX.Element {
                 value={properties.row[field] ?? undefined}
                 onValueChange={(value) => set(field, value)}
                 color={hue()}
+                isPortrait={ObjectAppearance.isPortrait(object, properties.row)}
                 onColorChange={
                     colorField === undefined || !object.isSettable(colorField)
                         ? undefined
@@ -111,6 +112,8 @@ function ObjectIconEditor(properties: ObjectIconInputProperties): JSX.Element {
 /** Render an icon's picker around the button that opens it. */
 function ObjectIconPicker(
     properties: GlyphInputProperties & {
+        /** Whether the icon is a portrait. */
+        readonly isPortrait: boolean;
         /** The button that opens the picker. */
         readonly children: JSX.Element;
     },
@@ -121,6 +124,7 @@ function ObjectIconPicker(
         <GlyphPicker
             glyph={input.glyph()}
             color={properties.color}
+            isPortrait={properties.isPortrait}
             onGlyphChange={input.pick}
             onColorChange={properties.onColorChange}
             onImage={input.image}
