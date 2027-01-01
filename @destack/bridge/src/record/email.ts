@@ -30,10 +30,8 @@ export const EmailRecord = defineRecord({
         subject: schema.string(),
         /** The first line or two. */
         preview: schema.string(),
-        /** The plain text, empty for none. */
-        text: schema.string(),
-        /** The Markdown of an email written in the space. */
-        body: schema.string().exactOptional(),
+        /** The text as Markdown, absent for an email written in the space. */
+        content: schema.string().exactOptional(),
         /** The Message-ID of the email it replies to. */
         inReplyTo: schema.string().exactOptional(),
         /** The Message-IDs of the earlier emails in the conversation, oldest first. */
