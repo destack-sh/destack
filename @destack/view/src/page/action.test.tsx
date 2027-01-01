@@ -25,6 +25,7 @@ import {
     definePlaceKey,
     ObjectConnectionState,
     ObjectError,
+    ObjectSync,
     Place,
     type Choice,
     defineObject,
@@ -59,7 +60,7 @@ import { none, principal, relation, through } from "@destack/access";
 import type { JsonCondition } from "@destack/db";
 import { TestDatabase } from "@destack/db/test";
 import { TestObjectStore, testIdentity } from "@destack/object/test";
-import { type SearchResult, Submission, Subscription } from "@destack/object/client";
+import { Observable, type SearchResult, Submission, Subscription } from "@destack/object/client";
 import { DeviceReplica } from "@destack/object/device";
 import { type ObjectReference, Scope } from "@destack/sync";
 import { testWorld } from "../test/browser.ts";
@@ -4798,4 +4799,131 @@ test("read whether a creation attaches", () => {
         { type: term.typeReference, title: "title", isAttached: false },
         null,
     ]);
+});
+
+test("read permits again after an outage", async () => {
+    // open a board with cards and steps
+    const step = defineObject(
+        {
+            name: "step",
+            plural: "steps",
+            title: t`${plural(argument("count"), { one: "step", other: "steps" })}`,
+            scope: board,
+            fields: { title: field.string() },
+            access: {
+                permissions: { read: through("parent", "read"), write: through("parent", "write") },
+            },
+            traits: [nested({ in: card, add: "write" })],
+        },
+        (method) => ({ create: method.create({ title: t`New step` }) }),
+    );
+    const [client] = await openBoards({ card, step });
+    const { id: cardId } = await client.card.create({ title: "Apples" });
+    const sync = new Observable<ObjectSync>({
+        ...ObjectSync.connecting,
+        connection: { status: "online" },
+    });
+    let pendingError: Promise<void> | undefined;
+    let isRestarting = false;
+    const proxied: typeof client = new Proxy(client, {
+        get(target, property, receiver): unknown {
+            if (property === "$sync") {
+                return sync;
+            }
+            if (property === "$declare") {
+                return async (...arguments_: Parameters<typeof client.$declare>) => {
+                    if (pendingError !== undefined) {
+                        const waiting = pendingError;
+                        pendingError = undefined;
+                        await waiting;
+                        throw Failure.error(
+                            Failure.http("SERVICE_UNAVAILABLE", "server restarting"),
+                        );
+                    }
+                    if (isRestarting) {
+                        throw Failure.error(
+                            Failure.http("SERVICE_UNAVAILABLE", "server restarting"),
+                        );
+                    }
+
+                    return await target.$declare(...arguments_);
+                };
+            }
+
+            return Reflect.get(target, property, receiver);
+        },
+    });
+    const actions = new ActionRegistry();
+    const attaching = new AbortController();
+    onTestFinished(() => attaching.abort());
+    actions.attach(
+        {
+            open: ActionHost.closed,
+            clients: new Map([[client.$scope, proxied]]),
+            scope: client.$scope,
+            installation: "installation-1",
+            person: PERSON,
+        },
+        attaching.signal,
+    );
+
+    // restart under an open page for header and sidebar
+    const headerCheck = [
+        {
+            ...card.typeReference,
+            scope: client.$scope,
+            id: null,
+            permission: "write",
+            child: step.typeReference,
+        },
+    ];
+    const sidebarCheck = [
+        {
+            ...card.typeReference,
+            scope: client.$scope,
+            id: cardId,
+            permission: "write",
+            child: step.typeReference,
+        },
+    ];
+    isRestarting = true;
+    sync.set({ ...ObjectSync.connecting, connection: { status: "connecting" } });
+
+    const asking = new AbortController();
+    onTestFinished(() => asking.abort());
+    const header = actions.decide(headerCheck, asking.signal);
+    const sidebar = actions.decide(sidebarCheck, asking.signal);
+    const duringRestart = await Promise.all([header.next(), sidebar.next()]);
+
+    isRestarting = false;
+    const recovered = Promise.all([header.next(), sidebar.next()]);
+    sync.set({ ...ObjectSync.connecting, connection: { status: "online" } });
+    const afterRestart = await recovered;
+
+    // refuse, return online, then read the error
+    const releaseError = Promise.withResolvers<void>();
+    pendingError = releaseError.promise;
+    const racing = new AbortController();
+    onTestFinished(() => racing.abort());
+    const late = actions.decide(headerCheck, racing.signal);
+    const firstLate = late.next();
+    sync.set({ ...ObjectSync.connecting, connection: { status: "connecting" } });
+    sync.set({ ...ObjectSync.connecting, connection: { status: "online" } });
+    releaseError.resolve();
+    const lateUndecided = await firstLate;
+    const lateRecovered = await late.next();
+
+    expect({
+        duringRestart: duringRestart.map((entry) =>
+            entry.done === true ? undefined : entry.value,
+        ),
+        afterRestart: afterRestart.map((entry) => (entry.done === true ? undefined : entry.value)),
+        lateUndecided: lateUndecided.done === true ? undefined : lateUndecided.value,
+        lateRecovered: lateRecovered.done === true ? undefined : lateRecovered.value,
+    }).toEqual({
+        duringRestart: [undefined, undefined],
+        afterRestart: [true, true],
+        lateUndecided: undefined,
+        lateRecovered: true,
+    });
 });

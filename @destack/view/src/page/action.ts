@@ -2318,27 +2318,100 @@ export class ActionRegistry {
         checks: readonly PermissionCheck[],
         signal: AbortSignal,
     ): AsyncGenerator<boolean | undefined> {
-        try {
-            yield* this.permits(checks, signal);
-        } catch (error: unknown) {
-            // end with its reader
-            if (signal.aborted) {
+        // read permits again after a passing outage
+        while (!signal.aborted) {
+            // watch the connection before permits starts
+            const recovery = this.#watchRecovery(checks, signal);
+            try {
+                yield* this.permits(checks, signal);
+
+                return;
+            } catch (error: unknown) {
+                // end with its reader
+                if (signal.aborted) {
+                    return;
+                }
+
+                // log why it ended
+                const failure = Failure.of(error);
+                const environment = this.#environment;
+                if (environment !== undefined) {
+                    TelemetryScope.of(import.meta.destack.package, environment.telemetry).log.warn(
+                        "destack.action.undecided",
+                        Failure.attributes(failure),
+                    );
+                }
+
+                // refuse permanently where the home refuses
+                if (REFUSED_STATES.has(ViewState.of(failure))) {
+                    yield false;
+
+                    return;
+                }
+
+                // report no decision, then wait for online
+                yield undefined;
+                if (!(await recovery.wait())) {
+                    return;
+                }
+            } finally {
+                recovery.stop();
+            }
+        }
+    }
+
+    /** Watch a check's connection from before a read starts so recovery to online wakes it. */
+    #watchRecovery(
+        checks: readonly PermissionCheck[],
+        signal: AbortSignal,
+    ): { readonly wait: () => Promise<boolean>; readonly stop: () => void } {
+        // collect open clients serving the checks
+        const clients = this.#host?.clients;
+        if (clients === undefined || clients.size === 0) {
+            return { wait: () => Promise.resolve(false), stop: () => undefined };
+        }
+        const scoped = checks
+            .map((check) => clients.get(check.scope))
+            .filter((client): client is ObjectReplica => client !== undefined);
+        const watched = scoped.length > 0 ? [...new Set(scoped)] : [...clients.values()];
+
+        // track leaving online and returning online
+        const recovered = Promise.withResolvers<boolean>();
+        let isDone = false;
+        const stops: (() => void)[] = [];
+        const finish = (isRecovered: boolean) => {
+            if (isDone) {
                 return;
             }
-
-            // log why it ended
-            const failure = Failure.of(error);
-            const environment = this.#environment;
-            if (environment !== undefined) {
-                TelemetryScope.of(import.meta.destack.package, environment.telemetry).log.warn(
-                    "destack.action.undecided",
-                    Failure.attributes(failure),
-                );
+            isDone = true;
+            signal.removeEventListener("abort", onAbort);
+            for (const stop of stops) {
+                stop();
             }
+            recovered.resolve(isRecovered);
+        };
+        const onAbort = () => finish(false);
+        signal.addEventListener("abort", onAbort, { once: true });
 
-            // refuse where the home refuses, else report no decision
-            yield REFUSED_STATES.has(ViewState.of(failure)) ? false : undefined;
+        // listen before permits starts
+        for (const client of watched) {
+            let wasAway = client.$sync.value.connection.status !== "online";
+            stops.push(
+                client.$sync.listen((sync) => {
+                    const isOnline = sync.connection.status === "online";
+                    if (!isOnline) {
+                        wasAway = true;
+                    } else if (wasAway) {
+                        finish(true);
+                    }
+                }),
+            );
         }
+
+        return {
+            wait: () => recovered.promise,
+            stop: () => finish(false),
+        };
     }
 
     /** Write the command that runs an action with values, a line for each target or parent. */
