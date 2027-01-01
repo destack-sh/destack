@@ -42,6 +42,14 @@ import { viewInteraction } from "@destack/view/scenario";
 import { SettingPreview, SettingPreviewContext } from "@destack/view/setting";
 import { ActionMenu } from "../action/index.ts";
 import { Button } from "../button/index.ts";
+import {
+    Dialog,
+    DialogClose,
+    DialogContent,
+    DialogFooter,
+    DialogTitle,
+    DialogTrigger,
+} from "../dialog/index.ts";
 import { space } from "@destack/theme/tokens.stylex";
 import { FramePane } from "./pane.tsx";
 
@@ -358,6 +366,27 @@ function Chores(app: App): JSX.Element {
     );
 }
 
+/** Render a button that opens a dialog of the app. */
+function Draft(app: App): JSX.Element {
+    const preview = new SettingPreview();
+
+    return (
+        <SettingPreviewContext value={preview}>
+            <ShellRoot host={app.host}>
+                <Dialog>
+                    <DialogTrigger>New chore</DialogTrigger>
+                    <DialogContent>
+                        <DialogTitle>New chore</DialogTitle>
+                        <DialogFooter>
+                            <DialogClose>Cancel</DialogClose>
+                        </DialogFooter>
+                    </DialogContent>
+                </Dialog>
+            </ShellRoot>
+        </SettingPreviewContext>
+    );
+}
+
 /** Define a view that shows an app in a shell, whose server first refuses it. */
 function defineShell(
     name: string,
@@ -391,9 +420,13 @@ const running = defineShell("running", null, null);
 const partial = defineShell("partial", null, DENIED);
 /** A shell whose app lists chores. */
 const listing = defineShell("listing", null, null, Chores);
+/** A shell whose app opens a dialog. */
+const drafting = defineShell("drafting", null, null, Draft);
 
 /** The shells' roots, loaded. */
-await Promise.all([restarting, refused, running, partial, listing].map((view) => view.preload()));
+await Promise.all(
+    [restarting, refused, running, partial, listing, drafting].map((view) => view.preload()),
+);
 
 /** Wait for a server that restarts, then show the app and its inspector by themselves. */
 export const paneRestart = defineScenario({
@@ -499,6 +532,28 @@ export const paneMenu = defineScenario({
             ],
         },
         { press: "Escape", then: [{ count: MENU, is: 0 }] },
+    ],
+});
+
+/** Dim the whole window around a dialog of a mounted app. */
+export const paneDialog = defineScenario({
+    of: drafting,
+    interaction: viewInteraction,
+    name: "dialog",
+    layout: "fullscreen",
+    render: () => <ViewContent view={drafting} />,
+    when: [
+        {
+            click: { role: "button", name: "New chore" },
+            then: [
+                { count: { role: "dialog" }, is: 1 },
+                { count: { css: "[data-slot=frame-scrim]:popover-open" }, is: 0 },
+            ],
+        },
+        {
+            click: { role: "button", name: "Cancel" },
+            then: [{ count: { role: "dialog" }, is: 0 }],
+        },
     ],
 });
 
