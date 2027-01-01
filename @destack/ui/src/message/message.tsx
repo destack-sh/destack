@@ -157,7 +157,9 @@ const styles = style.create({
         minWidth: 0,
         color: color.foreground,
         fontWeight: weight.medium,
-        overflowWrap: "anywhere",
+        overflow: "hidden",
+        textOverflow: "ellipsis",
+        whiteSpace: "nowrap",
     },
     time: {
         flexShrink: 0,
