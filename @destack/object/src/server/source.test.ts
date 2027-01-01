@@ -600,8 +600,8 @@ test("refuse replicaOf when a subscription omits the object as a root", async ()
     const { note, notebook, scope, store } = await openChained();
     const subscription = store.source.durablePublication.subscription({
         name: "objects",
-        scope,
-        target: scope,
+        scope: scope.id,
+        target: scope.id,
         parameters: { queries: { notes: note.query({}) } },
     });
     const built = store.source.buildReplica(subscription);
