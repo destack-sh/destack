@@ -1,3 +1,4 @@
+import type { IconName } from "@destack/icon";
 import { type Localization, type Message, t } from "@destack/locale";
 import { DAY_START } from "@destack/object";
 import { PlainDate, TimeZone } from "@destack/schema";
@@ -15,10 +16,13 @@ import {
 import { Button } from "../button/index.ts";
 import { Calendar } from "../calendar/index.ts";
 import { DateField } from "../date-field/index.ts";
+import { bareDateSegmentStyle } from "../date-segment/index.ts";
 import { DateTimeField } from "../date-time-field/index.ts";
+import { Icon } from "../icon/index.ts";
 import { OverlaySheetEnd } from "../position/index.ts";
+import { icons } from "../icon/icons.stylex.ts";
 import { inset } from "../position/inset.stylex.ts";
-import { visuallyHiddenStyle } from "../visually-hidden/index.ts";
+import { Separator } from "../separator/index.ts";
 
 /** The milliseconds of an hour. */
 const HOUR = 3_600_000;
@@ -36,35 +40,43 @@ const styles = style.create({
         padding: `max(0px, calc(${space.surfaceInset} - ${inset.size}))`,
         paddingBlockStart: `max(0px, calc(${inset.top} - ${inset.size}))`,
     },
-    row: {
+    // write the value on the icon column of the rows below
+    head: {
         display: "flex",
         alignItems: "center",
         gap: space[2],
+        minHeight: size.row,
+        // leave the same room above and below in an overlay
+        marginBlockStart: `calc(-1 * min(${space[2]}, ${inset.top}))`,
+    },
+    icon: {
+        [icons.size]: icon.base,
+        flexShrink: 0,
+        color: color.mutedForeground,
     },
     field: {
         flexGrow: 1,
         minWidth: 0,
     },
+    // run a line to the edges of the overlay
+    line: {
+        width: "auto",
+        marginInline: `calc(-1 * max(${space.surfaceInset}, ${inset.size}))`,
+    },
     presets: {
         display: "grid",
+        marginBlock: `calc(-1 * ${space[1]})`,
     },
-    // stand the days on one line, each as wide as its word
-    line: {
-        display: "flex",
-        gap: space[1],
-    },
-    word: {
-        flexGrow: 1,
-        paddingInline: space[1],
-        fontWeight: weight.regular,
-    },
-    // start the word and end the day on the edges of the other blocks
+    // start the icon and end the time on the edges of the other blocks
     preset: {
-        justifyContent: "space-between",
+        justifyContent: "flex-start",
+        gap: space[2],
+        minHeight: size.row,
         marginInline: `calc(-1 * ${space.controlSm})`,
         fontWeight: weight.regular,
     },
-    day: {
+    time: {
+        marginInlineStart: "auto",
         color: color.mutedForeground,
         fontVariantNumeric: "tabular-nums",
     },
@@ -144,14 +156,21 @@ export function DatePickerContent(properties: DatePickerContentProperties): JSX.
     return (
         <DatePickerBody>
             {/* Typed day or instant, then clearing */}
-            <div {...style.attrs(isTyped() && styles.row)}>
+            <div {...style.attrs(isTyped() && styles.head)}>
                 <Show when={isTyped()}>
+                    <Icon
+                        icon={properties.granularity === "minute" ? "clock" : "calendar"}
+                        xstyle={styles.icon}
+                    />
                     <div onKeyDown={enter} {...style.attrs(styles.field)}>
                         <DatePickerContentField {...properties} />
                     </div>
                 </Show>
                 <DatePickerClear {...properties} />
             </div>
+            <Show when={isTyped()}>
+                <Separator xstyle={styles.line} />
+            </Show>
 
             {/* Presets and calendar */}
             <DatePickerDays {...properties} />
@@ -205,38 +224,16 @@ function DatePickerClear(properties: DatePickerCalendarProperties): JSX.Element 
 interface Preset {
     /** What people call it, such as "Tomorrow". */
     readonly label: Message;
-    /** The day, or the day and time. */
+    /** The icon. */
+    readonly icon: IconName;
+    /** The day of the week, or the time of the day. */
     readonly description: string;
     /** Pick it. */
     readonly pick: () => void;
 }
 
-/** Render a day as its word, as the calendar below shows the day. */
-function DatePickerDayPreset(properties: Preset): JSX.Element {
-    // write the label
-    const locale = useLocale();
-    const label = () => locale().render(properties.label);
-    const id = createUniqueId();
-
-    return (
-        <Button
-            variant="secondary"
-            size="sm"
-            xstyle={styles.word}
-            aria-label={label()}
-            aria-describedby={id}
-            onClick={() => properties.pick()}
-        >
-            {label()}
-            <span id={id} {...style.attrs(visuallyHiddenStyle())}>
-                {properties.description}
-            </span>
-        </Button>
-    );
-}
-
-/** Render an instant as its words and its time on a row. */
-function DatePickerInstantPreset(properties: Preset): JSX.Element {
+/** Render a day or an instant as a row: the icon, the words and the time. */
+function DatePickerPreset(properties: Preset): JSX.Element {
     // write the label
     const locale = useLocale();
     const label = () => locale().render(properties.label);
@@ -251,8 +248,9 @@ function DatePickerInstantPreset(properties: Preset): JSX.Element {
             aria-describedby={id}
             onClick={() => properties.pick()}
         >
+            <Icon icon={properties.icon} xstyle={styles.icon} />
             {label()}
-            <span id={id} {...style.attrs(styles.day)}>
+            <span id={id} {...style.attrs(styles.time)}>
                 {properties.description}
             </span>
         </Button>
@@ -275,20 +273,10 @@ function DatePickerDays(properties: DatePickerCalendarProperties): JSX.Element {
     return (
         <>
             {/* Presets */}
-            <Show
-                when={properties.granularity === "day"}
-                fallback={
-                    <div data-slot="date-picker-presets" {...style.attrs(styles.presets)}>
-                        <For each={presets()}>
-                            {(preset) => <DatePickerInstantPreset {...preset} />}
-                        </For>
-                    </div>
-                }
-            >
-                <div data-slot="date-picker-presets" {...style.attrs(styles.line)}>
-                    <For each={presets()}>{(preset) => <DatePickerDayPreset {...preset} />}</For>
-                </div>
-            </Show>
+            <div data-slot="date-picker-presets" {...style.attrs(styles.presets)}>
+                <For each={presets()}>{(preset) => <DatePickerPreset {...preset} />}</For>
+            </div>
+            <Separator xstyle={styles.line} />
 
             {/* Calendar */}
             <Calendar
@@ -311,20 +299,21 @@ function presetsOf(
     const zone = localization.timeZone;
     const today = TimeZone.date(zone, now);
     const monday = PlainDate.add(today, { days: 8 - PlainDate.dayOfWeek(today) });
-    const day = { weekday: "short", month: "short", day: "numeric" } as const;
     if (properties.granularity === "day") {
         const days = [
-            { label: t.context("option")`Today`, date: today },
+            { label: t.context("option")`Today`, icon: "sun", date: today },
             {
                 label: t.context("option")`Tomorrow`,
+                icon: "sunrise",
                 date: PlainDate.add(today, { days: 1 }),
             },
-            { label: t.context("option")`Next week`, date: monday },
-        ];
+            { label: t.context("option")`Next week`, icon: "calendar-range", date: monday },
+        ] as const;
 
-        return days.map(({ label, date }) => ({
+        return days.map(({ label, icon: name, date }) => ({
             label,
-            description: localization.plainDate(date, day),
+            icon: name,
+            description: localization.plainDate(date, { weekday: "short" }),
             pick: () => properties.onPick(date),
         }));
     }
@@ -333,10 +322,17 @@ function presetsOf(
     const later = Math.floor(now / HOUR + LATER_HOURS) * HOUR;
     const instants = [
         ...(TimeZone.date(zone, later) === today
-            ? [{ label: t.context("option")`Later today`, instant: later }]
+            ? [
+                  {
+                      label: t.context("option")`Later today`,
+                      icon: "sun",
+                      instant: later,
+                  } as const,
+              ]
             : []),
         {
             label: t.context("option")`Tomorrow`,
+            icon: "sunrise",
             instant: TimeZone.instant(zone, PlainDate.add(today, { days: 1 }), DAY_START),
         },
         // leave out a Monday that is tomorrow
@@ -345,14 +341,20 @@ function presetsOf(
             : [
                   {
                       label: t.context("option")`Next week`,
+                      icon: "calendar-range",
                       instant: TimeZone.instant(zone, monday, DAY_START),
-                  },
+                  } as const,
               ]),
-    ];
+    ] as const;
 
-    return instants.map(({ label, instant }) => ({
+    return instants.map(({ label, icon: name, instant }) => ({
         label,
-        description: localization.date(instant, { ...day, hour: "numeric", minute: "2-digit" }),
+        icon: name,
+        description: localization.date(instant, {
+            weekday: "short",
+            hour: "numeric",
+            minute: "2-digit",
+        }),
         pick: () => properties.onPick(instant),
     }));
 }
@@ -367,6 +369,7 @@ function DatePickerContentField(properties: DatePickerContentProperties): JSX.El
                 required={properties.required}
                 value={properties.value}
                 onValueChange={(typed) => properties.onValueChange(typed)}
+                xstyle={bareDateSegmentStyle()}
             />
         );
     }
@@ -378,6 +381,7 @@ function DatePickerContentField(properties: DatePickerContentProperties): JSX.El
                 required={properties.required}
                 value={properties.value}
                 onValueChange={(typed) => properties.onValueChange(typed)}
+                xstyle={bareDateSegmentStyle()}
             />
         );
     }

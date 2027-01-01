@@ -2,6 +2,7 @@ import { PlainDate } from "@destack/schema";
 import { defineScenario } from "@destack/scenario";
 import { createSignal, omit } from "@destack/view";
 import { Field, FieldError, FieldLabel } from "../field/index.ts";
+import { DatePickerContent } from "./content.tsx";
 import { DatePicker } from "./date-picker.tsx";
 import { viewInteraction } from "@destack/view/scenario";
 
@@ -100,6 +101,27 @@ export const datePickerOpen = defineScenario({
             defaultOpen
         />
     ),
+});
+
+/** What a popover picks a day with: a typed day, days that people name and a calendar. */
+export const datePickerContentDay = defineScenario({
+    of: DatePickerContent,
+    name: "day",
+    render: () => {
+        const [due, setDue] = createSignal<PlainDate | undefined>("2026-10-12");
+
+        return (
+            <div style={{ width: "320px" }}>
+                <DatePickerContent
+                    granularity="day"
+                    aria-label="Due date"
+                    value={due()}
+                    onValueChange={setDue}
+                    onPick={setDue}
+                />
+            </div>
+        );
+    },
 });
 
 /** A due day in a field that reports the day is missing. */
