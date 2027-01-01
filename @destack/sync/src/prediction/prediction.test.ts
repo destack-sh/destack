@@ -1,5 +1,16 @@
 import { expect, test } from "@destack/test";
-import { asc, defineTable, eq, json, TABLE, type Table, text } from "@destack/db";
+import {
+    asc,
+    defineTable,
+    eq,
+    Expression,
+    integer,
+    json,
+    TABLE,
+    type Table,
+    text,
+} from "@destack/db";
+import { TEST_SCOPE } from "@destack/db/test";
 import type { DatabaseConnection } from "@destack/db/database";
 import { Replica } from "../replica/replica.ts";
 import { replicaTables } from "../replica/table.ts";
@@ -796,6 +807,73 @@ test("rebase beside a prediction of a missing table", async () => {
         notes: [{ id: "b" }, { id: "c" }],
         tags: [{ id: "a", name: "Local" }],
         pending: [IDS[0], IDS[1]],
+    });
+});
+
+/** Define a release of parcels, whose weight is a text and later a number. */
+function parcelOf(version: string, isLater: boolean) {
+    return defineTable(
+        "parcel",
+        {
+            id: text("id").primaryKey(),
+            scope: text("scope").notNull(),
+            weight: isLater ? integer("weight").notNull() : text("weight").notNull(),
+        },
+        {
+            log: {},
+            ...(isLater ? { convert: { 2: { weight: Expression.literal(1) } } } : {}),
+        },
+        { package: { ...import.meta.destack.package, version } },
+    );
+}
+
+/** A page with one parcel of a weight. */
+function parcelPage(table: Table, sequence: number, weight: string | number): Page {
+    const row = { id: "a", scope: "inbox", weight };
+
+    return {
+        ...page(sequence, [], { reset: true }),
+        changes: [{ table: table[TABLE].sqlName, operation: "insert", row }],
+    };
+}
+
+test("rebase a prediction after a conversion", async () => {
+    // predict a parcel's weight
+    const former = parcelOf("2026.9.0", false);
+    const client = await openDevice([former]);
+    const earlier = predicting([former]);
+    await replicate(replicaOf(former), client, [parcelPage(former, 1, "5")], earlier);
+    await earlier.predict(client, IDS[0], "tab-1", async (transaction) => {
+        await transaction.update(former).set({ weight: "6" }).where(eq(former.id, "a"));
+
+        return { kind: "add", calls: [noteCall("a")], result: undefined };
+    });
+
+    // convert the weights, and take the parcel as its home converted it
+    const later = parcelOf("2026.9.1", true);
+    await client.migrate([later], {
+        scope: TEST_SCOPE,
+        isReplica: true,
+        replicated: new Set([later[TABLE].sqlName]),
+    });
+    const prediction = predicting([later], async (transaction) => {
+        await transaction.update(later).set({ weight: 6 }).where(eq(later.id, "a"));
+    });
+    await replicate(replicaOf(later), client, [parcelPage(later, 2, 5)], prediction);
+
+    // expect the prediction over the converted weight
+    const parcel = { id: "a", scope: "inbox" };
+    expect({
+        parcels: await client.select().from(later),
+        predicted: (await prediction.predicted(client)).map(({ before, after }) => [before, after]),
+    }).toEqual({
+        parcels: [{ ...parcel, weight: 6 }],
+        predicted: [
+            [
+                { ...parcel, weight: 5 },
+                { ...parcel, weight: 6 },
+            ],
+        ],
     });
 });
 

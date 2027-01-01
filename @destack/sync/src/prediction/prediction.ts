@@ -31,6 +31,8 @@ import { mutation, checkout, MUTATION_STATES, type Refusal } from "./table.ts";
 interface ChangeRecord {
     /** The row's table, by SQL name. */
     readonly table: string;
+    /** The digest of the table's layout, absent from a change an earlier engine stored. */
+    readonly layout?: string;
     /** The encoded row before the layer, null for a row it creates. */
     readonly before: JsonObject | null;
     /** The encoded row after the layer, null for a row it removes. */
@@ -288,7 +290,7 @@ export class Prediction {
                     ...sender,
                     calls: recorded.calls,
                     branch,
-                    changes: this.#encode(recorded.changes),
+                    changes: await this.#encode(transaction, recorded.changes),
                     tables: this.#tableNames(recorded.calls, recorded.changes),
                 });
                 await this.#apply(transaction, stack.slice(index), recorded.after);
@@ -380,7 +382,7 @@ export class Prediction {
             calls: recorded.calls,
             branch: undefined,
             position: (top?.position ?? 0) + 1,
-            changes: this.#encode(recorded.changes),
+            changes: await this.#encode(transaction, recorded.changes),
             tables: this.#tableNames(recorded.calls, recorded.changes),
         });
 
@@ -468,7 +470,17 @@ export class Prediction {
             .orderBy(asc(mutation.position));
         const branchRow = await this.#readBranch(database);
 
-        return Prediction.#orderActive(rows, branchRow).filter((entry) => this.#hasTables(entry));
+        // leave out the changes of tables with another layout since
+        const active = Prediction.#orderActive(rows, branchRow).filter((entry) =>
+            this.#hasTables(entry),
+        );
+
+        return await Promise.all(
+            active.map(async (entry) => ({
+                ...entry,
+                changes: await this.#laidOut(database, entry.changes),
+            })),
+        );
     }
 
     /** Read the checked-out branch's applied diff, absent on clients without branches. */
@@ -821,6 +833,7 @@ export class Prediction {
                 throw new TypeError("stored prediction change must be an object");
             }
             const table: unknown = Reflect.get(item, "table");
+            const layout: unknown = Reflect.get(item, "layout");
             const before: unknown = Reflect.get(item, "before");
             const after: unknown = Reflect.get(item, "after");
             if (typeof table !== "string") {
@@ -828,6 +841,7 @@ export class Prediction {
             }
             changes.push({
                 table,
+                ...(typeof layout === "string" ? { layout } : {}),
                 before: isRecord(before) ? before : null,
                 after: isRecord(after) ? after : null,
             });
@@ -1056,7 +1070,7 @@ export class Prediction {
                 await transaction
                     .update(mutation)
                     .set({
-                        changes: this.#encode(recorded.changes),
+                        changes: await this.#encode(transaction, recorded.changes),
                         tables: JSON.stringify(tables),
                     })
                     .where(eq(mutation.id, entry.mutation.id));
@@ -1092,7 +1106,7 @@ export class Prediction {
             cursor = recorded.after;
 
             // store its changes and tables on its mutation or checkout row
-            const encodedChanges = this.#encode(recorded.changes);
+            const encodedChanges = await this.#encode(transaction, recorded.changes);
             const encodedTables = this.#tableNames(
                 recorded.calls,
                 recorded.changes,
@@ -1164,27 +1178,48 @@ export class Prediction {
             .select({ changes: mutation.changes })
             .from(mutation)
             .where(eq(mutation.id, id));
-        const earlier = this.#decode(present(row?.changes, "a queued mutation's diff"));
+        const stored = present(row?.changes, "a queued mutation's diff");
+        const earlier = this.#decode(await this.#laidOut(transaction, stored));
         const composed = Prediction.#composed([...earlier, ...changes]);
         await transaction
             .update(mutation)
             .set({
                 calls: [...calls],
-                changes: this.#encode(composed),
+                changes: await this.#encode(transaction, composed),
                 tables: this.#tableNames(calls, composed),
             })
             .where(eq(mutation.id, id));
     }
 
     /** Write a layer's changes as JSON text. */
-    #encode(changes: readonly RowChange[]): string {
-        return JSON.stringify(
-            changes.map(({ table, before, after }) => ({
-                table: table[TABLE].sqlName,
-                before: before === null ? null : table[TABLE].encode(before),
-                after: after === null ? null : table[TABLE].encode(after),
-            })),
+    async #encode(database: DatabaseConnection, changes: readonly RowChange[]): Promise<string> {
+        const records = changes.map(async ({ table, before, after }): Promise<ChangeRecord> => ({
+            table: table[TABLE].sqlName,
+            layout: await database.log.layout(table),
+            before: before === null ? null : table[TABLE].encode(before),
+            after: after === null ? null : table[TABLE].encode(after),
+        }));
+
+        return JSON.stringify(await Promise.all(records));
+    }
+
+    /** Leave out the changes of tables with another layout since, whose rows load again. */
+    async #laidOut(database: DatabaseConnection, encoded: string): Promise<string> {
+        // compare the layout of each change with the table
+        const tables = this.#tablesByName();
+        const changes = Prediction.#parseChanges(encoded);
+        const layouts = await Promise.all(
+            changes.map(async (change) => {
+                const table = tables.get(change.table);
+
+                return table === undefined ? change.layout : await database.log.layout(table);
+            }),
         );
+        const fitting = changes.filter(
+            ({ layout }, index) => layout === undefined || layout === layouts[index],
+        );
+
+        return fitting.length === changes.length ? encoded : JSON.stringify(fitting);
     }
 
     /** Read a layer's changes from JSON text. */
@@ -1281,7 +1316,8 @@ export class Prediction {
         // restore each row, latest change first, then clear the reverted diffs
         const inverse = new ChangeSet();
         for (const encoded of diffs) {
-            for (const { table, before, after } of this.#decode(encoded).toReversed()) {
+            const changes = this.#decode(await this.#laidOut(transaction, encoded));
+            for (const { table, before, after } of changes.toReversed()) {
                 inverse.write({ table, before: after, after: before });
             }
         }
