@@ -79,6 +79,8 @@ export const state = style.create({
         backgroundColor: {
             default: "transparent",
             ":is([data-menu-open])": color.hover,
+            // mark what a drop lands on, as under a pointer
+            ":is([data-drop-over])": color.hover,
             ":hover": { default: null, [media.hover]: color.hover },
         },
         transitionProperty: "background-color, color, border-color, opacity",
@@ -89,6 +91,8 @@ export const state = style.create({
     hoverFill: {
         backgroundImage: {
             default: null,
+            // mark what a drop lands on, as under a pointer
+            ":is([data-drop-over])": `linear-gradient(${color.hover}, ${color.hover})`,
             ":hover": {
                 default: null,
                 [media.hover]: `linear-gradient(${color.hover}, ${color.hover})`,
