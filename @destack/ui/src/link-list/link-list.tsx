@@ -3,7 +3,7 @@ import { AsyncBoundary } from "../boundary/index.ts";
 import { Choice } from "@destack/object";
 import * as style from "@destack/style";
 import type { ObjectReference } from "@destack/sync";
-import { color, size, space } from "@destack/theme/tokens.stylex";
+import { color, size, space, stroke } from "@destack/theme/tokens.stylex";
 import { transition } from "@destack/theme/motion";
 import { media } from "@destack/style/media.stylex";
 import {
@@ -31,6 +31,10 @@ import { SkeletonText } from "../skeleton/index.ts";
 
 /** The styles of a list of links: its rows and kinds. */
 const styles = style.create({
+    // line the icons up with the heading above, a row's highlight reaching past them
+    list: {
+        marginInline: `calc(-1 * (${space[4]} + ${stroke.border}))`,
+    },
     // size each row as a control
     row: {
         minHeight: size[2],
@@ -53,7 +57,13 @@ const styles = style.create({
 
 /** Render a list of an object's links, the rows lined up with the heading above. */
 export function LinkList(properties: ItemElementProperties): JSX.Element {
-    return <ItemGroup data-slot="link-list" {...properties} />;
+    return (
+        <ItemGroup
+            data-slot="link-list"
+            {...properties}
+            xstyle={[styles.list, properties.xstyle]}
+        />
+    );
 }
 
 /** The properties of the link to an object. */
