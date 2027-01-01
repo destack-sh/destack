@@ -11,6 +11,7 @@ export * from "./package.ts";
 export { Bookmark, BOOKMARK_HEADER } from "../procedure/bookmark.ts";
 export { safe } from "@orpc/client";
 export * from "./observable.ts";
+export * from "./presence.ts";
 export * from "./description.ts";
 export { ObjectRemote, type Push } from "../replica/remote.ts";
 export * from "../replica/connection.ts";
