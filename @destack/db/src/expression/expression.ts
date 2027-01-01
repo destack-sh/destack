@@ -4,14 +4,25 @@ import { TABLE, type Table } from "../table/table.ts";
 import type { ColumnKind, ColumnValue } from "../table/column.ts";
 import type { Namespace } from "../query/namespace.ts";
 import { Search } from "../search/search.ts";
-import { type JsonObject, JsonValue, Edition, mapValues, present, schema } from "@destack/schema";
+import {
+    type JsonObject,
+    JsonValue,
+    Edition,
+    mapValues,
+    PlainDate,
+    present,
+    schema,
+} from "@destack/schema";
 import { Condition, Scalar, type JsonCondition } from "../query/condition.ts";
 
 /** The most terms one expression has, bounding compiled SQL; computed fields use under ten. */
 const EXPRESSION_TERMS = 64;
 
-/** The most buckets one expression sorts numbers into: the days of a leap year. */
+/** The most buckets one expression sorts values into: the days of a leap year. */
 const BUCKETS = 366;
+
+/** The start of a bucket: a number, or a date among dates. */
+export type BucketStart = number | PlainDate;
 
 /** The kind an expression reads from a column of each kind it can compute over. */
 const KINDS: Readonly<Partial<Record<ColumnKind, Kind>>> = {
@@ -83,7 +94,7 @@ export type Expression =
           readonly otherwise: Expression;
       }
     | { readonly kind: "scalar"; readonly of: Expression; readonly as: ScalarKind }
-    | { readonly kind: "bucket"; readonly of: Expression; readonly starts: readonly number[] }
+    | { readonly kind: "bucket"; readonly of: Expression; readonly starts: readonly BucketStart[] }
     | { readonly kind: "before"; readonly of: Expression; readonly separator: string }
     | {
           readonly kind: "replace";
@@ -274,12 +285,15 @@ const expressionSchema: schema.Schema<Expression> = schema.lazy(() =>
             as: ScalarKind,
         }),
         schema.object({
-            /** Read the start of the bucket a number is in. */
+            /** Read the start of the bucket a number or a date is in. */
             kind: schema.literal("bucket"),
-            /** The number. */
+            /** The number, or the date. */
             of: expressionSchema,
             /** The starts of the buckets, ascending. */
-            starts: schema.array(schema.number()).min(1).max(BUCKETS),
+            starts: schema
+                .array(schema.union([schema.number(), PlainDate]))
+                .min(1)
+                .max(BUCKETS),
         }),
         schema.object({
             /** Read the text before a separator. */
@@ -399,8 +413,8 @@ export const Expression = {
     ): Expression => ({ kind: "case", of, cases, otherwise }),
     /** Read a JSON scalar as a number or text. */
     scalar: (of: Expression, as: ScalarKind): Expression => ({ kind: "scalar", of, as }),
-    /** Read the latest start at or before a number, null before the first. */
-    bucket: (of: Expression, starts: readonly number[]): Expression => ({
+    /** Read the latest start at or before a number or a date, null before the first. */
+    bucket: (of: Expression, starts: readonly BucketStart[]): Expression => ({
         kind: "bucket",
         of,
         starts,
@@ -794,12 +808,17 @@ function kindOf(
 
             return expression.kind === "path" ? "json" : expression.as;
         case "bucket": {
-            // compare numbers only
+            // compare numbers with numbers, and dates as their text
             const kind = kindOf(expression.of, table, namespace);
-            if (kind === "text" || kind === "boolean" || kind === "json") {
+            const isText = typeof expression.starts[0] === "string";
+            const isOther = kind === "boolean" || kind === "json" || (kind === "text") !== isText;
+            const isMixed = expression.starts.some(
+                (start) => (typeof start === "string") !== isText,
+            );
+            if (isMixed || (kind !== undefined && isOther)) {
                 throw DatabaseError.of(
                     "QUERY_INVALID",
-                    "expression is invalid: sorts a value that is not a number into buckets",
+                    "expression is invalid: sorts a value into buckets of another kind",
                 );
             }
 
@@ -812,7 +831,10 @@ function kindOf(
                 );
             }
 
-            return kind === undefined ? undefined : "real";
+            // read the kind of the starts
+            const started = isText ? "text" : "real";
+
+            return kind === undefined ? undefined : started;
         }
         case "before":
             // read text only
@@ -898,18 +920,21 @@ function evaluateScalar(
     return isRead ? value : null;
 }
 
-/** Read the start of the bucket a number is in. */
+/** Read the start of the bucket a number or a date is in. */
 function evaluateBucket(
     expression: ExpressionOf<"bucket">,
     row: Readonly<Record<string, ColumnValue>>,
     related: RelationReader | undefined,
 ): JsonValue {
-    // yield a missing value from anything but a number
+    // yield a missing value from anything but a value of the starts' kind
     const value = Expression.evaluate(expression.of, row, related);
+    const start = expression.starts.findLast(
+        (each) =>
+            (typeof value === "number" && typeof each === "number" && each <= value) ||
+            (typeof value === "string" && typeof each === "string" && each <= value),
+    );
 
-    return typeof value === "number"
-        ? (expression.starts.findLast((start) => start <= value) ?? null)
-        : null;
+    return start ?? null;
 }
 
 /** Read the text before a separator's first occurrence. */
@@ -1045,12 +1070,16 @@ function renderScalar(expression: ExpressionOf<"scalar">, table: Table, namespac
     return isText ? value : float(value);
 }
 
-/** Render the start of the bucket a number is in, comparing the latest start first. */
+/** Render the start of the bucket a value is in, comparing the latest start first. */
 function renderBucket(expression: ExpressionOf<"bucket">, table: Table, namespace: Namespace): SQL {
-    const of = renderAs(expression.of, "real", table, namespace);
-    const branches = expression.starts
-        .toReversed()
-        .map((start) => sql` WHEN ${of} >= ${float(sql`${start}`)} THEN ${float(sql`${start}`)}`);
+    // compare dates as text, in the order of time
+    const isText = typeof expression.starts[0] === "string";
+    const of = renderAs(expression.of, isText ? "text" : "real", table, namespace);
+    const branches = expression.starts.toReversed().map((start) => {
+        const value = isText ? sql`CAST(${start} AS TEXT)` : float(sql`${start}`);
+
+        return sql` WHEN ${of} >= ${value} THEN ${value}`;
+    });
 
     return sql`(CASE${sql.join(branches, sql``)} END)`;
 }

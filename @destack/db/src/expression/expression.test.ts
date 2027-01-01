@@ -4,7 +4,7 @@ import { TestDatabase } from "../test/database.ts";
 import { defineTable } from "../table/table.ts";
 import type { JsonValue } from "@destack/schema";
 import { integer, json, real, text } from "../table/column.ts";
-import { schema } from "@destack/schema";
+import { PlainDate, schema } from "@destack/schema";
 import { Expression } from "./expression.ts";
 import { openTables } from "../test/open.ts";
 
@@ -118,6 +118,29 @@ test("compute random expressions alike", async () => {
         const computed = rows.map((row) => Expression.evaluate(drawn, row));
         expect([drawn, selected.map((row) => row.value)]).toEqual([drawn, computed]);
     }
+});
+
+test("sort dates into buckets", async () => {
+    const { database } = await openTables([sample]);
+    const names = ["2026-12-31", "2027-01-01", "2027-01-31", "2027-02-01", null];
+    await database.insert(sample).values(names.map((name, id) => ({ id, name })));
+
+    // read the start of each date in SQL and memory alike
+    const starts = ["2027-01-01", "2027-02-01"].map((start) => PlainDate.parse(start));
+    const month = Expression.bucket(Expression.column("name"), starts);
+    Expression.require(month, sample);
+    const selected = await database
+        .select({ value: Expression.render(month, sample) })
+        .from(sample)
+        .orderBy(asc(sample.id));
+    const expected = [null, "2027-01-01", "2027-01-01", "2027-02-01", null];
+    expect(selected.map((row) => row.value)).toEqual(expected);
+    expect(names.map((name) => Expression.evaluate(month, { name }))).toEqual(expected);
+
+    // refuse dates as the starts of numbers
+    expect(() =>
+        Expression.require(Expression.bucket(Expression.column("count"), starts), sample),
+    ).toThrow("expression is invalid: sorts a value into buckets of another kind");
 });
 
 test("refuse unordered bucket starts", () => {
