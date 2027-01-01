@@ -60,7 +60,6 @@ import {
 import { AsyncBoundary } from "../boundary/index.ts";
 import { Button } from "../button/index.ts";
 import { ObjectAvatar } from "../avatar/index.ts";
-import { icons } from "../icon/icons.stylex.ts";
 import { Icon } from "../icon/index.ts";
 import { DisclosureCaret, indicator } from "../disclosure/index.ts";
 import { Excerpt } from "../excerpt/index.ts";
@@ -138,7 +137,9 @@ const styles = style.create({
     },
     // center on the first line of the field
     writer: {
-        marginBlockStart: `calc((${size[1]} - ${icons.size}) / 2)`,
+        display: "flex",
+        alignItems: "center",
+        height: size[1],
     },
     // give the reply field the room beside the avatar
     field: {
@@ -970,7 +971,9 @@ export function ActivityCommentField(properties: {
             onBlankChange={properties.onBlankChange}
         >
             <div data-slot="activity-comment-field" {...style.attrs(styles.answer)}>
-                <ObjectAvatar reference={view().user} size="xs" xstyle={styles.writer} />
+                <span {...style.attrs(styles.writer)}>
+                    <ObjectAvatar reference={view().user} size="xs" />
+                </span>
                 <ComposerFrame size="sm" variant="plain" xstyle={styles.field}>
                     <ActivityCommentInput
                         aria-label={properties.label}

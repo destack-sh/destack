@@ -120,14 +120,21 @@ const styles = style.create({
     },
 });
 
+/** The width of an extra small avatar, 20 pixels beside a 16 pixel icon, to show a face. */
+const EXTRA_SMALL = `calc(${icons.size} * 1.25)`;
+
 /**
  * The width and height of each avatar size.
  *
- * Extra small is the icon box, so a reference's mark sits in a value column like an icon.
+ * Extra small takes the room of an icon and overlaps its edges, so it lines up with icons.
  * The others are 24, 32, 40 and 48 pixels, the largest as wide as a tile's icon.
  */
 const sizes = style.create({
-    xs: { width: icons.size, height: icons.size },
+    xs: {
+        width: EXTRA_SMALL,
+        height: EXTRA_SMALL,
+        margin: `calc((${icons.size} - ${EXTRA_SMALL}) / 2)`,
+    },
     sm: { width: size[1], height: size[1] },
     default: { width: size[2], height: size[2] },
     lg: { width: size[3], height: size[3] },
