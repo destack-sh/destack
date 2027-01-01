@@ -8,6 +8,9 @@ const BAR_RADIUS = 4;
 /** The share of a series color an area takes, as a wash under its line. */
 const AREA_WASH = 0.1;
 
+/** The share of a series color a stacked area takes, as the areas touch without lines. */
+const STACKED_AREA_FILL = 0.7;
+
 /** The dashes of a reference line in pixels: short, so it reads apart from the data. */
 const REFERENCE_DASHES = "3 3";
 
@@ -28,6 +31,8 @@ export const chartMark = {
     stackedBar: { maxThickness: BAR_WIDTH, radius: { end: BAR_RADIUS, stack: "outer" } },
     /** An area, as a wash under its line. */
     area: { fillOpacity: AREA_WASH },
+    /** An area on top of others, filled as nothing else marks the edge. */
+    stackedArea: { fillOpacity: STACKED_AREA_FILL },
     /** A reference line, such as an ideal pace, dashed and quiet. */
     reference: { strokeDasharray: REFERENCE_DASHES, strokeOpacity: REFERENCE_OPACITY },
     /** A rule marking a point on an axis, such as today. */
