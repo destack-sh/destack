@@ -26,6 +26,15 @@ const ACTIONS: Readonly<Record<string, Message>> = {
     wake: t.context("option")`leave on`,
     receive: t.context("option")`receive`,
     members: t.context("option")`see members`,
+    administer: t.context("option")`administer`,
+    impersonate: t.context("option")`act as others`,
+    delegate: t.context("option")`delegate`,
+    issue: t.context("option")`issue tokens`,
+    rotate: t.context("option")`replace keys`,
+    reveal: t.context("option")`reveal`,
+    export: t.context("option")`export`,
+    restore: t.context("option")`restore`,
+    purge: t.context("option")`delete for good`,
 };
 
 /** What each action does with some things, as the end of "Update wants to view events". */
@@ -49,6 +58,15 @@ const PHRASES: Readonly<Record<string, Message>> = {
     wake: t.context("option")`leave ${argument("things")} on`,
     receive: t.context("option")`receive ${argument("things")}`,
     members: t.context("option")`see the members of ${argument("things")}`,
+    administer: t.context("option")`administer ${argument("things")}`,
+    impersonate: t.context("option")`act as ${argument("things")}`,
+    delegate: t.context("option")`delegate ${argument("things")}`,
+    issue: t.context("option")`issue tokens for ${argument("things")}`,
+    rotate: t.context("option")`replace the keys of ${argument("things")}`,
+    reveal: t.context("option")`reveal ${argument("things")}`,
+    export: t.context("option")`export ${argument("things")}`,
+    restore: t.context("option")`restore ${argument("things")}`,
+    purge: t.context("option")`delete ${argument("things")} for good`,
 };
 
 /** A title in the reader's words, or a plain name without any. */
