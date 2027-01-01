@@ -53,11 +53,11 @@ import {
     type ReactionRow,
 } from "../reaction/index.ts";
 import { commentShapes } from "./action.ts";
-import { type CanvasPoint } from "./shape.ts";
+import { type CanvasBox, type CanvasPoint } from "./shape.ts";
 import { CanvasCommentCard, dragFrom } from "./card.tsx";
+import { Ink } from "./ink.ts";
 import { pixels } from "./pixels.ts";
-import { CanvasState, ROW_HEIGHT, ROW_OFFSET, useCanvas } from "./state.ts";
-import { type CanvasBox } from "./shape.ts";
+import { CanvasState, ROW_HEIGHT, ROW_OFFSET, STROKES, useCanvas } from "./state.ts";
 
 /** The pixels between two marks in a row. */
 const MARK_GAP = 4;
@@ -393,15 +393,25 @@ function markedBox(canvas: CanvasState, mark: CanvasMark): CanvasBox {
     const box =
         canvas.selected(mark.shapes) ??
         present(boxOf(canvas, nth(mark.threads, 0).selection), "the box of a mark");
-    if (others.length > 0 || shape?.form.kind !== "arrow" || shape.label === "") {
+    if (shape === undefined || others.length > 0) {
         return box;
     }
 
-    // reach below an arrow's label where it is lower than the line
-    const label = CanvasState.textHeight(shape.label, Infinity, shape.style.text);
-    const bottom = Math.max(box.y + box.height, canvas.arrow(shape).middle.y + label / 2);
+    // reach below the ink of a stroke, half a pen under the points
+    if (shape.form.kind === "stroke") {
+        const ink = new Ink(STROKES[shape.style.stroke], shape.form.pen);
 
-    return { ...box, height: bottom - box.y };
+        return { ...box, height: box.height + ink.size / 2 };
+    }
+    // reach below the label of an arrow where the label is lower than the line
+    else if (shape.form.kind === "arrow" && shape.label !== "") {
+        const label = CanvasState.textHeight(shape.label, Infinity, shape.style.text);
+        const bottom = Math.max(box.y + box.height, canvas.arrow(shape).middle.y + label / 2);
+
+        return { ...box, height: bottom - box.y };
+    }
+
+    return box;
 }
 
 /** Place a mark's row at a zoom, before others move it. */
