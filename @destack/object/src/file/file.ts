@@ -44,6 +44,9 @@ const NAME =
 /** A media type with its parameters, in printable characters (RFC 9110 8.3.1). */
 const MEDIA_TYPE = /^[\w!#$&^.+-]+\/[\w!#$&^.+-]+(?:\s*;[\x20-\x7e]*)?$/u;
 
+/** The range of every media type. */
+export const ANY_MEDIA_TYPE = "*/*";
+
 /** A media type, or a range of every subtype. */
 const MEDIA_RANGE = /^[a-z0-9.+-]+\/(?:\*|[a-z0-9.+-]+)$/u;
 
@@ -362,18 +365,25 @@ function contentOf(label: string, value: JsonValue): Uint8Array<ArrayBuffer> {
     return new TextEncoder().encode(`${label}\n${canonicalize(value)}`);
 }
 
-/** Report whether a media type is one of those a file field accepts. */
-export function isAccepted(type: string, { accept }: ObjectFileLimits): boolean {
-    // match a type alone, or every subtype of a range
+/** Report whether a type is one of those a file field or an action accepts. */
+export function isAccepted(
+    type: string,
+    { accept }: { readonly accept?: readonly string[] },
+): boolean {
+    // match any media type, every subtype of a range, or a type alone
     const [essence = ""] = type.toLowerCase().split(";");
 
     return (
         accept === undefined ||
-        accept.some((range) =>
-            range.endsWith("/*")
+        accept.some((range) => {
+            if (range === ANY_MEDIA_TYPE) {
+                return essence.includes("/");
+            }
+
+            return range.endsWith("/*")
                 ? essence.startsWith(range.slice(0, -1))
-                : essence.trim() === range,
-        )
+                : essence.trim() === range;
+        })
     );
 }
 

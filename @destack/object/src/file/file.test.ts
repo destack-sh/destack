@@ -9,6 +9,7 @@ import {
 import { defineObject, field, tablesOf } from "../index.ts";
 import { expect, onTestFinished, refusal, test, vi } from "@destack/test";
 import { testCallKey } from "@destack/object/test";
+import { isAccepted } from "./file.ts";
 import { ObjectFile, ObjectFilePart } from "./index.ts";
 import { principal, relation } from "@destack/access";
 import { blobTable, defineDatabase, inArray } from "@destack/db";
@@ -309,6 +310,19 @@ test("write file addresses below a store's mount", () => {
     ]).toEqual([
         `https://space.test/store/file/space-a/photo/${id}/image`,
         `https://space.test/.destack/space-a/store/file/space-a/photo/${id}/image`,
+    ]);
+});
+
+test("accept types by range", () => {
+    // match an object, a picture and a text with a parameter against each list
+    const types = ["object", "image/png", "text/plain;charset=utf-8"];
+    const lists = [["*/*"], ["image/*"], ["text/plain"], ["object"]];
+
+    expect(lists.map((accept) => types.map((type) => isAccepted(type, { accept })))).toEqual([
+        [false, true, true],
+        [false, true, false],
+        [false, false, true],
+        [true, false, false],
     ]);
 });
 
