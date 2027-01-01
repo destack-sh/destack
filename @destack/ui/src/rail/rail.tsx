@@ -18,6 +18,8 @@ import { media } from "@destack/style/media.stylex";
 import {
     type Accessor,
     createContext,
+    createEffect,
+    createSignal,
     createUniqueId,
     type JSX,
     merge,
@@ -52,6 +54,7 @@ import { transition } from "@destack/theme/motion";
 import { useShellMaybe } from "../shell/shell.tsx";
 import { column, titlebar } from "../shell/bands.stylex.ts";
 import { inset } from "../position/inset.stylex.ts";
+import { Scroll, scrollFade } from "../position/index.ts";
 
 /** The width of the pill marking a place, half of it past the rail's edge, as chat apps draw it. */
 const PILL_WIDTH = space[2];
@@ -460,6 +463,12 @@ export function RailHeader(properties: RailElementProperties<HTMLDivElement>): J
 
 /** Render a rail's places, scrolling when they overflow. */
 export function RailContent(properties: RailElementProperties<HTMLDivElement>): JSX.Element {
+    // fade the places that scroll past its ends
+    const [element, setElement] = createSignal<HTMLElement>();
+    createEffect(element, (scroller) =>
+        scroller === undefined ? undefined : Scroll.follow(scroller),
+    );
+
     return renderElement(
         "div",
         "rail-content",
@@ -468,7 +477,8 @@ export function RailContent(properties: RailElementProperties<HTMLDivElement>): 
                 return <AsyncBoundary fallback={null}>{properties.children}</AsyncBoundary>;
             },
         }),
-        styles.content,
+        [styles.content, scrollFade.sides],
+        { ref: setElement },
     );
 }
 
