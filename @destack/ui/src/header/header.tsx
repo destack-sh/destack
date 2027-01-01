@@ -25,6 +25,7 @@ import {
     type OverflowState,
     useOverflow,
 } from "../overflow/index.ts";
+import { labeledOf } from "../button/compact.ts";
 import { createContainer, createNarrow } from "../position/index.ts";
 import { touchBar } from "../position/touch.ts";
 import { type ElementProperties, renderElement } from "../render/index.ts";
@@ -40,9 +41,6 @@ const ACTIONS_SHRINK = 10_000;
 
 /** The button of the menu of every action on what a header shows. */
 const MENU = "[data-slot=action-menu-button]";
-
-/** The icon in an action. */
-const ICON = "[data-slot=icon]";
 
 /**
  * The width below which only the main action shows its words, in rem.
@@ -242,13 +240,6 @@ function HeaderOverflow(properties: {
     );
 
     return null;
-}
-
-/** List the actions with an icon and words, whose words a header hides. */
-function labeledOf(actions: readonly HTMLElement[]): readonly HTMLElement[] {
-    return actions.filter(
-        (action) => action.querySelector(ICON) !== null && action.textContent.trim() !== "",
-    );
 }
 
 /** Render one of a header's actions, which hides in the menu where it does not fit. */

@@ -4,8 +4,11 @@ import * as style from "@destack/style";
 import { text } from "@destack/theme/text";
 import { color, size, space, weight } from "@destack/theme/tokens.stylex";
 import {
+    children,
     createContext,
+    createEffect,
     createUniqueId,
+    isServer,
     type JSX,
     Match,
     merge,
@@ -15,7 +18,9 @@ import {
     useContext,
     useLocale,
 } from "@destack/view";
+import { labeledOf } from "../button/compact.ts";
 import { Loader } from "../loader/index.ts";
+import { createContainer, createNarrow } from "../position/index.ts";
 import { type ElementProperties, renderElement } from "../render/index.ts";
 import { contentMarker } from "../card/marker.stylex.ts";
 
@@ -136,10 +141,10 @@ export function SectionEmpty(properties: SectionEmptyProperties): JSX.Element {
     // render the line with what it tells
     const locale = useLocale();
     const rest = omit(properties, "status", "children");
-    const line = (children: () => JSX.Element) =>
+    const line = (content: () => JSX.Element) =>
         renderElement("p", "section-empty", rest, [text.sm, styles.empty], {
             get children() {
-                return children();
+                return content();
             },
         });
 
@@ -168,7 +173,35 @@ export function SectionCount(properties: SectionElementProperties<HTMLSpanElemen
     return renderElement("span", "section-count", properties, styles.count);
 }
 
-/** Render the actions at a section heading's end, such as a picker and an add button. */
+/** Render the actions at a section heading's end, several as icons where room is short. */
 export function SectionActions(properties: SectionElementProperties<HTMLDivElement>): JSX.Element {
-    return renderElement("div", "section-actions", properties, styles.actions);
+    // read the actions with an icon and words
+    const actions = children(() => properties.children);
+    const labeled = () =>
+        labeledOf(
+            actions
+                .toArray()
+                .filter(
+                    (action): action is HTMLElement => !isServer && action instanceof HTMLElement,
+                ),
+        );
+
+    // hide the words of several actions in a narrow heading
+    const container = createContainer();
+    const isNarrow = createNarrow(container.element);
+    createEffect(
+        () => ({ actions: labeled(), isNarrow: isNarrow() }),
+        (shown) => {
+            for (const action of shown.actions) {
+                action.toggleAttribute("data-compact", shown.isNarrow && shown.actions.length > 1);
+            }
+        },
+    );
+
+    return renderElement("div", "section-actions", omit(properties, "children"), styles.actions, {
+        ref: container.attach,
+        get children() {
+            return actions();
+        },
+    });
 }

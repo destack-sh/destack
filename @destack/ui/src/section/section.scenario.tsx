@@ -1,5 +1,6 @@
 import { defineScenario } from "@destack/scenario";
 import { Button } from "../button/index.ts";
+import { Icon } from "../icon/index.ts";
 import {
     Section,
     SectionActions,
@@ -30,5 +31,33 @@ export const sectionBreakdown = defineScenario({
             <p>Write the release notes</p>
             <p>Record the demo</p>
         </Section>
+    ),
+});
+
+/** A section in a phone's width, with two actions of an icon and words. */
+export const sectionNarrow = defineScenario({
+    of: Section,
+    name: "narrow",
+    layout: "padded",
+    render: (properties) => (
+        <div style={{ width: "20rem" }}>
+            <Section {...properties}>
+                <SectionHeader>
+                    <SectionTitle>Tasks</SectionTitle>
+                    <SectionCount>1/3</SectionCount>
+                    <SectionActions>
+                        <Button variant="ghost" size="sm">
+                            <Icon icon="list-filter" />
+                            Filter
+                        </Button>
+                        <Button variant="ghost" size="sm">
+                            <Icon icon="plus" />
+                            New task
+                        </Button>
+                    </SectionActions>
+                </SectionHeader>
+                <p>Record the demo</p>
+            </Section>
+        </div>
     ),
 });
