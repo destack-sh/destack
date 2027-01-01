@@ -954,7 +954,7 @@ export type FrameShown =
     | {
           readonly kind: "mount";
           readonly location: string;
-          readonly session: string;
+          readonly session: () => Promise<string>;
           readonly head: PageHead;
       };
 

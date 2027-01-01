@@ -8,6 +8,7 @@ import { Scope } from "@destack/sync";
 import { expect, test, vi } from "@destack/test";
 import { ViewAddress } from "../declare/address.ts";
 import { ViewContext } from "../declare/context.ts";
+import { DevicePageSet } from "../declare/render.ts";
 import { ViewMount } from "../page/context.ts";
 import { MountRoot } from "../page/mount.ts";
 import { createSignal, flush } from "../solid/reactive.ts";
@@ -363,6 +364,53 @@ test("fail a view after a minute without its server", async () => {
         ...Array.from({ length: 12 }, () => undefined),
         "MODULE_UNREACHABLE",
     ]);
+});
+
+test("open a stored page offline, then sign in", async () => {
+    // store the board's page
+    const { tab } = testWorld();
+    const context = { ...CONTEXT, view: "board" };
+    const head = { script: `${ORIGIN}/board.js`, stylesheets: [], preloads: [], context };
+    const view = { categories: ["main"], mode: "mount", head };
+    const listed = { objects: {}, priority: "default", collection: null, title: null };
+    const routes = [{ path: "/board", search: "view", ...listed }];
+    const set = DevicePageSet.parse({
+        user: CONTEXT.user,
+        headers: {},
+        pages: [{ installation: "tasks", views: { board: { ...view, routes } }, files: [] }],
+        unavailable: [],
+    });
+    const cache = await tab.storage.cache("destack.page");
+    await cache.put(`${ORIGIN}${OriginPath.page}`, Response.json(set));
+
+    // open the page while each exchange fails, then answer
+    const attached: Parameters<NonNullable<ViewMount["attach"]>>[] = [];
+    const down = Failure.http("SERVICE_UNAVAILABLE", "the server is down");
+    const lost = Response.json(down, { status: 503 });
+    const now = Math.floor(tab.clock.now() / 1000);
+    const session = [{ alg: "none" }, { iat: now, exp: now + 60 }, {}]
+        .map((each) => new TextEncoder().encode(JSON.stringify(each)))
+        .map((each) => each.toBase64({ alphabet: "base64url", omitPadding: true }))
+        .join(".");
+    const { calls } = showBoard({
+        answers: [lost, Response.json(SessionToken.of(session, 60))],
+        attach: async (...given) => void attached.push(given),
+    });
+    const link = () => document.head.querySelector(`link[href="${head.script}"]`);
+    await expect.poll(link).not.toBe(null);
+    link()?.dispatchEvent(new Event("load"));
+    await expect.poll(() => attached.length).toBe(1);
+    const [[script, page] = []] = attached;
+    const asked = calls.length;
+    const sessions = [await page?.session(), await page?.session()];
+
+    expect({ script, context: page?.context, asked, sessions, calls: calls.length }).toEqual({
+        script: head.script,
+        context,
+        asked: 1,
+        sessions: [session, session],
+        calls: 2,
+    });
 });
 
 test("keep an app that shows while its update waits for a lost server", async () => {

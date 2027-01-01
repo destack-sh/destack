@@ -264,7 +264,7 @@ test("send a confirmed call of a represented type once", async () => {
         const closing = new AbortController();
         const page = BrowserMount.open(
             module,
-            PageDevice.of(worker, context, authorization, subject, environment),
+            PageDevice.of(worker, context, { root, session: null }, subject, environment),
             context,
             authorization,
             null,

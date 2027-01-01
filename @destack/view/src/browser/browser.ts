@@ -1,3 +1,4 @@
+import { principal } from "@destack/access";
 import { IconSprite } from "@destack/icon";
 import { Catalog } from "@destack/locale";
 import { createComponent, createSignal } from "solid-js";
@@ -39,6 +40,7 @@ import { Reload } from "./reload.ts";
 import { IconSpriteDocument } from "../page/sprite.ts";
 import { CatalogCache, PageLocalization } from "./localization.ts";
 import { ViewPerson } from "../scope/person.ts";
+import { DevicePages } from "../device/page.ts";
 
 /** The scopes opened for a mounted view over its page device. */
 interface MountedScopes {
@@ -116,7 +118,8 @@ export class BrowserMount {
         scopes.then((opened) => setClients(opened.scopes)).catch(reportError);
 
         // call the view's origin
-        const authorize = async (request: Request) => DeviceRequest.authorize(request, session);
+        const authorize = async (request: Request) =>
+            DeviceRequest.authorize(request, session === null ? null : await session());
         const call = (path: string): Endpoint => ({
             url: `${root}${path}`,
             fetch: async (request) => await environment.network.fetch(await authorize(request)),
@@ -459,7 +462,7 @@ async function attach(
         device = PageDevice.of(
             module.worker,
             context,
-            { root, session: page.session },
+            { root, session: await page.session() },
             parentDevice.subject,
             environment,
         );
@@ -761,18 +764,30 @@ export async function mount(
             );
             performance.mark(INTERACTIVE_MARK);
 
-            // answer files through the device's cache after the first frame
-            environment.display
-                .frame()
-                .then(() =>
-                    stopping.signal.aborted
-                        ? undefined
-                        : environment.serviceWorker.register(
-                              `${context.base}${OriginPath.service}`,
-                              `${context.base}/`,
-                          ),
-                )
-                .catch(record);
+            // store the pages for offline use after the first frame
+            const store = async () => {
+                // register the service worker
+                await environment.display.frame();
+                const { signal } = stopping;
+                if (signal.aborted) {
+                    return;
+                }
+                await environment.serviceWorker.register(
+                    `${context.base}${OriginPath.service}`,
+                    `${context.base}/`,
+                );
+
+                // store the pages of a person, and none for a visitor
+                const pages = new DevicePages(root, environment);
+                await (principal.user.is(context.user)
+                    ? pages.follow(context.user, signal)
+                    : pages.remove());
+            };
+            store().catch((error: unknown) => {
+                if (!stopping.signal.aborted) {
+                    record(error);
+                }
+            });
 
             // offer the package's actions and those the view offers
             for (const action of module.actions()) {
