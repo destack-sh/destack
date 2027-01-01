@@ -1,22 +1,12 @@
-import { installation } from "@destack/installation/object";
-import type { ComputerDevice } from "@destack/machine/device";
-import type { Workbench } from "../workload/workbench.ts";
 import { Subscription } from "@destack/object/client";
 import { type DeviceClient } from "@destack/object/device";
 import { type Message, message } from "@destack/message/client";
-import {
-    notice,
-    type Notice,
-    NotificationContent,
-    Inbox,
-    notification,
-} from "@destack/notification/client";
+import { Banner, type Inbox, notice, notification } from "@destack/notification/client";
 import type { receipt } from "@destack/object";
 import { banners } from "@destack/notification/setting";
 import { deviceSetting } from "@destack/setting/object";
-import { type Identifier, present } from "@destack/schema";
+import type { Identifier } from "@destack/schema";
 import type { BannerAction, Command } from "../shell/index.ts";
-import { DesktopError } from "../error/index.ts";
 
 /** The message statuses a desktop follows: sent to it, and delivered on it. */
 const FOLLOWED_STATUSES: Message["status"][] = ["sent", "delivered"];
@@ -42,23 +32,20 @@ export class BannerCapabilities {
     }
 }
 
-/** One system banner: a desktop message to this client, telling of an unread notice. */
-export class Banner {
+/** A message to this desktop with its banner. */
+export class BannerMessage {
     /** The message. */
-    readonly id: string;
-    /** Whether its message was delivered on this desktop already. */
+    readonly id: Message["id"];
+    /** Whether this desktop showed the banner before. */
     readonly isDelivered: boolean;
-    /** The notice the banner tells of. */
-    readonly notice: Pick<
-        Notice,
-        "id" | "scope" | "packageId" | "change" | "title" | "body" | "actions" | "interruption"
-    >;
+    /** The banner. */
+    readonly banner: Banner;
 
-    /** Take a message as its banner. */
-    constructor(fields: Pick<Banner, "id" | "isDelivered" | "notice">) {
+    /** Take a message with its banner. */
+    constructor(fields: Pick<BannerMessage, "id" | "isDelivered" | "banner">) {
         this.id = fields.id;
         this.isDelivered = fields.isDelivered;
-        this.notice = fields.notice;
+        this.banner = fields.banner;
     }
 
     /** Follow a desktop's messages, its inbox and its banners setting. */
@@ -83,12 +70,12 @@ export class Banner {
         );
     }
 
-    /** Select a client's messages whose notification is still unread in the inbox, as banners. */
+    /** Select a client's messages with unread notifications. */
     static select(
         messages: readonly Pick<Message, "id" | "to" | "source" | "status">[],
         inbox: Inbox,
         client: Identifier<"client">,
-    ): Banner[] {
+    ): BannerMessage[] {
         // index the inbox's unread entries by their notification
         const unread = new Map(
             inbox.entries
@@ -97,119 +84,63 @@ export class Banner {
         );
 
         // take the messages to this client whose notification is unread
-        return messages.flatMap((row): Banner[] => {
+        return messages.flatMap((row): BannerMessage[] => {
             const entry = unread.get(row.source.id);
             const isOwn = row.to.channel === "desktop" && row.to.client === client;
 
             return isOwn && entry !== undefined
                 ? [
-                      new Banner({
+                      new BannerMessage({
                           id: row.id,
                           isDelivered: row.status === "delivered",
-                          notice: entry.notice,
+                          banner: Banner.of(entry.notification, entry.notice),
                       }),
                   ]
                 : [];
         });
     }
 
-    /** List the new messages of the selected banners. */
-    static received(shown: ReadonlyMap<string, Banner>, selected: readonly Banner[]): string[] {
-        return selected.flatMap((banner) =>
-            banner.isDelivered || shown.has(banner.id) ? [] : [banner.id],
-        );
+    /** Find the last message of each notification. */
+    static latest(messages: readonly BannerMessage[]): ReadonlyMap<string, BannerMessage> {
+        // sort from oldest to newest
+        const order = messages.toSorted((left, right) => (left.id < right.id ? -1 : 1));
+
+        return new Map(order.map((each) => [each.banner.id, each]));
     }
 
-    /** Plan the shell commands that make the shown banners match the selected ones. */
+    /** Plan the commands from the current banners to the latest ones. */
     static plan(
-        shown: ReadonlyMap<string, Banner>,
-        selected: readonly Banner[],
+        current: ReadonlyMap<string, BannerMessage>,
+        latest: ReadonlyMap<string, BannerMessage>,
         capabilities: BannerCapabilities,
     ): Command[] {
-        // withdraw the banners gone, on platforms whose banners withdraw
-        const ids = new Set<string>(selected.map((banner) => banner.id));
-        const withdrawn = capabilities.isWithdrawable
-            ? [...shown.keys()]
-                  .filter((id) => !ids.has(id))
+        // withdraw the old banners where the platform can
+        const withdrawals = capabilities.isWithdrawable
+            ? [...current.keys()]
+                  .filter((id) => !latest.has(id))
                   .map((id): Command => ({ action: "banner.withdraw", id }))
             : [];
 
-        // show each new banner the desktop never showed
-        const shows = selected.flatMap((banner): Command[] => {
-            if (shown.has(banner.id) || banner.isDelivered) {
-                return [];
-            }
-            const { title, body } = NotificationContent.of(banner.notice).banner();
+        // show the new messages
+        const shows = [...latest.values()]
+            .filter((each) => !each.isDelivered && current.get(each.banner.id)?.id !== each.id)
+            .map(({ banner }): Command => ({
+                action: "banner.show",
+                id: banner.id,
+                title: banner.title,
+                ...(banner.subtitle === undefined ? {} : { subtitle: banner.subtitle }),
+                body: banner.body,
+                interruption: banner.interruption,
+                actions: capabilities.isActionable
+                    ? banner.actions.map((each) => BannerMessage.#action(each))
+                    : [],
+            }));
 
-            return [
-                {
-                    action: "banner.show",
-                    id: banner.id,
-                    title,
-                    body,
-                    interruption: banner.notice.interruption,
-                    actions: capabilities.isActionable
-                        ? Banner.#actions(banner.notice.actions)
-                        : [],
-                },
-            ];
-        });
-
-        return [...withdrawn, ...shows];
+        return [...withdrawals, ...shows];
     }
 
-    /** Answer the banner's action as the person on the notice it tells of. */
-    async act(
-        person: Pick<Workbench, "session" | "spaceAddress">,
-        device: Pick<ComputerDevice, "open">,
-        name: string,
-        text?: string,
-    ): Promise<void> {
-        // find the installation declaring the notification in the notice's space
-        const shown = this.notice;
-        const address = await person.spaceAddress(shown.scope);
-        await using stack = new AsyncDisposableStack();
-        const installations = await device.open(
-            person.session,
-            { space: address },
-            { installation },
-            stack,
-        );
-        const declaring = await installations.installation.findFirst({
-            where: { packageId: shown.packageId },
-        });
-        if (declaring === undefined) {
-            throw DesktopError.of(
-                "INSTALLATION_NOT_FOUND",
-                `installation at '${address}' not found`,
-            );
-        }
-
-        // run the action there as the person
-        const notices = await device.open(
-            person.session,
-            {
-                space: address,
-                installation: present(declaring.name, `the name of installation ${declaring.id}`),
-            },
-            { notice },
-            stack,
-        );
-        const submission = notices.notice.act({
-            id: shown.id,
-            action: name,
-            ...(text === undefined ? {} : { text }),
-        });
-        await submission;
-    }
-
-    /** List a notice's actions as a banner offers them. */
-    static #actions(actions: Notice["actions"]): BannerAction[] {
-        return actions.map((action) => ({
-            name: action.name,
-            title: action.title,
-            isDestructive: action.isDestructive === true,
-            ...(action.text === undefined ? {} : { text: action.text }),
-        }));
+    /** Write an action for the shell. */
+    static #action(action: Banner["actions"][number]): BannerAction {
+        return { ...action, isDestructive: action.isDestructive === true };
     }
 }

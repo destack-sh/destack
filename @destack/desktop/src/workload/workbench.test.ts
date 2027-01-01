@@ -1,28 +1,16 @@
-import { machine, placement, space } from "@destack/account/object";
-import { Login, login } from "@destack/account/native";
 import { principal } from "@destack/access";
-import { TokenCache } from "@destack/access/token";
-import { Scope } from "@destack/sync";
-import { Localization, SOURCE_LOCALE } from "@destack/locale";
-import { computer } from "@destack/machine/device";
-import { message } from "@destack/message/object";
+import messagePackage from "@destack/message/package";
 import { notice, notification } from "@destack/notification/object";
-import { Bookmark } from "@destack/object/client";
-import { testSimulation } from "@destack/object/test";
-import { Identifier, present, schema } from "@destack/schema";
-import { deviceSetting, setting } from "@destack/setting/object";
-import { startSilentTelemetry } from "@destack/telemetry/test";
-import { TelemetryMeterProvider } from "@destack/telemetry/sdk";
-import { expect, test } from "@destack/test";
-import { type Address, receipt } from "@destack/object";
-import { ViewAddress } from "@destack/view/declare";
-import { Link } from "../link/index.ts";
-import { BannerCapabilities, Menu, PERSON_PROFILE } from "../server/index.ts";
-import { desktopObjects, localObjects, recordShell } from "../test/index.ts";
-import { Workbench } from "./workbench.ts";
-
-/** The links of the stable desktop. */
-const links = new Link("destack");
+import notificationPackage from "@destack/notification/package";
+import { type Address, role } from "@destack/object";
+import objectPackage from "@destack/object/package";
+import { TestObjectStore, testSimulation } from "@destack/object/test";
+import { schema } from "@destack/schema";
+import { Scope } from "@destack/sync";
+import { expect, onTestFinished, test } from "@destack/test";
+import { ObjectPath, ViewAddress } from "@destack/view/declare";
+import { PERSON_PROFILE } from "../server/index.ts";
+import { INBOX, refuse, openWorkbench } from "../test/workbench.ts";
 
 /** The view the windows open. */
 const NOTES = "destack:@florian/personal/notes/home";
@@ -38,129 +26,10 @@ function name(address: Address): string {
 /** The space the launched views run in. */
 const SPACE = schema.identifier("space").parse("space-01996ab0-0000-7000-8000-000000000001");
 
-/** Refuse a call the person makes to a space, which these tests never make. */
-function refuse(): Promise<never> {
-    return Promise.reject(new TypeError("the person calls no space here"));
-}
-
-/** Show a person launching and granting views as given, on a separate desktop. */
-async function signedIn(
-    simulation: ReturnType<typeof testSimulation>,
-    launched: {
-        readonly url: (
-            address: Address,
-        ) => Promise<{ readonly url: string; readonly space: Identifier<"space"> }>;
-    },
-) {
-    // store the windows and the person's login in memory, and record what the shell is sent
-    const environment = simulation.environment("desktop");
-    const objects = await desktopObjects(environment);
-    const { shell, sent } = recordShell();
-    const localization = Localization.of(SOURCE_LOCALE, [], { timeZone: "UTC" });
-    const logins = await localObjects({ login }, environment);
-    const created = logins.login.create({
-        issuer: "https://destack.test",
-        subject: principal.user.reference(
-            Scope.universe.id,
-            Identifier.create("user", environment),
-        ),
-        client: principal.client.reference(
-            Scope.universe.id,
-            Identifier.create("client", environment),
-        ),
-        name: "Florian",
-        status: "authenticated",
-    });
-    await created;
-    const row = present(
-        await logins.login.findFirst({ where: { id: (await created.predicted).id } }),
-        "the login",
-    );
-    const signedInLogin = new Login(
-        row,
-        { tokens: () => new TokenCache(), issue: refuse, prove: refuse, forget: refuse },
-        refuse,
-        environment,
-        new Bookmark(),
-    );
-
-    // record this computer's machine with an open tunnel, replicating nothing from the person's scopes
-    const machineId = Identifier.create("machine", environment);
-    const computers = await localObjects({ computer }, environment);
-    await computers.$call(computer, "create", {
-        ...computer.in(computers.$scope),
-        machine: principal.machine.reference(Scope.universe.id, machineId),
-        version: "2026.11.0",
-        pid: 1,
-        startedAt: environment.clock.now(),
-        tunnel: "open",
-    }).predicted;
-
-    // show the person on a separate desktop
-    const local = await localObjects({ deviceSetting }, environment);
-    const person = new Workbench(
-        {
-            objects,
-            computers,
-            shell,
-            menu: new Menu(shell, localization),
-            links,
-            localization,
-            report: (_, error) => {
-                throw error;
-            },
-            device: {
-                id: Identifier.create("device", environment),
-                local: async () => local,
-                url: async (_session, address) => launched.url(address),
-                page: async (_session, address) => (await launched.url(address)).url,
-                locate: refuse,
-                view: refuse,
-                open: refuse,
-                issuer: { url: "https://destack.test/oauth" },
-            },
-            openPalette: async () => undefined,
-            openSettings: async () => undefined,
-            notify: (key, title, body) =>
-                shell.send({
-                    action: "banner.show",
-                    id: `notice.${key}`,
-                    title,
-                    body,
-                    interruption: "active",
-                    actions: [],
-                }),
-        },
-        {
-            session: signedInLogin.session,
-            login: signedInLogin,
-            inbox: await localObjects({ notification, notice, message, receipt }, environment),
-            account: await localObjects({ machine, placement, space }, environment),
-            settings: await localObjects({ setting }, environment),
-            telemetry: await startSilentTelemetry(
-                {
-                    name: "desktop",
-                    version: "0.0.0",
-                    meters: () => TelemetryMeterProvider.none(),
-                    signals: () => ({ traces: {}, logs: {} }),
-                    report: (error) => {
-                        throw error;
-                    },
-                },
-                environment,
-            ),
-            machineId,
-            capabilities: BannerCapabilities.of("darwin"),
-        },
-    );
-
-    return { person, objects, sent };
-}
-
 test("restore and clear windows", async () => {
     // show two views as a person launching each on its origin
     const simulation = testSimulation();
-    const { person, objects, sent } = await signedIn(simulation, {
+    const { person, objects, sent } = await openWorkbench(simulation, {
         url: async (address) => ({
             url: `http://${name(address)}--personal--florian.localhost:7470/`,
             space: SPACE,
@@ -207,7 +76,7 @@ test("restore and clear windows", async () => {
 test("open views signed in", async () => {
     // address each view's page on its origin
     const simulation = testSimulation();
-    const { person, objects, sent } = await signedIn(simulation, {
+    const { person, objects, sent } = await openWorkbench(simulation, {
         url: async (address) => ({
             url: `http://${name(address)}--personal--florian.localhost:7470/`,
             space: SPACE,
@@ -256,7 +125,7 @@ test("open views signed in", async () => {
 test("show a link in the main window of its space, else in a new one", async () => {
     // show notes as a person launching each view below its space
     const simulation = testSimulation();
-    const { person, objects, sent } = await signedIn(simulation, {
+    const { person, objects, sent } = await openWorkbench(simulation, {
         url: async (address) => ({
             url: address.includes("window=")
                 ? "http://a.localhost/notes?window=extra"
@@ -299,7 +168,7 @@ test("show a link in the main window of its space, else in a new one", async () 
 test("open navigations in new windows", async () => {
     // show notes as a person launching each view on its origin
     const simulation = testSimulation();
-    const { person, objects, sent } = await signedIn(simulation, {
+    const { person, objects, sent } = await openWorkbench(simulation, {
         url: async (address) => ({
             url: `http://${name(address)}--personal--florian.localhost:7470/home`,
             space: SPACE,
@@ -326,5 +195,93 @@ test("open navigations in new windows", async () => {
             [TASKS, bounds],
         ],
         sent: [{ action: "browser.open", url: "https://example.test/docs" }],
+    });
+});
+
+test("open the object of a banner", async () => {
+    // create a role in a person's home
+    const simulation = testSimulation();
+    const subject = principal.user.reference(
+        Scope.universe.id,
+        schema.identifier("user").parse("user-019f5530-8000-7000-8000-000000000001"),
+    );
+    const home = await TestObjectStore.open({
+        packages: [objectPackage, notificationPackage, messagePackage],
+        simulation,
+        node: "home",
+        owners: [subject],
+    });
+    onTestFinished(() => home[Symbol.asyncDispose]());
+    const scope = schema.identifier("space").parse(home.scope);
+    const { id } = await home
+        .as(subject)
+        .client(objectPackage)
+        .role.create({ scope, name: "Helper" });
+    const helper = role.reference(scope, id);
+
+    // store a notice of the role with a notification
+    const now = simulation.clock.now();
+    const audit = { scope, createdAt: now, updatedAt: now };
+    const ids = {
+        notice: schema.identifier("notice").parse("notice-019f5530-8000-7000-8000-000000000001"),
+        notification: schema
+            .identifier("notification")
+            .parse("notification-019f5530-8000-7000-8000-000000000001"),
+    };
+    await home.database.transaction(async (transaction) => {
+        await transaction.insert(notice.table).values({
+            ...audit,
+            id: ids.notice,
+            parentPackageId: helper.packageId,
+            parentType: helper.type,
+            parentId: helper.id,
+            hostPackageId: helper.packageId,
+            hostType: helper.type,
+            hostId: helper.id,
+            recipientPackageId: subject.packageId,
+            recipientType: subject.type,
+            recipientScope: subject.scope,
+            recipientId: subject.id,
+            actorPackageId: subject.packageId,
+            actorType: subject.type,
+            actorScope: subject.scope,
+            actorId: subject.id,
+            packageId: helper.packageId,
+            name: "share",
+            thread: helper.id,
+            reason: "share",
+            change: { title: "Helper", text: "" },
+            firstOccurredAt: now,
+            occurredAt: now,
+            title: "Bob shared Helper",
+            body: "",
+            icon: { icon: "users" },
+            summary: "1 share",
+            actions: [],
+            interruption: "active",
+        });
+        await transaction.insert(notification.table).values({
+            ...audit,
+            id: ids.notification,
+            noticeId: ids.notice,
+            plannedAt: now,
+        });
+    });
+
+    // press the banner on their desktop
+    const inbox = await home.replicate(INBOX, { scope, caller: subject });
+    const { person, objects } = await openWorkbench(simulation, {
+        url: refuse,
+        person: { subject, inbox },
+    });
+    await person.answer({ action: "banner.pressed", id: ids.notification });
+
+    // expect a window with the role, and the role read
+    expect({
+        links: (await objects.window.findMany()).map((row) => row.link),
+        read: (await inbox.receipt.findMany()).map((row) => row.object),
+    }).toEqual({
+        links: [`destack:@florian/home${ObjectPath.of(helper)}`],
+        read: [helper],
     });
 });

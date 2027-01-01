@@ -225,6 +225,12 @@ export const Event = schema.discriminatedUnion("action", [
 
     // banners
     schema.object({
+        /** The person pressed a banner. */
+        action: schema.literal("banner.pressed"),
+        /** The banner's identity. */
+        id: schema.string().min(1),
+    }),
+    schema.object({
         /** The person chose an action beside a banner. */
         action: schema.literal("banner.acted"),
         /** The banner's identity. */

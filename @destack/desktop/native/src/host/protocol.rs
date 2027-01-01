@@ -256,6 +256,12 @@ pub enum Event {
     },
 
     // banners
+    /// The person pressed a banner.
+    #[serde(rename = "banner.pressed")]
+    BannerPressed {
+        /// The banner's identity.
+        id: String,
+    },
     /// The person chose an action beside a banner.
     #[serde(rename = "banner.acted")]
     BannerActed {
@@ -467,6 +473,9 @@ mod tests {
             Event::WindowFocused {
                 id: "window-1".into(),
             },
+            Event::BannerPressed {
+                id: "delivery-1".into(),
+            },
             Event::BannerActed {
                 id: "delivery-1".into(),
                 name: "reply".into(),
@@ -498,6 +507,7 @@ mod tests {
                 r#"{"action":"window.navigated","id":"window-1","url":"http://notes--personal--florian.localhost:7470/board","bounds":{"x":10.0,"y":20.0,"width":800.0,"height":600.0}}"#,
                 r#"{"action":"window.moved","id":"window-1","bounds":{"x":10.0,"y":20.0,"width":800.0,"height":600.0}}"#,
                 r#"{"action":"window.focused","id":"window-1"}"#,
+                r#"{"action":"banner.pressed","id":"delivery-1"}"#,
                 r#"{"action":"banner.acted","id":"delivery-1","name":"reply","text":"on it"}"#,
                 r#"{"action":"banner.dismissed","id":"delivery-1"}"#,
                 r#"{"action":"link.opened","url":"destack://notes--personal--florian/home"}"#,

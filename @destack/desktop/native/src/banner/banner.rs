@@ -35,6 +35,8 @@ pub struct Banner {
 #[serde(rename_all = "camelCase")]
 pub enum Interruption {
     /// Listed without sound or a banner.
+    Silent,
+    /// Listed without sound or a banner.
     Passive,
     /// Shown as the person's focus allows.
     Active,
@@ -91,6 +93,7 @@ impl Banner {
 
         // show the subtitle as the body's first line, which these banners lack
         let body = match self.subtitle {
+            Some(subtitle) if self.body.is_empty() => subtitle,
             Some(subtitle) => format!("{subtitle}\n{}", self.body),
             None => self.body,
         };

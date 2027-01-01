@@ -77,6 +77,9 @@ export class Desktop implements AsyncDisposable {
     /** The sign-in in the browser with its controller, absent without one. */
     #signIn: { readonly promise: Promise<void>; readonly controller: AbortController } | undefined;
 
+    /** The banner events until a person signs in. */
+    readonly #events: Event[];
+
     /** Run over the device, the shell, the windows, the clients and the links. */
     private constructor(
         device: ComputerDevice,
@@ -87,9 +90,10 @@ export class Desktop implements AsyncDisposable {
         links: Link,
         environment: DesktopHost,
     ) {
-        // create the controller and the stack
+        // create the controller, the stack and the event list
         this.#controller = new AbortController();
         this.#stack = new AsyncDisposableStack();
+        this.#events = [];
 
         // set the device, the shell, the windows and the links
         this.device = device;
@@ -336,6 +340,10 @@ export class Desktop implements AsyncDisposable {
         else if (event.action === "application.reopened") {
             await (this.#workbench === undefined ? this.signIn() : this.reopen());
         }
+        // store a banner event until a person signs in
+        else if (this.#workbench === undefined && event.action.startsWith("banner.")) {
+            this.#events.push(event);
+        }
         // let the person answer every other event
         else {
             await this.#requireWorkbench().answer(event);
@@ -480,6 +488,9 @@ export class Desktop implements AsyncDisposable {
                 const row = this.device.choose(logins, choice);
                 const active = row?.status === "authenticated" ? row : undefined;
                 const isShown = await this.#replace(active, record);
+                if (isShown) {
+                    await this.#replay();
+                }
                 const windows = await this.objects.window.findMany();
                 if (isShown && (pending !== undefined || windows.length === 0)) {
                     await this.openLink(pending ?? null);
@@ -488,6 +499,15 @@ export class Desktop implements AsyncDisposable {
             } catch (error) {
                 this.report("login.failed", error);
             }
+        }
+    }
+
+    /** Dispatch the banner events again, and report each failure. */
+    async #replay(): Promise<void> {
+        for (const event of this.#events.splice(0)) {
+            await this.dispatch(event).catch((error: unknown) =>
+                this.report(`${event.action}.failed`, error),
+            );
         }
     }
 

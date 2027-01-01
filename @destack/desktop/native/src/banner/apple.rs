@@ -44,7 +44,7 @@ define_class!(
                     | UNNotificationPresentationOptions::List,));
         }
 
-        /// Report an action or a dismissal of a banner to the host.
+        /// Send the person's answer to the host.
         #[unsafe(method(userNotificationCenter:didReceiveNotificationResponse:withCompletionHandler:))]
         fn did_receive(
             &self,
@@ -52,9 +52,7 @@ define_class!(
             response: &UNNotificationResponse,
             completion: &DynBlock<dyn Fn()>,
         ) {
-            if let Some(event) = answer(response)
-                && let Err(error) = event.send(self.ivars())
-            {
+            if let Err(error) = answer(response).send(self.ivars()) {
                 eprintln!("{error}");
             }
             completion.call(());
@@ -209,7 +207,7 @@ pub fn category_identifier(actions: &[BannerAction]) -> String {
 /// Read the system's interruption level of a banner's.
 fn level(interruption: Interruption) -> UNNotificationInterruptionLevel {
     match interruption {
-        Interruption::Passive => UNNotificationInterruptionLevel::Passive,
+        Interruption::Silent | Interruption::Passive => UNNotificationInterruptionLevel::Passive,
         Interruption::Active => UNNotificationInterruptionLevel::Active,
         Interruption::TimeSensitive => UNNotificationInterruptionLevel::TimeSensitive,
         Interruption::Critical => UNNotificationInterruptionLevel::Critical,
@@ -242,26 +240,26 @@ fn action(action: &BannerAction) -> Retained<UNNotificationAction> {
     }
 }
 
-/// Read the host's event for the person's answer to a banner, none for opening it.
-fn answer(response: &UNNotificationResponse) -> Option<Event> {
+/// Read the person's answer to a banner.
+fn answer(response: &UNNotificationResponse) -> Event {
     let id = response.notification().request().identifier().to_string();
-    let chosen = response.actionIdentifier();
+    let action = response.actionIdentifier();
 
-    // report a dismissal, leave opening the banner to the system, and report an action with its text
-    if &*chosen == unsafe { UNNotificationDismissActionIdentifier } {
-        Some(Event::BannerDismissed { id })
-    } else if &*chosen == unsafe { UNNotificationDefaultActionIdentifier } {
-        None
+    // read a dismissal, a press or an action
+    if &*action == unsafe { UNNotificationDismissActionIdentifier } {
+        Event::BannerDismissed { id }
+    } else if &*action == unsafe { UNNotificationDefaultActionIdentifier } {
+        Event::BannerPressed { id }
     } else {
         let text = response
             .downcast_ref::<UNTextInputNotificationResponse>()
-            .map(|typed| typed.userText().to_string());
+            .map(|input| input.userText().to_string());
 
-        Some(Event::BannerActed {
+        Event::BannerActed {
             id,
-            name: chosen.to_string(),
+            name: action.to_string(),
             text,
-        })
+        }
     }
 }
 

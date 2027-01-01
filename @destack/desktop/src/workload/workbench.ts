@@ -5,13 +5,14 @@ import type { ComputerDevice } from "@destack/machine/device";
 import type { Session, UserIdentity } from "@destack/account/client";
 import type { SpaceAddress } from "@destack/account/address";
 import { type ViewCategory, ViewPath } from "@destack/package/manifest";
-import { ViewAddress, WINDOW_PARAMETER } from "@destack/view/declare";
+import { ObjectPath, ViewAddress, WINDOW_PARAMETER } from "@destack/view/declare";
+import { installation } from "@destack/installation/object";
 import type { DeviceClient } from "@destack/object/device";
 import { deviceSetting, setting } from "@destack/setting/object";
 import { banners } from "@destack/notification/setting";
 import type { SelectRecord } from "@destack/db";
 import { message } from "@destack/message/client";
-import { notice, Inbox, notification } from "@destack/notification/client";
+import { notice, type Notice, Inbox, notification } from "@destack/notification/client";
 import { type Address, receipt } from "@destack/object";
 import { OBSERVABILITY_PACKAGE } from "@destack/observability/client";
 import { type Identifier, present, schema } from "@destack/schema";
@@ -24,8 +25,8 @@ import type { DESKTOP_OBJECTS } from "../server/objects.ts";
 import { Link } from "../link/index.ts";
 import {
     Badge,
-    Banner,
     BannerCapabilities,
+    BannerMessage,
     GlobalShortcut,
     Tray,
     Window,
@@ -61,8 +62,10 @@ export type WorkbenchDesktop = Pick<
     | "links"
     | "localization"
     | "report"
+    | "openLink"
     | "openPalette"
     | "openSettings"
+    | "reopen"
     | "notify"
 > & {
     /** This computer's device: its issuer, views it launches and visits of objects it opens. */
@@ -82,8 +85,8 @@ export class Workbench {
     readonly session: Session<UserIdentity>;
     /** The person's sign-in on this computer: its client, name and keychain entry. */
     readonly login: Login;
-    /** The banners the shell shows, by message. */
-    readonly banners: Map<string, Banner>;
+    /** The messages of the banners on screen, by notification. */
+    banners: ReadonlyMap<string, BannerMessage>;
     /** The application icon's unread count. */
     readonly badge: Badge;
     /** The tray's status and the spaces this computer serves. */
@@ -152,7 +155,7 @@ export class Workbench {
         // show nothing yet
         const { shell, menu, objects } = desktop;
         this.#windows = new Map<string, WindowState>();
-        this.banners = new Map<string, Banner>();
+        this.banners = new Map();
         this.badge = new Badge(shell);
         this.tray = new Tray({
             account: fields.account,
@@ -310,11 +313,16 @@ export class Workbench {
         else if (event.action === "window.focused") {
             this.#front = this.#shown(event.id) === undefined ? this.#front : event.id;
         }
+        // open the object of a banner
+        else if (event.action === "banner.pressed") {
+            await this.#open(event.id);
+        }
         // answer a banner's action as the person
         else if (event.action === "banner.acted") {
-            await this.banners
-                .get(event.id)
-                ?.act(this, this.#desktop.device, event.name, event.text);
+            const occurrence = await this.#notice(event.id);
+            if (occurrence !== undefined) {
+                await this.#act(occurrence, event.name, event.text);
+            }
         }
         // leave a dismissed banner's notification unread
         else {
@@ -427,31 +435,98 @@ export class Workbench {
 
     /** Show the new banners of this client's unread messages, and record them received. */
     async showBanners(
-        messages: Parameters<typeof Banner.select>[0],
+        messages: Parameters<typeof BannerMessage.select>[0],
         inbox: Inbox,
         own: readonly SelectRecord<typeof deviceSetting.table>[],
     ): Promise<void> {
         // select the banners of unread messages and the banners setting
-        const selected = Banner.select(messages, inbox, this.#client);
+        const unread = BannerMessage.select(messages, inbox, this.#client);
         const device = this.#desktop.device.id;
-        const isShown = banners.resolve({ scope: device }, [], [device], own).value;
+        const isOn = banners.resolve({ scope: device }, [], [device], own).value;
 
         // plan the shell commands, and withdraw every banner while banners are off
-        const commands = Banner.plan(this.banners, isShown ? selected : [], this.#capabilities);
+        const latest = BannerMessage.latest(isOn ? unread : []);
+        const commands = BannerMessage.plan(this.banners, latest, this.#capabilities);
         for (const command of commands) {
             await this.#desktop.shell.send(command);
         }
+        this.banners = latest;
 
-        // mark every new message seen, so turning banners on shows only later ones
-        const received = Banner.received(this.banners, selected);
+        // record every new message received, so turning banners on shows only later ones
+        const arrivals = unread.filter((each) => !each.isDelivered);
+        await Promise.all(arrivals.map(({ id }) => this.inbox.message.receive({ id })));
+    }
 
-        // remember the banners shown, and record the new messages received
-        this.banners.clear();
-        for (const banner of isShown ? selected : []) {
-            this.banners.set(banner.id, banner);
+    /** Read the notice of a banner, absent for the desktop's own banners. */
+    async #notice(id: string): Promise<Notice | undefined> {
+        // skip the desktop's own banners
+        const notificationId = schema.identifier("notification").safeParse(id);
+        if (!notificationId.success) {
+            return undefined;
         }
-        const receipts = this.inbox.message;
-        await Promise.all(received.map((id) => receipts.receive({ id })));
+
+        // read the notice from the inbox
+        const row = await this.inbox.notification.findFirst({
+            where: { id: notificationId.data },
+            with: { notice: true },
+        });
+
+        return row?.notice ?? undefined;
+    }
+
+    /** Open the object of a banner and mark the object read. */
+    async #open(id: string): Promise<void> {
+        // focus the front window without a notice
+        const occurrence = await this.#notice(id);
+        if (occurrence === undefined) {
+            await this.#desktop.reopen();
+        }
+        // open the object and mark the object read
+        else {
+            const view = ViewAddress.at(await this.#homeAddress(), ObjectPath.of(occurrence.host));
+            const address = ViewAddress.of(present(view, "the object's page"));
+            await this.#desktop.openLink(this.#desktop.links.format(address));
+            await this.inbox.receipt.open({ object: occurrence.parent }).predicted;
+        }
+    }
+
+    /** Run an action of a notice as the person. */
+    async #act(occurrence: Notice, name: string, text?: string): Promise<void> {
+        // find the installation with the action
+        const { device } = this.#desktop;
+        const address = await this.spaceAddress(schema.identifier("space").parse(occurrence.scope));
+        await using stack = new AsyncDisposableStack();
+        const installations = await device.open(
+            this.session,
+            { space: address },
+            { installation },
+            stack,
+        );
+        const host = await installations.installation.findFirst({
+            where: { packageId: occurrence.packageId },
+        });
+        if (host === undefined) {
+            throw DesktopError.of(
+                "INSTALLATION_NOT_FOUND",
+                `installation at '${address}' not found`,
+            );
+        }
+
+        // run the action
+        const notices = await device.open(
+            this.session,
+            {
+                space: address,
+                installation: present(host.name, `the name of installation ${host.id}`),
+            },
+            { notice },
+            stack,
+        );
+        await notices.notice.act({
+            id: occurrence.id,
+            action: name,
+            ...(text === undefined ? {} : { text }),
+        });
     }
 
     /** Stop the follows and the windows' places, then close the clients and flush. */
@@ -486,10 +561,10 @@ export class Workbench {
         }
 
         // withdraw the banners, then empty the badge, the tray, the shortcut and the settings item
-        for (const command of Banner.plan(this.banners, [], this.#capabilities)) {
+        for (const command of BannerMessage.plan(this.banners, new Map(), this.#capabilities)) {
             await this.#desktop.shell.send(command);
         }
-        this.banners.clear();
+        this.banners = new Map();
         await this.badge.clear();
         await this.tray.clear();
         await this.shortcut.clear();
@@ -560,7 +635,8 @@ export class Workbench {
 
     /** Show the banners at each change of the inbox and its messages, until stopped. */
     async #followBanners(signal: AbortSignal): Promise<void> {
-        const followed = Banner.follow(this.inbox, await this.#desktop.device.local(), signal);
+        const local = await this.#desktop.device.local();
+        const followed = BannerMessage.follow(this.inbox, local, signal);
         for await (const { messages, notifications, receipts, own } of followed) {
             const now = this.inbox.$environment.clock.now();
             await this.showBanners(messages, new Inbox(notifications, receipts, now), own);

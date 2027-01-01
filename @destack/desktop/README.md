@@ -138,6 +138,7 @@ Each event is one JSON line with its `action` too, such as `"window.closed"`.
 | ------------------------------------------------- | --------------------------------------------- |
 | `window.closed`, `window.moved`, `window.focused` | a window closed, moved or came into focus     |
 | `window.navigated`                                | a window navigated off its origin             |
+| `banner.pressed`                                  | a banner was pressed                          |
 | `banner.acted`, `banner.dismissed`                | a banner's action was chosen, or dismissed    |
 | `link.opened`                                     | a link was opened, or a new window asked for  |
 | `menu.chosen`, `shortcut.pressed`                 | a menu item was chosen, or a shortcut pressed |
