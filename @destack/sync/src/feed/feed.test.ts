@@ -10,11 +10,12 @@ import {
     Expression,
     integer,
     json,
+    sql,
     TABLE,
     text,
 } from "@destack/db";
 import { Feed } from "./feed.ts";
-import { EVERYONE, Invalidation, type Audience } from "./audience.ts";
+import { EVERYONE, Invalidation, Watch, type Audience } from "./audience.ts";
 import { Subscription } from "../replica/publication.ts";
 import { replicaTables } from "../replica/table.ts";
 import type { Stream } from "./stream.ts";
@@ -534,6 +535,50 @@ test("start over after a conversion", async () => {
     expect(sent).toEqual([converted, converted]);
 });
 
+test("follow other tables past a conversion", async () => {
+    // follow the notes of a feed that reads parcels too
+    const former = parcelOf("2026.9.0", false);
+    const later = parcelOf("2026.9.1", true);
+    const environment = testSimulation({ seed: 1, start: START }).environment("test");
+    const storage = await TestDatabase.create([former, note], { environment, isMigrated: true });
+    onTestFinished(() => storage.close());
+    const { database } = storage;
+    await commit(database, (transaction) => transaction.insert(note).values(first));
+    const feed = new Feed(database, [former, note]);
+    const query = { notes: { table: note, scopes: ["inbox"] } };
+    const pages = feed.subscribe(query, undefined, AbortSignal.timeout(5000));
+    const sent: [boolean, unknown[]][] = [];
+    const readUntil = async (id: string) => {
+        for (let isRead = false; !isRead;) {
+            const next = await pages.next();
+            if (next.done === true) {
+                throw new TypeError("the pages ended");
+            }
+            const page = next.value;
+            const ids = page.changes.map(({ row }) => row?.["id"]);
+            sent.push([page.reset, ids]);
+            isRead = ids.includes(id);
+        }
+    };
+    await readUntil(first.id);
+
+    // convert the parcels, then write another note
+    const reading = readUntil("b");
+    await commit(database, (transaction) =>
+        transaction.insert(former).values({ id: "a", scope: "inbox", weight: "5" }),
+    );
+    await database.migrate([later, note], { scope: TEST_SCOPE });
+    feed.declare([later]);
+    await commit(database, (transaction) => transaction.insert(note).values({ ...first, id: "b" }));
+    await reading;
+
+    // expect one page at most for each note beside the start over
+    expect(sent.filter(([, ids]) => ids.length > 0)).toEqual([
+        [true, [first.id]],
+        [false, ["b"]],
+    ]);
+});
+
 test("continue past stopped readers", async () => {
     const simulation = testSimulation({ seed: 1, start: START });
     const database = await open({ simulation });
@@ -767,6 +812,46 @@ test("reuse lists of many watches", async () => {
     // expect each note once, from a dataflow that stayed
     expect(read.map((items) => items.map((item) => item.row["id"]))).toEqual(ids.map((id) => [id]));
     expect(reloaded).toEqual([]);
+});
+
+test("decide a list again with the parent of a row", async () => {
+    // list each note while the first note is open, as decided beside a project
+    const database = await open({ simulation: testSimulation({ seed: 1, start: START }) });
+    await commit(database, (transaction) =>
+        transaction.insert(note).values([first, { ...first, id: "child", title: "Child" }]),
+    );
+    const audience: Audience = {
+        ...EVERYONE,
+        key: "parent",
+        watches: () => [Watch.of(project, "every")],
+        candidates: async (_table, extent) => (extent === "all" ? sql`false` : "all"),
+        readable: async () => sql`false`,
+        visible: async (_table, rows, position) => {
+            const [parent] = await feed.at(position).rows(note, { where: { id: first.id } });
+
+            return new Set(parent?.title === first.title ? rows.keys() : []);
+        },
+    };
+    const feed = new Feed(database, [note, project]);
+    const query = {
+        notes: { table: note, scopes: ["inbox"], orderBy: { id: "asc" } },
+    } as const;
+    const read = async () => {
+        const items = await feed.read(query, audience, undefined, (dataflow) =>
+            dataflow.read("notes"),
+        );
+
+        return items.map(({ row }) => row["id"]);
+    };
+    const lists = [await read()];
+
+    // close the first note together with a project
+    await commit(database, async (transaction) => {
+        await transaction.update(note).set({ title: "Closed" }).where(eq(note.id, first.id));
+        await transaction.insert(project).values({ id: "p1", scope: "inbox", name: "Plan" });
+    });
+    lists.push(await read());
+    expect(lists).toEqual([[first.id, "child"], []]);
 });
 
 test("delete an unwatched list among watches", async () => {
