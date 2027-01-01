@@ -649,6 +649,11 @@
             "locations": ["src/action/action.ts"],
             "translation": "Apri in una nuova scheda"
         },
+        "186x4yn0s7j8r": {
+            "source": "Loading {$p0}",
+            "locations": ["src/file-item/file-item.tsx"],
+            "translation": "Caricamento di {$p0}"
+        },
         "187ey1zqsvan5": {
             "source": "Go to slide {$p0}",
             "locations": ["src/carousel/carousel.tsx"],
@@ -2786,7 +2791,7 @@
         "1zsz6vghc0fvs": {
             "source": "Loading",
             "context": "option",
-            "locations": ["src/spinner/spinner.tsx"],
+            "locations": ["src/file-item/file-item.tsx", "src/spinner/spinner.tsx"],
             "translation": "Caricamento"
         },
         "1ztqut8tkhbcs": {
