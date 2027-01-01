@@ -1433,6 +1433,35 @@ test("undo an upsert", async () => {
     await client.$close();
 });
 
+test("show an undone upsert while its change is confirmed", async () => {
+    // create a badge at the home
+    const { client, loops, read } = await serveBadges();
+    await client.badge.create({ label: "ops", color: "red" });
+    await client.$undoStack.close();
+
+    // change its color and undo the change before the home confirms either
+    const changed = client.badge.create({ label: "ops", color: "blue" });
+    await changed.predicted;
+    const undone = client.$undoStack.undo();
+    await undone.predicted;
+
+    // read the badge at each step until the home confirmed both
+    const shown = [await read(client.$database)];
+    await changed;
+    shown.push(await read(client.$database));
+    await undone;
+    shown.push(await read(client.$database));
+    await loops.close();
+
+    // show the first color throughout
+    expect(shown.map((badges) => badges.map(({ color }) => color))).toEqual([
+        ["red"],
+        ["red"],
+        ["red"],
+    ]);
+    await client.$close();
+});
+
 test("skip final removals", async () => {
     // serve the badges of a space to a device
     const { client, loops } = await serveBadges();

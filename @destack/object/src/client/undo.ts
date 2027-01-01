@@ -22,6 +22,7 @@ type UndoClient = Pick<
     | "$sendElevated"
     | "$step"
     | "$store"
+    | "$undos"
 >;
 
 /** How long an undo group stays open in ms, as ProseMirror's newGroupDelay. */
@@ -388,13 +389,15 @@ export class UndoStack {
         const predicted = this.#queued.then(() => this.#invert(from, to, mutationId));
         // go on toggling after a failed one, and answer its failure in the returned prediction
         this.#queued = predicted.catch(() => {});
-        const answered = predicted.then(async (isApplied) => {
-            if (isApplied) {
-                await this.client.$outcome(mutationId);
-            }
+        const answered = predicted
+            .then(async (isApplied) => {
+                if (isApplied) {
+                    await this.client.$outcome(mutationId);
+                }
 
-            return isApplied;
-        });
+                return isApplied;
+            })
+            .finally(() => this.client.$undos.delete(mutationId));
 
         return new Submission(predicted, answered);
     }
@@ -574,6 +577,9 @@ export class UndoStack {
         mutationId: string,
         requests: ReadonlyMap<string, readonly StoredStep[]>,
     ): Promise<void> {
+        // store the steps for a replay before the home confirms the undo
+        this.client.$undos.set(mutationId, requests);
+
         // predict the inverse mutation first, then fold the group into its first entry
         let inverseSteps: StoredStep[] = [];
         let isElevated = false;

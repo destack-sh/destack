@@ -1154,6 +1154,11 @@ export class DeviceReplica<
         return this.#outbox.prediction;
     }
 
+    /** The steps of the requests each queued undo reverses, which the outbox replays. */
+    get $undos(): Outbox["undos"] {
+        return this.#outbox.undos;
+    }
+
     /** The writer of the client's ephemeral objects: its store's. */
     get $writerId(): string {
         return this.$store.writerId;
