@@ -401,7 +401,7 @@ function FramePanels(properties: {
     const run: FrameShell["run"] = (action, input) => {
         const found = actions.require(action);
         const focus = document.activeElement ?? document.body;
-        actions.start(found, actions.placeOf(found, focus), input);
+        actions.start(found, actions.placeOf(found, focus, input), input);
     };
     const frames = new Map(
         panels.map((panel) => [

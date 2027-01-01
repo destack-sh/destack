@@ -2,7 +2,7 @@ import { type Action, type ActionInputs, type ValuesOf } from "@destack/object";
 import * as style from "@destack/style";
 import { Icon, IconFillContext } from "@destack/ui/icon";
 import type { IconName } from "@destack/icon";
-import { present } from "@destack/schema";
+import { JsonValue, present } from "@destack/schema";
 import {
     createDeferred,
     createSignal,
@@ -87,7 +87,7 @@ export function ActionButton<Inputs extends ActionInputs>(
 
         return properties.element !== undefined || own === undefined
             ? (properties.element ?? null)
-            : actions.placeOf(properties.action, own);
+            : actions.placeOf(properties.action, own, JsonValue.object(properties.given ?? {}));
     };
     const own = useAction(() => ({
         action: properties.action,

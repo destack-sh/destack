@@ -3,6 +3,7 @@ import { AsyncBoundary } from "../boundary/index.ts";
 import type { IconName } from "@destack/icon";
 import { state } from "@destack/theme/state";
 import { t } from "@destack/locale";
+import { JsonValue } from "@destack/schema";
 import * as style from "@destack/style";
 import type { Hue } from "@destack/style";
 import { swatches } from "@destack/theme/swatch";
@@ -574,7 +575,11 @@ export function PanelMenuActionButton<Inputs extends ActionInputs>(
             ? undefined
             : {
                   action: properties.action,
-                  element: actions.placeOf(properties.action, element),
+                  element: actions.placeOf(
+                      properties.action,
+                      element,
+                      JsonValue.object(properties.given ?? {}),
+                  ),
                   trigger: element,
                   given: properties.given,
                   isFollowed: false,
