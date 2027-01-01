@@ -47,6 +47,12 @@ const DAY_HOURS = 3;
 /** The hours written on a cover at most, as many lines as its sheet has room for. */
 const DAY_TICKS = 5;
 
+/** A day with less than three lines of text for its hours, as on a card in a row of five. */
+const LOW_DAY = "@container (height < 4.5rem)";
+
+/** The width of an hour such as "10 AM". */
+const HOUR_WIDTH = `calc(${space[8]} + ${space[2]})`;
+
 /** The share of a cover's day at each end without an hour: half a line of its some 90 pixels. */
 const DAY_EDGE = 0.1;
 
@@ -103,6 +109,13 @@ const styles = style.create({
         borderBlockEndColor: color.border,
         fontWeight: weight.medium,
     },
+    // set the state above a text or the other fields
+    plain: {
+        paddingBlockStart: space[4],
+        paddingBlockEnd: 0,
+        borderBlockEndWidth: 0,
+        fontWeight: weight.regular,
+    },
     end: {
         flexShrink: 0,
         color: color.mutedForeground,
@@ -155,11 +168,12 @@ const styles = style.create({
         flexGrow: 1,
         position: "relative",
         overflow: "hidden",
+        containerType: "size",
     },
     place: (place: string) => ({ insetBlockStart: place }),
     line: {
         position: "absolute",
-        insetInlineStart: `calc(${space[8]} + ${space[2]})`,
+        insetInlineStart: { default: `calc(${HOUR_WIDTH} + ${space[2]})`, [LOW_DAY]: 0 },
         insetInlineEnd: 0,
         borderBlockStartWidth: stroke.border,
         borderBlockStartStyle: "solid",
@@ -169,18 +183,20 @@ const styles = style.create({
         borderBlockStartColor: swatch.redSolid,
     },
     time: {
+        display: { default: "block", [LOW_DAY]: "none" },
         position: "absolute",
         insetInlineStart: 0,
-        inlineSize: space[8],
+        inlineSize: HOUR_WIDTH,
         color: color.mutedForeground,
         textAlign: "end",
+        whiteSpace: "nowrap",
         transform: "translateY(-50%)",
         fontVariantNumeric: "tabular-nums",
     },
     // set the event over the hours it takes
     event: {
         position: "absolute",
-        insetInlineStart: `calc(${space[8]} + ${space[3]})`,
+        insetInlineStart: { default: `calc(${HOUR_WIDTH} + ${space[3]})`, [LOW_DAY]: space[4] },
         insetInlineEnd: space[3],
         boxSizing: "border-box",
         overflow: "hidden",
@@ -336,15 +352,15 @@ function ObjectCoverSheet(properties: ObjectCoverProperties): JSX.Element {
         </For>
     );
 
-    // read what is in it, and whether anything but its state tells of it
+    // read the contents, and whether hours, progress or a list follow the header
     const contents = useObjectContents(() => properties.object, CONTENTS);
-    const isTold = () =>
+    const isRuled = () =>
         event() !== undefined ||
-        words() !== undefined ||
-        facts().some((name) => name !== state()) ||
         Presentation.progress(properties.object.type.presentation, properties.object.row) !==
             undefined ||
         contents().length > 0;
+    const isTold = () =>
+        isRuled() || words() !== undefined || facts().some((name) => name !== state());
 
     // stand for an object without any by its face, its own icon or its type's
     const isFace = () => LookupObject.isPerson(properties.object);
@@ -372,7 +388,7 @@ function ObjectCoverSheet(properties: ObjectCoverProperties): JSX.Element {
                 <span {...style.attrs(text.sm, styles.sheet)}>
                     {/* State, date and person */}
                     <Show when={isHeaded()}>
-                        <span {...style.attrs(styles.header)}>
+                        <span {...style.attrs(styles.header, !isRuled() && styles.plain)}>
                             <ObjectCoverLead
                                 object={properties.object}
                                 occurrence={event()}
@@ -640,7 +656,7 @@ function ObjectCoverDay(properties: {
                 {(at) => (
                     <>
                         <span {...style.attrs(styles.time, styles.place(place(at)))}>
-                            {locale().date(at, { hour: "numeric", minute: "2-digit" })}
+                            {locale().date(at, { hour: "numeric" })}
                         </span>
                         <span {...style.attrs(styles.line, styles.place(place(at)))} />
                     </>
