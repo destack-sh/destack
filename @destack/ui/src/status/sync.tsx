@@ -1,6 +1,6 @@
 import { Failure } from "@destack/error";
 import { argument, plural, t } from "@destack/locale";
-import { defineAction, definePlaceKey, ObjectSync } from "@destack/object";
+import { defineAction, definePlaceKey, ObjectError, ObjectSync } from "@destack/object";
 import { canonicalize, nth, schema } from "@destack/schema";
 import {
     createMemo,
@@ -61,6 +61,11 @@ function changeKey({ title, text, error }: FrameRefusal): string {
     return canonicalize([title, text, error.code, error.reason ?? null, error.data ?? null]);
 }
 
+/** Report whether a change is an undo its home refused, which no later attempt saves. */
+function isUndoRefused({ error }: FrameRefusal): boolean {
+    return ObjectError.is(Failure.error(error), "REQUEST_CONFLICT");
+}
+
 /** Show the view's sync on its place while it needs the person: refusals, else its connection. */
 export function SyncStatus(): JSX.Element {
     // follow the view's sync
@@ -118,38 +123,42 @@ export function SyncStatus(): JSX.Element {
                       reason: detail,
                       text: change.text,
                   }),
-        actions: [
-            // say that trying again asks first for what the change lacks
-            {
-                title: locale().render(
-                    ViewState.request(change.error) === undefined
-                        ? retryChange.title
-                        : t.context("action")`Continue`,
-                ),
-                action: retryChange.reference,
-                input: { id: change.id },
-            },
-            ...(change.text === ""
-                ? []
-                : [
+        ...(isUndoRefused(change)
+            ? { dismiss: discardChange.reference, input: { id: change.id } }
+            : {
+                  actions: [
+                      // say that trying again asks first for what the change lacks
                       {
-                          title: locale().render(copyChange.title),
-                          action: copyChange.reference,
+                          title: locale().render(
+                              ViewState.request(change.error) === undefined
+                                  ? retryChange.title
+                                  : t.context("action")`Continue`,
+                          ),
+                          action: retryChange.reference,
                           input: { id: change.id },
                       },
-                  ]),
-            // offer no discard of a change that a later attempt may save
-            ...(isDiscardable
-                ? [
-                      {
-                          title: locale().render(t.context("action")`Discard`),
-                          action: discardChange.reference,
-                          input: { id: change.id },
-                          isDestructive: true,
-                      },
-                  ]
-                : []),
-        ],
+                      ...(change.text === ""
+                          ? []
+                          : [
+                                {
+                                    title: locale().render(copyChange.title),
+                                    action: copyChange.reference,
+                                    input: { id: change.id },
+                                },
+                            ]),
+                      // offer no discard of a change that a later attempt may save
+                      ...(isDiscardable
+                          ? [
+                                {
+                                    title: locale().render(t.context("action")`Discard`),
+                                    action: discardChange.reference,
+                                    input: { id: change.id },
+                                    isDestructive: true,
+                                },
+                            ]
+                          : []),
+                  ],
+              }),
     });
 
     // read an older page's refusal as its build, and an older computer's as its own
