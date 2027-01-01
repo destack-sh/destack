@@ -86,6 +86,28 @@ function press(input: HTMLInputElement, key: string): void {
     flush();
 }
 
+test("press a draggable option", () => {
+    // press a plain option and a draggable one
+    const { container } = render(() => (
+        <Command>
+            <CommandInput />
+            <CommandList>
+                <CommandItem>Archive</CommandItem>
+                <CommandItem draggable="true">Posters</CommandItem>
+            </CommandList>
+        </Command>
+    ));
+    const presses = [...container.querySelectorAll("[role=option]")].map((option) => {
+        const event = new PointerEvent("pointerdown", { bubbles: true, cancelable: true });
+        option.dispatchEvent(event);
+
+        return event.defaultPrevented;
+    });
+
+    // only the plain option cancels the press, which would stop a drag
+    expect(presses).toEqual([true, false]);
+});
+
 test("follow a controlled search", () => {
     const [search, setSearch] = createSignal("cal");
     const { container } = render(() => (

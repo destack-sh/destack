@@ -21,6 +21,7 @@ import {
     Switch,
     untrack,
     useContext,
+    useEnvironment,
     useLocale,
 } from "@destack/view";
 import { AutocompleteContext, type AutocompleteState } from "../autocomplete/index.ts";
@@ -615,6 +616,7 @@ export const ListBoxItem = defineComponent({
         list.focus.bind(() => option.key, option.element);
         const isActive = (): boolean => list.focus.isActive(option.key);
         const isVirtual = list.focus.mode === "virtual";
+        const { clock } = useEnvironment();
 
         // mark a chosen option: filled where the choice follows the focus or in a grid, else by a check
         const isChosen = (): boolean =>
@@ -664,9 +666,16 @@ export const ListBoxItem = defineComponent({
                 },
                 ref: (item) => (element = item),
                 onPointerDown: (event) => {
-                    // leave the focus in the search field of a virtual list box
-                    if (isVirtual) {
+                    // leave the focus in the search field, unless the press may drag the option
+                    if (isVirtual && element?.getAttribute("draggable") !== "true") {
                         event.preventDefault();
+                    }
+                },
+                onMouseDown: () => {
+                    // return the focus to the search field after a press that may drag
+                    const focused = document.activeElement;
+                    if (isVirtual && focused instanceof HTMLElement) {
+                        clock.setTimeout(() => focused.focus({ preventScroll: true }), 0);
                     }
                 },
                 onPointerMove: () => {
