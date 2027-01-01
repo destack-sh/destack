@@ -8,11 +8,13 @@ import {
     type TextSpan,
     TextRange,
     TextState,
+    Transfer,
 } from "@destack/object";
 import { TaskGroup } from "@destack/environment";
 import { Markdown, Mention } from "@destack/object/markdown";
 import type { Shell } from "@destack/view/frame";
 import { canonicalize, nth, present, schema } from "@destack/schema";
+import type { ObjectReference } from "@destack/sync";
 import type { Direction } from "@destack/locale";
 import {
     type Accessor,
@@ -550,6 +552,11 @@ export class TextEditorState {
         const href = text.trim();
         const line = this.state.lineAt(this.state.from());
         const isCode = this.state.contentOf(line) === "code";
+        const isLine = copied === "" && html === "" && !text.includes("\n");
+        const objects =
+            copied === ""
+                ? Transfer.read(transfer, (address) => shell?.object(address)).objects
+                : [];
         const isGrid = line.type === "tableCell" && (text.includes("\t") || text.includes("\n"));
 
         // fill cells from the caret's cell
@@ -559,22 +566,17 @@ export class TextEditorState {
                 this.state,
             );
         }
-        // write code and single lines as is, an object's address as a mention
-        else if (isCode || (copied === "" && html === "" && !text.includes("\n"))) {
-            const object = isCode ? undefined : shell?.object(href);
-            // mention an object of the shell's
-            if (object !== undefined) {
-                this.state.put(Mention.node(object));
-                this.state.write(" ");
-            }
-            // link another address
-            else if (!isCode && ADDRESS.test(href) && URL.canParse(href)) {
-                this.state.linkTo(href);
-            }
-            // write the text
-            else {
-                this.state.replace(text);
-            }
+        // mention the objects of copied links, several as a list
+        else if (!isCode && objects.length > 0) {
+            this.#mention(objects.map(({ object }) => object));
+        }
+        // link another address
+        else if (!isCode && isLine && ADDRESS.test(href) && URL.canParse(href)) {
+            this.state.linkTo(href);
+        }
+        // write code and single lines as is
+        else if (isCode || isLine) {
+            this.state.replace(text);
         }
         // insert the richest format, with plain text read as Markdown
         else {
@@ -585,6 +587,29 @@ export class TextEditorState {
                       ? Html.parse(new DOMParser().parseFromString(html, "text/html").body)
                       : Markdown.parse(text, { breaks: true }).flatMap((block) => lined(block));
             this.state.paste(blocks);
+        }
+    }
+
+    /** Mention objects at the caret, several as a list. */
+    #mention(objects: readonly ObjectReference[]): void {
+        const nodes = objects.map((object) => Mention.node(object));
+        const [node, ...rest] = nodes;
+        // mention one in the text
+        if (node !== undefined && rest.length === 0) {
+            this.state.put(node);
+            this.state.write(" ");
+        }
+        // list several
+        else {
+            this.state.paste(
+                nodes.map((each, index) => ({
+                    key: String(index),
+                    type: "list",
+                    value: { style: "bullet" },
+                    spans: [{ node: each }],
+                    blocks: [],
+                })),
+            );
         }
     }
 

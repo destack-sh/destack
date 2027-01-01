@@ -1,6 +1,15 @@
 import { defineScenario } from "@destack/scenario";
+import {
+    type JSX,
+    Outlet,
+    useEnvironment,
+    useLink,
+    useMount,
+    ViewMountContext,
+} from "@destack/view";
 import { viewInteraction } from "@destack/view/scenario";
-import { WIKI_CALLS, wiki } from "../test/wiki.ts";
+import { Plan, PLANE } from "../canvas/canvas.scenario.tsx";
+import { letterRoutes, WIKI_CALLS, wiki } from "../test/wiki.ts";
 
 /** A space's terms with their layouts in a picker, all terms shown. */
 export const objectLayoutPickerTerms = defineScenario({
@@ -198,6 +207,30 @@ export const objectLayoutListSelect = defineScenario({
     when: SELECTION,
 });
 
+/** Copy two letters from the list to a canvas, as cards that link to them. */
+export const objectLayoutListCopy = defineScenario({
+    of: wiki,
+    interaction: viewInteraction,
+    name: "copy",
+    layout: "fullscreen",
+    parameters: {},
+    render: () => <LettersBelowCanvas />,
+    when: [
+        ...LETTER_CALLS,
+        { click: { role: "link", name: "Letters" } },
+        { press: "j" },
+        { press: "x" },
+        { press: "j" },
+        { press: "x", then: [{ count: { text: "2 selected" }, is: 1 }] },
+        { press: "ControlOrMeta+c" },
+        { click: PLANE },
+        {
+            press: "ControlOrMeta+v",
+            then: [{ count: { css: "[data-slot=canvas-viewport] [data-shape]" }, is: 2 }],
+        },
+    ],
+});
+
 /** Select an unread letter on a phone. */
 export const objectLayoutListSelectPhone = defineScenario({
     of: wiki,
@@ -208,3 +241,29 @@ export const objectLayoutListSelectPhone = defineScenario({
     parameters: {},
     when: SELECTION,
 });
+
+/** Render the letters below an empty canvas, in a shell at the page's origin. */
+function LettersBelowCanvas(): JSX.Element {
+    // frame the page in a shell at its own origin
+    const link = useLink(wiki);
+    const mount = useMount();
+    const { navigation } = useEnvironment();
+    const host = {
+        kind: "frame",
+        origin: new URL(navigation.currentEntry.url).origin,
+        category: "main",
+        panel: null,
+    } as const;
+
+    return (
+        <ViewMountContext value={() => ({ ...mount(), host })}>
+            <div style={{ display: "grid", "grid-template-rows": "1fr 1fr", height: "100vh" }}>
+                <Plan shapes={[]} />
+                <div>
+                    <a {...link({ route: letterRoutes.list, parameters: {} })}>Letters</a>
+                    <Outlet view={wiki} />
+                </div>
+            </div>
+        </ViewMountContext>
+    );
+}

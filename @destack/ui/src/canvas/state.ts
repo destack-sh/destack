@@ -9,6 +9,7 @@ import {
     type ImageSize,
     type Preset,
     type ValuesOf,
+    Transfer,
 } from "@destack/object";
 import type { Submission } from "@destack/object/client";
 import { ObjectReference } from "@destack/sync";
@@ -88,9 +89,6 @@ export const EMBED_CARD = { width: 240, height: 56 };
 
 /** The corner radius of a new embed in canvas pixels, as a card's. */
 const EMBED_RADIUS = 8;
-
-/** The breaks between lines of text. */
-const LINES = /\s*\n\s*/u;
 
 /** The least zoom, a tenth, where a wall of diagrams fits one screen. */
 const LEAST_ZOOM = 0.1;
@@ -3163,11 +3161,10 @@ export class CanvasState {
             return true;
         }
         // embed the objects of copied links as cards
-        const lines = text === "" ? [] : text.split(LINES);
-        const linked = lines.flatMap((line) => ObjectPath.from(line) ?? []);
-        if (lines.length > 0 && linked.length === lines.length) {
+        const { objects } = Transfer.read(transfer, (address) => ObjectPath.from(address));
+        if (objects.length > 0) {
             this.embed(
-                linked.map((object) => ({ object, ...EMBED_CARD })),
+                objects.map(({ object }) => ({ object, ...EMBED_CARD })),
                 this.middle(),
             );
 

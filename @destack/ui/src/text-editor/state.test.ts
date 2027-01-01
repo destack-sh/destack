@@ -2,6 +2,7 @@ import { ObjectReference } from "@destack/sync";
 import { RICH_TEXT, TextSchema, type TextTransaction, TextType } from "@destack/object";
 import type { Submission } from "@destack/object/client";
 import { expect, onTestFinished, test } from "@destack/test";
+import { ObjectPath } from "@destack/view/declare";
 import { LocalTextBuffer, type TextBuffer } from "@destack/object";
 import {
     ActionRegistry,
@@ -118,6 +119,31 @@ test("link pasted addresses", () => {
         { text: "https://destack.sh", marks: { link: { href: "https://destack.sh" } } },
         { text: "!" },
     ]);
+});
+
+test("list pasted objects as mentions", () => {
+    // paste the addresses of two pages
+    const pages = ["page-1", "page-2"].map((id) =>
+        ObjectReference.parse({
+            packageId: "package-01900000-0000-7000-8000-000000000001",
+            type: "page",
+            scope: "space-1",
+            id,
+        }),
+    );
+    const addresses = pages.map((page) => `https://ada.space.test${ObjectPath.of(page)}`);
+    const editor = edit();
+    editor.paste(clipboard({ "text/plain": addresses.join("\n") }), {
+        object: (address) => ObjectPath.from(address),
+    });
+
+    // put each page on a line of its own
+    expect(editor.state.current().map(({ type, spans }) => ({ type, spans }))).toEqual(
+        pages.map((page) => ({
+            type: "list",
+            spans: [{ node: { type: "mention", value: page } }],
+        })),
+    );
 });
 
 test("mention pasted addresses of the shell's objects", () => {

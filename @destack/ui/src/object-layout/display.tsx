@@ -1,8 +1,9 @@
+import { argument, t } from "@destack/locale";
 import {
     type Action,
     Choice,
     Layout,
-    type ObjectAppearance,
+    ObjectAppearance,
     type ObjectDisplay,
     ObjectGroup,
     type ObjectRow,
@@ -11,6 +12,7 @@ import {
     type Timed,
     TITLE_LINE,
     type ValueType,
+    Transfer,
 } from "@destack/object";
 import * as style from "@destack/style";
 import { Hue } from "@destack/style";
@@ -30,6 +32,9 @@ import {
     TimeZone,
     WEEK_DAYS,
 } from "@destack/schema";
+import { isEditableTarget } from "@destack/view/primitives/keyboard";
+import { makeEventListener } from "@destack/view/primitives/event-listener";
+import { sendTo, useShell } from "@destack/view/frame";
 import { text } from "@destack/theme/text";
 import { color, icon, size, space } from "@destack/theme/tokens.stylex";
 import { bar } from "../shell/bands.stylex.ts";
@@ -412,6 +417,76 @@ export function ObjectLayoutDisplay<Row extends ObjectRow>(
     );
     const select = (ids: readonly string[]) => selection.select(ids.map(reference));
 
+    // copy the selected objects, leaving marked text and fields to the browser
+    const shell = useShell();
+    const locale = useLocale();
+    const transferOf = (ids: readonly string[]): Transfer => ({
+        objects: ids.map((id) => ({
+            object: reference(id),
+            title: ObjectAppearance.title(object, rowOf(id), locale()),
+        })),
+        content: {},
+    });
+    const isInView = (target: EventTarget | null): boolean =>
+        shell === null ||
+        (target === document.body
+            ? untrack(shell.lifecycle) === "active"
+            : target instanceof Node && shell.root.contains(target));
+    const copy = (event: ClipboardEvent): void => {
+        // read what is selected
+        const isText =
+            isEditableTarget(event.target) || document.getSelection()?.isCollapsed === false;
+        const ids = untrack(selected);
+        if (event.defaultPrevented || isText || ids.length === 0 || !isInView(event.target)) {
+            return;
+        }
+
+        // write the objects as links where a shell opens them
+        if (shell !== null && event.clipboardData !== null) {
+            Transfer.write(transferOf(ids), event.clipboardData, (each) => shell.address(each));
+            event.preventDefault();
+            tell(ids, event.target).catch(reportError);
+        }
+    };
+    makeEventListener(document, "copy", copy);
+
+    // tell what was copied, and offer to send it
+    const tell = async (ids: readonly string[], target: EventTarget | null): Promise<void> => {
+        const outcome = await shell?.toast({
+            id: "object.copied",
+            type: "default",
+            icon: "copy",
+            title: {
+                ...t`${argument("objects")} copied`,
+                values: { objects: object.amount(ids.length) },
+            },
+            description: null,
+            button: sendTo.title,
+            isLasting: false,
+        });
+        if (outcome === "pressed") {
+            const element = target instanceof Element ? target : null;
+            await shell?.send(transferOf(ids), element);
+        }
+    };
+
+    // drag a row out of the list, with the others selected beside it
+    const drag = (event: DragEvent): void => {
+        // find the row under the pointer
+        const cell = event.target instanceof Element ? event.target.closest(DRAGGABLE_ROW) : null;
+        const id = cell?.getAttribute("data-item") ?? undefined;
+        if (shell === null || event.dataTransfer === null || id === undefined || !byId().has(id)) {
+            return;
+        }
+
+        // write the objects as links
+        const ids = untrack(selected);
+        const moved = transferOf(ids.includes(id) ? ids : [id]);
+        Transfer.write(moved, event.dataTransfer, (each) => shell.address(each));
+        event.dataTransfer.effectAllowed = "copyLink";
+    };
+    makeEventListener(document, "dragstart", drag);
+
     // mark what the objects are searched for
     const search = createMemo(() => query.search());
 
@@ -449,6 +524,9 @@ export function ObjectLayoutDisplay<Row extends ObjectRow>(
         </ObjectLayoutDisplayContext>
     );
 }
+
+/** A row a mouse drags out of a list. */
+const DRAGGABLE_ROW = "[draggable=true][data-item]";
 
 /** The part drawing each display kind by default. */
 const PARTS: Readonly<Record<ObjectDisplay["kind"], () => JSX.Element>> = {
