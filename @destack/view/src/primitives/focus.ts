@@ -9,6 +9,12 @@ import { useEnvironment } from "../page/context.ts";
 /** The layers that move the focus into them as they open, as dialogs and popovers do. */
 const LAYERS = "dialog, [popover]";
 
+/** The fields that search a list. */
+const SEARCHES = "input[type=search], input[role=combobox]";
+
+/** The media query of a device whose main pointer is a finger. */
+export const TOUCH = "(pointer: coarse)";
+
 /** Call back as an element gains and loses the focus, until cleanup or the returned function. */
 export function makeFocusListener(
     target: Element,
@@ -58,6 +64,13 @@ export function isFocusFree(element: HTMLElement): boolean {
     return active === null || active.contains(element) || !isEditableTarget(active);
 }
 
+/** Report whether an element is a search whose focus opens a touch screen's keyboard. */
+export function isTouchSearch(element: Element): boolean {
+    const view = element.ownerDocument.defaultView;
+
+    return element.matches(SEARCHES) && view?.matchMedia(TOUCH).matches === true;
+}
+
 /** Focus the element the ref receives once settled, when it has the `autofocus` attribute. */
 export function autofocus(): (element: HTMLElement) => void {
     // focus it once settled while the focus is free, or as its dialog or popover opens
@@ -69,6 +82,9 @@ export function autofocus(): (element: HTMLElement) => void {
         }
         const active = document.activeElement;
         const layer = target.closest(LAYERS);
+        if (layer?.hasAttribute("popover") === true && isTouchSearch(target)) {
+            return;
+        }
         const isOpening = layer !== null && (active === null || !layer.contains(active));
         if (isFocusFree(target) || isOpening) {
             target.focus({ preventScroll: true });
