@@ -228,14 +228,16 @@ test("sign a phone out by revoking its token", async () => {
     const { clientId, tokens } = await signInPhone(fixture, "ada@example.com");
     await signInView(fixture, fixture.browser(), tokens.access_token);
 
-    // revoke the token, as the app does once the web view signed out
-    const revoked = await fixture.browser().fetch(
-        REVOCATION_PATH,
-        new URLSearchParams({
-            client_id: clientId,
-            token: present(tokens.refresh_token, "the refresh token"),
-        }),
-    );
+    // revoke the token as the app does once the web view signed out, then once more
+    const revoke = async () =>
+        await fixture.browser().fetch(
+            REVOCATION_PATH,
+            new URLSearchParams({
+                client_id: clientId,
+                token: present(tokens.refresh_token, "the refresh token"),
+            }),
+        );
+    const revoked = [(await revoke()).status, (await revoke()).status];
 
     // expect the phone and its session revoked
     const objects = person.client(accountPackage);
@@ -246,10 +248,10 @@ test("sign a phone out by revoking its token", async () => {
     });
     const now = fixture.clock.now();
     expect({
-        revoked: revoked.status,
+        revoked,
         client: ended.revokedAt,
         sessions: sessions.map(({ revokedAt }) => revokedAt),
-    }).toEqual({ revoked: 200, client: now, sessions: [now] });
+    }).toEqual({ revoked: [200, 401], client: now, sessions: [now] });
 });
 
 test("refuse a web view of any other client", async () => {
