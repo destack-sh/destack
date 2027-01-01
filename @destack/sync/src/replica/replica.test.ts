@@ -1542,6 +1542,21 @@ const FAILURES = {
         requests: [1000, 1227, 2410, 4438, 7846, 18_278, 32_517, 34_786],
         logs: [["destack.replica.lost", "space 'inbox' is unavailable"]],
     },
+    "database pool that is unavailable": {
+        failures: [0, 1, 2, 3, 4, 5, 6].map(() =>
+            DatabaseError.of(
+                "CONNECTION_UNAVAILABLE",
+                "connection is unavailable: every one stayed busy for 30000 ms",
+            ),
+        ),
+        requests: [1000, 1227, 2410, 4438, 7846, 18_278, 32_517, 34_786],
+        logs: [
+            [
+                "destack.replica.lost",
+                "connection is unavailable: every one stayed busy for 30000 ms",
+            ],
+        ],
+    },
     "lost, closed and syncing": {
         failures: [
             SyncError.of(

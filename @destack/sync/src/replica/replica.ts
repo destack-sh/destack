@@ -1305,7 +1305,8 @@ export class Replica {
                 const start = clock.now();
                 let end:
                     | { readonly kind: "ended" | "lapsed" | "stopped" }
-                    | { readonly kind: "lost" | "refused"; readonly failure: Failure } = {
+                    | { readonly kind: "lost"; readonly error: unknown; readonly failure: Failure }
+                    | { readonly kind: "refused"; readonly failure: Failure } = {
                     kind: "ended",
                 };
                 silent = new AbortController();
@@ -1397,7 +1398,7 @@ export class Replica {
                         isCancelled ||
                         Failure.isTransient(failure)
                     ) {
-                        end = { kind: "lost", failure };
+                        end = { kind: "lost", error, failure };
                     }
                     // resume with a fresh credential once the source refused the lapsed one
                     else if (SyncError.is(error, "CREDENTIAL_UNAUTHENTICATED")) {
@@ -1482,7 +1483,7 @@ export class Replica {
                 }
                 // back off any other brief stream, logging its first loss
                 else if (!signal.aborted) {
-                    const isDown = end.kind === "lost" && Replica.#isDown(end.failure);
+                    const isDown = end.kind === "lost" && Replica.#isDown(end.error, end.failure);
                     const waits = isDown ? downs : losses;
                     waits.fail();
                     if (losses.failures + downs.failures === 1) {
@@ -1757,8 +1758,8 @@ export class Replica {
     }
 
     /** Report whether a source answered as down, without a time to try again. */
-    static #isDown(failure: Failure): boolean {
-        const isAnswered = failure.reason !== "CONNECTION_UNAVAILABLE";
+    static #isDown(error: unknown, failure: Failure): boolean {
+        const isAnswered = !SyncError.is(error, "CONNECTION_UNAVAILABLE");
         const isUnavailable = Failure.condition(failure) === "UNAVAILABLE";
 
         return isAnswered && isUnavailable && failure.retryAfter === undefined;
