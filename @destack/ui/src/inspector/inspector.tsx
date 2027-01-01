@@ -5,7 +5,6 @@ import {
     Choice,
     file,
     link,
-    ObjectFile,
     ObjectRow,
     Place,
     tag,
@@ -28,7 +27,6 @@ import {
     type JSX,
     useAction,
     type LookupObject,
-    ObjectLookupContext,
     place,
     Show,
     untrack,
@@ -74,7 +72,6 @@ import {
 } from "../link-list/index.ts";
 import { Dropzone, DropzoneOverlay, useDropzone } from "../dropzone/index.ts";
 import {
-    FileItem,
     FileItemActions,
     FileItemContent,
     FileItemGroup,
@@ -82,7 +79,12 @@ import {
     FileItemOpen,
     FileItemTitle,
 } from "../file-item/index.ts";
-import { addFiles, ObjectUploadItems, ObjectUploads } from "../object-upload/index.ts";
+import {
+    addFiles,
+    ObjectFileItem,
+    ObjectUploadItems,
+    ObjectUploads,
+} from "../object-upload/index.ts";
 import {
     ObjectIconInput,
     ObjectItemTitle,
@@ -777,8 +779,6 @@ function InspectorTags(properties: { readonly object: LookupObject }): JSX.Eleme
 function InspectorFiles(properties: { readonly object: LookupObject }): JSX.Element {
     // follow the object's files
     const locale = useLocale();
-    const actions = useActions();
-    const lookup = present(useContext(ObjectLookupContext), "the object lookup of a mounted view");
     const client = useClient({ file });
     const files = useQuery(() =>
         client.file.findMany({ where: { parent: { id: properties.object.row.id } } }),
@@ -803,25 +803,6 @@ function InspectorFiles(properties: { readonly object: LookupObject }): JSX.Elem
         return row === undefined ? undefined : { object: file, row: ObjectRow.of(row) };
     });
 
-    // delete a file through the attached delete
-    let element: HTMLDivElement | undefined;
-    const removalOf = (reference: ObjectReference) => {
-        const { type, row } = properties.object;
-
-        return {
-            action: file.action("delete", type),
-            given: {
-                [type.plural]: [type.reference(row.scope, row.id)],
-                [file.name]: reference,
-            },
-            isFollowed: false,
-        };
-    };
-    const remove = (reference: ObjectReference) => {
-        const { action, given } = removalOf(reference);
-        actions.start(action, element ?? null, given);
-    };
-
     return (
         <Dropzone
             variant="plain"
@@ -838,60 +819,25 @@ function InspectorFiles(properties: { readonly object: LookupObject }): JSX.Elem
             >
                 <ObjectItemEditorContext value={editor}>
                     <FileItemGroup
-                        ref={(each: HTMLDivElement) => {
-                            element = each;
-                            editor.reference(each);
-                        }}
+                        ref={(each: HTMLDivElement) => editor.reference(each)}
                         aria-label={locale().capitalize(locale().render(file.title, { count: 2 }))}
                     >
                         <For each={files()} keyed={({ id }) => id}>
-                            {(one) => {
-                                // refer to the file
-                                const reference = untrack(() =>
-                                    file.reference(one().scope, one().id),
-                                );
-                                const content = () => ObjectFile.parse(one().content);
-
-                                // remove none until the permission is known
-                                const removing = useAction(() => removalOf(reference));
-                                const isRemovable = createDeferred(
-                                    () => removing.isPermitted() === true,
-                                    { loadingValue: false },
-                                );
-
-                                return (
-                                    <FileItem
-                                        size="sm"
-                                        file={{
-                                            name: one().name,
-                                            size: content().size,
-                                            type: content().type,
-                                        }}
-                                        source={lookup.address(
-                                            { type: file, row: one() },
-                                            "content",
-                                            content(),
-                                        )}
-                                        reference={reference}
-                                        data-file={reference.id}
-                                        onRemove={
-                                            isRemovable() ? () => remove(reference) : undefined
-                                        }
-                                    >
-                                        <FileItemOpen />
-                                        <FileItemMedia />
-                                        <FileItemContent>
-                                            <FileItemTitle>
-                                                <ObjectItemTitle
-                                                    object={file}
-                                                    row={ObjectRow.of(one())}
-                                                />
-                                            </FileItemTitle>
-                                        </FileItemContent>
-                                        <FileItemActions />
-                                    </FileItem>
-                                );
-                            }}
+                            {(one) => (
+                                <ObjectFileItem size="sm" row={one()} object={properties.object}>
+                                    <FileItemOpen />
+                                    <FileItemMedia />
+                                    <FileItemContent>
+                                        <FileItemTitle>
+                                            <ObjectItemTitle
+                                                object={file}
+                                                row={ObjectRow.of(one())}
+                                            />
+                                        </FileItemTitle>
+                                    </FileItemContent>
+                                    <FileItemActions />
+                                </ObjectFileItem>
+                            )}
                         </For>
                         <ObjectUploadItems uploads={uploads} size="sm" />
                     </FileItemGroup>
