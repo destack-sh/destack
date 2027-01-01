@@ -1,7 +1,8 @@
 import { ObjectPermalink, UniverseOrigin } from "@destack/account/address";
 import { accessInvitation, INVITATION_LIFETIME_MILLISECONDS } from "@destack/access";
 import { Identifier, schema, present } from "@destack/schema";
-import { AccessContext, Caller, principal } from "@destack/access";
+import { AccessContext, Caller, Contact, principal } from "@destack/access";
+import { TestAccess } from "@destack/access/test";
 import { TestDatabase } from "@destack/db/test";
 import { bucket } from "@destack/db";
 import { RequestId, Scope } from "@destack/sync";
@@ -18,7 +19,14 @@ import { repository } from "@destack/registry/object";
 import registryPackage from "@destack/registry/package";
 import { NPM_PREFIX_HEADER } from "@destack/registry/npm";
 import { MCP_PATH } from "@destack/mcp/http";
-import { Account, Placement, space, suppression } from "@destack/account/object";
+import {
+    Account,
+    ADDRESSEE,
+    COLLABORATOR,
+    Placement,
+    space,
+    suppression,
+} from "@destack/account/object";
 import { Failure } from "@destack/error";
 import { FailurePage } from "@destack/view/static/failure";
 import { ViewError } from "@destack/view/error";
@@ -694,6 +702,15 @@ test("redirect an object permalink for a person who may list its space", async (
         subject: ada.subject,
     });
 
+    // share something in it with a visitor, and with the address of another person
+    const visitor = await started.signIn("visitor@example.test");
+    await started.signIn("invited@example.test");
+    const access = new TestAccess(started.universe.store.database, started.environment);
+    const work = space.reference(florian.account, spaceId);
+    const invited = Contact.subject(Contact.email("invited@example.test"));
+    await access.replicateRelationship(work, COLLABORATOR, visitor.subject);
+    await access.replicateRelationship(work, ADDRESSEE, invited);
+
     // write the permalinks of a page in the space and in an unknown space
     const { origin } = TEST_UNIVERSE;
     const page = {
@@ -709,6 +726,8 @@ test("redirect an object permalink for a person who may list its space", async (
     const guest = await browserSignIn(started, ada.email);
     const owner = await browserSignIn(started, florian.email);
     const stranger = await browserSignIn(started, "stranger@example.test");
+    const visiting = await browserSignIn(started, visitor.email);
+    const addressed = await browserSignIn(started, "invited@example.test");
 
     // open a permalink as a page load, signed out without a session's cookie
     const open = async (url: string, cookie?: string, destination = "document") => {
@@ -729,7 +748,7 @@ test("redirect an object permalink for a person who may list its space", async (
         };
     };
 
-    // send the signed-out person to sign in, ada to the page in florian's space, and hide the rest
+    // send the signed-out person to sign in, those who may list the space into it, and hide the rest
     const signIn = new URL("/sign-in", TEST_UNIVERSE.pages);
     signIn.searchParams.set("return", permalink);
     const path = `/home/object/${page.packageId}/page/${spaceId}/page-01`;
@@ -737,6 +756,10 @@ test("redirect an object permalink for a person who may list its space", async (
         "cache-control": "no-store",
         "content-security-policy": "frame-ancestors 'none'",
         vary: "Origin",
+    };
+    const home = {
+        status: 302,
+        headers: { ...hidden, location: `${origin}/@${florian.handle}/work/home` },
     };
     const missing = {
         status: 404,
@@ -751,6 +774,8 @@ test("redirect an object permalink for a person who may list its space", async (
         guest: await open(permalink, guest.cookie),
         space: await open(itself, guest.cookie),
         owner: await open(itself, owner.cookie),
+        visitor: await open(itself, visiting.cookie),
+        invited: await open(itself, addressed.cookie),
         stranger: await open(permalink, stranger.cookie),
         unknown: await open(unknown, guest.cookie),
         framed: await refusal(open(permalink, guest.cookie, "iframe")),
@@ -760,14 +785,10 @@ test("redirect an object permalink for a person who may list its space", async (
             status: 302,
             headers: { ...hidden, location: `${origin}/@${florian.handle}/work${path}` },
         },
-        space: {
-            status: 302,
-            headers: { ...hidden, location: `${origin}/@${florian.handle}/work/home` },
-        },
-        owner: {
-            status: 302,
-            headers: { ...hidden, location: `${origin}/@${florian.handle}/work/home` },
-        },
+        space: home,
+        owner: home,
+        visitor: home,
+        invited: home,
         stranger: missing,
         unknown: missing,
         framed: ["FORBIDDEN", "ORIGIN_DENIED", "request is forbidden: it is not a page load"],
