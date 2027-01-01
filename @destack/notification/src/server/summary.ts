@@ -8,7 +8,7 @@ import { Inbox, InboxGroup } from "../notification/inbox.ts";
 import { notice } from "../object/notice.ts";
 import { notification } from "../object/notification.ts";
 import { summary } from "../object/summary.ts";
-import { compose, createMessage } from "./message.ts";
+import { createMessage } from "./message.ts";
 import type { NotificationServer } from "./server.ts";
 
 /** Serve a home's scheduled summaries: send each once due. */
@@ -32,7 +32,7 @@ export function summaryServer(server: NotificationServer): ObjectServer<typeof s
     };
 }
 
-/** Send a scheduled summary to each summary destination, once. */
+/** Email a scheduled summary, once. */
 async function send(
     context: MethodCallOf<typeof summary, "send">,
     server: NotificationServer,
@@ -61,17 +61,16 @@ async function send(
         entries.map((entry) => entry.notice),
     );
 
-    // send each destination the entries it takes in the summary, in the person's language
+    // email the summary
     const locale = await server.localization(context, [import.meta.destack.package.id], recipient);
     const options = { summaryAt: at };
     const routings = entries.map(
         (entry, index) => new Routing(entry, recipient, nth(settings, index), options, context.now),
     );
-    const decided = recipient.destinations.map((to) => ({
-        to,
-        decisions: routings.map((routing) => routing.decide(to)),
-    }));
-    for (const { to, decisions } of decided) {
+    const routes = recipient.destinations
+        .filter((to) => to.channel === "email")
+        .map((to) => ({ to, decisions: routings.map((routing) => routing.decide(to)) }));
+    for (const { to, decisions } of routes) {
         // send the entries the destination takes, for the latest of them
         const included = entries.filter((_entry, index) => nth(decisions, index).action === "send");
         const [latest] = included;
@@ -83,16 +82,15 @@ async function send(
                     .map((line) => describe(line, locale))
                     .join("\n"),
             });
-            const composed = compose(server, to, content, undefined, context.scope);
             const source = notification.reference(context.scope, latest.notification.id);
-            await createMessage(context, to, composed, source);
+            await createMessage(context, to, content.email(), source);
         }
     }
 
     // schedule a snoozed entry for the summary after its snooze, and release the rest
     const next = entries.flatMap((entry, index) => {
         // read the latest time a destination defers the entry to
-        const deferred = decided.flatMap(({ decisions }) => {
+        const deferred = routes.flatMap(({ decisions }) => {
             const decision = nth(decisions, index);
 
             return decision.action === "defer" ? [decision.until] : [];
