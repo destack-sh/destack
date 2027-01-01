@@ -40,9 +40,10 @@ const styles = style.create({
         containerType: "inline-size",
         width: "100%",
     },
+    // show two columns where there is no room for two of the least width
     grid: (minimum: string, gap: string) => ({
         display: "grid",
-        gridTemplateColumns: `repeat(auto-fill, minmax(min(100%, ${minimum}), 1fr))`,
+        gridTemplateColumns: `repeat(auto-fill, minmax(min(calc((100% - ${gap}) / 2), ${minimum}), 1fr))`,
         gap,
     }),
     rows: (gap: string) => ({

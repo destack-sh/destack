@@ -179,8 +179,11 @@ import { LineText } from "../line-text/index.ts";
 /** An object of any type as a client reads it. */
 const ROW = schema.object({ id: schema.string(), scope: schema.string() }).catchall(schema.json());
 
-/** The least width of a gallery's card, so a phone shows two beside each other. */
-const CARD_WIDTH = 160;
+/** The least width of a gallery's card, which fits a title of about 25 letters. */
+const CARD_WIDTH = 224;
+
+/** The gap between the cards of a gallery, the gap of Home's cards. */
+const CARD_GAP = 12;
 
 /** The ratio of a gallery's card, landscape as a photo or a drawing is. */
 const CARD_RATIO = 4 / 3;
@@ -963,7 +966,9 @@ export function ObjectLayoutGallery<Row extends ObjectRow>(
                     each={display.rows()}
                     itemKey={(row) => row.id}
                     ratio={() => CARD_RATIO}
-                    layout={new GridLayout({ minimum: CARD_WIDTH, ratio: CARD_RATIO })}
+                    layout={
+                        new GridLayout({ minimum: CARD_WIDTH, ratio: CARD_RATIO, gap: CARD_GAP })
+                    }
                 >
                     {(row) =>
                         properties.children === undefined ? (
