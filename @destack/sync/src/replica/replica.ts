@@ -34,6 +34,7 @@ import { type DatabaseConnection, type Snapshot, type Transaction } from "@desta
 import type { QuerySelection, Query, Item } from "../query/query.ts";
 import { SyncError } from "../error/error.ts";
 import {
+    nth,
     schema,
     canonicalize,
     Digest,
@@ -65,6 +66,7 @@ import { Run } from "../dataflow/run.ts";
 import { Trace, type Group, type Upstream } from "../dataflow/upstream.ts";
 import { scopeTable } from "../scope/table.ts";
 import {
+    type Clock,
     OUTAGE_RETRY,
     exceptionAttributes,
     Backoff,
@@ -952,11 +954,11 @@ export class Replica {
         });
     }
 
-    /** Drop a replica: delete the unshared rows of its tables and every recorded one, forget it. */
+    /** Drop a replica, and delete or store the rows no other replica has. */
     static async drop(
         database: DatabaseConnection,
         { name, scope, tables }: Pick<Replica, "name" | "scope" | "tables">,
-        { isHome }: Pick<ApplyOptions, "isHome">,
+        { isHome, storing }: Pick<ApplyOptions, "isHome" | "storing">,
     ): Promise<void> {
         // drop it in one serialized transaction, in its span
         const dropped = new Replica({ name, scope, tables });
@@ -966,13 +968,16 @@ export class Replica {
                 database.transaction(
                     async (transaction) => {
                         await transaction.log.asReplica(async () => {
-                            // exclude every included row, first those of tables it stopped replicating
+                            // store the rows for offline use
                             const record = await dropped.#record(transaction);
-                            await dropped.#excludeAll(
-                                transaction,
-                                dropped.#retired(transaction, record),
-                                isHome,
-                            );
+                            const retired = dropped.#retired(transaction, record);
+                            if (storing !== undefined) {
+                                const every = [...new Set([...retired, ...tables])];
+                                await dropped.#storeAll(transaction, every, storing);
+                            }
+
+                            // remove every row of the replica
+                            await dropped.#excludeAll(transaction, retired, isHome);
                             await dropped.#excludeAll(transaction, tables, isHome);
 
                             // forget the groups, staged pages and record
@@ -1002,6 +1007,57 @@ export class Replica {
 
         // forget the dropped rows' mark, so nothing reads the replica live until it is followed again
         database.tracker.unmark(ReplicaSet.owner(name, scope));
+    }
+
+    /** Delete the rows stored at one time. */
+    static async dropStored(
+        database: DatabaseConnection,
+        { name, scope }: Pick<Replica, "name" | "scope">,
+        options: Pick<ApplyOptions, "isHome">,
+    ): Promise<void> {
+        // read the tables of the rows
+        const rows = await database
+            .selectDistinct({ table: replicaKey.table })
+            .from(replicaKey)
+            .where(and(eq(replicaKey.name, name), eq(replicaKey.scope, scope)));
+        const names = new Set(rows.map((row) => row.table));
+        const tables = database.tables.filter((table) => names.has(table[TABLE].sqlName));
+
+        // delete the rows
+        await Replica.drop(database, { name, scope, tables }, options);
+    }
+
+    /** Delete some stored rows of a table. */
+    static async discard(
+        database: DatabaseConnection,
+        table: Table,
+        keys: readonly string[],
+        { isHome }: Pick<ApplyOptions, "isHome">,
+    ): Promise<void> {
+        await database.state.serialize(() =>
+            database.transaction(async (transaction) => {
+                // delete the rows in batches, by the time of storage
+                await transaction.log.asReplica(async () => {
+                    for (let start = 0; start < keys.length; start += PRUNE_BATCH) {
+                        const batch = keys.slice(start, start + PRUNE_BATCH);
+                        const times = await transaction
+                            .selectDistinct({ name: replicaKey.name, scope: replicaKey.scope })
+                            .from(replicaKey)
+                            .where(
+                                and(
+                                    ReplicaSet.isStored(),
+                                    eq(replicaKey.table, table[TABLE].sqlName),
+                                    inArray(replicaKey.key, batch),
+                                ),
+                            );
+                        for (const time of times) {
+                            const stored = new Replica({ ...time, tables: [table] });
+                            await stored.#exclude(transaction, table, batch, isHome);
+                        }
+                    }
+                });
+            }),
+        );
     }
 
     /** Drop every recorded replica in a database, preserving owned local rows. */
@@ -1706,6 +1762,10 @@ export class Replica {
             await transaction.delete(replicaResult).where(this.#match(replicaResult));
         }
         const retired = this.#retired(transaction, record);
+        const writing = { ...options, isNarrowed: Replica.#isNarrowed(record, options) };
+        if (options.storing !== undefined) {
+            await this.#storeAll(transaction, retired, options.storing);
+        }
         await this.#excludeAll(transaction, retired, options.isHome);
 
         // write spilled, buffered and completing pages, past retired tables, and prune what a snapshot left out
@@ -1713,21 +1773,21 @@ export class Replica {
         const left = new Set(retired.map((table) => table[TABLE].sqlName));
         let relayed =
             run.spilled > 0
-                ? await this.#writeStage(transaction, run.spilled, delivered, left, options)
+                ? await this.#writeStage(transaction, run.spilled, delivered, left, writing)
                 : undefined;
         const tail = [...run.pages, page];
         if (delivered !== undefined) {
             relayed =
-                (await this.#writeBatch(transaction, tail, delivered, left, options)) ?? relayed;
+                (await this.#writeBatch(transaction, tail, delivered, left, writing)) ?? relayed;
         } else {
             for (const item of tail) {
                 relayed =
-                    (await this.#write(transaction, item, delivered, left, options)) ?? relayed;
+                    (await this.#write(transaction, item, delivered, left, writing)) ?? relayed;
             }
         }
         relayed = page.origin ?? relayed;
         if (delivered !== undefined) {
-            await this.#pruneUndelivered(transaction, delivered, isFirst, options.isHome);
+            await this.#pruneUndelivered(transaction, delivered, isFirst, writing);
         }
 
         // register what the run follows and publish the position its rows reflect
@@ -1735,6 +1795,43 @@ export class Replica {
         await this.#publish(transaction, page, run, record, relayed);
 
         return relayed;
+    }
+
+    /** Report whether a query of the replica closed. */
+    static #isNarrowed(
+        record: ReplicaRecord | undefined,
+        { subscription }: Pick<ApplyOptions, "subscription">,
+    ): boolean {
+        const reflected = record?.subscription;
+
+        return (
+            subscription !== undefined &&
+            reflected !== undefined &&
+            Replica.#isReduced(reflected.parameters, subscription.parameters)
+        );
+    }
+
+    /** Report whether a later JSON value lacks a member of an earlier value. */
+    static #isReduced(before: JsonValue, after: JsonValue | undefined): boolean {
+        // compare objects by member, and lists by element
+        if (JsonValue.isObject(before)) {
+            return (
+                after === undefined ||
+                !JsonValue.isObject(after) ||
+                Object.entries(before).some(
+                    ([name, value]) =>
+                        value !== undefined && Replica.#isReduced(value, after[name]),
+                )
+            );
+        } else if (Array.isArray(before)) {
+            return (
+                !Array.isArray(after) ||
+                before.some((value) => !after.some((other) => JsonValue.equals(value, other)))
+            );
+        }
+
+        // compare any other value whole
+        return after === undefined || !JsonValue.equals(before, after);
     }
 
     /** Record what a run follows, unless the record has it. */
@@ -1954,6 +2051,72 @@ export class Replica {
         }
     }
 
+    /** Store every row of some tables. */
+    async #storeAll(
+        database: DatabaseConnection,
+        tables: readonly Table[],
+        clock: Pick<Clock, "now">,
+    ): Promise<void> {
+        for (const table of tables) {
+            // store the rows in batches
+            let keys = await this.#keys(database, table);
+            while (keys.length > 0) {
+                await this.#store(database, table, keys, clock);
+                keys = await this.#keys(database, table, nth(keys, keys.length - 1));
+            }
+        }
+    }
+
+    /** Store the rows of a table that no other replica has. */
+    async #store(
+        database: DatabaseConnection,
+        table: Table,
+        keys: readonly string[],
+        clock: Pick<Clock, "now">,
+    ): Promise<void> {
+        // read the rows no other replica has
+        const others = await this.#others(database, table, keys);
+        const alone = keys.filter((key) => !others.has(key));
+        const name = ReplicaSet.storedName(clock.now());
+        for (let start = 0; start < alone.length; start += PRUNE_BATCH) {
+            const rows = await database
+                .select()
+                .from(replicaKey)
+                .where(
+                    and(
+                        this.#match(replicaKey),
+                        eq(replicaKey.table, table[TABLE].sqlName),
+                        inArray(replicaKey.key, alone.slice(start, start + PRUNE_BATCH)),
+                    ),
+                );
+
+            // record the rows as stored
+            await database.upsert(
+                replicaKey,
+                rows.map((row) => ({ ...row, name })),
+            );
+        }
+    }
+
+    /** Mark some rows as followed again. */
+    async #unstore(
+        database: DatabaseConnection,
+        table: Table,
+        keys: readonly string[],
+    ): Promise<void> {
+        for (let start = 0; start < keys.length; start += PRUNE_BATCH) {
+            await database
+                .delete(replicaKey)
+                .where(
+                    and(
+                        ReplicaSet.isStored(),
+                        eq(replicaKey.table, table[TABLE].sqlName),
+                        inArray(replicaKey.key, keys.slice(start, start + PRUNE_BATCH)),
+                    ),
+                );
+        }
+    }
+
     /** Start collecting the keys a snapshot delivers, by replicated table. */
     #deliveries(): Map<string, Set<string>> {
         return new Map(this.tables.map((table) => [table[TABLE].sqlName, new Set<string>()]));
@@ -2009,7 +2172,7 @@ export class Replica {
         transaction: DatabaseConnection,
         delivered: ReadonlyMap<string, Set<string>>,
         isFirst: boolean,
-        isHome: ApplyOptions["isHome"],
+        { isHome, storing, isNarrowed }: WriteOptions,
     ): Promise<void> {
         // read the rows the replica includes that the snapshot left out, absent on a first snapshot
         const stale = isFirst
@@ -2018,7 +2181,11 @@ export class Replica {
         for (const table of this.tables.toReversed()) {
             // take them out, then the rows of the replica's scope and condition it did not write
             const name = table[TABLE].sqlName;
-            await this.#exclude(transaction, table, stale.get(name) ?? [], isHome);
+            const left = stale.get(name) ?? [];
+            if (storing !== undefined && isNarrowed === true) {
+                await this.#store(transaction, table, left, storing);
+            }
+            await this.#exclude(transaction, table, left, isHome);
             if (!this.#isKeyed(table)) {
                 await this.#pruneSelected(transaction, table, found(delivered, name), isHome);
             }
@@ -2045,7 +2212,7 @@ export class Replica {
         options: WriteOptions,
     ): Promise<LogPosition | undefined> {
         // batch each table's writes across the pages
-        const { isHome, isChanged } = options;
+        const { isHome, isChanged, storing, isNarrowed } = options;
         const batches = new Map<Table, Batch>();
         let origin: LogPosition | undefined;
         const results: NonNullable<Page["results"]>[number][] = [];
@@ -2072,12 +2239,19 @@ export class Replica {
                 await this.#writeGaps(transaction, table, batch, delivered, isChanged);
             }
             if (batch.removed.size > 0) {
-                await this.#exclude(transaction, table, [...batch.removed.keys()], isHome);
+                const removed = [...batch.removed.keys()];
+                if (storing !== undefined && isNarrowed === true) {
+                    await this.#store(transaction, table, removed, storing);
+                }
+                await this.#exclude(transaction, table, removed, isHome);
             }
         }
         for (const [table, batch] of ordered) {
             if (batch.shown.size > 0) {
                 await this.#writeRows(transaction, table, batch, isHome);
+            }
+            if (batch.shown.size > 0 && storing !== undefined) {
+                await this.#unstore(transaction, table, [...batch.shown.keys()]);
             }
         }
 
@@ -2696,12 +2870,19 @@ export class Replica {
         return and(eq(table.name, this.name), eq(table.scope, this.scope));
     }
 
-    /** Read a batch of the keys the replica includes in a table. */
-    async #keys(database: DatabaseConnection, table: Table): Promise<string[]> {
+    /** Read the next batch of row keys of a table, sorted. */
+    async #keys(database: DatabaseConnection, table: Table, after = ""): Promise<string[]> {
         const rows = await database
             .select({ key: replicaKey.key })
             .from(replicaKey)
-            .where(and(this.#match(replicaKey), eq(replicaKey.table, table[TABLE].sqlName)))
+            .where(
+                and(
+                    this.#match(replicaKey),
+                    eq(replicaKey.table, table[TABLE].sqlName),
+                    gt(replicaKey.key, after),
+                ),
+            )
+            .orderBy(asc(replicaKey.key))
             .limit(PRUNE_BATCH);
 
         return rows.map((row) => row.key);
@@ -3021,6 +3202,8 @@ type GroupPrediction = Group & { rows: number };
 type WriteOptions = ApplyOptions & {
     /** Whether a row has changes that its home has not executed, none when absent. */
     readonly isChanged?: ChangeCheck;
+    /** Whether a query of the replica closed. */
+    readonly isNarrowed?: boolean;
 };
 
 /** A table's netted writes across a batch of pages. */
@@ -3073,6 +3256,8 @@ export type ApplyOptions<Followed extends SubscriptionRecord = SubscriptionRecor
         readonly open?: (table: Table, row: Row) => Promise<Row>;
         /** Rebuild the replica when a reshaped page moves its subscription's parameters. */
         readonly reshape?: (subscription: SubscriptionRecord) => Replica;
+        /** The clock for storing the rows of closed queries, absent to delete the rows. */
+        readonly storing?: Pick<Clock, "now">;
     };
 
 /** The inspection of a replica. */

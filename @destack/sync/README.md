@@ -282,12 +282,24 @@ export class Replica {
         position: LogPosition,
         signal: AbortSignal,
     ): Promise<void>;
-    /** Drop a replica: delete the unshared rows of its tables and every recorded one, forget it. */
+    /** Drop a replica, and delete or store the rows no other replica has. */
     static async drop(
         database: DatabaseConnection,
         { name, scope, tables }: Pick<Replica, "name" | "scope" | "tables">,
-        { isHome }: Pick<ApplyOptions, "isHome">,
+        { isHome, storing }: Pick<ApplyOptions, "isHome" | "storing">,
     ): Promise<void>;
+}
+```
+
+A device stores the rows of a closed query, so a page opens again offline.
+When the storage limit is reached, `Replica.dropStored` deletes the rows unused for longest.
+
+```ts excerpt src/replica/stored.ts
+export class StoredRows {
+    /** Hide the stored rows from an audience. */
+    exclude(audience: Audience): Audience;
+    /** Find the stored rows among some keys of a table. */
+    async keys(table: Table, names: readonly string[]): Promise<ReadonlySet<string>>;
 }
 ```
 

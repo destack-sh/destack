@@ -1,6 +1,9 @@
 import {
     and,
+    asc,
     eq,
+    gte,
+    lt,
     isNotNull,
     isNull,
     inArray,
@@ -20,6 +23,7 @@ import {
     Scalar,
     Table,
     Change,
+    type Condition,
     LogPosition,
     type Watermark,
 } from "@destack/db";
@@ -205,6 +209,15 @@ const REGISTRATION_TABLES = [
 
 /** The SQL names of the replica metadata tables read by find. */
 const FIND_TABLES = [...REGISTRATION_TABLES, replicaPosition[TABLE].sqlName];
+
+/** The prefix of the replica names of stored rows. */
+const STORED_PREFIX = "stored:";
+
+/** The digits of a time in milliseconds, enough until the year 33658. */
+const STORED_DIGITS = 15;
+
+/** The character after "9" in ASCII, as the end of the names. */
+const STORED_END = ":";
 
 /** The SQL names of the replica metadata tables read by including. */
 const INCLUDING_TABLES = [...REGISTRATION_TABLES, replicaKey[TABLE].sqlName];
@@ -543,6 +556,38 @@ export class ReplicaSet {
     /** Read the replicas of a database. */
     constructor(database: DatabaseConnection) {
         this.database = database;
+    }
+
+    /** Create the replica name of the rows stored at a time. */
+    static storedName(now: number): string {
+        return `${STORED_PREFIX}${String(now).padStart(STORED_DIGITS, "0")}`;
+    }
+
+    /** The condition for the replica names of stored rows. */
+    static readonly storedNames = {
+        name: { gte: STORED_PREFIX, lt: `${STORED_PREFIX}${STORED_END}` },
+    } satisfies Condition;
+
+    /** Match the keys of stored rows, as SQL. */
+    static isStored(): SQL {
+        return and(
+            gte(replicaKey.name, STORED_PREFIX),
+            lt(replicaKey.name, `${STORED_PREFIX}${STORED_END}`),
+        );
+    }
+
+    /** Report whether a replica name is of stored rows. */
+    static isStoredName(name: string): boolean {
+        return name.startsWith(STORED_PREFIX);
+    }
+
+    /** List the replica names of stored rows, the longest unused first. */
+    async stored(): Promise<{ readonly name: string; readonly scope: string }[]> {
+        return await this.database
+            .selectDistinct({ name: replicaKey.name, scope: replicaKey.scope })
+            .from(replicaKey)
+            .where(ReplicaSet.isStored())
+            .orderBy(asc(replicaKey.name), asc(replicaKey.scope));
     }
 
     /** Match the rows of a table keyed by a text `id` in the replicas a reader sees, as SQL. */
