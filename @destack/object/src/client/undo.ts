@@ -214,7 +214,7 @@ export class UndoStack {
                 return (
                     object.storage !== "ephemeral" &&
                     method.inverse !== undefined &&
-                    !object.isDestructive(step.name)
+                    !this.#isFinal(step)
                 );
             });
         if (!isUndoable) {
@@ -400,6 +400,13 @@ export class UndoStack {
             .finally(() => this.client.$undos.delete(mutationId));
 
         return new Submission(predicted, answered);
+    }
+
+    /** Report whether a step deleted its object for good. */
+    #isFinal(step: StoredStep): boolean {
+        const { object } = this.client.$method({ type: step.object, method: step.name });
+
+        return object.isDestructive(step.name);
     }
 
     /** Submit the inverse of the latest group in a state, answering whether one existed. */
@@ -628,8 +635,18 @@ export class UndoStack {
             await this.client.$sendElevated(calls, { id: mutationId, actor: first.actor });
         });
 
-        // close the group and fold it into its first entry once the inverse predicted
+        // drop everything undone once the undo deleted an object for good
         this.#open = undefined;
+        if (inverseSteps.some((step) => this.#isFinal(step))) {
+            this.#entries = this.#entries.filter(
+                (entry) => entry.group !== first.group && entry.state === "done",
+            );
+            this.#notify();
+
+            return;
+        }
+
+        // fold the group into its first entry once the inverse predicted
         this.#entries = this.#entries.filter(
             (entry) => entry.group !== first.group || entry.id === first.id,
         );

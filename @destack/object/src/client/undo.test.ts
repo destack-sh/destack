@@ -1462,6 +1462,28 @@ test("show an undone upsert while its change is confirmed", async () => {
     await client.$close();
 });
 
+test("skip the redo of a final removal", async () => {
+    // create and suspend a badge, which has no trash, then undo both
+    const { client, loops } = await serveBadges();
+    const { id } = await client.badge.create({ label: "ops", color: "red" });
+    await client.$undoStack.close();
+    await client.badge.suspend({ id });
+    const undone = [await client.$undoStack.undo(), await client.$undoStack.undo()];
+    const redone = await client.$undoStack.latest("undone");
+    const isRedone = await client.$undoStack.redo();
+    const rows = await client.badge.findMany({});
+    await loops.close();
+
+    // expect the badge deleted for good and nothing to redo
+    expect({ undone, redone, isRedone, rows }).toEqual({
+        undone: [true, true],
+        redone: undefined,
+        isRedone: false,
+        rows: [],
+    });
+    await client.$close();
+});
+
 test("skip final removals", async () => {
     // serve the badges of a space to a device
     const { client, loops } = await serveBadges();
