@@ -1,5 +1,6 @@
 import { ActionContext } from "../declare/template.ts";
 import {
+    type BucketStart,
     Composite,
     Expression,
     type Extras,
@@ -52,6 +53,9 @@ import type { ObjectConnection } from "../replica/connection.ts";
 import type { ObjectConnectionState } from "../replica/remote.ts";
 import type { Upload, UploadInput, UploadSource } from "../file/client.ts";
 
+/** The name of the bucket among the group columns of a measure, which no field has. */
+const BUCKET = "$bucket";
+
 /** One page of a list read at a log position, and the cursor to the next. */
 const LIST_PAGE = schema.looseObject({
     items: schema.array(schema.record(schema.string(), schema.json())),
@@ -64,6 +68,22 @@ export type ObjectAggregateGroup<Options extends sync.Aggregate = sync.Aggregate
     readonly group: { readonly [Name in keyof AggregateGroup<Options>["group"]]: JsonValue };
     /** The measures, by name. */
     readonly values: AggregateGroup<Options>["values"];
+};
+
+/** The objects of a layout that a read sorts into buckets, by a number, a time or a date. */
+export type BucketOptions<
+    Start extends BucketStart,
+    Object extends ObjectType,
+    Objects extends ObjectType,
+> = ReadOptions & {
+    /** The field that places an object in a bucket. */
+    readonly name: string;
+    /** The starts of the buckets, ascending. */
+    readonly starts: readonly Start[];
+    /** The filter of the objects. */
+    readonly where?: ConditionOf<Object, Objects>;
+    /** The layout of the objects. */
+    readonly layout: Layout;
 };
 
 /** What a read takes beside its query: the scope it reads, and the layout it shows. */
@@ -683,30 +703,66 @@ class Collection<Object extends ObjectType, Objects extends ObjectType> {
                 readonly layout: Layout;
             },
     ): ObjectQuery<ObjectTotals> {
-        // measure the layout's totals by no field, then by one more of its fields at each depth
-        const { layout, where, scope, window, phase } = options;
+        const { layout } = options;
+
+        return this.#measured(options).map(
+            ({ value, listings }) => new ObjectTotals(this.object, layout, value, listings),
+        );
+    }
+
+    /** Measure a layout's totals by the start of each bucket, none for a bucket without objects. */
+    totalsBy<Start extends BucketStart>(
+        options: BucketOptions<Start, Object, Objects>,
+    ): ObjectQuery<ReadonlyMap<Start, ObjectTotals>> {
+        // measure each group of the layout in each bucket
+        const { name, starts, ...narrowed } = options;
+        const bucket = Expression.bucket(Expression.column(name), starts);
+
+        return this.#measured(narrowed, bucket).map(({ value, listings }) => {
+            // split the measured groups, leaving out those before the first bucket
+            const levels = value.map((groups) => Map.groupBy(groups, ({ group }) => group[BUCKET]));
+            const measured = starts.filter((start) => levels[0]?.has(start) === true);
+
+            return new Map(
+                measured.map((start) => {
+                    const own = levels.map((groups) => groups.get(start) ?? []);
+
+                    return [start, new ObjectTotals(this.object, narrowed.layout, own, listings)];
+                }),
+            );
+        });
+    }
+
+    /** Measure a layout by no field, then by one more of its fields at each depth. */
+    #measured(
+        options: { readonly where?: ConditionOf<Object, Objects> } & ReadOptions & {
+                readonly layout: Layout;
+            },
+        bucket?: Expression,
+    ): ObjectQuery<{
+        readonly value: readonly (readonly ObjectAggregateGroup[])[];
+        readonly listings: readonly ObjectGroupListing[];
+    }> {
+        // measure each depth, each in every bucket when given
+        const { layout } = options;
         const values = ObjectTotals.measures(layout);
-        const groupBy = Layout.values(layout);
-        const depths = [0, ...groupBy.map((_by, index) => index + 1)];
-        const levels = depths.map((depth) =>
+        const outer = bucket === undefined ? [] : [BUCKET];
+        const fields = Layout.values(layout);
+        const levels = [0, ...fields.map((_by, index) => index + 1)].map((depth) =>
             this.aggregate({
-                layout,
+                ...options,
+                ...(bucket === undefined ? {} : { extras: { [BUCKET]: bucket } }),
                 values,
-                groupBy: groupBy.slice(0, depth),
-                ...(where === undefined ? {} : { where }),
-                ...(scope === undefined ? {} : { scope }),
-                ...(window === undefined ? {} : { window }),
-                ...(phase === undefined ? {} : { phase }),
+                groupBy: [...outer, ...fields.slice(0, depth)],
             }),
         );
 
         // take the whole layout's measure first
-        const object: ObjectType = this.object;
         const listed = this.#listings(layout, {});
         const [first, ...rest] = levels;
         const whole = present(first, "the measure of the whole layout");
 
-        // join each depth's groups live into the totals
+        // join each depth's groups live
         const follow = () => {
             const start = Subscription.map(
                 whole.subscribe(),
@@ -731,7 +787,7 @@ class Collection<Object extends ObjectType, Objects extends ObjectType> {
             follow,
             undefined,
             ({ value }) => value.every((groups) => groups.length === 0),
-        ).map(({ value, listings }) => new ObjectTotals(object, layout, value, listings));
+        );
     }
 
     /** Count a layout's objects by each value of a field, as a facet beside them shows. */
@@ -759,30 +815,14 @@ class Collection<Object extends ObjectType, Objects extends ObjectType> {
     }
 
     /** Count a layout's objects by the start of their bucket, those before the first left out. */
-    countBy(
-        options: {
-            readonly name: string;
-            readonly starts: readonly number[];
-            readonly where?: ConditionOf<Object, Objects>;
-        } & ReadOptions & { readonly layout: Layout },
-    ): ObjectQuery<ReadonlyMap<number, number>> {
-        // group the objects by the start of their bucket
-        const { name, starts, ...narrowed } = options;
-        const counted = this.aggregate({
-            ...narrowed,
-            extras: { bucket: Expression.bucket(Expression.column(name), starts) },
-            groupBy: ["bucket"],
-            values: { count: { function: "count" } },
-        });
+    countBy<Start extends BucketStart>(
+        options: BucketOptions<Start, Object, Objects>,
+    ): ObjectQuery<ReadonlyMap<Start, number>> {
+        // measure the count alone
+        const { groupBy: _groupBy, totals: _totals, ...layout } = options.layout;
 
-        // leave out the objects before the first bucket
-        return counted.map(
-            (groups) =>
-                new Map(
-                    groups.flatMap(({ group, values }): [number, number][] =>
-                        typeof group.bucket === "number" ? [[group.bucket, values.count]] : [],
-                    ),
-                ),
+        return this.totalsBy({ ...options, layout }).map(
+            (buckets) => new Map([...buckets].map(([start, totals]) => [start, totals.count()])),
         );
     }
 

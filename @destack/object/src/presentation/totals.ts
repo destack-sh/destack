@@ -17,6 +17,8 @@ export class ObjectTotals {
     readonly layout: Layout;
     /** The measured groups at each depth: the whole layout's first, then by one more field each. */
     readonly levels: readonly (readonly ObjectAggregateGroup[])[];
+    /** The layout's outer groups, in order. */
+    readonly groups: readonly ObjectGroup<JsonObject>[];
     /** The layout's groups at every depth, each with how many objects it has. */
     readonly #counts: ReadonlyMap<ObjectGroup<JsonObject>, number>;
 
@@ -33,12 +35,12 @@ export class ObjectTotals {
         this.levels = levels;
 
         // group the measured groups as the layout groups its objects, and add up each one's counts
-        const groups = object.groups(layout, ObjectTotals.rows(levels), listings);
+        this.groups = object.groups(layout, ObjectTotals.rows(levels), listings);
         const counts = new Map<JsonObject, number>(
             innermost(levels).map((measured) => [measured.group, countOf(measured)]),
         );
         this.#counts = new Map(
-            groups
+            this.groups
                 .flatMap((group) => group.walk())
                 .map((group) => [
                     group,
@@ -68,7 +70,7 @@ export class ObjectTotals {
     }
 
     /** Count the objects of a group, absent for one it did not measure. */
-    groupCount(group: ObjectGroup): number | undefined {
+    groupCount(group: ObjectGroup<JsonObject>): number | undefined {
         return group.field === null
             ? this.count()
             : this.#sum(group, (each) => each.key === group.key);
@@ -83,7 +85,7 @@ export class ObjectTotals {
 
     /** Add up the counts of the groups at a group's depth that match, absent without one. */
     #sum(
-        group: ObjectGroup,
+        group: ObjectGroup<JsonObject>,
         matches: (each: ObjectGroup<JsonObject>) => boolean,
     ): number | undefined {
         // find the matching groups, none for a group of another layout
@@ -95,14 +97,14 @@ export class ObjectTotals {
     }
 
     /** Report whether its layout groups by the fields of a group. */
-    #isMeasured(group: ObjectGroup): boolean {
+    #isMeasured(group: ObjectGroup<JsonObject>): boolean {
         const values = Layout.values(this.layout);
 
         return group.chain.every(({ field }, level) => field === values[level]);
     }
 
     /** Read the totals of a group, or of the whole layout, absent for one it did not measure. */
-    of(group?: ObjectGroup): Readonly<Record<string, Scalar>> | undefined {
+    of(group?: ObjectGroup<JsonObject>): Readonly<Record<string, Scalar>> | undefined {
         // take none for a group of another layout
         if (group !== undefined && !this.#isMeasured(group)) {
             return undefined;
@@ -134,7 +136,7 @@ export class ObjectTotals {
     }
 
     /** Read a total of a group or of the whole layout, absent for one it did not measure. */
-    value(name: string, group?: ObjectGroup): JsonValue | undefined {
+    value(name: string, group?: ObjectGroup<JsonObject>): JsonValue | undefined {
         // read the total of the group by its name
         const measure = this.layout.totals?.[name];
         const value = this.of(group)?.[name] ?? undefined;
@@ -143,6 +145,16 @@ export class ObjectTotals {
         const isCounted = measure?.function === "count" || measure?.function === "avg";
 
         return isCounted && value !== undefined ? Number(value) : value;
+    }
+
+    /** Read a total as a number, or the count without a name, zero for a group without objects. */
+    measure(name: string | undefined, group?: ObjectGroup<JsonObject>): number {
+        // read the total, which a group without values lacks
+        if (name !== undefined) {
+            return Number(this.value(name, group) ?? 0);
+        }
+
+        return group === undefined ? this.count() : (this.groupCount(group) ?? 0);
     }
 
     /** Read what a total is: a count or an average a number, else the measured field's type. */
