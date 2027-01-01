@@ -39,6 +39,7 @@ import {
 import { AsyncBoundary } from "../boundary/index.ts";
 import { ObjectDetailLines, ObjectDetails } from "../object-properties/index.ts";
 import { contentOr } from "../render/index.ts";
+import { margin } from "../shell/bands.stylex.ts";
 import { createNarrow } from "../position/index.ts";
 import { createVisibilityObserver } from "@destack/view/primitives/intersection-observer";
 import { ObjectReference } from "@destack/sync";
@@ -98,7 +99,28 @@ const styles = style.create({
         insetBlockEnd: "100%",
         insetInlineStart: 0,
         marginInlineStart: `calc(-1 * ${space[2]})`,
-        marginBlockEnd: `calc(-1 * ${space[1]})`,
+        // fit the button into the page's padding
+        marginBlockEnd: {
+            default: `min(${space[2]}, ${margin.block} - ${size[1]})`,
+            [style.when.ancestor(COVERED, headerMarker)]: 0,
+        },
+    },
+    // stand in the header on a touch screen, which always shows the reaction button
+    reactable: {
+        position: {
+            default: "static",
+            [media.hover]: {
+                default: "absolute",
+                [style.when.ancestor(COVERED, headerMarker)]: "static",
+            },
+        },
+        marginBlockEnd: {
+            default: 0,
+            [media.hover]: {
+                default: `min(${space[2]}, ${margin.block} - ${size[1]})`,
+                [style.when.ancestor(COVERED, headerMarker)]: 0,
+            },
+        },
     },
     // set the icon or image bare on the page, as a document's, in the title's column
     icon: {
@@ -355,7 +377,10 @@ export function ObjectHeader(properties: ObjectHeaderProperties): JSX.Element {
 
                 {/* Add buttons */}
                 <Show when={writing.isPermitted() === true || isReactable()}>
-                    <div data-slot="object-header-add" {...style.attrs(styles.adds)}>
+                    <div
+                        data-slot="object-header-add"
+                        {...style.attrs(styles.adds, isReactable() && styles.reactable)}
+                    >
                         <Show when={writing.isPermitted() === true}>
                             <Show when={isIconAddable()}>
                                 <ObjectIconInput object={object} row={properties.row}>
