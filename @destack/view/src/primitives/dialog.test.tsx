@@ -58,6 +58,20 @@ test("download a file, and refuse a failed one", async () => {
     expect(saved).toEqual(["a.png"]);
 });
 
+test("show a file in a new tab", () => {
+    // record the followed link
+    const followed: string[][] = [];
+    const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function follow(
+        this: HTMLAnchorElement,
+    ) {
+        followed.push([this.href, this.target, this.rel]);
+    });
+    onTestFinished(() => click.mockRestore());
+    new FileDialog(document, new SimulatedClock(0)).show("https://example.com/a");
+
+    expect(followed).toEqual([["https://example.com/a", "_blank", "noreferrer"]]);
+});
+
 test("save a file", async () => {
     // record the followed link
     const followed: { name: string; isLive: boolean }[] = [];
