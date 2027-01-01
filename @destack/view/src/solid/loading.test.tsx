@@ -3,6 +3,7 @@ import type * as web from "@solidjs/web";
 import { action, createMemo, createOptimistic, createSignal, flush, Show } from "solid-js";
 import { render, wait } from "../test/index.ts";
 import { ShellContext } from "../frame/shell.tsx";
+import { ViewBoundary } from "../page/mount.ts";
 import { frameShell } from "../test/shell.ts";
 import { Loading } from "./loading.ts";
 
@@ -13,24 +14,43 @@ function Child(properties: { readonly of: Promise<string> }): web.JSX.Element {
     return <i>{text()}</i>;
 }
 
-test("show the app once each boundary with a fallback has its children", async () => {
-    // draw a list and an endless decoration
+test("show the app with its own content even when a background load never answers", async () => {
+    // draw the view's own content beside a background load that never answers
+    const { shell, contents } = await frameShell("/");
+    const endless = new Promise<string>(() => {});
+    render(() => (
+        <ShellContext value={shell}>
+            <ViewBoundary>
+                <b>Calendar</b>
+                <Loading fallback="Loading">
+                    <Child of={endless} />
+                </Loading>
+            </ViewBoundary>
+        </ShellContext>
+    ));
+    flush();
+
+    // end the first render and confirm the page shows immediately
+    shell.endLoading();
+    await expect.poll(() => contents).toEqual(["CalendarLoading"]);
+});
+
+test("hold the app until its own content arrives", async () => {
+    // draw a view whose own content is late
     const { shell, contents } = await frameShell("/");
     const answer = Promise.withResolvers<string>();
     const later = Promise.withResolvers<string>();
-    const endless = new Promise<string>(() => {});
-    const line = (text: Promise<string>, fallback: string | null) => () => (
+    const view = (text: Promise<string>) => () => (
         <ShellContext value={shell}>
-            <Loading fallback={fallback}>
+            <ViewBoundary>
                 <Child of={text} />
-            </Loading>
+            </ViewBoundary>
         </ShellContext>
     );
-    render(line(answer.promise, "Loading"));
-    render(line(endless, null));
+    render(view(answer.promise));
     flush();
 
-    // end the first render, then answer
+    // end the first render while the view's own content is still pending, then answer
     shell.endLoading();
     await wait(0);
     const before = [...contents];
@@ -38,8 +58,8 @@ test("show the app once each boundary with a fallback has its children", async (
     await expect.poll(() => contents).toEqual(["Groceries"]);
     expect(before).toEqual([]);
 
-    // load another part
-    render(line(later.promise, "Loading"));
+    // load another view later without notifying first content again
+    render(view(later.promise));
     flush();
     later.resolve(" and wine");
     await expect.poll(() => document.body.textContent).toBe("Groceries and wine");

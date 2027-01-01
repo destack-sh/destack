@@ -1,5 +1,4 @@
 import * as solid from "solid-js";
-import { ShellContext } from "../frame/shell.tsx";
 import { createComponent, dynamic, type JSX } from "./component.ts";
 
 /** The wait before a loading state shows in milliseconds, as the styles' `loading.delay`. */
@@ -33,22 +32,13 @@ export interface LoadingProperties {
  */
 export function Loading(properties: LoadingProperties): JSX.Element {
     // mark the fallback busy
-    const shell = solid.useContext(ShellContext);
-    const busy = () => {
-        // hold the first content back
-        const { fallback } = properties;
-        if (fallback !== null) {
-            shell?.startLoading();
-        }
-
-        // mark what shows meanwhile
-        return createComponent(Busy, {
+    const busy = () =>
+        createComponent(Busy, {
             "data-slot": LOADING_SLOT,
             "aria-busy": "true",
             style: { display: "contents" },
-            children: fallback,
+            children: properties.fallback,
         });
-    };
 
     return createComponent(solid.Loading, {
         get on() {

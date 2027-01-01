@@ -350,6 +350,8 @@ export function ViewBoundary(properties: {
     const waiting = (children: () => JSX.Element) =>
         createComponent(Loading, {
             get fallback() {
+                shell?.startLoading();
+
                 return loading === null ? null : createComponent(loading, {});
             },
             get children() {
