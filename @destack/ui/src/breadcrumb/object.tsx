@@ -93,6 +93,8 @@ export interface ObjectTrailProperties<State extends schema.Object> {
     readonly view: View<State>;
     /** The object the trail leads to. */
     readonly reference: ObjectReference;
+    /** The layout of the list, the first by default, null for no step to a list. */
+    readonly layout?: string | null | undefined;
 }
 
 /** Render an object's trail in a breadcrumb: the steps before it, then its title to rename. */
@@ -102,7 +104,11 @@ export function ObjectTrail<State extends schema.Object>(
     // show the steps all at once, without holding back the view around them
     return (
         <AsyncBoundary fallback={null}>
-            <ObjectTrailSteps view={properties.view} reference={properties.reference} />
+            <ObjectTrailSteps
+                view={properties.view}
+                reference={properties.reference}
+                layout={properties.layout}
+            />
         </AsyncBoundary>
     );
 }
@@ -134,7 +140,11 @@ function ObjectTrailSteps<State extends schema.Object>(
                     <ObjectTrailBack view={properties.view} reference={properties.reference} />
                 }
             >
-                <ObjectTrailParents view={properties.view} reference={properties.reference} />
+                <ObjectTrailParents
+                    view={properties.view}
+                    reference={properties.reference}
+                    layout={properties.layout}
+                />
             </Show>
 
             {/* The object */}
@@ -202,13 +212,21 @@ function ObjectTrailParents<State extends schema.Object>(
                                 <BreadcrumbEllipsis />
                             </BreadcrumbItem>
                             <BreadcrumbSeparator />
-                            <ObjectTrailListing view={properties.view} type={object().type} />
+                            <ObjectTrailListing
+                                view={properties.view}
+                                type={object().type}
+                                layout={properties.layout}
+                            />
                         </>
                     }
                 >
                     {(shown) => (
                         <>
-                            <ObjectTrailParents view={properties.view} reference={shown()} />
+                            <ObjectTrailParents
+                                view={properties.view}
+                                reference={shown()}
+                                layout={properties.layout === null ? null : undefined}
+                            />
                             <ObjectTrailLink view={properties.view} reference={shown()} />
                         </>
                     )}
@@ -264,24 +282,38 @@ function ObjectTrailListing<State extends schema.Object>(properties: {
     readonly view: View<State>;
     /** The type. */
     readonly type: ObjectType;
+    /** The name of the layout, the first by default, null for no step. */
+    readonly layout: string | null | undefined;
 }): JSX.Element {
     // link the listing, leaving out the view's start where the app's step links there already
     const locale = useLocale();
     const link = useLink(properties.view);
     const installation = useInstallation();
     const listing = () => {
+        // skip the start view and a step without a layout
         const route = properties.view.listing(properties.type);
+        const isStart = installation() !== null && route === properties.view.start();
 
-        return installation() !== null && route === properties.view.start() ? undefined : route;
+        return isStart || properties.layout === null ? undefined : route;
     };
+
+    // read the title of the layout
+    const title = () =>
+        properties.type.presentation.layouts?.find(({ name }) => name === properties.layout)?.title;
 
     return (
         <Show when={listing()}>
             {(route) => (
                 <>
                     <BreadcrumbItem>
-                        <BreadcrumbLink {...link.up({ route: route(), parameters: {} })}>
-                            {route().title(locale(), {})}
+                        <BreadcrumbLink
+                            {...link.up({
+                                route: route(),
+                                parameters: {},
+                                query: { layout: properties.layout ?? undefined },
+                            })}
+                        >
+                            {route().title(locale(), {}, title())}
                         </BreadcrumbLink>
                     </BreadcrumbItem>
                     <BreadcrumbSeparator />
