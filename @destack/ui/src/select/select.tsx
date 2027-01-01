@@ -15,6 +15,7 @@ import {
     omit,
     Show,
     useContext,
+    untrack,
 } from "@destack/view";
 import {
     Selection,
@@ -397,9 +398,9 @@ export function SelectItem(
             onPointerLeave: () => select?.highlight(undefined),
             onFocus: () => select?.highlight(String(properties.value ?? "")),
             onBlur: () => select?.highlight(undefined),
-            // mark the chosen option in the markup too, so the select shows it before it runs
-            get selected() {
-                return selection?.isSelected(String(properties.value ?? ""));
+            // mark the first chosen option in the markup, which the effect follows from then on
+            get defaultSelected() {
+                return untrack(() => selection?.isSelected(String(properties.value ?? "")));
             },
         },
     );
