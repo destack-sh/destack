@@ -15,7 +15,6 @@ import {
     type Accessor,
     createMemo,
     createSignal,
-    latest,
     NotReadyError,
     onCleanup,
     runWithOwner,
@@ -4454,8 +4453,8 @@ export function isTextField(target: EventTarget | null): boolean {
 
 /** Give the place of a part to the actions in the element this is the `ref` of. */
 export function place(at: () => Place): (element: Element) => void {
-    // give the actions the part's place, its last one while the part reads anew
-    const current = createMemo(() => latest(at));
+    // follow the part's place as the page shows the part
+    const current = createMemo(at);
 
     return attached((actions, element) => actions.place(current, element));
 }

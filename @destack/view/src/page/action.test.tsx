@@ -6,6 +6,7 @@ import {
     createMemo,
     createRoot,
     createSignal,
+    Errored,
     flush,
     Loading,
     onCleanup,
@@ -4155,6 +4156,136 @@ test("give the actions a part's last place, never its state once it ends", () =>
 
     // expect its place, then none, and no read of its ended state
     expect({ followed, errors }).toEqual({ followed: [1, 0], errors: [] });
+});
+
+test("give a part's last place while its end loads", async () => {
+    // show a card's part beside a note that loads for each card
+    const actions = new ActionRegistry();
+    const apples = card.policy.reference("board-1", "card-1");
+    const [current, setCurrent] = createSignal<ObjectReference | undefined>(apples);
+    const note = Promise.withResolvers<string>();
+    const errors: unknown[] = [];
+    let inside: Element | undefined;
+    const { container } = render(
+        () => {
+            const loaded = createMemo(() => (current() === undefined ? note.promise : "apples"));
+
+            return (
+                <Errored fallback={(error) => <b>{String(errors.push(error()))}</b>}>
+                    <Loading>
+                        <Show when={current()}>
+                            {(shown) => (
+                                <div ref={place(() => Place.current(shown()))}>
+                                    <output ref={(element) => void (inside = element)} />
+                                </div>
+                            )}
+                        </Show>
+                        <i>{loaded()}</i>
+                    </Loading>
+                </Errored>
+            );
+        },
+        { actions },
+    );
+    flush();
+    const shown = () => [
+        container.textContent,
+        actions.places(present(inside, "the part")).map((given) => JSON.stringify(given)),
+    ];
+    const before = shown();
+
+    // end the part, whose note still loads
+    setCurrent(undefined);
+    flush();
+    const during = shown();
+
+    // load the note
+    note.resolve("none");
+    await expect
+        .poll(() => {
+            flush();
+
+            return container.textContent;
+        })
+        .toBe("none");
+
+    // expect the card's place until the part ends
+    const given = [JSON.stringify(Place.current(apples))];
+    expect({ before, during, after: shown(), errors }).toEqual({
+        before: ["apples", given],
+        during: ["apples", given],
+        after: ["none", []],
+        errors: [],
+    });
+});
+
+test("give a part's last place while its object loads anew", async () => {
+    // show a part whose place loads for each card, and follow the places at it from outside
+    const actions = new ActionRegistry();
+    const [id, setId] = createSignal("card-1");
+    const loads = new Map(
+        ["card-1", "card-2"].map((each) => [each, Promise.withResolvers<ObjectReference>()]),
+    );
+    const load = (each: string) => present(loads.get(each), each);
+    let inside: Element | undefined;
+    render(
+        () => {
+            const loaded = createMemo(() => load(id()).promise);
+
+            return (
+                <Loading>
+                    <div ref={place(() => Place.current(loaded()))}>
+                        <output ref={(element) => void (inside = element)} />
+                        {loaded().id}
+                    </div>
+                </Loading>
+            );
+        },
+        { actions },
+    );
+    const followed: string[] = [];
+    const errors: unknown[] = [];
+    const shown = () =>
+        inside === undefined
+            ? ""
+            : actions
+                  .places(inside)
+                  .map((given) => JSON.stringify(given))
+                  .join();
+    const [one, other] = ["card-1", "card-2"].map((each) =>
+        JSON.stringify(Place.current(card.policy.reference("board-1", each))),
+    );
+    const arrive = async (each: string, expected: string | undefined) => {
+        load(each).resolve(card.policy.reference("board-1", each));
+        await expect
+            .poll(() => {
+                flush();
+
+                return shown();
+            })
+            .toBe(expected);
+    };
+    await arrive("card-1", one);
+    createRoot(() =>
+        createEffect(shown, {
+            effect: (each) => void followed.push(each),
+            error: (error) => void errors.push(error),
+        }),
+    );
+    flush();
+
+    // load another card
+    setId("card-2");
+    flush();
+    const during = shown();
+    await arrive("card-2", other);
+
+    // expect the first card's place until the second one is there
+    expect({ during, followed, errors }).toEqual({
+        during: one,
+        followed: [one, other],
+        errors: [],
+    });
 });
 
 test("pick from search results", async () => {
