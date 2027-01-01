@@ -1,4 +1,4 @@
-import type { ObjectRow, ObjectType } from "@destack/object";
+import type { ObjectDisplay, ObjectRow, ObjectType, ScreenSize } from "@destack/object";
 import {
     createMemo,
     createSignal,
@@ -40,8 +40,17 @@ const LINES = 2;
 /** The fewest columns with room for groups and fields: 5 columns are some 450 pixels. */
 const WIDE = 5;
 
-/** The displays that a narrow widget draws as lines. */
-const COMPACT: ReadonlySet<string> = new Set(["list", "table"]);
+/** The smallest size of each display: lines replace a list or a table in fewer columns. */
+const SMALLEST: Readonly<Record<ObjectDisplay["kind"], ScreenSize>> = {
+    list: { columns: 2, rows: 3 },
+    table: { columns: 2, rows: 3 },
+    feed: { columns: 3, rows: 4 },
+    gallery: { columns: 3, rows: 4 },
+    board: { columns: 4, rows: 5 },
+    timeline: { columns: 4, rows: 5 },
+    calendar: { columns: 4, rows: 7 },
+    chart: { columns: 2, rows: 3 },
+};
 
 /** The properties of a listing widget. */
 export interface ListingProperties {
@@ -94,7 +103,6 @@ function ListingContent(properties: {
     const type = untrack(() => properties.type);
     const [moved, setMoved] = createSignal<Pick<ViewQuery, "day">>({});
     const catalog = useListingCatalog(type, () => properties.source);
-    const size = useWidgetSize();
     const query = new LayoutQuery(useLayoutSource(type), {
         catalog,
         get within() {
@@ -120,6 +128,18 @@ function ListingContent(properties: {
         const layout = catalog.title(properties.source?.layout);
 
         return layout === undefined ? plural() : locale().render(layout);
+    };
+
+    // draw lines where the display lacks room, as on a phone
+    const smallest = () => SMALLEST[query.layout().display.kind];
+    const size = useWidgetSize({ smallest });
+    const isShort = () => {
+        // compare the size with the needs of the display
+        const { columns, rows } = size();
+        const { kind } = query.layout().display;
+        const isNarrow = (kind === "list" || kind === "table") && columns < WIDE;
+
+        return isNarrow || columns < smallest().columns || rows < smallest().rows;
     };
 
     // draw a chart in line with the title, without the room of a page
@@ -157,7 +177,7 @@ function ListingContent(properties: {
                 }
             >
                 <Switch>
-                    <Match when={size().columns < WIDE && COMPACT.has(query.layout().display.kind)}>
+                    <Match when={isShort() && chart() === undefined}>
                         <ListingLines query={query} />
                     </Match>
                     <Match when={chart()}>

@@ -1133,6 +1133,8 @@ interface WidgetItemState {
     readonly isPreview: Accessor<boolean>;
     /** Set the height of the content. */
     readonly fit: (height: WidgetHeight) => void;
+    /** Limit how small a person makes the widget, undefined for the declared size. */
+    readonly limit: (smallest: Accessor<ScreenSize> | undefined) => void;
 }
 
 /** The nearest widget, null outside one. */
@@ -1174,9 +1176,26 @@ export function WidgetTiles(properties: {
     );
 }
 
+/** The options of the nearest widget's size. */
+export interface WidgetSizeOptions {
+    /** The smallest size a person can choose, by default the declared one. */
+    readonly smallest?: Accessor<ScreenSize>;
+}
+
 /** Read the nearest widget's size in cells, also during a resize. */
-export function useWidgetSize(): Accessor<ScreenSize> {
-    return useWidgetItem().size;
+export function useWidgetSize({ smallest }: WidgetSizeOptions = {}): Accessor<ScreenSize> {
+    // limit the size while the content is on the page
+    const item = useWidgetItem();
+    onSettled(() => {
+        if (smallest === undefined) {
+            return undefined;
+        }
+        item.limit(smallest);
+
+        return () => item.limit(undefined);
+    });
+
+    return item.size;
 }
 
 /** Read whether the nearest widget draws on the page, without a card around. */
@@ -1402,14 +1421,19 @@ export function WidgetItem(properties: WidgetItemProperties): JSX.Element {
     const [dragged, setDragged] = createSignal<ScreenArea | undefined>(undefined, {
         ownedWrite: true,
     });
+    const [content, setContent] = createSignal<Accessor<ScreenSize> | undefined>(undefined, {
+        ownedWrite: true,
+    });
+    const smallest = (): ScreenSize =>
+        limit(content()?.() ?? SMALLEST, properties.smallest ?? SMALLEST, LARGEST);
     const shown = (): ScreenArea => dragged() ?? { ...properties.place, ...properties.size };
     const limited = (next: ScreenSize, from: ScreenArea, sides: WidgetSides) => {
         // end at the edges of the grid
-        const { largest = LARGEST, smallest = SMALLEST } = properties;
+        const { largest = LARGEST } = properties;
         const columns = sides.inline < 0 ? from.column + from.columns : COLUMNS - from.column;
         const rows = sides.block < 0 ? from.row + from.rows : largest.rows;
 
-        return limit(next, smallest, {
+        return limit(next, smallest(), {
             columns: Math.min(largest.columns, columns),
             rows: Math.min(largest.rows, rows),
         });
@@ -1453,7 +1477,7 @@ export function WidgetItem(properties: WidgetItemProperties): JSX.Element {
     );
     const [filled, fit] = useContentHeight();
     const roomOf = (available: number): WidgetRoom => ({
-        smallest: properties.smallest ?? SMALLEST,
+        smallest: smallest(),
         available,
         filled: filled(),
     });
@@ -1478,6 +1502,7 @@ export function WidgetItem(properties: WidgetItemProperties): JSX.Element {
         isEditing,
         isPreview: () => false,
         fit,
+        limit: (next) => void setContent(() => next),
     };
     const rest = omit(
         properties,
@@ -1871,6 +1896,7 @@ export function WidgetPreview(properties: WidgetPreviewProperties): JSX.Element 
         isEditing: () => true,
         isPreview: () => true,
         fit: () => undefined,
+        limit: () => undefined,
     };
 
     return (
