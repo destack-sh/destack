@@ -3,7 +3,8 @@ import {
     type Dialect,
     Expression,
     FindOptions,
-    type Namespace,
+    Namespace,
+    Predicate,
     type Relation,
     Relations,
     TABLE,
@@ -787,7 +788,7 @@ const QueryDerivation = {
             ...(isRoot ? QueryDerivation.selected(object, options) : []),
         ]);
 
-        // compute the requested values over the type's rollups, and the rollups for a read of objects
+        // compute the requested values over the type's rollups
         const computed =
             options.extras === undefined
                 ? undefined
@@ -797,11 +798,16 @@ const QueryDerivation = {
                           Expression.inline(each, object.rollups),
                       ]),
                   );
-        const extras =
-            options.aggregate === undefined ? { ...object.rollups, ...computed } : computed;
+
+        // compute each rollup for a read of objects, or the compared ones for an aggregate
+        const rollups =
+            options.aggregate === undefined
+                ? object.rollups
+                : QueryDerivation.compared(object, where ?? {});
+        const extras = { ...rollups, ...computed };
 
         return {
-            ...(extras === undefined || Object.keys(extras).length === 0 ? {} : { extras }),
+            ...(Object.keys(extras).length === 0 ? {} : { extras }),
             ...(where === undefined ? {} : { where }),
             ...(options.orderBy !== undefined
                 ? { orderBy: options.orderBy }
@@ -812,6 +818,18 @@ const QueryDerivation = {
             ...(options.aggregate === undefined ? {} : { aggregate: options.aggregate }),
             ...(Object.keys(included).length === 0 ? {} : { with: included }),
         };
+    },
+
+    /** Find the rollups of a type that a condition compares. */
+    compared(object: ObjectType, where: Condition): Record<string, Expression> {
+        const names = Namespace.fields(object.table, { extras: object.rollups });
+        const fields = Predicate.fields(
+            Condition.resolve(object.table[TABLE].condition(where), names),
+        );
+
+        return Object.fromEntries(
+            Object.entries(object.rollups).filter(([name]) => fields.has(name)),
+        );
     },
 
     /** Refuse selecting the trash or archive of a type without one, or of an included type. */
