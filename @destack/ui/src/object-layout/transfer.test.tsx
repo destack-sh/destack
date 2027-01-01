@@ -44,6 +44,7 @@ function Reports() {
         rows: () => new Map([[ROW.id, ROW]]),
         selected: () => [],
         reference: (id) => report.reference(ROW.scope, id),
+        isMoving: () => false,
     });
 
     return <p data-item={ROW.id}>{ROW.title}</p>;

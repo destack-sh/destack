@@ -14,7 +14,7 @@ import { useShell } from "@destack/view/frame";
 import { makeEventListener } from "@destack/view/primitives/event-listener";
 import { createMediaQuery } from "@destack/view/primitives/media";
 import { TOUCH } from "../interaction/index.ts";
-import { LINK_TYPE } from "./item.ts";
+import { DragItem, LINK_TYPE } from "./item.ts";
 
 /** What a mouse drags: a link, or an element of an object. */
 const SOURCE = "[draggable=true], a[href]:not([draggable=false])";
@@ -100,6 +100,11 @@ export function useObjectDrag(): void {
         const addresses = objects.map((object) => shell.address(object));
         dataTransfer.setData(LINK_TYPE, addresses.join("\r\n"));
         dataTransfer.effectAllowed = "all";
+
+        // tell the types ahead of the drop, as the platform shows only formats until then
+        for (const object of objects) {
+            dataTransfer.setData(DragItem.format(object), object.type);
+        }
 
         // show the element itself, as the browser shows a link's address
         const { left, top } = target.getBoundingClientRect();

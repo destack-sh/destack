@@ -1,3 +1,5 @@
+import { ObjectTypeReference } from "@destack/sync";
+
 /** The type of a drag of files from outside the page, as the platform calls it. */
 export const FILES_TYPE = "Files";
 
@@ -6,6 +8,9 @@ export const LINK_TYPE = "text/uri-list";
 
 /** The type of a drag of text. */
 export const TEXT_TYPE = "text/plain";
+
+/** The start of the formats that tell the types of dragged objects. */
+const OBJECT_FORMAT = "application/x-destack-";
 
 /** Something a drag brings from outside the page. */
 export type DragItem =
@@ -35,6 +40,11 @@ export const DragItem = {
     /** Read the type of a drag, files before links before text, none for an empty one. */
     typeOf(types: readonly string[]): string | undefined {
         return [FILES_TYPE, LINK_TYPE, TEXT_TYPE].find((type) => types.includes(type)) ?? types[0];
+    },
+
+    /** Build the format of dragged objects of a type, in lowercase as browsers list formats. */
+    format(type: ObjectTypeReference): string {
+        return `${OBJECT_FORMAT}${ObjectTypeReference.key(type)}`.toLowerCase();
     },
 
     /** Read what a drop brings, which the platform tells no sooner. */

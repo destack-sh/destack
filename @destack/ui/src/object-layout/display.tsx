@@ -416,7 +416,15 @@ export function ObjectLayoutDisplay<Row extends ObjectRow>(
     const select = (ids: readonly string[]) => selection.select(ids.map(reference));
 
     // copy and drag the objects out, and place what lands on a row
-    useObjectLayoutTransfer({ object, rows: byId, selected, reference });
+    const isMoving = () => {
+        // read how the layout shows the objects
+        const { display } = query.layout();
+
+        return display.kind === "calendar"
+            ? new CalendarPlacement(object, display.by).isMovable
+            : display.kind === "board" && object.movement() !== undefined;
+    };
+    useObjectLayoutTransfer({ object, rows: byId, selected, reference, isMoving });
 
     // mark what the objects are searched for
     const search = createMemo(() => query.search());

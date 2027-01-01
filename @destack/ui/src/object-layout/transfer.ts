@@ -64,6 +64,8 @@ export interface ObjectLayoutTransferOptions<Row extends ObjectRow> {
     readonly selected: Accessor<readonly string[]>;
     /** Read an object's reference. */
     readonly reference: (id: string) => ObjectReference;
+    /** Whether the layout moves dropped objects of the type, such as into a board's column. */
+    readonly isMoving: Accessor<boolean>;
 }
 
 /** Where objects dropped between rows land, such as in a board's column. */
@@ -136,7 +138,7 @@ export function useObjectLayoutTransfer<Row extends ObjectRow>(
     const actions = useActions();
     const locale = useLocale();
     const { scheduler } = useEnvironment();
-    const { object, rows, selected, reference } = options;
+    const { object, rows, selected, reference, isMoving } = options;
 
     // read the objects with their titles
     const titleOf = (id: string): string =>
@@ -269,6 +271,12 @@ export function useObjectLayoutTransfer<Row extends ObjectRow>(
         }
     };
 
+    // leave a drag of these rows, and objects the layout moves, to the layout
+    const isLeft = ({ dataTransfer }: DragEvent): boolean =>
+        isOwn ||
+        (untrack(isMoving) &&
+            dataTransfer?.types.includes(DragItem.format(object.typeReference)) === true);
+
     // mark the row a drag from elsewhere is over
     const [over, setOver] = createSignal<Element | undefined>(undefined, { ownedWrite: true });
     createEffect(over, (row) => {
@@ -282,7 +290,7 @@ export function useObjectLayoutTransfer<Row extends ObjectRow>(
         const isAccepted = types.includes(FILES_TYPE)
             ? acceptsTransfer(object, [FILES_TYPE])
             : types.includes(LINK_TYPE) && acceptsTransfer(object, ["object"]);
-        const row = isOwn || !isAccepted ? undefined : rowAt(event.target);
+        const row = isLeft(event) || !isAccepted ? undefined : rowAt(event.target);
         setOver(() => row?.element);
         if (row !== undefined && event.dataTransfer !== null) {
             event.preventDefault();
@@ -298,7 +306,7 @@ export function useObjectLayoutTransfer<Row extends ObjectRow>(
     });
     const drop = (event: DragEvent): void => {
         // place what lands on a row
-        const row = isOwn ? undefined : rowAt(event.target);
+        const row = isLeft(event) ? undefined : rowAt(event.target);
         setOver(undefined);
         if (row !== undefined && !event.defaultPrevented && event.dataTransfer !== null) {
             place(event, row, event.dataTransfer);
