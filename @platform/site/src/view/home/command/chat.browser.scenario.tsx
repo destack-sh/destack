@@ -67,6 +67,17 @@ export const claudeCode = defineScenario({
     when: [{ click: { role: "radio", name: "Claude Code" } }, { wait: 400 }],
 });
 
+/** Switch the chat to Grok Build, a terminal session, from the dock. */
+export const grokBuild = defineScenario({
+    of: AgentChat,
+    interaction: viewInteraction,
+    name: "grokBuild",
+    layout: "padded",
+    render: () => <Figure />,
+    parameters: {},
+    when: [{ click: { role: "radio", name: "Grok Build" } }, { wait: 400 }],
+});
+
 /** Switch the chat to opencode, a terminal session, from the dock. */
 export const opencode = defineScenario({
     of: AgentChat,

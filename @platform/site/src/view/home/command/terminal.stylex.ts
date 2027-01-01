@@ -36,6 +36,24 @@ export const codex = style.defineConsts({
     ask: "#1b1b20",
 });
 
+/** The colours Grok Build ships with, its GrokNight theme. */
+export const grokBuild = style.defineConsts({
+    /** The window's background. */
+    ground: "#141414",
+    /** The text. */
+    text: "#e1e1e1",
+    /** Secondary text and results. */
+    muted: "#787878",
+    /** Frames. */
+    border: "#505058",
+    /** Its own colour: its work line, choices and bars. */
+    accent: "#bb9af7",
+    /** A finished step. */
+    done: "#9ece6a",
+    /** Your message's ground. */
+    ask: "#242424",
+});
+
 /** The colours opencode ships with. */
 export const opencode = style.defineConsts({
     /** The window's background. */

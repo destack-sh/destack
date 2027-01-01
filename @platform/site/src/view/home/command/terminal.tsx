@@ -1,7 +1,7 @@
 import { present } from "@destack/schema";
 import * as style from "@destack/style";
 import { font } from "@destack/theme/tokens.stylex";
-import { codex, ink, opencode } from "./terminal.stylex";
+import { codex, grokBuild, ink, opencode } from "./terminal.stylex";
 import { For, type JSX, Show, useContext } from "@destack/view";
 
 import { browserStyles } from "../figure/browser";
@@ -54,6 +54,22 @@ const TERMINALS: Readonly<
             "No, and tell Codex what to do differently",
         ],
         footer: ["⏎ send   ⌃J newline   ⌃T transcript", "100% context left"],
+        isBarred: false,
+    },
+    "Grok Build": {
+        command: "grok",
+        working: "◆ Working… (Ctrl+C to cancel)",
+        prompt: "❯",
+        step: "◆",
+        result: " ",
+        question: "Allow destack?",
+        choices: [
+            "Yes, proceed",
+            "Always allow: destack",
+            "Always allow: destack",
+            "No, reject (type to add feedback)",
+        ],
+        footer: ["Enter:send", "Ctrl+/:shortcuts"],
         isBarred: false,
     },
     opencode: {
@@ -249,6 +265,15 @@ const themes = style.create({
         [ink.accent]: codex.accent,
         [ink.done]: codex.done,
         [ink.ask]: codex.ask,
+    },
+    "Grok Build": {
+        [ink.ground]: grokBuild.ground,
+        [ink.text]: grokBuild.text,
+        [ink.muted]: grokBuild.muted,
+        [ink.border]: grokBuild.border,
+        [ink.accent]: grokBuild.accent,
+        [ink.done]: grokBuild.done,
+        [ink.ask]: grokBuild.ask,
     },
     opencode: {
         [ink.ground]: opencode.ground,

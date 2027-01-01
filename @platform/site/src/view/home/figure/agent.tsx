@@ -8,7 +8,7 @@ import { type Accessor, createContext, useContext } from "@destack/view";
 export const chatApps = ["Claude", "ChatGPT", "Gemini", "Grok", "Muse"] as const;
 
 /** The assistants that run in a terminal, in the order the dock shows them. */
-export const terminals = ["Claude Code", "Codex", "opencode"] as const;
+export const terminals = ["Claude Code", "Codex", "Grok Build", "opencode"] as const;
 
 /** The assistants your agent can be, in the dock's order: chat apps, then terminals. */
 export const assistants = [...chatApps, ...terminals] as const;
@@ -32,6 +32,7 @@ const ICONS: Readonly<Record<Assistant, readonly [icon: IconName, tint: string, 
         Muse: ["logo/muse", LOGO_COLORS["logo/muse"], "#ffffff"],
         "Claude Code": ["logo/claude", "#d97757", "#1f1e1d"],
         Codex: ["logo/codex", "#ffffff", "#4b53e8"],
+        "Grok Build": ["logo/grok", "#0d0d0d", "#f3f3f3"],
         opencode: ["logo/opencode", "#ffffff", "#0d0d0d"],
     };
 
