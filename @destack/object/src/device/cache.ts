@@ -161,7 +161,7 @@ export class DeviceCache {
 
     /** Read the stored file of an address, by its version first. */
     async #match(address: URL): Promise<Response | undefined> {
-        // read it by its version
+        // read the file by the version
         const cache = await this.#open();
         const version = DeviceCache.version(address);
         const versioned =

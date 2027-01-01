@@ -1236,9 +1236,15 @@ export class Feed implements RunCache {
             }
         };
         const fail = (error: unknown) => {
-            // report the failure to this reading's subscribers
+            // start over at the head once the log dropped the position
             release();
-            if (this.#reading === reading && error !== reading.signal.reason) {
+            const isCurrent = this.#reading === reading && error !== reading.signal.reason;
+            if (isCurrent && Feed.isLost(error)) {
+                this.#forget();
+                this.#read();
+            }
+            // report any other failure to this reading's subscribers
+            else if (isCurrent) {
                 this.#failure =
                     error instanceof Error
                         ? error
@@ -1293,24 +1299,42 @@ export class Feed implements RunCache {
             this.#reading?.abort();
             this.#reading = undefined;
             this.#ready = undefined;
-            this.#changes = [];
-            this.#start = Number.POSITIVE_INFINITY;
-            this.#lateStarts.clear();
-            this.#sequence = -1;
-            this.#settled = -1;
-            this.#followed = undefined;
-            this.#touchedScopes.clear();
-            this.#touchedTables.clear();
-            this.windows.clear();
-            this.#snapshots.clear();
-            this.#rows.clear();
-            this.encodings.clear();
+            this.#forget();
             for (const evaluation of this.#evaluations.values()) {
                 evaluation.disarm();
             }
             this.#evaluations.clear();
             this.#tell();
         }
+    }
+
+    /** Forget the position and everything read so far. */
+    #forget(): void {
+        // forget the changes and the position
+        this.#changes = [];
+        this.#start = Number.POSITIVE_INFINITY;
+        this.#lateStarts.clear();
+        this.#sequence = -1;
+        this.#settled = -1;
+        this.#followed = undefined;
+
+        // forget what the changes touched
+        this.#touchedScopes.clear();
+        this.#touchedTables.clear();
+
+        // forget the rows read at earlier positions
+        this.windows.clear();
+        this.#snapshots.clear();
+        this.#rows.clear();
+        this.encodings.clear();
+    }
+
+    /** Report whether a read failed because the log dropped the position. */
+    static isLost(error: unknown): boolean {
+        return (
+            DatabaseError.is(error) &&
+            (error.reason === "CHANGES_NOT_FOUND" || error.reason === "EPOCH_CONFLICT")
+        );
     }
 
     /** Read each commit's changes into memory until the signal aborts. */

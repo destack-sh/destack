@@ -4496,7 +4496,7 @@ type Containment = "contained" | "relation" | "own";
 
 /** An open query with the storage it follows now. */
 interface OpenFollow {
-    /** The storage query it follows, replaced as it follows again. */
+    /** The storage query the device follows. */
     subscribed: StorageFollow;
     /** Follow the query again over later types, then end what it followed before. */
     readonly refollow: () => Promise<void>;

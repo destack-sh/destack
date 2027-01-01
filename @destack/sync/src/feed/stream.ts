@@ -1,10 +1,10 @@
-import { DatabaseError, TABLE, type Table, LogPosition } from "@destack/db";
+import { TABLE, type Table, LogPosition } from "@destack/db";
 import type { Page, ResultChange, RowChange } from "../query/page.ts";
 import { canonicalize, type JsonObject, JsonValue } from "@destack/schema";
 import type { Query } from "../query/query.ts";
 import type { Audience } from "./audience.ts";
 import { Evaluation, type CommitRequest } from "./evaluation.ts";
-import type { Feed, FeedOptions } from "./feed.ts";
+import { Feed, type FeedOptions } from "./feed.ts";
 import { type Clock, Notify } from "@destack/environment";
 import { SyncError } from "../error/error.ts";
 import { Failure } from "@destack/error";
@@ -210,10 +210,7 @@ export class Stream {
                     return;
                 } catch (error) {
                     // start over after a lost position or epoch
-                    const isLost =
-                        DatabaseError.is(error) &&
-                        (error.reason === "CHANGES_NOT_FOUND" || error.reason === "EPOCH_CONFLICT");
-                    if (!isLost) {
+                    if (!Feed.isLost(error)) {
                         throw error;
                     }
                     const head = await this.#feed.database.log.position();
