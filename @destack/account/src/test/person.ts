@@ -24,7 +24,7 @@ import {
 import { account, Account, Region } from "../object/index.ts";
 import type { RegionCode } from "../object/index.ts";
 import type { LocalTransport } from "@destack/email/local";
-import { ACCESS_TOKEN_TYPE, type SubjectToken } from "../oauth/exchange.ts";
+import { ACCESS_TOKEN_TYPE, type SubjectToken } from "../oauth/subject.ts";
 import accountPackage from "../package.ts";
 import { requestCode } from "./code.ts";
 

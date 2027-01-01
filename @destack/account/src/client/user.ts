@@ -5,7 +5,7 @@ import { Scope, type Subject } from "@destack/sync";
 import { canonicalize, type Identifier } from "@destack/schema";
 import type { TokenCache } from "@destack/access/token";
 import accountPackage from "../package.ts";
-import { ACCESS_TOKEN_TYPE } from "../oauth/exchange.ts";
+import { ACCESS_TOKEN_TYPE } from "../oauth/subject.ts";
 import { bearer, type Credential } from "./credential.ts";
 import type { Issuer, TokenBinding } from "./issuer.ts";
 import { OAuthError } from "../authentication/token.ts";
