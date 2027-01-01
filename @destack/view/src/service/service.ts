@@ -60,17 +60,20 @@ export function serve(
     // answer files and pages, and leave every other request to the network
     scope.addEventListener("fetch", (event) => {
         const { request } = event;
-        const isReserved = new URL(request.url).pathname.includes(`${OriginPath.root}/`);
         if (isFile(request, origin)) {
             const waitUntil = (work: Promise<unknown>) => event.waitUntil(work.catch(reportError));
             event.respondWith(cache.fetch(request, waitUntil));
-        } else if (request.method === "GET" && request.mode === "navigate" && !isReserved) {
+        } else if (request.method === "GET" && request.mode === "navigate") {
             event.respondWith(open(event, pages, environment));
         }
     });
 }
 
-/** Answer a page load from the server, or offline from the device. */
+/**
+ * Answer a page load from the server, or offline from the device.
+ *
+ * The browser sent the preload already, so a page load left to the network is sent twice.
+ */
 async function open(
     { request, preloadResponse }: ServiceFetchEvent,
     pages: PageStorage,
@@ -83,8 +86,10 @@ async function open(
         return asked.value;
     }
 
-    // answer the stored page, else the failure
-    const stored = await pages.document(new URL(request.url));
+    // answer the stored page of a view, else the failure
+    const url = new URL(request.url);
+    const isReserved = url.pathname.includes(`${OriginPath.root}/`);
+    const stored = isReserved ? undefined : await pages.document(url);
     if (stored !== undefined) {
         return stored;
     } else if (asked.status === "rejected") {

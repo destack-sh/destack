@@ -78,7 +78,7 @@ test("answer files and pages alone", () => {
         call: false,
         upload: false,
         page: true,
-        end: false,
+        end: true,
         storing: false,
         foreign: false,
     });
@@ -178,6 +178,8 @@ test("answer the stored page while the server fails", async () => {
         await load("/notes", lost()),
         await load("/missing", refused(503)),
         await load("/missing", lost()),
+        await load(OriginPath.callback, Promise.resolve(new Response("signed in"))),
+        await load(OriginPath.callback, refused(503)),
     ]).toEqual([
         "served",
         "refused",
@@ -185,5 +187,75 @@ test("answer the stored page while the server fails", async () => {
         "stored /notes",
         "refused",
         "TypeError: network failed",
+        "signed in",
+        "refused",
     ]);
+});
+
+test("request each page load once", async () => {
+    // answer each request as the server does, offline without an answer
+    const environment = new BrowserSimulation(testSimulation()).environment("device");
+    let requests = 0;
+    let isOnline = true;
+    const request = async () => {
+        requests += 1;
+        if (!isOnline) {
+            throw new TypeError("network failed");
+        }
+
+        // return a redirect as a page load receives one: opaque, its cookies stored by the browser
+        return Response.error();
+    };
+    const { promise: listener, resolve } =
+        Promise.withResolvers<(event: ServiceFetchEvent) => void>();
+    const scope = register((type: string, each: (event: ServiceFetchEvent) => void) => {
+        if (type === "fetch") {
+            resolve(each);
+        }
+    });
+    serve(scope, { ...environment, network: { ...environment.network, fetch: request } });
+    const answer = await listener;
+
+    /** Load a page as a browser does: preloaded, and from the network unless the worker answers. */
+    const load = async (path: string, { method = "GET", isPreloading = true } = {}) => {
+        // preload a page load without a body
+        requests = 0;
+        const preloadResponse =
+            isPreloading && method === "GET" ? request() : Promise.resolve(undefined);
+        preloadResponse.catch(() => undefined);
+
+        // take the worker's answer, else the network's
+        let answered: Promise<Response> | undefined;
+        answer({
+            request: Object.defineProperties(new Request(`${ORIGIN}${path}`, { method }), {
+                mode: { value: "navigate" },
+                destination: { value: "document" },
+            }),
+            preloadResponse,
+            waitUntil: () => {},
+            respondWith: (response) => void (answered = response),
+        });
+        const isAnswered = answered !== undefined;
+        const [settled] = await Promise.allSettled([answered ?? request()]);
+
+        return [isAnswered, settled.status, requests];
+    };
+
+    // load pages with and without preloads, then offline
+    const online = {
+        view: await load("/notes"),
+        callback: await load(OriginPath.callback),
+        end: await load(OriginPath.end),
+        plain: await load(OriginPath.callback, { isPreloading: false }),
+        post: await load(OriginPath.end, { method: "POST" }),
+    };
+    isOnline = false;
+    expect({ ...online, offline: await load(OriginPath.callback) }).toEqual({
+        view: [true, "fulfilled", 1],
+        callback: [true, "fulfilled", 1],
+        end: [true, "fulfilled", 1],
+        plain: [true, "fulfilled", 1],
+        post: [false, "fulfilled", 1],
+        offline: [true, "rejected", 1],
+    });
 });
