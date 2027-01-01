@@ -36,7 +36,7 @@ export class CommandCache {
         // NOTE #Incomplete: commands that share a connection at once all ask at the latest one's terminal
         this.#consents.set(key, consent);
         const latest: CommandConsent = {
-            elevate: (stepUp) => (this.#consents.get(key) ?? consent).elevate(stepUp),
+            elevate: (denial) => (this.#consents.get(key) ?? consent).elevate(denial),
         };
 
         return CommandCache.#once(this.#connections, key, async () => {

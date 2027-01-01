@@ -15,7 +15,7 @@ import type { Setting } from "@destack/setting";
 import type { AccountReference, PlacementEndpoint } from "@destack/account/object";
 import type { ComputerDevice, DeviceLocation } from "@destack/machine/device";
 import type { Session, SessionConsent, UserIdentity } from "@destack/account/client";
-import type { PermissionReference, StepUp } from "@destack/access";
+import type { AssuranceDenial, PermissionReference } from "@destack/access";
 import { canonicalize, type Identifier, schema, Version } from "@destack/schema";
 
 import type { Discovery } from "../catalog/discovery.ts";
@@ -578,18 +578,18 @@ export class CommandContext implements AsyncDisposable {
                 request.permissions.every(({ entry }) => known.has(canonicalize(entry.permission)))
                     ? "approve"
                     : this.#decide(request),
-            elevate: (stepUp) => this.#elevate(stepUp),
+            elevate: (denial) => this.#elevate(denial),
         };
     }
 
-    /** Sign the person in again in the browser as a step-up asks, and read their new session. */
-    async #elevate(stepUp: StepUp): Promise<Session<UserIdentity>> {
+    /** Sign the person in again in the browser as a refused call asks, reading the new session. */
+    async #elevate(denial: AssuranceDenial): Promise<Session<UserIdentity>> {
         // tell the person why the browser opens, then sign them in again there
         const { terminal, environment } = this;
         const device = await this.device();
         const asked = terminal.line("running", "Confirm in your browser that it is you");
         const elevated = await terminal.during(asked, async (show) =>
-            device.signIn({ kind: "browser", stepUp }, async (state) => {
+            device.signIn({ kind: "browser", stepUp: denial }, async (state) => {
                 if (state.kind === "open") {
                     await show(terminal.line("running", "Opening your browser", state.url));
                     await environment.opener.openUrl(state.url);
