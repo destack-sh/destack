@@ -194,6 +194,14 @@ export interface ActionHandler<Inputs extends ActionInputs = ActionInputs> {
     readonly preview?: (values: Partial<ValuesOf<Inputs>>, element: Element | null) => () => void;
 }
 
+/** A control as a person pressed it. */
+interface ActionPress {
+    /** The control. */
+    readonly trigger: Element;
+    /** The box that questions stand beside. */
+    readonly anchor: FrameRect;
+}
+
 /** A handler with the element it handles actions in, absent for the whole page. */
 interface Handling {
     /** The handler. */
@@ -757,7 +765,13 @@ export class ActionRegistry {
     /** The parts of the page reporting failures to the person, the latest last. */
     #reports: readonly ActionReport[] = [];
     /** The questions the registry's runs wait on, which make the runs started meanwhile nested. */
-    #questions = 0;
+    readonly #questions: Accessor<number>;
+    /** Replace the count of open questions. */
+    readonly #setQuestions: Setter<number>;
+    /** The controls whose actions run. */
+    readonly #running: Accessor<ReadonlySet<Element>>;
+    /** Replace the controls whose actions run. */
+    readonly #setRunning: Setter<ReadonlySet<Element>>;
     /** Read the person's shortcuts by binding, null for an unbound one. */
     #shortcuts: Accessor<Readonly<Record<KeybindingKey, Shortcut | null>>>;
     /** The keys the view binds to actions, by action name, over the actions' own. */
@@ -822,6 +836,16 @@ export class ActionRegistry {
         const [attachments, setAttachments] = createSignal(0, { ownedWrite: true });
         this.#attachments = attachments;
         this.#setAttachments = setAttachments;
+
+        // follow the controls whose actions run
+        const [running, setRunning] = createSignal<ReadonlySet<Element>>(new Set(), {
+            ownedWrite: true,
+        });
+        this.#running = running;
+        this.#setRunning = setRunning;
+        const [questions, setQuestions] = createSignal(0, { ownedWrite: true });
+        this.#questions = questions;
+        this.#setQuestions = setQuestions;
 
         // follow the end of the page's changes
         const [isEnded, setEnded] = createSignal(false, { ownedWrite: true });
@@ -2563,11 +2587,11 @@ export class ActionRegistry {
         }
 
         // count the question open while it waits, so runs started inside it are nested
-        this.#questions += 1;
+        this.#setQuestions((count) => count + 1);
         try {
             return await prompt(question);
         } finally {
-            this.#questions -= 1;
+            this.#setQuestions((count) => count - 1);
         }
     }
 
@@ -3362,9 +3386,9 @@ export class ActionRegistry {
         }
 
         // place a question beside the control as it stood when pressed
-        const anchor = trigger === null ? null : ActionRegistry.#box(trigger);
+        const press = trigger === null ? null : { trigger, anchor: ActionRegistry.#box(trigger) };
 
-        return this.#run(action, element, values, "missing", anchor);
+        return this.#run(action, element, values, "missing", press);
     }
 
     /** Run an action where a person is, asking again after an answer that creates more. */
@@ -3373,7 +3397,7 @@ export class ActionRegistry {
         element: Element | null,
         given: JsonObject,
         asking: Asking,
-        anchor: FrameRect | null,
+        press: ActionPress | null,
     ): Promise<readonly unknown[] | undefined> {
         // find the handler the element chooses, else the client calling the method
         const key = DeclarationReference.key(action.reference);
@@ -3433,7 +3457,7 @@ export class ActionRegistry {
             (asking === "missing" && isLacking) ||
             asking !== "missing" ||
             (handler === undefined && call?.isDestructive === true);
-        const isNested = this.#questions > 0;
+        const isNested = untrack(this.#questions) > 0;
 
         // start an asked run or a creation at the picked objects, then at the one target's values
         const isStarting =
@@ -3456,7 +3480,7 @@ export class ActionRegistry {
                   title: call === undefined ? null : await this.#title(call, values),
                   asked,
                   element,
-                  anchor,
+                  anchor: press?.anchor ?? null,
                   isAgain:
                       asking === "again" ||
                       (asking === "missing" &&
@@ -3481,7 +3505,7 @@ export class ActionRegistry {
             opened !== undefined &&
             (await this.#isDiffering(action, element, resolved.values, opened))
         ) {
-            return await this.#run(action, element, answered, asking, anchor);
+            return await this.#run(action, element, answered, asking, press);
         }
 
         // prepare the form for a refusal
@@ -3494,12 +3518,13 @@ export class ActionRegistry {
                           element,
                           answered,
                           answer.again === null ? "refused" : "again",
-                          anchor,
+                          press,
                       )
                 : undefined;
 
         // span the run from its settled inputs to the frame painting its result
         const ran = this.#span(key);
+        const settle = this.#begin(press);
         try {
             // mark the run, so undo assigns its changes and focuses where it ran
             const run: ActionRun = { action, place: element };
@@ -3560,7 +3585,7 @@ export class ActionRegistry {
             // ask again at the same place from the values the person goes on with, as when creating more
             const { again } = answer;
             if (again !== null) {
-                void this.#run(action, element, { ...given, ...again }, "again", anchor).catch(
+                void this.#run(action, element, { ...given, ...again }, "again", press).catch(
                     (error: unknown) =>
                         this.fail(ActionRegistry.change(action, again, null), error),
                 );
@@ -3569,6 +3594,7 @@ export class ActionRegistry {
             return results;
         } catch (error: unknown) {
             // show the refusal and ask again
+            settle();
             ran?.reject(error);
             if (reopen !== undefined && ActionRegistry.#isAnswerable(error)) {
                 this.fail(change, error);
@@ -3578,8 +3604,34 @@ export class ActionRegistry {
 
             throw error;
         } finally {
+            settle();
             ran?.resolve();
         }
+    }
+
+    /** Report whether an action that a person ran from a control still runs, asking nothing. */
+    isRunning(trigger: Element): boolean {
+        return this.#running().has(trigger) && this.#questions() === 0;
+    }
+
+    /** Mark a control while an action runs, until the returned end. */
+    #begin(press: ActionPress | null): () => void {
+        // mark nothing without a control
+        if (press === null) {
+            return () => {};
+        }
+
+        // mark the control, and remove the mark once
+        const { trigger } = press;
+        this.#setRunning((running) => new Set([...running, trigger]));
+
+        return () => {
+            this.#setRunning((running) =>
+                running.has(trigger)
+                    ? new Set([...running].filter((each) => each !== trigger))
+                    : running,
+            );
+        };
     }
 
     /** Report whether a call creates an object under one of its own type, such as a sub-task. */

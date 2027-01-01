@@ -54,6 +54,8 @@ export interface ActionState {
     readonly isPermitted: Accessor<boolean | undefined>;
     /** Report whether what it turns on is on, undefined for nothing. */
     readonly isOn: Accessor<boolean | undefined>;
+    /** Report whether an action a person ran from the control goes on, asking nothing. */
+    readonly isRunning: Accessor<boolean>;
     /** Read the one input left, undefined for none or several. */
     readonly input: Accessor<ActionInput | undefined>;
     /** Report whether a person picks the input from a list. */
@@ -273,6 +275,11 @@ export function useAction<Inputs extends ActionInputs>(
         isEnabled,
         isPermitted,
         isOn,
+        isRunning: () => {
+            const trigger = place()?.trigger ?? null;
+
+            return trigger !== null && actions.isRunning(trigger);
+        },
         input,
         isListed,
         choices,
