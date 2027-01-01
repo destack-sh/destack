@@ -68,7 +68,7 @@
         "10hrdrc86pode": {
             "source": "Activities",
             "context": "title",
-            "locations": ["src/emoji-picker/emoji-picker.tsx"],
+            "locations": ["src/emoji-picker/emoji-picker.tsx", "src/icon-picker/icon-picker.tsx"],
             "translation": "Activiteiten"
         },
         "10icw47am5hqw": {
@@ -912,11 +912,6 @@
             "locations": ["src/canvas/action.ts"],
             "translation": "volgorde"
         },
-        "1bdxsuozr2x5e": {
-            "source": "Communication and design",
-            "locations": ["src/icon-picker/icon-picker.tsx"],
-            "translation": "Communicatie en ontwerp"
-        },
         "1bifdb17pvipm": {
             "source": "Use {$p0}",
             "context": "action",
@@ -1400,6 +1395,11 @@
             "context": "option",
             "locations": ["src/avatar/avatar.tsx", "src/item/item.tsx"],
             "translation": "Extra klein"
+        },
+        "1h5mcqjff6z0e": {
+            "source": "Design and drawing",
+            "locations": ["src/icon-picker/icon-picker.tsx"],
+            "translation": "Ontwerp en tekenen"
         },
         "1h74gzeqee6xb": {
             "source": "Drafts",
@@ -1984,6 +1984,12 @@
             "locations": ["src/carousel/carousel.tsx"],
             "translation": "Automatisch doorlopen stoppen"
         },
+        "1ntn4nadbxfkl": {
+            "source": "Communication",
+            "context": "title",
+            "locations": ["src/icon-picker/icon-picker.tsx"],
+            "translation": "Communicatie"
+        },
         "1nv86867d9o09": {
             "source": "Sizing",
             "context": "label",
@@ -2106,6 +2112,11 @@
             "source": "New changes are delayed",
             "locations": ["src/status/sync.tsx"],
             "translation": "Nieuwe wijzigingen zijn vertraagd"
+        },
+        "1p96gbizq1zgq": {
+            "source": "Text and files",
+            "locations": ["src/icon-picker/icon-picker.tsx"],
+            "translation": "Tekst en bestanden"
         },
         "1pkje12jknyma": {
             "source": "Bind to token",
@@ -2834,11 +2845,6 @@
             "locations": ["src/bubble/bubble.tsx"],
             "translation": "Het einde van de rand waar ze staan."
         },
-        "1zf76qz1jwsyv": {
-            "source": "Activities and media",
-            "locations": ["src/icon-picker/icon-picker.tsx"],
-            "translation": "Activiteiten en media"
-        },
         "1zhw6ao1dyplx": {
             "source": "Paint",
             "context": "label",
@@ -3037,6 +3043,12 @@
             "context": "action",
             "locations": ["src/tabs/actions.ts"],
             "translation": "Vorig tabblad"
+        },
+        "22003el2kodfp": {
+            "source": "Shapes",
+            "context": "title",
+            "locations": ["src/icon-picker/icon-picker.tsx"],
+            "translation": "Vormen"
         },
         "223jah1r6g0hv": {
             "source": "Months",
@@ -9963,6 +9975,11 @@
             "context": "action",
             "locations": ["src/object-list/object-list.tsx"],
             "translation": "{$group} selecteren"
+        },
+        "iwmsebzjj6mm": {
+            "source": "Photo, video and sound",
+            "locations": ["src/icon-picker/icon-picker.tsx"],
+            "translation": "Foto, video en geluid"
         },
         "iyjiebdsa18g": {
             "source": [".input {$count :number}", ".match $count", "one {{trip}}", "* {{trips}}"],
