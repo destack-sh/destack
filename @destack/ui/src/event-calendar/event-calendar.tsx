@@ -50,6 +50,9 @@ const NOW_INTERVAL = { minutes: 1 } as const;
 /** A calendar as narrow as a phone. */
 const NARROW_QUERY = "@container event-calendar (max-width: 36rem)";
 
+/** A calendar too narrow for the title, the days and the views in one line. */
+const TIGHT_QUERY = "@container event-calendar (max-width: 18rem)";
+
 /** The styles of a calendar and its header. */
 const styles = style.create({
     calendar: {
@@ -81,6 +84,9 @@ const styles = style.create({
     },
     narrow: {
         display: { default: "none", [NARROW_QUERY]: "inline-flex" },
+    },
+    menu: {
+        display: { default: "none", [NARROW_QUERY]: "inline-flex", [TIGHT_QUERY]: "none" },
     },
     tight: {
         paddingInline: { default: space[3], [NARROW_QUERY]: space[2] },
@@ -391,7 +397,7 @@ export function EventCalendarViewMenu(properties: ButtonProperties): JSX.Element
                         variant="outline"
                         size="sm"
                         {...properties}
-                        xstyle={[styles.narrow, styles.tight, properties.xstyle]}
+                        xstyle={[styles.menu, styles.tight, properties.xstyle]}
                     />
                 )}
                 data-slot="event-calendar-view-menu"

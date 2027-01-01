@@ -255,6 +255,16 @@ const styles = style.create({
         flexGrow: 1,
         flexShrink: 0,
     },
+    // reach the edges of the card, over the widget's link
+    bleed: {
+        position: "relative",
+        display: "flex",
+        flexDirection: "column",
+        flexGrow: 1,
+        minHeight: 0,
+        marginInline: `calc(-1 * ${space[4]})`,
+        marginBlockEnd: `calc(-1 * ${space[4]})`,
+    },
     // scroll what the widget has no room for, to the edges of the card
     limited: {
         // clip the hidden texts of the content too
@@ -379,7 +389,9 @@ const styles = style.create({
     // start the words at the edge of the preview
     galleryTitle: {
         justifyContent: "flex-start",
+        // start the text at the edge of the preview
         paddingInline: 0,
+        borderInlineWidth: 0,
         fontWeight: weight.regular,
     },
     // center a low widget, and clip a high one at the end
@@ -1867,6 +1879,11 @@ export interface WidgetFlowProperties {
     readonly isLimited?: boolean;
     /** What the widget shows. */
     readonly children: JSX.Element;
+}
+
+/** Render content that brings a margin of its page, to the edges of the card. */
+export function WidgetBleed(properties: { readonly children: JSX.Element }): JSX.Element {
+    return <div {...style.attrs(styles.bleed)}>{properties.children}</div>;
 }
 
 /** Render content that grows the widget, unless limited. */
