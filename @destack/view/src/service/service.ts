@@ -11,7 +11,7 @@ const CACHE_PREFIX = "destack";
 const CACHES = [...Object.values(CACHE_NAMES), PAGE_CACHE];
 
 /** An event of a service worker, which runs on until its work ends (Service Workers 4.4). */
-interface ServiceEvent {
+export interface ServiceEvent {
     /** Run the worker until some work ends. */
     readonly waitUntil: (work: Promise<unknown>) => void;
 }

@@ -12,11 +12,12 @@ You declare a view with its routes and state, and the view changes as its object
 3. **Live data**: read objects with `useQuery`, and see every change at once.
 4. **Files**: load photos, code, fonts and texts from the device after the first time.
 5. **Offline**: open Home and every app without a connection.
-6. **Forms**: let people edit values with `useForm`, and submit them when they are valid.
-7. **Actions**: run actions with `handle`, on the objects a part of a page shows.
-8. **Pages**: show routes with `Outlet`, `useLink` and `useLocation`, and set the document, settings and motion.
-9. **Frame**: run in Home's frame through `Shell`, and show statuses on its rail tile with `defineStatus` and `StatusItem`.
-10. **Scenarios**: click, type and check a view in its scenarios with `viewInteraction`.
+6. **Notifications**: show notifications while every page is closed.
+7. **Forms**: let people edit values with `useForm`, and submit them when they are valid.
+8. **Actions**: run actions with `handle`, on the objects a part of a page shows.
+9. **Pages**: show routes with `Outlet`, `useLink` and `useLocation`, and set the document, settings and motion.
+10. **Frame**: run in Home's frame through `Shell`, and show statuses on its rail tile with `defineStatus` and `StatusItem`.
+11. **Scenarios**: click, type and check a view in its scenarios with `viewInteraction`.
 
 For example, this is how you declare a notes view that lists notes live.
 
@@ -238,6 +239,15 @@ An untrusted app opens offline after the first visit.
 | Home opens an app without a server  | open the stored page, and sign in to the app once online |
 | Another person signs in             | remove the pages, then store the pages of the new person |
 | The person signs out                | remove every page                                        |
+
+### Notifications
+
+The service worker shows the pushes of the origin, also while every page is closed.
+
+| Event                           | What the service worker does                                       |
+| ------------------------------- | ------------------------------------------------------------------ |
+| A push arrives                  | show a notification, in place of an earlier one with the same `id` |
+| A person presses a notification | open the `object` in the page used last, else in a new page        |
 
 ### Forms
 
