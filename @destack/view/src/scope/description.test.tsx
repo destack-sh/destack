@@ -6,6 +6,7 @@ import { ObjectStoreDescription } from "@destack/object/client";
 import { type graph, PackageVersion } from "@destack/package";
 import { Digest } from "@destack/schema";
 import { expect, test } from "@destack/test";
+import type { ViewMount } from "../page/context.ts";
 import { Loading } from "../solid/loading.ts";
 import { MountRoot, render, testMount, testWorld } from "../test/index.ts";
 import { loadIcons, usePackages } from "./description.ts";
@@ -101,6 +102,13 @@ function Declared() {
     return <p>{names().join(", ")}</p>;
 }
 
+/** Show how many packages the space has. */
+function Counted() {
+    const packages = usePackages();
+
+    return <p>{String(packages().length)}</p>;
+}
+
 test("read a returned package", async () => {
     // show the icons that each package declares
     const { simulation, tab } = testWorld();
@@ -127,6 +135,55 @@ test("read a returned package", async () => {
         "@example/meters unavailable",
         "@example/meters read",
     ]);
+});
+
+test("read a package added to the space", async () => {
+    // describe the notes alone at first
+    const { tab } = testWorld();
+    const { promise, resolve } = Promise.withResolvers<void>();
+    const store = async (packages: readonly (typeof BUILDS)[number][], digest: string) =>
+        await ObjectStoreDescription.read(
+            {
+                describe: async () => ({
+                    digest: Digest.parse(digest.repeat(64)),
+                    packages: packages.map(({ owner, build }) => ({
+                        packageId: owner.id,
+                        scope: SPACE,
+                        installation: null,
+                        build,
+                        types: [],
+                    })),
+                }),
+                types: async () => [],
+                declarations: async () => [],
+            },
+            SPACE,
+        );
+    const last = await store(BUILDS.slice(0, 1), "c");
+    const describe: ViewMount["describe"] = async (_scope, options) => {
+        // answer what the machine serves now after the last description
+        if (options?.isCurrent !== true) {
+            return last;
+        }
+        await promise;
+
+        return await store(BUILDS, "d");
+    };
+    const { container } = render(
+        () => (
+            <MountRoot mount={{ ...testMount(null), describe }}>
+                <Loading fallback={null}>
+                    <Counted />
+                </Loading>
+            </MountRoot>
+        ),
+        { environment: tab },
+    );
+    await expect.poll(() => container.innerHTML).toBe("<p>1</p>");
+
+    // show the package once the machine answered
+    resolve();
+    await expect.poll(() => container.innerHTML).toBe("<p>2</p>");
 });
 
 test("read packages at once", async () => {

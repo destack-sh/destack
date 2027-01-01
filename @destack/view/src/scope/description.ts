@@ -135,7 +135,27 @@ export function useObjectStoreDescription(): Accessor<ObjectStoreDescription> {
     // describe the machine on the first read
     const mount = useMount();
 
-    return createMemo(async () => await mount().describe(), { lazy: true });
+    return createMemo(() => describeStore(mount()), { lazy: true });
+}
+
+/** Describe what the machine serves: as last read, then the current packages where they differ. */
+async function* describeStore(
+    mount: Pick<ViewMount, "describe">,
+): AsyncGenerator<ObjectStoreDescription> {
+    // read the current packages beside the last ones
+    const reading = Promise.allSettled([mount.describe(undefined, { isCurrent: true })]);
+    const last = await mount.describe();
+    yield last;
+
+    // follow a changed app, and stay with the last packages in an outage
+    const [current] = await reading;
+    if (current.status === "fulfilled") {
+        if (current.value.digest !== last.digest) {
+            yield current.value;
+        }
+    } else if (!Failure.isOutage(Failure.of(current.reason))) {
+        throw current.reason;
+    }
 }
 
 /** Follow the packages of the space's apps, each unavailable apart from the others. */
