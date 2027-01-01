@@ -157,13 +157,26 @@ export class RecordReconciliation {
         const { id } = reference;
         const isOpen = row !== undefined && new Creation(row).isOpen;
         const isPlanned = isOpen && mapping.isPlanned;
+        const object = await readRow(transaction.view(), type, id);
+
+        // leave the texts and the files of an object that was sent from here
+        const isSent =
+            object !== undefined &&
+            mapping.isPlanned &&
+            item.creation !== null &&
+            item.creation === (await lookup.keyFor(id));
+        const valuesOf = async (values: JsonObject) => {
+            const read = await mapping.objectValues(values, lookup);
+
+            return isSent ? mapping.sameValues(read) : read;
+        };
+        const known = sent ?? row?.progress?.values ?? {};
         const theirs = {
             // take the sent values of a planned object
-            ...(isPlanned ? mapping.pick(sent ?? row.progress?.values ?? {}) : {}),
-            ...(await mapping.objectValues(item.values, lookup)),
+            ...(isPlanned ? mapping.pick(known) : {}),
+            ...(await valuesOf(item.values)),
         };
         const manager = await this.#manager(mapping, item, Object.keys(theirs));
-        const object = await readRow(transaction.view(), type, id);
         const target = { ...type.in(owner.scope), id };
         if (object === undefined) {
             // skip a purged object with an unsent deletion
@@ -211,7 +224,7 @@ export class RecordReconciliation {
             isOpen || isRestored
                 ? // take the fields that only the provider can change
                   { ...theirs, ...pick(ours, fixed) }
-                : await mapping.objectValues(present(row.values, "the values of a record"), lookup);
+                : await valuesOf(present(row.values, "the values of a record"));
         const base = { ...last, ...sent, ...(isPlanned ? pick(ours, fixed) : {}) };
         const fields = Object.keys(theirs).filter((name) => !columns.detachedFields.includes(name));
         const isLater =

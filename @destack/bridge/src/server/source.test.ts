@@ -76,7 +76,7 @@ import {
 import { Creation, source, record } from "../object/index.ts";
 import { WAKE_BURST, WAKE_INTERVAL, WATCHED_INTERVAL } from "../object/source.ts";
 import bridgePackage from "../package.ts";
-import { defineRecord, RecordKey } from "../record/index.ts";
+import { RecordFile, defineRecord, RecordKey } from "../record/index.ts";
 import { controlSource } from "./control.ts";
 import { recordServer } from "./load.ts";
 import { Provider, type ProviderEnvironment } from "./provider.ts";
@@ -269,7 +269,7 @@ const letter = defineObject(
                 .labeled(t.context("label")`agenda`),
             text: field.string().labeled(t.context("label")`text`),
             page: field.file().optional().hidden(),
-            pictures: field.json(schema.array(schema.jsonObject())).default([]).hidden(),
+            pictures: field.json(schema.array(RecordFile)).default([]).hidden(),
             state: field
                 .enum({
                     draft: { title: t.context("option")`Draft` },
@@ -355,7 +355,7 @@ const LetterRecord = defineRecord(
             text: schema.string(),
             state: schema.enum(["draft", "sent"]),
             page: schema.string().exactOptional(),
-            pictures: schema.array(schema.jsonObject()).exactOptional(),
+            pictures: schema.array(RecordFile).exactOptional(),
         }),
     },
     FILES,
@@ -380,7 +380,12 @@ const agendaSource = defineSource(
                 object: letter,
                 record: LetterRecord,
                 root: "agenda",
-                fields: ["text", "state", { name: "page", format: "html" }, "pictures"],
+                fields: [
+                    "text",
+                    "state",
+                    { name: "page", format: "html" },
+                    { name: "pictures", format: "files" },
+                ],
                 createAt: "sendAt",
             },
         ],
@@ -660,16 +665,23 @@ const ApiLetter = schema.object({
     key: schema.string().nullable(),
     /** The HTML. */
     page: schema.string().exactOptional(),
+    /** The pictures of the HTML. */
+    pictures: schema.array(RecordFile).exactOptional(),
 });
 /** A letter of the API. */
 type ApiLetter = schema.Infer<typeof ApiLetter>;
 
 /** Convert a letter to the records of its conversation and itself. */
-const lettersOf = ({ id, text, conversation: at, key, page }: ApiLetter) => ({
+const lettersOf = ({ id, text, conversation: at, key, page, pictures }: ApiLetter) => ({
     parent: ConversationRecord.record(`conversation/${at}`, { topic: "Trip" }),
     letter: LetterRecord.record(
         `letter/${id}`,
-        { text, state: "sent", ...(page === undefined ? {} : { page }) },
+        {
+            text,
+            state: "sent",
+            ...(page === undefined ? {} : { page }),
+            ...(pictures === undefined ? {} : { pictures }),
+        },
         { parent: ConversationRecord.key(`conversation/${at}`), isDeletable: false, creation: key },
     ),
 });
@@ -4926,6 +4938,40 @@ test("send a letter with its files", async () => {
         refused: ["size"],
         uploads: 2,
     });
+});
+
+test("leave the text and the files of a sent letter", async () => {
+    // send a letter that the provider returns with a page and a picture
+    const { running, simulation, scope, all, plan, wait, post } = await openLetters();
+    await using _ = running;
+    const picture = { key: "map", name: "map.png", type: "image/png", size: 5, contentId: "@map" };
+    post.onSend = async () => {
+        for (const [id, draft] of post.drafts) {
+            post.drafts.set(id, { ...draft, page: "<p>Hello</p>", pictures: [picture] });
+        }
+        await Promise.resolve();
+    };
+    await plan(simulation.clock.now() + 1);
+    await wait(MINUTE);
+    const read = async () =>
+        (await all.findMany({ scope, orderBy: { text: "asc" } })).map(
+            ({ text, state, page, pictures }) => [text, state, page?.name ?? null, pictures],
+        );
+    const sent = await read();
+
+    // receive one that another space sent
+    const [own] = post.letters;
+    post.letters.push({ ...present(own, "the letter"), id: "other", text: "Other", key: "other" });
+    await wait(HOUR);
+
+    expect([sent, await read(), post.letters.map(({ page }) => page)]).toEqual([
+        [["Hello", "sent", null, []]],
+        [
+            ["Hello", "sent", null, []],
+            ["Other", "sent", "index.html", [picture]],
+        ],
+        ["<p>Hello</p>", "<p>Hello</p>"],
+    ]);
 });
 
 test("cancel and plan a letter again", async () => {

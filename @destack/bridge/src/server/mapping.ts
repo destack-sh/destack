@@ -95,6 +95,13 @@ export class RecordMapping {
         );
     }
 
+    /** Read the values with the same format in the object and the record. */
+    sameValues(values: JsonObject): JsonObject {
+        return Object.fromEntries(
+            Object.entries(values).filter(([name]) => this.formats[name] === "same"),
+        );
+    }
+
     /** List the fields that people can change on both sides. */
     writable(fields: readonly string[] | null): readonly string[] {
         return this.fields.filter(

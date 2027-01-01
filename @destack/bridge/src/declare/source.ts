@@ -6,8 +6,8 @@ import { ObjectTypeReference } from "@destack/sync";
 import { BridgeError } from "../error/error.ts";
 import type { RecordType } from "../record/record.ts";
 
-/** The format of a field: a plain value or Markdown. */
-const FieldFormat = schema.enum(["same", "markdown", "html"]);
+/** The format of a field: a plain value, Markdown, HTML, or the files at the provider. */
+const FieldFormat = schema.enum(["same", "markdown", "html", "files"]);
 
 /** The mapping from a record type to an object type. */
 export const MappingDescription = schema.object({
@@ -45,7 +45,10 @@ export const SOURCE_KIND = defineKind({ name: "source", description: SourceDescr
 /** A mapped field: its name, or its name and format. */
 type MappingField<Values extends schema.Schema> =
     | (keyof schema.Infer<Values> & string)
-    | { readonly name: keyof schema.Infer<Values> & string; readonly format: "markdown" | "html" };
+    | {
+          readonly name: keyof schema.Infer<Values> & string;
+          readonly format: Exclude<schema.Infer<typeof FieldFormat>, "same">;
+      };
 
 /** The mapping that an app declares. */
 export interface MappingDefinition<

@@ -1,15 +1,13 @@
 import { Deadline } from "@destack/environment";
 import { file, ObjectFile, type ObjectServer } from "@destack/object";
-import { canonicalize, Identifier, present } from "@destack/schema";
+import { present } from "@destack/schema";
 import { BridgeError } from "../error/error.ts";
 import { record, type RecordRow } from "../object/record.ts";
 import { source } from "../object/source.ts";
+import { RecordFile } from "../record/file.ts";
 import { SourceDeclaration } from "./declaration.ts";
 import { Provider, type ProviderEnvironment } from "./provider.ts";
 import { unavailable } from "./problem.ts";
-
-/** The namespace of the identifiers of files. */
-const FILE_NAMESPACE = "be46fee6-d015-4e4f-918d-afa429b812c8";
 
 /** The longest load of a file, as long as a request: 50 MB in base64 are 67 MB, at 18 Mbit/s. */
 const LOAD_MILLISECONDS = 30_000;
@@ -19,14 +17,7 @@ export function recordServer(environment: ProviderEnvironment): ObjectServer<typ
     // share the fetch of a file among all who open the file at once
     const loads = new Map<string, Promise<ObjectFile>>();
     const idOf = async (row: Pick<RecordRow, "id">, key: string) =>
-        file.identifier(
-            await Identifier.hash(
-                file.identity,
-                FILE_NAMESPACE,
-                canonicalize([row.id, key]),
-                environment.crypto,
-            ),
-        );
+        await RecordFile.identifier(row.id, key, environment.crypto);
 
     return {
         methods: {
