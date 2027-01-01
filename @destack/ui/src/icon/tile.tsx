@@ -108,11 +108,6 @@ export function tileFill(hue: SwatchName | undefined): style.Styles {
 /** The warm ink on a bright tile, the same in both modes. */
 export const TILE_INK = "#262321";
 
-/** Lighten a hue to the bright fill behind an emblem or a space's initials, which ink reads on. */
-export function brightFill(hue: string): string {
-    return `color-mix(in oklab, ${hue} 88%, white)`;
-}
-
 /** Read the name of a logo, absent for any other icon. */
 function logoOf(icon: Icon | undefined): string | undefined {
     const name = icon !== undefined && "icon" in icon ? icon.icon : undefined;

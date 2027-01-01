@@ -20,7 +20,6 @@ import {
     useContext,
     useEnvironment,
 } from "@destack/view";
-import { brightFill, TILE_INK } from "../icon/tile.tsx";
 import { type ElementProperties, renderElement } from "../render/index.ts";
 import {
     type ComponentProperties,
@@ -39,6 +38,7 @@ const AVATAR_SIZES = {
     sm: { title: t.context("option")`Small` },
     default: { title: t.context("option")`Default` },
     lg: { title: t.context("option")`Large` },
+    xl: { title: t.context("option")`Extra large` },
 };
 
 /** The shapes of an avatar: round for a person, square for a space or organization. */
@@ -124,13 +124,14 @@ const styles = style.create({
  * The width and height of each avatar size.
  *
  * Extra small is the icon box, so a reference's mark sits in a value column like an icon.
- * The others are 24, 32 and 40 pixels, after shadcn/ui.
+ * The others are 24, 32, 40 and 48 pixels, the largest as wide as a tile's icon.
  */
 const sizes = style.create({
     xs: { width: icons.size, height: icons.size },
     sm: { width: size[1], height: size[1] },
     default: { width: size[2], height: size[2] },
     lg: { width: size[3], height: size[3] },
+    xl: { width: size[4], height: size[4] },
 });
 
 /** The share of an avatar its glyph spans. */
@@ -142,6 +143,7 @@ const glyphs = style.create({
     sm: { [icons.size]: `calc(${size[1]} * ${GLYPH_SHARE})` },
     default: { [icons.size]: `calc(${size[2]} * ${GLYPH_SHARE})` },
     lg: { [icons.size]: `calc(${size[3]} * ${GLYPH_SHARE})` },
+    xl: { [icons.size]: `calc(${size[4]} * ${GLYPH_SHARE})` },
 });
 
 /** The corners of a square avatar at each size, rounder as it grows. */
@@ -150,6 +152,7 @@ const squares = style.create({
     sm: { borderRadius: radius[2] },
     default: { borderRadius: radius[3] },
     lg: { borderRadius: radius[5] },
+    xl: { borderRadius: radius[6] },
 });
 
 /** Whether an avatar sits in a group, overlapping the one before it. */
@@ -355,7 +358,7 @@ export function AvatarFallback(properties: AvatarFallbackProperties): JSX.Elemen
     return (
         <Show when={avatar.status() === "error" || (avatar.status() === "loading" && isDue())}>
             {renderElement("span", "avatar-fallback", rest, () => {
-                // tint a person as a badge tints itself, and a space as an emblem's tile
+                // fill it with the color of the person or space
                 const tint = avatar.color();
 
                 return [
@@ -363,12 +366,7 @@ export function AvatarFallback(properties: AvatarFallbackProperties): JSX.Elemen
                     state.framed,
                     styles.fallback,
                     glyphs[avatar.size()],
-                    tint !== undefined &&
-                        (avatar.shape() === "square" &&
-                        tint !== "foreground" &&
-                        tint !== "background"
-                            ? styles.tinted(brightFill(swatches[tint].seed), TILE_INK)
-                            : styles.tinted(swatches[tint].solid, swatches[tint].label)),
+                    tint !== undefined && styles.tinted(swatches[tint].solid, swatches[tint].label),
                 ];
             })}
         </Show>
