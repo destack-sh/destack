@@ -76,6 +76,11 @@
         outline-offset: var(--destack-stroke-border);
     }
 
+    /* leave out the ring browsers draw around a drawing that a pointer focused */
+    svg:focus:not(:focus-visible) {
+        outline: none;
+    }
+
     /* draw a select with the browser's customizable select, so its arrow and picker take the theme */
     select,
     ::picker(select) {
