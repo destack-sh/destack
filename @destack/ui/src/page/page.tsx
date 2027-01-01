@@ -15,6 +15,7 @@ import { t } from "@destack/locale";
 import { type ElementProperties, renderElement } from "../render/index.ts";
 import { ANCHOR_SCROLLER, AnchorContext, useEntryScroll } from "../scroll-area/anchor.ts";
 import { ScrollerContext } from "../scroll-area/scroller.ts";
+import { createScrollLine, scrollLine } from "../position/index.ts";
 import { bleed } from "./bleed.stylex.ts";
 import { icons } from "../icon/icons.stylex.ts";
 
@@ -202,8 +203,12 @@ export const PageMain = defineComponent({
             <div
                 data-slot="page-main"
                 {...{ [ANCHOR_SCROLLER]: "" }}
-                ref={setScroller}
-                {...style.attrs(styles.main, properties.margin === "list" && styles.list)}
+                ref={[setScroller, createScrollLine()]}
+                {...style.attrs(
+                    styles.main,
+                    scrollLine.start,
+                    properties.margin === "list" && styles.list,
+                )}
             >
                 <ScrollerContext value={scroller}>
                     <AnchorContext value={reveals}>

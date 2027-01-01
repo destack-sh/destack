@@ -104,7 +104,7 @@ import {
     useInspectorList,
 } from "./list.tsx";
 import { contentMarker } from "../card/marker.stylex.ts";
-import { touchLines } from "../position/index.ts";
+import { createScrollLine, scrollLine, touchLines } from "../position/index.ts";
 
 /** The styles of an inspector. */
 const styles = style.create({
@@ -187,12 +187,13 @@ export function Inspector(properties: InspectorElementProperties): JSX.Element {
     // set its fields and text small, as a dense sheet of properties
     return (
         <FieldSizeContext value="sm">
-            {renderElement("div", "inspector", properties, [
-                contentMarker,
-                text.sm,
-                touchLines,
-                styles.inspector,
-            ])}
+            {renderElement(
+                "div",
+                "inspector",
+                properties,
+                [contentMarker, text.sm, touchLines, styles.inspector, scrollLine.start],
+                { ref: createScrollLine() },
+            )}
         </FieldSizeContext>
     );
 }

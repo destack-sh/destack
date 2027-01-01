@@ -42,7 +42,7 @@ import { icons, weights } from "../icon/icons.stylex.ts";
 import { KbdShortcut } from "../kbd/index.ts";
 import { Tooltip, TooltipContent, TooltipTrigger } from "../tooltip/index.ts";
 import { Input, type InputProperties } from "../input/index.ts";
-import { touch } from "../position/index.ts";
+import { createScrollLine, scrollLine, touch } from "../position/index.ts";
 import {
     type ElementProperties,
     mergeProperties,
@@ -323,7 +323,13 @@ export function PanelFooter(
 export function PanelContent(
     properties: PanelElementProperties<JSX.HTMLAttributes<HTMLDivElement>>,
 ): JSX.Element {
-    return renderElement("div", "panel-content", bounded(properties), styles.content);
+    return renderElement(
+        "div",
+        "panel-content",
+        bounded(properties),
+        [styles.content, scrollLine.ends],
+        { ref: createScrollLine() },
+    );
 }
 
 /** Render a search or filter field of a panel, an input sized to it. */

@@ -2,6 +2,7 @@ export * from "./anchor.tsx";
 export * from "./container.ts";
 export * from "./fade.ts";
 export * from "./keyboard.ts";
+export * from "./line.ts";
 export * from "./narrow.ts";
 export * from "./popover.ts";
 export * from "./position.ts";

@@ -28,6 +28,7 @@ import {
     useContext,
 } from "@destack/view";
 import { type FrameBadge } from "@destack/view/frame";
+import { createScrollLine, scrollLine } from "../position/index.ts";
 import { present } from "@destack/schema";
 import { swatches } from "@destack/theme/swatch";
 import type { SwatchName } from "@destack/style";
@@ -468,7 +469,8 @@ export function RailContent(properties: RailElementProperties<HTMLDivElement>): 
                 return <AsyncBoundary fallback={null}>{properties.children}</AsyncBoundary>;
             },
         }),
-        styles.content,
+        [styles.content, scrollLine.ends],
+        { ref: createScrollLine() },
     );
 }
 
