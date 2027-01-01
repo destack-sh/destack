@@ -5763,4 +5763,6 @@ export const TAGS: Readonly<Partial<Record<(typeof ICON_NAMES)[number], readonly
     "flowchart-collate": ["hourglass", "order"],
     "flowchart-sort": ["diamond", "order"],
     "flowchart-card": ["corner", "cut", "punched"],
+    "pen-tool-plus": ["add anchor", "bezier", "insert", "node"],
+    "pen-tool-minus": ["bezier", "delete anchor", "node", "remove"],
 };
