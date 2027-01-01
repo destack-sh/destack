@@ -251,24 +251,16 @@ export function ObjectLayoutOptionsGroup(properties: {
 
 /** Render the choice of display, among those the type's fields derive. */
 export function ObjectLayoutOptionsDisplay(): JSX.Element {
-    // group a board by an ordered field
+    // fit the grouping to the display
     const locale = useLocale();
     const options = useOptions();
-    const relations = useObjectRelations(() => options.object);
-    const grouping = () => {
-        const groupings = options.object.groupings({}, relations());
-        const ordered = groupings.find(
-            ({ name }) => options.object.field(name)?.isOrdered === true,
-        );
-
-        return (ordered ?? groupings[0])?.name;
-    };
+    const grouping = useGrouping();
 
     // list the displays with their kinds
     const displays = () => options.object.displays;
     const kinds = () => [...new Set(displays().map(({ kind }) => kind))];
 
-    // show the first display of a kind, a board by the first grouping without one
+    // show the first display of a kind, grouped as it draws
     const show = (kind: string) => {
         // find the display
         const display = present(
@@ -276,13 +268,7 @@ export function ObjectLayoutOptionsDisplay(): JSX.Element {
             `the display '${kind}'`,
         );
 
-        // group a board
-        const by = grouping();
-        const isGrouped = Layout.values(options.layout).length > 0;
-
-        return ["board", "chart"].includes(display.kind) && !isGrouped && by !== undefined
-            ? options.arrange({ display, groupBy: [{ field: by, by: "value" }] })
-            : options.arrange({ display });
+        return options.arrange({ display, ...grouping.fitting(display) });
     };
 
     return (

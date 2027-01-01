@@ -49,6 +49,15 @@ export function useOptions(): ObjectLayoutOptionsValue {
     return options;
 }
 
+/** Group by a time and split each period by some groupings. */
+function byTime(time: ActionInput, inner: readonly Grouping[]) {
+    return {
+        groupBy: [{ field: time.name, by: "relative" as const }, ...inner],
+        orderBy: { [time.name]: time.type.kind === "time" ? ("desc" as const) : ("asc" as const) },
+        collapsed: [],
+    };
+}
+
 /** Read and change what the layout groups by: a value, or a time. */
 export function useGrouping() {
     // offer times outside a board
@@ -67,13 +76,6 @@ export function useGrouping() {
         ...(needed() === "period" ? [] : values()),
         ...(needed() === "value" ? [] : times()),
     ];
-
-    // group by a time, which only a chart splits further
-    const byTime = (time: ActionInput, inner: readonly Grouping[]) => ({
-        groupBy: [{ field: time.name, by: "relative" as const }, ...(isChart() ? inner : [])],
-        orderBy: { [time.name]: time.type.kind === "time" ? ("desc" as const) : ("asc" as const) },
-        collapsed: [],
-    });
 
     return {
         choices,
@@ -104,16 +106,40 @@ export function useGrouping() {
                 grouping === undefined || (grouping === "period" ? times() : values()).length > 0
             );
         },
-        /** Group as a form of a chart draws, nothing where the layout already does. */
+        /** Group as a display draws, nothing where the layout already does. */
         fitting: (
-            form: ObjectChartForm,
+            display: ObjectDisplay,
         ): Partial<Pick<LayoutArrangement, "groupBy" | "orderBy" | "collapsed">> => {
-            // leave a grouping that fits
+            // group by the values there are, else by an ordered one
             const { groupBy = [] } = options.layout;
             const isPeriod = Layout.period(options.layout) !== undefined;
-            const grouping = ObjectChartForm.groupings[form];
-            const isFitting = groupBy.length > 0 && isPeriod === (grouping === "period");
-            if (grouping === undefined || isFitting) {
+            const byValue = () => {
+                // find both
+                const inner = groupBy.filter(({ by }) => by === "value");
+                const first = values().find(
+                    ({ name }) => options.object.field(name)?.isOrdered === true,
+                );
+                const value = (first ?? values()[0])?.name;
+
+                return inner.length === 0 && value !== undefined
+                    ? [{ field: value, by: "value" as const }]
+                    : inner;
+            };
+
+            // leave out the split of a period, which only a chart draws
+            const isBoard = display.kind === "board";
+            if (display.kind !== "chart" && !isBoard) {
+                return isPeriod && groupBy.length > 1
+                    ? { groupBy: groupBy.slice(0, 1), collapsed: [] }
+                    : {};
+            }
+
+            // leave a grouping that fits
+            const grouping = isBoard ? "value" : ObjectChartForm.groupings[display.form];
+            const isFitting =
+                groupBy.length > 0 &&
+                (grouping === undefined || isPeriod === (grouping === "period"));
+            if (isFitting || (!isBoard && display.form === "number")) {
                 return {};
             }
 
@@ -123,14 +149,8 @@ export function useGrouping() {
 
                 return time === undefined ? {} : byTime(time, groupBy.slice(0, 1));
             }
-            // group by the split, else by the first value
-            else {
-                const value = groupBy[1]?.field ?? values()[0]?.name;
 
-                return value === undefined
-                    ? {}
-                    : { groupBy: [{ field: value, by: "value" }], collapsed: [] };
-            }
+            return { groupBy: byValue(), collapsed: [] };
         },
         /** Read the field, none without a grouping. */
         field: () => options.layout.groupBy?.[0]?.field ?? NONE,
@@ -141,13 +161,13 @@ export function useGrouping() {
                 return options.arrange({ groupBy: undefined, collapsed: [] });
             }
 
-            // group by a time
+            // group by a time, which only a chart splits further
             const inner = (options.layout.groupBy ?? [])
                 .slice(1)
                 .filter((each) => each.field !== by);
             const time = times().find((each) => each.name === by);
             if (time !== undefined) {
-                return options.arrange(byTime(time, inner));
+                return options.arrange(byTime(time, isChart() ? inner : []));
             }
 
             // group by the field first, keeping a sub-grouping by another

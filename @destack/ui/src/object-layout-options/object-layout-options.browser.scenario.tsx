@@ -188,6 +188,33 @@ export const objectLayoutOptionsBoard = defineScenario({
     ],
 });
 
+/** Show a line of two groupings, then each display that draws fewer. */
+export const objectLayoutOptionsLine = defineScenario({
+    of: noteOptions,
+    interaction: viewInteraction,
+    name: "line",
+    from: objectLayoutOptionsNotes,
+    parameters: {},
+    when: ["List", "Board", "Table", "Calendar"].flatMap((name) => [
+        { click: { role: "radio" as const, name: "Board" } },
+        { click: { role: "radio" as const, name: "Chart" } },
+        {
+            click: {
+                role: "radio" as const,
+                name: "Line",
+                within: { role: "radiogroup" as const, name: "Style" },
+            },
+        },
+        {
+            click: { role: "radio" as const, name },
+            then: [
+                { count: { css: "[role=radio][aria-checked=true]" }, is: 1 },
+                { text: { css: "[role=radio][aria-checked=true]" }, is: name },
+            ],
+        },
+    ]),
+});
+
 /** Order the notes by when they are due, then clear the order again. */
 export const objectLayoutOptionsOrdering = defineScenario({
     of: noteOptions,

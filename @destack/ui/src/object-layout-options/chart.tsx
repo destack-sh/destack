@@ -82,7 +82,7 @@ export function ObjectLayoutOptionsChart(): JSX.Element {
         options.arrange({
             display: chart,
             ...(chart.total === undefined ? {} : { totals: totals() }),
-            ...grouping.fitting(chart.form),
+            ...grouping.fitting(chart),
         });
 
     // measure only what adds up to a whole in a donut
