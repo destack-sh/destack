@@ -106,23 +106,17 @@ export class BrowserDevice<
             return opened;
         };
 
-        // serve the tabs as the person, and cache store descriptions across tabs until reconnect
+        // serve the tabs as the person, and describe a store once for the tabs reading at a time
         const { remote } = options;
         const descriptions = new Map<string, ReturnType<ObjectRemote["describe"]>>();
         const describe: ObjectRemote["describe"] = (scope) => {
-            // reuse an in-flight or resolved description, evicting on failure
-            let pending = descriptions.get(scope);
-            if (pending === undefined) {
-                pending = remote.describe(scope).catch((error: unknown) => {
-                    if (descriptions.get(scope) === pending) {
-                        descriptions.delete(scope);
-                    }
-                    throw error;
-                });
-                descriptions.set(scope, pending);
-            }
+            // join a read under way
+            const reading =
+                descriptions.get(scope) ??
+                remote.describe(scope).finally(() => descriptions.delete(scope));
+            descriptions.set(scope, reading);
 
-            return pending;
+            return reading;
         };
         const described = new DeviceDescriptions(
             {
@@ -139,11 +133,7 @@ export class BrowserDevice<
                 node: client,
                 remote: {
                     ...client.$store.asRemote(Caller.of(options.caller)),
-                    reconnect: () => {
-                        descriptions.clear();
-
-                        return remote.reconnect();
-                    },
+                    reconnect: () => remote.reconnect(),
                     describe: (scope, signal) => described.describe(scope, signal),
                     declarations: (scope, build, kind, signal) =>
                         remote.declarations(scope, build, kind, signal),
