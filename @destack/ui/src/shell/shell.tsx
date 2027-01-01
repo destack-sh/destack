@@ -749,8 +749,12 @@ export function ShellToggle(
 ): JSX.Element {
     const shell = useShell();
 
+    // leave a phone's screen to what covers the app
+    const isShown = () =>
+        shell.has(properties.region) && !(shell.size() === "compact" && shell.isCovered());
+
     return (
-        <Show when={shell.has(properties.region)}>
+        <Show when={isShown()}>
             <Button
                 {...omit(properties, "region")}
                 isIconOnly
