@@ -290,6 +290,7 @@ export const FileItem = defineComponent({
             "file",
             "source",
             "upload",
+            "isLoading",
             "error",
             "layout",
             "size",
@@ -505,26 +506,27 @@ export function FileItemIcon(
     );
 }
 
-/** Render how far a file is sent as a ring, nothing for one that is not on its way. */
+/** Render how far a file is sent or read as a ring, nothing for a file at rest. */
 export function FileItemProgress(properties: {
     /** Its label, to send the file by default. */
     readonly "aria-label"?: string;
     /** The StyleX styles applied after its own. */
     readonly xstyle?: style.Styles;
 }): JSX.Element {
-    // turn until the first part arrived
+    // turn while the file loads, and until the first bytes arrive
     const item = useFileItem();
     const locale = useLocale();
+    const isLoading = (): boolean => item.status === "loading";
     const isStarting = (): boolean => item.share === 0 && item.status === "sending";
+    const label = (): string =>
+        locale().render(isLoading() ? t`Loading ${item.file.name}` : t`Sending ${item.file.name}`);
 
     return (
         <Show when={item.isWaiting}>
             <Progress
                 data-slot="file-item-progress"
-                aria-label={
-                    properties["aria-label"] ?? locale().render(t`Sending ${item.file.name}`)
-                }
-                value={isStarting() ? undefined : Math.round(item.share * 100)}
+                aria-label={properties["aria-label"] ?? label()}
+                value={isLoading() || isStarting() ? undefined : Math.round(item.share * 100)}
                 xstyle={[styles.ring, item.layout === "card" && styles.ringCard, properties.xstyle]}
             >
                 <ProgressCircle />
@@ -767,6 +769,8 @@ function describe(item: FileItemState, locale: Localization): string {
     const { file, status } = item;
     if (item.isFailed) {
         return describeFailure(item, locale);
+    } else if (status === "loading") {
+        return locale.render(t.context("option")`Loading`);
     } else if (item.isWaiting) {
         const word = locale.render(
             status === "paused" ? t.context("option")`Paused` : t.context("option")`Sending`,

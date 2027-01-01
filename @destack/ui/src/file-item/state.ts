@@ -28,6 +28,8 @@ export interface FileItemOptions {
     readonly source?: string | Blob | undefined;
     /** The upload sending it, absent once its object has it. */
     readonly upload?: Upload | undefined;
+    /** Whether the file loads, such as from another service. */
+    readonly isLoading?: boolean | undefined;
     /** Why it could not be sent: a refusal, or the app's own words, its upload's by default. */
     readonly error?: Refusal | string | undefined;
     /** How it is laid out. */
@@ -83,9 +85,16 @@ export class FileItemState {
         return this.#options.size;
     }
 
-    /** Whether it is there, on its way, paused, cancelled or failed. */
-    get status(): UploadStatus {
-        return this.#options.error === undefined ? (this.#progress()?.status ?? "done") : "failed";
+    /** Whether the file is there, loading, sending, paused, cancelled or failed. */
+    get status(): UploadStatus | "loading" {
+        // read a failure, then a read, then the upload
+        if (this.#options.error !== undefined) {
+            return "failed";
+        } else if (this.#options.isLoading === true) {
+            return "loading";
+        }
+
+        return this.#progress()?.status ?? "done";
     }
 
     /** The share of its bytes that arrived, from 0 to 1. */
@@ -108,9 +117,9 @@ export class FileItemState {
         return this.status === "failed" || this.status === "cancelled";
     }
 
-    /** Whether it is on its way, paused or not. */
+    /** Whether the file is loading or sending, paused or not. */
     get isWaiting(): boolean {
-        return this.status === "sending" || this.status === "paused";
+        return ["loading", "sending", "paused"].includes(this.status);
     }
 
     /** Whether a person can open it. */

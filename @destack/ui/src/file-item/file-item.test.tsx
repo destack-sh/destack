@@ -136,6 +136,22 @@ test("follow an upload", () => {
     });
 });
 
+test("show a file being read", () => {
+    const [isLoading, setLoading] = createSignal(true);
+    render(() => <FileItem file={PHOTO} source="/tram.jpg" isLoading={isLoading()} />);
+    flush();
+    const loading = shown();
+    const label = labelOf(document.querySelector("[data-slot=file-item-progress]"));
+    setLoading(false);
+    flush();
+
+    expect({ loading, label, done: shown() }).toEqual({
+        loading: ["loading", "Loading", null, undefined],
+        label: "Loading tram.jpg",
+        done: ["done", "JPG · 1.1 MB", undefined, "/tram.jpg"],
+    });
+});
+
 test("open on a plain click", () => {
     let count = 0;
     render(() => <FileItem file={PHOTO} source="/tram.jpg" onOpen={() => void (count += 1)} />);
