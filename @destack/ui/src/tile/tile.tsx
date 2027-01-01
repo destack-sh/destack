@@ -15,16 +15,17 @@ import {
     type ProgressProperties,
 } from "../progress/index.ts";
 import { type ElementProperties, renderElement } from "../render/index.ts";
+import { tiles } from "./tile.stylex.ts";
 import { Hint } from "../tooltip/index.ts";
 
 /** The room beside a tile's media, for a title of about ten characters. */
 const TILE_ROOM = space[4];
 
 /** The width of a tile: its media and the room on both sides. */
-const TILE_WIDTH = `calc(${size[4]} + 2 * ${TILE_ROOM})`;
+const TILE_WIDTH = `calc(${tiles.size} + 2 * ${TILE_ROOM})`;
 
 /** The size of a tile's icon: the share of its media that a rail's icon has of its tile. */
-const ICON_SIZE = `calc(${size[4]} * 0.55)`;
+const ICON_SIZE = `calc(${tiles.size} * 0.55)`;
 
 /** The hairline around a tile's media. */
 const RING = `inset 0 0 0 ${stroke.border} ${tile.ring}`;
@@ -65,18 +66,19 @@ const styles = style.create({
         borderRadius: radius[4],
         color: color.foreground,
         textDecoration: "none",
+        pointerEvents: "auto",
     },
     // stand as a tile of the rail, with its fill under the pointer
     media: {
         position: "relative",
-        inlineSize: size[4],
-        blockSize: size[4],
-        borderRadius: radius[6],
+        inlineSize: tiles.size,
+        blockSize: tiles.size,
+        borderRadius: tiles.radius,
         boxShadow: {
-            default: `${RING}, inset 0 0 0 ${size[4]} transparent`,
+            default: `${RING}, inset 0 0 0 ${tiles.size} transparent`,
             ":is([data-slot=tile]:hover *)": {
                 default: null,
-                [media.hover]: `${RING}, inset 0 0 0 ${size[4]} ${color.selected}`,
+                [media.hover]: `${RING}, inset 0 0 0 ${tiles.size} ${color.selected}`,
             },
         },
         [icons.size]: ICON_SIZE,
@@ -112,6 +114,16 @@ const styles = style.create({
         overflow: "hidden",
         textOverflow: "ellipsis",
         whiteSpace: "nowrap",
+    },
+});
+
+/** The sizes a grid gives the media of its tiles. */
+export const tileSizes = style.create({
+    small: { [tiles.size]: size[2], [tiles.radius]: radius[4] },
+    medium: { [tiles.size]: size[4], [tiles.radius]: radius[6] },
+    large: {
+        [tiles.size]: `calc(1.5 * ${size[4]})`,
+        [tiles.radius]: `calc(1.5 * ${radius[6]})`,
     },
 });
 
