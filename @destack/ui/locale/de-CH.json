@@ -38,6 +38,7 @@
                 "src/command/command.tsx",
                 "src/dialog/dialog.tsx",
                 "src/history/history.tsx",
+                "src/overlay/action.ts",
                 "src/palette/palette.tsx",
                 "src/peek/peek.tsx",
                 "src/popover/popover.tsx",
