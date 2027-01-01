@@ -46,6 +46,7 @@ const MARKS: Readonly<Record<string, string>> = {
     "exclamation-point":
         '<path d="M12 3.5v11"/><path d="M13.1 18.5a1.1 1.1 0 1 1 -2.2 0a1.1 1.1 0 1 1 2.2 0Z" fill="currentColor" stroke="none"/>',
     diagonal: '<path d="M17 7 7 17"/>',
+    pen: '<path d="M8.11 12.35L15.89 4.58A2.5 2.5 0 0 1 19.42 8.11L11.65 15.89L5.1 18.9Z"/>',
     "question-mark":
         '<path d="M8.5 8.5a3.5 3.5 0 1 1 4.9 3.2c-.85.4-1.4 1.25-1.4 2.2v.85"/><path d="M13.1 18.5a1.1 1.1 0 1 1 -2.2 0a1.1 1.1 0 1 1 2.2 0Z" fill="currentColor" stroke="none"/>',
     info: '<path d="M12 9.5v11"/><path d="M13.1 5.5a1.1 1.1 0 1 1 -2.2 0a1.1 1.1 0 1 1 2.2 0Z" fill="currentColor" stroke="none"/>',
