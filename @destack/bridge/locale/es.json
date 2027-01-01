@@ -103,6 +103,11 @@
             "locations": ["src/object/source.ts"],
             "translation": ".input {$count :number} .match $count one {{fuente}} * {{fuentes}}"
         },
+        "2al69klq1g6qm": {
+            "source": "Could not open the file",
+            "locations": ["src/object/record.ts"],
+            "translation": "No se ha podido abrir el archivo"
+        },
         "2hy9spw7n01lk": {
             "source": "Follow",
             "context": "action",
@@ -220,6 +225,12 @@
             "source": "Cannot reach {$title}.",
             "locations": ["src/object/source.ts"],
             "translation": "No se puede acceder a {$title}."
+        },
+        "ju5ozht3bz2s": {
+            "source": "Open the file",
+            "context": "action",
+            "locations": ["src/object/record.ts"],
+            "translation": "Abrir el archivo"
         },
         "k5n6s86eumab": {
             "source": "Follow calendars, contacts and other records of external providers.",

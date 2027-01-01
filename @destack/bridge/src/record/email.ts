@@ -32,6 +32,25 @@ export const EmailRecord = defineRecord({
         preview: schema.string(),
         /** The text as Markdown, absent for an email written in the space. */
         content: schema.string().exactOptional(),
+        /** The HTML as it came, absent for a plain text and an email written in the space. */
+        html: schema.string().exactOptional(),
+        /** The files at the provider. */
+        attachments: schema
+            .array(
+                schema.object({
+                    /** The key in the email. */
+                    key: schema.string().min(1),
+                    /** The name. */
+                    name: schema.string().min(1),
+                    /** The media type. */
+                    type: schema.string().min(1),
+                    /** The size in bytes. */
+                    size: schema.number().int().nonnegative(),
+                    /** The Content-ID by which the HTML shows it, empty for none. */
+                    contentId: schema.string(),
+                }),
+            )
+            .exactOptional(),
         /** The Message-ID of the email it replies to. */
         inReplyTo: schema.string().exactOptional(),
         /** The Message-IDs of the earlier emails in the conversation, oldest first. */

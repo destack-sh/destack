@@ -153,6 +153,40 @@ export const RestoreInput = DeleteInput.omit({ version: true });
 /** The input of `restore`. */
 export type RestoreInput = schema.Infer<typeof RestoreInput>;
 
+/** The input of `read`. */
+export const ReadInput = schema.object({
+    /** The address of the calendar or list. */
+    address: schema.string().min(1),
+    /** The key of the record. */
+    key: schema.string().min(1),
+    /** The key of the file in the record. */
+    file: schema.string().min(1),
+});
+/** The input of `read`. */
+export type ReadInput = schema.Infer<typeof ReadInput>;
+
+/** The answer of `read`: where the bytes of a file are. */
+export const Download = schema.object({
+    kind: schema.literal("file"),
+    /** The name. */
+    name: schema.string().min(1),
+    /** The media type. */
+    type: schema.string().min(1),
+    /** The size in bytes. */
+    size: schema.number().int().nonnegative(),
+    /** The path below the API, or below the public address. */
+    path: schema.string(),
+    /** The JSON property that has the bytes in base64url, null for an answer of plain bytes. */
+    property: schema.string().min(1).nullable(),
+});
+/** The answer of `read`: where the bytes of a file are. */
+export type Download = schema.Infer<typeof Download>;
+
+/** The answer of `read` for a file that the provider does not have. */
+export const Missing = schema.object({ kind: schema.literal("missing") });
+/** The answer of `read` for a file that the provider does not have. */
+export type Missing = schema.Infer<typeof Missing>;
+
 /** What a watch needs to end at the provider, such as the identifier of a channel. */
 const WatchState = schema.jsonObject();
 
@@ -256,6 +290,8 @@ export type Step = schema.Infer<typeof Step>;
 const CollectionMethods = schema.object({
     /** List changes since a cursor. */
     list: schema.object({}),
+    /** Find a file of a record. */
+    read: schema.object({}).exactOptional(),
     /** Create a record. */
     create: schema
         .object({
@@ -321,6 +357,9 @@ const MAX_AT_ONCE = 6;
 /** The methods of a collection in a manifest. */
 type CollectionMethods = schema.Infer<typeof CollectionMethods>;
 
+/** The methods of a handler that the collection has to declare. */
+const METHOD_NAMES = ["read", "create", "update", "delete", "restore", "watch"] as const;
+
 /** The name of the import that sends requests. */
 export const FETCH = "fetch";
 
@@ -381,6 +420,11 @@ export interface CollectionHandler<Cursor = unknown> {
         },
         context: CollectionContext,
     ) => Promise<CursorListing<Cursor> | Busy | Expired>;
+    /** Find a file of a record, whose bytes the host reads. */
+    readonly read?: (
+        input: ReadInput,
+        context: CollectionContext,
+    ) => Promise<Download | Missing | Busy>;
     /** Create a record, or run its next step. */
     readonly create?: (
         input: CreateInput,
@@ -401,6 +445,7 @@ export interface CollectionHandler<Cursor = unknown> {
 /** A call of a collection's code. */
 export const CollectionCall = schema.discriminatedUnion("method", [
     schema.object({ method: schema.literal("list"), input: ListInput }),
+    schema.object({ method: schema.literal("read"), input: ReadInput }),
     schema.object({ method: schema.literal("write"), input: BatchInput }),
     schema.object({ method: schema.literal("watch"), input: WatchInput }),
     schema.object({ method: schema.literal("unwatch"), input: UnwatchInput }),
@@ -501,7 +546,7 @@ export class CollectionType<Cursor = unknown> implements Declaration {
     handle(handler: CollectionHandler<Cursor>): CollectionExport {
         // require code for exactly the declared methods
         const { name, description } = this;
-        for (const method of ["create", "update", "delete", "restore", "watch"] as const) {
+        for (const method of METHOD_NAMES) {
             if ((description.methods[method] === undefined) !== (handler[method] === undefined)) {
                 throw new TypeError(
                     `handler of '${name}' is invalid: '${method}' must be declared`,
@@ -518,6 +563,11 @@ export class CollectionType<Cursor = unknown> implements Declaration {
             const context = this.#context(input.address, call);
             if (method === "list") {
                 return JsonValue.of(await this.#list(handler, input, context));
+            } else if (method === "read") {
+                const { read = this.#refuse } = handler;
+                const answer = await BusyError.catch(async () => await read(input, context));
+
+                return JsonValue.of(schema.union([Download, Missing, Busy]).parse(answer));
             } else if (method === "write") {
                 return await this.#write(handler, input, call);
             } else if (method === "watch") {
@@ -662,6 +712,8 @@ export class CollectionType<Cursor = unknown> implements Declaration {
 const METHODS = {
     /** List changes since a cursor. */
     list: () => ({}),
+    /** Find a file of a record. */
+    read: () => ({}),
     /** Create a record. */
     create: ({ records }: { readonly records?: readonly RecordType[] } = {}) =>
         records === undefined ? {} : { types: records.map((record) => record.reference) },
@@ -717,7 +769,7 @@ export function defineCollection<Cursor = never>(
     const declared = methods(METHODS);
 
     // require paths for the changes of an account
-    const isChanging = Object.keys(declared).some((method) => method !== "list");
+    const isChanging = Object.keys(declared).some((method) => !["list", "read"].includes(method));
     if (account !== undefined && isChanging !== paths.length > 0) {
         throw new TypeError(
             `collection '${name}' is invalid: changes need paths, and paths changes`,

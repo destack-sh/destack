@@ -9,6 +9,7 @@ import { TestObjectStore } from "@destack/object/test";
 import { PackageId } from "@destack/package";
 import { type ObjectReference, Scope } from "@destack/sync";
 import { expect, refusal, test } from "@destack/test";
+import { testSimulation } from "@destack/test/world";
 import { type LoanAccount, Provider } from "./provider.ts";
 
 /** The person who lends an account. */
@@ -61,6 +62,58 @@ const LEASE = {
 function problem(name: string): string[] {
     return ["SERVICE_UNAVAILABLE", "SOURCE_UNAVAILABLE", `source is unavailable: '${name}'`];
 }
+
+test("read files at the origin of a public address only", async () => {
+    // serve a file, and read the file at a path below the address
+    const simulation = testSimulation();
+    const requested: string[] = [];
+    simulation.network.server("files.example.org").http({
+        hostname: "files.example.org",
+        port: 443,
+        fetch: ({ url }) => {
+            requested.push(url);
+
+            return new Response("roses");
+        },
+    });
+    const { network, clock, crypto, telemetry } = simulation.environment("machine");
+    const read = async (path: string) => {
+        const answer = { kind: "file", name: "map", type: "text/plain", size: 5, property: null };
+        const provider = new Provider(
+            {
+                network,
+                clock,
+                crypto,
+                telemetry,
+                run: async () => await Promise.resolve({ ...answer, path }),
+                lease: async () => await Promise.reject(new Error("address is public")),
+                webhook: { address: async () => await Promise.resolve(undefined) },
+            },
+            { packageId: FILES, name: "event" },
+            "https://files.example.org",
+            undefined,
+        );
+
+        return await provider.read({ key: "a", file: "map" }, new AbortController().signal);
+    };
+    const { name, type } = await read("/map");
+    const refused = "address of file 'map' is invalid: must be inside the collection";
+
+    expect({
+        found: { name, type },
+        outside: [await refusal(read(".example.com/map")), await refusal(read(":8443/map"))].map(
+            (each) => each.slice(1, 3),
+        ),
+        requested,
+    }).toEqual({
+        found: { name: "map", type: "text/plain" },
+        outside: [
+            ["ADDRESS_INVALID", refused],
+            ["ADDRESS_INVALID", refused],
+        ],
+        requested: ["https://files.example.org/map"],
+    });
+});
 
 test("lease an account for its person, app and bridge only", async () => {
     // store a loan for the calendar

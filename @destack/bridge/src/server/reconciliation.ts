@@ -1,12 +1,12 @@
 import { AccessContext, Grant, type Manager, principal } from "@destack/access";
 import { loan } from "@destack/connection/object";
 import { and, eq, inArray, isNotNull, type Row, Table } from "@destack/db";
-import type { Snapshot, Transaction } from "@destack/db/database";
+import type { BlobUpload, Snapshot, Transaction } from "@destack/db/database";
 import { Failure } from "@destack/error";
 import { type Condition, type ObjectReconciliation, Report, SYNCED } from "@destack/object";
 import type { ObjectStore } from "@destack/object/server";
 import { DeclarationReference } from "@destack/package/declare";
-import { type JsonObject, nth, Uuid } from "@destack/schema";
+import { type JsonObject, nth, present, Uuid } from "@destack/schema";
 import { type Call, ObjectReference, RequestId, Scope, Subject } from "@destack/sync";
 import {
     type CollectionRecord,
@@ -600,6 +600,29 @@ export class SourceReconciliation {
         }
     }
 
+    /** Store the HTML of some records as files at once, and return the records with the files. */
+    async #store(
+        declaration: SourceDeclaration,
+        records: readonly CollectionRecord[],
+    ): Promise<readonly CollectionRecord[]> {
+        // make the files
+        const made: CollectionRecord[] = [];
+        const uploads: BlobUpload[] = [];
+        for (const each of records) {
+            const mapping = present(declaration.mapping(each.type), "the mapping of a record");
+            const files = await mapping.files(each.values, this.store, this.#environment.crypto);
+            made.push({ ...each, values: files.values });
+            uploads.push(...files.uploads);
+        }
+
+        // put the missing blobs in one pack
+        if (uploads.length > 0) {
+            await this.store.blobs.put(uploads);
+        }
+
+        return made;
+    }
+
     /** Write records in steps, and return the waiting records. */
     async #write(
         declaration: SourceDeclaration,
@@ -607,7 +630,10 @@ export class SourceReconciliation {
         isMarked: boolean,
     ): Promise<readonly CollectionRecord[]> {
         // skip unlisted types
-        const listed = records.filter(({ type }) => declaration.mapping(type) !== undefined);
+        const listed = await this.#store(
+            declaration,
+            records.filter(({ type }) => declaration.mapping(type) !== undefined),
+        );
 
         // refuse duplicate keys
         const keys = new Set(listed.map(({ key }) => key));
@@ -733,10 +759,17 @@ export class SourceReconciliation {
                         await this.#write(declaration, answer.parents, false);
                     }
 
+                    // store the files of the record
+                    const written = answer.kind === "written" ? answer.record : null;
+                    const [item = null] = await this.#store(
+                        declaration,
+                        written === null ? [] : [written],
+                    );
+
                     // store the answer
                     await this.#reconcile(declaration, id, async (run) => {
                         if (answer.kind === "written") {
-                            await run.accept(change.method, answer.record, change.values);
+                            await run.accept(change.method, item, change.values);
                         } else if (answer.kind === "started") {
                             run.progress(answer.progress, change.values ?? {});
                         } else if (
@@ -1054,43 +1087,22 @@ export class SourceReconciliation {
 
     /** Open the provider with the source's account, or without one. */
     async #provider(declaration: SourceDeclaration): Promise<Provider> {
-        // read a public address
-        const { loan: lent, collection, address, delegator } = this.row;
-        if (lent === null) {
-            return new Provider(this.#environment, collection, address, undefined, declaration);
-        }
-        const caller = this.store.as(source, this.now);
-        const read: Snapshot["read"] = (table) => this.store.database.snapshot().read(table);
-        const follower = await Provider.installation(
-            { read, scope: this.row.scope },
-            this.row.definition,
-        );
-        const { subject, title } = this.row;
-        const known = title === null ? null : { subject, title };
-        const leased = await this.#environment.lease(
-            lent,
-            {
-                personId: delegator.id,
-                allows: (each) => follower !== undefined && Subject.same(each, follower),
-                collection,
-                known,
-            },
-            { query: (call) => this.store.query(caller, call), read },
-        );
-
-        // refuse another account
-        if (known !== null && !Provider.isSame(known, leased.lent)) {
-            throw unavailable("Unauthorized");
+        // open the provider, without a loan for a public address
+        const { now } = this;
+        const context = { store: this.store, row: this.row, now };
+        const { provider, leased } = await Provider.open(this.#environment, context, declaration);
+        if (leased === null) {
+            return provider;
         }
 
         // store who the account is, and go on with a new loan of it
         const id = loan.identifier(leased.loan.id);
         this.#loanId = id;
-        if (id !== lent.id || title !== leased.lent.title) {
+        if (id !== this.row.loan?.id || this.row.title !== leased.lent.title) {
             await this.#observe(undefined, { ...leased.lent, loan: { ...leased.loan, id } });
         }
 
-        return new Provider(this.#environment, collection, address, leased.account, declaration);
+        return provider;
     }
 
     /** Store a problem, and wait longer after each failure. */

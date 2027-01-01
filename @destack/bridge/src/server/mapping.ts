@@ -1,8 +1,16 @@
 import { principal } from "@destack/access";
-import { Chunk, type ObjectType, TextSpan } from "@destack/object";
+import type { BlobUpload } from "@destack/db/database";
+import { Chunk, ObjectFile, type ObjectType, TextSpan } from "@destack/object";
 import { Markdown } from "@destack/object/markdown";
 import type { DeclarationReference } from "@destack/package/declare";
-import { canonicalize, type JsonObject, JsonValue, present, schema } from "@destack/schema";
+import {
+    canonicalize,
+    type DigestCrypto,
+    type JsonObject,
+    JsonValue,
+    present,
+    schema,
+} from "@destack/schema";
 import { ObjectReference } from "@destack/sync";
 import { type Row, Table } from "@destack/db";
 import type { Snapshot } from "@destack/db/database";
@@ -10,6 +18,9 @@ import type { MappingDescription } from "../declare/source.ts";
 import { BridgeError } from "../error/error.ts";
 import { RecordKey } from "../record/record.ts";
 import type { RecordLookup } from "./lookup.ts";
+
+/** The name and the media type of a file with the HTML of a record. */
+const HTML_FILE = { name: "index.html", type: "text/html" };
 
 /** The mapping between a record type and an object type. */
 export class RecordMapping {
@@ -82,6 +93,26 @@ export class RecordMapping {
         return this.fields.filter(
             (name) => this.#writable.includes(name) && (fields?.includes(name) ?? true),
         );
+    }
+
+    /** Make files of the HTML of a record, with the blobs to put before the record is stored. */
+    async files(
+        values: JsonObject,
+        store: Parameters<typeof ObjectFile.text>[2],
+        crypto: DigestCrypto,
+    ): Promise<{ readonly values: JsonObject; readonly uploads: readonly BlobUpload[] }> {
+        // make a file of each text
+        const made: Record<string, JsonValue> = {};
+        const uploads: BlobUpload[] = [];
+        for (const [name, value] of Object.entries(values)) {
+            if (this.formats[name] === "html" && typeof value === "string") {
+                const written = await ObjectFile.text(value, HTML_FILE, store, crypto);
+                made[name] = JsonValue.of(written.file);
+                uploads.push(...written.uploads);
+            }
+        }
+
+        return { values: { ...values, ...made }, uploads };
     }
 
     /** Convert the values of a record to values of its object. */

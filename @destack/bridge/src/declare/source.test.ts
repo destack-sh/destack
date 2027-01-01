@@ -139,6 +139,24 @@ test("refuse an unknown field", async () => {
     ]);
 });
 
+test("refuse HTML outside a file field", async () => {
+    // map the description of an event to a string field
+    const declared = refusal(() =>
+        defineSource({
+            name: "event",
+            object: event,
+            record: EventRecord,
+            fields: ["title", { name: "description", format: "html" }],
+        }),
+    );
+
+    expect(await declared).toEqual([
+        "BAD_REQUEST",
+        "SOURCE_INVALID",
+        "source 'event' is invalid: 'description' must be a file field",
+    ]);
+});
+
 test("refuse a type without a create method", async () => {
     // map records to a type that nobody creates
     const note = defineObject(

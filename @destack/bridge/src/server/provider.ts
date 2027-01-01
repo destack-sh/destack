@@ -16,6 +16,7 @@ import {
     type MethodCallOf,
 } from "@destack/object";
 import { TelemetryScope } from "@destack/telemetry";
+import type { ObjectStore } from "@destack/object/server";
 import type { ServerContext } from "@destack/object/workload";
 import { DeclarationReference } from "@destack/package/declare";
 import { type JsonObject, JsonValue, nth, schema } from "@destack/schema";
@@ -33,6 +34,9 @@ import {
     FETCH,
     Listing,
     type ListInput,
+    Missing,
+    type ReadInput,
+    Download,
     ProviderRequest,
     type RecordWrite,
     Watch,
@@ -43,19 +47,25 @@ import {
 import { SOURCE_KIND } from "../declare/source.ts";
 import { BridgeError } from "../error/error.ts";
 import type { SourceProblem } from "../object/problem.ts";
-import type {
-    ProviderAppearance,
-    ProviderDescription,
-    BridgePackage,
+import {
+    type BridgePackage,
+    type ProviderAppearance,
+    type ProviderDescription,
+    type Source,
     source,
 } from "../object/source.ts";
 import { PublicFile } from "./file.ts";
 import { SourceAccount } from "./account.ts";
+import type { SourceDeclaration } from "./declaration.ts";
+import { EncodedFile } from "./encoded.ts";
 import { problemOf, unavailable } from "./problem.ts";
 import type { SourceWebhook } from "./webhook.ts";
 
 /** A minute in milliseconds. */
 const MINUTE = 60_000;
+
+/** The most bytes of a file: Gmail accepts emails of 50 MB. */
+const MAX_FILE_BYTES = 50_000_000;
 
 /** The accounts that publish bridges. */
 const { account: publisher } = accountPackage.objects;
@@ -154,6 +164,49 @@ export class Provider {
         return schema.union([Listing, Busy, Expired]).parse(answer);
     }
 
+    /** Find a file of a record and read the bytes, refusing a file that is too large. */
+    async read(
+        input: Omit<ReadInput, "address">,
+        signal: AbortSignal,
+    ): Promise<Pick<Download, "name" | "type"> & { readonly body: AsyncIterable<Uint8Array> }> {
+        // find the file
+        const found = schema.union([Download, Missing, Busy]).parse(await this.#run("read", input));
+        if (found.kind !== "file") {
+            throw unavailable(found.kind === "busy" ? "Unreachable" : "Missing");
+        } else if (found.size > MAX_FILE_BYTES) {
+            throw BridgeError.of(
+                "FILE_SIZE_INVALID",
+                `file '${input.file}' is invalid: larger than ${MAX_FILE_BYTES} bytes`,
+            );
+        }
+
+        // request the bytes within the limit
+        const { name, type, path, property } = found;
+        const account = this.#account;
+        const url = `${account?.resource ?? this.#address}${path}`;
+        if (!this.#covers({ url })) {
+            throw BridgeError.of(
+                "ADDRESS_INVALID",
+                `address of file '${input.file}' is invalid: must be inside the collection`,
+            );
+        }
+        await this.#pace(signal);
+        const request = new Request(url, { signal });
+        const response = await (account === undefined
+            ? PublicFile.fetch(url, request, this.#environment)
+            : account.fetch(request, this.#environment));
+
+        // require a success
+        const problem = problemOf(response.status);
+        if (problem !== undefined || response.body === null || !response.ok) {
+            await response.body?.cancel();
+            throw unavailable(problem ?? "Invalid");
+        }
+        const body = property === null ? response.body : EncodedFile.read(response.body, property);
+
+        return { name, type, body: limited(body, MAX_FILE_BYTES) };
+    }
+
     /** List the first page for a preview, refusing a busy provider. */
     async preview(values: JsonObject): Promise<Listing> {
         const answer = await this.list({ cursor: null, values });
@@ -244,12 +297,8 @@ export class Provider {
             // require the account's API and paths, or the host of the address
             const asked = ProviderRequest.parse(sent);
             const { url, headers = {}, method: verb = "GET", body, change } = asked;
-            const isCovered =
-                account === undefined
-                    ? URL.parse(url)?.host === new URL(address).host && verb === "GET"
-                    : account.covers(asked, this.#paths);
             last.host = URL.parse(url)?.host ?? "";
-            if (!isCovered) {
+            if (!this.#covers(asked)) {
                 last.error = BridgeError.of(
                     "ADDRESS_INVALID",
                     `request '${verb}' '${url}' is invalid: must be inside the collection`,
@@ -339,6 +388,63 @@ export class Provider {
             );
             throw unavailable(problem, error);
         }
+    }
+
+    /** Open the provider of a source, with the account, null for a public address. */
+    static async open(
+        environment: ProviderEnvironment,
+        {
+            store,
+            row,
+            now,
+        }: { readonly store: ObjectStore; readonly row: Source; readonly now: number },
+        declaration: SourceDeclaration,
+    ): Promise<{
+        readonly provider: Provider;
+        readonly leased: Awaited<ReturnType<typeof Provider.lease>> | null;
+    }> {
+        // read a public address
+        const { loan: lent, collection, address, delegator, subject, title } = row;
+        if (lent === null) {
+            const provider = new Provider(environment, collection, address, undefined, declaration);
+
+            return { provider, leased: null };
+        }
+
+        // lease the account for the app
+        const caller = store.as(source, now);
+        const read: Snapshot["read"] = (table) => store.database.snapshot().read(table);
+        const follower = await Provider.installation({ read, scope: row.scope }, row.definition);
+        const known = title === null ? null : { subject, title };
+        const leased = await environment.lease(
+            lent,
+            {
+                personId: delegator.id,
+                allows: (each) => follower !== undefined && Subject.same(each, follower),
+                collection,
+                known,
+            },
+            { query: (call) => store.query(caller, call), read },
+        );
+
+        // refuse another account
+        if (known !== null && !Provider.isSame(known, leased.lent)) {
+            throw unavailable("Unauthorized");
+        }
+
+        return {
+            provider: new Provider(environment, collection, address, leased.account, declaration),
+            leased,
+        };
+    }
+
+    /** Report whether a request stays in the account's API, or at the origin of the address. */
+    #covers(request: ProviderRequest): boolean {
+        const { url, method = "GET" } = request;
+
+        return this.#account === undefined
+            ? URL.parse(url)?.origin === new URL(this.#address).origin && method === "GET"
+            : this.#account.covers(request, this.#paths);
     }
 
     /** Wait for the next request within the limit. */
@@ -743,4 +849,22 @@ function reportErrors(
         },
         cancel: async (reason) => await reader.cancel(reason),
     });
+}
+
+/** Pass bytes on up to a limit. */
+async function* limited(
+    body: AsyncIterable<Uint8Array>,
+    limit: number,
+): AsyncGenerator<Uint8Array, void> {
+    let size = 0;
+    for await (const each of body) {
+        size += each.byteLength;
+        if (size > limit) {
+            throw BridgeError.of(
+                "FILE_SIZE_INVALID",
+                `file is invalid: larger than ${limit} bytes`,
+            );
+        }
+        yield each;
+    }
 }

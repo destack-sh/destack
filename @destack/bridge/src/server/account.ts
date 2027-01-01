@@ -69,6 +69,11 @@ export class SourceAccount {
         }
     }
 
+    /** The base URL of the API. */
+    get resource(): string {
+        return this.#lease.resource;
+    }
+
     /** Report whether a request reads the account's API, or changes one of some paths. */
     covers(
         { url, method = "GET", headers = {} }: ProviderRequest,

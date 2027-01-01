@@ -12,6 +12,9 @@ import {
     type CollectionType,
     type CreateInput,
     defineCollection,
+    type Missing,
+    type ReadInput,
+    type Download,
     SOURCE_KIND,
     SourceDescription,
     type Write,
@@ -19,7 +22,8 @@ import {
 import bridgePackage from "../package.ts";
 import type { RecordType } from "../record/index.ts";
 import { controlSource } from "../server/control.ts";
-import { Provider } from "../server/provider.ts";
+import { recordServer } from "../server/load.ts";
+import { Provider, type ProviderEnvironment } from "../server/provider.ts";
 import { SourceWebhook } from "../server/webhook.ts";
 import recordHandler from "../object/record.handler.ts";
 import sourceHandler from "../object/source.handler.ts";
@@ -47,6 +51,9 @@ export class TestBridge {
     /** Answer a creation, with the record by default. */
     create: (record: CollectionRecord) => Busy | Write = (record) => ({ kind: "written", record });
 
+    /** Find a file of a record, absent without `read`. */
+    read: ((input: ReadInput) => Missing | Download) | undefined;
+
     /** Create a bridge for its types of records, parents first. */
     constructor(...records: readonly RecordType[]) {
         this.#types = records;
@@ -54,12 +61,13 @@ export class TestBridge {
 
     /** The collection of public addresses. */
     get collection(): CollectionType {
-        const { creates, trash } = this;
+        const { creates, read, trash } = this;
 
         return defineCollection(
             { name: "public", records: this.#types },
             (method) => ({
                 list: method.list(),
+                ...(read === undefined ? {} : { read: method.read() }),
                 ...(creates.length === 0 ? {} : { create: method.create({ records: creates }) }),
                 ...(trash === undefined
                     ? {}
@@ -114,7 +122,7 @@ export class TestBridge {
 
     /** Serve the bridge package, which lists the records for every address. */
     async package(crypto: Crypto) {
-        const { trash } = this;
+        const { read, trash } = this;
         const handle = this.collection.handle({
             list: async () =>
                 await Promise.resolve({
@@ -123,6 +131,9 @@ export class TestBridge {
                     next: { kind: "later", cursor: null },
                     isCreatable: this.creates.length > 0,
                 }),
+            ...(read === undefined
+                ? {}
+                : { read: async (input) => await Promise.resolve(read(input)) }),
             ...(this.creates.length === 0
                 ? {}
                 : { create: async (input) => await this.#create(input) }),
@@ -143,23 +154,26 @@ export class TestBridge {
             handle: bridgePackage,
             build: await testBuild(bridgePackage, crypto),
             server: defineServer(bridgePackage, (context) => {
+                // answer for the providers
                 const { environment } = context;
                 const webhook = new SourceWebhook(context);
+                const providers: ProviderEnvironment = {
+                    network: environment.network,
+                    clock: environment.clock,
+                    crypto: environment.crypto,
+                    telemetry: environment.telemetry,
+                    webhook,
+                    lease: async (...given) => await Provider.lease(...given),
+                    run: async (_packageId, _reference, input, imports) =>
+                        await handle(nth(input, 0), answerOf(imports)),
+                };
 
                 return {
                     mounts: { webhooks: webhook.fetch },
                     handlers: [recordHandler, sourceHandler],
                     objects: {
-                        source: sourceServer({
-                            network: environment.network,
-                            clock: environment.clock,
-                            crypto: environment.crypto,
-                            telemetry: environment.telemetry,
-                            webhook,
-                            lease: async (...given) => await Provider.lease(...given),
-                            run: async (_packageId, _reference, input, imports) =>
-                                await handle(nth(input, 0), answerOf(imports)),
-                        }),
+                        record: recordServer(providers),
+                        source: sourceServer(providers),
                     },
                     kinds: [
                         {

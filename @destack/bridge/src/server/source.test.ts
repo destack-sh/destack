@@ -4,17 +4,20 @@ import {
     accessRelationship,
     AccessContext,
     Caller,
+    installedPackage,
     permission,
     type Permission,
     principal,
     Role,
+    subjectSet,
     through,
+    union,
 } from "@destack/access";
 import { TestAccess } from "@destack/access/test";
 import { Account, space } from "@destack/account/object";
 import { connection, loan } from "@destack/connection/object";
 import connectionPackage from "@destack/connection/package";
-import { eq, sql, Table, TABLE } from "@destack/db";
+import { blobPackTable, eq, sql, Table, TABLE } from "@destack/db";
 import type { DatabaseConnection } from "@destack/db/database";
 import { TaskGroup } from "@destack/environment";
 import { Failure } from "@destack/error";
@@ -31,7 +34,9 @@ import {
     defineObject,
     defineWebhook,
     field,
+    file,
     nested,
+    ObjectFile,
     type ObjectType,
     Package,
     PackageMount,
@@ -73,7 +78,8 @@ import { WAKE_BURST, WAKE_INTERVAL, WATCHED_INTERVAL } from "../object/source.ts
 import bridgePackage from "../package.ts";
 import { defineRecord, RecordKey } from "../record/index.ts";
 import { controlSource } from "./control.ts";
-import { Provider } from "./provider.ts";
+import { recordServer } from "./load.ts";
+import { Provider, type ProviderEnvironment } from "./provider.ts";
 import { SourceWebhook } from "./webhook.ts";
 import recordHandler from "../object/record.handler.ts";
 import sourceHandler from "../object/source.handler.ts";
@@ -262,6 +268,7 @@ const letter = defineObject(
                 .immutable()
                 .labeled(t.context("label")`agenda`),
             text: field.string().labeled(t.context("label")`text`),
+            page: field.file().optional().hidden(),
             state: field
                 .enum({
                     draft: { title: t.context("option")`Draft` },
@@ -278,9 +285,13 @@ const letter = defineObject(
             permissions: {
                 list: permission("read"),
                 read: through("agenda", "read"),
-                write: through("agenda", "write"),
+                write: union(
+                    through("agenda", "write"),
+                    subjectSet(installedPackage, agenda.package.id, "installation", "chain"),
+                ),
             },
         },
+        attachments: [file.attach({ by: "write" })],
         traits: [
             nested({
                 in: conversation,
@@ -339,7 +350,11 @@ const ConversationRecord = defineRecord(
 const LetterRecord = defineRecord(
     {
         name: "letter",
-        values: schema.object({ text: schema.string(), state: schema.enum(["draft", "sent"]) }),
+        values: schema.object({
+            text: schema.string(),
+            state: schema.enum(["draft", "sent"]),
+            page: schema.string().exactOptional(),
+        }),
     },
     FILES,
 );
@@ -363,7 +378,7 @@ const agendaSource = defineSource(
                 object: letter,
                 record: LetterRecord,
                 root: "agenda",
-                fields: ["text", "state"],
+                fields: ["text", "state", { name: "page", format: "html" }],
                 createAt: "sendAt",
             },
         ],
@@ -624,6 +639,7 @@ const letters = defineCollection(
     },
     (method) => ({
         list: method.list(),
+        read: method.read(),
         create: method.create({ records: [LetterRecord] }),
     }),
     FILES,
@@ -637,16 +653,18 @@ const ApiLetter = schema.object({
     conversation: schema.string(),
     /** The key given to `create`. */
     key: schema.string().nullable(),
+    /** The HTML. */
+    page: schema.string().exactOptional(),
 });
 /** A letter of the API. */
 type ApiLetter = schema.Infer<typeof ApiLetter>;
 
 /** Convert a letter to the records of its conversation and itself. */
-const lettersOf = ({ id, text, conversation: at, key }: ApiLetter) => ({
+const lettersOf = ({ id, text, conversation: at, key, page }: ApiLetter) => ({
     parent: ConversationRecord.record(`conversation/${at}`, { topic: "Trip" }),
     letter: LetterRecord.record(
         `letter/${id}`,
-        { text, state: "sent" },
+        { text, state: "sent", ...(page === undefined ? {} : { page }) },
         { parent: ConversationRecord.key(`conversation/${at}`), isDeletable: false, creation: key },
     ),
 });
@@ -668,6 +686,19 @@ const handleLetters = letters.handle({
             next: { kind: "later", cursor: null },
         };
     },
+    read: async ({ key, file: name }) =>
+        await Promise.resolve(
+            name === "gone"
+                ? { kind: "missing" }
+                : {
+                      kind: "file",
+                      name,
+                      type: "text/plain",
+                      size: name === "huge" ? 60_000_000 : 5,
+                      path: `/letters/${key.split("/")[1]}/${name}`,
+                      property: "data",
+                  },
+        ),
     create: async ({ key, parent, values, progress }, { provider }) => {
         // store a draft
         if (progress === undefined) {
@@ -943,6 +974,10 @@ async function open() {
         made: number;
         /** The number of answers to lose. */
         answers: number;
+        /** The number of files read. */
+        files: number;
+        /** Whether a file stops in the middle. */
+        isStalled: boolean;
         /** The number of drafts to lose. */
         drops: number;
         /** Whether the provider is down. */
@@ -954,6 +989,8 @@ async function open() {
         drafts: new Map(),
         made: 0,
         answers: 0,
+        files: 0,
+        isStalled: false,
         drops: 0,
         isDown: false,
         onSend: undefined,
@@ -966,7 +1003,23 @@ async function open() {
 
         // list the letters
         if (request.method === "GET") {
-            return Response.json({ letters: post.letters });
+            const isFile = !pathname.endsWith("/letters");
+            post.files += isFile ? 1 : 0;
+
+            // stop in the middle of a file
+            if (isFile && post.isStalled) {
+                return new Response(
+                    new ReadableStream({
+                        start: (controller) => {
+                            controller.enqueue(new TextEncoder().encode('{ "size": 5'));
+                        },
+                    }),
+                );
+            }
+
+            return isFile
+                ? new Response('{ "size": 5, "data": "cm9wZXM\\u003d" }')
+                : Response.json({ letters: post.letters });
         }
 
         // store a draft
@@ -1347,6 +1400,39 @@ async function open() {
     const appBuild = present(builds.get(agendaPackage.id), "the build of the app");
     const { network, clock, crypto, telemetry } = environment;
     const webhook = new SourceWebhook(host);
+    const providers: ProviderEnvironment = {
+        network,
+        clock,
+        crypto,
+        telemetry,
+        lease: async (reference, options, { read }) =>
+            await Provider.lease(reference, options, {
+                read,
+                query: answersOf(options.personId, () => lost),
+            }),
+        webhook: {
+            address: async (...given) =>
+                lost.isReached ? await webhook.address(...given) : undefined,
+        },
+        run: async (_packageId, reference, input, imports) => {
+            if (!served.isInstalled) {
+                throw InstallationError.of("INSTALLATION_NOT_FOUND", "installation not found");
+            }
+
+            // end the isolate of the run
+            if (served.lost > 0) {
+                served.lost -= 1;
+                throw Failure.error({
+                    code: "SERVICE_UNAVAILABLE",
+                    domain: "@destack/machine",
+                    reason: "ISOLATE_UNAVAILABLE",
+                    message: "isolate is unavailable: ended",
+                });
+            }
+
+            return await run(reference, input, imports);
+        },
+    };
     const objects = await TestObjectStore.open({
         simulation,
         release: async (_view, _scope, packageId) => builds.get(packageId),
@@ -1366,44 +1452,8 @@ async function open() {
                         mounts: { webhooks: webhook.fetch },
                         handlers: [recordHandler, sourceHandler],
                         objects: {
-                            source: sourceServer({
-                                network,
-                                clock,
-                                crypto,
-                                telemetry,
-                                lease: async (reference, options, { read }) =>
-                                    await Provider.lease(reference, options, {
-                                        read,
-                                        query: answersOf(options.personId, () => lost),
-                                    }),
-                                webhook: {
-                                    address: async (...given) =>
-                                        lost.isReached
-                                            ? await webhook.address(...given)
-                                            : undefined,
-                                },
-                                run: async (_packageId, reference, input, imports) => {
-                                    if (!served.isInstalled) {
-                                        throw InstallationError.of(
-                                            "INSTALLATION_NOT_FOUND",
-                                            "installation not found",
-                                        );
-                                    }
-
-                                    // end the isolate of the run
-                                    if (served.lost > 0) {
-                                        served.lost -= 1;
-                                        throw Failure.error({
-                                            code: "SERVICE_UNAVAILABLE",
-                                            domain: "@destack/machine",
-                                            reason: "ISOLATE_UNAVAILABLE",
-                                            message: "isolate is unavailable: ended",
-                                        });
-                                    }
-
-                                    return await run(reference, input, imports);
-                                },
-                            }),
+                            record: recordServer(providers),
+                            source: sourceServer(providers),
                         },
                         kinds: [
                             {
@@ -3900,21 +3950,21 @@ test("keep an account source on an account", async () => {
     const { running, connect, follow, ada, scope } = await open();
     await using _ = running;
     await connect();
-    const file = await follow();
+    const publicSource = await follow();
     const { source: sources } = ada.client(bridgePackage);
     const lent = nth(await sources.findMany({ scope, where: { address: "mine" } }), 0);
 
     // refuse a change between account and file
     const refusals = [
         await refusal(sources.connect({ spaceId: scope, id: lent.id })),
-        await refusal(sources.connect({ spaceId: scope, id: file.id, loan: LOAN })),
+        await refusal(sources.connect({ spaceId: scope, id: publicSource.id, loan: LOAN })),
     ];
-    await sources.connect({ spaceId: scope, id: file.id });
+    await sources.connect({ spaceId: scope, id: publicSource.id });
     const { loan: kept } = await sources.connect({ spaceId: scope, id: lent.id, loan: LOAN });
     expect({ refusals: refusals.map(([, , message]) => message), kept }).toEqual({
         refusals: [
             `source '${lent.id}' is invalid: must keep reading with 'an account'`,
-            `source '${file.id}' is invalid: must keep reading with 'a public address'`,
+            `source '${publicSource.id}' is invalid: must keep reading with 'a public address'`,
         ],
         kept: LOAN,
     });
@@ -4107,7 +4157,7 @@ test("refuse a report without the token", async () => {
     await using _ = running;
     lost.isReached = true;
     await connect();
-    const file = await follow();
+    const publicSource = await follow();
     await settle();
     const { source: sources } = ada.client(bridgePackage);
     const { id } = nth(await sources.findMany({ scope, where: { address: "mine" } }), 0);
@@ -4138,7 +4188,7 @@ test("refuse a report without the token", async () => {
         read: await report(id, token, "GET"),
         unsigned: await report(id, undefined),
         wrong: await report(id, "0".repeat(64)),
-        other: await report(file.id, token),
+        other: await report(publicSource.id, token),
         unknown: await report("source-01996ab0-0000-7000-8000-00000000f000", token),
         signed: await report(id, token),
     };
@@ -4598,6 +4648,7 @@ async function openLetters() {
         running,
         simulation,
         objects,
+        ada,
         scope,
         place,
         post,
@@ -4675,6 +4726,139 @@ test("send a letter into a conversation", async () => {
         id,
         1,
     ]);
+});
+
+test("read the page and the files of a letter once", async () => {
+    // read a letter with a page twice
+    const { running, scope, all, records, objects, wait, post } = await openLetters();
+    await using _ = running;
+    const page = "<p>Hi</p>";
+    post.letters.push({ id: "a", text: "Hi", conversation: "trip", key: null, page });
+    await wait(HOUR);
+    const found = present(
+        (await all.findMany({ scope })).find(({ text }) => text === "Hi"),
+        "the letter",
+    );
+    const content = present(found.page, "the page");
+    const bytes = await Array.fromAsync(ObjectFile.read(content, objects.store.blobs));
+    await wait(HOUR);
+
+    // open a file as two people at once, then again
+    const row = present(
+        (await records.findMany({ scope })).find(({ parent }) => parent.id === found.id),
+        "the record",
+    );
+    const target = { spaceId: scope, id: row.id };
+    const both = await Promise.all([
+        records.load({ ...target, file: "map" }),
+        records.load({ ...target, file: "map" }),
+    ]);
+    const again = await records.load({ ...target, file: "map" });
+    const files = await objects.store.database.snapshot().read(file.table).findMany({});
+
+    expect({
+        page: [content.name, content.type, new TextDecoder().decode(bytes[0])],
+        revision: (await all.findMany({ scope })).find(({ id }) => id === found.id)?.revision,
+        ids: [...both, again].map((each) => each.file.id),
+        files: files.map(({ id, name, parent, content: { size } }) => [id, name, parent.id, size]),
+        read: post.files,
+        gone: (await refusal(records.load({ ...target, file: "gone" }))).slice(0, 3),
+        huge: (await refusal(records.load({ ...target, file: "huge" }))).slice(1, 3),
+    }).toEqual({
+        page: ["index.html", "text/html", page],
+        revision: found.revision,
+        ids: Array.from({ length: 3 }, () => again.file.id),
+        files: [[again.file.id, "map", found.id, 5]],
+        read: 1,
+        gone: ["SERVICE_UNAVAILABLE", "SOURCE_UNAVAILABLE", "source is unavailable: 'Missing'"],
+        huge: ["FILE_SIZE_INVALID", "file 'huge' is invalid: larger than 50000000 bytes"],
+    });
+});
+
+test("load a file without a change of its letter", async () => {
+    // read a letter with a page, and list the letter again
+    const { running, simulation, scope, all, records, objects, wait, post, ada } =
+        await openLetters();
+    await using _ = running;
+    const { database } = objects.store;
+    const page = "<p>Hi</p>";
+    post.letters.push({ id: "a", text: "Hi", conversation: "trip", key: null, page });
+
+    // read the letter, the history and the packs that no log locks
+    const read = async () => ({
+        letter: (await all.findMany({ scope })).find(({ text }) => text === "Hi"),
+        history: (
+            await database.snapshot().read(objectPackage.objects.revision.table).findMany({})
+        ).filter(({ parent }) => parent.type === "letter"),
+        packs: (await database.snapshot().read(blobPackTable).findMany({})).filter(
+            ({ until }) => until <= simulation.clock.now(),
+        ),
+    });
+    await wait(HOUR);
+    const before = await read();
+    await wait(HOUR);
+    const listed = await read();
+
+    // open a file of the letter
+    const found = present(before.letter, "the letter");
+    const row = present(
+        (await records.findMany({ scope })).find(({ parent }) => parent.id === found.id),
+        "the record",
+    );
+    const target = { spaceId: scope, id: row.id, file: "map" };
+    const first = await records.load(target);
+    const loaded = await read();
+
+    // delete the file, and open the file again
+    const { file: files } = ada.client(objectPackage);
+    const { id } = first.file;
+    await files.delete({ scope, parent: row.parent, id });
+    const again = await records.load(target);
+    const rows = await database.snapshot().read(file.table).findMany({});
+
+    expect({
+        listed,
+        loaded: { letter: loaded.letter, history: loaded.history },
+        again: again.file.id,
+        files: rows.map((each) => [each.id, each.name]),
+    }).toEqual({
+        listed: before,
+        loaded: { letter: before.letter, history: before.history },
+        again: id,
+        files: [[id, "map"]],
+    });
+});
+
+test("stop a file that does not come in time", async () => {
+    // open a file that stops in the middle
+    const { running, simulation, scope, all, records, wait, post } = await openLetters();
+    await using _ = running;
+    post.letters.push({ id: "a", text: "Hi", conversation: "trip", key: null });
+    await wait(HOUR);
+    const found = (await all.findMany({ scope })).find(({ text }) => text === "Hi");
+    const row = present(
+        (await records.findMany({ scope })).find(({ parent }) => parent.id === found?.id),
+        "the record",
+    );
+    const target = { spaceId: scope, id: row.id, file: "map" };
+    post.isStalled = true;
+    const stopped = refusal(records.load(target));
+    await simulation.run(simulation.clock.now() + MINUTE);
+    const error = await stopped;
+
+    // open the file again once the provider answers
+    post.isStalled = false;
+    const loaded = await records.load(target);
+
+    expect({ error: error.slice(0, 3), read: post.files, type: loaded.file.type }).toEqual({
+        error: [
+            "SERVICE_UNAVAILABLE",
+            "SOURCE_UNAVAILABLE",
+            "source is unavailable: 'Unreachable'",
+        ],
+        read: 2,
+        type: "file",
+    });
 });
 
 test("cancel and plan a letter again", async () => {

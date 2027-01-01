@@ -7,7 +7,7 @@ import { BridgeError } from "../error/error.ts";
 import type { RecordType } from "../record/record.ts";
 
 /** The format of a field: a plain value or Markdown. */
-const FieldFormat = schema.enum(["same", "markdown"]);
+const FieldFormat = schema.enum(["same", "markdown", "html"]);
 
 /** The mapping from a record type to an object type. */
 export const MappingDescription = schema.object({
@@ -45,7 +45,7 @@ export const SOURCE_KIND = defineKind({ name: "source", description: SourceDescr
 /** A mapped field: its name, or its name and format. */
 type MappingField<Values extends schema.Schema> =
     | (keyof schema.Infer<Values> & string)
-    | { readonly name: keyof schema.Infer<Values> & string; readonly format: "markdown" };
+    | { readonly name: keyof schema.Infer<Values> & string; readonly format: "markdown" | "html" };
 
 /** The mapping that an app declares. */
 export interface MappingDefinition<
@@ -166,6 +166,17 @@ function describe(
         throw BridgeError.of(
             "SOURCE_INVALID",
             `source '${source}' is invalid: unknown field '${unknown}'`,
+        );
+    }
+
+    // require a file field for HTML
+    const other = [...formats].find(
+        ([field, format]) => format === "html" && object.fields[field]?.source.builder !== "file",
+    );
+    if (other !== undefined) {
+        throw BridgeError.of(
+            "SOURCE_INVALID",
+            `source '${source}' is invalid: '${other[0]}' must be a file field`,
         );
     }
 

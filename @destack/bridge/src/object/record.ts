@@ -2,9 +2,10 @@ import { none, permission, through } from "@destack/access";
 import { space } from "@destack/account/object";
 import { Expression, type SelectRecord } from "@destack/db";
 import { argument, plural, t } from "@destack/locale";
-import { defineObject, field, nested } from "@destack/object";
+import { defineObject, field, nested, ObjectFile } from "@destack/object";
 import { DeclarationReference } from "@destack/package/declare";
 import { schema } from "@destack/schema";
+import { ObjectReference } from "@destack/sync";
 import { RefusalReason } from "../declare/collection.ts";
 import { source } from "./source.ts";
 
@@ -137,6 +138,27 @@ export const record = defineObject(
                 /** The time of the deletion at the provider. */
                 goneAt: schema.number().nullable().exactOptional(),
             }),
+        }),
+        /** Fetch a file of the record once, and add the file to the object. */
+        load: method.mutation({
+            title: t.context("action")`Open the file`,
+            failure: t`Could not open the file`,
+            icon: "file-down",
+            permission: "read",
+            isHidden: true,
+            input: schema.object({
+                /** The key of the file in the record. */
+                file: schema.string().min(1),
+            }),
+            output: schema.object({
+                /** The file. */
+                file: ObjectReference,
+            }),
+            prepared: schema.object({
+                /** The new content, null for a file that the object has. */
+                content: ObjectFile.nullable(),
+            }),
+            isPredicted: false,
         }),
         /** Send a refused change again, a creation from its last step. */
         retry: method.mutation({

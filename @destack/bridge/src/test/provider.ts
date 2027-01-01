@@ -10,8 +10,11 @@ import {
     Expired,
     Listing,
     type ListInput,
+    Missing,
     ProviderRequest,
     type ProviderResponse,
+    type ReadInput,
+    Download,
     type RecordWrite,
     type RestoreInput,
     type UnwatchInput,
@@ -63,6 +66,13 @@ export class TestProvider {
     /** List a page. */
     async list(input: Omit<ListInput, "address">): Promise<Listing | Busy | Expired> {
         return schema.union([Listing, Busy, Expired]).parse(await this.#call("list", { ...input }));
+    }
+
+    /** Find a file of a record. */
+    async read(input: Omit<ReadInput, "address">): Promise<Download | Missing | Busy> {
+        const answer = await this.#call("read", { ...input });
+
+        return schema.union([Download, Missing, Busy]).parse(answer);
     }
 
     /** Create a record. */
