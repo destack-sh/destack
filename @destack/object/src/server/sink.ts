@@ -25,7 +25,7 @@ import {
     ReadSet,
     type Snapshot,
 } from "@destack/db/database";
-import { canonicalize, Digest, schema, present } from "@destack/schema";
+import { canonicalize, Digest, JsonValue, schema, present } from "@destack/schema";
 import { ObjectQueryInput } from "../replica/replica.ts";
 import * as sync from "@destack/sync";
 import * as dataflow from "@destack/sync/dataflow";
@@ -76,6 +76,15 @@ export class ObjectSink {
     #tablesByScope:
         | { readonly stamp: string; readonly scopes: Map<string, ReadonlySet<Table>> }
         | undefined;
+    /** Active replica of each followed request, keyed by name and scope, dropped on unfollow. */
+    readonly #active = new Map<
+        string,
+        {
+            subscription: sync.SubscriptionRecord;
+            replica: dataflow.Replica;
+            version: string;
+        }
+    >();
     /** Digests of unchanged replica requests, keyed by replica key and canonical payload. */
     readonly #digests = new Map<string, { readonly canonical: string; readonly digest: Digest }>();
     /** The replicas whose follow failed for good or by a fault, by key, until a later query. */
@@ -98,6 +107,21 @@ export class ObjectSink {
     /** Build a subscription's replica key from its name and scope, shared per replica. */
     static #key(subscription: Pick<sync.Subscription, "name" | "scope">): string {
         return `${subscription.name} ${subscription.scope}`;
+    }
+
+    /** Reuse the active replica of a followed subscription when its shape and catalog match. */
+    #replica(subscription: sync.SubscriptionRecord): dataflow.Replica {
+        const active = this.#active.get(ObjectSink.#key(subscription));
+        if (
+            active !== undefined &&
+            active.version === this.store.version &&
+            active.subscription.publication === subscription.publication &&
+            JsonValue.equals(active.subscription.parameters, subscription.parameters)
+        ) {
+            return active.replica;
+        }
+
+        return this.store.source.buildReplica(subscription);
     }
 
     /** Wait until some followed replicas have a watermark. */
@@ -362,7 +386,7 @@ export class ObjectSink {
         // read the replicas whose chain reads the scope, such as an enclosed room's of its home
         const chained: dataflow.Replica[] = [];
         for (const subscription of await sync.ReplicaSet.subscriptions(view, "pull")) {
-            const replica = this.store.source.buildReplica(subscription);
+            const replica = this.#replica(subscription);
             if ((await replica.chain(this.store.database)).includes(scope)) {
                 chained.push(replica);
             }
@@ -370,9 +394,7 @@ export class ObjectSink {
 
         // combine the tables and store them under the current commit version stamp
         const result = new Set([
-            ...requested.flatMap(
-                (request) => this.store.source.buildReplica(request.subscription).tables,
-            ),
+            ...requested.flatMap((request) => this.#replica(request.subscription).tables),
             ...followers.flatMap((row) => this.#followerTables(row.queries)),
             ...chained.flatMap((replica) => replica.tables),
         ]);
@@ -460,7 +482,7 @@ export class ObjectSink {
                 subscriber.publisher,
                 `the publisher of replica ${row.key}`,
             )(present(row.home, `the home of replica ${row.key}`)),
-            replica: this.store.source.buildReplica(row.subscription),
+            replica: this.#replica(row.subscription),
         }));
     }
 
@@ -925,6 +947,13 @@ export class ObjectSink {
             `the publisher of ${request.key}`,
         )(present(request.home, `the home of ${request.key}`));
         const replica = this.store.source.buildReplica(request.subscription);
+        const key = ObjectSink.#key(request.subscription);
+        const active = {
+            subscription: request.subscription,
+            replica,
+            version: this.store.version,
+        };
+        this.#active.set(key, active);
         const publication = this.store.source.publication(request.subscription);
         const { audience } = publication;
 
@@ -946,7 +975,7 @@ export class ObjectSink {
                     return this.#stream(
                         publisher,
                         { ...subscription, ...from },
-                        this.store.source.buildReplica(subscription),
+                        this.#replica(subscription),
                         stream,
                     );
                 },
@@ -963,7 +992,15 @@ export class ObjectSink {
                     lag: this.store.authorizer.schema.lag,
                     network: this.store.environment.network,
                     received: (page) => this.store.receive(page),
-                    reshape: (subscription) => this.store.source.buildReplica(subscription),
+                    reshape: (subscription) => {
+                        // replace the active replica for the reshaped subscription
+                        const reshaped = this.#replica(subscription);
+                        active.subscription = subscription;
+                        active.replica = reshaped;
+                        active.version = this.store.version;
+
+                        return reshaped;
+                    },
                     ...(wait === undefined
                         ? {}
                         : {
@@ -1018,6 +1055,11 @@ export class ObjectSink {
                 return;
             }
             throw error;
+        } finally {
+            // drop the live replica when this follow ends, aborts or closes
+            if (this.#active.get(key) === active) {
+                this.#active.delete(key);
+            }
         }
     }
 

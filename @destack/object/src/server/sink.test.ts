@@ -642,3 +642,30 @@ test("return each pushed mutation's own commit watermark", async () => {
     ).toBe(true);
     expect(watermarks[1]).toBe(result.watermark.sequence);
 });
+
+test("replace the active replica when a followed subscription reshapes", async () => {
+    // follow notebooks first, then reshape the same subscription to include notes
+    const { connect, openDevice, clock } = await serveNotes();
+    const alice = connect(users.alice);
+    const { id: parentId } = await alice.notebook.create({ spaceId, name: "Travel" });
+    const device = await openDevice(users.alice);
+    device.online();
+    const first = await device.client.notebook.findFirst({ scope: spaceId, where: { id: parentId } });
+    expect(first?.name).toBe("Travel");
+
+    // watch notes (reshapes the active followed replica) and create a note at home
+    const notes = device.client.note.findMany({ scope: spaceId });
+    const seen: string[][] = [];
+    const watching = (async () => {
+        for await (const rows of notes.watch(clock.timeout(5000))) {
+            seen.push(rows.map((row) => row.title));
+            if (rows.some((row) => row.title === "Passport")) {
+                break;
+            }
+        }
+    })();
+    await alice.note.create({ spaceId, parent: { id: parentId }, title: "Passport" });
+    await watching;
+
+    expect(seen.at(-1)).toEqual(["Passport"]);
+});

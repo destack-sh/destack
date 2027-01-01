@@ -1483,8 +1483,12 @@ export class ObjectSource {
         return this.publication(request).replica(request);
     }
 
-    /** Build the replica a request asks for of one type alone, absent where it copies none. */
-    replicaOf(request: sync.SubscriptionRecord, object: ObjectType): dataflow.Replica | undefined {
+    /** Build the replica of one type, reusing an active built replica when given. */
+    replicaOf(
+        request: sync.SubscriptionRecord,
+        object: ObjectType,
+        built?: dataflow.Replica,
+    ): dataflow.Replica | undefined {
         // narrow the queries to the type, as each copies its own and others may be undeclared yet
         const { queries } = QueriedParameters.parse(request.parameters);
         const named =
@@ -1500,12 +1504,12 @@ export class ObjectSource {
             return undefined;
         }
 
-        // build it, and take it where it copies the type's rows
+        // reuse the active replica when given, else build one, and take it where it copies the type
         const parameters =
             named === undefined
                 ? request.parameters
                 : { ...request.parameters, queries: JsonValue.of(named) };
-        const replica = this.buildReplica({ ...request, parameters });
+        const replica = built ?? this.buildReplica({ ...request, parameters });
 
         return replica.tables.includes(object.table) ? replica : undefined;
     }

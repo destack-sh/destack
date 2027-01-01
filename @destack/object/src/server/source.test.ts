@@ -595,6 +595,22 @@ test("follow equal conditions once", async () => {
     expect(where.get(mention.table)).toEqual([{ id: nth(ids, 0) }, { id: nth(ids, 1) }]);
 });
 
+test("refuse replicaOf when a subscription omits the object as a root", async () => {
+    // build a subscription that queries notes alone, not notebooks
+    const { note, notebook, scope, store } = await openChained();
+    const subscription = store.source.durablePublication.subscription({
+        name: "objects",
+        scope,
+        target: scope,
+        parameters: { queries: { notes: note.query({}) } },
+    });
+    const built = store.source.buildReplica(subscription);
+
+    // note is a root of the subscription, while notebook is not
+    expect(store.source.replicaOf(subscription, note, built)).toBe(built);
+    expect(store.source.replicaOf(subscription, notebook, built)).toBeUndefined();
+});
+
 test("refuse follows during a drain", async () => {
     // serve a space's mentions
     const simulation = testSimulation({ start: Date.UTC(2026, 9, 1) });
