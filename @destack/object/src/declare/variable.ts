@@ -195,8 +195,8 @@ export function selected<Object extends ObjectType>(
     return new ObjectInput({ object, source: "selected", where, isOptional: false });
 }
 
-/** An input that takes objects of any type: the one the person is on, or those selected. */
-export class AnyObject<Source extends "current" | "selected" = "current" | "selected"> {
+/** An input that takes objects of any type: the current one, selected ones, or a picked one. */
+export class AnyObject<Source extends ActionSource = ActionSource> {
     /** Where the objects come from. */
     readonly source: Source;
 
@@ -211,6 +211,9 @@ export const currentObject = new AnyObject("current");
 
 /** Take the objects the person selected, else the one they are on, whatever their types. */
 export const selectedObjects = new AnyObject("selected");
+
+/** Take an object of any type, which the person picks. */
+export const pickedObject = new AnyObject("picked");
 
 /** Take the nearest object of a type around the person, where it meets a condition. */
 export function current<Object extends ObjectType>(
