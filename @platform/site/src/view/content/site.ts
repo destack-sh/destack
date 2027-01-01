@@ -1,7 +1,7 @@
 import { type Message, t } from "@destack/locale";
 
-/** The one sentence that says what Destack is, shared by search and link previews. */
-export const tagline = "delete your SaaS, rewrite your software, control your stack";
+/** The site's headline, shared by search and link previews. */
+export const tagline = "own your stack";
 
 /** The site's origin, which absolute links and metadata start from. */
 export const origin = "https://destack.sh";
