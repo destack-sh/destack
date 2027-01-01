@@ -20,12 +20,6 @@
             "locations": ["src/canvas/action.ts"],
             "translation": "Verrouiller l’outil"
         },
-        "10bm92a178d6k": {
-            "source": "Leave out",
-            "context": "action",
-            "locations": ["src/facet/facet.tsx"],
-            "translation": "Exclure"
-        },
         "10d06xgbqty2l": {
             "source": "Add value",
             "context": "action",
@@ -229,6 +223,12 @@
             "context": "action",
             "locations": ["src/text-editor/actions.ts"],
             "translation": "Insérer une ligne en dessous"
+        },
+        "12rdgiu97mei4": {
+            "source": "Screens",
+            "context": "title",
+            "locations": ["src/panel/screen.tsx"],
+            "translation": "Écrans"
         },
         "12t1ezbqcpe3w": {
             "source": "condensed",
@@ -795,7 +795,7 @@
             "context": "option",
             "locations": [
                 "src/event-calendar/state.ts",
-                "src/object-layout-options/object-layout-options.tsx",
+                "src/object-layout-options/state.ts",
                 "src/timeline/header.tsx"
             ],
             "translation": "Mois"
@@ -805,6 +805,12 @@
             "context": "option",
             "locations": ["src/canvas/action.ts"],
             "translation": "Gomme"
+        },
+        "1ad2d8055ds0x": {
+            "source": "Exclude",
+            "context": "action",
+            "locations": ["src/facet/facet.tsx"],
+            "translation": "Exclure"
         },
         "1aduu68v04zbz": {
             "source": "Tracks",
@@ -841,6 +847,12 @@
             "context": "label",
             "locations": ["src/emoji-picker/emoji-picker.tsx"],
             "translation": "Choisir un emoji"
+        },
+        "1b3wv1fcg3vvc": {
+            "source": "Widgets",
+            "context": "title",
+            "locations": ["src/screen/gallery.tsx"],
+            "translation": "Widgets"
         },
         "1b4mmk4ecc86b": {
             "source": "Move to…",
@@ -957,6 +969,12 @@
             "locations": ["src/marker/marker.tsx"],
             "translation": "Si le repère se place dans le fil, au-dessus d'une ligne ou entre deux."
         },
+        "1c4vfvmmpwss2": {
+            "source": "Show all widgets",
+            "context": "action",
+            "locations": ["src/screen/inspector.tsx"],
+            "translation": "Afficher tous les widgets"
+        },
         "1c87zrr8ebwhf": {
             "source": "Jump",
             "context": "label",
@@ -971,7 +989,7 @@
         "1cfsj98qx7kd8": {
             "source": "Unread",
             "context": "label",
-            "locations": ["src/object-list/end.tsx"],
+            "locations": ["src/object-list/end.tsx", "src/widget/line.tsx"],
             "translation": "Non lu"
         },
         "1cfx1bru6ol6": {
@@ -996,6 +1014,12 @@
             "locations": ["src/canvas/action.ts"],
             "translation": "Nuage"
         },
+        "1cmm59ztvhcev": {
+            "source": "Screen",
+            "context": "title",
+            "locations": ["src/screen/action.ts"],
+            "translation": "Écran"
+        },
         "1cnqqfqrbokkx": {
             "source": "Heading {$p0}",
             "context": "label",
@@ -1013,6 +1037,12 @@
             "locations": ["src/value-field/timing.tsx"],
             "translation": ".input {$count :number} .match $count one {{minute}} * {{minutes}}"
         },
+        "1csq727jmw0by": {
+            "source": "Bars",
+            "context": "option",
+            "locations": ["src/object-layout-options/chart.tsx"],
+            "translation": "Barres"
+        },
         "1cw68cev6l51o": {
             "source": "{$p0} selected",
             "locations": ["src/action/action-bar.tsx"],
@@ -1028,6 +1058,12 @@
             "context": "label",
             "locations": ["src/avatar/object.tsx"],
             "translation": "Tout le monde dans {$account}"
+        },
+        "1d4046ddwn8t7": {
+            "source": "Display",
+            "context": "title",
+            "locations": ["src/screen/listing/setting.tsx"],
+            "translation": "Affichage"
         },
         "1d8ljxsvngbdh": {
             "source": "Picked up {$p0}, {$p1}.",
@@ -1087,6 +1123,12 @@
                 "src/reaction/object-reaction.tsx"
             ],
             "translation": "Ajouter une réaction"
+        },
+        "1e7edz5pgan24": {
+            "source": "Reset screen",
+            "context": "action",
+            "locations": ["src/screen/gallery.tsx"],
+            "translation": "Réinitialiser l’écran"
         },
         "1ea6c3jrss8mf": {
             "source": "Copy availability",
@@ -1252,6 +1294,12 @@
             "locations": ["src/value-field/auto-layout.tsx"],
             "translation": "Étirer"
         },
+        "1g1cbazt0uvh4": {
+            "source": "Add widget",
+            "context": "action",
+            "locations": ["src/screen/grid.tsx"],
+            "translation": "Ajouter un widget"
+        },
         "1g51n8uwfvxw7": {
             "source": [
                 ".input {$p1 :number}",
@@ -1300,7 +1348,10 @@
         "1gphi71ntugct": {
             "source": "Number",
             "context": "option",
-            "locations": ["src/object-properties/object-properties.tsx"],
+            "locations": [
+                "src/object-layout-options/chart.tsx",
+                "src/object-properties/object-properties.tsx"
+            ],
             "translation": "Nombre"
         },
         "1gs35icr15mr7": {
@@ -1568,7 +1619,11 @@
         "1kt0xi2rx739x": {
             "source": "Filter",
             "context": "title",
-            "locations": ["src/object-filter/actions.ts", "src/object-filter/object-filter.tsx"],
+            "locations": [
+                "src/object-filter/actions.ts",
+                "src/object-filter/object-filter.tsx",
+                "src/screen/listing/setting.tsx"
+            ],
             "translation": "Filtrer"
         },
         "1kyjpkgflez24": {
@@ -1598,6 +1653,12 @@
             "source": "Whether the slides line up across or down.",
             "locations": ["src/carousel/carousel.tsx"],
             "translation": "Si les diapositives s'alignent en travers ou vers le bas."
+        },
+        "1l68hln73z8gi": {
+            "source": "Add {$widget}",
+            "context": "action",
+            "locations": ["src/screen/gallery.tsx"],
+            "translation": "Ajouter {$widget}"
         },
         "1l735g4zyn4dn": {
             "source": "Asks for a checked radio before its form submits.",
@@ -1772,7 +1833,11 @@
         "1mwpfitu8n8q6": {
             "source": "Group",
             "context": "label",
-            "locations": ["src/backup/restore.tsx", "src/object-share/object-share.tsx"],
+            "locations": [
+                "src/backup/restore.tsx",
+                "src/object-chart/plot.tsx",
+                "src/object-share/object-share.tsx"
+            ],
             "translation": "Groupe"
         },
         "1mz0be0sw91cl": {
@@ -1822,6 +1887,12 @@
                 "src/value-field/timing.tsx"
             ],
             "translation": "Jamais"
+        },
+        "1n5s0ljhpekri": {
+            "source": "Show",
+            "context": "title",
+            "locations": ["src/screen/setting.tsx"],
+            "translation": "Afficher"
         },
         "1n606d3zfbrua": {
             "source": "Zoom out",
@@ -2815,10 +2886,7 @@
         "204s2az0kx7bx": {
             "source": "Year",
             "context": "option",
-            "locations": [
-                "src/event-calendar/state.ts",
-                "src/object-layout-options/object-layout-options.tsx"
-            ],
+            "locations": ["src/event-calendar/state.ts", "src/object-layout-options/state.ts"],
             "translation": "Année"
         },
         "20auvhsz2od71": {
@@ -3000,6 +3068,7 @@
             "locations": [
                 "src/canvas/action.ts",
                 "src/collapsible/collapsible.tsx",
+                "src/object-layout-options/chart.tsx",
                 "src/tabs/tabs.tsx"
             ],
             "translation": "Ligne"
@@ -3254,7 +3323,10 @@
         "25udgzlev3y2e": {
             "source": "Period",
             "context": "label",
-            "locations": ["src/object-layout-options/object-layout-options.tsx"],
+            "locations": [
+                "src/object-chart/plot.tsx",
+                "src/object-layout-options/object-layout-options.tsx"
+            ],
             "translation": "Période"
         },
         "25w1kqf9oyacd": {
@@ -3268,6 +3340,12 @@
             "context": "label",
             "locations": ["src/calendar/calendar.tsx"],
             "translation": "mois"
+        },
+        "2640o5g0oe6me": {
+            "source": "By {$field}",
+            "context": "title",
+            "locations": ["src/screen/listing/gallery.tsx"],
+            "translation": "Par {$field}"
         },
         "265qg7ogn74mz": {
             "source": "Sub-grouping",
@@ -3745,6 +3823,12 @@
             "locations": ["src/canvas/action.ts"],
             "translation": "Remplacer"
         },
+        "2ax0q46t71y9h": {
+            "source": "{$count} new in 7 days",
+            "context": "label",
+            "locations": ["src/object-chart/time.tsx"],
+            "translation": "{$count} en plus en 7 jours"
+        },
         "2aypf0pi8xcm4": {
             "source": "Block end",
             "context": "option",
@@ -4052,7 +4136,7 @@
         "2eld37waqf0ll": {
             "source": "Edit",
             "context": "action",
-            "locations": ["src/editable/editable.tsx"],
+            "locations": ["src/editable/editable.tsx", "src/screen/grid.tsx"],
             "translation": "Modifier"
         },
         "2erj650e5hidm": {
@@ -4132,6 +4216,12 @@
             "locations": ["src/file-item/file-item.tsx"],
             "translation": "La taille de sa ligne ou de sa carte."
         },
+        "2flqlo0c4tnjk": {
+            "source": "Settings",
+            "context": "action",
+            "locations": ["src/screen/action.ts"],
+            "translation": "Réglages"
+        },
         "2fmjrqeaceizs": {
             "source": "Wrap",
             "context": "option",
@@ -4174,7 +4264,7 @@
             "context": "option",
             "locations": [
                 "src/event-calendar/state.ts",
-                "src/object-layout-options/object-layout-options.tsx",
+                "src/object-layout-options/state.ts",
                 "src/relative-time/relative-time.tsx"
             ],
             "translation": "Jour"
@@ -4207,6 +4297,12 @@
             "context": "title",
             "locations": ["src/text-editor/actions.ts"],
             "translation": "Format"
+        },
+        "2ga8vwoqjh7wz": {
+            "source": "{$count} widgets",
+            "context": "title",
+            "locations": ["src/screen/inspector.tsx"],
+            "translation": "{$count} widgets"
         },
         "2gennmby4162g": {
             "source": "corner radius",
@@ -4424,7 +4520,8 @@
                 "src/object-table/object-table.scenario.tsx",
                 "src/object-verification/object-verification.scenario.tsx",
                 "src/panel/end.browser.scenario.tsx",
-                "src/revision/revision.browser.scenario.tsx"
+                "src/revision/revision.browser.scenario.tsx",
+                "src/screen/listing/widget.ts"
             ],
             "translation": "titre"
         },
@@ -4599,6 +4696,12 @@
                 "src/value-field/rich.tsx"
             ],
             "translation": "Blocs"
+        },
+        "2kskun45djsod": {
+            "source": "Area",
+            "context": "option",
+            "locations": ["src/object-layout-options/chart.tsx"],
+            "translation": "Aire"
         },
         "2kuwuk44twfar": {
             "source": "Resize “{$p0}”?",
@@ -5622,7 +5725,11 @@
         "2xtomy32awhy4": {
             "source": "Value",
             "context": "label",
-            "locations": ["src/motion-field/track.tsx"],
+            "locations": [
+                "src/motion-field/track.tsx",
+                "src/object-chart/plot.tsx",
+                "src/object-layout-options/chart.tsx"
+            ],
             "translation": "Valeur"
         },
         "2xx1a3rmyl5u4": {
@@ -6076,6 +6183,12 @@
             "locations": ["src/value-field/recurrence.tsx", "src/value-field/timing.tsx"],
             "translation": "À une date"
         },
+        "334nhgj8yu6ng": {
+            "source": "Running total",
+            "context": "label",
+            "locations": ["src/object-layout-options/chart.tsx"],
+            "translation": "Total cumulé"
+        },
         "3387rlvrdfip9": {
             "source": "Remove access",
             "context": "action",
@@ -6109,7 +6222,8 @@
             "locations": [
                 "src/event-calendar/repeat-dialog.tsx",
                 "src/inspector/inspector.tsx",
-                "src/object-layout-options/object-layout-options.tsx"
+                "src/object-layout-options/object-layout-options.tsx",
+                "src/screen/choice.tsx"
             ],
             "translation": "Tous"
         },
@@ -6167,6 +6281,12 @@
             "context": "label",
             "locations": ["src/canvas/comment.browser.scenario.tsx"],
             "translation": "croquis"
+        },
+        "34ib9rvj2rur7": {
+            "source": "List",
+            "context": "title",
+            "locations": ["src/screen/listing/setting.tsx", "src/screen/listing/widget.ts"],
+            "translation": "Liste"
         },
         "34ikkrp0c9m0b": {
             "source": "{$subject} from {$before} to {$after}",
@@ -6429,6 +6549,12 @@
             "locations": ["src/text-editor/handle.tsx"],
             "translation": "Ouvrir le menu du bloc"
         },
+        "37l79zwjevyva": {
+            "source": "Show only",
+            "context": "action",
+            "locations": ["src/facet/facet.tsx"],
+            "translation": "Afficher uniquement"
+        },
         "37ldhnkxs30wr": {
             "source": "{$p0} chosen",
             "locations": ["src/object-filter/object-filter.tsx"],
@@ -6456,6 +6582,12 @@
             "context": "label",
             "locations": ["src/cover/cover.tsx"],
             "translation": "sans marge intérieure"
+        },
+        "3819ed1g7xolo": {
+            "source": "New per week",
+            "context": "title",
+            "locations": ["src/screen/listing/gallery.tsx"],
+            "translation": "Nouveaux par semaine"
         },
         "381vbvu7dit11": {
             "source": "Browse apps",
@@ -7819,7 +7951,7 @@
         "3o4y15akzns2g": {
             "source": "Style",
             "context": "label",
-            "locations": ["src/value-field/stroke.tsx"],
+            "locations": ["src/object-layout-options/chart.tsx", "src/value-field/stroke.tsx"],
             "translation": "Style"
         },
         "3o6opcl2f78rr": {
@@ -7839,6 +7971,12 @@
             "context": "option",
             "locations": ["src/color-picker/name.ts"],
             "translation": "marron"
+        },
+        "3ocz09trxqvzc": {
+            "source": "Donut",
+            "context": "option",
+            "locations": ["src/object-layout-options/chart.tsx"],
+            "translation": "Anneau"
         },
         "3odqd7u6y5jw8": {
             "source": "Each tab as wide as its label.",
@@ -8078,7 +8216,7 @@
         "3radihd6jccdo": {
             "source": "Relative",
             "context": "option",
-            "locations": ["src/object-layout-options/object-layout-options.tsx"],
+            "locations": ["src/object-layout-options/state.ts"],
             "translation": "Relatif"
         },
         "3rap8yfqpaetg": {
@@ -8193,6 +8331,12 @@
                 "* {{Déplacer un peu vers la droite}}"
             ]
         },
+        "3sqxukch75wne": {
+            "source": "Number",
+            "context": "title",
+            "locations": ["src/screen/listing/gallery.tsx"],
+            "translation": "Nombre"
+        },
         "3ssnk9lw8it9j": {
             "source": "New",
             "context": "label",
@@ -8269,6 +8413,7 @@
             "locations": [
                 "src/action/action.ts",
                 "src/pane/pane.tsx",
+                "src/screen/action.ts",
                 "src/sortable/sortable.tsx",
                 "src/text-editor/actions.ts"
             ],
@@ -8725,6 +8870,7 @@
                 "src/action/action.ts",
                 "src/object-layout/actions.ts",
                 "src/object-presence/action.ts",
+                "src/screen/listing/setting.tsx",
                 "src/shell/actions.ts",
                 "src/timeline/actions.ts"
             ],
@@ -10279,6 +10425,12 @@
             "locations": ["src/revision/revision.browser.scenario.tsx"],
             "translation": "Types"
         },
+        "oxotnp1qnb0s": {
+            "source": "Frame",
+            "context": "label",
+            "locations": ["src/screen/setting.tsx"],
+            "translation": "Cadre"
+        },
         "p1jwa90f4b1p": {
             "source": "Verified until {$date}",
             "context": "label",
@@ -10587,6 +10739,12 @@
             "locations": ["src/relative-time/relative-time.tsx"],
             "translation": "Seconde"
         },
+        "s48so3keceux": {
+            "source": "Done",
+            "context": "action",
+            "locations": ["src/screen/grid.tsx"],
+            "translation": "Terminé"
+        },
         "s6ltltffq1xz": {
             "source": "Corners",
             "context": "label",
@@ -10621,7 +10779,7 @@
             "context": "option",
             "locations": [
                 "src/event-calendar/state.ts",
-                "src/object-layout-options/object-layout-options.tsx",
+                "src/object-layout-options/state.ts",
                 "src/timeline/header.tsx"
             ],
             "translation": "Semaine"
@@ -10659,6 +10817,12 @@
             "source": "Tabs in a strip over their panels, the shown one filled.",
             "locations": ["src/tabs/tabs.tsx"],
             "translation": "Onglets dans une bande au-dessus de leurs panneaux, celui affiché rempli."
+        },
+        "t6fy6gykmbwu": {
+            "source": "Frame",
+            "context": "action",
+            "locations": ["src/screen/action.ts"],
+            "translation": "Cadre"
         },
         "tadhrvnkmgzk": {
             "source": "Add shadow",
@@ -10724,6 +10888,7 @@
                 "src/glyph-picker/glyph-picker.tsx",
                 "src/object-header/object-header.tsx",
                 "src/object-properties/object-properties.tsx",
+                "src/screen/action.ts",
                 "src/value-field/cover.tsx",
                 "src/value-field/list.tsx"
             ],
@@ -10855,12 +11020,6 @@
                 "src/toggle/toggle.tsx"
             ],
             "translation": "Grand"
-        },
-        "vrigle2m7hvt": {
-            "source": "Only this",
-            "context": "action",
-            "locations": ["src/facet/facet.tsx"],
-            "translation": "Seulement ceci"
         },
         "vuwpq0qi4bm1": {
             "source": "Sort",
@@ -11079,6 +11238,12 @@
             "context": "action",
             "locations": ["src/constraint-field/constraint-field.tsx"],
             "translation": "Épingler en bas"
+        },
+        "ykbz91r3dvuf": {
+            "source": "Edit screen",
+            "context": "action",
+            "locations": ["src/screen/action.ts"],
+            "translation": "Modifier l'écran"
         },
         "ylg7466e4z9k": {
             "source": "Back 10 seconds",

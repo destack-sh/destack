@@ -8,6 +8,7 @@ import {
     ObjectRow,
     Place,
     tag,
+    screen,
     tagging,
     tracked,
     type ObjectType,
@@ -22,6 +23,7 @@ import {
     createDeferred,
     createMemo,
     createUniqueId,
+    lazy,
     onCleanup,
     For,
     type JSX,
@@ -429,8 +431,11 @@ export function InspectorSections(properties: {
     );
 }
 
-/** Render an inspector of the selection, else of the page's object or list. */
-export function InspectorPanel(properties: {
+/** The widgets of a screen, loaded once a person edits one. */
+const SpaceScreenInspector = lazy(() => import("../screen/space.tsx"));
+
+/** The sections of an inspector, as an app composes them. */
+export interface InspectorPanelProperties {
     /** The content for the objects of each type, by default all their sections. */
     readonly children?: (
         objects: Accessor<readonly ObjectReference[]>,
@@ -442,7 +447,33 @@ export function InspectorPanel(properties: {
     readonly list?: (type: ObjectType) => JSX.Element;
     /** The content on a page without an object and a list, by default a line. */
     readonly fallback?: JSX.Element;
-}): JSX.Element {
+}
+
+/** Render an inspector of the selection, else of the page's object or list. */
+export function InspectorPanel(properties: InspectorPanelProperties): JSX.Element {
+    // find a screen of the space, whose widgets a person edits here
+    const document = useDocument();
+    const shown = createMemo(() => {
+        const { object } = document();
+
+        return object !== null && screen.isTypeOf(object) ? object : undefined;
+    });
+
+    return (
+        <AsyncBoundary>
+            <Show when={shown()} fallback={<InspectorObjects {...properties} />}>
+                {(reference) => (
+                    <SpaceScreenInspector reference={reference()}>
+                        <InspectorObjects {...properties} />
+                    </SpaceScreenInspector>
+                )}
+            </Show>
+        </AsyncBoundary>
+    );
+}
+
+/** Render the sections of the selection, else of the page's object or list. */
+function InspectorObjects(properties: InspectorPanelProperties): JSX.Element {
     // read the selection, else the page's object
     const selection = useSelection();
     const document = useDocument();

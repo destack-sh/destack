@@ -1,5 +1,13 @@
+import { Place } from "@destack/object";
 import type { ObjectReference } from "@destack/sync";
-import { type JSX, useLink, useObjectAppearance, usePresences } from "@destack/view";
+import {
+    type JSX,
+    place,
+    useDocument,
+    useLink,
+    useObjectAppearance,
+    usePresences,
+} from "@destack/view";
 import { useShell } from "@destack/view/frame";
 import { ObjectTitle } from "../avatar/index.ts";
 import { ObjectIcon } from "../choice-icon/index.ts";
@@ -18,9 +26,13 @@ export function PanelMenuObject(properties: {
     const shell = useShell();
     const appearance = useObjectAppearance(() => properties.reference);
 
+    // mark the object that the page shows
+    const document = useDocument();
+    const isActive = () => document().object?.id === properties.reference.id;
+
     return (
-        <PanelMenuItem>
-            <PanelMenuButton {...link(properties.reference)}>
+        <PanelMenuItem ref={place(() => Place.current(properties.reference))}>
+            <PanelMenuButton active={isActive()} {...link(properties.reference)}>
                 <ObjectIcon reference={properties.reference} appearance={appearance()} />
                 <ObjectTitle reference={properties.reference} />
                 <PanelMenuEnd
