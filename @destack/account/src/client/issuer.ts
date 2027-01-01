@@ -59,7 +59,7 @@ import {
 import { Failure } from "@destack/error";
 import { ErrorResponse, TokenResponse, SECOND_MILLISECONDS } from "../authentication/token.ts";
 import { DEVICE_CODE, EMAIL_CODE } from "../oauth/party.ts";
-import { type SubjectToken, TOKEN_EXCHANGE } from "../oauth/exchange.ts";
+import { type SubjectToken, TOKEN_EXCHANGE } from "../oauth/subject.ts";
 import accountPackage from "../package.ts";
 import type { Region } from "../object/region.ts";
 import type { SignUp } from "../better-auth/sign-up.ts";

@@ -34,7 +34,8 @@ import { AuthorizationEndpoint, AuthorizationRequestEndpoint, codeGrant } from "
 import { assertionVerifier, bearerGrant, JWT_BEARER } from "./bearer.ts";
 import { DeviceAuthorizationEndpoint, deviceGrant, DeviceRequestEndpoint } from "./device.ts";
 import { type CodeCheck, emailGrant } from "./email.ts";
-import { exchangeGrant, TOKEN_EXCHANGE } from "./exchange.ts";
+import { exchangeGrant } from "./exchange.ts";
+import { TOKEN_EXCHANGE } from "./subject.ts";
 import { DEVICE_CODE, EMAIL_CODE } from "./party.ts";
 import { refreshGrant } from "./refresh.ts";
 import { IntrospectionEndpoint, RevocationEndpoint } from "./revocation.ts";

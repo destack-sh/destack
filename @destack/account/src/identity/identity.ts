@@ -19,7 +19,7 @@ import { UserIdentity } from "../client/user.ts";
 import accountPackage from "../package.ts";
 import type { Subject } from "@destack/sync";
 import { SECOND_MILLISECONDS, REQUEST_OBJECT_TYPE } from "../authentication/token.ts";
-import { ACCESS_TOKEN_TYPE } from "../oauth/exchange.ts";
+import { ACCESS_TOKEN_TYPE } from "../oauth/subject.ts";
 import type { ConsentRequest } from "../authentication/request.ts";
 import type { IdentityKeystore } from "./keystore.ts";
 import { AccountError } from "../error/error.ts";
