@@ -17,6 +17,7 @@ import {
     type JSX,
     omit,
     onCleanup,
+    onSettled,
     type QueryStatus,
     type Setter,
     Show,
@@ -25,6 +26,7 @@ import {
     useEnvironment,
     useLocale,
 } from "@destack/view";
+import { followElement } from "../scroll-area/anchor.ts";
 import { Scroll, scrollFade } from "../position/index.ts";
 import { Button } from "../button/index.ts";
 import { createResizeObserver } from "@destack/view/primitives/resize-observer";
@@ -1196,6 +1198,13 @@ export function WidgetItem(properties: WidgetItemProperties): JSX.Element {
     const isEditing = () => grid.properties.isEditing === true;
     const isSelected = () => grid.selected().includes(id);
     const isAlone = () => isSelected() && grid.selected().length === 1;
+
+    // show a widget that a person just added until the person moves
+    onSettled(() => {
+        const isAdded = untrack(() => isEditing() && isAlone());
+
+        return isAdded && element !== undefined ? followElement(element) : undefined;
+    });
     const draggable = new Draggable(
         {
             id,
