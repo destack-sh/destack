@@ -141,6 +141,8 @@ export interface ObjectTitleInputProperties {
     readonly row: ObjectRow;
     /** Whether it takes the focus once shown, unless a field has it, as a new page's title does. */
     readonly autofocus?: boolean;
+    /** The text while the title is empty, the name of the type by default. */
+    readonly placeholder?: string;
     /** Whether people only read it, as a preview shows it. */
     readonly readonly?: boolean;
     /**
@@ -231,6 +233,7 @@ function OwnTitleInput(properties: ObjectTitleInputProperties): JSX.Element {
                     object={object}
                     row={properties.row}
                     source={target()}
+                    placeholder={properties.placeholder ?? shown().title}
                     isAutofocus={untrack(() => properties.autofocus === true)}
                     onEnd={untrack(() => properties.onEnd)}
                 />
@@ -247,6 +250,8 @@ function TitleEditor(properties: {
     readonly row: ObjectRow;
     /** The text field storing it. */
     readonly source: TitleField;
+    /** The text while the title is empty. */
+    readonly placeholder: string;
     /** Whether it takes the focus once shown, unless a field has it. */
     readonly isAutofocus: boolean;
     /** Handle the end of a rename, undefined outside one. */
@@ -254,8 +259,8 @@ function TitleEditor(properties: {
 }): JSX.Element {
     // read the object's type and its title field, which stay for the editor's lifetime
     const { object, source, isAutofocus, onEnd } = untrack(() => ({ ...properties }));
-    const appearance = useAppearance(object);
     const { clock } = useEnvironment();
+    const locale = useLocale();
 
     // keep the row last shown for the last write
     let last = untrack(() => properties.row);
@@ -281,10 +286,6 @@ function TitleEditor(properties: {
             actions.fail(ActionRegistry.change(setter, values, null), error);
         }
     };
-
-    // read the title shown while the field is empty
-    const shown = () => appearance(properties.row);
-    const locale = useLocale();
 
     // edit the title as one line of the page's editor group
     const { name } = source;
@@ -470,7 +471,7 @@ function TitleEditor(properties: {
                     aria-label={locale().capitalize(
                         locale().render(present(label, `field ${name}`)),
                     )}
-                    placeholder={shown().title}
+                    placeholder={properties.placeholder}
                     autofocus={isAutofocus}
                     xstyle={[
                         styles.content,
