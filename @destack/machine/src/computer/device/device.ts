@@ -255,25 +255,23 @@ export class ComputerDevice<
                 }
             });
 
-        // migrate the local objects' tables beside the device store's tables, then keep the open database
+        // open the local objects beside the device store's tables, then keep the open database
         const { environment } = options;
-        const [{ DeviceReplica }, { ClientKey, NativeClient }, file] = await Promise.all([
-            import("@destack/object/device"),
+        const [{ ClientKey, NativeClient }, file] = await Promise.all([
             import("@destack/account/native"),
             ComputerDevice.#file(options.home, environment),
         ]);
         try {
-            await DeviceReplica.migrate(
-                file.database,
-                file.subject.id,
-                objects,
-                ComputerDevice.#stored(),
-            );
+            const tables = [
+                ...ComputerDevice.#stored(),
+                ...Object.values(objects).map((object) => object.table),
+            ];
             const local = await ComputerDevice.#objects(
                 file.subject,
                 file.database,
                 { login: native.login, deviceSetting, discovery },
                 environment,
+                tables,
             );
 
             // sign people in with the keychain's sessions and client keys
@@ -443,7 +441,13 @@ export class ComputerDevice<
         return tablesOf({
             packages: [objectPackage, { objects: { computer, distribution }, tables: [] }],
             follows: [],
-            tables: call.tables,
+            tables: [
+                ...call.tables,
+                native.login.table,
+                deviceSetting.table,
+                discovery.table,
+                signInHandler.object.table,
+            ],
         }).tables;
     }
 
@@ -453,6 +457,7 @@ export class ComputerDevice<
         database: SqliteDatabase,
         objects: Objects,
         environment: Environment,
+        tables: readonly Table[] = ComputerDevice.#stored(),
     ): Promise<DeviceClient<Objects>> {
         const { DeviceReplica } = await import("@destack/object/device");
 
@@ -460,6 +465,7 @@ export class ComputerDevice<
             environment,
             database,
             objects,
+            tables,
             scope: subject.id,
             caller: subject,
             device: subject,
@@ -953,7 +959,6 @@ export class ComputerDevice<
 
         // follow them as their owner until the stack closes: the device's own as the device, else as the machine in its partition
         const scope = isLocal ? this.id : machineId;
-        await DeviceReplica.migrate(database, scope, objects);
 
         // connect to their store, closed after the client
         const path = PackageMount.path(first.package.id);
@@ -1030,7 +1035,6 @@ export class ComputerDevice<
             ...(this.#templates === undefined ? {} : { images: this.#templates }),
         });
         stack.defer(() => database.close());
-        await DeviceReplica.migrate(database, this.id, objects);
 
         // follow the connection's scope
         const scope = present(remote.scope, "the scope of the replicated connection");

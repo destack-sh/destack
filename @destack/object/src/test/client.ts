@@ -258,7 +258,6 @@ export class ClientDriver implements Driver<ClientStep, ObjectObservation> {
         // open the client toward the store as the person, the first package serving the scope
         const user = this.#user(name);
         const served = present(this.#packages[0], "a served package");
-        await DeviceReplica.migrate(database, this.#store.scope, objects);
         const client = await DeviceReplica.open({
             database,
             objects,

@@ -33,7 +33,6 @@ test.each(["connected", "away", "restarted"])(
         const database = await connectBunSqlite(":memory:", DeviceReplica.tables(objects), {
             environment,
         });
-        await DeviceReplica.migrate(database, space.id, objects);
 
         // read the inbox on the device, doing some work once it has it
         const read = async (work?: () => Promise<unknown>) => {

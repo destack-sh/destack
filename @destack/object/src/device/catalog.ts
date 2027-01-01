@@ -59,6 +59,11 @@ export class DeviceCatalog {
         known: readonly ObjectType[],
         instruments: TelemetryScope,
     ): Promise<DeviceCatalog> {
+        // answer an empty catalog before the database has its stored type table
+        if (!database.state.isApplied(typeDeclaration)) {
+            return new DeviceCatalog(ObjectTypePool.of(known), database, instruments);
+        }
+
         // read each scope's descriptions
         const rows = await database.snapshot().read(typeDeclaration).findMany({});
         const parsedByKey = new Map<
@@ -295,6 +300,15 @@ export class DeviceCatalog {
         readonly types: readonly ObjectType[];
         readonly live: Map<string, readonly sync.ObjectTypeReference[]>;
     }> {
+        // answer nothing before the database has its stored tables
+        if (
+            ![typeDeclaration, sync.mutation, sync.replica].every((table) =>
+                this.#database.state.isApplied(table),
+            )
+        ) {
+            return { types: [], live: new Map() };
+        }
+
         // read the types the queued and refused changes call, and those each scope queries
         const view = this.#database.snapshot();
         const mutations = await view.read(sync.mutation).findMany({});

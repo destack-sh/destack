@@ -1501,7 +1501,6 @@ export class MemorySpace {
 
             // follow the home until the lifetime ends, then close it, on the machine's link
             const network = this.machine.network(environment.network);
-            await DeviceReplica.migrate(local, scope, named);
             const remote = this.machine.connect(scope);
             this.#remotes.set(scope, remote);
             const client = await DeviceReplica.open({

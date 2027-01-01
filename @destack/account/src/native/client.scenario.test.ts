@@ -190,7 +190,6 @@ async function native(
     const database = await connectBunSqlite(":memory:", [], { environment: device });
     onTestFinished(() => database.close());
     const subject = principal.device.reference(Scope.universe.id, DEVICE);
-    await DeviceReplica.migrate(database, DEVICE, { login });
     const logins = await DeviceReplica.open({
         database,
         objects: { login },

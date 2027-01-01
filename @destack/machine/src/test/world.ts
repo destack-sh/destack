@@ -855,7 +855,6 @@ export class TestWorld implements Driver<MachineStep, MachineObservation> {
             environment,
             images: this.distribution.templates,
         });
-        await DeviceReplica.migrate(database, this.owner.home, objects);
         const client = await DeviceReplica.open({
             environment,
             database,

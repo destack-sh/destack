@@ -589,7 +589,6 @@ export class TestObjectStore implements TestScope, AsyncDisposable {
         const { mount } = options;
         const tables = DeviceReplica.tables(objects);
         const sqlite = { environment, dialect: "sqlite", isMigrated: false } as const;
-        const isRestored = mount !== undefined && simulation.restored(mount) !== undefined;
         const storage =
             mount === undefined
                 ? await TestDatabase.create(tables, sqlite)
@@ -597,10 +596,7 @@ export class TestObjectStore implements TestScope, AsyncDisposable {
         this.defer(async () => storage.close());
         const local = storage.database;
 
-        // migrate a new database as the scope's replica
-        if (!isRestored) {
-            await DeviceReplica.migrate(local, scope, objects);
-        }
+        // open the device on the database, migrating it once
         const device = options.device ?? Identifier.create("device", environment);
         const replica = await DeviceReplica.open({
             environment,

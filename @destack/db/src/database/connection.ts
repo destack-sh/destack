@@ -699,6 +699,10 @@ export class DatabaseConnection<
             this.apply(plan, manager, owner, stamp),
         );
         this.state.declare(tables);
+        this.state.recordApplied(
+            plan.state.map(({ state }) => state.table.name),
+            plan.dropped,
+        );
 
         return { plan, outcome: "applied", stamp: stamped.kind };
     }
@@ -1269,6 +1273,8 @@ export class DatabaseConnectionState {
     #closing?: Promise<void>;
     /** The tracker of the database's live instances and owners, opened on first use. */
     #tracker?: Tracker;
+    /** The SQL names of the tables applied in the database, as read on this connection. */
+    #applied = new Set<string>();
     /** Whether applied replica states have been read from the database on this connection. */
     #isAppliedRead = false;
 
@@ -1386,7 +1392,31 @@ export class DatabaseConnectionState {
             replicated.delete(state.table);
         }
         this.#replicated = replicated;
+        this.#applied = new Set(states.map((state) => state.table));
         this.#isAppliedRead = true;
+    }
+
+    /** Record the tables a migration applied and dropped on this connection. */
+    recordApplied(applied: readonly string[], dropped: readonly string[]): void {
+        for (const name of applied) {
+            this.#applied.add(name);
+        }
+        for (const name of dropped) {
+            this.#applied.delete(name);
+        }
+    }
+
+    /** Whether a table is applied in the database, after declareApplied has read its tables. */
+    isApplied(table: Table): boolean {
+        // refuse answering before declareApplied has read the database's applied tables
+        if (!this.#isAppliedRead) {
+            throw DatabaseError.of(
+                "MIGRATION_BROKEN",
+                "applied tables cannot be checked before declareApplied reads them",
+            );
+        }
+
+        return this.#applied.has(table[TABLE].sqlName);
     }
 
     /** Declare tables the database stores, replacing earlier declarations of the same tables. */

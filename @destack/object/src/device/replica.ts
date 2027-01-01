@@ -196,6 +196,8 @@ export interface ObjectClientOptions<Objects extends Readonly<Record<string, Obj
     readonly objects: Objects;
     /** Extra object types already known locally, avoiding remote type lookups. */
     readonly known?: readonly ObjectType[];
+    /** The plain local tables to migrate beside the objects' tables. */
+    readonly tables?: readonly Table[];
     /** The scope's branch types, among the objects, to check out and edit branches. */
     readonly branch?: BranchType;
     /** The scope whose objects to replicate. */
@@ -702,24 +704,27 @@ export class DeviceReplica<
             : new dataflow.Replica({ name: publication, scope: this.$scope, tables });
     }
 
-    /** Replicate one scope's objects in a database whose opener migrated its local tables. */
+    /** Replicate one scope's objects, migrating its database's tables once. */
     static async open<const Objects extends Readonly<Record<string, ObjectType>>>(
         options: ObjectClientOptions<Objects>,
     ): Promise<DeviceClient<Objects>> {
         // read which tables the database's opener created as replicas
         await options.database.declareApplied(DeviceReplica.tables(options.objects));
 
-        // declare the stored types, and create the tables of those stored state needs
+        // declare the stored types, then migrate the database once
         const own = Object.values(options.objects);
+        const instruments = TelemetryScope.of(
+            import.meta.destack.package,
+            options.environment.telemetry,
+        );
         const catalog = await DeviceCatalog.open(
             options.database,
             [...own, ...(options.known ?? [])],
-            TelemetryScope.of(import.meta.destack.package, options.environment.telemetry),
+            instruments,
         );
         const { types: stored, live } = await catalog.list(own);
-        if (stored.length > 0) {
-            await DeviceReplica.#create(options.database, [...own, ...stored]);
-        }
+        const scope = (await options.database.log.scopeMaybe()) ?? options.scope;
+        await DeviceReplica.#create(options.database, [...own, ...stored], scope, options.tables);
 
         // open the store with them, and declare the scope's live types
         const client = new DeviceReplica(options, catalog, stored, live);
@@ -1226,29 +1231,42 @@ export class DeviceReplica<
         database: DatabaseConnection,
         scope: string,
         objects: Readonly<Record<string, ObjectType>>,
-        extra: readonly Table[] = [],
+        tables: readonly Table[] = [],
     ): Promise<void> {
+        // split replicated and local tables, deduplicating plain tables by SQL name
         const { replicated, reloaded, local } = DeviceReplica.#divide(objects);
+        const localTables = new Map(
+            [...local, ...tables].map((table) => [table[TABLE].sqlName, table] as const),
+        );
+
+        // migrate the replicated tables beside the local ones
         await database.migrate(replicated, {
             scope,
             isReplica: true,
             replicated: new Set(replicated.map((table) => table[TABLE].sqlName)),
             reloaded: new Set(reloaded.map((table) => table[TABLE].sqlName)),
-            local: [...local, ...extra],
+            local: [...localTables.values()],
         });
     }
 
-    /** Create or migrate the tables of a device's types in its log's scope. */
+    /** Create or migrate the tables of a device's types in a scope, or its log's scope. */
     static async #create(
         database: DatabaseConnection,
         types: readonly ObjectType[],
+        scope?: string,
+        tables: readonly Table[] = [],
     ): Promise<void> {
         const objects = Object.fromEntries(
             types.map(
                 (object) => [sync.ObjectTypeReference.key(object.typeReference), object] as const,
             ),
         );
-        await DeviceReplica.migrate(database, await database.log.scope(), objects);
+        await DeviceReplica.migrate(
+            database,
+            scope ?? (await database.log.scope()),
+            objects,
+            tables,
+        );
     }
 
     /** List the tables of a client's local database with an unapplied declaration, by name. */

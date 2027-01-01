@@ -1,7 +1,8 @@
 import { principal } from "@destack/access";
 import { eq, sql } from "@destack/db";
+import { connectWasmSqlite, WasmClient } from "@destack/db/browser";
 import { TestDatabase } from "@destack/db/test";
-import { expect, onTestFinished, test } from "@destack/test";
+import { expect, onTestFinished, refusal, test } from "@destack/test";
 import { Recording } from "@destack/test/scenario";
 import { Identifier, type JsonObject, JsonValue, schema } from "@destack/schema";
 import { mutation, ObjectTypeReference } from "@destack/sync";
@@ -261,4 +262,88 @@ test("read an empty list of an idle stored type offline", async () => {
     const rows = await listed.read();
 
     expect(rows).toEqual([]);
+});
+
+test("migrate an empty database once", async () => {
+    // open a device on a brand-new database without a prior DeviceReplica.migrate call
+    const simulation = testSimulation();
+    const environment = simulation.environment("test");
+    const storage = await TestDatabase.create([], { environment, dialect: "sqlite" });
+    onTestFinished(() => storage.close());
+    const before = await Recording.read(simulation.telemetry);
+    const client = await DeviceReplica.open({
+        environment,
+        database: storage.database,
+        objects: { draft },
+        scope: spaceId,
+        caller: principal.user.reference("universe", Identifier.create("user", environment)),
+        remote: ObjectRemote.unanswered(),
+    });
+    onTestFinished(() => client.$close());
+    const { spans } = (await Recording.read(simulation.telemetry)).since(before);
+    const migrates = spans.filter((span) => span.name === "destack.database.migrate").length;
+
+    expect({ types: names(client), migrates }).toEqual({ types: ["draft"], migrates: 1 });
+});
+
+test("finish a broken migration", async () => {
+    // simulate a tab closing mid-start after migrating only type_declaration
+    const simulation = testSimulation();
+    const environment = simulation.environment("test");
+    const storage = await TestDatabase.create([], { environment, dialect: "sqlite" });
+    onTestFinished(() => storage.close());
+    await storage.database.migrate([], { scope: spaceId, local: [typeDeclaration] });
+
+    // open recovers by completing the full migration cleanly
+    const client = await DeviceReplica.open({
+        environment,
+        database: storage.database,
+        objects: { draft },
+        scope: spaceId,
+        caller: principal.user.reference("universe", Identifier.create("user", environment)),
+        remote: ObjectRemote.unanswered(),
+    });
+    onTestFinished(() => client.$close());
+
+    expect(names(client)).toEqual(["draft"]);
+});
+
+test("refuse an older format", async () => {
+    // open once, downgrade the format stamp in __destack_log_epoch, then reopen on a fresh connection
+    const simulation = testSimulation();
+    const environment = simulation.environment("test");
+    const memory = await WasmClient.memory(environment);
+    const caller = principal.user.reference("universe", Identifier.create("user", environment));
+    const firstDatabase = connectWasmSqlite(memory, [], { name: "notes", environment });
+    const first = await DeviceReplica.open({
+        environment,
+        database: firstDatabase,
+        objects: { draft },
+        scope: spaceId,
+        caller,
+        remote: ObjectRemote.unanswered(),
+    });
+    await first.$close();
+    await firstDatabase.run(
+        sql`UPDATE __destack_log_epoch SET format = 'destack.db.database/1' WHERE slot = 1`,
+    );
+
+    // reopen on a fresh connection so declareApplied checks the stored format
+    const secondDatabase = connectWasmSqlite(memory, [], { name: "notes", environment });
+    const refused = await refusal(
+        DeviceReplica.open({
+            environment,
+            database: secondDatabase,
+            objects: { draft },
+            scope: spaceId,
+            caller,
+            remote: ObjectRemote.unanswered(),
+        }),
+    );
+
+    expect(refused).toEqual([
+        "INTERNAL_SERVER_ERROR",
+        "MIGRATION_BROKEN",
+        "database is not supported: format 'destack.db.database/1' is not supported: this reads 'destack.db.database/3' to 'destack.db.database/4': create the database again",
+    ]);
 });

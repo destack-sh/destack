@@ -147,7 +147,6 @@ export async function seedUniverse(
     const subject = principal.device.reference(Scope.universe.id, deviceId);
     const database = await connectBunSqlite(join(temporary, "device.db"), [], { environment });
     stack.defer(() => database.close());
-    await DeviceReplica.migrate(database, deviceId, { login });
     const replica = await DeviceReplica.open({
         database,
         objects: { login },

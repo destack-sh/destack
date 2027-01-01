@@ -111,7 +111,6 @@ export async function openOfflineReplica<
         DatabaseImage.parse(mounted),
         environment,
     );
-    await DeviceReplica.migrate(storage.database, user.id, all);
 
     // open it offline as the person on a new device
     const replica = await DeviceReplica.open({

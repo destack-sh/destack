@@ -103,7 +103,6 @@ export function serveDevice(
                         environment: traced,
                     });
                 });
-                await DeviceReplica.migrate(database, request.scope, stored);
 
                 // follow and write each scope over a connection at its own path
                 const connection = ObjectConnection.at(request.root, request.scope, {
