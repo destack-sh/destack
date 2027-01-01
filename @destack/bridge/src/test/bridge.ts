@@ -48,8 +48,10 @@ export class TestBridge {
     records: CollectionRecord[] = [];
     /** The deleted records, absent without `delete`. */
     trash: CollectionRecord[] | undefined;
-    /** Answer a creation, with the record by default. */
-    create: (record: CollectionRecord) => Busy | Write = (record) => ({ kind: "written", record });
+    /** Answer a creation and the included values, with the record by default. */
+    create: (record: CollectionRecord, included: readonly JsonObject[]) => Busy | Write = (
+        record,
+    ) => ({ kind: "written", record });
 
     /** Find a file of a record, absent without `read`. */
     read: ((input: ReadInput) => Missing | Download) | undefined;
@@ -68,7 +70,9 @@ export class TestBridge {
             (method) => ({
                 list: method.list(),
                 ...(read === undefined ? {} : { read: method.read() }),
-                ...(creates.length === 0 ? {} : { create: method.create({ records: creates }) }),
+                ...(creates.length === 0
+                    ? {}
+                    : { create: method.create({ records: creates, included: { size: 10_000 } }) }),
                 ...(trash === undefined
                     ? {}
                     : { delete: method.delete(), restore: method.restore() }),
@@ -78,10 +82,10 @@ export class TestBridge {
     }
 
     /** Create a record. */
-    async #create({ key, parent, values }: CreateInput): Promise<Busy | Write> {
+    async #create({ key, parent, values, included = [] }: CreateInput): Promise<Busy | Write> {
         // answer the creation
         const { reference } = nth(this.creates, 0);
-        const answer = this.create({
+        const record = {
             type: reference,
             key,
             parent,
@@ -91,7 +95,8 @@ export class TestBridge {
             fields: null,
             isDeletable: true,
             creation: key,
-        });
+        };
+        const answer = this.create(record, included);
 
         // add the record to the list
         if (answer.kind === "written") {

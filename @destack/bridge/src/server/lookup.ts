@@ -1,10 +1,12 @@
 import type { Snapshot } from "@destack/db/database";
+import type { file } from "@destack/object";
 import { canonicalize, type DigestCrypto, Identifier, type Uuid } from "@destack/schema";
 import type { ObjectReference } from "@destack/sync";
 import { BridgeError } from "../error/error.ts";
 import { record, type RecordRow } from "../object/record.ts";
 import type { CollectionRecord } from "../declare/collection.ts";
 import type { Source } from "../object/source.ts";
+import { RecordFile } from "../record/file.ts";
 import type { RecordKey } from "../record/record.ts";
 import type { SourceDeclaration } from "./declaration.ts";
 
@@ -128,6 +130,29 @@ export class RecordLookup {
         return row === undefined || row.values === null || row.goneAt !== null
             ? undefined
             : { $type: row.type, key: row.key };
+    }
+
+    /** List the identifiers of the files of an object by the keys at the provider. */
+    async files(
+        objectId: string,
+        keys: readonly string[],
+    ): Promise<ReadonlyMap<string, ReturnType<typeof file.identifier>>> {
+        // read the record of the object
+        const { id: sourceId, scope } = this.#source;
+        const row = await this.#view.read(record.table).findFirst({
+            where: { scope, source: { id: sourceId }, parent: { id: objectId } },
+        });
+
+        // derive each identifier from the key
+        const ids =
+            row === undefined
+                ? []
+                : keys.map(
+                      async (key) =>
+                          [key, await RecordFile.identifier(row.id, key, this.#crypto)] as const,
+                  );
+
+        return new Map(await Promise.all(ids));
     }
 
     /** Report whether an object has an unsent change. */

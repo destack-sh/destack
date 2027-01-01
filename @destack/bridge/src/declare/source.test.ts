@@ -41,6 +41,7 @@ const letter = (isInternal: boolean, isMovable: boolean) =>
                 title: field.string(),
                 sendAt: field.time().optional(),
                 calendar: field.reference(calendar),
+                isPrivate: field.boolean(),
             },
             access: { permissions: ["write"] },
             traits: [
@@ -206,6 +207,32 @@ test("refuse a new object without its place", async () => {
         "source 'post' is invalid: 'update' of 'letter' must be of its package",
         "source 'post' is invalid: 'title' must be a reference field",
         "source 'post' is invalid: 'letter' must have an optional parent and move",
+    ]);
+});
+
+test("refuse an included object without its fields", async () => {
+    // include an object by a field of another kind
+    const includes = [
+        { field: "title", when: "isPrivate" },
+        { field: "calendar", when: "title" },
+    ];
+    const refused = [];
+    for (const include of includes) {
+        const [, , message] = await refusal(() =>
+            defineSource({
+                name: "post",
+                object: letter(true, true),
+                record: EventRecord,
+                fields: ["title"],
+                include,
+            }),
+        );
+        refused.push(message);
+    }
+
+    expect(refused).toEqual([
+        "source 'post' is invalid: 'title' must be a reference field",
+        "source 'post' is invalid: 'title' must be a boolean field",
     ]);
 });
 

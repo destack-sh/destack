@@ -1,4 +1,5 @@
-import { schema } from "@destack/schema";
+import { LocaleTag } from "@destack/locale";
+import { schema, TimeZone } from "@destack/schema";
 import { Subject } from "@destack/sync";
 import { RecordFile } from "./file.ts";
 import { defineRecord } from "./record.ts";
@@ -45,5 +46,11 @@ export const EmailRecord = defineRecord({
         state: schema.enum(["received", "sent"]),
         /** When it came or went, in UTC epoch milliseconds. */
         at: schema.number().int(),
+        /** The time zone of the sender, absent for a received email. */
+        timeZone: TimeZone.exactOptional(),
+        /** The language and region of the sender, absent for a received email. */
+        locale: LocaleTag.exactOptional(),
+        /** Whether somebody read it in the mailbox. */
+        isRead: schema.boolean(),
     }),
 });

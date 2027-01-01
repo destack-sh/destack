@@ -746,17 +746,31 @@ export class SourceReconciliation {
             return {};
         }
 
+        // read the texts of the included objects
+        const writes = await Promise.all(
+            changes.map(async ({ change: { method, input, files, included = [] } }) => {
+                // read the HTML of each
+                const { blobs } = this.store;
+                const texts = await Promise.all(
+                    included.map(async ({ mapping, values }) => await mapping.texts(values, blobs)),
+                );
+                const given = texts.length === 0 ? input : { ...input, included: texts };
+
+                return {
+                    write: RecordWrite.parse({ method, input: given }),
+                    read: (key: string) => {
+                        const found = files?.get(key);
+
+                        return found && ObjectFile.read(found, blobs);
+                    },
+                };
+            }),
+        );
+
         // send the batch, and store each answer
         let wait: number | undefined;
         await provider.write(
-            changes.map(({ change: { method, input, files } }) => ({
-                write: RecordWrite.parse({ method, input }),
-                read: (key) => {
-                    const found = files?.get(key);
-
-                    return found && ObjectFile.read(found, this.store.blobs);
-                },
-            })),
+            writes,
             async (index, answer) => {
                 // pause while the provider is busy
                 const { id, change } = nth(changes, index);

@@ -17,6 +17,7 @@ import type {
 import { BridgeError } from "../error/error.ts";
 import { Creation, record, type RecordRow } from "../object/record.ts";
 import { source } from "../object/source.ts";
+import type { RecordFile } from "../record/file.ts";
 import type { RecordLookup } from "./lookup.ts";
 import { pick, readValues, type RecordMapping } from "./mapping.ts";
 import { RecordMerge } from "./merge.ts";
@@ -55,6 +56,8 @@ export type RecordChange = {
     readonly values: JsonObject | null;
     /** The files that a creation sends, by key. */
     readonly files?: ReadonlyMap<string, ObjectFile>;
+    /** The values of the objects that a creation includes, with files for the HTML. */
+    readonly included?: readonly IncludedObject[];
 } & (
     | { readonly method: "create"; readonly input: Omit<CreateInput, "address"> }
     | { readonly method: "update"; readonly input: Omit<UpdateInput, "address"> }
@@ -78,6 +81,28 @@ type ObjectChange =
           /** The planned time, null to send it at once. */
           readonly plannedAt: number | null;
       };
+
+/** A file that a creation sends. */
+interface CreationFile {
+    /** The identifier. */
+    readonly id: string;
+    /** The name. */
+    readonly name: string;
+    /** The file. */
+    readonly content: ObjectFile;
+    /** The Content-ID in the HTML of an included object, absent for the object's own file. */
+    readonly contentId?: string | undefined;
+}
+
+/** An object that a new one includes. */
+interface IncludedObject {
+    /** The mapping between the object and the record. */
+    readonly mapping: RecordMapping;
+    /** The values for the provider, with files for the HTML. */
+    readonly values: JsonObject;
+    /** The files that the HTML shows. */
+    readonly files: readonly CreationFile[];
+}
 
 /** One transaction of a source's run. */
 export interface RecordStep {
@@ -364,11 +389,21 @@ export class RecordReconciliation {
         }
 
         // omit missing values of a new record
-        const filled = Object.entries(recordValues).filter(([, value]) => value !== null);
+        const filled = filledOf(recordValues);
+
+        // read the included objects
+        const { files: limit } = lookup.declaration.methods.create ?? {};
+        const included = row.progress === null ? await this.#included(row, mapping) : [];
+        if (typeof included === "string") {
+            await this.refuse(included, values);
+
+            return undefined;
+        }
 
         // refuse files over the limit
-        const { files: limit } = lookup.declaration.methods.create ?? {};
-        const files = limit === undefined || row.progress !== null ? [] : await this.#files(row);
+        const own =
+            limit === undefined || row.progress !== null ? [] : await this.#files(row.parent);
+        const files = [...own, ...included.flatMap((each) => each.files)];
         const total = files.reduce((sum, { content }) => sum + content.size, 0);
         if (limit !== undefined && total > limit.size) {
             await this.refuse("size", values);
@@ -380,12 +415,13 @@ export class RecordReconciliation {
         const input = {
             key,
             parent: parent?.key ?? null,
-            values: Object.fromEntries(filled),
-            files: files.map(({ id, name, content: { type, size } }) => ({
+            values: filled,
+            files: files.map(({ id, name, content: { type, size }, contentId }) => ({
                 key: id,
                 name,
                 type,
                 size,
+                ...(contentId === undefined ? {} : { contentId }),
             })),
             ...(row.progress === null ? {} : { progress: row.progress.state }),
         };
@@ -395,12 +431,79 @@ export class RecordReconciliation {
             input,
             values,
             files: new Map(files.map(({ id, content }) => [id, content])),
+            included,
         };
     }
 
-    /** Read the files of the record's object, the oldest first. */
-    async #files(row: RecordRow) {
-        const { parent, scope } = row;
+    /** Read the objects that a new one includes, the nearest first, or the refusal. */
+    async #included(
+        row: RecordRow,
+        mapping: RecordMapping,
+    ): Promise<readonly IncludedObject[] | "included" | "reference"> {
+        // follow the objects from one to the next
+        const { lookup, transaction } = this.#step;
+        const view = transaction.view();
+        const limit = lookup.declaration.methods.create?.included;
+        const { object: type } = mapping;
+        const found: IncludedObject[] = [];
+        let left = limit?.size ?? 0;
+        let next = mapping.included(
+            present(await readRow(view, type, row.parent.id), "the object"),
+        );
+        while (next !== undefined) {
+            // require one of the same source
+            const object = next === null ? undefined : await readRow(view, type, next.id);
+            if (
+                next === null ||
+                object === undefined ||
+                mapping.rootIdOf(object) !== this.#source.row.parent.id
+            ) {
+                return "reference";
+            }
+
+            // stop at the limit
+            const read = pick(await readValues(view, type, object), mapping.fields);
+            const values = filledOf(await mapping.recordValues(read, lookup));
+            left -= mapping.size(values);
+            if (left < 0) {
+                return "included";
+            }
+
+            // require the files that the HTML shows
+            const files = await this.#shown(next, mapping.shown(values));
+            if (files === undefined) {
+                return "reference";
+            }
+            found.push({ mapping, values, files });
+            next = mapping.included(object);
+        }
+
+        return found;
+    }
+
+    /** Read the files that an included object shows, absent when one is missing. */
+    async #shown(
+        object: ObjectReference,
+        shown: readonly RecordFile[],
+    ): Promise<readonly CreationFile[] | undefined> {
+        // read the files by identifier
+        const ids = await this.#step.lookup.files(
+            object.id,
+            shown.map(({ key }) => key),
+        );
+        const files = shown.length === 0 ? [] : await this.#files(object);
+
+        // join each file with the Content-ID
+        const found = shown.flatMap(({ key, contentId }) =>
+            files.filter(({ id }) => id === ids.get(key)).map((each) => ({ ...each, contentId })),
+        );
+
+        return found.length === shown.length ? found : undefined;
+    }
+
+    /** Read the files of an object, the oldest first. */
+    async #files(parent: ObjectReference): Promise<readonly CreationFile[]> {
+        const { scope } = this.#source.row;
         const files = await this.#step.transaction
             .view()
             .read(file.table)
@@ -819,6 +922,11 @@ export class RecordReconciliation {
             ? updatedAt
             : (row.changedAt ?? row.refusedAt ?? updatedAt);
     }
+}
+
+/** Leave out the missing values. */
+function filledOf(values: JsonObject): JsonObject {
+    return Object.fromEntries(Object.entries(values).filter(([, value]) => value !== null));
 }
 
 /** Report whether a source manages an object. */

@@ -14,8 +14,9 @@ import {
 import { ObjectReference } from "@destack/sync";
 import { type Row, Table } from "@destack/db";
 import type { Snapshot } from "@destack/db/database";
-import type { MappingDescription } from "../declare/source.ts";
+import type { Inclusion, MappingDescription } from "../declare/source.ts";
 import { BridgeError } from "../error/error.ts";
+import { RecordFile } from "../record/file.ts";
 import { RecordKey } from "../record/record.ts";
 import type { RecordLookup } from "./lookup.ts";
 
@@ -36,6 +37,8 @@ export class RecordMapping {
     readonly #root: string | undefined;
     /** The field with the time to send a new object, absent to send it at once. */
     readonly #createAt: string | undefined;
+    /** The object that a new one includes, absent for none. */
+    readonly #include: Inclusion | undefined;
     /** The fields that the provider can change. */
     readonly #writable: readonly string[];
 
@@ -55,6 +58,7 @@ export class RecordMapping {
         this.isCreatable = isCreatable;
         this.#root = description.root;
         this.#createAt = description.createAt;
+        this.#include = description.include;
         this.#writable = writable;
     }
 
@@ -88,11 +92,36 @@ export class RecordMapping {
         return this.#root === undefined ? undefined : ObjectReference.parse(object[this.#root]).id;
     }
 
+    /** Read the object that a new one includes, null for a missing one and absent for none. */
+    included(object: Row): ObjectReference | null | undefined {
+        return this.#include === undefined || object[this.#include.when] !== true
+            ? undefined
+            : ObjectReference.nullable().parse(object[this.#include.field]);
+    }
+
+    /** List the files of an object that the HTML shows. */
+    shown(values: JsonObject): readonly RecordFile[] {
+        return this.fields
+            .filter((name) => this.formats[name] === "files")
+            .flatMap((name) => schema.array(RecordFile).parse(values[name] ?? []))
+            .filter(({ contentId }) => contentId !== undefined);
+    }
+
     /** Pick the values of the fields, without missing ones. */
     pick(values: JsonObject): JsonObject {
         return Object.fromEntries(
             Object.entries(values).filter(([name]) => this.fields.includes(name)),
         );
+    }
+
+    /** Measure some values in bytes, HTML included. */
+    size(values: JsonObject): number {
+        const { length } = new TextEncoder().encode(canonicalize(values));
+        const files = this.fields
+            .filter((name) => this.formats[name] === "html" && (values[name] ?? null) !== null)
+            .map((name) => ObjectFile.parse(values[name]).size);
+
+        return files.reduce((sum, size) => sum + size, length);
     }
 
     /** Read the values with the same format in the object and the record. */
@@ -127,6 +156,23 @@ export class RecordMapping {
         }
 
         return { values: { ...values, ...made }, uploads };
+    }
+
+    /** Read the HTML files of some values as texts. */
+    async texts(
+        values: JsonObject,
+        blobs: Parameters<typeof ObjectFile.read>[1],
+    ): Promise<JsonObject> {
+        const read: Record<string, JsonValue> = {};
+        for (const [name, value] of Object.entries(values)) {
+            if (this.formats[name] === "html" && value !== null) {
+                const chunks = ObjectFile.read(ObjectFile.parse(value), blobs);
+                const bytes = await Array.fromAsync(chunks, (chunk) => new Uint8Array(chunk));
+                read[name] = await new Blob(bytes).text();
+            }
+        }
+
+        return { ...values, ...read };
     }
 
     /** Convert the values of a record to values of its object. */

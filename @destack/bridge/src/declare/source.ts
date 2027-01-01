@@ -9,6 +9,16 @@ import type { RecordType } from "../record/record.ts";
 /** The format of a field: a plain value, Markdown, HTML, or the files at the provider. */
 const FieldFormat = schema.enum(["same", "markdown", "html", "files"]);
 
+/** The object that a new one includes, and when. */
+const Inclusion = schema.object({
+    /** The reference field with the object, of the same type. */
+    field: schema.string().min(1),
+    /** The boolean field that includes the object. */
+    when: schema.string().min(1),
+});
+/** The object that a new one includes, and when. */
+export type Inclusion = schema.Infer<typeof Inclusion>;
+
 /** The mapping from a record type to an object type. */
 export const MappingDescription = schema.object({
     /** The object type. */
@@ -21,6 +31,8 @@ export const MappingDescription = schema.object({
     createAt: schema.string().min(1).exactOptional(),
     /** The field with the source's object, absent where every object has a parent. */
     root: schema.string().min(1).exactOptional(),
+    /** The object that a new one includes, absent for none. */
+    include: Inclusion.exactOptional(),
 });
 /** The mapping from a record type to an object type. */
 export type MappingDescription = schema.Infer<typeof MappingDescription>;
@@ -74,6 +86,8 @@ export interface MappingDefinition<
      * The provider chooses the parent of a new object without one.
      */
     readonly root?: string;
+    /** The object that a new one includes, such as the email that a reply quotes. */
+    readonly include?: Inclusion;
 }
 
 /** The declaration that maps record types to an app's objects. */
@@ -146,7 +160,7 @@ export function defineSource<
 /** Describe a mapping, refusing one that the type does not fit. */
 function describe(
     source: string,
-    { object, record, fields, createAt, root }: MappingDefinition,
+    { object, record, fields, createAt, root, include }: MappingDefinition,
 ): MappingDescription {
     // refuse a type that nobody creates
     if (object.methods["create"] === undefined) {
@@ -213,11 +227,25 @@ function describe(
         );
     }
 
+    // require a reference, and a boolean
+    if (include !== undefined && object.fields[include.field]?.source.builder !== "reference") {
+        throw BridgeError.of(
+            "SOURCE_INVALID",
+            `source '${source}' is invalid: '${include.field}' must be a reference field`,
+        );
+    } else if (include !== undefined && object.fields[include.when]?.source.builder !== "boolean") {
+        throw BridgeError.of(
+            "SOURCE_INVALID",
+            `source '${source}' is invalid: '${include.when}' must be a boolean field`,
+        );
+    }
+
     return {
         object: object.typeReference,
         type: record.reference,
         fields: Object.fromEntries(formats),
         ...(createAt === undefined ? {} : { createAt }),
         ...(root === undefined ? {} : { root }),
+        ...(include === undefined ? {} : { include }),
     };
 }

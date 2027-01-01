@@ -126,6 +126,8 @@ export const CreateInput = schema.object({
     values: schema.jsonObject(),
     /** The files of the object, in the first step of a collection that declares `files`. */
     files: schema.array(RecordFile),
+    /** The values of the included records, the nearest first, absent for none. */
+    included: schema.array(schema.jsonObject()).min(1).exactOptional(),
     /** The progress of the last step, absent in the first step. */
     progress: schema.jsonObject().exactOptional(),
 });
@@ -237,6 +239,8 @@ export const RefusalReason = schema.enum([
     "length",
     /** The files are too large together. */
     "size",
+    /** The included records are too long, or the provider takes none. */
+    "included",
     /** The change refers to an object without a record. */
     "reference",
     /** The bridge cannot read the record. */
@@ -308,6 +312,13 @@ const CollectionMethods = schema.object({
                     /** The path at the origin of the API that accepts the files. */
                     path: schema.string().startsWith("/"),
                     /** The most bytes of all files of one record. */
+                    size: schema.number().int().positive(),
+                })
+                .exactOptional(),
+            /** The records that a new one includes, absent for none. */
+            included: schema
+                .object({
+                    /** The most bytes of all values. */
                     size: schema.number().int().positive(),
                 })
                 .exactOptional(),
@@ -737,12 +748,14 @@ const METHODS = {
     create: ({
         records,
         files,
-    }: Pick<NonNullable<CollectionMethods["create"]>, "files"> & {
+        included,
+    }: Pick<NonNullable<CollectionMethods["create"]>, "files" | "included"> & {
         /** The accepted types, all by default. */
         readonly records?: readonly RecordType[];
     } = {}) => ({
         ...(records === undefined ? {} : { types: records.map((record) => record.reference) }),
         ...(files === undefined ? {} : { files }),
+        ...(included === undefined ? {} : { included }),
     }),
     /** Update a record. */
     update: (options: NonNullable<CollectionMethods["update"]>) => options,

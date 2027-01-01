@@ -37,6 +37,7 @@ import {
     file,
     nested,
     ObjectFile,
+    type ObjectOf,
     type ObjectType,
     Package,
     PackageMount,
@@ -270,6 +271,15 @@ const letter = defineObject(
             text: field.string().labeled(t.context("label")`text`),
             page: field.file().optional().hidden(),
             pictures: field.json(schema.array(RecordFile)).default([]).hidden(),
+            answers: field
+                .reference((): ObjectOf<{ identity: "letter" }> => letter, { delete: "null" })
+                .local()
+                .optional()
+                .labeled(t.context("label")`answers`),
+            isQuoted: field
+                .boolean()
+                .default(false)
+                .labeled(t.context("label")`quoted`),
             state: field
                 .enum({
                     draft: { title: t.context("option")`Draft` },
@@ -387,6 +397,7 @@ const agendaSource = defineSource(
                     { name: "pictures", format: "files" },
                 ],
                 createAt: "sendAt",
+                include: { field: "answers", when: "isQuoted" },
             },
         ],
     },
@@ -650,6 +661,7 @@ const letters = defineCollection(
         create: method.create({
             records: [LetterRecord],
             files: { path: "/upload/drafts", size: 200 },
+            included: { size: 1000 },
         }),
     }),
     FILES,
@@ -667,6 +679,8 @@ const ApiLetter = schema.object({
     page: schema.string().exactOptional(),
     /** The pictures of the HTML. */
     pictures: schema.array(RecordFile).exactOptional(),
+    /** The values of the letters inside. */
+    included: schema.array(schema.jsonObject()).exactOptional(),
 });
 /** A letter of the API. */
 type ApiLetter = schema.Infer<typeof ApiLetter>;
@@ -716,11 +730,12 @@ const handleLetters = letters.handle({
                       property: "data",
                   },
         ),
-    create: async ({ key, parent, values, files, progress }, { provider }) => {
+    create: async ({ key, parent, values, files, included, progress }, { provider }) => {
         // store a draft, with any files
         if (progress === undefined) {
             const place = parent === null ? {} : { conversation: parent.key.split("/")[1] };
-            const body = { key, text: present(values["text"], "the text"), ...place };
+            const inside = included === undefined ? {} : { included };
+            const body = { key, text: present(values["text"], "the text"), ...place, ...inside };
             const drafted =
                 files.length === 0
                     ? await provider.fetch("/drafts", { method: "POST", body })
@@ -728,8 +743,8 @@ const handleLetters = letters.handle({
                           headers: { "content-type": "text/plain" },
                           body: [
                               JSON.stringify(body),
-                              ...files.flatMap(({ key: id, name, type, size }) => [
-                                  `\n\n${name} ${type} ${size}\n`,
+                              ...files.flatMap(({ key: id, name, type, size, contentId = "" }) => [
+                                  `\n\n${name} ${type} ${size}${contentId}\n`,
                                   { file: id },
                               ]),
                           ],
@@ -4937,6 +4952,87 @@ test("send a letter with its files", async () => {
         ],
         refused: ["size"],
         uploads: 2,
+    });
+});
+
+test("send a letter with those it includes", async () => {
+    // receive a letter with a page and a picture
+    const { running, simulation, scope, all, records, place, wait, post } = await openLetters();
+    await using _ = running;
+    const page = '<img src="cid:map">';
+    const plan = { key: "plan", name: "plan.png", type: "image/png", size: 5 };
+    const pictures = [{ ...plan, key: "map", name: "map.png", contentId: "@map" }, plan];
+    post.letters.push({ id: "a", text: "Hi", conversation: "trip", key: null, page, pictures });
+    await wait(HOUR);
+    const read = async (text: string) =>
+        present(
+            (await all.findMany({ scope })).find((each) => each.text === text),
+            "the letter",
+        );
+    const send = async (text: string, answers: Identifier<"letter">, isQuoted = true) => {
+        const sendAt = simulation.clock.now() + 1;
+        await all.create({ ...place, text, answers: { id: answers }, isQuoted, sendAt });
+        await wait(MINUTE);
+    };
+
+    // include the letter without the picture, then with the picture
+    const { id } = await read("Hi");
+    await send("Early", id);
+    const row = present(
+        (await records.findMany({ scope })).find(({ parent }) => parent.id === id),
+        "the record",
+    );
+    await records.load({ spaceId: scope, id: row.id, file: "map" });
+    await send("One", id);
+
+    // include the answer, then an answer without the letter
+    await send("Two", (await read("One")).id);
+    await send("Three", (await read("Two")).id, false);
+    await send("Four", (await read("Three")).id);
+
+    // include more than the limit
+    await send("Long", (await all.create({ ...place, text: "a".repeat(1000) })).id);
+
+    // send a letter after the purge of the included one
+    const target = { spaceId: scope, id: (await all.create({ ...place, text: "Gone" })).id };
+    const lost = await all.create({
+        ...place,
+        text: "Lost",
+        answers: { id: target.id },
+        isQuoted: true,
+    });
+    await all.delete(target);
+    await all.purge(target);
+    const { revision } = await read("Lost");
+    const sendAt = simulation.clock.now() + 1;
+    await all.edit({ spaceId: scope, id: lost.id, revision, sendAt });
+    await wait(MINUTE);
+
+    // read what came and what did not leave
+    const refused = new Map(
+        (await records.findMany({ scope })).map((each) => [each.parent.id, each.refusedReason]),
+    );
+    const hi = { text: "Hi", state: "sent", page, pictures };
+    const one = { text: "One", state: "sent", pictures: [] };
+    const three = { ...one, text: "Three" };
+    expect({
+        sent: post.letters.map((each) => [each.text, each.included]),
+        uploads: post.uploads,
+        early: refused.get((await read("Early")).id),
+        long: refused.get((await read("Long")).id),
+        lost: refused.get((await read("Lost")).id),
+    }).toEqual({
+        sent: [
+            ["Hi", undefined],
+            ["One", [hi]],
+            ["Two", [one, hi]],
+            ["Three", undefined],
+            ["Four", [three]],
+        ],
+        uploads: Array.from({ length: 2 }, () => "map text/plain 5@map\ncm9wZXM="),
+        early: "reference",
+        long: "included",
+        lost: "reference",
     });
 });
 
