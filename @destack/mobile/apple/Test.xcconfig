@@ -1,0 +1,14 @@
+// the tests that use the app as a person does
+PRODUCT_NAME = Test
+PRODUCT_BUNDLE_IDENTIFIER = app.destack.mobile.test
+TEST_TARGET_NAME = Destack
+DEVELOPMENT_TEAM = 7LY4N7NH84
+CODE_SIGN_STYLE = Automatic
+GENERATE_INFOPLIST_FILE = YES
+
+// the devices and the language
+SDKROOT = iphoneos
+IPHONEOS_DEPLOYMENT_TARGET = 18.0
+TARGETED_DEVICE_FAMILY = 1,2
+SWIFT_VERSION = 6.0
+ALWAYS_SEARCH_USER_PATHS = NO

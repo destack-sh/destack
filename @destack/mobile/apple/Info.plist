@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>DestackDomains</key>
+    <array>
+        <string>$(DESTACK_HOME)</string>
+        <string>$(DESTACK_SPACE)</string>
+    </array>
+    <key>DestackUniverse</key>
+    <string>$(DESTACK_UNIVERSE)</string>
+    <key>ITSAppUsesNonExemptEncryption</key>
+    <false/>
+    <key>NSAppTransportSecurity</key>
+    <dict>
+        <key>NSExceptionDomains</key>
+        <dict>
+            <key>localhost</key>
+            <dict>
+                <key>NSExceptionAllowsInsecureHTTPLoads</key>
+                <true/>
+                <key>NSIncludesSubdomains</key>
+                <true/>
+            </dict>
+        </dict>
+    </dict>
+    <key>NSCameraUsageDescription</key>
+    <string>Take photos and videos to add to your pages.</string>
+    <key>NSMicrophoneUsageDescription</key>
+    <string>Record sound with the videos you add to your pages.</string>
+    <key>UILaunchScreen</key>
+    <dict>
+        <key>UIColorName</key>
+        <string>Space</string>
+        <key>UIImageName</key>
+        <string>Planet</string>
+    </dict>
+    <key>WKAppBoundDomains</key>
+    <array>
+        <string>$(DESTACK_HOME)</string>
+        <string>$(DESTACK_SPACE)</string>
+    </array>
+</dict>
+</plist>

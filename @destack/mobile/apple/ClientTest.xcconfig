@@ -1,0 +1,15 @@
+// the tests of the client, which run in the app for the Keychain
+PRODUCT_NAME = ClientTest
+PRODUCT_BUNDLE_IDENTIFIER = app.destack.mobile.client-test
+TEST_HOST = $(BUILT_PRODUCTS_DIR)/Destack.app/Destack
+BUNDLE_LOADER = $(TEST_HOST)
+DEVELOPMENT_TEAM = 7LY4N7NH84
+CODE_SIGN_STYLE = Automatic
+GENERATE_INFOPLIST_FILE = YES
+
+// the devices and the language
+SDKROOT = iphoneos
+IPHONEOS_DEPLOYMENT_TARGET = 18.0
+TARGETED_DEVICE_FAMILY = 1,2
+SWIFT_VERSION = 6.0
+ALWAYS_SEARCH_USER_PATHS = NO
