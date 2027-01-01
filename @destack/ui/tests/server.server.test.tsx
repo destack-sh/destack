@@ -166,7 +166,7 @@ test("render shell regions and toaster", async () => {
             '<main _hk=0000001800000010041c0 data-slot="shell-content"></main>' +
             '<section _hk=0000001800000010041s1 aria-label="Notifications" aria-live="polite" aria-relevant="additions text" aria-atomic="false" tabindex="-1" data-slot="toaster">' +
             '<ol popover="manual" data-slot="toaster-stack" style="--x-height:0px"></ol></section>' +
-            '<div _hk=0000001800000010048 data-slot="shell-scrim" aria-hidden="true"></div></div>',
+            '<div _hk=0000001800000010045 data-slot="shell-scrim" aria-hidden="true"></div></div>',
     );
 });
 
