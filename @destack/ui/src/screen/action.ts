@@ -7,6 +7,15 @@ import { screenWidgets } from "@destack/view/declare";
 /** The screen that an action changes, by name. */
 export const currentScreen = definePlaceKey({ name: "screen", schema: schema.string().min(1) });
 
+/** Pick a widget for a free area of a screen. */
+export const addWidget = defineAction({
+    name: "screen.widget.add",
+    title: t.context("action")`Add widget`,
+    icon: "plus",
+    category: t.context("title")`Screen`,
+    input: { screen: currentScreen },
+});
+
 /** Arrange the widgets of a screen. */
 export const editScreen = defineAction({
     name: "screen.edit",

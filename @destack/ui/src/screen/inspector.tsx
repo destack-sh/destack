@@ -7,7 +7,7 @@ import { FrameHeader } from "../frame/index.ts";
 import { HeaderActions, HeaderTitle } from "../header/index.ts";
 import { Icon } from "../icon/index.ts";
 import { Inspector } from "../inspector/index.ts";
-import { createMemo, type JSX, place, Show, untrack, useLocale } from "@destack/view";
+import { LiveContext, createMemo, type JSX, place, Show, untrack, useLocale } from "@destack/view";
 import { screenWidgets, type Widget } from "@destack/view/declare";
 import { findWidget, type ScreenArrangement } from "./arrangement.ts";
 import { ScreenGallery } from "./gallery.tsx";
@@ -38,7 +38,11 @@ export function ScreenInspector(properties: ScreenInspectorProperties): JSX.Elem
         <Show
             when={entries().length > 0 ? arrangement.selected().join() : undefined}
             keyed
-            fallback={<ScreenGallery {...properties} />}
+            fallback={
+                <LiveContext value={false}>
+                    <ScreenGallery {...properties} />
+                </LiveContext>
+            }
         >
             <ScreenWidgetSettings entries={entries()} arrangement={arrangement} />
         </Show>

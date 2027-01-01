@@ -3,9 +3,10 @@ import {
     Screen,
     screen,
     ScreenWidgets,
-    type ScreenArea,
+    ScreenArea,
     type ScreenGround,
     type ScreenPlace,
+    type ScreenSize,
     type ScreenStep,
     type ScreenWidget,
 } from "@destack/object";
@@ -16,6 +17,7 @@ import {
     type Accessor,
     createDeferred,
     createMemo,
+    type LocationScreen,
     untrack,
     useAction,
     useClient,
@@ -25,6 +27,9 @@ import {
 } from "@destack/view";
 import type { Widget } from "@destack/view/declare";
 import { screenArrangements } from "@destack/view/setting";
+
+/** The size of an area without one drawn: room for a list. */
+const DRAFT: ScreenSize = { columns: 6, rows: 6 };
 
 /** A screen of a space, as the space stores it. */
 export type ScreenRow = FindResult<typeof screen, typeof screen>;
@@ -43,7 +48,13 @@ export interface ScreenArrangement {
     readonly isEditing: Accessor<boolean>;
     /** The ids of the selected widgets. */
     readonly selected: Accessor<readonly string[]>;
-    /** Start to edit the screen, or select other widgets. */
+    /** The area the person picks a widget for, with the one they point at, undefined for none. */
+    readonly draft: Accessor<LocationScreen["draft"]>;
+    /** Pick a widget for an area, by default one with room for a list. */
+    readonly draw: (area?: ScreenArea) => void;
+    /** Show a widget in the area, or the empty area without one. */
+    readonly preview: (widget: Omit<ScreenWidget, "place"> | undefined) => void;
+    /** Start to edit the screen, or select other widgets, without an area to fill. */
     readonly select: (widgets: readonly string[]) => void;
     /** Stop editing the screen. */
     readonly finish: () => void;
@@ -150,6 +161,23 @@ function useArrangement({ name, save, reset, ...source }: ScreenSource): ScreenA
         isEmpty,
         isEditing: () => source.isEditable() && (isEmpty() || editing() !== undefined),
         selected: () => editing()?.selected ?? [],
+        draft: () => editing()?.draft,
+        draw: (area) => {
+            const areas = Screen.list(shown()).map(({ place, size }) => ({ ...place, ...size }));
+            const free = () => ({
+                ...ScreenArea.place(areas, DRAFT),
+                ...DRAFT,
+            });
+            change({ screen: { name, selected: [], draft: { area: area ?? free() } } });
+        },
+        preview: (widget) => {
+            // leave a screen without an area alone
+            const draft = editing()?.draft;
+            if (draft !== undefined) {
+                const next = { area: draft.area, ...(widget === undefined ? {} : { widget }) };
+                change({ screen: { name, selected: [], draft: next } });
+            }
+        },
         select,
         finish: () => change({ screen: null }),
         add: (entry, place) => {

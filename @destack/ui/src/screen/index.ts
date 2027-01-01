@@ -6,6 +6,7 @@ export * from "./gallery.tsx";
 export * from "./setting.tsx";
 export * from "./choice.tsx";
 export * from "./listing/content.tsx";
-export * from "./listing/gallery.tsx";
+export * from "./listing/preset.ts";
+export * from "./preset.ts";
 export * from "./listing/setting.tsx";
 export { default } from "./route.tsx";

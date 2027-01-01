@@ -5143,6 +5143,12 @@
             "locations": ["src/activity/activity.browser.scenario.tsx"],
             "translation": "estimativa"
         },
+        "2phkodksh13e1": {
+            "source": "New widget",
+            "context": "title",
+            "locations": ["src/screen/grid.tsx"],
+            "translation": "Novo widget"
+        },
         "2plxwawh7lg7": {
             "source": "Mix",
             "context": "label",
@@ -7069,6 +7075,12 @@
             "locations": ["src/value-field/money.tsx"],
             "translation": "Moeda"
         },
+        "3cruh5fxu4i2p": {
+            "source": "Filter",
+            "context": "label",
+            "locations": ["src/screen/gallery.tsx"],
+            "translation": "Filtrar"
+        },
         "3ctwvx309byvk": {
             "source": "Quarter",
             "context": "option",
@@ -7267,6 +7279,12 @@
             "context": "label",
             "locations": ["src/tag-field/tag-field.tsx"],
             "translation": "Adicionar etiqueta"
+        },
+        "3f3ljltbzz4g2": {
+            "source": "All",
+            "context": "label",
+            "locations": ["src/screen/gallery.tsx"],
+            "translation": "Tudo"
         },
         "3f9tqiucmx3w": {
             "source": "Food and drink",

@@ -1,6 +1,8 @@
 import { t } from "@destack/locale";
-import { Place, Screen, ScreenWidget } from "@destack/object";
-import { JsonValue } from "@destack/schema";
+import { Place, Screen, type ScreenArea, type ScreenPlace, ScreenWidget } from "@destack/object";
+import { canonicalize, JsonValue } from "@destack/schema";
+import * as style from "@destack/style";
+import { color, radius } from "@destack/theme/tokens.stylex";
 import { AsyncBoundary, BoundaryFailure } from "../boundary/index.ts";
 import { Button } from "../button/index.ts";
 import { FrameHeader } from "../frame/index.ts";
@@ -23,6 +25,7 @@ import {
 } from "@destack/view";
 import { screenWidgets, type Widget } from "@destack/view/declare";
 import {
+    addWidget,
     currentScreen,
     editScreen,
     frameWidgets,
@@ -31,6 +34,18 @@ import {
     removeWidgets,
 } from "./action.ts";
 import { findWidget, type ScreenArrangement } from "./arrangement.ts";
+
+/** The id of the area that a person picks a widget for, unlike the ids of widgets. */
+const SCREEN_DRAFT = "draft";
+
+/** The styles of the area that a person picks a widget for. */
+const styles = style.create({
+    draft: {
+        height: "100%",
+        borderRadius: radius[4],
+        backgroundColor: `color-mix(in oklab, ${color.ring} 12%, transparent)`,
+    },
+});
 
 /** The elements of a widget. */
 const WIDGET = "[data-slot=widget-item]";
@@ -68,7 +83,7 @@ export function ScreenEditButton(properties: {
     // follow whether the person edits the screen
     const locale = useLocale();
     const arrangement = untrack(() => properties.arrangement);
-    const edit = useScreenEdit(arrangement);
+    const { edit } = useScreenEdit(arrangement);
 
     return (
         <Show
@@ -92,17 +107,31 @@ export function ScreenEditButton(properties: {
     );
 }
 
-/** Open the inspector, which offers and sets up the widgets, with some of the widgets selected. */
-function useScreenEdit(arrangement: ScreenArrangement): (widgets: readonly string[]) => void {
+/** Edit a screen in the inspector: some of the widgets, or an area to pick a widget for. */
+function useScreenEdit(arrangement: ScreenArrangement): {
+    /** Select widgets. */
+    readonly edit: (widgets: readonly string[]) => void;
+    /** Pick a widget for an area, by default a free one. */
+    readonly draw: (area?: ScreenArea) => void;
+} {
     // show the inspector only where a person hid one
     const actions = useActions();
     const pageWindow = usePageWindow();
-
-    return (widgets) => {
-        arrangement.select(widgets);
+    const inspect = () => {
         if (!pageWindow.isInspecting()) {
             actions.start(toggleEnd, null);
         }
+    };
+
+    return {
+        edit: (widgets) => {
+            arrangement.select(widgets);
+            inspect();
+        },
+        draw: (area) => {
+            arrangement.draw(area);
+            inspect();
+        },
     };
 }
 
@@ -116,7 +145,7 @@ export function ScreenPage(properties: {
     // start editing from the menu
     const arrangement = untrack(() => properties.arrangement);
     const actions = useActions();
-    const edit = useScreenEdit(arrangement);
+    const { edit } = useScreenEdit(arrangement);
     onCleanup(
         actions.handle(editScreen, {
             isEnabled: () => arrangement.isEditable() && !arrangement.isEditing(),
@@ -124,9 +153,9 @@ export function ScreenPage(properties: {
         }),
     );
 
-    // deselect by a press beside the widgets or by Escape
+    // deselect, or drop an area, by a press beside the widgets or by Escape
     const deselect = () => {
-        if (arrangement.selected().length > 0) {
+        if (arrangement.selected().length > 0 || arrangement.draft() !== undefined) {
             arrangement.select([]);
         }
     };
@@ -195,6 +224,10 @@ export function ScreenGrid(properties: ScreenGridProperties): JSX.Element {
             },
         }),
     );
+
+    // pick a widget for a free area
+    const { draw } = useScreenEdit(arrangement);
+    onCleanup(actions.handle(addWidget, { isEnabled: arrangement.isEditing, run: () => draw() }));
     onCleanup(
         actions.handle(removeWidgets, {
             isEnabled: arrangement.isEditing,
@@ -202,13 +235,35 @@ export function ScreenGrid(properties: ScreenGridProperties): JSX.Element {
         }),
     );
 
+    // select the area that the person picks a widget for, in place of the widgets
+    const drafts = () => [arrangement.draft() ?? []].flat();
+    const selected = () =>
+        arrangement.draft() === undefined ? arrangement.selected() : [SCREEN_DRAFT];
+    const arrange = (places: ReadonlyMap<string, ScreenPlace>) => {
+        // move the area alone, as it stands over no widget that the screen has
+        const draft = arrangement.draft();
+        const area = places.get(SCREEN_DRAFT);
+        if (draft !== undefined && area !== undefined) {
+            arrangement.draw({ ...draft.area, ...area });
+
+            return undefined;
+        }
+
+        return arrangement.arrange(places);
+    };
+
     return (
         <WidgetGrid
             label={locale().render(arrangement.shown().title)}
             isEditing={arrangement.isEditing()}
-            selected={arrangement.selected()}
-            onSelectedChange={arrangement.select}
-            onMove={arrangement.arrange}
+            selected={selected()}
+            onSelectedChange={(ids) => {
+                if (!ids.includes(SCREEN_DRAFT)) {
+                    arrangement.select(ids);
+                }
+            }}
+            onMove={arrange}
+            onDraw={draw}
             onAdd={(added, at) => {
                 // leave a widget of another page alone
                 const { data: entry } = WidgetEntry.safeParse(JsonValue.parse(added));
@@ -220,7 +275,67 @@ export function ScreenGrid(properties: ScreenGridProperties): JSX.Element {
             <For each={entries()} keyed={({ id }) => id}>
                 {(entry) => <ScreenItem entry={entry()} arrangement={arrangement} />}
             </For>
+            <For each={drafts()} keyed={() => SCREEN_DRAFT}>
+                {(draft) => (
+                    <ScreenDraft
+                        draft={draft()}
+                        arrangement={arrangement}
+                        widgets={properties.widgets}
+                    />
+                )}
+            </For>
         </WidgetGrid>
+    );
+}
+
+/** Render the area that the person picks a widget for, with the widget they point at. */
+function ScreenDraft(properties: {
+    /** The area and the widget. */
+    readonly draft: NonNullable<ReturnType<ScreenArrangement["draft"]>>;
+    /** The screen. */
+    readonly arrangement: ScreenArrangement;
+    /** The widgets of the screen. */
+    readonly widgets: readonly Widget[];
+}): JSX.Element {
+    // find the widget
+    const locale = useLocale();
+    const shown = createMemo(
+        () => {
+            const { widget: entry } = properties.draft;
+            const widget = entry && findWidget(properties.widgets, entry);
+
+            return entry === undefined || widget === undefined ? undefined : { entry, widget };
+        },
+        {
+            equals: (one, other) =>
+                canonicalize(one?.entry ?? null) === canonicalize(other?.entry ?? null),
+        },
+    );
+
+    return (
+        <WidgetItem
+            id={SCREEN_DRAFT}
+            data-slot="screen-draft"
+            label={locale().render(t.context("title")`New widget`)}
+            place={properties.draft.area}
+            size={shown()?.entry.size ?? properties.draft.area}
+            variant={shown()?.entry.ground ?? "plain"}
+            onResize={untrack(() => properties.arrangement.draw)}
+        >
+            <Show when={shown()} keyed fallback={<div {...style.attrs(styles.draft)} />}>
+                {({ entry, widget }) => {
+                    const { component: Content } = widget;
+
+                    return (
+                        <AsyncBoundary fallback={null} failure={BoundaryFailure}>
+                            <WidgetContent>
+                                <Content {...widget.values(entry.properties)} />
+                            </WidgetContent>
+                        </AsyncBoundary>
+                    );
+                }}
+            </Show>
+        </WidgetItem>
     );
 }
 
@@ -249,7 +364,7 @@ function ScreenItem(properties: {
     };
 
     // show the settings from the menu
-    const edit = useScreenEdit(arrangement);
+    const { edit } = useScreenEdit(arrangement);
     const isSingle = () => acting().length === 1;
     const settings = handle(openWidgetSettings, {
         isEnabled: isSingle,

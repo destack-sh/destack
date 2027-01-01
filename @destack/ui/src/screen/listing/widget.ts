@@ -57,6 +57,6 @@ export const LISTING = {
 export const listing = defineWidget({
     ...LISTING,
     settings: () => import("./setting.tsx"),
-    gallery: () => import("./gallery.tsx"),
+    presets: () => import("./preset.ts"),
     component: () => import("./content.tsx"),
 });
