@@ -15,6 +15,9 @@ import accountPackage from "../package.ts";
 import { ISSUER, TestAccount, TestBrowser, UNIVERSE } from "../test/index.ts";
 import { ACCOUNT_RESOURCE, LOOPBACK } from "../test/oauth.ts";
 
+/** An hour in milliseconds, after which a confirmation no longer counts. */
+const HOUR = 60 * 60_000;
+
 /** What a phone tells about itself. */
 const PHONE = {
     name: "iPhone",
@@ -73,18 +76,20 @@ async function signInPhone(fixture: TestAccount, email: string, sheet = fixture.
 
     // redeem the code
     const code = present(new URL(callback).searchParams.get("code"), "the authorization code");
-    const redeemed = await fixture.browser().fetch(
-        TOKEN_PATH,
-        new URLSearchParams({
-            grant_type: "authorization_code",
-            code,
-            redirect_uri: redirectUri,
-            client_id: clientId,
-            code_verifier: verifier,
-        }),
-    );
+    const redeem = async () =>
+        await fixture.browser().fetch(
+            TOKEN_PATH,
+            new URLSearchParams({
+                grant_type: "authorization_code",
+                code,
+                redirect_uri: redirectUri,
+                client_id: clientId,
+                code_verifier: verifier,
+            }),
+        );
+    const redeemed = await redeem();
 
-    return { clientId, pages, tokens: TokenResponse.parse(await redeemed.json()) };
+    return { clientId, pages, redeem, tokens: TokenResponse.parse(await redeemed.json()) };
 }
 
 /** Sign a web view in as the app does: ask without cookies, then store the answered ones. */
@@ -219,6 +224,86 @@ test("sign a phone out by revoking its session", async () => {
     // expect the phone revoked with it
     const ended = await objects.client.get(client.reference(person.id, clientId));
     expect([opened.length, ended.revokedAt]).toEqual([1, fixture.clock.now()]);
+});
+
+test("end the session of a mobile sign-in", async () => {
+    // sign a phone in through its sheet, beside a browser
+    await using fixture = await TestAccount.open();
+    const { person, browser } = await fixture.signInBrowser("ada@example.com", "ada");
+    const objects = person.client(accountPackage);
+    const sessions = async () =>
+        await objects.session.findMany({
+            scope: person.id,
+            where: { revokedAt: { isNull: true } },
+        });
+    const devices = async () => {
+        const clients = await objects.client.findMany({
+            scope: person.id,
+            where: { revokedAt: { isNull: true } },
+        });
+
+        return [...(await sessions()), ...clients].map(({ id }) => id).toSorted();
+    };
+    const before = await devices();
+    const signedInAt = fixture.clock.now();
+    const sheet = fixture.browser();
+    const { clientId, redeem, tokens } = await signInPhone(fixture, "ada@example.com", sheet);
+
+    // read the person's devices, and ask whom the sheet signs in
+    const after = await devices();
+    const asked = await sheet.navigate(HOME_LOCATION_PATH);
+
+    // renew the phone later, and open its web view
+    await fixture.simulation.jump(signedInAt + HOUR);
+    const renewed = await fixture.browser().fetch(
+        TOKEN_PATH,
+        new URLSearchParams({
+            grant_type: "refresh_token",
+            client_id: clientId,
+            refresh_token: present(tokens.refresh_token, "the refresh token"),
+        }),
+    );
+    const { access_token: token } = TokenResponse.parse(await renewed.json());
+    const view = fixture.browser();
+    const opened = await signInView(fixture, view, token);
+
+    // refuse a sensitive change, confirm the person, and change it
+    const refused = await view.fetch(FACTOR_ENROLLMENT_PATH, { kind: "authenticator" });
+    await view.issuer.sendCode("ada@example.com");
+    await view.issuer.verify({ kind: "email", code: await fixture.code() });
+    const changed = await view.fetch(FACTOR_ENROLLMENT_PATH, { kind: "authenticator" });
+
+    // redeem the code again
+    const linked = (await sessions()).filter(({ id }) => !after.includes(id));
+    const repeated = await redeem();
+
+    // expect the browser and the phone alone
+    const other = await browser.navigate(HOME_LOCATION_PATH);
+    expect({
+        after,
+        asked: TestBrowser.location(asked),
+        opened,
+        refused: [refused.status, Refusal.parse(await refused.json()).reason],
+        changed: changed.status,
+        linked: linked.map((row) => row.client?.id),
+        repeated: [repeated.status, await repeated.json()],
+        other: TestBrowser.location(other),
+    }).toEqual({
+        after: [...before, clientId].toSorted(),
+        asked: UNIVERSE.page("signIn").href,
+        opened: [200, { status: true }],
+        refused: [401, "ASSURANCE_UNAUTHENTICATED"],
+        changed: 200,
+        linked: [clientId],
+        repeated: [
+            400,
+            {
+                error: "invalid_grant",
+                error_description: "code is invalid: unknown or belongs to another client",
+            },
+        ],
+        other: UNIVERSE.page("start").href,
+    });
 });
 
 test("sign a phone out by revoking its token", async () => {
