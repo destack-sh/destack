@@ -1424,12 +1424,6 @@
             "locations": ["src/branch/object.ts"],
             "translation": ".input {$count :number} .match $count one {{Zweigänderung}} * {{Zweigänderungen}}"
         },
-        "2kizmqj2xh5ys": {
-            "source": "Add link",
-            "context": "action",
-            "locations": ["src/link/link.ts"],
-            "translation": "Link hinzufügen"
-        },
         "2labzzjs9sxe8": {
             "source": "{$objects} shared",
             "locations": ["src/access/relationship.ts"],
@@ -1974,6 +1968,12 @@
             "context": "action",
             "locations": ["src/access/relationship.ts"],
             "translation": "Nicht mehr teilen"
+        },
+        "38u0l58mhsshd": {
+            "source": "Link",
+            "context": "action",
+            "locations": ["src/link/link.ts"],
+            "translation": "Verknüpfen"
         },
         "38u0lgjreb2gc": {
             "source": "Could not remove the verification of {$objects}",
