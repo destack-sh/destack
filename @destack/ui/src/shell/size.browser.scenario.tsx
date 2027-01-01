@@ -86,3 +86,14 @@ export const shellCompact = defineScenario({
         },
     ],
 });
+
+/** A space's frame on a phone on its side, the content up to the phone's edges. */
+export const shellLandscape = defineScenario({
+    of: Shell,
+    interaction: viewInteraction,
+    name: "landscape",
+    layout: "fullscreen",
+    globals: { device: "phone", orientation: "landscape" },
+    render: () => <SpaceFrame />,
+    when: [{ press: "ControlOrMeta+Alt+b", then: [{ count: DETAILS, is: 1 }] }],
+});
