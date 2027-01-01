@@ -1,5 +1,6 @@
 export * from "./call/index.ts";
 export * from "./query/index.ts";
+export { Tally } from "./dataflow/tally.ts";
 export * from "./scope/index.ts";
 export * from "./replica/table.ts";
 export * from "./replica/publication.ts";

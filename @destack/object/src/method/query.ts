@@ -17,8 +17,7 @@ import {
     TABLE,
 } from "@destack/db";
 import { present } from "@destack/schema";
-import { included, type Item, Node, type Query } from "@destack/sync";
-import { Tally } from "@destack/sync/dataflow";
+import { included, type Item, Node, type Query, Tally } from "@destack/sync";
 import { ObjectQuery, Subscription } from "../client/query.ts";
 import type { FindResult } from "../query/item.ts";
 import { ObjectCollection, type ObjectClient, ObjectSource } from "../client/collection.ts";
