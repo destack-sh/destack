@@ -38,7 +38,7 @@ import {
     IconPickerSearch,
 } from "../icon-picker/index.ts";
 import { Popover, PopoverContent, PopoverTrigger, usePopover } from "../popover/index.ts";
-import type { ElementProperties } from "../render/index.ts";
+import { contentOr, type ElementProperties } from "../render/index.ts";
 import { Tabs, TabsContent, TabsList, TabsPanels, TabsTitle, TabsTrigger } from "../tabs/index.ts";
 import { inset } from "../position/inset.stylex.ts";
 
@@ -260,13 +260,15 @@ export function GlyphPickerTrigger(
     properties: ElementProperties & {
         /** How large the button draws, the default beside a form's other inputs. */
         readonly size?: GlyphPickerTriggerSize | undefined;
+        /** What the button draws, the glyph at its size by default. */
+        readonly children?: JSX.Element;
     },
 ): JSX.Element {
     // draw the glyph one size below its button
     const picker = useGlyphPicker();
     const locale = useLocale();
     const drawn = () => properties.size ?? "default";
-    const rest = omit(properties, "size");
+    const rest = omit(properties, "size", "children");
 
     return (
         <PopoverTrigger
@@ -275,15 +277,17 @@ export function GlyphPickerTrigger(
             aria-label={locale().render(t.context("action")`Change icon`)}
             xstyle={[styles.trigger, triggerSizes[drawn()], properties.xstyle]}
         >
-            <Show when={picker.glyph} fallback={<Icon icon="shapes" />}>
-                {(glyph) => (
-                    <Glyph
-                        glyph={glyph()}
-                        size={TRIGGER_GLYPHS[drawn()]}
-                        xstyle={[picker.tint(), picker.isRound && styles.round]}
-                    />
-                )}
-            </Show>
+            {contentOr(properties, () => (
+                <Show when={picker.glyph} fallback={<Icon icon="shapes" />}>
+                    {(glyph) => (
+                        <Glyph
+                            glyph={glyph()}
+                            size={TRIGGER_GLYPHS[drawn()]}
+                            xstyle={[picker.tint(), picker.isRound && styles.round]}
+                        />
+                    )}
+                </Show>
+            ))}
         </PopoverTrigger>
     );
 }
