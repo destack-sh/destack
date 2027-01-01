@@ -22,7 +22,8 @@ import {
     PanelMenuCheck,
     PanelMenuItem,
 } from "@destack/ui/panel";
-import { createSignal, For, untrack, useLocale } from "@destack/view";
+import { createSignal, For, untrack, useLocale, usePageWindow } from "@destack/view";
+import { bar } from "@destack/ui/shell.stylex";
 import { bufferOf } from "./content";
 import { useDemo } from "./demo";
 import { AppFrame, type AppView } from "./frame";
@@ -34,6 +35,9 @@ const DAY_START = "08:30";
 
 /** The height of an hour, so most of the working day fits in the browser. */
 const HOUR_HEIGHT = "2.75rem";
+
+/** The days a phone shows, so their titles stay readable. */
+const PHONE_DAYS = 3;
 
 /** The views of your calendar. */
 const VIEWS: readonly AppView[] = [
@@ -64,7 +68,10 @@ export function Schedule() {
     const demo = useDemo();
     const locale = useLocale();
     const [date, setDate] = createSignal<PlainDate>(untrack(() => demo().story.monday));
-    const [layout, setLayout] = createSignal<EventCalendarView>("week");
+    const { size } = usePageWindow();
+    const [layout, setLayout] = createSignal<EventCalendarView>(
+        untrack(size) === "compact" ? "days" : "week",
+    );
     const [hidden, setHidden] = createSignal<readonly string[]>(["time"]);
     const show = (key: string, isShown: boolean) =>
         void setHidden((all) => (isShown ? all.filter((each) => each !== key) : [...all, key]));
@@ -227,6 +234,7 @@ export function Schedule() {
                 status="complete"
                 events={events()}
                 view={view()}
+                dayCount={PHONE_DAYS}
                 onViewChange={setView}
                 date={date()}
                 onDateChange={(day) => void setDate(day)}
@@ -257,9 +265,9 @@ export function Schedule() {
                         demo().open(object);
                     }
                 }}
-                xstyle={part.fill}
+                xstyle={[part.fill, view() === "agenda" && styles.agenda]}
             >
-                <EventCalendarHeader xstyle={styles.header} />
+                <EventCalendarHeader xstyle={view() !== "agenda" && styles.header} />
                 <EventCalendarBody>
                     <EventCalendarTime />
                     <EventCalendarMonth />
@@ -288,7 +296,8 @@ function calendarEventOf(event: Event): CalendarEvent {
 /** The styles of the calendar. */
 const styles = style.create({
     // align the title with the page's
-    header: { paddingInline: space[3] },
+    header: { paddingInline: bar.inset },
+    agenda: { paddingInline: bar.inset },
     // fill the sidebar with the month
     month: { inlineSize: "100%", paddingInline: space[1] },
 });
