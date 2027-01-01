@@ -81,6 +81,13 @@ export const browserStyles = style.create({
         marginInlineStart: "0.5rem",
         paddingInline: "0.625rem",
     },
+    name: {
+        flexGrow: 1,
+        minWidth: 0,
+        overflow: "hidden",
+        textOverflow: "ellipsis",
+        whiteSpace: "nowrap",
+    },
     favicon: { blockSize: "1rem", borderRadius: "4px", flexShrink: 0, inlineSize: "1rem" },
     toolbar: {
         alignItems: "center",

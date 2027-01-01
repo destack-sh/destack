@@ -144,7 +144,7 @@ function BrowserBars() {
                 <TrafficLights />
                 <span {...style.attrs(browserStyles.tab)}>
                     <TabIcon app={app()} />
-                    <span {...style.attrs(browserStyles.url)}>{title()}</span>
+                    <span {...style.attrs(browserStyles.name)}>{title()}</span>
                     <Icon icon="x" size={12} />
                 </span>
                 <Icon icon="plus" size={14} />
