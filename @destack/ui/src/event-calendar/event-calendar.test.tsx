@@ -593,6 +593,15 @@ test("list the week's events", () => {
     ]);
 });
 
+test("title an agenda by one month", () => {
+    // list a week over the end of December
+    const { container } = drawCalendar("en-GB", "2026-12-30", [], "agenda");
+    const titles = [...container.querySelectorAll("h2 > span")].map((title) => title.textContent);
+
+    // expect the long title, and the short title of a narrow calendar
+    expect(titles).toEqual(["28 Dec 2026 – 3 Jan 2027", "Dec 2026"]);
+});
+
 test("lead a listed event's title with its icon", () => {
     // list a whole day with an icon in an agenda
     const { container } = drawCalendar(

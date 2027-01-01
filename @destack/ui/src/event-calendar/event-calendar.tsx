@@ -322,11 +322,14 @@ export function EventCalendarTitle(properties: EventCalendarPartProperties): JSX
         if (state.view() === "year") {
             return title();
         }
-        const range = state.range();
-        const date = state.date();
-        const isMonth = state.view() === "month";
 
-        return locale().plainDateRange(isMonth ? date : range.from, isMonth ? date : range.to, {
+        // read one month for a month and an agenda
+        const { from, to } = state.range();
+        const view = state.view();
+        const first = view === "month" ? state.date() : from;
+        const last = view === "month" || view === "agenda" ? first : to;
+
+        return locale().plainDateRange(first, last, {
             month: "short",
             year: "numeric",
         });
