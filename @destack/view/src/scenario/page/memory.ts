@@ -14,6 +14,7 @@ import { AccessContext, Caller, principal } from "@destack/access";
 import {
     Account,
     account,
+    accreditation,
     claim,
     HOME_INSTALLATION,
     organization,
@@ -41,6 +42,7 @@ import objectServer, {
 import {
     type Entitlement,
     accountServer,
+    accreditationServer,
     organizationServer,
     spaceServer,
 } from "@destack/account/server";
@@ -1775,10 +1777,11 @@ export class MemorySpace {
         );
     }
 
-    /** Serve accounts, organizations and spaces as the platform does. */
+    /** Serve accounts, accreditations, organizations and spaces as the platform does. */
     static #accounts(keyring: LocalKeyring): readonly ObjectType[] {
         return [
             account.implement(accountServer),
+            accreditation.implement(accreditationServer),
             organization.implement(organizationServer),
             space.implement(
                 spaceServer({

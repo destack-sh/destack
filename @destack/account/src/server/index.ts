@@ -1,5 +1,6 @@
 export * from "./server.ts";
 export * from "./account.ts";
+export * from "./accreditation.ts";
 export * from "./client.ts";
 export * from "./contact.ts";
 export * from "./domain.ts";
