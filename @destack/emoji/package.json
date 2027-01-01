@@ -9,7 +9,7 @@
         "./destack.json": "./destack.json"
     },
     "scripts": {
-        "generate": "bun run scripts/emoji.ts"
+        "generate": "bun run src/data/generate.ts"
     },
     "devDependencies": {
         "@destack/check": "workspace:*",

@@ -54,7 +54,7 @@ const CompactEmoji = schema.looseObject({
 const { files } = BunEnvironment.system;
 
 /** The directory the picker's data is written to. */
-const DATA = fileURLToPath(new URL("../src/data/", import.meta.url));
+const DATA = fileURLToPath(new URL("./", import.meta.url));
 
 // write each locale's emoji with the fields the picker reads, as emoji-mart ships its own data
 await files.mkdir(DATA, { recursive: true });
