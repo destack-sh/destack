@@ -285,9 +285,12 @@ const styles = style.create({
     },
     // draw a checkbox as round and as large as the avatar in the same place
     box: {
-        width: { default: null, [style.when.ancestor(AVATAR, controlMarker)]: size[1] },
-        height: { default: null, [style.when.ancestor(AVATAR, controlMarker)]: size[1] },
-        borderRadius: { default: null, [style.when.ancestor(AVATAR, controlMarker)]: radius.full },
+        width: { default: icon.base, [style.when.ancestor(AVATAR, controlMarker)]: size[1] },
+        height: { default: icon.base, [style.when.ancestor(AVATAR, controlMarker)]: size[1] },
+        borderRadius: {
+            default: radius[2],
+            [style.when.ancestor(AVATAR, controlMarker)]: radius.full,
+        },
     },
     // center the checkbox on the icon, past the indent
     covering: (depth: number) => ({
