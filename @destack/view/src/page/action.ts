@@ -1306,7 +1306,7 @@ export class ActionRegistry {
             ? localization.render(t.context("action")`Add ${argument("type")} inside`, {
                   type: localization.render(call.object.declared.title, { count: 1 }),
               })
-            : localization.render(action.title);
+            : localization.capitalize(localization.render(action.title));
     }
 
     /** Read what a menu does with an action: pick or enter its one input, turn it on, or run it. */
