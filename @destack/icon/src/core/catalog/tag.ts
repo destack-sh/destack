@@ -6113,6 +6113,7 @@ export const TAGS: Readonly<Partial<Record<(typeof ICON_NAMES)[number], readonly
     "film-x": ["movie", "remove"],
     "film-check": ["movie", "seen", "watched"],
     "film-sparkles": ["generate", "magic", "movie", "smart"],
+    "film-off": ["missing", "movie", "offline"],
     "keyframe-plus": ["add", "animation"],
     "keyframe-minus": ["animation", "remove"],
     "clapperboard-plus": ["movie", "new", "scene"],
