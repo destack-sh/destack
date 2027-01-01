@@ -472,7 +472,13 @@ export class GridListState<Item> {
             });
         });
         this.projection =
-            tree === undefined ? undefined : new TreeProjection(() => this.#tree() ?? [], "tree");
+            tree === undefined
+                ? undefined
+                : new TreeProjection(
+                      () => this.#tree() ?? [],
+                      "tree",
+                      (key) => this.selection?.targets(key, this.collection) ?? [key],
+                  );
         this.isAnnouncing = drags?.isShared === false;
         this.droppable =
             tree === undefined || this.projection === undefined || drags === undefined
@@ -789,15 +795,16 @@ export class GridListState<Item> {
         return index === -1 ? rows.length : index;
     }
 
-    /** Move a tree's row under its new parent, between its new siblings. */
+    /** Move a tree's row, with the selection it is in, under its new parent between siblings. */
     #nest(move: TreeMove): void {
-        // move it into its section, where the section takes it
+        // move them into the row's section, where the section takes them
         const section = this.#sectionOf(move);
-        if (!this.isAllowed([move.key], section)) {
+        const ids = present(this.projection, "the tree it moves in").moving(move.key);
+        if (!this.isAllowed(ids, section)) {
             return;
         }
         this.#options.onMove?.({
-            ids: [move.key],
+            ids,
             section,
             previous: move.previous ?? undefined,
             next: move.next ?? undefined,

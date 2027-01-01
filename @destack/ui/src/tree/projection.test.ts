@@ -57,6 +57,39 @@ test("place a moved row", () => {
     });
 });
 
+test("move selected rows together", () => {
+    // a launch with a design, a review and a talk, where the talk and the launch move with its design
+    const rows: readonly TreeRow[] = [
+        { kind: "item", key: "launch", depth: 0, lastChild: null, isOrderedInParent: false },
+        { kind: "item", key: "design", depth: 1, lastChild: null, isOrderedInParent: false },
+        { kind: "item", key: "review", depth: 0, lastChild: null, isOrderedInParent: false },
+        { kind: "item", key: "talk", depth: 0, lastChild: null, isOrderedInParent: false },
+    ];
+    const selected = ["launch", "design", "talk"];
+    const tree = new TreeProjection(
+        () => rows,
+        "tree",
+        (key) => (selected.includes(key) ? selected : [key]),
+    );
+
+    expect({
+        moving: [tree.moving("talk"), tree.moving("review")],
+        talkGaps: [0, 1, 2, 3, 4].map((index) => tree.gapOf("talk", index)),
+        end: tree.place("talk", 3, 0),
+        underReview: tree.place("launch", 3, 1),
+        moves: [tree.isMove("talk", 0, 0), tree.isMove("talk", 3, 0), tree.isMove("review", 2, 0)],
+        steps: [tree.step("launch", 1), tree.step("talk", -1)],
+    }).toEqual({
+        moving: [["launch", "talk"], ["review"]],
+        // the gap under the launch is inside a moved row
+        talkGaps: [0, undefined, 2, 3, 3],
+        end: { key: "talk", parent: undefined, previous: "review", next: null, heading: null },
+        underReview: { key: "launch", parent: "review", previous: null, next: null, heading: null },
+        moves: [true, true, false],
+        steps: [undefined, undefined],
+    });
+});
+
 test("step a row past children", () => {
     // step the review up between design and build, the launch down past its children, and up from the top
     const tree = projectionOf(PLAN);

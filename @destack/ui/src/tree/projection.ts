@@ -1,5 +1,6 @@
 import type { Accessor } from "@destack/view";
 import type { Direction } from "@destack/locale";
+import { present } from "@destack/schema";
 
 /** A row of a tree laid out flat, in order: an item, or a heading that ends families. */
 export type TreeRow =
@@ -62,17 +63,30 @@ export class TreeProjection {
     /** How moved rows nest. */
     readonly nesting: TreeNesting;
 
-    /** Project moves over rows shown in order. */
-    constructor(rows: Accessor<readonly TreeRow[]>, nesting: TreeNesting) {
+    /** List the rows that move with a row, such as the selection it is in. */
+    readonly #targets: (key: string) => readonly string[];
+
+    /** Project moves over rows shown in order, each alone by default. */
+    constructor(
+        rows: Accessor<readonly TreeRow[]>,
+        nesting: TreeNesting,
+        targets: (key: string) => readonly string[] = (key) => [key],
+    ) {
         this.rows = rows;
         this.nesting = nesting;
+        this.#targets = targets;
     }
 
-    /** Read the gap a moved row lands in: none inside its children, its place just below them. */
+    /** List the rows a move of a row takes, in order, without those under another of them. */
+    moving(key: string): readonly string[] {
+        return this.#families(key).map(({ at }) => this.#item(at).key);
+    }
+
+    /** Read the gap a moved row lands in: none inside moved rows, its place just below them. */
     gapOf(key: string, index: number): number | undefined {
-        // find the row and its children
+        // refuse a gap among the children of a moved row
         const { at, end } = this.#family(key);
-        if (index > at && index < end) {
+        if (this.#families(key).some((each) => index > each.at && index < each.end)) {
             return undefined;
         }
 
@@ -109,11 +123,20 @@ export class TreeProjection {
     /** Report whether a row landing in a gap at a depth moves from where it stands. */
     isMove(key: string, index: number, depth: number): boolean {
         // refuse a place at the top to a row that stays under a parent ordering it
-        const { at } = this.#family(key);
-        const item = this.#item(at);
-        const isRefused = depth === 0 && item.isOrderedInParent && !this.#isLeaving(key, index);
+        const families = this.#families(key);
+        const items = families.map(({ at }) => this.#item(at));
+        const isOrdered = items.some((item) => item.isOrderedInParent);
+        if (depth === 0 && isOrdered && !this.#isLeaving(key, index)) {
+            return false;
+        }
 
-        return !isRefused && (index !== at || depth !== item.depth);
+        // compare the depth, and the order of the rows
+        const rows = this.rows();
+        const { previous } = this.#around(key, index);
+        const moved = families.flatMap(({ at, end }) => rows.slice(at, end));
+        const isReordered = [...previous, ...moved].some((row, each) => row !== rows[each]);
+
+        return isReordered || items.some((item) => depth !== item.depth);
     }
 
     /** Read where a row lands in a gap at a depth: under the nearest row a level up. */
@@ -148,8 +171,10 @@ export class TreeProjection {
 
     /** Read where a row lands a place up or down, at the shallowest depth the gap allows. */
     step(key: string, direction: 1 | -1): TreeMove | undefined {
-        // land in the next gap, nesting only where the gap asks for it
-        const index = this.gapBeside(key, this.#indexOf(key), direction);
+        // land in the gap past the rows that move, nesting only where the gap asks for it
+        const moving = this.moving(key);
+        const edge = present(moving.at(direction > 0 ? -1 : 0), `the rows that move with '${key}'`);
+        const index = this.gapBeside(edge, this.#indexOf(edge), direction);
         if (index === undefined) {
             return undefined;
         }
@@ -200,20 +225,32 @@ export class TreeProjection {
         return { at, end: after === -1 ? rows.length : at + 1 + after };
     }
 
-    /** Report whether a row landing at the top in a gap leaves the parent shown above it. */
-    #isLeaving(key: string, index: number): boolean {
-        // compare the headings above the row and above the gap
-        const { at } = this.#family(key);
-        const headings = [at, index].map((end) =>
-            this.rows()
-                .slice(0, end)
-                .findLast((row) => row.kind === "heading"),
-        );
+    /** Read the shown rows that move with a row, each with its children, in order. */
+    #families(key: string): readonly { readonly at: number; readonly end: number }[] {
+        // find the rows shown, the row itself among them
+        const targets = new Set([key, ...this.#targets(key)]);
+        const found = this.rows()
+            .filter((row) => row.kind === "item" && targets.has(row.key))
+            .map((row) => this.#family(row.key));
 
-        return this.#item(at).depth > 0 && headings[0] === headings[1];
+        // leave out a row under another one that moves
+        return found.filter(({ at }) => !found.some((each) => at > each.at && at < each.end));
     }
 
-    /** Read the rows before a gap and the row after it, past a moved row and its children. */
+    /** Report whether a row landing at the top in a gap leaves the parent shown above it. */
+    #isLeaving(key: string, index: number): boolean {
+        // compare the headings above each moved row and above the gap
+        const headingAt = (end: number) =>
+            this.rows()
+                .slice(0, end)
+                .findLast((row) => row.kind === "heading");
+
+        return this.#families(key).some(
+            ({ at }) => this.#item(at).depth > 0 && headingAt(at) === headingAt(index),
+        );
+    }
+
+    /** Read the rows before a gap and the row after it, past the moved rows and their children. */
     #around(
         key: string,
         index: number,
@@ -222,11 +259,12 @@ export class TreeProjection {
         readonly before: TreeRow | undefined;
         readonly after: TreeRow | undefined;
     } {
-        // leave the moved row and its children out of both sides
+        // leave the moved rows and their children out of both sides
         const rows = this.rows();
-        const { at, end } = this.#family(key);
-        const previous = rows.slice(0, index).filter((_, each) => each < at || each >= end);
-        const after = rows.slice(index).find((_, each) => index + each < at || index + each >= end);
+        const families = this.#families(key);
+        const isMoving = (each: number) => families.some(({ at, end }) => each >= at && each < end);
+        const previous = rows.slice(0, index).filter((_, each) => !isMoving(each));
+        const after = rows.slice(index).find((_, each) => !isMoving(index + each));
 
         return { previous, before: previous.at(-1), after };
     }
