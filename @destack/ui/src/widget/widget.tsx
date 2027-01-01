@@ -279,10 +279,11 @@ const styles = style.create({
         width,
         height,
     }),
-    // scale a widget down from the corner to the room
+    // scale a widget down to the room, without the unscaled height
     preview: {
         containerType: "inline-size",
         width: "100%",
+        minHeight: 0,
     },
     source: { cursor: "grab" },
     // line up previews of one height, two beside each other in a panel
@@ -309,6 +310,7 @@ const styles = style.create({
         display: "grid",
         alignItems: "safe center",
         boxSizing: "border-box",
+        minHeight: 0,
         aspectRatio: "4 / 3",
         overflow: "clip",
         // leave room for the shadow of a card
