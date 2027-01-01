@@ -43,6 +43,7 @@ export const ViewError = defineErrorFamily({
         // denied
         ACTION_DENIED: {},
         NOTIFICATION_DENIED: {},
+        SCREEN_DENIED: { description: t`The screen was not shared.` },
 
         // unauthenticated
         SCOPE_UNAUTHENTICATED: {},
@@ -54,6 +55,8 @@ export const ViewError = defineErrorFamily({
         // unsupported
         FRAME_FORMAT_UNSUPPORTED: {},
         GEOLOCATION_UNSUPPORTED: {},
+        SCREEN_UNSUPPORTED: { description: t`This device takes no pictures of the screen.` },
+        SCREEN_AREA_UNSUPPORTED: { description: t`Share this tab to take a part of it.` },
         SHARE_UNSUPPORTED: {},
 
         // unavailable

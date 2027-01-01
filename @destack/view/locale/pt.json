@@ -71,6 +71,11 @@
             "locations": ["src/page/action.ts"],
             "translation": "Adicionar {$type} dentro"
         },
+        "1fpcot4vdcf1n": {
+            "source": "This device takes no pictures of the screen.",
+            "locations": ["src/error/error.ts"],
+            "translation": "Este dispositivo não faz capturas de ecrã."
+        },
         "1h24uokidmy25": {
             "source": "Extra small",
             "context": "option",
@@ -241,6 +246,11 @@
             "locations": ["src/setting/layout.ts"],
             "translation": "Disposições"
         },
+        "2qjr5jldffosh": {
+            "source": "Share this tab to take a part of it.",
+            "locations": ["src/error/error.ts"],
+            "translation": "Compartilhe esta aba para capturar uma parte dela."
+        },
         "2qs3loa8sq45i": {
             "source": "Ask the owner of this space for access.",
             "locations": ["src/declare/state.ts"],
@@ -326,6 +336,11 @@
             "context": "title",
             "locations": ["src/setting/group.ts"],
             "translation": "Teclado"
+        },
+        "3d2w93jhe8bin": {
+            "source": "The screen was not shared.",
+            "locations": ["src/error/error.ts"],
+            "translation": "A tela não foi compartilhada."
         },
         "3hn7e5z24b6o1": {
             "source": "This app could not sign you in.",
