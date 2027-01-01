@@ -20,6 +20,7 @@ import {
 } from "@destack/locale";
 import { ObjectAppearance } from "../presentation/appearance.ts";
 import { ValueType } from "../presentation/value.ts";
+import { ObjectChartForm } from "../display/chart.ts";
 import { ObjectDisplay } from "../display/display.ts";
 import { ObjectLifecycle, type ObjectPhase, PHASE_REASONS } from "./lifecycle.ts";
 import { Preset, type PresetDefinition } from "./preset.ts";
@@ -3275,6 +3276,63 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         });
 
         return { ...fields, ...Object.fromEntries(shown), ...properties };
+    }
+
+    /** Group a layout as its display draws, as it is where the display draws its groups. */
+    fit(this: ObjectType, layout: Layout): Layout {
+        // read what the display groups by
+        const { display, groupBy = [] } = layout;
+        const isChart = display.kind === "chart";
+        const grouping =
+            display.kind === "board"
+                ? "value"
+                : isChart
+                  ? ObjectChartForm.groupings[display.form]
+                  : undefined;
+        const period = Layout.period(layout);
+        const values = groupBy.filter(({ by }) => by === "value");
+        const fields = Object.entries(this.#seenFields({})).filter(
+            ([, field]) => field.label !== undefined,
+        );
+
+        // group by the values there are, else by an ordered field, else by the first one
+        const isBar = isChart && display.form === "bar";
+        if (
+            (grouping === "value" && (period !== undefined || values.length === 0)) ||
+            (isBar && groupBy.length === 0)
+        ) {
+            const groups = fields.filter(([, field]) => field.isGrouping);
+            const [name] = groups.find(([, field]) => field.isOrdered) ?? groups[0] ?? [];
+            const first = name === undefined ? [] : [{ field: name, by: "value" as const }];
+
+            return Layout.parse({ ...layout, groupBy: values.length > 0 ? values : first });
+        }
+
+        // group by the creation, else by the first time, split by the first value
+        if (grouping === "period" && period === undefined) {
+            const time = this.isRecordTime("createdAt")
+                ? (["createdAt", RECORD_TIME] as const)
+                : fields.find(([, { type }]) => type === "time" || type === "date");
+            const [name, field] = present(time, `a time of ${this.name}`);
+
+            return Layout.parse({
+                ...layout,
+                groupBy: [{ field: name, by: "relative" }, ...values.slice(0, 1)],
+                orderBy: { [name]: field.type === "time" ? "desc" : "asc" },
+            });
+        }
+
+        // sort a chart by its time, and leave out a time other displays do not sort by
+        const isSorted = Layout.isPeriodSorted(layout);
+        if (period === undefined) {
+            return Layout.parse(layout);
+        } else if (isChart) {
+            return Layout.parse(
+                isSorted ? layout : { ...layout, orderBy: { [period.field]: "desc" } },
+            );
+        } else {
+            return Layout.parse({ ...layout, groupBy: isSorted ? [period] : values });
+        }
     }
 
     /** Read a field a layout groups by, refusing one that groups nothing. */
