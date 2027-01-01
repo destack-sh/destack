@@ -46,6 +46,7 @@ import {
     Droppable,
     useDragManager,
 } from "../drag/index.ts";
+import { Highlight } from "../highlight/index.ts";
 import { Icon } from "../icon/index.ts";
 import { Emblem } from "../emblem/index.ts";
 import { Empty, EmptyHeader, EmptyMedia, EmptyTitle } from "../empty/index.ts";
@@ -432,8 +433,12 @@ const styles = style.create({
     }),
     // mark the cells the widget covers once the pointer lets go
     landing: {
+        boxSizing: "border-box",
+        borderWidth: stroke.border,
+        borderStyle: "solid",
+        borderColor: color.ring,
         borderRadius: radius[4],
-        backgroundColor: color.muted,
+        backgroundColor: `color-mix(in oklab, ${color.ring} 12%, transparent)`,
     },
     // resize one side from anywhere on the edge
     edge: {
@@ -547,6 +552,8 @@ export interface WidgetGridProperties
     readonly onSelectedChange?: (ids: readonly string[]) => unknown;
     /** Handle a person dropping a widget from a preview at a place. */
     readonly onAdd?: (widget: string, place: ScreenPlace) => unknown;
+    /** Handle an area of a wide screen that a person draws on empty cells. */
+    readonly onDraw?: (area: ScreenArea) => unknown;
 }
 
 /** The widgets of a grid, and a person's arrangement. */
@@ -852,7 +859,7 @@ class WidgetGridState {
     }
 
     /** Find the place on a wide screen of an area on a phone. */
-    #unstack(item: string, area: ScreenArea): ScreenPlace {
+    #unstack(item: string | undefined, area: ScreenArea): ScreenPlace {
         // find the widget the area lies on, without the dragged one
         const wide = new Map([...untrack(this.#still)].filter(([id]) => id !== item));
         const shown = this.#stack(wide);
@@ -1008,6 +1015,52 @@ class WidgetGridState {
         });
     }
 
+    /** Read the cells a box covers, absent where a widget is or for less than two cells. */
+    emptyAt({ left, top, width, height }: WidgetBox): ScreenArea | undefined {
+        // find the cells at both corners
+        const columns = untrack(this.columns);
+        const across = ((this.element?.offsetWidth ?? 0) + GAP) / columns;
+        const down = ROW + GAP;
+        const column = Math.max(0, Math.floor(left / across));
+        const row = Math.max(0, Math.floor(top / down));
+        const area = {
+            column,
+            row,
+            columns: Math.min(columns, Math.ceil((left + width) / across)) - column,
+            rows: Math.ceil((top + height) / down) - row,
+        };
+
+        // refuse a single cell, as a press slips that far
+        const shown = [...untrack(this.#shown).values()];
+        const isEmpty =
+            area.columns * area.rows > 1 && !shown.some((each) => ScreenArea.isOver(each, area));
+        if (!isEmpty) {
+            return undefined;
+        }
+
+        // cover the whole row below the others where the grid stacks the widgets
+        const size = { columns: NARROW, rows: area.rows };
+
+        return columns === NARROW ? { ...ScreenArea.place(shown, size, NARROW), ...size } : area;
+    }
+
+    /** Read an area of the grid shown as the area on a wide screen. */
+    widened(area: ScreenArea): ScreenArea {
+        // read the same share of a wide screen
+        const { column, columns } = area;
+        const share = COLUMNS / untrack(this.columns);
+        const start = Math.round(column * share);
+        const size = { columns: Math.round((column + columns) * share) - start, rows: area.rows };
+
+        // find the place on a wide screen where a phone stacks the widgets
+        const { row, ...place } =
+            untrack(this.columns) === NARROW
+                ? this.#unstack(undefined, area)
+                : { column: start, row: area.row };
+
+        return { ...size, row, column: Math.min(place.column, COLUMNS - size.columns) };
+    }
+
     /** Read the id of a widget dragged in over the grid. */
     added(): string | undefined {
         const item = this.manager.item();
@@ -1161,10 +1214,16 @@ export function WidgetGrid(properties: WidgetGridProperties): JSX.Element {
         "selected",
         "onSelectedChange",
         "onAdd",
+        "onDraw",
         "children",
     );
 
-    // select the widgets in a box drawn on the empty space
+    // draw an area on empty cells
+    const [sketch, setSketch] = createSignal<ScreenArea | undefined>(undefined, {
+        ownedWrite: true,
+    });
+
+    // select the widgets in a box drawn over them
     const [box, setBox] = createSignal<WidgetBox | undefined>(undefined, { ownedWrite: true });
     const { clock } = useEnvironment();
     let start = { x: 0, y: 0 };
@@ -1174,31 +1233,41 @@ export function WidgetGrid(properties: WidgetGridProperties): JSX.Element {
             canStart: ({ pointerType, target }) =>
                 properties.isEditing === true && pointerType !== "touch" && target === grid.element,
             onMoveStart: ({ clientX, clientY, offsetX, offsetY, shiftKey }) => {
-                const corner = grid.element?.getBoundingClientRect() ?? { left: 0, top: 0 };
-                start = { x: clientX - offsetX - corner.left, y: clientY - offsetY - corner.top };
+                // start where the pointer pressed
+                const edge = grid.element?.getBoundingClientRect() ?? { left: 0, top: 0 };
+                start = { x: clientX - offsetX - edge.left, y: clientY - offsetY - edge.top };
                 before = shiftKey ? untrack(() => grid.selected()) : [];
             },
             onMove: ({ clientX, clientY }) => {
                 // span the box from where the pointer pressed
-                const corner = grid.element?.getBoundingClientRect() ?? { left: 0, top: 0 };
-                const [x, y] = [clientX - corner.left, clientY - corner.top];
+                const edge = grid.element?.getBoundingClientRect() ?? { left: 0, top: 0 };
+                const [x, y] = [clientX - edge.left, clientY - edge.top];
                 const next = {
                     left: Math.min(start.x, x),
                     top: Math.min(start.y, y),
                     width: Math.abs(x - start.x),
                     height: Math.abs(y - start.y),
                 };
-                setBox(next);
 
-                // select what the box touches
+                // cover the empty cells, or select what the box touches
                 const ids = [...new Set([...before, ...grid.within(next)])];
+                const isFree = ids.length === 0 && properties.onDraw !== undefined;
+                const cells = isFree ? grid.emptyAt(next) : undefined;
+                setSketch(cells);
+                setBox(cells === undefined ? next : undefined);
                 const shown = untrack(() => grid.selected());
                 if (ids.length !== shown.length || ids.some((id) => !shown.includes(id))) {
                     properties.onSelectedChange?.(ids);
                 }
             },
             onMoveEnd: () => {
+                // remove the box and the area, and report the area
+                const area = untrack(sketch);
                 setBox(undefined);
+                setSketch(undefined);
+                if (area !== undefined) {
+                    void properties.onDraw?.(grid.widened(area));
+                }
             },
         },
         clock,
@@ -1240,18 +1309,36 @@ export function WidgetGrid(properties: WidgetGridProperties): JSX.Element {
                                     </Show>
                                     {properties.children}
 
+                                    {/* Area drawn on empty cells */}
+                                    <Show when={sketch()}>
+                                        {(cells) => (
+                                            <div
+                                                aria-hidden="true"
+                                                data-slot="widget-area"
+                                                {...style.attrs(
+                                                    styles.landing,
+                                                    ...stylesOf({
+                                                        narrow: cells(),
+                                                        medium: cells(),
+                                                        wide: cells(),
+                                                    }),
+                                                )}
+                                            />
+                                        )}
+                                    </Show>
+
                                     {/* Box that selects */}
                                     <Show when={box()}>
-                                        {(drawn) => (
+                                        {(edges) => (
                                             <div
                                                 aria-hidden="true"
                                                 {...style.attrs(
                                                     styles.box,
                                                     styles.bounds(
-                                                        drawn().left,
-                                                        drawn().top,
-                                                        drawn().width,
-                                                        drawn().height,
+                                                        edges().left,
+                                                        edges().top,
+                                                        edges().width,
+                                                        edges().height,
                                                     ),
                                                 )}
                                             />
@@ -1637,8 +1724,8 @@ export function WidgetItem(properties: WidgetItemProperties): JSX.Element {
 
     return (
         <>
-            {/* Landing area */}
-            <Show when={stretch()}>
+            {/* Cells that the widget covers once a person lets go */}
+            <Show when={stretch() !== undefined || grid.isLifted(id)}>
                 <div aria-hidden="true" {...style.attrs(styles.landing, ...area())} />
             </Show>
             {widget}
@@ -1715,6 +1802,8 @@ export interface WidgetGalleryItemProperties {
     readonly onAdd: () => unknown;
     /** The preview. */
     readonly children: JSX.Element;
+    /** Handle a person who points at the widget or focuses it, and who leaves. */
+    readonly onPoint?: (isPointed: boolean) => unknown;
 }
 
 /** Render previews of widgets beside each other. */
@@ -1729,7 +1818,18 @@ export function WidgetGallery(properties: { readonly children: JSX.Element }): J
 /** Render a widget of a gallery: a preview over the button that adds the widget. */
 export function WidgetGalleryItem(properties: WidgetGalleryItemProperties): JSX.Element {
     return (
-        <div data-slot="widget-gallery-item" {...style.attrs(styles.galleryItem)}>
+        <div
+            data-slot="widget-gallery-item"
+            onPointerEnter={({ pointerType }) => {
+                if (pointerType !== "touch") {
+                    properties.onPoint?.(true);
+                }
+            }}
+            onPointerLeave={() => properties.onPoint?.(false)}
+            onFocusIn={() => properties.onPoint?.(true)}
+            onFocusOut={() => properties.onPoint?.(false)}
+            {...style.attrs(styles.galleryItem)}
+        >
             <div {...style.attrs(styles.galleryGround)}>{properties.children}</div>
             <Button
                 variant="ghost"
@@ -1738,7 +1838,7 @@ export function WidgetGalleryItem(properties: WidgetGalleryItemProperties): JSX.
                 aria-label={properties.label}
                 onClick={() => void properties.onAdd()}
             >
-                {properties.title}
+                <Highlight text={properties.title} />
             </Button>
         </div>
     );
