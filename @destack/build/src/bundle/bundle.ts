@@ -997,6 +997,20 @@ export class BuildBundle {
         return [...new Set([...chunks, ...exported.stylesheets, ...exported.assets, ...host])];
     }
 
+    /** List the addresses of the files of an export. */
+    addresses(key: string, base: string): string[] {
+        const bundles = this.stack();
+
+        return this.loads(key).map((path) => {
+            const holder = present(
+                bundles.find((each) => each.has(path)),
+                `file '${path}' of bundle '${this.digest}'`,
+            );
+
+            return holder.pathname(path, base);
+        });
+    }
+
     /** List the catalogs of the packages whose code an export loads. */
     catalogs(key: string): (Pick<Catalog, "package" | "locale"> & { readonly digest: Digest })[] {
         // take the packages of the chunks it reaches
