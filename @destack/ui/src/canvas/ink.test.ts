@@ -136,9 +136,8 @@ const DEVICES = [60, 125, 1000].flatMap((rate) =>
 test.for(DEVICES)("draw a smooth loop at $rate Hz and $speed px a second", ({ rate, speed }) => {
     const points = present(drawn(loop, 700, speed, rate).at(-1), "the stroke").points();
 
-    // bend one way, on the drawn line but for the way between two events
-    const between = (speed / rate) ** 2 / (8 * 48);
-    expect({ bends: bends(points), isOn: strayed(points, loop, 700) < 1 + between }).toEqual({
+    // bend one way, on the drawn line
+    expect({ bends: bends(points), isOn: strayed(points, loop, 700) < 1 }).toEqual({
         bends: 0,
         isOn: true,
     });

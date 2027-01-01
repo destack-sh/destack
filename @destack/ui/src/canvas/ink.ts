@@ -162,40 +162,52 @@ export class InkStroke {
     readonly #distance: number;
     /** The pen's size. */
     readonly #size: number;
-    /** The places along the pen's way, each a screen pixel from the one before. */
+    /** The places along the pen's way, each about a screen pixel from the one before. */
     readonly #way: InkStrokePoint[];
-    /** Where the pen is, less than a screen pixel from the last place. */
+    /** The last points of the pen that are a screen pixel apart, three at most. */
+    #pens: readonly InkStrokePoint[];
+    /** Where the pen is, less than a screen pixel from the last of them. */
     #pen: CanvasPoint;
+    /** How many places stay when the pen moves on: all before the last two points of the pen. */
+    #settled = 1;
 
     /** Start a stroke where the pen goes down, at a zoom. */
     constructor(ink: Ink, zoom: number, pen: InkSample) {
         // start the way with the pen's first point
         this.#distance = 1 / zoom;
         this.#size = ink.size;
-        this.#way = [{ ...pen, pressure: pen.pressure ?? 0.5 }];
+        const first = { ...pen, pressure: pen.pressure ?? 0.5 };
+        this.#way = [first];
+        this.#pens = [first];
         this.#pen = pen;
     }
 
     /** Follow the pen to its next point. */
     move(pen: InkSample): void {
-        // press half without a stylus, and less the faster the pen is
-        const from = this.#placeAt(this.#way.length - 1);
+        // wait until the pen moves by a screen pixel
+        this.#pen = pen;
+        const from = present(this.#pens.at(-1), "a point of the pen");
         const length = Math.hypot(pen.x - from.x, pen.y - from.y);
+        if (length < this.#distance) {
+            return;
+        }
+
+        // press half without a stylus, and less the faster the pen is
         const pace = (length / this.#size) * (FRAME_TIME / Math.max(1, pen.time - from.time));
         const pressure = pen.pressure ?? (1 - Math.min(1, pace)) / 2;
+        const to = { ...pen, pressure };
 
-        // add each place on the line from the last one to the pen
-        const count = Math.floor(length / this.#distance);
-        for (let i = 1; i <= count; i++) {
-            const share = (i * this.#distance) / length;
-            this.#way.push({
-                x: mix(from.x, pen.x, share),
-                y: mix(from.y, pen.y, share),
-                time: mix(from.time, pen.time, share),
-                pressure,
-            });
+        // draw the line before again, as a curve towards the pen
+        const start = this.#pens.at(-2);
+        this.#way.length = this.#settled;
+        if (start !== undefined) {
+            this.#draw(this.#pens.at(-3), start, from, to);
         }
-        this.#pen = pen;
+        this.#settled = this.#way.length;
+
+        // draw the line to the pen
+        this.#draw(start, from, to, undefined);
+        this.#pens = [...this.#pens.slice(-2), to];
     }
 
     /** Read the stroke's points up to the pen, from a time on. */
@@ -224,6 +236,36 @@ export class InkStroke {
         const values = this.points().flatMap(({ x, y, pressure }) => [x, y, pressure]);
 
         return values.map((value) => Math.round(value * 100) / 100);
+    }
+
+    /** Add the places of a curve between two points of the pen, bent by the points around. */
+    #draw(
+        before: CanvasPoint | undefined,
+        from: InkStrokePoint,
+        to: InkStrokePoint,
+        after: CanvasPoint | undefined,
+    ): void {
+        // pull each end towards its neighbours
+        const line = { x: to.x - from.x, y: to.y - from.y };
+        const length = Math.hypot(line.x, line.y);
+        const first = before === undefined ? undefined : pullAt(before, from, to, length);
+        const last = after === undefined ? undefined : pullAt(from, to, after, length);
+
+        // bend an end of the stroke as much as the other end of the curve
+        const start = first ?? mirror(last ?? line, line);
+        const end = last ?? mirror(first ?? line, line);
+
+        // add a place for each screen pixel
+        const count = Math.max(1, Math.round(length / this.#distance));
+        for (let i = 1; i <= count; i++) {
+            const share = i / count;
+            this.#way.push({
+                x: curve(from.x, start.x, end.x, to.x, share),
+                y: curve(from.y, start.y, end.y, to.y, share),
+                time: mix(from.time, to.time, share),
+                pressure: to.pressure,
+            });
+        }
     }
 
     /** Read a place, past either end the one as far before it, turned around that end. */
@@ -299,6 +341,45 @@ function weightsOf(reach: number, weigh: (away: number) => number): number[] {
     const total = weights.reduce((sum, weight) => sum + weight, 0);
 
     return weights.map((weight) => weight / total);
+}
+
+/** Read the pull of a curve at a point between two others, as long as the curve's line. */
+function pullAt(
+    before: CanvasPoint,
+    point: CanvasPoint,
+    after: CanvasPoint,
+    length: number,
+): CanvasPoint {
+    // weigh the direction to each neighbour by the distance to the other
+    const inward = directionOf(before, point);
+    const outward = directionOf(point, after);
+    const weight = length / (inward.length + outward.length);
+
+    return {
+        x: weight * (inward.x * outward.length + outward.x * inward.length),
+        y: weight * (inward.y * outward.length + outward.y * inward.length),
+    };
+}
+
+/** Read the pull at the other end of an even curve along a line. */
+function mirror(pull: CanvasPoint, line: CanvasPoint): CanvasPoint {
+    return { x: 2 * line.x - pull.x, y: 2 * line.y - pull.y };
+}
+
+/** Read the distance between two points and the direction at unit length. */
+function directionOf(from: CanvasPoint, to: CanvasPoint): CanvasPoint & { length: number } {
+    const length = Math.hypot(to.x - from.x, to.y - from.y);
+
+    return { x: (to.x - from.x) / length, y: (to.y - from.y) / length, length };
+}
+
+/** Read a value on a curve between two others, from the pull at each. */
+function curve(from: number, start: number, end: number, to: number, share: number): number {
+    // weigh the values and pulls by the cubic that meets both
+    const rest = 1 - share;
+    const line = from * rest * rest * (1 + 2 * share) + to * share * share * (3 - 2 * share);
+
+    return line + share * rest * (start * rest - end * share);
 }
 
 /** Go a share of the way from one value to another. */
