@@ -43,7 +43,7 @@ import { toggleEnd, toggleStart } from "./actions.ts";
 import { ViewStateRoot } from "../view-state/index.ts";
 import { surface } from "@destack/theme/surface";
 import { transition } from "@destack/theme/motion";
-import { fade, transitionProperty } from "@destack/theme/motion.stylex";
+import { transitionProperty } from "@destack/theme/motion.stylex";
 
 /** The height of a shell: its host's size container. */
 const VIEWPORT_HEIGHT = "100cqh";
@@ -254,19 +254,6 @@ const styles = style.create({
         inset: 0,
         zIndex: 1,
         backgroundColor: color.scrim,
-    },
-    // dim the room of a notch as a dialog of the content dims the rest
-    notch: {
-        position: "absolute",
-        insetBlockStart: 0,
-        insetInline: 0,
-        blockSize: safeArea.top,
-        zIndex: 1,
-        backgroundColor: color.scrim,
-        opacity: { default: 1, "@starting-style": 0 },
-        transitionProperty: "opacity",
-        transitionDuration: fade.short,
-        transitionTimingFunction: motion.easingStandard,
     },
     clear: {
         opacity: 0,
@@ -633,15 +620,17 @@ export function Shell(properties: ShellProperties): JSX.Element {
         },
     );
 
-    // make all but an open sheet inert
+    // make all but an open sheet, or a covered app's content, inert
+    const frontRegion = () =>
+        shell.isModal() ? shell.sheet() : shell.isCovered() ? "content" : null;
     createEffect(
-        () => [shell.isModal() ? shell.sheet() : null, element()] as const,
-        ([sheet, root]) => {
-            if (sheet === null || root === undefined) {
+        () => [frontRegion(), element()] as const,
+        ([region, root]) => {
+            if (region === null || root === undefined) {
                 return undefined;
             }
-            const rail = sheet === "start" ? ["rail"] : [];
-            const front = new Set([`shell-${sheet}`, "shell-scrim", ...rail]);
+            const rail = region === "start" ? ["rail"] : [];
+            const front = new Set([`shell-${region}`, "shell-scrim", ...rail]);
             const behind = [...root.children].filter(
                 (child) =>
                     !front.has(child.getAttribute("data-slot") ?? "") &&
@@ -709,15 +698,6 @@ export function Shell(properties: ShellProperties): JSX.Element {
                                             }
                                             onPointerLeave={() => rest.clear()}
                                             {...style.attrs(styles.edge)}
-                                        />
-                                    </Show>
-
-                                    {/* Notch over a covered app */}
-                                    <Show when={shell.size() === "compact" && shell.isCovered()}>
-                                        <div
-                                            data-slot="shell-notch"
-                                            aria-hidden="true"
-                                            {...style.attrs(styles.notch)}
                                         />
                                     </Show>
 

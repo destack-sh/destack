@@ -1,6 +1,6 @@
 import { Failure } from "@destack/error";
 import * as style from "@destack/style";
-import { back, createEffect, type JSX, Show, useOutdated } from "@destack/view";
+import { back, createEffect, createSignal, type JSX, Show, useOutdated } from "@destack/view";
 import { ViewState } from "@destack/view/declare";
 import { ViewError } from "@destack/view/error";
 import { FrameElement, type FrameElementProperties, useFrames } from "@destack/view/frame";
@@ -10,6 +10,7 @@ import { bands } from "../shell/bands.stylex.ts";
 import { useShellMaybe } from "../shell/index.ts";
 import { PageErrored, PageWaiting, ViewErrored } from "../view-state/index.ts";
 import { FrameActionMenu } from "./menu.tsx";
+import { FrameScrim } from "./scrim.tsx";
 
 /** The styles of a frame's pane: the frame and its loading indicator in one cell. */
 const styles = style.create({
@@ -36,12 +37,10 @@ export function FramePane(properties: FrameElementProperties): JSX.Element {
     const isBeside = () => frames().isBesideFailure(properties.frame);
 
     // go back in the app first while its dialog or sheet covers it
-    createBack(
-        () => properties.frame.isCovered(),
-        () => {
-            properties.frame.run(back.reference, {}).catch(reportError);
-        },
-    );
+    const goBack = () => {
+        properties.frame.run(back.reference, {}).catch(reportError);
+    };
+    createBack(() => properties.frame.isCovered(), goBack);
 
     // cover the shell's bar with the app's dialogs and sheets
     const shell = useShellMaybe();
@@ -49,6 +48,9 @@ export function FramePane(properties: FrameElementProperties): JSX.Element {
         () => properties.frame.isCovered(),
         (isCovered) => (isCovered ? shell?.cover() : undefined),
     );
+
+    // dim the window around the pane with the app's dialogs and sheets
+    const [pane, setPane] = createSignal<HTMLElement | undefined>(undefined, { ownedWrite: true });
 
     // follow whether the shell's page is outdated
     const isOutdated = useOutdated();
@@ -110,7 +112,10 @@ export function FramePane(properties: FrameElementProperties): JSX.Element {
     const retry = () => (properties.frame.wait() === null ? () => properties.frame.retry() : null);
 
     return (
-        <div {...style.attrs(styles.pane, properties.xstyle)}>
+        <div
+            ref={(created: HTMLElement) => setPane(created)}
+            {...style.attrs(styles.pane, properties.xstyle)}
+        >
             {/* Frame */}
             <FrameElement {...properties} xstyle={styles.layer} />
 
@@ -139,6 +144,9 @@ export function FramePane(properties: FrameElementProperties): JSX.Element {
                     </div>
                 )}
             </Show>
+
+            {/* Scrim around the app */}
+            <FrameScrim frame={properties.frame} element={pane} onPress={goBack} />
 
             {/* Menu the app opened over the window */}
             <Show when={properties.frame.menu()} keyed>
