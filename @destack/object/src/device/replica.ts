@@ -716,7 +716,7 @@ export class DeviceReplica<
             [...own, ...(options.known ?? [])],
             TelemetryScope.of(import.meta.destack.package, options.environment.telemetry),
         );
-        const { types: stored, live } = await catalog.needed(own);
+        const { types: stored, live } = await catalog.list(own);
         if (stored.length > 0) {
             await DeviceReplica.#create(options.database, [...own, ...stored]);
         }

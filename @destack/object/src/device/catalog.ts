@@ -164,10 +164,10 @@ export class DeviceCatalog {
         }
 
         // refuse a reference to a type without a description
-        const lacking = rows
+        const descriptions = rows
             .filter((row) => !pool.objects.has(row.key))
             .map((row) => present(latest.get(row.key), `the description of ${row.key}`));
-        const [missing] = pool.missing(lacking);
+        const [missing] = pool.missing(descriptions);
         if (missing !== undefined) {
             return ObjectError.of(
                 "DECLARATION_INVALID",
@@ -177,7 +177,7 @@ export class DeviceCatalog {
 
         // declare them, returning the refusal of an invalid one
         try {
-            pool.declare(lacking);
+            pool.declare(descriptions);
 
             return undefined;
         } catch (error) {
@@ -290,36 +290,36 @@ export class DeviceCatalog {
         }
     }
 
-    /** List the types that stored changes, queries and rows need beside some served ones. */
-    async needed(served: readonly ObjectType[]): Promise<{
+    /** List the types with stored changes, queries or rows beside some served ones. */
+    async list(served: readonly ObjectType[]): Promise<{
         readonly types: readonly ObjectType[];
         readonly live: Map<string, readonly sync.ObjectTypeReference[]>;
     }> {
         // read the types the queued and refused changes call, and those each scope queries
         const view = this.#database.snapshot();
         const mutations = await view.read(sync.mutation).findMany({});
-        const called = mutations.flatMap(({ calls }) =>
+        const callKeys = mutations.flatMap(({ calls }) =>
             calls.map(({ type }) => sync.ObjectTypeReference.key(type)),
         );
-        const queried = await DeviceCatalog.#queried(view);
+        const queryKeys = await DeviceCatalog.#queryKeys(view);
 
         // list the stored types with a change, query or row
-        const { keys: live, byScope } = await this.#live(view, new Set(called), queried);
+        const { keys: live, byScope } = await this.#live(view, new Set(callKeys), queryKeys);
 
         // take the ones not served
-        const known = new Set(served.flatMap((type) => DeviceCatalog.#keys(type)));
+        const servedKeys = new Set(served.flatMap((type) => DeviceCatalog.#keys(type)));
         const byKey = new Map(
             [...this.pool.objects.values()].flatMap((type) =>
                 DeviceCatalog.#keys(type).map((key) => [key, type] as const),
             ),
         );
-        const named = [...called, ...queried.map(({ key }) => key), ...live];
-        const lacking = [...new Set(named)].filter((key) => !known.has(key));
+        const allKeys = [...callKeys, ...queryKeys.map(({ key }) => key), ...live];
+        const extraKeys = [...new Set(allKeys)].filter((key) => !servedKeys.has(key));
 
         // read each with the types it refers to or counts, leaving out one that lacks any
         const missing = new Map<string, readonly string[]>();
         const types: ObjectType[] = [];
-        for (const key of lacking) {
+        for (const key of extraKeys) {
             const type = byKey.get(key);
             const closure = type && this.#references([type]);
             if (closure === undefined || closure.missing.length > 0) {
@@ -346,8 +346,8 @@ export class DeviceCatalog {
     /** List the keys of the stored types in use, and their references by scope. */
     async #live(
         view: Snapshot,
-        called: ReadonlySet<string>,
-        queried: readonly { readonly scope: string; readonly key: string }[],
+        callKeys: ReadonlySet<string>,
+        queryKeys: readonly { readonly scope: string; readonly key: string }[],
     ): Promise<{
         readonly keys: string[];
         readonly byScope: Map<string, readonly sync.ObjectTypeReference[]>;
@@ -362,7 +362,7 @@ export class DeviceCatalog {
         for (const [scope, rows] of Map.groupBy(stored, (row) => row.scope)) {
             // take the types its queries, the changes and its rows need, with their packages' types
             const queries = new Set(
-                queried.filter((query) => query.scope === scope).map(({ key }) => key),
+                queryKeys.filter((query) => query.scope === scope).map(({ key }) => key),
             );
             const tables = new Set(
                 replicas.filter((row) => row.scope === scope).flatMap((row) => row.tables),
@@ -372,7 +372,7 @@ export class DeviceCatalog {
                 .filter(
                     (type) =>
                         DeviceCatalog.#keys(type).some(
-                            (key) => queries.has(key) || called.has(key),
+                            (key) => queries.has(key) || callKeys.has(key),
                         ) || tables.has(type.sqlName),
                 );
             const { listed } = this.#references(types);
@@ -452,7 +452,7 @@ export class DeviceCatalog {
     }
 
     /** List the keys of the types each scope's followers, requests and replicas query. */
-    static async #queried(
+    static async #queryKeys(
         view: Snapshot,
     ): Promise<{ readonly scope: string; readonly key: string }[]> {
         // read the queries of each scope
