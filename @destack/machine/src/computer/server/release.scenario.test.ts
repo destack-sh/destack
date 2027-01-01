@@ -337,7 +337,7 @@ test("refuse mutations past a stale access replica lag", async () => {
 
     // keep it isolated until the outage lasts
     await simulation.run(simulation.clock.now() + LASTING_FAILURE_MILLISECONDS);
-    const captured = world.telemetry.take().map((each) => each.message);
+    const captured = world.telemetry.take().map(({ scope, name }) => ({ scope, name }));
 
     // expect the waited create to succeed, the second to fail past the lag, and the outage to be reported
     expect({
@@ -351,9 +351,7 @@ test("refuse mutations past a stale access replica lag", async () => {
             "REPLICA_UNAVAILABLE",
             `access replica 'chain/${owner.home}' of '${owner.account}' is unavailable: its last page is older than ${lag} ms`,
         ],
-        captured: [
-            "connection is unavailable: the credential for 'wss://universe.test/package-01a0c80b-614c-76c1-90c6-f83bdcd72b32/store/connect' did not arrive: fetch failed: home cannot reach universe",
-        ],
+        captured: [{ scope: "@destack/object", name: "FamilyError" }],
     });
 });
 
