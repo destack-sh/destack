@@ -161,4 +161,11 @@ export const objectLayoutListLettersPhone = defineScenario({
     from: objectLayoutListLetters,
     globals: { device: "phone" },
     parameters: {},
+    then: [
+        {
+            style: "flex-basis",
+            of: { css: "[role=row]:last-child [data-slot=object-list-item-subtitle]" },
+            is: "100%",
+        },
+    ],
 });

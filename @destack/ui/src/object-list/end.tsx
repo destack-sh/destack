@@ -150,15 +150,11 @@ const styles = style.create({
             [style.when.ancestor(UNREAD, contentMarker)]: weight.semibold,
         },
     },
-    // fill the line after the title, or the next line where it lacks the room
+    // fill the line after the title, or the next line in a narrow list
     subtitle: {
         flexGrow: 1,
         flexShrink: 1,
-        flexBasis: {
-            default: 0,
-            [STACKED]: "100%",
-            [style.when.ancestor(BYLINE, contentMarker)]: { default: null, [STACKED]: "auto" },
-        },
+        flexBasis: { default: 0, [STACKED]: "100%" },
         minWidth: 0,
         minHeight: "1lh",
         overflow: "hidden",
