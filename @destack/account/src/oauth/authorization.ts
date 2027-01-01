@@ -1196,7 +1196,7 @@ export function codeGrant(
 ): GrantType {
     return async ({ body, headers }) => {
         // authenticate the client and read the request
-        const { database, environment } = options;
+        const { database, objects, environment } = options;
         const { party, asked } = await ClientAuthentication.grant(
             { body, headers },
             "authorization_code",
@@ -1259,21 +1259,45 @@ export function codeGrant(
         }
         const { credential } = authentication;
 
-        return async () => ({
-            authentication:
-                bound === undefined
-                    ? authentication
-                    : { ...authentication, credential: { ...credential, scope: bound.id } },
-            clientId: party.clientId,
-            scopes: row.scopes,
-            ...(resource === undefined ? {} : { resource }),
-            consent: {
-                row: consent,
-                family: row.id,
-                sessionId: consented.id,
-                ...(row.nonce === null ? {} : { nonce: row.nonce }),
-            },
-        });
+        // describe a phone's person through its client, as the session of its sign-in ends here
+        const isMobile = row.redirectUri === options.universe.mobileRedirect;
+        const described = isMobile
+            ? AccountAuthentication.client(
+                  {
+                      userId: consent.scope,
+                      clientId: party.clientId,
+                      assurance: credential.assurance,
+                      contacts: authentication.caller.contacts ?? [],
+                  },
+                  Number.POSITIVE_INFINITY,
+                  TokenResource.audience(resource, options.universe),
+                  environment.clock.now(),
+              )
+            : bound === undefined
+              ? authentication
+              : { ...authentication, credential: { ...credential, scope: bound.id } };
+
+        return async (transaction) => {
+            // end the session of a phone's sign-in
+            if (isMobile) {
+                const person = principal.user.reference(Scope.universe.id, consent.scope);
+                const signedIn = { scope: consent.scope, id: consented.id, user: person };
+                await Session.revoke(objects, [signedIn], environment.clock.now(), transaction);
+            }
+
+            return {
+                authentication: described,
+                clientId: party.clientId,
+                scopes: row.scopes,
+                ...(resource === undefined ? {} : { resource }),
+                consent: {
+                    row: consent,
+                    family: row.id,
+                    ...(isMobile ? {} : { sessionId: consented.id }),
+                    ...(row.nonce === null ? {} : { nonce: row.nonce }),
+                },
+            };
+        };
     };
 }
 

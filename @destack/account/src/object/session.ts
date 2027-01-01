@@ -8,7 +8,7 @@ import {
     PermissionReference,
 } from "@destack/access";
 import { and, eq, gt, isNotNull, isNull, or, type SelectRecord, sql, Table } from "@destack/db";
-import type { DatabaseConnection, Snapshot } from "@destack/db/database";
+import type { DatabaseConnection, Snapshot, Transaction } from "@destack/db/database";
 import { defineAuditAction, defineObject, field, grant } from "@destack/object";
 import { schema } from "@destack/schema";
 import { type Call, type ObjectReference, RequestId } from "@destack/sync";
@@ -240,12 +240,17 @@ export const Session = {
         objects: Pick<ObjectStore, "mutate" | "environment">,
         sessions: readonly Pick<Session, "id" | "scope" | "user">[],
         now: number,
+        transaction?: Transaction,
     ): Promise<void> {
         for (const row of sessions) {
-            await objects.mutate(AccessContext.of(Caller.of(row.user), now), {
-                id: RequestId.create(objects.environment),
-                calls: [session.call("revoke", session.target(row))],
-            });
+            await objects.mutate(
+                AccessContext.of(Caller.of(row.user), now),
+                {
+                    id: RequestId.create(objects.environment),
+                    calls: [session.call("revoke", session.target(row))],
+                },
+                transaction === undefined ? {} : { transaction },
+            );
         }
     },
 
