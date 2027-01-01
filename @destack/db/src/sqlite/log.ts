@@ -23,7 +23,6 @@ const TRIGGER_SUFFIXES = ["insert", "update", "move", "delete"] as const;
 
 /** The SQLite log: its tables and a table's change triggers. */
 export const sqliteLog: LogDialect = {
-    triggerCacheKey: 9,
     create: (namespace) => createSQLiteLog(namespace),
     install: (table, description, namespace) =>
         sqliteLogTriggers(table, description, (name) => quote(relation(name, namespace))),

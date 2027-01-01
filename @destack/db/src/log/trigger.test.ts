@@ -4,7 +4,8 @@ import { testSimulation } from "@destack/test/world";
 import { declareState } from "../migration/state.ts";
 import { changeTables } from "./test/fixture.ts";
 import { DATABASE_FORMAT } from "./format.ts";
-import { createLog, logTriggers, logTriggerKey } from "./trigger.ts";
+import { logTriggerKey } from "./schema.ts";
+import { createLog, logTriggers } from "./trigger.ts";
 
 /** Run once, as the test generates both dialects. */
 const onSqlite = testOn("sqlite");

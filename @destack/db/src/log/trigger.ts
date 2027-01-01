@@ -20,11 +20,6 @@ export function createLog(
     return LOGS[dialect].create(namespace);
 }
 
-/** Read the key of a dialect's change triggers. */
-export function logTriggerKey(dialect: Dialect): number {
-    return LOGS[dialect].triggerCacheKey;
-}
-
 /** The change triggers of a logged table on its relation, recording changes under its SQL name. */
 export const logTriggers: TriggerSet = {
     install: (state, dialect, namespace) =>

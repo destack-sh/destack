@@ -211,10 +211,19 @@ export function startLog(table: string, dialect: Dialect, namespace?: string): s
     ];
 }
 
+/** The cache key of each dialect's change triggers: a raise reinstalls triggers. */
+const LOG_TRIGGER_KEYS: Readonly<Record<Dialect, number>> = {
+    sqlite: 9,
+    postgresql: 9,
+};
+
+/** Read the cache key of a dialect's change triggers. */
+export function logTriggerKey(dialect: Dialect): number {
+    return LOG_TRIGGER_KEYS[dialect];
+}
+
 /** The log of one dialect: its tables, which DATABASE_FORMAT covers, and its change triggers. */
 export interface LogDialect {
-    /** The cache key of the change triggers: a raise has a migration install each again. */
-    readonly triggerCacheKey: number;
     /** Create the log's tables and functions once within the database's namespace. */
     readonly create: (namespace?: string) => readonly string[];
     /** Generate the triggers on a table's relation recording its changes under its SQL name. */
