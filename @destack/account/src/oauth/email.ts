@@ -151,7 +151,13 @@ export function emailGrant(options: EmailOptions): GrantType {
         return async (transaction) => {
             // register the client and grant it the scopes
             const { objects } = options;
-            await Client.register(objects, party.clientId, userId, now, transaction);
+            await Client.register(
+                objects,
+                { id: party.clientId, kind: "native" },
+                userId,
+                now,
+                transaction,
+            );
             const consent = await OAuthConsent.grant(
                 objects,
                 {

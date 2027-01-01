@@ -377,9 +377,7 @@ export class AuthorizationEndpoint {
 
         return database.commit(async (transaction) => {
             // register a device's client, record the consent, grant what was asked, then issue the code
-            if (party.registration.kind === "device") {
-                await Client.register(objects, party.clientId, session.user.id, now, transaction);
-            }
+            await this.#register(party, request, session.user.id, transaction);
             const consent = await OAuthConsent.grant(
                 objects,
                 {
@@ -402,6 +400,29 @@ export class AuthorizationEndpoint {
 
             return this.#issue(party, request, consent, session, code, transaction);
         });
+    }
+
+    /** Report whether a request is the phone app's, for which its person signs in anew. */
+    #isMobile(request: Pick<AuthorizationRequest, "redirectUri" | "prompts">): boolean {
+        const { universe } = this.#options;
+
+        return request.redirectUri === universe.mobile && request.prompts.includes("login");
+    }
+
+    /** Register a device's client for its person, by the redirect it asks with. */
+    async #register(
+        party: OAuthClient,
+        request: AuthorizationRequest,
+        userId: string,
+        transaction: Transaction,
+    ): Promise<void> {
+        // leave every other client, which registers on its own
+        const { objects, environment, universe } = this.#options;
+        if (party.registration.kind === "device") {
+            const kind = request.redirectUri === universe.mobile ? "mobile" : "native";
+            const device = { id: party.clientId, kind } as const;
+            await Client.register(objects, device, userId, environment.clock.now(), transaction);
+        }
     }
 
     /** Read the person's standing grant to a delegate: unexpired, and lasting or this sign-in's. */
@@ -641,7 +662,7 @@ export class AuthorizationEndpoint {
                 ? null
                 : ConsentRequest.remaining(stored.grant, standing?.permissions ?? []);
 
-        // decide whether to ask consent
+        // decide whether to ask consent, which signing in to the phone app gives
         const due =
             session === undefined || remaining === null
                 ? undefined
@@ -649,9 +670,10 @@ export class AuthorizationEndpoint {
         const isConsentDue =
             party.registration.kind === "installation"
                 ? due !== undefined && due.permissions.length > 0
-                : consent === undefined ||
-                  stored.prompts.includes("consent") ||
-                  stored.scopes.some((scope) => !consent.scopes.includes(scope));
+                : !this.#isMobile(stored) &&
+                  (consent === undefined ||
+                      stored.prompts.includes("consent") ||
+                      stored.scopes.some((scope) => !consent.scopes.includes(scope)));
 
         // refuse a level the person's enrolled methods never reach, which signing in again cannot meet
         const isUnreachable =
@@ -695,6 +717,8 @@ export class AuthorizationEndpoint {
             const { database, environment, objects } = this.#options;
             const code = await Credential.create("authorization-code", environment);
             const location = await database.commit(async (transaction) => {
+                // register a device's client, then record the consent where it is new
+                await this.#register(party, stored, session.user.id, transaction);
                 const accepted =
                     party.registration.kind === "installation" || consent === undefined
                         ? await OAuthConsent.grant(

@@ -217,7 +217,13 @@ export class DeviceAuthorizationEndpoint {
         // register a device's client for the person, grant the client the scopes, and approve, in one commit
         await database.commit(async (transaction) => {
             if (party.registration.kind === "device") {
-                await Client.register(objects, party.clientId, session.user.id, now, transaction);
+                await Client.register(
+                    objects,
+                    { id: party.clientId, kind: "native" },
+                    session.user.id,
+                    now,
+                    transaction,
+                );
             }
             await OAuthConsent.grant(
                 objects,

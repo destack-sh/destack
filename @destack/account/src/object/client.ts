@@ -35,7 +35,7 @@ import { argument, plural, t } from "@destack/locale";
 /** The name a device's client starts with, which its program renames once it signs in. */
 export const DEVICE_CLIENT_NAME = "Destack app";
 
-/** The longest operating system version, in characters, such as 14.5.0. */
+/** The longest version or hardware model, in characters, such as 14.5.0 or iPhone18,1. */
 const VERSION_LENGTH = 64;
 
 /** The kinds of clients: programs with keys, tokens, and programs an issuer vouches for. */
@@ -61,6 +61,22 @@ export const ClientRegistration = schema.object({
 });
 /** A browser profile a machine registers for the person signed in on it. */
 export type ClientRegistration = schema.Infer<typeof ClientRegistration>;
+
+/** What a phone tells about itself. */
+export const Phone = schema.object({
+    /** The name its system gives it, such as iPhone. */
+    name: DisplayName,
+    /** The operating system. */
+    platform: Platform,
+    /** The operating system's version. */
+    platformVersion: schema.string().min(1).max(VERSION_LENGTH),
+    /** The hardware model, such as iPhone18,1. */
+    model: schema.string().min(1).max(VERSION_LENGTH),
+    /** The version of the app. */
+    version: schema.string().min(1).max(VERSION_LENGTH),
+});
+/** What a phone tells about itself. */
+export type Phone = schema.Infer<typeof Phone>;
 
 /** A program acting for a person or an account, proven by keys, a secret or its issuer. */
 export const client = defineObject(
@@ -303,13 +319,13 @@ export const Client = {
     /** Register a device's client for a person once, refusing another person's client. */
     async register(
         objects: Pick<ObjectStore, "mutate" | "environment">,
-        clientId: string,
+        device: { readonly id: string; readonly kind: "native" | "mobile" },
         userId: string,
         now: number,
         transaction: Transaction,
     ): Promise<void> {
         // reuse a client the person registered before, refusing another person's
-        const id = client.identifier(clientId);
+        const id = client.identifier(device.id);
         const row = await transaction.view().read(client.table).findFirst({ where: { id } });
         if (row !== undefined && row.scope !== userId) {
             throw AccountError.of(
@@ -330,11 +346,35 @@ export const Client = {
                     client.call("create", {
                         ...client.target({ scope: user.identifier(userId), id }),
                         name: DEVICE_CLIENT_NAME,
-                        kind: "native",
+                        kind: device.kind,
                     }),
                 ],
             },
             { transaction },
         );
+    },
+
+    /** Update a phone's client with the description, except a name the person chose. */
+    async describe(
+        objects: Pick<ObjectStore, "mutate" | "environment">,
+        row: Pick<Client, "id" | "scope" | "name">,
+        phone: Phone,
+    ): Promise<void> {
+        // write the name only over the first one
+        const { name, ...described } = phone;
+        const isNamed = row.name !== DEVICE_CLIENT_NAME;
+
+        // update the client as the person
+        const person = principal.user.reference(Scope.universe.id, row.scope);
+        await objects.mutate(AccessContext.of(Caller.of(person), objects.environment.clock.now()), {
+            id: RequestId.create(objects.environment),
+            calls: [
+                client.call("update", {
+                    ...client.target(row),
+                    ...described,
+                    ...(isNamed ? {} : { name }),
+                }),
+            ],
+        });
     },
 };
