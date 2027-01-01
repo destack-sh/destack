@@ -1790,3 +1790,99 @@ test("link @destack/view/service alone without shared chunk imports", async () =
         hasRelativeImport: false,
     });
 });
+
+test("link @destack/view/baseline into a separate chunk", async () => {
+    // build a shared runtime package with a baseline shim and a heavy sibling, plus view and a worker
+    await using simulation = testSimulation();
+    const environment = simulation.environment("test");
+    const { crypto } = environment;
+    await using store = await TestBuildStore.create(environment);
+    const heavyPadding = "x".repeat(8_192);
+    const runtime = await stored(
+        store,
+        {
+            name: "@destack/environment",
+            version: "2026.9.0",
+            modules: {
+                "browser/shim.js": 'export const baselineShim = "baseline-shim-marker";\n',
+                "browser/heavy.js": `import { baselineShim } from "./shim.js";\nexport const heavySibling = baselineShim + "${heavyPadding}";\n`,
+            },
+            exports: {
+                "./shim": "browser/shim.js",
+                "./heavy": "browser/heavy.js",
+            },
+            imports: [],
+            stylesheets: [],
+        },
+        "library",
+        crypto,
+    );
+    const view = await stored(
+        store,
+        {
+            name: "@destack/view",
+            version: "2026.9.0",
+            modules: {
+                "browser/baseline.js":
+                    'import { baselineShim } from "@destack/environment/shim";\nexport const baselineReady = baselineShim;\n',
+                "browser/index.js":
+                    'import { baselineReady } from "./baseline.js";\nimport { heavySibling } from "@destack/environment/heavy";\nexport const app = baselineReady + heavySibling;\n',
+                "browser/worker.js":
+                    'import { baselineReady } from "./baseline.js";\nexport const thread = baselineReady;\n',
+            },
+            exports: {
+                ".": "browser/index.js",
+                "./baseline": "browser/baseline.js",
+                "./worker": "browser/worker.js",
+            },
+            imports: ["@destack/environment/shim", "@destack/environment/heavy"],
+            stylesheets: [],
+        },
+        "library",
+        crypto,
+    );
+    const runtimeImage = await store.putImage(BuildImage.of(runtime, { [runtime]: {} }));
+    const viewImage = await store.putImage(
+        BuildImage.of(view, {
+            [view]: { "@destack/environment": runtime },
+            [runtime]: {},
+        }),
+    );
+    const host = await new BuildLinker(store, "release").link(
+        "browser",
+        [runtimeImage, viewImage],
+        "static",
+    );
+
+    // read the baseline chunk, the worker entry, and every chunk's code
+    const baseline = found(host.exports, "@destack/view/baseline");
+    const target = baseline.facade?.target ?? baseline.chunk;
+    const worker = found(host.exports, "@destack/view/worker");
+    const targetChunk = found(host.chunks, target);
+    const workerChunk = found(host.chunks, worker.chunk);
+    const allCodes = await Promise.all(
+        [...host.chunks.keys()].map(async (digest) => ({
+            digest,
+            code: await host.code(digest),
+        })),
+    );
+    const targetCode = await host.code(target);
+    const shimOwners = allCodes
+        .filter(({ code }) => code.includes("baseline-shim-marker"))
+        .map(({ digest }) => digest);
+
+    // expect one chunk with the baseline and its shim alone, which the worker imports
+    expect({
+        baselineImports: targetChunk.imports,
+        baselineHasShim: targetCode.includes("baseline-shim-marker"),
+        baselineHasHeavy: targetCode.includes(heavyPadding),
+        shimOwners,
+        workerImportsBaseline: worker.chunk === target || workerChunk.imports.includes(target),
+    }).toEqual({
+        baselineImports: [],
+        baselineHasShim: true,
+        baselineHasHeavy: false,
+        shimOwners: [target],
+        workerImportsBaseline: true,
+    });
+});
