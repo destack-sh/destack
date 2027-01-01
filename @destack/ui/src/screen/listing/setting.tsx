@@ -1,5 +1,5 @@
 import { t } from "@destack/locale";
-import { LayoutArrangement, type ObjectType } from "@destack/object";
+import type { ObjectType } from "@destack/object";
 import { ObjectTypeReference } from "@destack/sync";
 import { createMemo, type JSX, Show, untrack, useLocale, useObjectRelations } from "@destack/view";
 import type { WidgetSettingsProperties } from "@destack/view/declare";
@@ -132,7 +132,7 @@ function ListingLayouts(properties: {
                         ...properties.source,
                         object,
                         layout: next.name,
-                        arrangement: LayoutArrangement.of(next),
+                        arrangement: catalog.arrangement(next),
                     })
                 }
             >

@@ -106,52 +106,6 @@ export function useGrouping() {
                 grouping === undefined || (grouping === "period" ? times() : values()).length > 0
             );
         },
-        /** Group as a display draws, nothing where the layout already does. */
-        fitting: (
-            display: ObjectDisplay,
-        ): Partial<Pick<LayoutArrangement, "groupBy" | "orderBy" | "collapsed">> => {
-            // group by the values there are, else by an ordered one
-            const { groupBy = [] } = options.layout;
-            const isPeriod = Layout.period(options.layout) !== undefined;
-            const byValue = () => {
-                // find both
-                const inner = groupBy.filter(({ by }) => by === "value");
-                const first = values().find(
-                    ({ name }) => options.object.field(name)?.isOrdered === true,
-                );
-                const value = (first ?? values()[0])?.name;
-
-                return inner.length === 0 && value !== undefined
-                    ? [{ field: value, by: "value" as const }]
-                    : inner;
-            };
-
-            // leave out the split of a period, which only a chart draws
-            const isBoard = display.kind === "board";
-            if (display.kind !== "chart" && !isBoard) {
-                return isPeriod && groupBy.length > 1
-                    ? { groupBy: groupBy.slice(0, 1), collapsed: [] }
-                    : {};
-            }
-
-            // leave a grouping that fits
-            const grouping = isBoard ? "value" : ObjectChartForm.groupings[display.form];
-            const isFitting =
-                groupBy.length > 0 &&
-                (grouping === undefined || isPeriod === (grouping === "period"));
-            if (isFitting || (!isBoard && display.form === "number")) {
-                return {};
-            }
-
-            // group by the creation or the first time, split by the value
-            if (grouping === "period") {
-                const time = times().find(({ name }) => name === "createdAt") ?? times()[0];
-
-                return time === undefined ? {} : byTime(time, groupBy.slice(0, 1));
-            }
-
-            return { groupBy: byValue(), collapsed: [] };
-        },
         /** Read the field, none without a grouping. */
         field: () => options.layout.groupBy?.[0]?.field ?? NONE,
         /** Group by another field, or by none. */

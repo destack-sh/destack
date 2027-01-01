@@ -10,6 +10,7 @@ import {
     ObjectDisplay,
     type ObjectType,
     Layout,
+    LayoutArrangement,
 } from "@destack/object";
 import { present, schema } from "@destack/schema";
 import * as style from "@destack/style";
@@ -192,7 +193,17 @@ export function ObjectLayoutOptions(properties: ObjectLayoutOptionsProperties): 
                 },
                 arrange: (change) =>
                     properties.onLayoutChange(
-                        Layout.parse(schema.defined({ ...properties.layout, ...change })),
+                        properties.object.fit(
+                            LayoutArrangement.apply(
+                                properties.layout,
+                                LayoutArrangement.parse(
+                                    schema.defined({
+                                        ...LayoutArrangement.of(properties.layout),
+                                        ...change,
+                                    }),
+                                ),
+                            ),
+                        ),
                     ),
             }}
         >
@@ -251,16 +262,13 @@ export function ObjectLayoutOptionsGroup(properties: {
 
 /** Render the choice of display, among those the type's fields derive. */
 export function ObjectLayoutOptionsDisplay(): JSX.Element {
-    // fit the grouping to the display
+    // list the displays with their kinds
     const locale = useLocale();
     const options = useOptions();
-    const grouping = useGrouping();
-
-    // list the displays with their kinds
     const displays = () => options.object.displays;
     const kinds = () => [...new Set(displays().map(({ kind }) => kind))];
 
-    // show the first display of a kind, grouped as it draws
+    // show the first display of a kind
     const show = (kind: string) => {
         // find the display
         const display = present(
@@ -268,7 +276,7 @@ export function ObjectLayoutOptionsDisplay(): JSX.Element {
             `the display '${kind}'`,
         );
 
-        return options.arrange({ display, ...grouping.fitting(display) });
+        return options.arrange({ display });
     };
 
     return (
@@ -469,13 +477,7 @@ export function ObjectLayoutOptionsOrdering(): JSX.Element {
     const direction = () => ordering()?.[1] ?? "asc";
 
     // sort by a field
-    const sort = (orderBy: Layout["orderBy"]) =>
-        options.arrange({
-            orderBy,
-            ...(Layout.isPeriodSorted({ groupBy: options.layout.groupBy, orderBy })
-                ? {}
-                : { groupBy: undefined, collapsed: [] }),
-        });
+    const sort = (orderBy: Layout["orderBy"]) => options.arrange({ orderBy });
 
     return (
         <Show when={options.layout.display.kind !== "chart"}>
