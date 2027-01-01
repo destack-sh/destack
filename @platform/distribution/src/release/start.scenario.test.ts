@@ -1,6 +1,5 @@
 import { Role } from "@destack/access";
 import { space } from "@destack/account/object";
-import accountPackage from "@destack/account/package";
 import { SimulationImage } from "@destack/environment/simulation";
 import { OWNER_EMAIL, TestPackage, TestSpace, VAULT } from "@destack/machine/test";
 import { type Content, type Destination, endpoint, message } from "@destack/message/object";
@@ -131,15 +130,8 @@ async function fill(stored: TestSpace): Promise<void> {
     });
 
     // subscribe a browser of the owner to pushes
-    const clients = owner.client(accountPackage).client;
-    const { id: browser } = await clients.create({
-        scope: owner.id,
-        name: "Firefox",
-        kind: "browser",
-    });
     const { keys } = await subscribeBrowser(stored.environment);
-    const push = { url: `${PUSH_ORIGIN}/owner`, keys };
-    await clients.subscribe({ scope: owner.id, id: browser, push });
+    const browser = await owner.subscribe({ url: `${PUSH_ORIGIN}/owner`, keys });
 
     // store a secret in the application's vault, and create a webhook endpoint with it
     const vaults = caller.client(vaultPackage);
