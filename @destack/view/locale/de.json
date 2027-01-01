@@ -20,6 +20,12 @@
             "locations": ["src/declare/state.ts"],
             "translation": "Destack ist nicht erreichbar"
         },
+        "12rdgiu97mei4": {
+            "source": "Screens",
+            "context": "title",
+            "locations": ["src/setting/screen.ts"],
+            "translation": "Bildschirme"
+        },
         "13fkn5acl6tv1": {
             "source": "Text size",
             "context": "title",

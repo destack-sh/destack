@@ -20,6 +20,12 @@
             "locations": ["src/declare/state.ts"],
             "translation": "No se puede conectar con Destack"
         },
+        "12rdgiu97mei4": {
+            "source": "Screens",
+            "context": "title",
+            "locations": ["src/setting/screen.ts"],
+            "translation": "Pantallas"
+        },
         "13fkn5acl6tv1": {
             "source": "Text size",
             "context": "title",

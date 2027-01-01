@@ -20,6 +20,12 @@
             "locations": ["src/declare/state.ts"],
             "translation": "Impossible de joindre Destack"
         },
+        "12rdgiu97mei4": {
+            "source": "Screens",
+            "context": "title",
+            "locations": ["src/setting/screen.ts"],
+            "translation": "Écrans"
+        },
         "13fkn5acl6tv1": {
             "source": "Text size",
             "context": "title",

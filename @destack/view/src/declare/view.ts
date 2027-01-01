@@ -23,6 +23,7 @@ import {
     ObjectType,
     cover,
     revision,
+    screen,
 } from "@destack/object";
 import {
     draft,
@@ -610,6 +611,13 @@ const PHASES_TITLE = t.context("title")`${select(argument("phase"), {
 /** Declare the route listing a view's objects in the lifecycle phase its address picks. */
 export function definePhaseRoute(component: RouteComponent<{}>): Route<{}> {
     return new Route(PHASES_PATH, "view", {}, "default", null, PHASES_TITLE, component);
+}
+
+/** Declare the route of the screens that a space has in the view's app. */
+export function defineScreenRoute(
+    component: RouteComponent<{ readonly screen: typeof screen }>,
+): Route<{ readonly screen: typeof screen }> {
+    return defineRoutes(screen, { object: component }).object;
 }
 
 /** Declare a type's routes: its list at its plural, such as `/tasks`, and `/tasks/:task` below. */
