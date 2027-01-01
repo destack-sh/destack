@@ -526,6 +526,7 @@ export function RailItem(properties: RailItemProperties): JSX.Element {
     // render a link for an address, else a button
     const rest = omit(properties, "active", "color", "xstyle", "href", "badge", "children");
     const badgeId = createUniqueId();
+    const isPressed = () => String(properties["aria-pressed"]) === "true";
     const state: EmblemState = {
         isOpen: () => properties.active === true,
         count: () => properties.badge?.count ?? 0,
@@ -558,7 +559,7 @@ export function RailItem(properties: RailItemProperties): JSX.Element {
                             styles.item,
                             tileFill(properties.color),
                             properties.active === true && styles.shown,
-                            properties.active === true &&
+                            (properties.active === true || isPressed()) &&
                                 properties.color === undefined &&
                                 styles.selected,
                             properties.xstyle,
