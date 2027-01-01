@@ -4,6 +4,7 @@ import {
     ObjectFile,
     ObjectRow,
     Published,
+    CallError,
     type ObjectType,
     ScopePath,
 } from "@destack/object";
@@ -249,28 +250,35 @@ export class ObjectLookup {
         const isUniversal = Published.is(type) && Published.of(type).to === "universe";
         const scope = isUniversal ? Scope.universe.id : scopeOf(this.mount.context, type, {});
 
-        // take an identifier as it is
-        if (type.identifies(text)) {
-            return type.reference(type.scopeOf(text, scope), text);
+        // read the identifier the address ends in, refusing a text of no address
+        const address = type.address.parsePath(text);
+        if (address === undefined) {
+            throw ViewError.of("OBJECT_NOT_FOUND", `${type.name} '${text}' not found`);
+        } else if (type.identifies(address)) {
+            return type.reference(type.scopeOf(address, scope), address);
         }
 
-        // read the rows a key names in the type's scope of the view
+        // read the row a number or a key names in the type's scope of the view
         const replica = await openTypes(this.mount, scope, [type.typeReference], signal);
         const replicaType = replica.$type(type.typeReference);
         const rows = await abortable(
             replica
                 .$collection(replicaType)
-                .findMany({ where: replicaType.match(scope, text), limit: 1 }),
+                .findMany({ where: replicaType.address.match(scope, address), limit: 1 }),
             signal,
         );
 
-        // fail loudly on a text of no object
-        const [row] = rows;
+        // ask the home for a former key where the page has none, failing loudly on none
+        const { field } = replicaType.route;
+        const target = { id: address, ...(field === undefined ? {} : { [field]: scope }) };
+        const row =
+            rows[0] ??
+            (await abortable(CallError.found(replica.$ask(replicaType, "get", target)), signal));
         if (row === undefined) {
             throw ViewError.of("OBJECT_NOT_FOUND", `${type.name} '${text}' not found`);
         }
 
-        return type.reference(scope, schema.string().parse(row["id"]));
+        return type.reference(scope, schema.looseObject({ id: schema.string() }).parse(row).id);
     }
 
     /** Read the group of a type, scope and lookup key, creating it under the view's owner. */

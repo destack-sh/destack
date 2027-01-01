@@ -24,7 +24,7 @@ import {
 } from "./view.ts";
 import { Failure } from "@destack/error";
 import { argument, Localization, plural, SOURCE_LOCALE, t } from "@destack/locale";
-import { schema } from "@destack/schema";
+import { Identifier, schema } from "@destack/schema";
 
 /** The declaring package. */
 const notes = PackageVersion.parse({
@@ -293,7 +293,7 @@ test("write route arguments as path texts and references", () => {
     // write a keyed row by its key, a reference by its identifier, and other values as JSON
     expect(route.texts(values)).toEqual({
         page: "groceries",
-        note: shown.id,
+        note: Identifier.compact(schema.identifier("note").parse(shown.id)),
         filter: '{"tag":"home"}',
     });
     expect(route.objects(values)).toEqual({ page: page.reference(scope, row.id), note: shown });

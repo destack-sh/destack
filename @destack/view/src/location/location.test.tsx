@@ -3,7 +3,7 @@ import { IconSprite } from "@destack/icon";
 import { IconLibrary } from "@destack/icon/library";
 import { Localization, SOURCE_LOCALE, t } from "@destack/locale";
 import { principal } from "@destack/access";
-import { Digest, schema } from "@destack/schema";
+import { Digest, Identifier, schema } from "@destack/schema";
 import { ViewDescription } from "@destack/package/manifest";
 import { Scope } from "@destack/sync";
 import { expect, onTestFinished, test, vi } from "@destack/test";
@@ -763,11 +763,14 @@ test("show an own object through the shell on a modified click", async () => {
         isPrevented: click.defaultPrevented,
         locations,
     }).toEqual({
-        href: `https://home.example.test/home/notes/${id}`,
+        href: `https://home.example.test/home/notes/${Identifier.compact(schema.identifier("note").parse(reference.id))}`,
         isPrevented: true,
         locations: [
             {
-                location: { installation: "home", path: `/notes/${id}` },
+                location: {
+                    installation: "home",
+                    path: `/notes/${Identifier.compact(schema.identifier("note").parse(reference.id))}`,
+                },
                 placement: "backgroundTab",
             },
         ],

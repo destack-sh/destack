@@ -489,10 +489,10 @@ export class Route<Declared extends RouteParameters = RouteParameters> {
     texts(values: Readonly<Record<string, unknown>>): Record<string, string> {
         return Object.fromEntries(
             Object.entries(values).map(([name, value]) => {
-                // write an object by its key, else its identifier
+                // write the address of an object
                 const parameter = this.parameters[name];
                 if (parameter instanceof ObjectType) {
-                    return [name, parameter.address(RouteObject.parse(value))];
+                    return [name, parameter.address.write(RouteObject.parse(value))];
                 }
                 // write a text as itself
                 else if (typeof value === "string") {
