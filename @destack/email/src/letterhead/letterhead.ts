@@ -91,8 +91,8 @@ export class Letterhead {
         const picture =
             icon === undefined
                 ? ""
-                : `<td style="padding:0 10px 0 0"><img src="${escape(icon.href)}" width="28" height="28" alt="" style="display:block;border:0"></td>`;
-        const name = `<td class="text" style="font:600 15px/20px ${MAIL_FONTS.sans};color:${light.text}">${escape(title)}</td>`;
+                : `<td style="padding:0 10px 0 0"><img src="${MailMarkup.escape(icon.href)}" width="28" height="28" alt="" style="display:block;border:0"></td>`;
+        const name = `<td class="text" style="font:600 15px/20px ${MAIL_FONTS.sans};color:${light.text}">${MailMarkup.escape(title)}</td>`;
 
         return row("36px 44px 0", `${TABLE}><tbody><tr>${picture}${name}</tr></tbody></table>`);
     }
@@ -114,7 +114,7 @@ export class Letterhead {
 
         return {
             text: `${sent}\n${stop} (${url.href})`,
-            html: closing(`${escape(sent)} · ${link(url, stop)}`),
+            html: closing(`${MailMarkup.escape(sent)} · ${link(url, stop)}`),
         };
     }
 }
@@ -136,7 +136,7 @@ function closing(content: string): string {
 
 /** Write a link. */
 function link(url: URL, title: string): string {
-    return `<a href="${escape(url.href)}" style="color:inherit;text-decoration:underline">${escape(title)}</a>`;
+    return `<a href="${MailMarkup.escape(url.href)}" style="color:inherit;text-decoration:underline">${MailMarkup.escape(title)}</a>`;
 }
 
 /** Write the sky, and the card with its rows on it. */
@@ -145,7 +145,7 @@ function card(bodies: readonly string[], preview: string | undefined): string {
     const hidden =
         preview === undefined
             ? ""
-            : `<div style="display:none;max-height:0;overflow:hidden">${escape(preview)}</div>`;
+            : `<div style="display:none;max-height:0;overflow:hidden">${MailMarkup.escape(preview)}</div>`;
 
     // draw the card on the sky
     const rows = bodies.map((body) => `<tbody>${body}</tbody>`).join("");
@@ -179,13 +179,4 @@ function gradient({ sky }: MailColors): string {
     const stops = sky.map((color, index) => `${color} ${SKY_STOPS[index]}`);
 
     return `linear-gradient(180deg,${stops.join(",")})`;
-}
-
-/** Escape a text for HTML and its quoted attributes. */
-function escape(text: string): string {
-    return text
-        .replaceAll("&", "&amp;")
-        .replaceAll("<", "&lt;")
-        .replaceAll(">", "&gt;")
-        .replaceAll('"', "&quot;");
 }

@@ -105,6 +105,15 @@ function isSecure(value: string): boolean {
 
 /** The rows of an email's card. */
 export const MailMarkup = {
+    /** Escape a text for HTML and for quoted attributes. */
+    escape(text: string): string {
+        return text
+            .replaceAll("&", "&amp;")
+            .replaceAll("<", "&lt;")
+            .replaceAll(">", "&gt;")
+            .replaceAll('"', "&quot;");
+    },
+
     /** Refuse markup that no part writes, by the first thing it finds. */
     require(markup: string): void {
         // read each tag and text in order, up to the first one no part writes

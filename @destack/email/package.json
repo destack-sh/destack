@@ -10,6 +10,7 @@
         "./error": "./src/error/index.ts",
         "./inspect": "./src/inspect/index.ts",
         "./letterhead": "./src/letterhead/index.ts",
+        "./quote": "./src/quote/index.ts",
         "./transport": "./src/transport/index.ts",
         "./mime": "./src/mime/index.ts",
         "./smtp": "./src/smtp/index.ts",

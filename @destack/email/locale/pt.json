@@ -7,10 +7,46 @@
             "locations": ["src/letterhead/letterhead.ts"],
             "translation": "Enviado com o Destack"
         },
+        "1snqhsz5xpk4n": {
+            "source": "Subject: {$subject}",
+            "locations": ["src/quote/quote.ts"],
+            "translation": "Assunto: {$subject}"
+        },
+        "2k0zr9ob7tt56": {
+            "source": "Cc: {$people}",
+            "locations": ["src/quote/quote.ts"],
+            "translation": "Cc: {$people}"
+        },
+        "34nxrwry26szh": {
+            "source": "Date: {$day} at {$time}",
+            "locations": ["src/quote/quote.ts"],
+            "translation": "Data: {$day} às {$time}"
+        },
         "38ycbe9j3lh7i": {
             "source": "Stop emails from {$space}",
             "locations": ["src/letterhead/letterhead.ts"],
             "translation": "Deixar de receber e-mails de {$space}"
+        },
+        "3h241a4e57gtm": {
+            "source": "From: {$person}",
+            "locations": ["src/quote/quote.ts"],
+            "translation": "De: {$person}"
+        },
+        "jgo6hrfeo72q": {
+            "source": "On {$day} at {$time}, {$person} wrote:",
+            "locations": ["src/quote/quote.ts"],
+            "translation": "Em {$day} às {$time}, {$person} escreveu:"
+        },
+        "l32tq7iop65m": {
+            "source": "Forwarded message",
+            "context": "title",
+            "locations": ["src/quote/quote.ts"],
+            "translation": "Mensagem encaminhada"
+        },
+        "m46ryvk4jfu3": {
+            "source": "To: {$people}",
+            "locations": ["src/quote/quote.ts"],
+            "translation": "Para: {$people}"
         }
     }
 }
