@@ -32,7 +32,8 @@ import {
 } from "@destack/schema";
 import { text } from "@destack/theme/text";
 import { color, icon, size, space } from "@destack/theme/tokens.stylex";
-import { useObjectLayoutTransfer } from "./transfer.ts";
+import { LINK_TYPE } from "../drag/index.ts";
+import { useObjectLayoutDrop, useObjectLayoutTransfer } from "./transfer.ts";
 import { bar } from "../shell/bands.stylex.ts";
 import { createContainer, createNarrow } from "../position/index.ts";
 import {
@@ -1107,6 +1108,13 @@ function ObjectLayoutBoardColumns<Row extends ObjectRow>(
                 ...action.on(ids.map(reference)),
             });
         };
+    const drop = useObjectLayoutDrop(object);
+    const onReceive = ({ items, previous, column, lane }: board.BoardDrop) =>
+        drop?.({
+            items,
+            values: { ...valuesOf({ column, lane }), after: previous ?? null },
+            element: element ?? null,
+        });
     const isAllowed = (id: string, column: string) =>
         object.allows(
             rowOf(id),
@@ -1162,6 +1170,7 @@ function ObjectLayoutBoardColumns<Row extends ObjectRow>(
                 onAction={(id) => navigation.open(object.page(rowOf(id)), "here")}
                 {...(move === undefined ? {} : { onItemMove: onMove(move), isAllowed })}
                 {...(create === undefined ? {} : { onCreate: onCreate(create) })}
+                {...(drop === undefined ? {} : { dropTypes: [LINK_TYPE], onReceive })}
             >
                 <board.BoardColumnList xstyle={lanes().length === 0 && styles.columns}>
                     {/* Columns, with their cards where the board has no lanes */}

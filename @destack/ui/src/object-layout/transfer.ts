@@ -6,7 +6,7 @@ import {
     Place,
     Transfer,
 } from "@destack/object";
-import { present } from "@destack/schema";
+import { type JsonObject, present } from "@destack/schema";
 import type { ObjectReference } from "@destack/sync";
 import {
     type Accessor,
@@ -15,12 +15,20 @@ import {
     untrack,
     useActions,
     useLocale,
+    useMount,
 } from "@destack/view";
-import { acceptsTransfer, attachTo, linkTo, sendTo, useShell } from "@destack/view/frame";
+import {
+    acceptsTransfer,
+    attachTo,
+    createFrom,
+    linkTo,
+    sendTo,
+    useShell,
+} from "@destack/view/frame";
 import { Drawing } from "@destack/view/media";
 import { makeEventListener } from "@destack/view/primitives/event-listener";
 import { isEditableTarget } from "@destack/view/primitives/keyboard";
-import { FILES_TYPE, LINK_TYPE } from "../drag/item.ts";
+import { DragItem, FILES_TYPE, LINK_TYPE } from "../drag/item.ts";
 
 /** A row a mouse drags out of a list. */
 const DRAGGABLE_ROW = "[draggable=true][data-item]";
@@ -58,6 +66,67 @@ export interface ObjectLayoutTransferOptions<Row extends ObjectRow> {
     readonly selected: Accessor<readonly string[]>;
     /** Read an object's reference. */
     readonly reference: (id: string) => ObjectReference;
+}
+
+/** Where objects dropped between rows land, such as in a board's column. */
+export interface ObjectLayoutDrop {
+    /** What the drag brings. */
+    readonly items: readonly DragItem[];
+    /** The values an object has there, such as the column's status. */
+    readonly values: JsonObject;
+    /** The element shown around. */
+    readonly element: Element | null;
+    /** Move the type's own objects there, by the type's movement by default. */
+    readonly onMove?: (moved: readonly ObjectReference[]) => void;
+}
+
+/**
+ * Take objects dropped between rows, none where the type's own do not move and others create none.
+ *
+ * The type's own objects of an open space move by the type's movement, or as the drop says.
+ */
+export function useObjectLayoutDrop(
+    object: ObjectType,
+    isMoving: boolean = object.movement() !== undefined,
+): ((drop: ObjectLayoutDrop) => void) | undefined {
+    // take links where a shell knows the objects
+    const shell = useShell();
+    const actions = useActions();
+    const mount = useMount();
+    const create = acceptsTransfer(object, ["object"]) ? object.creation() : undefined;
+    const movement = object.movement();
+    if (shell === null || (create === undefined && !isMoving)) {
+        return undefined;
+    }
+
+    return ({ items, values, element, onMove }) => {
+        // tell the type's own objects of an open space from others
+        const source = { getData: (type: string) => DragItem.text(items, type) };
+        const transfer = Transfer.read(source, (address) => shell.object(address));
+        const clients = mount().clients();
+        const { own = [], others = [] } = Object.groupBy(transfer.objects, (each) =>
+            isMoving && object.isTypeOf(each.object) && clients.has(each.object.scope)
+                ? "own"
+                : "others",
+        );
+        const moved = own.map((each) => each.object);
+
+        // move the type's own there
+        if (moved.length > 0 && onMove !== undefined) {
+            onMove(moved);
+        } else if (moved.length > 0 && movement !== undefined) {
+            actions.start(movement, element, { ...movement.pick(values), ...movement.on(moved) });
+        }
+
+        // create one object there from the others
+        if (others.length > 0 && create !== undefined) {
+            actions.start(createFrom, element, {
+                creation: create.reference,
+                transfer: { ...transfer, objects: others },
+                values,
+            });
+        }
+    };
 }
 
 /** Copy and drag the selected objects out of rows, and place what a person drops or pastes. */

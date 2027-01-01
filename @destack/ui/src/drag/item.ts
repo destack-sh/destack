@@ -57,6 +57,13 @@ export const DragItem = {
                   .filter((type) => type !== FILES_TYPE)
                   .map((type) => ({ kind: "text", type, text: transfer.getData(type) }));
     },
+
+    /** Read the text of a type among what a drag brings, empty for none. */
+    text(items: readonly DragItem[], type: string): string {
+        const item = items.find((each) => each.kind === "text" && each.type === type);
+
+        return item?.kind === "text" ? item.text : "";
+    },
 };
 
 /** Report whether an entry is a folder. */

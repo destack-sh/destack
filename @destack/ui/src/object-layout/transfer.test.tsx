@@ -1,12 +1,22 @@
-import { none, principal } from "@destack/access";
+import { none, principal, through } from "@destack/access";
+import { TestDatabase } from "@destack/db/test";
 import { present } from "@destack/schema";
-import { expect, test, vi } from "@destack/test";
-import { ActionRegistry } from "@destack/view";
-import { attachTo } from "@destack/view/frame";
-import { render } from "@destack/view/test";
-import { defineObject, field, file } from "@destack/object";
+import { Scope } from "@destack/sync";
+import { expect, onTestFinished, test, vi } from "@destack/test";
+import { ActionRegistry, ViewMountContext } from "@destack/view";
+import { attachTo, createFrom, ShellContext } from "@destack/view/frame";
+import { frameShell, render, testMount, testWorld } from "@destack/view/test";
+import { defineObject, field, file, link, orderable, presentable, Transfer } from "@destack/object";
+import { ObjectRemote } from "@destack/object/client";
+import { DeviceReplica } from "@destack/object/device";
 import { argument, plural, t } from "@destack/locale";
-import { useObjectLayoutTransfer } from "./transfer.ts";
+import { useObjectLayoutDrop, useObjectLayoutTransfer } from "./transfer.ts";
+
+/** The person at the page. */
+const PERSON = principal.user.reference(
+    Scope.universe.id,
+    "user-01996ab0-0000-7000-8000-000000000003",
+);
 
 /** A report with files. */
 const report = defineObject({
@@ -71,4 +81,118 @@ test("attach files beside a refused one", async () => {
         names: ["a.txt", "c.txt"],
         failures: ["TypeError: 'b.txt' is refused"],
     });
+});
+
+/** A task a person orders. */
+const task = defineObject(
+    {
+        name: "task",
+        plural: "tasks",
+        title: t`${plural(argument("count"), { one: "task", other: "tasks" })}`,
+        scope: [principal.space],
+        fields: {
+            title: field.string().labeled(t`title`),
+            status: field
+                .string()
+                .labeled(t`status`)
+                .default("todo"),
+        },
+        attachments: [link.attach({ by: "write" })],
+        access: {
+            permissions: { read: through("scope", "read"), write: through("scope", "write") },
+        },
+        traits: [presentable({ title: "title" }), orderable({ within: ["status"], move: "write" })],
+    },
+    (method) => ({ create: method.create({ permission: "write", title: t`New task` }) }),
+);
+
+test("move own objects and create one from others", async () => {
+    // open the tasks of one space
+    const environment = testWorld().simulation.environment("view");
+    const storage = await TestDatabase.create(DeviceReplica.tables({ task }), { environment });
+    await DeviceReplica.migrate(storage.database, ROW.scope, { task });
+    const client = await DeviceReplica.open({
+        environment,
+        database: storage.database,
+        objects: { task },
+        scope: ROW.scope,
+        caller: PERSON,
+        remote: ObjectRemote.unanswered(),
+    });
+    onTestFinished(async () => {
+        await client.$close();
+        await storage.close();
+    });
+    const mount = testMount(null, new Map([[ROW.scope, client]]));
+
+    // write a task, a task of another space and a report as links
+    const { shell } = await frameShell("/");
+    const foreign = task.reference(
+        "space-01996ab0-0000-7000-8000-000000000009",
+        "task-01996ab0-0000-7000-8000-000000000003",
+    );
+    const own = task.reference(ROW.scope, "task-01996ab0-0000-7000-8000-000000000002");
+    const other = report.reference(ROW.scope, ROW.id);
+    const texts = new Map<string, string>();
+    Transfer.write(
+        {
+            objects: [
+                { object: own, title: "Cake" },
+                { object: foreign, title: "Flowers" },
+                { object: other, title: "Budget" },
+            ],
+            content: {},
+            name: null,
+        },
+        { setData: (type, text) => void texts.set(type, text) },
+        (object) => shell.address(object),
+    );
+
+    // record what runs
+    const actions = new ActionRegistry();
+    const started: unknown[] = [];
+    vi.spyOn(actions, "start").mockImplementation((action, _element, given) => {
+        started.push({ action: action.name, given });
+    });
+
+    // land the three in a column
+    const Column = () => {
+        const drop = useObjectLayoutDrop(task);
+        drop?.({
+            items: [...texts].map(([type, text]) => ({ kind: "text", type, text })),
+            values: { status: "started", after: null },
+            element: null,
+        });
+
+        return null;
+    };
+    render(
+        () => (
+            <ViewMountContext value={() => mount}>
+                <ShellContext value={shell}>
+                    <Column />
+                </ShellContext>
+            </ViewMountContext>
+        ),
+        { actions },
+    );
+
+    expect(started).toEqual([
+        { action: "task.move", given: { status: "started", after: null, id: [own] } },
+        {
+            action: createFrom.name,
+            given: {
+                creation: task.action("create").reference,
+                transfer: {
+                    objects: [
+                        { object: foreign, title: "Flowers" },
+                        { object: other, title: "Budget" },
+                    ],
+                    content: {},
+                    name: null,
+                },
+                values: { status: "started", after: null },
+            },
+        },
+    ]);
 });
