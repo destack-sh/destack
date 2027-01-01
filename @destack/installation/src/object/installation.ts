@@ -59,6 +59,7 @@ import {
     type ObjectOf,
     type Resource,
     type ResourceType,
+    presence,
 } from "@destack/object";
 import type { ObjectStore } from "@destack/object/server";
 import {
@@ -451,7 +452,7 @@ export const installation = defineObject(
             /** The languages the installed build has catalogs of. */
             locales: field.json(schema.array(LocaleTag)).default([]),
         },
-        attachments: [grantRequest.attach({ by: "control" })],
+        attachments: [grantRequest.attach({ by: "control" }), presence.attach({ by: "read" })],
         identify: InstallationId.identify,
         constraints: {
             parentInstallation: {
