@@ -220,6 +220,15 @@ Name each file after the one thing it contains, in one singular word, and put it
 | `panel.scenario.tsx` | the scenarios of `Panel` |
 | `index.ts`           | re-exports only          |
 
+### Scripts
+
+A script is one verb in the `scripts` of `package.json`, and its file is `src/<folder>/<verb>.ts`, beside what it writes.
+
+| Script     | What it does                        | Its file                |
+| ---------- | ----------------------------------- | ----------------------- |
+| `generate` | writes files from a source on disk  | `src/token/generate.ts` |
+| `refresh`  | writes files from a page on the web | `src/vendor/refresh.ts` |
+
 ### Tests
 
 Test each behavior in the package that implements it.
