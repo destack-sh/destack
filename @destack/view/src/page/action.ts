@@ -2623,9 +2623,12 @@ export class ActionRegistry {
             isAgain: question.isAgain,
         });
 
+        // return nothing once the person cancels
         if (answer === undefined) {
             return null;
         }
+
+        // close the prompt, as the frame runs the action
         answer.close?.();
 
         return { values: answer.values, again: answer.again };
