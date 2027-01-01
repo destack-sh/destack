@@ -1,3 +1,4 @@
+import { fullGC } from "bun:jsc";
 import { TaskGroup } from "@destack/environment";
 import { worldTelemetry } from "../test/world.ts";
 import {
@@ -1044,6 +1045,42 @@ test("reconcile the changed rows alone after an update of the package", async ()
         unchanged: [],
         created: ["cake"],
     });
+});
+
+test("release an implemented type", async () => {
+    // implement a type with a controller that refers to a space
+    const reference = (() => {
+        const closed = { scope: "closed" };
+        const implemented = reminder.implement({
+            controllers: [
+                {
+                    name: "observe",
+                    reconcile: async () => {
+                        void closed;
+                    },
+                },
+            ],
+        });
+
+        // build every shared value through the implementation
+        void implemented.fields;
+        void implemented.guards;
+        void implemented.schema;
+        void implemented.callable;
+        void implemented.procedures;
+        void implemented.mapping;
+        void implemented.describeMethods();
+
+        return new WeakRef(closed);
+    })();
+
+    // collect it in a later task, as a read of the reference retains it for one
+    const read = () => {
+        fullGC();
+
+        return reference.deref();
+    };
+    await expect.poll(read).toBeUndefined();
 });
 
 /** Read a record's condition as generation, status, reason and message, null before the first. */

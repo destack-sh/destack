@@ -1170,7 +1170,7 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
     /** The values built once from the declaration, which implementations share. */
     private cache: ObjectCache<ObjectType<Configuration>> = ObjectCache.empty();
     /** The declared type this one implements, absent for a declared one. */
-    private readonly origin: ObjectType | undefined;
+    private readonly origin: ObjectType<Configuration> | undefined;
     /** Whether the authored members and traits were validated, which copies inherit. */
     private isValid = false;
 
@@ -1443,18 +1443,24 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         }
     }
 
+    /** The declared type, which builds the values the implementations share. */
+    get #owner(): ObjectType<Configuration> {
+        return this.origin ?? this;
+    }
+
     /** The fields each object has: its traits', its declaration's, and its states' times. */
     get fields(): Configuration["fields"] {
         // describe the type to its traits once, as its table does
         if (this.cache.fields === undefined) {
-            const packageId = (this.declared.represents?.package ?? this.package).id;
+            const owner = this.#owner;
+            const packageId = (owner.declared.represents?.package ?? owner.package).id;
             const object = ObjectTable.object(
-                this.declared,
+                owner.declared,
                 packageId,
-                () => this.table,
-                () => this,
+                () => owner.table,
+                () => owner,
             );
-            this.cache.fields = ObjectTable.fields(this.declared, this.traits, object);
+            this.cache.fields = ObjectTable.fields(owner.declared, owner.traits, object);
         }
 
         return this.cache.fields;
@@ -1480,7 +1486,14 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
 
     /** The read permission each guarded column needs, in column order, then each guarded text. */
     get guards(): Readonly<Record<string, string>> {
-        this.cache.guards ??= ObjectType.#guards(this, this.guard, Object.entries(this.fields));
+        if (this.cache.guards === undefined) {
+            const owner = this.#owner;
+            this.cache.guards = ObjectType.#guards(
+                owner,
+                owner.guard,
+                Object.entries(owner.fields),
+            );
+        }
 
         return this.cache.guards;
     }
@@ -4748,16 +4761,17 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
 
     /** The schemas of the objects' rows and of the inputs their methods take. */
     get schema(): ObjectSchema {
-        this.cache.schema ??= objectSchema(this);
+        this.cache.schema ??= objectSchema(this.#owner);
 
         return this.cache.schema;
     }
 
     /** Build a method's procedure: its route, input and output. */
     procedure(name: string): MethodProcedure {
-        // build each procedure once
+        // build each procedure once, from the declared type
+        const owner = this.#owner;
         const built =
-            this.cache.procedure.get(name) ?? this.method(name).procedure(name, this.schema);
+            this.cache.procedure.get(name) ?? owner.method(name).procedure(name, owner.schema);
         this.cache.procedure.set(name, built);
 
         return built;
@@ -4828,7 +4842,7 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
 
     /** Describe the methods callers call, by name, with the schema parts they share. */
     describeMethods(): MethodDescriptions {
-        this.cache.methods ??= this.#describeMethods();
+        this.cache.methods ??= this.#owner.#describeMethods();
 
         return this.cache.methods;
     }
@@ -4885,14 +4899,14 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
 
     /** The callable procedures of the object's routed methods, built once. */
     get callable(): ReturnType<typeof callableProcedures> {
-        this.cache.callable ??= callableProcedures(this);
+        this.cache.callable ??= callableProcedures(this.#owner);
 
         return this.cache.callable;
     }
 
     /** The procedures of the object's methods. */
     get procedures(): ObjectProcedures<ObjectType<Configuration>> {
-        this.cache.procedures ??= objectProcedures<ObjectType<Configuration>>(this);
+        this.cache.procedures ??= objectProcedures<ObjectType<Configuration>>(this.#owner);
 
         return this.cache.procedures;
     }
@@ -5672,7 +5686,7 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
 
     /** The table mapping access reads the objects through, built on its first read. */
     get mapping(): TableMapping {
-        const mapping = this.cache.mapping ?? ObjectPolicy.mapping(this);
+        const mapping = this.cache.mapping ?? ObjectPolicy.mapping(this.#owner);
         this.cache.mapping = mapping;
 
         return mapping;
