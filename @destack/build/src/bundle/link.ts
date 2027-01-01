@@ -52,6 +52,9 @@ const MIN_CHUNK_SIZE = 4_096;
 /** The service worker export, linked in its own pass. */
 const SERVICE_MODULE = "@destack/view/service";
 
+/** The baseline export, which a page runs before the start of its worker, so linked separately. */
+const BASELINE_MODULE = "@destack/view/baseline";
+
 /** The URL prefixes of builds and modules. */
 const PREFIXES = { builds: `${OriginPath.build}/`, modules: `${OriginPath.module}/` };
 
@@ -807,6 +810,8 @@ class BuildLink {
     }> {
         // map each entry url to a stable file name
         const { resolution, installed, reading, isExternal, isExposed, splitting } = options;
+        const baseline = entries.get(BASELINE_MODULE);
+        const baselineId = baseline === undefined ? undefined : BuildLink.#id(baseline);
         const named = new Map(
             [...new Set(entries.values())].map((url, index) => [url, `entry-${index}.js`] as const),
         );
@@ -848,20 +853,31 @@ class BuildLink {
                     assetFileNames: `${ASSET_DIRECTORY}/[name]-[hash][extname]`,
                     ...(splitting === "tiers"
                         ? {
-                              // group the modules of a build that about as many entries share
+                              // group the baseline with its imports, then the modules of a build that about as many entries share
                               codeSplitting: {
-                                  groups: SHARE_COUNTS.map((minShareCount) => ({
-                                      name: (id: string) => {
-                                          const located = resolution.locate(BuildLink.#url(id));
+                                  groups: [
+                                      ...(baselineId === undefined
+                                          ? []
+                                          : [
+                                                {
+                                                    name: BASELINE_MODULE,
+                                                    test: (id: string) => id === baselineId,
+                                                    priority: SHARE_COUNTS[0] + 1,
+                                                },
+                                            ]),
+                                      ...SHARE_COUNTS.map((minShareCount) => ({
+                                          name: (id: string) => {
+                                              const located = resolution.locate(BuildLink.#url(id));
 
-                                          return located === undefined
-                                              ? null
-                                              : `${located.build}:${minShareCount}`;
-                                      },
-                                      minShareCount,
-                                      minSize: minShareCount === 2 ? MIN_CHUNK_SIZE : 0,
-                                      priority: minShareCount,
-                                  })),
+                                              return located === undefined
+                                                  ? null
+                                                  : `${located.build}:${minShareCount}`;
+                                          },
+                                          minShareCount,
+                                          minSize: minShareCount === 2 ? MIN_CHUNK_SIZE : 0,
+                                          priority: minShareCount,
+                                      })),
+                                  ],
                               },
                           }
                         : splitting === "none"
