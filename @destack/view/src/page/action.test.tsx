@@ -2707,6 +2707,9 @@ test("go on to a creation of the person's own, never to one made inside a questi
     await actions.run(note.action("create"), null);
     await actions.run(titled.action("create"), null);
 
+    // create a note for a caller, which goes on with the note itself
+    await actions.create(note.action("create"), null, {});
+
     // answer a framed app's question the same way, as Home answers one through its frame
     onTestFinished(actions.offer(titled.action("create")));
     await actions.ask({
@@ -2717,12 +2720,12 @@ test("go on to a creation of the person's own, never to one made inside a questi
         anchor: null,
         isAgain: false,
     });
-    await expect.poll(() => told.length).toBe(4);
+    await expect.poll(() => told.length).toBe(5);
     const notes = await client.note.findMany({ orderBy: { id: "asc" } });
     const [first] = notes;
 
     expect({ notes: notes.length, told }).toEqual({
-        notes: 3,
+        notes: 4,
         told: [
             {
                 key: `action-${note.package.id}/note.create`,
@@ -2730,6 +2733,7 @@ test("go on to a creation of the person's own, never to one made inside a questi
             },
             { key: `action-${note.package.id}/note.create`, next: null },
             { key: `action-${titled.package.id}/card.create`, next: null },
+            { key: `action-${note.package.id}/note.create`, next: null },
             { key: `action-${note.package.id}/note.create`, next: null },
         ],
     });

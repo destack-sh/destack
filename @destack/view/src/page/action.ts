@@ -723,6 +723,9 @@ export interface ActionRegistryOptions {
 /** Why a run asks for inputs: missing values, another object, or a refusal. */
 type Asking = "missing" | "again" | "refused";
 
+/** Where a creation leaves the person: at the new object, or on the page. */
+type Destination = "object" | "page";
+
 /** The actions a running page's components handle, and the objects the person selects in it. */
 export class ActionRegistry {
     /** The handled actions, by setting key. */
@@ -1487,14 +1490,14 @@ export class ActionRegistry {
         return creation?.call?.title === undefined ? undefined : creation;
     }
 
-    /** Run a creation, answering the object it made with its row, none once canceled. */
+    /** Run a creation and stay on the page, answering the object with its row unless canceled. */
     async create(
         creation: Action,
         element: Element | null,
         values: JsonObject,
     ): Promise<{ readonly reference: ObjectReference; readonly row: JsonObject } | undefined> {
         // run it
-        const results = await this.run(creation, element, values);
+        const results = await this.#run(creation, element, values, "missing", null, "page");
         const [created] = results ?? [];
         if (created === undefined) {
             return undefined;
@@ -3497,7 +3500,7 @@ export class ActionRegistry {
         // place a question beside the control as it stood when pressed
         const press = trigger === null ? null : { trigger, anchor: ActionRegistry.#box(trigger) };
 
-        return this.#run(action, element, values, "missing", press);
+        return this.#run(action, element, values, "missing", press, "object");
     }
 
     /** Run an action where a person is, asking again after an answer that creates more. */
@@ -3507,6 +3510,7 @@ export class ActionRegistry {
         given: JsonObject,
         asking: Asking,
         press: ActionPress | null,
+        destination: Destination,
     ): Promise<readonly unknown[] | undefined> {
         // find the handler the element chooses, else the client calling the method
         const key = DeclarationReference.key(action.reference);
@@ -3626,7 +3630,7 @@ export class ActionRegistry {
             ) {
                 close();
 
-                return await this.#run(action, element, answered, asking, press);
+                return await this.#run(action, element, answered, asking, press, destination);
             }
 
             // prepare the form for a refusal
@@ -3640,6 +3644,7 @@ export class ActionRegistry {
                               answered,
                               answer.again === null ? "refused" : "again",
                               press,
+                              destination,
                           )
                     : undefined;
 
@@ -3694,7 +3699,7 @@ export class ActionRegistry {
                     // tell the person what it did, and the one object their own unasked creation made
                     const [made, ...others] = called.created(results);
                     const isOne = !isAsked && !isNested && others.length === 0 && isEntered;
-                    const next = isOne ? (made ?? null) : null;
+                    const next = isOne && destination === "object" ? (made ?? null) : null;
                     void this.#succeed(titling, run, next, () => isRefused).catch(
                         (error: unknown) => globalThis.reportError(error),
                     );
@@ -3709,9 +3714,15 @@ export class ActionRegistry {
                 // ask again at the same place from the values the person goes on with, as when creating more
                 const { again } = answer;
                 if (again !== null) {
-                    void this.#run(action, element, { ...given, ...again }, "again", press).catch(
-                        (error: unknown) =>
-                            this.fail(ActionRegistry.change(action, again, null), error),
+                    void this.#run(
+                        action,
+                        element,
+                        { ...given, ...again },
+                        "again",
+                        press,
+                        destination,
+                    ).catch((error: unknown) =>
+                        this.fail(ActionRegistry.change(action, again, null), error),
                     );
                 }
 
