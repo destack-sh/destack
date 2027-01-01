@@ -65,6 +65,7 @@ import {
 } from "../position/index.ts";
 import { inset } from "../position/inset.stylex.ts";
 import { keyboard } from "../position/keyboard.stylex.ts";
+import { safeArea } from "../shell/bands.stylex.ts";
 
 /** The widest a dialog grows. */
 const DIALOG_WIDTH = width.dialog;
@@ -128,7 +129,7 @@ const styles = style.create({
     },
     // keep it on the title's line below the clock of a phone
     closeFull: {
-        top: `calc(max(${space.surfaceInset}, env(safe-area-inset-top)) + ${text.baseFontSize} * ${text.baseLineHeight} / 2 - ${size[2]} / 2)`,
+        top: `calc(max(${space.surfaceInset}, ${safeArea.top}) + ${text.baseFontSize} * ${text.baseLineHeight} / 2 - ${size[2]} / 2)`,
     },
     header: {
         display: "flex",

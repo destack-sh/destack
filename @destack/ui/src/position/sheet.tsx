@@ -27,6 +27,7 @@ import { createKeyboardInset } from "./keyboard.ts";
 import { inset } from "./inset.stylex.ts";
 import { gripMarker } from "./marker.stylex.ts";
 import { touch } from "./touch.ts";
+import { safeArea } from "../shell/bands.stylex.ts";
 
 /** The share of a compact window a sheet grows to at most, as drawers leave content to tap. */
 const SHEET_EXTENT = "80dvh";
@@ -100,7 +101,7 @@ const styles = style.create({
         borderWidth: 0,
         height: "100dvh",
         maxHeight: "none",
-        paddingBlockStart: `max(${space.surfaceInset}, env(safe-area-inset-top))`,
+        paddingBlockStart: `max(${space.surfaceInset}, ${safeArea.top})`,
     },
     // fill the frame of a window inside the page
     framedFull: (anchor: string) => ({

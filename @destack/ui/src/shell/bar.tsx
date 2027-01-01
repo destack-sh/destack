@@ -8,7 +8,7 @@ import { CounterBadge } from "../counter-badge/index.ts";
 import { icons } from "../icon/icons.stylex.ts";
 import { createKeyboardInset } from "../position/index.ts";
 import { type RenderAttributes, renderElement } from "../render/index.ts";
-import { anchor } from "./bands.stylex.ts";
+import { anchor, safeArea } from "./bands.stylex.ts";
 import { type ShellElementProperties, useShell } from "./shell.tsx";
 
 /** The height of the bar over a phone's own edge, as tall as a platform's tab bar. */
@@ -24,8 +24,8 @@ const styles = style.create({
         alignItems: "center",
         justifyContent: "space-around",
         minInlineSize: 0,
-        blockSize: `calc(${BAR_HEIGHT} + env(safe-area-inset-bottom))`,
-        paddingBlockEnd: "env(safe-area-inset-bottom)",
+        blockSize: `calc(${BAR_HEIGHT} + ${safeArea.bottom})`,
+        paddingBlockEnd: safeArea.bottom,
         paddingInline: space[2],
         borderBlockStartWidth: stroke.border,
         borderBlockStartStyle: "solid",

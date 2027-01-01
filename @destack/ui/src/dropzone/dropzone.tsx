@@ -52,6 +52,7 @@ import {
     type RenderProperties,
 } from "@destack/view/declare";
 import { surfaces } from "@destack/theme/surface.stylex";
+import { safeArea } from "../shell/bands.stylex.ts";
 
 /** What a zone that sets nothing takes, and how it looks. */
 const DEFAULTS: Required<
@@ -156,8 +157,8 @@ const styles = style.create({
         position: "fixed",
         zIndex: 50,
         // stand clear of a notch and a home indicator
-        insetBlockStart: `max(${space[3]}, env(safe-area-inset-top))`,
-        insetBlockEnd: `max(${space[3]}, env(safe-area-inset-bottom))`,
+        insetBlockStart: `max(${space[3]}, ${safeArea.top})`,
+        insetBlockEnd: `max(${space[3]}, ${safeArea.bottom})`,
         insetInline: space[3],
         gap: space[3],
         borderWidth: stroke.ring,

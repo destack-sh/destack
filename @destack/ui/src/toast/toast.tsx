@@ -50,7 +50,7 @@ import { usePageVisibility } from "@destack/view/primitives/page-visibility";
 import { createResizeObserver } from "@destack/view/primitives/resize-observer";
 import { Timeout } from "@destack/view/primitives/timer";
 import { icons } from "../icon/icons.stylex.ts";
-import { anchor } from "../shell/bands.stylex.ts";
+import { anchor, safeArea } from "../shell/bands.stylex.ts";
 import { Button } from "../button/index.ts";
 import { Emblem } from "../emblem/index.ts";
 import { ObjectNavigationContext } from "../object-chip/index.ts";
@@ -160,7 +160,7 @@ const styles = style.create({
         position: "fixed",
         inset: "auto",
         // place it at the window's edge, or above a bar or toolbar
-        bottom: `max(${space[4]}, ${anchor.bottom} + ${space[3]})`,
+        bottom: `max(${space[4]}, max(${anchor.bottom}, ${safeArea.bottom}) + ${space[3]})`,
         // move it once a page with another bar is drawn
         transitionProperty: transitionProperty.toaster,
         transitionDuration: motion.durationLong,

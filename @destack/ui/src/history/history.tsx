@@ -69,7 +69,7 @@ import { Icon } from "../icon/index.ts";
 import { Loader } from "../loader/index.ts";
 import { touch, touchLines } from "../position/index.ts";
 import { inset } from "../position/inset.stylex.ts";
-import { margin } from "../shell/bands.stylex.ts";
+import { margin, safeArea } from "../shell/bands.stylex.ts";
 import { SkeletonText } from "../skeleton/index.ts";
 import { Banner, BannerAction, BannerDescription, BannerTitle } from "../banner/index.ts";
 import { Button } from "../button/index.ts";
@@ -132,7 +132,7 @@ const styles = style.create({
         display: "flex",
         alignItems: "center",
         gap: space[2],
-        paddingBlockStart: `calc(env(safe-area-inset-top) + ${space[2]})`,
+        paddingBlockStart: `calc(${safeArea.top} + ${space[2]})`,
         paddingBlockEnd: space[2],
         paddingInline: space[2],
     },
@@ -170,7 +170,7 @@ const styles = style.create({
     },
     // end above the home indicator
     lifted: {
-        paddingBlockEnd: `calc(env(safe-area-inset-bottom) + ${margin.block})`,
+        paddingBlockEnd: `calc(${safeArea.bottom} + ${margin.block})`,
     },
     sidebar: {
         gridColumn: "-2 / -1",

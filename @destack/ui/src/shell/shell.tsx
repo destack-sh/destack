@@ -36,7 +36,7 @@ import { createKeyboardInset, OverlaySheetGrip, touch } from "../position/index.
 import { Move, Swipe } from "../interaction/index.ts";
 import { type ElementProperties, mergeProperties, renderElement } from "../render/index.ts";
 import { ShellLayout } from "@destack/view/frame/layout";
-import { bands, column, titlebar } from "./bands.stylex.ts";
+import { bands, column, safeArea, titlebar } from "./bands.stylex.ts";
 import { isEscapeTaken } from "@destack/view/primitives/escape";
 import { Timeout } from "@destack/view/primitives/timer";
 import { toggleEnd, toggleStart } from "./actions.ts";
@@ -104,11 +104,11 @@ const styles = style.create({
         gridTemplateAreas: '"rail start content end" "bar bar bar bar"',
         gridTemplateColumns: "auto auto minmax(0, 1fr) auto",
         // leave a home indicator its room, which a bar stands in
-        gridTemplateRows: "minmax(0, 1fr) minmax(env(safe-area-inset-bottom), auto)",
+        gridTemplateRows: `minmax(0, 1fr) minmax(${safeArea.bottom}, auto)`,
         // start below a notch, or beside it
-        paddingBlockStart: "env(safe-area-inset-top)",
-        paddingInlineStart: "env(safe-area-inset-left)",
-        paddingInlineEnd: "env(safe-area-inset-right)",
+        paddingBlockStart: safeArea.top,
+        paddingInlineStart: safeArea.left,
+        paddingInlineEnd: safeArea.right,
         position: "relative",
         containerType: "inline-size",
         blockSize: VIEWPORT_HEIGHT,
@@ -190,9 +190,9 @@ const styles = style.create({
         position: "absolute",
         // cover the screen from edge to edge, the content between a notch and a home indicator
         gridRowEnd: -1,
-        paddingBlockStart: "env(safe-area-inset-top)",
-        paddingBlockEnd: "env(safe-area-inset-bottom)",
-        insetBlockStart: "calc(-1 * env(safe-area-inset-top))",
+        paddingBlockStart: safeArea.top,
+        paddingBlockEnd: safeArea.bottom,
+        insetBlockStart: `calc(-1 * ${safeArea.top})`,
         insetBlockEnd: 0,
         zIndex: 2,
         inlineSize: `min(${bands.region}, calc(${String(SHEET_SHARE * 100)}cqw - ${bands.rail}))`,
@@ -205,7 +205,7 @@ const styles = style.create({
         insetBlockEnd: 0,
         insetInline: 0,
         paddingBlockStart: 0,
-        paddingBlockEnd: "env(safe-area-inset-bottom)",
+        paddingBlockEnd: safeArea.bottom,
         inlineSize: "auto",
         borderStartStartRadius: radius[5],
         borderStartEndRadius: radius[5],
@@ -254,7 +254,7 @@ const styles = style.create({
         position: "absolute",
         insetBlockStart: 0,
         insetInline: 0,
-        blockSize: "env(safe-area-inset-top)",
+        blockSize: safeArea.top,
         zIndex: 1,
         backgroundColor: color.scrim,
         opacity: { default: 1, "@starting-style": 0 },

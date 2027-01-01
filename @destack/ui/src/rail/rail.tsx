@@ -49,7 +49,7 @@ import { surfaces } from "@destack/theme/surface.stylex";
 import { surface } from "@destack/theme/surface";
 import { transition } from "@destack/theme/motion";
 import { useShellMaybe } from "../shell/shell.tsx";
-import { column, titlebar } from "../shell/bands.stylex.ts";
+import { column, safeArea, titlebar } from "../shell/bands.stylex.ts";
 import { inset } from "../position/inset.stylex.ts";
 
 /** The width of the pill marking a place, half of it past the rail's edge, as chat apps draw it. */
@@ -136,7 +136,7 @@ const styles = style.create({
         // start below the window's own buttons
         paddingBlockStart: titlebar.height,
         // stand between a notch and a home indicator
-        height: `calc(${VIEWPORT_HEIGHT} - ${titlebar.height} - env(safe-area-inset-top) - env(safe-area-inset-bottom))`,
+        height: `calc(${VIEWPORT_HEIGHT} - ${titlebar.height} - ${safeArea.top} - ${safeArea.bottom})`,
         // take the shell's rail column, its whole height
         gridArea: "rail",
     },
@@ -145,11 +145,11 @@ const styles = style.create({
     // stand over the content of a narrow shell, beside its start region
     sheet: {
         position: "absolute",
-        insetBlockStart: "calc(-1 * env(safe-area-inset-top))",
+        insetBlockStart: `calc(-1 * ${safeArea.top})`,
         insetInlineStart: 0,
         zIndex: 3,
-        paddingBlockStart: `calc(${titlebar.height} + env(safe-area-inset-top))`,
-        paddingBlockEnd: "env(safe-area-inset-bottom)",
+        paddingBlockStart: `calc(${titlebar.height} + ${safeArea.top})`,
+        paddingBlockEnd: safeArea.bottom,
     },
     // wait past the shell's start edge
     aside: {

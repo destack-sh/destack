@@ -33,14 +33,26 @@ export const titlebar = defineConsts({
     height: "min(env(titlebar-area-x, var(--titlebar-area-x, 0px)), env(titlebar-area-height, var(--titlebar-area-height, 0px)))",
 });
 
+/** The room of a notch and a home indicator, zero on a screen drawn in a page. */
+export const safeArea = defineVars({
+    /** The room at the top. */
+    top: "env(safe-area-inset-top)",
+    /** The room at the right. */
+    right: "env(safe-area-inset-right)",
+    /** The room at the bottom. */
+    bottom: "env(safe-area-inset-bottom)",
+    /** The room at the left. */
+    left: "env(safe-area-inset-left)",
+});
+
 /** The anchors of what stands at the window's bottom, above which toasts stand. */
 export const anchor = defineConsts({
     /** The name of the anchor of a shell's bar. */
     bar: "--destack-shell-bar",
     /** The name of the anchor of a toolbar at the content's bottom. */
     toolbar: "--destack-shell-toolbar",
-    /** The room from the window's bottom to the top of the higher one, else the safe area. */
-    bottom: "max(anchor(--destack-shell-bar top, 0px), anchor(--destack-shell-toolbar top, 0px), env(safe-area-inset-bottom))",
+    /** The room from the window's bottom to the top of the higher one. */
+    bottom: "max(anchor(--destack-shell-bar top, 0px), anchor(--destack-shell-toolbar top, 0px))",
 });
 
 /** The column of a shell's rail. */

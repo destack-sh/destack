@@ -83,6 +83,7 @@ import {
     type RenderProperties,
 } from "@destack/view/declare";
 import { surface } from "@destack/theme/surface";
+import { safeArea } from "../shell/bands.stylex.ts";
 
 /** The widest a command dialog grows, 720px. */
 const DIALOG_WIDTH = width.palette;
@@ -127,7 +128,7 @@ const styles = style.create({
     // fill the height below the search and above the footer
     full: {
         [dialogList.height]: "100dvh",
-        paddingBlockStart: "env(safe-area-inset-top)",
+        paddingBlockStart: safeArea.top,
     },
     // leave a home indicator its room
     room: (bottom: string) => ({

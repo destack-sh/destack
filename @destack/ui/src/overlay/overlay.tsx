@@ -43,6 +43,7 @@ import {
 } from "../canvas/index.ts";
 import { CANVAS_MEDIA_TYPE } from "../canvas/shape.ts";
 import { useOverflow } from "../overflow/index.ts";
+import { safeArea } from "../shell/bands.stylex.ts";
 import { ToolbarSeparator } from "../toolbar/index.ts";
 import { AnnotationArea, AnnotationFrame } from "./area.tsx";
 import {
@@ -105,7 +106,7 @@ export function useOverlay(): OverlayValue {
 const styles = style.create({
     screen: { position: "absolute", inset: 0 },
     // stay above the bar at the bottom of a phone
-    footer: { insetBlockEnd: `calc(${space[4]} + env(safe-area-inset-bottom))` },
+    footer: { insetBlockEnd: `calc(${space[4]} + ${safeArea.bottom})` },
     hidden: { visibility: "hidden" },
 });
 
