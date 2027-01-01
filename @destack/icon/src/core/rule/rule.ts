@@ -201,6 +201,7 @@ const OFF_RISING: readonly string[] = [
 
 /** The icons crossed out by a falling slash, as `<base>-off`. */
 const OFF: readonly string[] = [
+    "layers",
     "slide",
     "flask-conical",
     "circle-letter-p",

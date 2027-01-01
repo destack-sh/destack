@@ -5803,6 +5803,7 @@ export const TAGS: Readonly<Partial<Record<(typeof ICON_NAMES)[number], readonly
     "layers-lock": ["protect"],
     "layers-link": ["chain", "connect"],
     "layers-search": ["filter", "find"],
+    "layers-off": ["disable", "hide"],
     "aspect-ratio-lock": ["constrain", "keep", "proportions"],
     "frame-plus": ["add", "new"],
     "artboard-plus": ["add", "canvas", "new"],
