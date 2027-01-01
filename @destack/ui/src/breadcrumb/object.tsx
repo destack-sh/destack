@@ -93,6 +93,8 @@ export interface ObjectTrailProperties<State extends schema.Object> {
     readonly view: View<State>;
     /** The object the trail leads to. */
     readonly reference: ObjectReference;
+    /** The layout of the list, the first by default. */
+    readonly layout?: string | undefined;
 }
 
 /** Render an object's trail in a breadcrumb: the steps before it, then its title to rename. */
@@ -102,7 +104,11 @@ export function ObjectTrail<State extends schema.Object>(
     // show the steps all at once, without holding back the view around them
     return (
         <AsyncBoundary fallback={null}>
-            <ObjectTrailSteps view={properties.view} reference={properties.reference} />
+            <ObjectTrailSteps
+                view={properties.view}
+                reference={properties.reference}
+                layout={properties.layout}
+            />
         </AsyncBoundary>
     );
 }
@@ -134,7 +140,11 @@ function ObjectTrailSteps<State extends schema.Object>(
                     <ObjectTrailBack view={properties.view} reference={properties.reference} />
                 }
             >
-                <ObjectTrailParents view={properties.view} reference={properties.reference} />
+                <ObjectTrailParents
+                    view={properties.view}
+                    reference={properties.reference}
+                    layout={properties.layout}
+                />
             </Show>
 
             {/* The object */}
@@ -202,7 +212,11 @@ function ObjectTrailParents<State extends schema.Object>(
                                 <BreadcrumbEllipsis />
                             </BreadcrumbItem>
                             <BreadcrumbSeparator />
-                            <ObjectTrailListing view={properties.view} type={object().type} />
+                            <ObjectTrailListing
+                                view={properties.view}
+                                type={object().type}
+                                layout={properties.layout}
+                            />
                         </>
                     }
                 >
@@ -264,6 +278,8 @@ function ObjectTrailListing<State extends schema.Object>(properties: {
     readonly view: View<State>;
     /** The type. */
     readonly type: ObjectType;
+    /** The name of the layout, the first by default. */
+    readonly layout: string | undefined;
 }): JSX.Element {
     // link the listing, leaving out the view's start where the app's step links there already
     const locale = useLocale();
@@ -275,13 +291,23 @@ function ObjectTrailListing<State extends schema.Object>(properties: {
         return installation() !== null && route === properties.view.start() ? undefined : route;
     };
 
+    // read the title of the layout
+    const title = () =>
+        properties.type.presentation.layouts?.find(({ name }) => name === properties.layout)?.title;
+
     return (
         <Show when={listing()}>
             {(route) => (
                 <>
                     <BreadcrumbItem>
-                        <BreadcrumbLink {...link.up({ route: route(), parameters: {} })}>
-                            {route().title(locale(), {})}
+                        <BreadcrumbLink
+                            {...link.up({
+                                route: route(),
+                                parameters: {},
+                                query: { layout: properties.layout ?? undefined },
+                            })}
+                        >
+                            {route().title(locale(), {}, title())}
                         </BreadcrumbLink>
                     </BreadcrumbItem>
                     <BreadcrumbSeparator />
