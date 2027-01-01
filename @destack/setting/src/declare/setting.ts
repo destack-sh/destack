@@ -29,6 +29,8 @@ type SettingCommon<Value extends schema.Schema> = Omit<
     readonly convert?: Readonly<Record<number, Expression>>;
     /** Where a page stores a new value. */
     readonly place?: "installation";
+    /** Whether undo on a page reverts a new value, such as an arrangement. */
+    readonly isUndoable?: true;
 };
 
 /** When a consumer applies a changed value. */
