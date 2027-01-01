@@ -1,6 +1,6 @@
 import { Directory } from "@destack/account/client";
 import { testStore } from "@destack/build/test";
-import { BlobUpload } from "@destack/db/database";
+import { BlobUpload } from "@destack/db";
 import { TestDatabase } from "@destack/db/test";
 import { Distribution } from "@destack/package";
 import { Digest } from "@destack/schema";

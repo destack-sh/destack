@@ -19,7 +19,8 @@ import type { Space } from "../space/space.ts";
 import type { ReleaseTypes } from "../space/database.ts";
 import { BOOTSTRAP_PACKAGES, MAIN_DATABASE } from "@destack/installation/declare";
 import { Key, TABLE } from "@destack/db";
-import { type BlobStore, BlobUpload, type Snapshot } from "@destack/db/database";
+import { BlobUpload } from "@destack/db";
+import type { BlobStore, Snapshot } from "@destack/db/database";
 import {
     claimTable,
     DURABLE_PUBLICATION,

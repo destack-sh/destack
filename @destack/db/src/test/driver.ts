@@ -9,7 +9,8 @@ import {
     type DatabaseStep,
     databaseInteraction,
 } from "../scenario/interaction.ts";
-import { BlobStore, BlobUpload } from "../blob/store.ts";
+import { BlobStore } from "../blob/store.ts";
+import { BlobUpload } from "../blob/upload.ts";
 import { eq } from "../sql/operator.ts";
 import { text } from "../table/column.ts";
 import { defineTable } from "../table/table.ts";

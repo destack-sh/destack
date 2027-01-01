@@ -1,5 +1,5 @@
 import { TestBuildStore } from "@destack/build/test";
-import { BlobUpload } from "@destack/db/database";
+import { BlobUpload } from "@destack/db";
 import { type Compression, Pipe } from "@destack/environment";
 import { Tarball, TarballEntry } from "@destack/package/archive";
 import { BuildImage } from "@destack/package/manifest";

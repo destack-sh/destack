@@ -1,7 +1,8 @@
 import { AccessContext, Grant, type Manager, principal } from "@destack/access";
 import { loan } from "@destack/connection/object";
 import { and, eq, inArray, isNotNull, type Row, Table } from "@destack/db";
-import type { BlobUpload, Snapshot, Transaction } from "@destack/db/database";
+import type { BlobUpload } from "@destack/db";
+import type { Snapshot, Transaction } from "@destack/db/database";
 import { Failure } from "@destack/error";
 import {
     type Condition,
