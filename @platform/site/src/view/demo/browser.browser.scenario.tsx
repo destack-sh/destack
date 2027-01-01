@@ -10,7 +10,7 @@ import { Space } from "./space";
 import { Story, StoryContext } from "./story";
 
 /** Draw your space at a figure's size, an app shown, its story told from the scenario's today. */
-export function Figure(properties: { readonly app: string }) {
+export function Figure(properties: { readonly app: string; readonly view?: string }) {
     // tell the story
     const story = new Story();
 
@@ -21,7 +21,7 @@ export function Figure(properties: { readonly app: string }) {
 
         return new Demo(new Space(contents, story.now), story, FIRST_SCENE.shot, []);
     });
-    untrack(() => demo.show(properties.app));
+    untrack(() => demo.show(properties.app, properties.view));
 
     return (
         <StoryContext value={() => story}>
@@ -164,6 +164,28 @@ export const openPayment = defineScenario({
     render: () => <Figure app="Finance" />,
     parameters: {},
     when: [{ click: { text: "A new book" } }],
+});
+
+/** Show the connections of your space. */
+export const connections = defineScenario({
+    of: SpaceWindow,
+    interaction: viewInteraction,
+    name: "connections",
+    layout: "padded",
+    render: () => <Figure app="Settings" view="connections" />,
+    parameters: {},
+    when: [{ wait: 300 }],
+});
+
+/** Connect Outlook. */
+export const connectOutlook = defineScenario({
+    of: SpaceWindow,
+    interaction: viewInteraction,
+    name: "connectOutlook",
+    layout: "padded",
+    render: () => <Figure app="Settings" view="connections" />,
+    parameters: {},
+    when: [{ click: { role: "button", name: "Connect Outlook" } }, { wait: 300 }],
 });
 
 /** The scenario styles. */

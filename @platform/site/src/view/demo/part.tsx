@@ -318,6 +318,25 @@ export const part = style.create({
     grow: { flexGrow: 1 },
     end: { marginInlineStart: "auto" },
     fixed: { flexShrink: 0 },
+    tiles: {
+        display: "grid",
+        gap: space[2],
+        gridTemplateColumns: {
+            default: "repeat(6, minmax(0, 1fr))",
+            [windows.narrow]: "repeat(4, minmax(0, 1fr))",
+        },
+    },
+    tile: {
+        backgroundColor: "transparent",
+        borderWidth: 0,
+        color: "inherit",
+        cursor: "pointer",
+        display: "grid",
+        justifyItems: "center",
+        padding: 0,
+    },
+    // show the whole title
+    whole: { maxInlineSize: "100%" },
     wide: { display: { default: "inline", [windows.narrow]: "none" } },
     fill: { flexGrow: 1, minHeight: 0 },
 });

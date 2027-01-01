@@ -2,6 +2,11 @@
     "package": "package-01a0c80b-614d-75a7-9f81-60925638feaa",
     "locale": "de",
     "messages": {
+        "10f00h3b4wp2v": {
+            "source": "mail, calendars and contacts",
+            "locations": ["src/view/demo/connections.tsx"],
+            "translation": "E-Mails, Kalender und Kontakte"
+        },
         "10jm04nox05t0": {
             "source": "Create page",
             "context": "action",
@@ -354,11 +359,6 @@
             "source": "New Year's Eve dinner, **linked** to the event in your calendar",
             "locations": ["src/view/demo/comment.ts"],
             "translation": "das Essen an Silvester, **verknüpft** mit dem Termin in deinem Kalender"
-        },
-        "19t7tqe6kxmq4": {
-            "source": "mail, calendars and contacts, both ways",
-            "locations": ["src/view/demo/connections.tsx"],
-            "translation": "Mail, Kalender und Kontakte, in beide Richtungen"
         },
         "19tw7wra30tls": {
             "source": "… and on your **own domain**",
@@ -1391,6 +1391,12 @@
             "locations": ["src/view/demo/comment.ts"],
             "translation": "… und die App taucht genau hier auf, sofort nutzbar"
         },
+        "27sygezekqmci": {
+            "source": "Add an account",
+            "context": "title",
+            "locations": ["src/view/demo/connections.tsx"],
+            "translation": "Konto hinzufügen"
+        },
         "28g29cithfms9": {
             "source": "moved this to {$p0}",
             "locations": [
@@ -1469,12 +1475,6 @@
             "locations": ["src/view/demo/share.tsx"],
             "translation": "Allgemeiner Zugriff"
         },
-        "2cfrilgnvxr7g": {
-            "source": "Google",
-            "context": "title",
-            "locations": ["src/view/demo/connections.tsx"],
-            "translation": "Google"
-        },
         "2cm1e0o41mamn": {
             "source": "Canvases",
             "context": "title",
@@ -1503,6 +1503,12 @@
             "locations": ["src/view/demo/comment.ts"],
             "translation": "deine App läuft in **unserer Cloud**, auf deinem Server oder Laptop"
         },
+        "2drki3ehab6e": {
+            "source": "Connect {$name}",
+            "context": "action",
+            "locations": ["src/view/demo/connections.tsx"],
+            "translation": "{$name} verbinden"
+        },
         "2du3l936xtliv": {
             "source": "run a command and every app updates, **live**",
             "locations": ["src/view/demo/comment.ts"],
@@ -1517,6 +1523,11 @@
             "source": "open, link, comment, share, undo, …",
             "locations": ["src/view/demo/comment.ts"],
             "translation": "öffnen, verknüpfen, kommentieren, teilen, rückgängig machen, …"
+        },
+        "2e6t6084q0ic4": {
+            "source": "**connect** what you use today, each service shows up in the right app",
+            "locations": ["src/view/demo/comment.ts"],
+            "translation": "**verbinde**, was du heute nutzt, jeder Dienst landet in der richtigen App"
         },
         "2eensyvzufla8": {
             "source": "Nothing here yet",
@@ -1590,6 +1601,11 @@
             "locations": ["src/view/demo/tasks.tsx"],
             "translation": "Sortieren nach"
         },
+        "2gz38zmfp23t8": {
+            "source": "files in your pages",
+            "locations": ["src/view/demo/connections.tsx"],
+            "translation": "Dateien in deinen Seiten"
+        },
         "2h05af39qg4t9": {
             "source": "Notify me about",
             "context": "title",
@@ -1653,6 +1669,11 @@
             "context": "action",
             "locations": ["src/view/demo/share.tsx", "src/view/home/command/chat.tsx"],
             "translation": "Teilen"
+        },
+        "2j14m1u07zkjd": {
+            "source": "runs, rides and hikes",
+            "locations": ["src/view/demo/connections.tsx"],
+            "translation": "Läufe, Radtouren und Wanderungen"
         },
         "2jfct6hcgb0mz": {
             "source": "New recipe",
@@ -1764,6 +1785,11 @@
             "context": "action",
             "locations": ["src/view/demo/cookbook.tsx"],
             "translation": "Weniger Personen"
+        },
+        "2mzucqrqphl3b": {
+            "source": "messages that need an answer",
+            "locations": ["src/view/demo/connections.tsx"],
+            "translation": "Nachrichten, die eine Antwort brauchen"
         },
         "2nczhctu41hwb": {
             "source": "Close",
@@ -2550,6 +2576,11 @@
             "locations": ["src/view/demo/home.tsx"],
             "translation": "Guten Morgen, Florian"
         },
+        "3b0vybj2y7dex": {
+            "source": "posts and messages",
+            "locations": ["src/view/demo/connections.tsx"],
+            "translation": "Beiträge und Nachrichten"
+        },
         "3b688ampa0mdg": {
             "source": "**any** app can add to your calendar, even your own",
             "locations": ["src/view/demo/comment.ts"],
@@ -2937,6 +2968,11 @@
             "locations": ["src/view/demo/peek.tsx"],
             "translation": "hat das {$p0} zugewiesen"
         },
+        "3lzo7p4dq4o5n": {
+            "source": "payments and invoices",
+            "locations": ["src/view/demo/connections.tsx"],
+            "translation": "Zahlungen und Rechnungen"
+        },
         "3mmuszc1oirl5": {
             "source": "switch anytime, no lock in",
             "locations": ["src/view/demo/comment.ts"],
@@ -3151,7 +3187,7 @@
             "source": "Add app",
             "context": "action",
             "locations": ["src/view/demo/home.tsx", "src/view/home/figure/app.tsx"],
-            "translation": "App hinzufügen"
+            "translation": "Neue App"
         },
         "3v9fnxo4axubl": {
             "source": "links go **both** ways: open the task, see the email",
@@ -3384,6 +3420,11 @@
             "locations": ["src/view/demo/comment.ts"],
             "translation": "bau deine **eigenen** Apps, und sie passen sofort dazu"
         },
+        "b25wdf5c7jc9": {
+            "source": "issues, reviews and releases",
+            "locations": ["src/view/demo/connections.tsx"],
+            "translation": "Issues, Reviews und Releases"
+        },
         "b4io76wfrnje": {
             "source": "copy install command",
             "context": "action",
@@ -3501,6 +3542,11 @@
             "locations": ["src/view/demo/comment.ts"],
             "translation": "du entscheidest, was sie allein dürfen"
         },
+        "elp2qvxdbrmm": {
+            "source": "chats with your contacts",
+            "locations": ["src/view/demo/connections.tsx"],
+            "translation": "Chats mit deinen Kontakten"
+        },
         "ewyityq5ere2": {
             "source": "pick one theme and **every** app follows, live",
             "locations": ["src/view/demo/comment.ts"],
@@ -3558,6 +3604,11 @@
             "source": "Fry the mushrooms and set them aside.",
             "locations": ["src/view/demo/content.ts"],
             "translation": "Die Pilze anbraten und beiseitestellen."
+        },
+        "i7oazf6rslik": {
+            "source": "calls in your calendar",
+            "locations": ["src/view/demo/connections.tsx"],
+            "translation": "Anrufe in deinem Kalender"
         },
         "i9u5efnzvy6w": {
             "source": "install",

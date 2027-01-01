@@ -636,6 +636,11 @@ const PLACE_NOTES: Readonly<Record<string, readonly Note[]>> = {
             { "🙏": 7 },
         ),
         note(
+            '[data-connection="outlook"]',
+            t`**connect** what you use today, each service shows up in the right app`,
+            { "😮": 4 },
+        ),
+        note(
             '[data-connection="feed"]',
             t`bring in **any** calendar and link its events to tasks and people`,
             { "🔗": 2 },

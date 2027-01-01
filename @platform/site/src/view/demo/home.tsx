@@ -100,7 +100,7 @@ export function Home() {
                         </div>
 
                         {/* Apps */}
-                        <div data-note="apps" {...style.attrs(tileSizes.medium, styles.apps)}>
+                        <div data-note="apps" {...style.attrs(tileSizes.medium, part.tiles)}>
                             <For each={apps}>{(app) => <AppTile app={app} />}</For>
                             <div data-note="own-tiles" {...style.attrs(styles.ownApps)}>
                                 <For each={ownApps}>{(app) => <AppTile app={app} />}</For>
@@ -218,9 +218,9 @@ function AppTile(properties: { readonly app: App }) {
             type="button"
             data-tile={properties.app.name}
             onClick={() => demo().show(properties.app.name)}
-            {...style.attrs(state.focus, styles.tile)}
+            {...style.attrs(state.focus, part.tile)}
         >
-            <Tile xstyle={styles.whole}>
+            <Tile xstyle={part.whole}>
                 <TileMedia color={properties.app.color}>
                     <Emblem icon={properties.app.icon} />
                 </TileMedia>
@@ -240,9 +240,9 @@ function AddTile() {
             type="button"
             data-tile="add"
             onClick={() => demo().show(SAMPLE)}
-            {...style.attrs(state.focus, styles.tile)}
+            {...style.attrs(state.focus, part.tile)}
         >
-            <Tile xstyle={styles.whole}>
+            <Tile xstyle={part.whole}>
                 <TileMedia xstyle={styles.add}>
                     <Icon icon="plus" />
                 </TileMedia>
@@ -268,14 +268,6 @@ const styles = style.create({
         paddingInline: space[4],
     },
     greeting: { display: "grid", gap: space[1], paddingInline: space[2] },
-    apps: {
-        display: "grid",
-        gap: space[2],
-        gridTemplateColumns: {
-            default: "repeat(6, minmax(0, 1fr))",
-            [windows.narrow]: "repeat(4, minmax(0, 1fr))",
-        },
-    },
     ownApps: {
         display: { default: "grid", [windows.narrow]: "contents" },
         gridColumn: "span 5",
@@ -337,15 +329,6 @@ const styles = style.create({
     },
     name: { fontWeight: weight.medium },
     type: { alignItems: "center", display: "flex", gap: space[1] },
-    tile: {
-        backgroundColor: "transparent",
-        borderWidth: 0,
-        color: "inherit",
-        cursor: "pointer",
-        display: "grid",
-        justifyItems: "center",
-        padding: 0,
-    },
     // stand no wider than its words
     hello: { justifySelf: "start" },
     add: {
@@ -353,6 +336,4 @@ const styles = style.create({
         boxShadow: `inset 0 0 0 1.5px ${color.border}`,
         color: color.foreground,
     },
-    // show the whole title
-    whole: { maxInlineSize: "100%" },
 });
