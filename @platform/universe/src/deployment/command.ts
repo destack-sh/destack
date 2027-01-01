@@ -170,6 +170,7 @@ export async function seedUniverse(
         logins: replica,
         environment,
         machine: async () => machineId,
+        identity: async () => undefined,
         client: {
             name: environment.host.hostname,
             architecture: environment.host.architecture,

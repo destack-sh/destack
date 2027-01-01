@@ -1,4 +1,4 @@
-import { principal } from "@destack/access";
+import { PermissionReference, principal } from "@destack/access";
 import { and, eq } from "@destack/db";
 import { connectBunSqlite } from "@destack/db/sqlite/host";
 import { Jwt, MemoryKeychain } from "@destack/identity";
@@ -7,7 +7,11 @@ import { DeviceReplica } from "@destack/object/device";
 import { present, schema } from "@destack/schema";
 import { ObjectReference, Scope, Subject } from "@destack/sync";
 import { expect, onTestFinished, refusal, single, test } from "@destack/test";
+import { AUTHORIZATION_REQUEST_PATH } from "../authentication/path.ts";
+import { AuthorizationRequestReview, type ConsentDecision } from "../authentication/request.ts";
+import type { MachineKey } from "../client/machine-key.ts";
 import { account } from "../object/account.ts";
+import { space } from "../object/space.ts";
 import { user } from "../object/user.ts";
 import { client } from "../object/client.ts";
 import accountPackage from "../package.ts";
@@ -35,6 +39,12 @@ const WRITER = principal.device.reference(Scope.universe.id, DEVICE);
 
 /** The person signed in on the issuer's pages. */
 const EMAIL = "ada@example.com";
+
+/** The permission of the call a person confirms. */
+const ROTATE = PermissionReference.parse(space.permission("rotate"));
+
+/** A second in milliseconds. */
+const SECOND = 1000;
 
 /** Allow a browser sign-in on the issuer's consent page, returning the loopback redirect. */
 async function consent(browser: TestBrowser, url: string): Promise<string> {
@@ -74,13 +84,106 @@ async function nativeClients(accounts: TestAccount, person: TestPerson) {
     return rows.map((row) => ({ id: row.id, isRevoked: row.revokedAt !== null }));
 }
 
+/** Confirm the rotation of a home on a computer, answering what the page reads and decides. */
+async function confirm(
+    accounts: TestAccount,
+    options: {
+        /** The person who confirms. */
+        readonly person: TestPerson;
+        /** The person's browser. */
+        readonly browser: TestBrowser;
+        /** The machine of the computer, absent before the machine enrolled. */
+        readonly machine?: MachineKey;
+        /** Whether the person signed in on the computer before, true by default. */
+        readonly isKnown?: boolean;
+        /** Whose home the call rotates, the person's by default. */
+        readonly acted?: TestPerson;
+        /** Whether a refused call asks for the sign-in, true by default. */
+        readonly isRefused?: boolean;
+    },
+    decisions: readonly ConsentDecision[],
+) {
+    // sign in on the computer
+    const { person, browser, machine, isKnown = true, acted = person, isRefused = true } = options;
+    const { nativeClient, redirect, network } = await native(accounts, undefined, machine);
+    if (isKnown) {
+        await redirect(browser);
+    }
+    const { spaceId } = await accounts.personalHome(acted);
+    const row = present(
+        await accounts.database
+            .snapshot()
+            .read(space.table)
+            .findFirst({ where: { id: spaceId } }),
+        "the home",
+    );
+    await accounts.simulation.jump(accounts.clock.now() + SECOND);
+
+    // review the request on the page the browser opens, then decide it
+    const denial = { permission: ROTATE, scope: row.scope, objectId: spaceId };
+    const decided: (readonly [number, string | null])[] = [];
+    const reviews: unknown[] = [];
+    const stopping = new AbortController();
+    const signedIn = nativeClient.browser(
+        async (url) => {
+            const asked = new URL(url);
+            if (machine === undefined) {
+                asked.searchParams.set("denial", JSON.stringify(denial));
+            }
+            const page = new URL(TestBrowser.location(await browser.fetch(asked.href)));
+            const requestUri = present(page.searchParams.get("request_uri"), "the request");
+            const query = new URLSearchParams({ request_uri: requestUri });
+            const answer = await browser.fetch(`${AUTHORIZATION_REQUEST_PATH}?${query}`);
+            const {
+                client: _client,
+                scopes: _scopes,
+                grant: _grant,
+                ...review
+            } = AuthorizationRequestReview.parse(await answer.json());
+            reviews.push({ page: page.pathname, ...review });
+            for (const decision of decisions) {
+                const body = { requestUri, decision };
+                const response = await browser.fetch(AUTHORIZATION_REQUEST_PATH, body);
+                const { location, reason } = Decided.parse(await response.json());
+                decided.push([response.status, reason ?? null]);
+                if (location !== undefined) {
+                    await network.fetch(new Request(location));
+                }
+            }
+            if (!decisions.includes("deny")) {
+                stopping.abort(new Error("stopped"));
+            }
+        },
+        { ...(isRefused ? denial : {}), assurance: 1, maxAge: 1 },
+        stopping.signal,
+    );
+    const ended = await signedIn.then(
+        () => "signed in",
+        (error: unknown) => (error instanceof Error ? error.message : String(error)),
+    );
+
+    return { home: row.title, review: single(reviews), decided, ended };
+}
+
+/** The answer of a decision. */
+const Decided = schema.looseObject({
+    /** Where the browser goes. */
+    location: schema.string().exactOptional(),
+    /** Why the issuer refused the decision. */
+    reason: schema.string().exactOptional(),
+});
+
 /** Read the client an access token goes to. */
 function clientOf(token: string): unknown {
     return Jwt.claims(token)["client_id"];
 }
 
 /** Sign people in on a native device, running a step before each call of the issuer. */
-async function native(accounts: TestAccount, step: () => Promise<void> = async () => {}) {
+async function native(
+    accounts: TestAccount,
+    step: () => Promise<void> = async () => {},
+    identity?: MachineKey,
+) {
     // store the laptop's logins in a local database on its own clock, in the accounts' world
     const laptop = accounts.simulation.environment("laptop");
     const device = { ...laptop, clock: new SimulatedClock(NOW) };
@@ -118,7 +221,8 @@ async function native(accounts: TestAccount, step: () => Promise<void> = async (
         keys: new ClientKey(new MemoryKeychain(), laptop),
         logins,
         environment: laptop,
-        machine: async () => MACHINE,
+        machine: async () => identity?.machineId ?? MACHINE,
+        identity: async () => identity,
         client: {
             name: "laptop",
             platform: "macOS",
@@ -182,6 +286,96 @@ test("step up with every enrolled factor", async () => {
     // ask for a fresh sign-in within fifteen minutes
     const asked = single(opened).searchParams;
     expect([asked.get("prompt"), asked.get("max_age")]).toEqual(["login", "900"]);
+});
+
+test("refuse an approval without a fresh sign-in", async () => {
+    await using accounts = await TestAccount.open();
+    const { person, browser } = await accounts.signInBrowser(EMAIL);
+    const machine = await accounts.enroll(person.account, person, { name: "studio" });
+    const { decided, ended } = await confirm(accounts, { person, browser, machine }, ["approve"]);
+
+    expect([decided, ended]).toEqual([[[401, "SIGN_IN_UNAUTHENTICATED"]], "stopped"]);
+});
+
+test("confirm a refused call of a computer", async () => {
+    // sign in on a computer, then confirm a call there and deny it
+    await using accounts = await TestAccount.open();
+    const { person, browser } = await accounts.signInBrowser(EMAIL);
+    const machine = await accounts.enroll(person.account, person, { name: "studio" });
+    const { home, review, decided, ended } = await confirm(accounts, { person, browser, machine }, [
+        "deny",
+    ]);
+
+    // show the computer, the permission and the space, and end the sign-in
+    expect({ review, decided, ended }).toEqual({
+        review: {
+            page: "/confirm",
+            isLoginDue: true,
+            packageId: ROTATE.packageId,
+            space: home,
+            requester: { kind: "computer", name: "studio", platform: "macOS" },
+            permission: ROTATE,
+        },
+        decided: [[200, null]],
+        ended: "sign-in is forbidden: the person denied it in the browser",
+    });
+});
+
+test("confirm a step-up without a refused call", async () => {
+    // step up on a computer, then deny
+    await using accounts = await TestAccount.open();
+    const { person, browser } = await accounts.signInBrowser(EMAIL);
+    const machine = await accounts.enroll(person.account, person, { name: "studio" });
+    const { review } = await confirm(accounts, { person, browser, machine, isRefused: false }, [
+        "deny",
+    ]);
+
+    // show the computer alone
+    expect(review).toEqual({
+        page: "/confirm",
+        isLoginDue: true,
+        packageId: null,
+        space: null,
+        requester: { kind: "computer", name: "studio", platform: "macOS" },
+        permission: null,
+    });
+});
+
+test("leave another person's computer and space unknown", async () => {
+    // confirm a call in the space of a person on that person's computer
+    await using accounts = await TestAccount.open();
+    const { browser, person } = await accounts.signInBrowser(EMAIL);
+    const other = await accounts.signIn("ben@example.com");
+    const machine = await accounts.enroll(other.account, other, { name: "studio" });
+    const { review } = await confirm(
+        accounts,
+        { person, browser, machine, isKnown: false, acted: other },
+        ["deny"],
+    );
+
+    expect(review).toEqual({
+        page: "/confirm",
+        isLoginDue: true,
+        packageId: ROTATE.packageId,
+        space: null,
+        requester: { kind: "unknown" },
+        permission: ROTATE,
+    });
+});
+
+test("ignore an unsigned refused call", async () => {
+    await using accounts = await TestAccount.open();
+    const { person, browser } = await accounts.signInBrowser(EMAIL);
+    const { review } = await confirm(accounts, { person, browser }, ["deny"]);
+
+    expect(review).toEqual({
+        page: "/confirm",
+        isLoginDue: true,
+        packageId: null,
+        space: null,
+        requester: { kind: "unknown" },
+        permission: null,
+    });
 });
 
 test("sign in by browser redirect", async () => {

@@ -1,11 +1,12 @@
 import type { Fetch, OmitEach } from "@destack/object";
 import type { Environment } from "@destack/environment";
 import { Scope, type Subject, SyncError } from "@destack/sync";
-import { type Identifier, schema } from "@destack/schema";
+import { type Identifier, nth, schema, Uuid } from "@destack/schema";
 import type { ObjectClient, ObjectsOf } from "@destack/object/client";
 import { Machine, machine } from "../object/index.ts";
 import accountPackage from "../package.ts";
 import {
+    Jwt,
     Keychain,
     KeyPair,
     type Keyring,
@@ -15,11 +16,15 @@ import {
 } from "@destack/identity";
 import { Assertion } from "@destack/access/token";
 import { principal } from "@destack/access";
+import { REQUEST_OBJECT_TYPE, SECOND_MILLISECONDS } from "../authentication/token.ts";
 import { AccountError } from "../error/error.ts";
 import { IssuerCredential, type Signer } from "./credential.ts";
 
 /** The label a managed machine's key derives from its process's keyring under. */
 const MACHINE_KEY_LABEL = { label: "@destack/account/machine-key", context: "" } as const;
+
+/** How long a request object a machine signs lives: a minute, one push and its retries. */
+const REQUEST_SECONDS = 60;
 
 /** What a machine enrolls with beside its key: the shared fields and those of its kind. */
 export type Enrollment = OmitEach<
@@ -185,6 +190,32 @@ export class MachineKey implements Signer {
             this.#environment.clock.now(),
             this.#environment,
         );
+    }
+
+    /** Sign a request object of this machine for an issuer's authorization endpoint (RFC 9101). */
+    async request(issuer: string, parameters: Readonly<Record<string, unknown>>): Promise<string> {
+        // state the parameters as this machine, living as an assertion does
+        const { privateKey, publicKey } = await this.#load();
+        const { clock, crypto, random } = this.#environment;
+        const issuedAt = Math.floor(clock.now() / SECOND_MILLISECONDS);
+        const claims = {
+            ...parameters,
+            iss: this.machineId,
+            sub: this.machineId,
+            aud: issuer,
+            iat: issuedAt,
+            exp: issuedAt + REQUEST_SECONDS,
+            jti: Uuid.v4(random),
+        };
+
+        // sign the claims with the key
+        const header = {
+            alg: nth(PublicKey.algorithms(publicKey), 0),
+            typ: REQUEST_OBJECT_TYPE,
+            kid: await PublicKey.thumbprint(publicKey, crypto),
+        };
+
+        return Jwt.sign(claims, header, privateKey, crypto);
     }
 
     /** Forget the machine's private key. */

@@ -113,7 +113,7 @@ export class NativeClient {
     /** Sign a person in through the browser with PKCE and a loopback redirect. */
     async browser(
         open: (url: string) => Promise<void>,
-        stepUp?: StepUp,
+        stepUp?: StepUp | AssuranceDenial,
         signal?: AbortSignal,
     ): Promise<Login["row"]>;
     /** Sign a person in with a device code. */

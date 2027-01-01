@@ -1,4 +1,4 @@
-import { principal, type StepUp } from "@destack/access";
+import { type AssuranceDenial, principal, type StepUp } from "@destack/access";
 import type { DeviceClient } from "@destack/object/device";
 import { Digest, Identifier, schema, Uuid } from "@destack/schema";
 import { Scope } from "@destack/sync";
@@ -12,6 +12,7 @@ import {
     type SignedIn,
     TokenSet,
 } from "../client/issuer.ts";
+import type { MachineKey } from "../client/machine-key.ts";
 import { type Login, login, type LoginCredential } from "./login.ts";
 import { TokenCache } from "@destack/access/token";
 import type { ClientKey } from "./client-key.ts";
@@ -75,6 +76,8 @@ export interface NativeClientOptions {
     readonly environment: Environment<"server">;
     /** Read the computer's machine, whose removal ends its logins. */
     readonly machine: () => Promise<Identifier<"machine">>;
+    /** Read the key of the computer's machine, absent before the machine enrolled. */
+    readonly identity: () => Promise<Pick<MachineKey, "request"> | undefined>;
     /** What the client a sign-in registers in the person's account reports about itself. */
     readonly client: Omit<ClientRegistration, "id"> & {
         /** The processor architecture, such as arm64. */
@@ -122,7 +125,7 @@ export class NativeClient implements LoginCredential {
     /** Sign a person in through the browser with PKCE and a loopback redirect. */
     async browser(
         open: (url: string) => Promise<void>,
-        stepUp?: StepUp,
+        stepUp?: StepUp | AssuranceDenial,
         signal?: AbortSignal,
     ): Promise<Login["row"]> {
         // listen for the redirect on a free loopback port
@@ -130,17 +133,35 @@ export class NativeClient implements LoginCredential {
         const { clock } = environment;
         await using redirect = LoopbackRedirect.listen(environment.server);
 
-        // send the person to the issuer as a new client, and fail once the browser cannot open
+        // create a new client
         const clientId = Identifier.create("client", environment);
         const state = Uuid.v4(environment.random);
-        const authorization = await issuer.authorize(
-            clientId,
-            redirect.url,
-            state,
-            DEVICE_SCOPES,
-            clock.now(),
-            stepUp,
-        );
+
+        // read the refused call, and the key that signs the request for a step-up
+        const denial =
+            stepUp !== undefined && "permission" in stepUp
+                ? {
+                      permission: stepUp.permission,
+                      scope: stepUp.scope,
+                      objectId: stepUp.objectId,
+                  }
+                : undefined;
+        const identity = stepUp === undefined ? undefined : await this.#options.identity();
+
+        // send the person to the issuer as the new client, and fail once the browser cannot open
+        const asked = [clientId, redirect.url, state, DEVICE_SCOPES, clock.now()] as const;
+        const authorization =
+            identity === undefined
+                ? await issuer.authorize(...asked, stepUp)
+                : await issuer.authorizeSigned(
+                      ...asked,
+                      (parameters) =>
+                          identity.request(issuer.url, {
+                              ...parameters,
+                              ...(denial === undefined ? {} : { denial }),
+                          }),
+                      stepUp,
+                  );
         const browserFailure = new AbortController();
         const opening = open(authorization.url);
         opening.catch((error: unknown) => browserFailure.abort(error));
@@ -153,9 +174,18 @@ export class NativeClient implements LoginCredential {
         ]);
         const callback = await redirect.receive(state, stop);
 
-        // fail a refused sign-in or one another issuer answers
+        // end a sign-in the person denied
         const code = callback.url.searchParams.get("code");
-        if (code === null || callback.url.searchParams.get("iss") !== issuer.url) {
+        if (callback.url.searchParams.get("error") === "access_denied") {
+            callback.answer(200, "Denied. You can close this window.");
+            await opening;
+            throw AccountError.of(
+                "SIGN_IN_DENIED",
+                "sign-in is forbidden: the person denied it in the browser",
+            );
+        }
+        // fail a refused sign-in or one another issuer answers
+        else if (code === null || callback.url.searchParams.get("iss") !== issuer.url) {
             callback.answer(400, "Sign-in failed. Start it again from Destack.");
             await opening;
             throw AccountError.of(

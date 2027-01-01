@@ -37,6 +37,7 @@ import { HandleAvailability } from "../address/handle.ts";
 import { AccountError } from "../error/error.ts";
 import { Account, HOME_INSTALLATION } from "../object/account.ts";
 import { OAUTH_SCOPES } from "../object/application.ts";
+import { PLATFORMS } from "../object/platform.ts";
 import { space } from "../object/space.ts";
 import { user } from "../object/user.ts";
 
@@ -398,6 +399,24 @@ const RequestClient = schema.object({
     name: schema.string(),
 });
 
+/** What sends a person to the issuer: a page, their computer, or an unknown program. */
+export const Requester = schema.discriminatedUnion("kind", [
+    /** A page in the browser. */
+    schema.object({ kind: schema.literal("page") }),
+    /** A computer the person signed in on. */
+    schema.object({
+        kind: schema.literal("computer"),
+        /** The name of the computer. */
+        name: schema.string(),
+        /** The operating system, null for an unknown one. */
+        platform: schema.enum(PLATFORMS).nullable(),
+    }),
+    /** A program without a known computer. */
+    schema.object({ kind: schema.literal("unknown") }),
+]);
+/** What sends a person to the issuer. */
+export type Requester = schema.Infer<typeof Requester>;
+
 /** A stored authorization request as a consent view reviews it. */
 export const AuthorizationRequestReview = schema.object({
     /** The application asking. */
@@ -410,8 +429,12 @@ export const AuthorizationRequestReview = schema.object({
     grant: ConsentRequest.nullable(),
     /** The package whose call the sign-in confirms, null for a sign-in alone. */
     packageId: PackageId.nullable(),
-    /** The title of the space asking, null for another client or a signed-out person. */
+    /** The title of the space asking or acted in, null for one the person may not read. */
     space: schema.string().nullable(),
+    /** What sends the person. */
+    requester: Requester,
+    /** The permission of the refused call, null for a request without one. */
+    permission: PermissionReference.nullable(),
 });
 /** A stored authorization request as a consent page reviews it. */
 export type AuthorizationRequestReview = schema.Infer<typeof AuthorizationRequestReview>;

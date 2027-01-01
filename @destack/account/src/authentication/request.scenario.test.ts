@@ -205,6 +205,8 @@ test("approve a client at the issuer", async () => {
             grant: null,
             packageId: null,
             space: null,
+            requester: { kind: "page" },
+            permission: null,
         },
         forgery: [
             403,
@@ -631,6 +633,8 @@ test("grant signed installation requests", async () => {
             },
             packageId: null,
             space: title,
+            requester: { kind: "page" },
+            permission: null,
         },
         callback: [`${origin}/.destack/callback`, "state-1", true],
         granted: [[asked], true],

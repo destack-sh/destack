@@ -1,5 +1,5 @@
 import { ConsentRequest } from "../authentication/request.ts";
-import { none } from "@destack/access";
+import { Denial, none, principal } from "@destack/access";
 import { type SelectRecord } from "@destack/db";
 import { defineObject, field } from "@destack/object";
 import { PackageId } from "@destack/package";
@@ -42,6 +42,10 @@ export const authorizationRequest = defineObject(
             assurance: field.integer().optional(),
             /** The package whose call the sign-in confirms, absent for a sign-in alone. */
             packageId: field.string(PackageId).optional(),
+            /** The refused call the sign-in confirms, as the computer signed it. */
+            denial: field.json(Denial).optional(),
+            /** The computer that signed the request, absent for none. */
+            machine: field.reference(principal.machine).optional(),
             /** The grant its client asks for, absent for none. */
             grant: field.json(ConsentRequest).optional(),
             /** When the request lapses. */
@@ -68,6 +72,8 @@ export const authorizationRequest = defineObject(
                 "maxAge",
                 "assurance",
                 "packageId",
+                "denial",
+                "machine",
                 "grant",
                 "expiresAt",
             ],
