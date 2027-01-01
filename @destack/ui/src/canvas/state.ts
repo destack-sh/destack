@@ -1083,7 +1083,7 @@ export class CanvasState {
         createEffect(kept, ({ chosen, left }) => {
             // tell the owner once selected shapes are gone
             if (left !== chosen) {
-                options.onShapeSelect?.(left);
+                untrack(() => options.onShapeSelect?.(left));
             }
         });
         this.children = createMemo(() => {
