@@ -229,6 +229,7 @@
         "./board": "./src/board/index.ts",
         "./event-calendar": "./src/event-calendar/index.ts",
         "./tile": "./src/tile/index.ts",
+        "./widget": "./src/widget/index.ts",
         "./timeline": "./src/timeline/index.ts"
     },
     "scripts": {
