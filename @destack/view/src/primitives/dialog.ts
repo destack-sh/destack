@@ -36,6 +36,16 @@ export class FileDialog {
         return promise;
     }
 
+    /** Open the file at an address in a new tab, or save a file that the browser cannot show. */
+    show(address: string): void {
+        // follow a link to the file
+        const link = this.document.createElement("a");
+        link.href = address;
+        link.target = "_blank";
+        link.rel = "noreferrer";
+        link.click();
+    }
+
     /** Save the file at an address, read with the page's session, to the person's downloads. */
     async download(address: string, name: string, network: Pick<Network, "fetch">): Promise<void> {
         // read the file
