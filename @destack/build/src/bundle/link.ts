@@ -42,9 +42,9 @@ import {
  * The least entries sharing the modules of a chunk, from the most shared chunks down.
  *
  * A module's imports are shared by at least as many entries, so chunks never import in a circle.
- * Each step is about a quarter of the last, so a page loads few modules it does not use.
+ * Steps narrow from 96 down to 2 so unrelated entries rarely share one chunk.
  */
-const SHARE_COUNTS = [64, 16, 5, 2] as const;
+const SHARE_COUNTS = [96, 64, 48, 32, 24, 16, 12, 8, 6, 5, 4, 3, 2] as const;
 
 /** The least bytes of a chunk that few entries share, about three network packets. */
 const MIN_CHUNK_SIZE = 4_096;
