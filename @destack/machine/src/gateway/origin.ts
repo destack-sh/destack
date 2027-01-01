@@ -290,7 +290,7 @@ export class Origin {
             }
             // describe the pages for offline use
             else if (url.pathname === OriginPath.page) {
-                return await this.#pages(url, page);
+                return await this.#pages(request, url, page);
             }
             // stream a reload once the origin serves another build than the page's
             else if (url.pathname === OriginPath.reload) {
@@ -2780,7 +2780,7 @@ export class Origin {
     }
 
     /** Describe the pages a person can open offline. */
-    async #pages(url: URL, page: Page): Promise<Response> {
+    async #pages(request: Request, url: URL, page: Page): Promise<Response> {
         // refuse a visitor
         const { visitor, installation: found } = page;
         if (visitor.kind !== "person") {
@@ -2842,7 +2842,20 @@ export class Origin {
                 .map(({ name }) => name),
         };
 
-        return Response.json(set, { headers: { "cache-control": "no-store" } });
+        // answer 304 when the device already stores this exact page set
+        const body = JSON.stringify(set);
+        const digest = await Digest.of(body, this.#space.machine.environment.crypto);
+        const etag = `"${digest}"`;
+        if (request.headers.get("if-none-match") === etag) {
+            return new Response(null, {
+                status: 304,
+                headers: { etag, "cache-control": "no-store" },
+            });
+        }
+
+        return new Response(body, {
+            headers: { "content-type": "application/json", etag, "cache-control": "no-store" },
+        });
     }
 
     /** Describe the client views of an app for offline use. */

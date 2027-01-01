@@ -469,7 +469,7 @@ test("describe the pages a person's device stores", async () => {
     const opened = await openHome();
     const { computer } = opened;
     const board = await installTasks(opened);
-    await install(opened, await notesBuild(computer.environment.crypto), "notes");
+    const notes = await install(opened, await notesBuild(computer.environment.crypto), "notes");
     const installations = await computer.installations(opened.login, opened.spaceId);
     await installations.installation.update({
         scope: opened.spaceId,
@@ -480,8 +480,33 @@ test("describe the pages a person's device stores", async () => {
 
     // describe the pages of Home, and load every file
     const document = await home.fetch("/");
-    const text = await (await home.fetch(OriginPath.page)).text();
+    const firstPage = await home.fetch(OriginPath.page);
+    const firstTag = header(firstPage, "etag");
+    const text = await firstPage.text();
     const set = DevicePageSet.parse(JSON.parse(text));
+
+    // verify 304 on repeat request with same ETag, then 200 after a new app enters the set
+    const unchanged = await home.send(
+        new Request(`${home.origin}${OriginPath.page}`, {
+            headers: { "if-none-match": firstTag },
+        }),
+    );
+    await installations.installation.update({
+        scope: opened.spaceId,
+        id: notes.id,
+        trust: "trusted",
+    });
+    const updated = await home.send(
+        new Request(`${home.origin}${OriginPath.page}`, {
+            headers: { "if-none-match": firstTag },
+        }),
+    );
+    const updatedTag = header(updated, "etag");
+    await installations.installation.update({
+        scope: opened.spaceId,
+        id: notes.id,
+        trust: "untrusted",
+    });
     const files = await Promise.all(
         set.pages.flatMap((page) =>
             page.files.map(async (file) => {
@@ -520,6 +545,7 @@ test("describe the pages a person's device stores", async () => {
         missing: imported.filter((file) => !stored.has(file)),
         hasToken: text.includes("access_token") || text.includes("eyJ"),
         anonymous: [anonymous.status, (await Failure.read(anonymous)).reason],
+        conditional: [unchanged.status, updated.status, updatedTag !== firstTag],
     }).toEqual({
         user: computer.world.owner.id,
         isPolicySame: true,
@@ -530,6 +556,7 @@ test("describe the pages a person's device stores", async () => {
         missing: [],
         hasToken: false,
         anonymous: [403, "PERSON_DENIED"],
+        conditional: [304, 200, true],
     });
 });
 
