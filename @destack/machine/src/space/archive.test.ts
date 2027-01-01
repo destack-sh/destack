@@ -72,12 +72,16 @@ class FaultBucket extends MemoryBucket {
     shouldDropNextIndexAnswer = false;
     /** Optional hook invoked once during the next `put` to inject concurrent writes. */
     onNextPut: (() => Promise<void>) | undefined;
+    /** Recorded keys passed to `get`. */
+    readonly getKeys: string[] = [];
 
     /** Check cut-off before reading. */
     override async get(...arguments_: Parameters<MemoryBucket["get"]>) {
         if (this.isCutOff) {
             throw BucketError.of("BUCKET_UNAVAILABLE", "bucket 'region' is unavailable: cut off");
         }
+        const [key] = arguments_;
+        this.getKeys.push(key);
 
         return await super.get(...arguments_);
     }
@@ -3245,6 +3249,151 @@ test("retry the write of the archive index", async () => {
         indexAttempts: 2,
         isConfirmed: true,
         etagMatches: true,
+    });
+});
+
+test("reuse a recent read in start", async () => {
+    // open an archive with no index.json yet: read() + start() within lease issues one GET
+    const simulation = new Simulation({
+        ...testSimulationOptions(),
+        seed: 1,
+        start: Date.parse("2026-10-01T00:00:00Z"),
+    });
+    const host = testHost();
+    const world = { ...simulation.environment("archive-reuse"), files: host.files };
+    const bucket = new FaultBucket(world);
+    const spaceDirectory = await world.files.makeTemporaryDirectory("archive-reuse-");
+    onTestFinished(() => world.files.remove(spaceDirectory, { recursive: true }));
+    const mainPath = join(spaceDirectory, "main.sqlite");
+    const scope = TelemetryScope.of(import.meta.destack.package, world.telemetry);
+    const database = await connectBunSqlite(mainPath, testMainDb, { environment: world });
+    onTestFinished(() => database.close());
+    await database.migrate(testMainDb.tables, { scope: SPACE_ID });
+    const makeArchive = () =>
+        new SpaceArchive({
+            bucket,
+            environment: world,
+            spaceId: SPACE_ID,
+            mainPath,
+            spaceDirectory,
+            databases: () => Promise.resolve([]),
+            extraDestination: (name) => join(spaceDirectory, name),
+            scope,
+            onFenced: () => undefined,
+        });
+
+    const archiveEmpty = makeArchive();
+    const emptyRead = await archiveEmpty.read();
+    await archiveEmpty.start(database, { epoch: 1, sequence: 0 });
+    const emptyGets = bucket.getKeys.filter((key) => key.endsWith("index.json")).length;
+    await archiveEmpty.sync();
+    await archiveEmpty.close();
+
+    // open a second archive when index.json exists: fresh read + start issues one GET
+    bucket.getKeys.length = 0;
+    const archiveFresh = makeArchive();
+    await archiveFresh.read();
+    await archiveFresh.start(database, { epoch: 1, sequence: 0 });
+    const freshGets = bucket.getKeys.filter((key) => key.endsWith("index.json")).length;
+    await archiveFresh.close();
+
+    // when prepare takes longer than the lease, start() re-reads index.json
+    bucket.getKeys.length = 0;
+    const archiveStale = makeArchive();
+    await archiveStale.read();
+    await simulation.jump(world.clock.now() + ARCHIVE_LEASE_MILLISECONDS + 1_000);
+    await archiveStale.start(database, { epoch: 1, sequence: 0 });
+    const staleGets = bucket.getKeys.filter((key) => key.endsWith("index.json")).length;
+    await archiveStale.close();
+
+    expect({ emptyRead, emptyGets, freshGets, staleGets }).toEqual({
+        emptyRead: null,
+        emptyGets: 1,
+        freshGets: 1,
+        staleGets: 2,
+    });
+});
+
+test("fence a space moved between read and start", async () => {
+    // seed an epoch 1 archive in the bucket
+    const simulation = new Simulation({
+        ...testSimulationOptions(),
+        seed: 2,
+        start: Date.parse("2026-10-01T00:00:00Z"),
+    });
+    const host = testHost();
+    const world = { ...simulation.environment("archive-race"), files: host.files };
+    const bucket = new FaultBucket(world);
+    const spaceDirectory = await world.files.makeTemporaryDirectory("archive-race-");
+    onTestFinished(() => world.files.remove(spaceDirectory, { recursive: true }));
+    const mainPath = join(spaceDirectory, "main.sqlite");
+    const scope = TelemetryScope.of(import.meta.destack.package, world.telemetry);
+    const database = await connectBunSqlite(mainPath, testMainDb, { environment: world });
+    onTestFinished(() => database.close());
+    await database.migrate(testMainDb.tables, { scope: SPACE_ID });
+    const makeArchive = () =>
+        new SpaceArchive({
+            bucket,
+            environment: world,
+            spaceId: SPACE_ID,
+            mainPath,
+            spaceDirectory,
+            databases: () => Promise.resolve([]),
+            extraDestination: (name) => join(spaceDirectory, name),
+            scope,
+            onFenced: () => undefined,
+        });
+
+    const seed = makeArchive();
+    await seed.read();
+    await seed.start(database, { epoch: 1, sequence: 0 });
+    await seed.sync();
+    await seed.close();
+
+    // case 1: another computer moves the space to epoch 2 between read() and start()
+    const moved = makeArchive();
+    const beforeMove = await moved.read();
+    const store = new SpaceArchiveStore(bucket, world, SPACE_ID);
+    const seededIndex = beforeMove?.index;
+    if (seededIndex === undefined || seededIndex.current === null) {
+        throw new Error("seeded index is missing");
+    }
+    const movedIndex: SpaceArchiveIndex = {
+        ...seededIndex,
+        current: {
+            ...seededIndex.current,
+            position: { epoch: 2, sequence: 1 },
+        },
+    };
+    await bucket.put(store.indexKey, JSON.stringify(movedIndex));
+    await moved.start(database, { epoch: 1, sequence: 0 });
+    await moved.sync().catch(() => undefined);
+    const isFencedAfterMove = moved.isFenced;
+    await moved.close();
+
+    // case 2: another computer marks closing for epoch 3 between read() and start()
+    const closing = makeArchive();
+    await closing.read();
+    await store.markClosing(3);
+    await closing.start(database, { epoch: 2, sequence: 1 });
+    await simulation.jump(world.clock.now() + ARCHIVE_LEASE_MILLISECONDS + 1_000);
+    let leaseError: unknown;
+    try {
+        await closing.checkLease();
+    } catch (error) {
+        leaseError = error;
+    }
+    const isFencedAfterClosing = closing.isFenced;
+    await closing.close();
+
+    expect({
+        isFencedAfterMove,
+        isFencedAfterClosing,
+        isUnavailable: MachineError.is(leaseError, "SPACE_UNAVAILABLE"),
+    }).toEqual({
+        isFencedAfterMove: true,
+        isFencedAfterClosing: true,
+        isUnavailable: true,
     });
 });
 
