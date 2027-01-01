@@ -59,13 +59,15 @@ export class IconTier {
             .map((entry) => entry.name)
             .filter((file) => file.endsWith(".svg"))
             .toSorted();
-        const bodies = new Map<string, string>();
-        for (const file of sources) {
-            bodies.set(
-                file.slice(0, -".svg".length),
-                IconDrawing.strip(await files.readTextFile(join(drawings, file))),
-            );
-        }
+        const bodies = new Map(
+            await Promise.all(
+                sources.map(async (file) => {
+                    const source = await files.readTextFile(join(drawings, file));
+
+                    return [file.slice(0, -".svg".length), IconDrawing.strip(source)] as const;
+                }),
+            ),
+        );
 
         // read each vendored logo
         const logos = new Map<string, IconDrawing>();
