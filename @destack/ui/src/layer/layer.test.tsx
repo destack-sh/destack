@@ -232,6 +232,69 @@ test("dismiss a popover as focus leaves its frame", () => {
     expect([isKept, popover.matches(":popover-open")]).toEqual([true, false]);
 });
 
+test("stop the click of a closing press", () => {
+    // open a popover over a row, beside another open popover
+    stubPopovers();
+    const row = document.createElement("button");
+    const around = document.createElement("div");
+    const other = document.createElement("button");
+    const popover = document.createElement("div");
+    around.popover = "manual";
+    around.append(other);
+    document.body.append(row, around, popover);
+    onTestFinished(() => [row, around, popover].forEach((each) => each.remove()));
+    around.showPopover();
+    const dismissal = new Dismissal();
+    onTestFinished(() => dismissal.stop());
+    let clicks = 0;
+    row.addEventListener("click", () => (clicks += 1));
+    other.addEventListener("click", () => (clicks += 1));
+
+    // press a target, close the popover as the platform does, and click twice
+    const press = (
+        target: HTMLElement,
+        pointerType: string,
+        options: { sheet?: boolean; mode?: string; isKept?: boolean } = {},
+    ) => {
+        const { sheet = false, mode = "auto", isKept = false } = options;
+        popover.toggleAttribute("data-sheet", sheet);
+        popover.setAttribute("popover", mode);
+        popover.showPopover();
+        dismissal.start(popover);
+        target.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, pointerType }));
+        if (!isKept) {
+            popover.hidePopover();
+            dismissal.stop();
+        }
+        clicks = 0;
+        target.click();
+        const first = clicks;
+        target.click();
+        if (isKept) {
+            popover.hidePopover();
+        }
+
+        return [first, clicks];
+    };
+
+    // expect the first click stopped for a finger and beside a sheet, and every later one let through
+    expect({
+        finger: press(row, "touch"),
+        mouse: press(row, "mouse"),
+        mouseBesideSheet: press(row, "mouse", { sheet: true }),
+        otherPopover: press(other, "touch"),
+        hint: press(row, "touch", { mode: "manual" }),
+        stillOpen: press(row, "touch", { isKept: true }),
+    }).toEqual({
+        finger: [0, 1],
+        mouse: [1, 2],
+        mouseBesideSheet: [0, 1],
+        otherPopover: [1, 2],
+        hint: [1, 2],
+        stillOpen: [1, 2],
+    });
+});
+
 test("wait for a new press to close a dialog", () => {
     // open a dialog that a press outside closes
     const dialog = document.createElement("dialog");
