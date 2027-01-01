@@ -51,7 +51,7 @@ import {
 } from "../object-properties/index.ts";
 import type { ObjectTagRow } from "../object-tags/index.ts";
 import { RevisionList } from "../activity/index.ts";
-import { Inspector } from "./inspector.tsx";
+import { Inspector, InspectorEmpty } from "./inspector.tsx";
 
 /** The styles of a list's inspector. */
 const styles = style.create({
@@ -223,7 +223,24 @@ export function InspectorListSections(properties: {
                     <ListActivity />
                 </AsyncBoundary>
             </Show>
+            <Show when={!("children" in properties)}>
+                <AsyncBoundary fallback={null}>
+                    <InspectorListEmpty />
+                </AsyncBoundary>
+            </Show>
         </Inspector>
+    );
+}
+
+/** Render the line of an inspector without a selection, for a list without objects or a filter. */
+function InspectorListEmpty(): JSX.Element {
+    const state = useInspectorList();
+    const isEmpty = () => state.count() === 0 && Object.keys(state.list().filter).length === 0;
+
+    return (
+        <Show when={isEmpty()}>
+            <InspectorEmpty />
+        </Show>
     );
 }
 
