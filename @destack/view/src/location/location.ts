@@ -1,6 +1,6 @@
 import { TelemetryScope } from "@destack/telemetry";
 import { isServer } from "@solidjs/web";
-import { ObjectType } from "@destack/object";
+import { ObjectType, ScreenPlace, ScreenSize, ScreenWidget } from "@destack/object";
 import type { Navigation, NavigationEntry } from "@destack/environment/browser";
 import { canonicalize, present, schema } from "@destack/schema";
 import { Condition } from "@destack/db";
@@ -72,6 +72,15 @@ export const LocationScreen = schema.object({
     name: schema.string().min(1),
     /** The ids of the selected widgets. */
     selected: schema.array(schema.string().min(1)),
+    /** The area the person picks a widget for, absent for none. */
+    draft: schema
+        .object({
+            /** The cells on a wide screen. */
+            area: schema.object({ ...ScreenPlace.shape, ...ScreenSize.shape }),
+            /** The widget the person points at, absent for none. */
+            widget: ScreenWidget.omit({ place: true }).exactOptional(),
+        })
+        .exactOptional(),
 });
 /** The screen a person arranges, and the selected widgets. */
 export type LocationScreen = schema.Infer<typeof LocationScreen>;
