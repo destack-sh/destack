@@ -139,8 +139,10 @@ const styles = style.create({
     cell: {
         textAlign: "center",
     },
+    // tint today, which a chosen day fills
     today: {
-        color: swatch.accentText,
+        backgroundColor: swatch.accentTint,
+        color: swatch.accentTintText,
         fontWeight: weight.semibold,
     },
     day: {
