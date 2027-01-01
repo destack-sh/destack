@@ -291,7 +291,10 @@ export class DeviceCatalog {
     }
 
     /** List the types that stored changes, queries and rows need beside some served ones. */
-    async needed(served: readonly ObjectType[]): Promise<readonly ObjectType[]> {
+    async needed(served: readonly ObjectType[]): Promise<{
+        readonly types: readonly ObjectType[];
+        readonly live: Map<string, readonly sync.ObjectTypeReference[]>;
+    }> {
         // read the types the queued and refused changes call, and those each scope queries
         const view = this.#database.snapshot();
         const mutations = await view.read(sync.mutation).findMany({});
@@ -301,7 +304,7 @@ export class DeviceCatalog {
         const queried = await DeviceCatalog.#queried(view);
 
         // list the stored types with a change, query or row
-        const live = await this.#live(view, new Set(called), queried);
+        const { keys: live, byScope } = await this.#live(view, new Set(called), queried);
 
         // take the ones not served
         const known = new Set(served.flatMap((type) => DeviceCatalog.#keys(type)));
@@ -334,21 +337,28 @@ export class DeviceCatalog {
             });
         }
 
-        return [...new Set(types)].filter((type) => !served.some((each) => each.same(type)));
+        return {
+            types: [...new Set(types)].filter((type) => !served.some((each) => each.same(type))),
+            live: byScope,
+        };
     }
 
-    /** List the keys of the stored types in use. */
+    /** List the keys of the stored types in use, and their references by scope. */
     async #live(
         view: Snapshot,
         called: ReadonlySet<string>,
         queried: readonly { readonly scope: string; readonly key: string }[],
-    ): Promise<string[]> {
+    ): Promise<{
+        readonly keys: string[];
+        readonly byScope: Map<string, readonly sync.ObjectTypeReference[]>;
+    }> {
         // read each scope's stored types and replicated tables
         const stored = await this.#database
             .select({ scope: typeDeclaration.scope, key: typeDeclaration.key })
             .from(typeDeclaration);
         const replicas = await view.read(sync.replica).findMany({});
-        const live: string[] = [];
+        const keys: string[] = [];
+        const byScope = new Map<string, readonly sync.ObjectTypeReference[]>();
         for (const [scope, rows] of Map.groupBy(stored, (row) => row.scope)) {
             // take the types its queries, the changes and its rows need, with their packages' types
             const queries = new Set(
@@ -366,14 +376,20 @@ export class DeviceCatalog {
                         ) || tables.has(type.sqlName),
                 );
             const { listed } = this.#references(types);
-            const keys = new Set(
+            const liveKeys = new Set(
                 listed.map((type) => sync.ObjectTypeReference.key(type.typeReference)),
             );
 
-            // log the live and idle types
-            const current = rows.filter(({ key }) => keys.has(key)).map(({ key }) => key);
-            const idle = rows.filter(({ key }) => !keys.has(key)).map(({ key }) => key);
-            live.push(...current);
+            // record and log the live and idle types
+            const current = rows.filter(({ key }) => liveKeys.has(key)).map(({ key }) => key);
+            const idle = rows.filter(({ key }) => !liveKeys.has(key)).map(({ key }) => key);
+            byScope.set(
+                scope,
+                current.map(
+                    (key) => present(this.pool.objects.get(key), `the type ${key}`).typeReference,
+                ),
+            );
+            keys.push(...current);
             this.#instruments.log.debug("destack.client.redeclared", {
                 "destack.scope.id": scope,
                 "destack.object.types": current,
@@ -381,7 +397,7 @@ export class DeviceCatalog {
             });
         }
 
-        return live;
+        return { keys, byScope };
     }
 
     /** Walk some types and every type they refer to: the known ones, and the keys of the others. */

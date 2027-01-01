@@ -339,6 +339,8 @@ export class DeviceReplica<
     readonly #unfollows = new Set<Promise<void>>();
     /** The running removals of outdated rows. */
     readonly #discards = new Set<Promise<void>>();
+    /** The live stored types per scope at open, cleared for a scope once written. */
+    readonly #live: Map<string, readonly sync.ObjectTypeReference[]>;
     /** The client's captures, on the environment's telemetry. */
     readonly #instruments: TelemetryScope;
     /** The seconds each live query read of the replica takes. */
@@ -349,6 +351,7 @@ export class DeviceReplica<
         options: ObjectClientOptions<Objects>,
         catalog: DeviceCatalog,
         stored: readonly ObjectType[],
+        live: Map<string, readonly sync.ObjectTypeReference[]>,
         base?: DeviceReplica,
     ) {
         // declare the client's tables
@@ -358,6 +361,7 @@ export class DeviceReplica<
         (base ?? this).#clients.add(this);
         this.#types = [...Object.values(options.objects), ...stored];
         this.#catalog = catalog;
+        this.#live = base === undefined ? live : base.#live;
         this.$database.state.declare(DeviceReplica.tables(options.objects));
 
         // store the options, refusing a push larger than the server takes
@@ -457,9 +461,11 @@ export class DeviceReplica<
             connection: ObjectSync.connection(this.$sync, options.scope, this.#closing.signal),
             rows: (object, query) =>
                 this.#queries.subscribe(QueryCache.key("rows", object, query), () => {
-                    const live = this.#followRows(object, query);
+                    const followed = this.#followRows(object, query);
 
-                    return ObjectQuery.nest(live, live.compile, query, () => this.$objects.value);
+                    return ObjectQuery.nest(followed, followed.compile, query, () =>
+                        this.$objects.value,
+                    );
                 }),
             results: (object, query) =>
                 this.#queries.subscribe(QueryCache.key("results", object, query), () =>
@@ -707,14 +713,14 @@ export class DeviceReplica<
             [...own, ...(options.known ?? [])],
             TelemetryScope.of(import.meta.destack.package, options.environment.telemetry),
         );
-        const stored = await catalog.needed(own);
+        const { types: stored, live } = await catalog.needed(own);
         if (stored.length > 0) {
             await DeviceReplica.#create(options.database, [...own, ...stored]);
         }
 
-        // open the store with them, and declare the scope's
-        const client = new DeviceReplica(options, catalog, stored);
-        const declared = client.#declare(await catalog.stored(options.scope), []);
+        // open the store with them, and declare the scope's live types
+        const client = new DeviceReplica(options, catalog, stored, live);
+        const declared = client.#declare(live.get(options.scope) ?? [], []);
         await client.#migrate(declared, client.$database);
         await client.#apply(declared);
 
@@ -734,12 +740,15 @@ export class DeviceReplica<
             { ...options, scope, remote },
             this.#catalog,
             [],
+            this.#live,
             this.#base ?? this,
         );
 
-        // declare the types an earlier client declared in it
+        // declare the scope's live types from open, or its stored rows once written afterwards
         await client.#migrateNext(async () => {
-            const declared = client.#declare(await this.#catalog.stored(scope), []);
+            // read the scope's stored types, migrating and applying any the client lacks
+            const stored = this.#live.get(scope) ?? (await this.#catalog.stored(scope));
+            const declared = client.#declare(stored, []);
             await (client.#base ?? client).#migrate(declared, client.$database);
             await client.#apply(declared);
         });
@@ -965,13 +974,18 @@ export class DeviceReplica<
             return;
         }
 
-        // store the types with their tables
+        // store the types with their tables, clearing each written scope from the open-time live map
         await database.transaction(async (transaction) => {
             for (const [client, types] of declared) {
                 await catalog.store(transaction, client.$scope, types);
             }
             await this.#migrate(added, transaction);
         });
+        for (const [client, types] of declared) {
+            if (types.length > 0) {
+                this.#live.delete(client.$scope);
+            }
+        }
     }
 
     /** Serve types in the client's store, whose tables it has. */

@@ -8,6 +8,7 @@ import { mutation, ObjectTypeReference } from "@destack/sync";
 import { serveNotes, spaceId } from "../../tests/fixture/device.ts";
 import { draft } from "../../tests/fixture/local.ts";
 import { ObjectDescription } from "../object/description.ts";
+import { ObjectRemote } from "../replica/remote.ts";
 import type { ObjectType } from "../object/object.ts";
 import { edit, note, notebook } from "../test/note.ts";
 import { space } from "../test/space.ts";
@@ -199,3 +200,65 @@ test.for([{ release: "2020.1.0" }, { release: "2099.1.0" }] as const)(
         });
     },
 );
+
+test("skip idle stored types when opening a scope", async () => {
+    // declare notes without creating any rows or keeping any queries, so notes are idle on reopen
+    const { simulation, open } = await openNotes();
+    const first = await open();
+    await first.$declare([note.typeReference]);
+    await first.$close();
+
+    // reopen and verify only the device's own types are compiled on open
+    const before = await Recording.read(simulation.telemetry);
+    const second = await open();
+    onTestFinished(() => second.$close());
+    const { spans } = (await Recording.read(simulation.telemetry)).since(before);
+    const compiles = spans.filter((span) => span.name === "destack.object.catalog.compile").length;
+
+    expect({ types: names(second), compiles }).toEqual({
+        types: ["draft"],
+        compiles: 1,
+    });
+});
+
+test("reopen a scope opened with $at after declaring a type offline", async () => {
+    // open the device, open the scope with $at, declare notes, and close that scoped client
+    const { open } = await openNotes();
+    const base = await open();
+    onTestFinished(() => base.$close());
+    const first = await base.$at(spaceId);
+    await first.$declare([note.typeReference]);
+    await first.$close();
+
+    // reopen the same scope with $at without touching the network
+    const second = await base.$at(spaceId);
+    onTestFinished(() => second.$close());
+
+    expect(names(second)).toEqual(["draft", "note", "notebook", "space"]);
+});
+
+test("read an empty list of an idle stored type offline", async () => {
+    // declare notes without creating any rows, then close
+    const { simulation, database, open } = await openNotes();
+    const first = await open();
+    await first.$declare([note.typeReference]);
+    await first.$close();
+
+    // reopen without a connection, declare notes from the stored catalog, and read an empty list
+    const environment = simulation.environment("test");
+    const offline = await DeviceReplica.open({
+        environment,
+        database,
+        objects: { draft },
+        scope: spaceId,
+        caller: principal.user.reference("universe", Identifier.create("user", environment)),
+        remote: ObjectRemote.unanswered(),
+    });
+    onTestFinished(() => offline.$close());
+    await offline.$declare([note.typeReference]);
+    const listed = offline.$collection(offline.$type(note.typeReference)).findMany().subscribe();
+    onTestFinished(() => listed.close());
+    const rows = await listed.read();
+
+    expect(rows).toEqual([]);
+});
