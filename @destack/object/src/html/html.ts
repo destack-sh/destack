@@ -17,58 +17,50 @@ const ListItem = schema.looseObject({
     start: schema.number().int().default(1),
 });
 
-/** What a tag becomes at its start and at its end. */
-type TagMarks = readonly [string, string];
-
-/** The Markdown of each tag of a formatted text, at its start and at its end. */
-const MARKS: ReadonlyMap<string, TagMarks> = new Map([
-    ["a", ["", ""]],
-    ["b", ["**", "**"]],
-    ["br", ["\n", "\n"]],
-    ["div", ["", "\n\n"]],
-    ["em", ["*", "*"]],
-    ["h1", ["", "\n\n"]],
-    ["h2", ["", "\n\n"]],
-    ["h3", ["", "\n\n"]],
-    ["h4", ["", "\n\n"]],
-    ["h5", ["", "\n\n"]],
-    ["h6", ["", "\n\n"]],
-    ["html-blob", ["", ""]],
-    ["i", ["*", "*"]],
-    ["li", ["\n- ", ""]],
-    ["ol", ["", "\n\n"]],
-    ["p", ["", "\n\n"]],
-    ["span", ["", ""]],
-    ["strong", ["**", "**"]],
-    ["u", ["", ""]],
-    ["ul", ["", "\n\n"]],
-]);
-
 /** The edge of a block, where several are one line end. */
 const BLOCK = "\v";
 
 /** The edge of a paragraph, with an empty line. */
 const PARAGRAPH = "\n\n";
 
-/** The breaks of each tag in plain text. */
-const BREAKS: ReadonlyMap<string, TagMarks> = new Map([
-    ["blockquote", [PARAGRAPH, PARAGRAPH]],
-    ["br", ["\n", ""]],
-    ["div", [BLOCK, BLOCK]],
-    ["h1", [PARAGRAPH, PARAGRAPH]],
-    ["h2", [PARAGRAPH, PARAGRAPH]],
-    ["h3", [PARAGRAPH, PARAGRAPH]],
-    ["h4", [PARAGRAPH, PARAGRAPH]],
-    ["h5", [PARAGRAPH, PARAGRAPH]],
-    ["h6", [PARAGRAPH, PARAGRAPH]],
-    ["li", ["\n- ", ""]],
-    ["ol", [PARAGRAPH, PARAGRAPH]],
-    ["p", [PARAGRAPH, PARAGRAPH]],
-    ["table", [PARAGRAPH, PARAGRAPH]],
-    ["td", ["", " "]],
-    ["th", ["", " "]],
-    ["tr", [BLOCK, BLOCK]],
-    ["ul", [PARAGRAPH, PARAGRAPH]],
+/** What a tag becomes at the start and at the end. */
+interface TagMarks {
+    /** The Markdown, absent for a tag that stays as text. */
+    readonly markdown?: readonly [string, string];
+    /** The breaks in plain text, absent for none. */
+    readonly text?: readonly [string, string];
+}
+
+/** The marks of a tag with paragraphs around. */
+const SECTION: TagMarks = { markdown: ["", PARAGRAPH], text: [PARAGRAPH, PARAGRAPH] };
+
+/** The marks of each tag. */
+const MARKS: ReadonlyMap<string, TagMarks> = new Map([
+    ["a", { markdown: ["", ""] }],
+    ["b", { markdown: ["**", "**"] }],
+    ["blockquote", { text: [PARAGRAPH, PARAGRAPH] }],
+    ["br", { markdown: ["\n", "\n"], text: ["\n", ""] }],
+    ["div", { markdown: ["", PARAGRAPH], text: [BLOCK, BLOCK] }],
+    ["em", { markdown: ["*", "*"] }],
+    ["h1", SECTION],
+    ["h2", SECTION],
+    ["h3", SECTION],
+    ["h4", SECTION],
+    ["h5", SECTION],
+    ["h6", SECTION],
+    ["html-blob", { markdown: ["", ""] }],
+    ["i", { markdown: ["*", "*"] }],
+    ["li", { markdown: ["\n- ", ""], text: ["\n- ", ""] }],
+    ["ol", SECTION],
+    ["p", SECTION],
+    ["span", { markdown: ["", ""] }],
+    ["strong", { markdown: ["**", "**"] }],
+    ["table", { text: [PARAGRAPH, PARAGRAPH] }],
+    ["td", { text: ["", " "] }],
+    ["th", { text: ["", " "] }],
+    ["tr", { text: [BLOCK, BLOCK] }],
+    ["u", { markdown: ["", ""] }],
+    ["ul", SECTION],
 ]);
 
 /** A text of a stranger that can contain HTML. */
@@ -84,7 +76,7 @@ export class Html {
     /** Whether the text has a tag that formats it. */
     get isFormatted(): boolean {
         for (const piece of piecesOf(this.source)) {
-            if (piece.kind === "tag" && MARKS.has(piece.name)) {
+            if (piece.kind === "tag" && MARKS.get(piece.name)?.markdown !== undefined) {
                 return true;
             }
         }
@@ -103,7 +95,7 @@ export class Html {
         const written: string[] = [];
         let link: { readonly at: number; readonly address: string } | undefined;
         for (const piece of piecesOf(this.source)) {
-            const marks = piece.kind === "tag" ? MARKS.get(piece.name) : undefined;
+            const marks = piece.kind === "tag" ? MARKS.get(piece.name)?.markdown : undefined;
             const isLink = piece.kind === "tag" && piece.name === "a" && !piece.isEnd;
             const address = isLink ? attributeOf(piece.source, "href") : undefined;
             if (piece.kind === "text" || marks === undefined) {
@@ -136,7 +128,7 @@ export class Html {
             written.push(
                 piece.kind === "text"
                     ? piece.source.replaceAll(/\s+/gu, " ")
-                    : (BREAKS.get(piece.name)?.[piece.isEnd ? 1 : 0] ?? ""),
+                    : (MARKS.get(piece.name)?.text?.[piece.isEnd ? 1 : 0] ?? ""),
             );
         }
 
