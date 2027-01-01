@@ -76,7 +76,7 @@ export type ClientMetadataDocument = schema.Infer<typeof ClientMetadataDocument>
 /** How the server knows a client: a device, an application, an origin, or a CIMD document. */
 export type OAuthClientRegistration =
     | {
-          /** A device's client, known by its identifier and its loopback redirect. */
+          /** A device's client, known by its identifier and its loopback or mobile redirect. */
           readonly kind: "device";
       }
     | {
@@ -312,8 +312,8 @@ export class OAuthClient {
                 throw OAuthError.of("REQUEST_INVALID", "redirect_uri is invalid: not registered");
             }
         }
-        // match a device's loopback redirect on any port
-        else {
+        // match a phone's redirect exactly, or a computer's loopback redirect on any port
+        else if (uri !== this.#universe.mobileRedirect) {
             const url = URL.parse(uri);
             const isLoopback =
                 url !== null &&
@@ -325,7 +325,7 @@ export class OAuthClient {
             if (!isLoopback) {
                 throw OAuthError.of(
                     "REQUEST_INVALID",
-                    "redirect_uri is invalid: not a loopback redirect",
+                    "redirect_uri is invalid: not a device's redirect",
                 );
             }
         }
