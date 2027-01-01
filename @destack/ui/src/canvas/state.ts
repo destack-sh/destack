@@ -1068,18 +1068,22 @@ export class CanvasState {
             return left.length === last.left.length ? last : { chosen, left };
         });
         this.selection = createMemo(() => kept().left, { equals: isSameList });
-        createEffect(
-            () => options.selected,
-            (next) => {
-                // skip the owner's echo of a selection the canvas told it
-                const echo = told.findIndex((each) => isSameList(each, next ?? []));
-                if (echo !== -1) {
-                    told.splice(0, echo + 1);
-                } else if (next !== undefined && !isSameList(next, untrack(this.selection))) {
-                    setSelection(next);
-                }
-            },
-        );
+
+        // follow the owner's selection, skipping an equal list
+        const selected = createMemo(() => options.selected, {
+            equals: (one, other) =>
+                one === other ||
+                (one !== undefined && other !== undefined && isSameList(one, other)),
+        });
+        createEffect(selected, (next) => {
+            // skip the owner's echo of a selection the canvas told it
+            const echo = told.findIndex((each) => isSameList(each, next ?? []));
+            if (echo !== -1) {
+                told.splice(0, echo + 1);
+            } else if (next !== undefined && !isSameList(next, untrack(this.selection))) {
+                setSelection(next);
+            }
+        });
         createEffect(kept, ({ chosen, left }) => {
             // tell the owner once selected shapes are gone
             if (left !== chosen) {
