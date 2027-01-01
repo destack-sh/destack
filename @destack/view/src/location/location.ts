@@ -329,7 +329,18 @@ export function useLocation<State extends schema.Object>(
             isSameRoute,
             isSameLayout:
                 query["layout"] === current.query.layout && query["phase"] === current.query.phase,
-            isSameParameters: isSameRoute && JSON.stringify(texts) === JSON.stringify(kept),
+            isSameParameters:
+                isSameRoute &&
+                Object.entries(texts).every(([name, text]) => {
+                    // compare an object by its reference, as its address changes with its title
+                    const object = objects[name];
+
+                    return (
+                        text === kept[name] ||
+                        (object !== undefined &&
+                            ObjectReference.isSame(object, current.objects[name]))
+                    );
+                }),
         };
     };
 
