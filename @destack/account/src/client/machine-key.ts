@@ -208,7 +208,7 @@ export class MachineKey implements Signer {
             jti: Uuid.v4(random),
         };
 
-        // sign them with the key
+        // sign the claims with the key
         const header = {
             alg: nth(PublicKey.algorithms(publicKey), 0),
             typ: REQUEST_OBJECT_TYPE,

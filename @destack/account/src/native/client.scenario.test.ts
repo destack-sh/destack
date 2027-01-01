@@ -98,11 +98,13 @@ async function confirm(
         readonly isKnown?: boolean;
         /** Whose home the call rotates, the person's by default. */
         readonly acted?: TestPerson;
+        /** Whether a refused call asks for the sign-in, true by default. */
+        readonly isRefused?: boolean;
     },
     decisions: readonly ConsentDecision[],
 ) {
     // sign in on the computer
-    const { person, browser, machine, isKnown = true, acted = person } = options;
+    const { person, browser, machine, isKnown = true, acted = person, isRefused = true } = options;
     const { nativeClient, redirect, network } = await native(accounts, undefined, machine);
     if (isKnown) {
         await redirect(browser);
@@ -152,7 +154,7 @@ async function confirm(
                 stopping.abort(new Error("stopped"));
             }
         },
-        { ...denial, assurance: 1, maxAge: 1 },
+        { ...(isRefused ? denial : {}), assurance: 1, maxAge: 1 },
         stopping.signal,
     );
     const ended = await signedIn.then(
@@ -316,6 +318,26 @@ test("confirm a refused call of a computer", async () => {
         },
         decided: [[200, null]],
         ended: "sign-in is forbidden: the person denied it in the browser",
+    });
+});
+
+test("confirm a step-up without a refused call", async () => {
+    // step up on a computer, then deny
+    await using accounts = await TestAccount.open();
+    const { person, browser } = await accounts.signInBrowser(EMAIL);
+    const machine = await accounts.enroll(person.account, person, { name: "studio" });
+    const { review } = await confirm(accounts, { person, browser, machine, isRefused: false }, [
+        "deny",
+    ]);
+
+    // show the computer alone
+    expect(review).toEqual({
+        page: "/confirm",
+        isLoginDue: true,
+        packageId: null,
+        space: null,
+        requester: { kind: "computer", name: "studio", platform: "macOS" },
+        permission: null,
     });
 });
 

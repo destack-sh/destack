@@ -165,7 +165,7 @@ interface RequestStatement {
     readonly grant?: ConsentRequest | undefined;
     /** The refused call a computer's person confirms. */
     readonly denial?: Denial | undefined;
-    /** The computer that signed it. */
+    /** The computer that signed the request object. */
     readonly machine?: Subject | undefined;
 }
 
@@ -526,7 +526,7 @@ export class AuthorizationEndpoint {
         signed: string,
         party: OAuthClient,
     ): Promise<RequestStatement & { readonly parameters: URLSearchParams }> {
-        // verify it as signed for this issuer
+        // verify the request object as signed for this issuer
         const { registration } = party;
         const { environment, database, requests } = this.#options;
         const { authentication, claims } = await requests
@@ -541,7 +541,7 @@ export class AuthorizationEndpoint {
                 );
             });
 
-        // read its parameters
+        // read the parameters of the request object
         const parameters = new URLSearchParams(
             Object.entries(claims).filter(
                 (entry): entry is [string, string] => typeof entry[1] === "string",
@@ -552,15 +552,16 @@ export class AuthorizationEndpoint {
         const signer = authentication.caller.subject;
         const isOwn = claims["client_id"] === party.clientId;
         if (registration.kind === "device" && principal.machine.is(signer) && isOwn) {
-            const denial = Denial.exactOptional().safeParse(claims["denial"]);
-            if (!denial.success) {
+            const stated = claims["denial"];
+            const denial = Denial.safeParse(stated).data;
+            if (stated !== undefined && denial === undefined) {
                 throw OAuthError.of(
                     "REQUEST_OBJECT_INVALID",
                     "request object is invalid: its denial is invalid",
                 );
             }
 
-            return { parameters, machine: signer, denial: denial.data };
+            return { parameters, machine: signer, denial };
         }
 
         // require the space of the client's own origin to sign it, for that client
