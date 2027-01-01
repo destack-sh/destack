@@ -122,6 +122,9 @@ const DESCRIPTIONS: Readonly<Record<number, Message>> = {
     14: t`Use the new planet everywhere.`,
 };
 
+/** How many releases are in the inbox, the older ones archived. */
+const RECENT_RELEASES = 2;
+
 /** The latest releases on GitHub: when each came out, and the first of its changes. */
 const RELEASES: readonly (readonly [
     version: string,
@@ -195,7 +198,7 @@ const RELEASES: readonly (readonly [
     ],
 ];
 
-/** The other emails: a failed check, a receipt, and those between you and Claude. */
+/** The other emails: a failed check, what you bought, and those between you and Claude. */
 const THREADS: readonly {
     /** The identifier. */
     readonly id: string;
@@ -271,6 +274,47 @@ const THREADS: readonly {
                 t`The check of commit e34c3f8 failed: remove Once<CloudflareMachine> from MachineWorker`,
             ],
         ],
+    },
+    {
+        id: "mail-groceries",
+        title: t`The groceries arrive on Monday`,
+        sender: "Market",
+        topic: null,
+        mailbox: "inbox",
+        isUnread: false,
+        letters: [
+            [
+                "Market",
+                -1,
+                20,
+                t`Tomatoes, onions, broth, cream, basil and bread are in your order. You paid CHF 84.60 by card.`,
+            ],
+        ],
+    },
+    {
+        id: "mail-cookbook",
+        title: t`The cookbook app is ready`,
+        sender: "Claude",
+        topic: null,
+        mailbox: "inbox",
+        isUnread: false,
+        letters: [
+            [
+                "Claude",
+                -1,
+                18.5,
+                t`All your recipes are in the new app. You can plan the week there and make a shopping list.`,
+            ],
+        ],
+    },
+    {
+        id: "mail-server",
+        title: t`Invoice for the server`,
+        sender: "Hosting",
+        topic: null,
+        mailbox: "inbox",
+        isUnread: false,
+        letters: [["Hosting", -2, 9, t`The server costs CHF 24.00 in December. You paid by card.`]],
     },
     {
         id: "mail-emblems",
@@ -783,7 +827,10 @@ const LINKS: SpaceContents["links"] = [
     ["book-1", "drawing"],
     ["payment-books", "mail-receipt"],
     ["payment-books", "book-3"],
+    ["recipe-soup", "mail-cookbook"],
     ["payment-groceries", "recipe-soup"],
+    ["payment-groceries", "mail-groceries"],
+    ["payment-server", "mail-server"],
     ["payment-domain", "website"],
     ["recipe-fondue", "eve"],
 ];
@@ -1217,7 +1264,7 @@ function emailsOf(story: Story, render: Render): readonly Email[] {
         title: `Destack ${version}`,
         sender: "GitHub",
         topic: "releases" as const,
-        mailbox: "inbox" as const,
+        mailbox: index < RECENT_RELEASES ? ("inbox" as const) : ("archive" as const),
         isUnread: index === 0,
         letters: [["GitHub", day, hour, changes.join("\n")] as const],
     }));

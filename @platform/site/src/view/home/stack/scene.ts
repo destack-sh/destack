@@ -27,10 +27,15 @@ const REMINDER = "reminder";
 const TRANSLATION = "TASK-4";
 
 /** The summaries your agent has Mail write, by email. */
-const SUMMARIES: Readonly<Record<string, Message>> = {
+export const SUMMARIES: Readonly<Record<string, Message>> = {
+    "mail-website": t.context("label")`7 languages`,
+    "mail-check": t`one type is left to remove`,
+    "mail-planet": t`all three drawings are done`,
+    "mail-groceries": t`all for the tomato soup`,
+    "mail-cookbook": t`recipes, a week plan and a list`,
+    "mail-server": t`CHF 24, already paid`,
     "mail-2026.12.206": t`faster requests to your space, and builds are measured`,
     "mail-2026.12.204": t`apps can have guests`,
-    "mail-2026.12.202": t`objects and builds need less memory`,
 };
 
 /** Tell how your agent builds Time Tracker, from your message to the app in your rail. */

@@ -276,10 +276,10 @@
             "locations": ["src/view/demo/share.tsx"],
             "translation": "{$name} (você)"
         },
-        "16sekdmma8f5f": {
-            "source": "objects and builds need less memory",
-            "locations": ["src/view/home/stack/scene.ts"],
-            "translation": "objetos e builds usam menos memória"
+        "171aqqm0bit4k": {
+            "source": "The server costs CHF 24.00 in December. You paid by card.",
+            "locations": ["src/view/demo/content.ts"],
+            "translation": "O servidor custa CHF 24.00 em dezembro. Você pagou com cartão."
         },
         "17aw1eaf3cf4w": {
             "source": "Draw the banner",
@@ -448,6 +448,11 @@
             "source": "your mail is in the **shared** database too",
             "locations": ["src/view/demo/comment.ts"],
             "translation": "seu e-mail também está no banco de dados **compartilhado**"
+        },
+        "1dl2w3m3jt9bx": {
+            "source": "Invoice for the server",
+            "locations": ["src/view/demo/content.ts"],
+            "translation": "Fatura do servidor"
         },
         "1dpfodk6y81ig": {
             "source": "The website is in six more languages now.",
@@ -700,6 +705,11 @@
             "locations": ["src/view/demo/content.ts"],
             "translation": "Membros inferiores"
         },
+        "1kzi93pur3okn": {
+            "source": "The groceries arrive on Monday",
+            "locations": ["src/view/demo/content.ts"],
+            "translation": "As compras chegam na segunda"
+        },
         "1lade9rv7iliu": {
             "source": "Settings",
             "context": "title",
@@ -829,6 +839,12 @@
             "source": "**sketch** your ideas",
             "locations": ["src/view/screenshot/screenshot.tsx"],
             "translation": "**desenhe** suas ideias"
+        },
+        "1p5wbv00xwdqj": {
+            "source": "7 languages",
+            "context": "label",
+            "locations": ["src/view/home/stack/scene.ts"],
+            "translation": "7 idiomas"
         },
         "1p969lyqtwzrg": {
             "source": "nothing found",
@@ -1582,6 +1598,11 @@
             "locations": ["src/view/demo/comment.ts"],
             "translation": "todo o seu software roda em **um** único sistema unificado"
         },
+        "2fd7no3vqm7nf": {
+            "source": "The cookbook app is ready",
+            "locations": ["src/view/demo/content.ts"],
+            "translation": "O app de receitas está pronto"
+        },
         "2g5lajnq0gpvb": {
             "source": "your **calendar** shows up in your own apps too",
             "locations": ["src/view/demo/comment.ts"],
@@ -2034,6 +2055,11 @@
             "context": "label",
             "locations": ["src/view/demo/content.ts"],
             "translation": "Desenvolvimento"
+        },
+        "2umerl4tj3294": {
+            "source": "recipes, a week plan and a list",
+            "locations": ["src/view/home/stack/scene.ts"],
+            "translation": "receitas, semana e lista"
         },
         "2unqcvrgh30um": {
             "source": "The part about doors is great.",
@@ -2937,6 +2963,11 @@
             "locations": ["src/view/demo/content.ts"],
             "translation": "Asse os tomates e as cebolas por 20 minutos."
         },
+        "3k2jecg1a0svu": {
+            "source": "CHF 24, already paid",
+            "locations": ["src/view/home/stack/scene.ts"],
+            "translation": "CHF 24, já pagos"
+        },
         "3k6w2s4dgazso": {
             "source": "Rent",
             "context": "title",
@@ -2997,6 +3028,16 @@
             "source": "Try the website on a phone",
             "locations": ["src/view/demo/content.ts"],
             "translation": "Testar o site em um celular"
+        },
+        "3l8yj6es8ti0h": {
+            "source": "all three drawings are done",
+            "locations": ["src/view/home/stack/scene.ts"],
+            "translation": "os três desenhos estão prontos"
+        },
+        "3le2oarrl9stx": {
+            "source": "one type is left to remove",
+            "locations": ["src/view/home/stack/scene.ts"],
+            "translation": "falta remover um tipo"
         },
         "3lm7jam21qsxc": {
             "source": "assigned this to {$p0}",
@@ -3374,6 +3415,11 @@
             "locations": ["src/view/demo/comment.ts"],
             "translation": "cada tarefa, e-mail e livro tem um **editor de texto** completo"
         },
+        "863ymuntsz6p": {
+            "source": "Tomatoes, onions, broth, cream, basil and bread are in your order. You paid CHF 84.60 by card.",
+            "locations": ["src/view/demo/content.ts"],
+            "translation": "Seu pedido tem tomates, cebolas, caldo, creme, manjericão e pão. Você pagou CHF 84.60 com cartão."
+        },
         "8b5yocj7lx8h": {
             "source": "A new book",
             "context": "title",
@@ -3448,6 +3494,11 @@
             "source": "**one** project across all your apps",
             "locations": ["src/view/demo/comment.ts"],
             "translation": "**um** projeto em todos os seus apps"
+        },
+        "a2p6rsa7rb8i": {
+            "source": "All your recipes are in the new app. You can plan the week there and make a shopping list.",
+            "locations": ["src/view/demo/content.ts"],
+            "translation": "Todas as suas receitas estão no novo app. Nele você pode planejar a semana e fazer a lista de compras."
         },
         "aiesenrs49mw": {
             "source": "go to",
@@ -4021,6 +4072,11 @@
             "context": "title",
             "locations": ["src/package.ts", "src/view/view.ts"],
             "translation": "Destack"
+        },
+        "ujgl92eqyavz": {
+            "source": "all for the tomato soup",
+            "locations": ["src/view/home/stack/scene.ts"],
+            "translation": "tudo para a sopa de tomate"
         },
         "v1hvtt1iyo7a": {
             "source": "@florian/mail published",
