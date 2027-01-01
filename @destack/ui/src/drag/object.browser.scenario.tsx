@@ -1,4 +1,5 @@
 import { Transfer } from "@destack/object";
+import { Submission } from "@destack/object/client";
 import { defineScenario } from "@destack/scenario";
 import {
     createSignal,
@@ -32,6 +33,10 @@ import {
     ObjectChipTrigger,
     ObjectNavigationContext,
 } from "../object-chip/index.ts";
+import { Canvas, CanvasShapes, CanvasViewport } from "../canvas/canvas.tsx";
+import { CanvasChange } from "../canvas/state.ts";
+import type { CanvasShape } from "../canvas/shape.ts";
+import { ObjectEmbed } from "../object-embed/index.ts";
 import { Breadcrumb, BreadcrumbList } from "../breadcrumb/index.ts";
 import { ObjectTrail } from "../breadcrumb/object.tsx";
 import { FrameContext } from "../frame/context.ts";
@@ -68,6 +73,9 @@ const PICTURES = new GridLayout({ minimum: 110 });
 
 /** Where the objects land. */
 const COLUMN = { css: "[data-slot=board-column-content]" } as const;
+
+/** The canvas where objects land on cards. */
+const VIEWPORT = { css: "[data-slot=canvas-viewport]" } as const;
 
 /** Drag an element with the mouse to the column, which adds the titles as cards. */
 const dragOf = (css: string, titles: readonly string[]) =>
@@ -218,6 +226,36 @@ export const objectDragSelected = defineScenario({
         { press: "j" },
         { press: "x", then: [{ count: { text: "2 selected" }, is: 1 }] },
         ...dragOf("[role=gridcell][draggable=true]", ["Posters for the launch", "Demo film"]),
+    ],
+});
+
+/** Drag the selected letters onto a canvas, which shows each on a card. */
+export const objectDragCanvas = defineScenario({
+    of: wiki,
+    interaction: viewInteraction,
+    name: "canvas",
+    layout: "fullscreen",
+    parameters: {},
+    render: () => (
+        <Shelled>
+            <Places />
+            <Desk />
+        </Shelled>
+    ),
+    when: [
+        ...LETTERS,
+        { click: { role: "link", name: "List" } },
+        { press: "j" },
+        { press: "x" },
+        { press: "j" },
+        { press: "x", then: [{ count: { text: "2 selected" }, is: 1 }] },
+        { pointerMove: { css: "[role=gridcell][draggable=true]", nth: 0 } },
+        { pointerDown: {} },
+        { pointerMove: VIEWPORT },
+        {
+            pointerUp: {},
+            then: [{ count: { css: "[data-slot=object-embed-card]", within: VIEWPORT }, is: 2 }],
+        },
     ],
 });
 
@@ -589,6 +627,44 @@ function Cards(): JSX.Element {
                     </BoardColumn>
                 </BoardColumnList>
             </Board>
+        </div>
+    );
+}
+
+/** Render an empty canvas that shows each object on a card. */
+function Desk(): JSX.Element {
+    const [shapes, setShapes] = createSignal<readonly CanvasShape[]>([]);
+    let count = 0;
+
+    return (
+        <div style={{ display: "grid", height: "40rem" }}>
+            <Canvas
+                shapes={shapes()}
+                name="Desk"
+                newId={() => {
+                    // number the shape
+                    count += 1;
+
+                    return `shape-${String(count)}`;
+                }}
+                onShapesChange={(change) => {
+                    setShapes((all) => CanvasChange.apply(change, all));
+
+                    return new Submission(Promise.resolve(), Promise.resolve());
+                }}
+            >
+                <CanvasViewport>
+                    <CanvasShapes>
+                        {(shape) => {
+                            const { form } = untrack(shape);
+
+                            return form.kind === "embed" ? (
+                                <ObjectEmbed reference={form.object} />
+                            ) : null;
+                        }}
+                    </CanvasShapes>
+                </CanvasViewport>
+            </Canvas>
         </div>
     );
 }
