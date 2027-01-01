@@ -29,6 +29,9 @@ import { defineRoute, defineView } from "../declare/view.ts";
 import { Outlet } from "../location/index.ts";
 import type { JSX } from "../solid/component.ts";
 import { renderView, ViewBoundary, ViewContent } from "./mount.ts";
+import { StyleStore } from "./style.ts";
+import { useDisplay } from "./theme.ts";
+import { DEFAULT_DISPLAY } from "@destack/theme";
 import { ViewError } from "../error/error.ts";
 import { TestStates } from "../test/declared.tsx";
 import { testBrowser } from "../test/browser.ts";
@@ -204,6 +207,53 @@ test("draw a view for a person whose style cannot be read", async () => {
     const { textContent } = element;
     dispose();
     expect(textContent).toBe(`en: Saved ${OPEN}3${CLOSE} notes`);
+});
+
+/** Show the appearance the page is drawn in. */
+function Look() {
+    return <p>{useDisplay()().appearance}</p>;
+}
+
+test("draw a view in the style its person last saw", async () => {
+    // store a dark page for the person, whose own scope never opens
+    await using simulation = testSimulation();
+    const environment = new BrowserSimulation(simulation).environment("view");
+    const person = "user-01996ab0-0000-7000-8000-00000000f004";
+    const other = "user-01996ab0-0000-7000-8000-00000000f005";
+    new StyleStore(person, environment.storage.local).write({
+        theme: null,
+        ...DEFAULT_DISPLAY,
+        appearance: "dark",
+        keybindings: {},
+    });
+    const draw = async (id: string) => {
+        const element = document.createElement("div");
+        const dispose = renderView(Look, element, {
+            package: import.meta.destack.package,
+            actions: new ActionRegistry(),
+            theme: destackTheme,
+            sprite: new IconSprite(new IconLibrary([]), new IconSpriteDocument(document)),
+            mount: ViewMount.of({
+                context: {
+                    ...CONTEXT,
+                    user: principal.user.reference(Scope.universe.id, id),
+                },
+                clients: () => new Map(),
+                signal: new AbortController().signal,
+                open: () => Promise.withResolvers<never>().promise,
+            }),
+            localization: () => Localization.of(SOURCE_LOCALE, [], { timeZone: "UTC" }),
+            environment,
+        });
+        await simulation.idle();
+        const { textContent } = element;
+        dispose();
+
+        return textContent;
+    };
+
+    // expect the stored style for that person alone
+    expect([await draw(person), await draw(other)]).toEqual(["dark", ""]);
 });
 
 test("close a page while its person's style loads", async () => {
