@@ -271,11 +271,11 @@ export const LayoutArrangement = Object.assign(arrangementShape, {
         );
     },
 
-    /** Arrange a layout as a person did, replacing all of its own arrangement. */
+    /** Arrange a layout as a person did, with groups its display may not draw. */
     apply(layout: Layout, arrangement: LayoutArrangement): Layout {
         const { name, title, icon, description, where, badge, isStart } = layout;
 
-        return layoutSchema.parse(
+        return layoutShape.parse(
             schema.defined({
                 name,
                 title,
