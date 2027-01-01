@@ -194,14 +194,22 @@ export function selected<Object extends ObjectType>(
     return new ObjectInput({ object, source: "selected", where, isOptional: false });
 }
 
-/** An input that takes the one object the person is on, whatever its type. */
-export class CurrentObject {
-    /** Where the object comes from. */
-    readonly source = "current";
+/** An input that takes objects of any type: the one the person is on, or those selected. */
+export class AnyObject<Source extends "current" | "selected" = "current" | "selected"> {
+    /** Where the objects come from. */
+    readonly source: Source;
+
+    /** Create the input. */
+    constructor(source: Source) {
+        this.source = source;
+    }
 }
 
 /** Take the one object the person is on, whatever its type. */
-export const currentObject = new CurrentObject();
+export const currentObject = new AnyObject("current");
+
+/** Take the objects the person selected, else the one they are on, whatever their types. */
+export const selectedObjects = new AnyObject("selected");
 
 /** Take the nearest object of a type around the person, where it meets a condition. */
 export function current<Object extends ObjectType>(
@@ -358,7 +366,7 @@ export function definePlaceKey<const Type extends schema.Schema>(
 }
 
 /** An input of an action: objects, a variable places give, or a field or schema a person gives. */
-export type ActionInputDefinition = ObjectInput | CurrentObject | PlaceKey | Field | schema.Schema;
+export type ActionInputDefinition = ObjectInput | AnyObject | PlaceKey | Field | schema.Schema;
 
 /** The inputs of an action, by name. */
 export type ActionInputs = Readonly<Record<string, ActionInputDefinition>>;
@@ -373,8 +381,8 @@ type ValueFields<Value> =
 type VariableOf<Definition> =
     Definition extends ObjectInput<infer Object>
         ? ObjectVariable<Object>
-        : Definition extends CurrentObject
-          ? Variable<ObjectReference>
+        : Definition extends AnyObject<infer Source>
+          ? Variable<"selected" extends Source ? readonly ObjectReference[] : ObjectReference>
           : Definition extends PlaceKey<infer Type>
             ? Variable<schema.Output<Type>> & ValueFields<schema.Output<Type>>
             : Definition extends Field
@@ -394,8 +402,10 @@ type ValueOf<Definition> =
         ? "selected" extends Source
             ? ObjectReference | readonly ObjectReference[]
             : ObjectReference
-        : Definition extends CurrentObject
-          ? ObjectReference
+        : Definition extends AnyObject<infer Source>
+          ? "selected" extends Source
+              ? ObjectReference | readonly ObjectReference[]
+              : ObjectReference
           : Definition extends PlaceKey<infer Type>
             ? schema.Output<Type>
             : Definition extends Field<infer Configuration>
@@ -410,7 +420,7 @@ type ValueOf<Definition> =
 type IsOptional<Definition> =
     Definition extends ObjectInput<ObjectType, ActionSource, infer Optional>
         ? Optional
-        : Definition extends CurrentObject
+        : Definition extends AnyObject
           ? false
           : Definition extends PlaceKey<schema.Schema, infer Optional>
             ? Optional

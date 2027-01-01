@@ -40,6 +40,7 @@ import {
     picked,
     type PlaceValue,
     selected,
+    selectedObjects,
     space,
     Variable,
     type VariableInput,
@@ -2346,4 +2347,35 @@ test("title structures in words", () => {
         "one, two",
         "yes",
     ]);
+});
+
+test("take the selected objects of any type", () => {
+    // declare an action on whatever the person selected
+    const send = defineAction(
+        {
+            name: "object.send",
+            title: t`Send`,
+            icon: "circle",
+            input: { objects: selectedObjects },
+        },
+        { package: notes },
+    );
+    const [input] = send.inputs;
+    const shown = (places: readonly Place[]) => present(input, "the input").shown(places);
+
+    // select an issue and a project, on the page of another issue
+    const one = issue.reference("device-1", "issue-1");
+    const atlas = project.reference("device-1", "project-1");
+    const page = Place.current(issue.reference("device-1", "issue-2"));
+
+    // take the selected ones, else the one the person is on
+    expect({
+        selected: shown([Place.selected([one, atlas]), page]),
+        current: shown([page]),
+        none: shown([]),
+    }).toEqual({
+        selected: [one, atlas],
+        current: issue.reference("device-1", "issue-2"),
+        none: undefined,
+    });
 });

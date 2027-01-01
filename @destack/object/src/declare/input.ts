@@ -31,7 +31,7 @@ import { OBJECT_SCHEMAS } from "../trait/presentable.ts";
 import {
     type ActionInputDefinition,
     type ActionSource,
-    CurrentObject,
+    AnyObject,
     PlaceKey,
     ObjectInput,
 } from "./variable.ts";
@@ -393,7 +393,7 @@ export class ActionInput {
                     permission: undefined,
                 },
             });
-        } else if (definition instanceof CurrentObject) {
+        } else if (definition instanceof AnyObject) {
             return new ActionInput({
                 name,
                 label: undefined,
@@ -479,9 +479,12 @@ export class ActionInput {
             return placeKey === undefined ? undefined : Place.nearest(places, [placeKey]);
         }
 
-        // take the one object the person is on for an input of any type
-        if (objects.types === "any" && objects.source === "current") {
-            return Place.one(places);
+        // take the one object the person is on for an input of any type, the selected ones first
+        if (objects.types === "any") {
+            const one = Place.one(places);
+            const selected = objects.source === "selected" ? Place.selection(places) : [];
+
+            return selected.length > 0 ? [...selected] : one;
         }
 
         // take the nearest objects of each type, for objects places give rather than people pick
