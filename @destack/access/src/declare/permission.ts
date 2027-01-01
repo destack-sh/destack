@@ -23,6 +23,9 @@ export type PermissionReference = schema.Infer<typeof permissionReference>;
 /** The permission to see and find each readable object by its presentation, on every type. */
 export const PRESENT = "present";
 
+/** The wildcard for every permission the delegator has. */
+export const WILDCARD = "*";
+
 /** Every permission on the objects of a package, but those to give others access. */
 export const PackagePermission = schema
     .object({

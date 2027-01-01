@@ -1,5 +1,4 @@
 import { Table, type SelectRecord } from "@destack/db";
-import { WILDCARD } from "../declare/grant.ts";
 import { AccessContext, Caller } from "../context/context.ts";
 import { isPrincipal, principal } from "../declare/principal.ts";
 import type { Authorization } from "../authorizer/authorization.ts";
@@ -7,7 +6,7 @@ import type { Snapshot } from "@destack/db/database";
 import { Identifier, Instant, nth, schema } from "@destack/schema";
 import { ObjectReference, Scope, Subject } from "@destack/sync";
 import { AccessError } from "../error/index.ts";
-import { PRESENT } from "../declare/permission.ts";
+import { PRESENT, WILDCARD } from "../declare/permission.ts";
 import { GrantPermission } from "./permission.ts";
 import { AccessSchema } from "../authorizer/schema.ts";
 import { accessGrant, DELEGATIONS } from "./table.ts";

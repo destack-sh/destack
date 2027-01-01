@@ -3,8 +3,7 @@ import { PackageId } from "@destack/package";
 import { canonicalize, Instant, schema } from "@destack/schema";
 import { AccessName } from "@destack/sync";
 import { AuthenticationAssurance } from "../context/elevation.ts";
-import { WILDCARD } from "../declare/grant.ts";
-import { PRESENT, PERMISSION_MODES } from "../declare/permission.ts";
+import { PRESENT, PERMISSION_MODES, WILDCARD } from "../declare/permission.ts";
 import type { GrantPermission } from "./permission.ts";
 
 /** What narrows the actions of a detail. */

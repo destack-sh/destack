@@ -2,12 +2,12 @@ import { Condition } from "@destack/db";
 import { PackageId } from "@destack/package";
 import { canonicalize, Instant, schema } from "@destack/schema";
 import { AuthenticationAssurance } from "../context/elevation.ts";
-import { WILDCARD } from "../declare/grant.ts";
 import {
     PackagePermission,
     PRESENT,
     PERMISSION_MODES,
     PermissionReference,
+    WILDCARD,
 } from "../declare/permission.ts";
 
 /** The schema of a grant permission: a permission or the wildcard, with what narrows it. */

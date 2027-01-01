@@ -21,10 +21,9 @@ import {
 import { ReadSet, type Snapshot } from "@destack/db/database";
 import { schema } from "@destack/schema";
 import { AccessError } from "../error/index.ts";
-import { PRESENT, PermissionReference } from "../declare/permission.ts";
+import { PRESENT, PermissionReference, WILDCARD } from "../declare/permission.ts";
 import type { SubjectType } from "../declare/subject.ts";
 import { CONTAINED } from "../declare/expression.ts";
-import { WILDCARD } from "../declare/grant.ts";
 import { ACCESS_PACKAGE_ID, anyone } from "../declare/principal.ts";
 import * as principal from "../declare/principal.ts";
 import { AccessContext, Caller, Contact } from "../context/context.ts";

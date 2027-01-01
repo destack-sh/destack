@@ -23,8 +23,7 @@ import {
     type TableMapping,
 } from "../index.ts";
 import { Authorizer } from "../authorizer.ts";
-import { WILDCARD } from "../declare/grant.ts";
-import { PRESENT } from "../declare/permission.ts";
+import { PRESENT, WILDCARD } from "../declare/permission.ts";
 import { accessTables } from "../replica/replica.ts";
 import { module1, module2, space } from "../test/fixture.ts";
 import { TestAccess } from "../test/access.ts";

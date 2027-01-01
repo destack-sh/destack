@@ -10,7 +10,7 @@ import { AccessContext, Caller } from "../context/context.ts";
 import type { Policy } from "../declare/policy.ts";
 import { Grant, type Delegation } from "../grant/grant.ts";
 import { accessGrant } from "../grant/table.ts";
-import { WILDCARD } from "../declare/grant.ts";
+import { WILDCARD } from "../declare/permission.ts";
 import { principal } from "../declare/principal.ts";
 import { Role, type RoleRequest } from "../role/role.ts";
 import { Authorization, type AuthorizationEnvironment } from "../authorizer/authorization.ts";

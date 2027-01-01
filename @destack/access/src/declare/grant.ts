@@ -3,16 +3,19 @@ import type { PackageId } from "@destack/package";
 import { canonicalize, schema } from "@destack/schema";
 import { AccessError } from "../error/index.ts";
 import type { GrantPermission } from "../grant/permission.ts";
-import { PackagePermission, PRESENT, Permission, PermissionReference } from "./permission.ts";
+import {
+    PackagePermission,
+    PRESENT,
+    Permission,
+    PermissionReference,
+    WILDCARD,
+} from "./permission.ts";
 import { OWN_OBJECT } from "./principal.ts";
 
 /** A scope relative to a delegator's context: its space, account, universe, or a user's home. */
 export const PermissionScope = schema.enum(["space", "account", "universe", "home"]);
 /** A scope relative to a delegator's context. */
 export type PermissionScope = schema.Infer<typeof PermissionScope>;
-
-/** The wildcard for every permission the delegator has. */
-export const WILDCARD = "*";
 
 /** The placeholders a grant condition may read. */
 export const GRANT_PLACEHOLDERS = ["installation", "package"] as const;
