@@ -338,6 +338,11 @@
             "locations": ["src/view/demo/content.ts", "src/view/home/stack/scene.ts"],
             "translation": "Tradurre il sito"
         },
+        "18fcwi492ocac": {
+            "source": "**build** your own",
+            "locations": ["src/view/screenshot/screenshot.tsx"],
+            "translation": "**crea** la tua app"
+        },
         "18tee6z78rm5d": {
             "source": "changed the priority to {$p0}",
             "locations": ["src/view/demo/peek.tsx"],
@@ -819,6 +824,11 @@
             "context": "action",
             "locations": ["src/view/demo/search.tsx"],
             "translation": "Apri"
+        },
+        "1p0cajj2ub4zy": {
+            "source": "**sketch** your ideas",
+            "locations": ["src/view/screenshot/screenshot.tsx"],
+            "translation": "**disegna** le tue idee"
         },
         "1p969lyqtwzrg": {
             "source": "nothing found",
@@ -1358,6 +1368,11 @@
             "locations": ["src/view/demo/create.tsx"],
             "translation": "Note"
         },
+        "26wtni8f79q0": {
+            "source": "**own** your stack",
+            "locations": ["src/view/screenshot/screenshot.tsx"],
+            "translation": "uno stack **tutto tuo**"
+        },
         "273trtw5y1myv": {
             "source": "Send",
             "context": "action",
@@ -1670,6 +1685,11 @@
             "locations": ["src/view/demo/share.tsx", "src/view/home/command/chat.tsx"],
             "translation": "Condividi"
         },
+        "2iysktd50y7gi": {
+            "source": "**connect** your accounts",
+            "locations": ["src/view/screenshot/screenshot.tsx"],
+            "translation": "**aggiungi** i tuoi account"
+        },
         "2j14m1u07zkjd": {
             "source": "runs, rides and hikes",
             "locations": ["src/view/demo/connections.tsx"],
@@ -1725,6 +1745,11 @@
             "context": "label",
             "locations": ["src/view/demo/contacts.tsx", "src/view/demo/content.ts"],
             "translation": "Conoscente"
+        },
+        "2l7jo44oi2kkh": {
+            "source": "**ship** your work",
+            "locations": ["src/view/screenshot/screenshot.tsx"],
+            "translation": "**lancia** il tuo lavoro"
         },
         "2l8ln044ohed8": {
             "source": "wrote this",
@@ -1926,6 +1951,11 @@
             "context": "label",
             "locations": ["src/view/home/stack/scene.ts"],
             "translation": "online"
+        },
+        "2ruq3k8kyn932": {
+            "source": "**brief** your agents",
+            "locations": ["src/view/screenshot/screenshot.tsx"],
+            "translation": "**guida** i tuoi agenti"
         },
         "2rzwv6l5d95lf": {
             "source": "Fry the onions with the spices.",
@@ -2742,6 +2772,11 @@
             "locations": ["src/view/demo/cookbook.tsx", "src/view/demo/home.tsx"],
             "translation": "Questa settimana"
         },
+        "3g4aamq7v8p77": {
+            "source": "**clear** your inbox",
+            "locations": ["src/view/screenshot/screenshot.tsx"],
+            "translation": "**svuota** la tua inbox"
+        },
         "3gi6pmk88vajr": {
             "source": "Categories",
             "context": "title",
@@ -2972,6 +3007,11 @@
             "source": "payments and invoices",
             "locations": ["src/view/demo/connections.tsx"],
             "translation": "pagamenti e fatture"
+        },
+        "3mhyhr4ehyizo": {
+            "source": "**write** your story",
+            "locations": ["src/view/screenshot/screenshot.tsx"],
+            "translation": "**scrivi** la tua storia"
         },
         "3mmuszc1oirl5": {
             "source": "switch anytime, no lock in",
@@ -3659,6 +3699,11 @@
             "locations": ["src/view/demo/mail.tsx"],
             "translation": "Caselle"
         },
+        "jlfe7m98ljce": {
+            "source": "**link** your apps",
+            "locations": ["src/view/screenshot/screenshot.tsx"],
+            "translation": "**collega** le tue app"
+        },
         "jm0fg2xjykaf": {
             "source": "New canvas",
             "context": "action",
@@ -3960,6 +4005,11 @@
             "context": "action",
             "locations": ["src/view/demo/share.tsx"],
             "translation": "Copia link"
+        },
+        "u424bguq8lpp": {
+            "source": "**plan** your week",
+            "locations": ["src/view/screenshot/screenshot.tsx"],
+            "translation": "**pianifica** la settimana"
         },
         "u5a7ltjcs57s": {
             "source": "same look, same database, same login",
