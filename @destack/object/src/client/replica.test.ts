@@ -1978,6 +1978,50 @@ test.each([
     expect(device.errors).toEqual([]);
 });
 
+test("count notebooks by their notes", async () => {
+    // write two notebooks with notes and one without
+    const { connect, openDevice } = await serveNotes();
+    const alice = connect(users.alice);
+    const create = (name: string) => alice.notebook.create({ spaceId, name });
+    const travel = await create("Travel");
+    const work = await create("Work");
+    const empty = await create("Empty");
+    const file = (parentId: typeof travel.id) =>
+        alice.note.create({ spaceId, parent: { id: parentId }, title: "Plan" });
+    const { id } = await file(work.id);
+    await file(travel.id);
+    await file(travel.id);
+
+    // read the objects on a device
+    const device = await openDevice(users.alice);
+    device.follow();
+    await device.waitFor(
+        async () => (await device.client.notebook.findMany({})).map((each) => each.id).toSorted(),
+        [travel.id, work.id, empty.id].toSorted(),
+    );
+
+    // count the same notebooks on the server and on the device
+    const values = { count: { function: "count" } } as const;
+    const where = { noteCount: { gt: 0 } } as const;
+    const layout = present(notebook.layouts[0], "the first layout of notebooks");
+    const read = async () => {
+        const totals = await device.client.notebook.totals({
+            layout: { ...layout, groupBy: [], totals: values },
+            where,
+        });
+        const groups = await alice.notebook.aggregate({ scope: spaceId, values, where });
+        const here = await device.client.notebook.aggregate({ values, where });
+
+        return [groups[0]?.values.count, here[0]?.values.count, totals.of()?.["count"]];
+    };
+    expect(await read()).toEqual([2, 2, 2]);
+
+    // delete the only note of one
+    await alice.note.delete({ spaceId, id });
+    await device.waitFor(read, [1, 1, 1]);
+    expect(device.errors).toEqual([]);
+});
+
 test("count notes by day within access", async () => {
     // write a note a day in a notebook bob views, and one in another
     const simulation = testSimulation();
