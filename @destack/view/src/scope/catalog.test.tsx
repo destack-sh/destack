@@ -269,7 +269,7 @@ test("list declared, saved and arranged layouts, sharing and resetting them", as
         "*open:list:",
         "open:list:",
         "*open:board:state",
-        "*open:list:state",
+        "*open:list:",
         "open:list:",
     ]);
 
@@ -1229,6 +1229,57 @@ function Tabs(): JSX.Element {
         </>
     );
 }
+
+/** Show the open cards' display, groups and order, and arrange each change in turn. */
+function Switched(): JSX.Element {
+    const catalog = new LayoutCatalog(card);
+    const steps: readonly Partial<Layout>[] = [
+        { groupBy: [{ field: "createdAt", by: "relative" }], orderBy: { createdAt: "desc" } },
+        { display: { kind: "board" } },
+        { fields: ["title"] },
+        { display: { kind: "chart", form: "line" } },
+        { display: { kind: "list" } },
+    ];
+    const arrange = (change: Partial<Layout>) =>
+        void catalog.arrange(card.fit({ ...catalog.layout("open"), ...change }));
+    const shown = () => {
+        const { display, groupBy = [] } = catalog.layout("open");
+
+        return `${display.kind} ${groupBy.map(({ field: name, by }) => `${name}:${by}`).join(",")}`;
+    };
+
+    return (
+        <>
+            <output>{shown()}</output>
+            <For each={steps}>
+                {(step) => <button type="button" onClick={() => arrange(step)} />}
+            </For>
+        </>
+    );
+}
+
+test("restore the groups of a list after a board", async () => {
+    // group the cards by their creation, then draw a board, change its fields, and draw others
+    const environment = testWorld().simulation.environment("view");
+    const space = await openClient(environment, { card, layout, property }, SPACE_ID);
+    const element = await renderSpace(() => <Switched />, space);
+    const output = () => element.querySelector("output")?.textContent;
+    await expect.poll(output).toBe("list ");
+    const seen: (string | undefined)[] = [];
+    for (const button of element.querySelectorAll("button")) {
+        button.click();
+        await environment.clock.sleep(0);
+        seen.push(output());
+    }
+
+    expect(seen).toEqual([
+        "list createdAt:relative",
+        "board state:value",
+        "board state:value",
+        "chart createdAt:relative",
+        "list createdAt:relative",
+    ]);
+});
 
 test("keep the arranged layout and its component until the setting arrives", async () => {
     // show the declared layout

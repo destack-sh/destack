@@ -25,6 +25,7 @@ import {
     MergePatch,
     type PlainDate,
     present,
+    schema,
     type TimeScale,
     TimeZone,
 } from "@destack/schema";
@@ -200,7 +201,7 @@ export class LayoutCatalog {
         this.#arranged = createMemo(
             () => {
                 // read the saved layouts over the type's, each replacing the one of its name
-                const listed = Layout.under(type.layouts, this.#saved());
+                const listed = this.#listed();
 
                 // arrange each as the person did, else as it is
                 const own = this.#arrangements();
@@ -219,9 +220,11 @@ export class LayoutCatalog {
                     const declared =
                         type.layouts.find(({ name }) => name === each.name) ?? type.layout;
 
-                    return offered.has(each.display.kind)
-                        ? each
-                        : { ...each, display: declared.display };
+                    return type.fit(
+                        offered.has(each.display.kind)
+                            ? each
+                            : { ...each, display: declared.display },
+                    );
                 });
             },
             { equals: (one, other) => canonicalize(one) === canonicalize(other) },
@@ -276,11 +279,41 @@ export class LayoutCatalog {
         return this.#arrangements()[this.#keyOf(name)] !== undefined;
     }
 
+    /** List the layouts of the type under those the space saved. */
+    #listed(): readonly Layout[] {
+        return Layout.under(this.type.layouts, this.#saved());
+    }
+
+    /** Read how the person arranges a changed layout, without the groups its display chose. */
+    arrangement(changed: Layout): LayoutArrangement {
+        // group the layout before the change as the new display draws
+        const { name, display } = changed;
+        const fitted = this.type.fit({ ...this.layout(name), display });
+        const listed = this.#listed().find((each) => each.name === name);
+        const own =
+            this.#arrangements()[this.#keyOf(name)] ??
+            LayoutArrangement.of(present(listed, `layout '${name}'`));
+
+        // restore the groups and the order that the person did not change
+        const next = LayoutArrangement.of(changed);
+        const isChosen = (key: "groupBy" | "orderBy") =>
+            canonicalize(schema.defined({ [key]: next[key] })) !==
+            canonicalize(schema.defined({ [key]: fitted[key] }));
+
+        return LayoutArrangement.parse(
+            schema.defined({
+                ...next,
+                groupBy: isChosen("groupBy") ? next.groupBy : own.groupBy,
+                orderBy: isChosen("orderBy") ? next.orderBy : own.orderBy,
+            }),
+        );
+    }
+
     /** Arrange a layout as the person changed it, for them alone, in the page's installation. */
     arrange(changed: Layout): Submission<unknown> {
         // set every arrangement again in the page's installation, this layout's replaced whole
         const kept = this.#arrangements();
-        const next = { ...kept, [this.#keyOf(changed.name)]: LayoutArrangement.of(changed) };
+        const next = { ...kept, [this.#keyOf(changed.name)]: this.arrangement(changed) };
 
         return this.#set(next, next);
     }
