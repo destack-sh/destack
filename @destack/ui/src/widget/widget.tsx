@@ -839,8 +839,8 @@ class WidgetGridState {
 
     /** Move a widget to a place, and the other selected widgets by the same step. */
     #moveTo(areas: WidgetAreas, id: string, place: ScreenPlace): WidgetAreas {
-        // leave every widget in place without a step
-        const home = areas.get(id) ?? UNPLACED;
+        // leave every widget in place without a step, or for a widget dragged in
+        const home = areas.get(id) ?? place;
         const step = { columns: place.column - home.column, rows: place.row - home.row };
 
         return step.columns === 0 && step.rows === 0
