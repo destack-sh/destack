@@ -391,3 +391,64 @@ test("start a standby instance with its first open", async () => {
         recovered: "recovered",
     });
 });
+
+test("put a running handler back on standby and relaunch on open", async () => {
+    // start a handler eagerly, then put it to sleep and wake it on the next open
+    const simulation = testSimulation();
+    const registry = new InstanceRegistry<Running>(
+        "process",
+        simulation.environment("machine").telemetry,
+    );
+    const instanceId = schema
+        .identifier("instance")
+        .parse("instance-01996ab0-0000-7000-8000-0000000000fb");
+    const handlerSpec = { instanceId, isStandby: false };
+    let launches = 0;
+    let drains = 0;
+    await registry.start(handlerSpec, async (identify) => {
+        launches += 1;
+        const secret = `secret-${launches}`;
+        identify(secret);
+
+        return { spec: handlerSpec, secret };
+    });
+
+    // sleep drains the runner, clears its secret, and keeps the instance in standby without exiting
+    let hasExited = false;
+    void registry.exited(instanceId).then(() => {
+        hasExited = true;
+    });
+    const slept = await registry.sleep(instanceId, async () => {
+        drains += 1;
+    });
+    const afterSleep = {
+        slept,
+        isRunning: registry.isRunning(instanceId),
+        oldSecret: registry.identify("secret-1"),
+        listed: registry.list().length,
+        hasExited,
+    };
+
+    // next open relaunches a fresh runner
+    const reopened = await registry.open(instanceId);
+
+    expect({
+        afterSleep,
+        launches,
+        drains,
+        reopenedSecret: reopened.secret,
+        newSecret: registry.identify(reopened.secret)?.instanceId,
+    }).toEqual({
+        afterSleep: {
+            slept: true,
+            isRunning: true,
+            oldSecret: undefined,
+            listed: 0,
+            hasExited: false,
+        },
+        launches: 2,
+        drains: 1,
+        reopenedSecret: "secret-2",
+        newSecret: instanceId,
+    });
+});

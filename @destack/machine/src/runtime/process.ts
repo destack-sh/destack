@@ -120,6 +120,17 @@ interface Runner {
     readonly stop: () => Promise<void>;
 }
 
+/** The calls a handler runs and the timer that ends its idle time. */
+interface HandlerActivity {
+    /** The calls whose answers are not sent yet. */
+    calls: number;
+    /** The timer that returns the handler to standby, absent during a call. */
+    timer: ReturnType<Environment["clock"]["setTimeout"]> | undefined;
+}
+
+/** How long an idle handler runs before returning to standby: 1 minute, as a start takes 0.1 s. */
+const HANDLER_IDLE_MILLISECONDS = 60_000;
+
 /** Run instances on Bun on this machine, each sandboxed or in this process. */
 export class ProcessRuntime implements Runtime {
     /** The server runtime. */
@@ -165,6 +176,10 @@ export class ProcessRuntime implements Runtime {
 
     /** Root export modules cached by image digest and export specifier. */
     readonly #modules: Map<string, Promise<unknown>>;
+    /** How long an idle handler runs before returning to standby. */
+    readonly #handlerIdleMilliseconds: number;
+    /** The calls and idle timer of each handler, by instance. */
+    readonly #handlers = new Map<string, HandlerActivity>();
 
     /** Run instances below a directory, calling addresses through the machine's egress. */
     constructor(options: {
@@ -199,6 +214,8 @@ export class ProcessRuntime implements Runtime {
         readonly sandboxLimits?: SandboxLimits;
         /** Shared immutable module cache reused across runtimes when given. */
         readonly modules?: Map<string, Promise<unknown>>;
+        /** How long an idle handler runs before returning to standby. */
+        readonly handlerIdleMilliseconds?: number;
     }) {
         // set the directory, the egress, the output and the spaces' identities
         this.#directory = options.directory;
@@ -217,6 +234,8 @@ export class ProcessRuntime implements Runtime {
         this.#scope = TelemetryScope.of(import.meta.destack.package, options.environment.telemetry);
         this.#registry = new InstanceRegistry(BUN_RUNTIME, options.environment.telemetry);
         this.#modules = options.modules ?? new Map<string, Promise<unknown>>();
+        this.#handlerIdleMilliseconds =
+            options.handlerIdleMilliseconds ?? HANDLER_IDLE_MILLISECONDS;
     }
 
     /** Import an export of an image's root with this process's builtins, absent for none. */
@@ -308,11 +327,19 @@ export class ProcessRuntime implements Runtime {
     }
 
     /** Start an instance's runner and resolve when it serves. */
-    start(spec: InstanceSpec): Promise<void> {
+    async start(spec: InstanceSpec): Promise<void> {
+        // follow the calls of a handler
+        if (spec.kind === "handler" && !this.#handlers.has(spec.instanceId)) {
+            this.#handlers.set(spec.instanceId, { calls: 0, timer: undefined });
+        }
+
         // spawn the runner or join a start in progress
-        return this.#registry.start(spec, (identify, signal) =>
-            this.#spawn(spec, identify, signal),
-        );
+        await this.#registry.start(spec, (identify, signal) => this.#spawn(spec, identify, signal));
+
+        // start the idle time of a running handler
+        if (spec.isStandby !== true) {
+            this.#scheduleIdle(spec.instanceId);
+        }
     }
 
     /** Report whether an instance's runner serves now. */
@@ -332,6 +359,10 @@ export class ProcessRuntime implements Runtime {
 
     /** Stop an instance after any start in progress, draining its runner before killing it. */
     stop(instanceId: Identifier<"instance">): Promise<void> {
+        // forget the calls and the idle timer of a handler
+        this.#clearIdle(instanceId);
+        this.#handlers.delete(instanceId);
+
         // drain the child after any start in progress, killing it once the drain runs out
         return this.#registry.stop(instanceId, (child) => child.stop());
     }
@@ -349,18 +380,20 @@ export class ProcessRuntime implements Runtime {
         request: Request,
         authentication: Authentication | undefined,
     ): Promise<Response> {
-        // forward the request at its path below the installation with the verified caller
-        const child = await this.#registry.open(instanceId);
-        const { secret } = child;
-        const forwarded = WorkloadRequest.forward(
-            RUNNER_ORIGIN,
-            path,
-            request,
-            secret,
-            authentication,
-        );
+        return await this.#answer(instanceId, async () => {
+            // forward the request at its path below the installation with the verified caller
+            const child = await this.#registry.open(instanceId);
+            const { secret } = child;
+            const forwarded = WorkloadRequest.forward(
+                RUNNER_ORIGIN,
+                path,
+                request,
+                secret,
+                authentication,
+            );
 
-        return child.send(forwarded);
+            return await child.send(forwarded);
+        });
     }
 
     /** Hand an instance a request the machine makes at a path below its origin. */
@@ -369,10 +402,91 @@ export class ProcessRuntime implements Runtime {
         path: string,
         request: Request,
     ): Promise<Response> {
-        // hand over the request at its path with the machine's secret
-        const child = await this.#registry.open(instanceId);
+        return await this.#answer(instanceId, async () => {
+            // hand over the request at its path with the machine's secret
+            const child = await this.#registry.open(instanceId);
 
-        return child.send(WorkloadRequest.forward(RUNNER_ORIGIN, path, request, child.secret));
+            return await child.send(
+                WorkloadRequest.forward(RUNNER_ORIGIN, path, request, child.secret),
+            );
+        });
+    }
+
+    /** Run a call, with a handler awake until the answer is sent. */
+    async #answer(
+        instanceId: Identifier<"instance">,
+        run: () => Promise<Response>,
+    ): Promise<Response> {
+        // run the call of another instance directly
+        const handler = this.#handlers.get(instanceId);
+        if (handler === undefined) {
+            return await run();
+        }
+
+        // count the call until the answer ends
+        this.#clearIdle(instanceId);
+        handler.calls += 1;
+        const end = () => {
+            handler.calls -= 1;
+            this.#scheduleIdle(instanceId);
+        };
+
+        // end a failed call, and one without a body
+        let response: Response;
+        try {
+            response = await run();
+        } catch (error) {
+            end();
+            throw error;
+        }
+        if (response.body === null) {
+            end();
+
+            return response;
+        }
+
+        // end the call after the last chunk, a failure or a cancel, which the reader sees too
+        const sent = new TransformStream<Uint8Array, Uint8Array>({}, undefined, {
+            highWaterMark: 1,
+        });
+        void Pipe.to(response.body, sent.writable)
+            .catch(() => undefined)
+            .finally(end);
+
+        return new Response(sent.readable, {
+            status: response.status,
+            statusText: response.statusText,
+            headers: response.headers,
+        });
+    }
+
+    /** Clear the idle timer of a handler. */
+    #clearIdle(instanceId: Identifier<"instance">): void {
+        const handler = this.#handlers.get(instanceId);
+        if (handler?.timer !== undefined) {
+            this.#environment.clock.clearTimeout(handler.timer);
+            handler.timer = undefined;
+        }
+    }
+
+    /** Return a handler without calls to standby after the idle time. */
+    #scheduleIdle(instanceId: Identifier<"instance">): void {
+        // leave another instance, and a handler during a call
+        const handler = this.#handlers.get(instanceId);
+        if (handler === undefined || handler.calls > 0) {
+            return;
+        }
+
+        // restart the idle time, reporting a runner that fails to stop
+        this.#clearIdle(instanceId);
+        handler.timer = this.#environment.clock.setTimeout(() => {
+            handler.timer = undefined;
+            this.#registry
+                .sleep(instanceId, (child) => child.stop())
+                .catch((error: unknown) =>
+                    this.#scope.captureException(error, { isEscaped: true }),
+                );
+        }, this.#handlerIdleMilliseconds);
     }
 
     /** Run an export of an image's root module once, sandboxed to the root, else in process. */

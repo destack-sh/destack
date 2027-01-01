@@ -354,6 +354,8 @@ type InstanceState<Running> =
 interface InstanceEntry<Running extends { readonly spec: unknown }> {
     /** What it runs. */
     readonly spec: Running["spec"];
+    /** How to launch it, kept so a sleeping handler can wake on its next request. */
+    readonly launch: InstanceLaunch<Running>;
     /** Its end, which an unasked exit resolves. */
     readonly end: PromiseWithResolvers<InstanceExit>;
     /** Where it is. */
@@ -404,6 +406,7 @@ export class InstanceRegistry<
         const standby = { kind: "standby", launch } as const;
         const entry: InstanceEntry<Running> = {
             spec,
+            launch,
             end: Promise.withResolvers(),
             state: standby,
         };
@@ -490,6 +493,33 @@ export class InstanceRegistry<
         } finally {
             this.#secrets.delete(running.secret);
         }
+    }
+
+    /** Put a running instance back on standby, draining its runner without ending it. */
+    async sleep(
+        instanceId: Identifier<"instance">,
+        drain: (running: Running) => Promise<void>,
+    ): Promise<boolean> {
+        // leave an instance that is not running
+        const entry = this.#instances.get(instanceId);
+        if (entry?.state.kind !== "running") {
+            return false;
+        }
+        const { running } = entry.state;
+
+        // move to standby before draining so a concurrent open relaunches cleanly
+        entry.state = { kind: "standby", launch: entry.launch };
+        this.#count.add(-1, this.#runtime);
+        const attributes = { ...this.#runtime, "destack.instance.id": instanceId };
+        try {
+            await this.#span("destack.runtime.stop", attributes, () => drain(running), {
+                duration: { attributes: this.#runtime },
+            });
+        } finally {
+            this.#secrets.delete(running.secret);
+        }
+
+        return true;
     }
 
     /** Forget an exited instance so its secret proves nothing, keeping why it exited. */

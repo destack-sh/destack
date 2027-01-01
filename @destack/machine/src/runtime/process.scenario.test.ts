@@ -67,6 +67,31 @@ const server = Bun.serve({
 console.log(JSON.stringify({ format: "${WORKLOAD_FORMAT.tag}" }));
 `;
 
+/** More than the idle time of a handler, which is a minute. */
+const IDLE_MILLISECONDS = 90_000;
+
+/** A handler that answers its process id, at `/stream` until the call to `/end`. */
+const STREAM_RUNNER = `
+const lines = console[Symbol.asyncIterator]();
+await lines.next();
+const ended = Promise.withResolvers();
+Bun.serve({
+    unix: process.env.DESTACK_SERVER_SOCKET,
+    fetch: (request) => {
+        if (new URL(request.url).pathname.endsWith("/end")) {
+            ended.resolve();
+            return new Response(String(process.pid));
+        }
+        return new Response(async function* () {
+            yield process.pid + " ";
+            await ended.promise;
+            yield String(process.pid);
+        });
+    },
+});
+console.log(JSON.stringify({ format: "${WORKLOAD_FORMAT.tag}" }));
+`;
+
 /** Collect the lines the instances write, printed once the test fails. */
 function outputOf(): (spec: InstanceSpec, line: string) => void {
     const lines: string[] = [];
@@ -85,9 +110,11 @@ function authored(
     return ["package.json", new TextEncoder().encode(JSON.stringify(json))];
 }
 
-test("run an instance as a process", async () => {
+/** Open a runtime with the spec of an instance that a runner's source serves. */
+async function openRunner(runner: string, kind: InstanceSpec["kind"]) {
     // spec instances below a scratch directory, keyed from a world of their own
-    const world = testSimulation().environment("runtime");
+    const simulation = testSimulation();
+    const world = simulation.environment("runtime");
     const directory = await world.files.makeTemporaryDirectory("destack-runtime-");
     onTestFinished(() => world.files.remove(directory, { recursive: true }));
     const packages = await testStore(world);
@@ -110,7 +137,7 @@ test("run an instance as a process", async () => {
 
     // spec a build with the runner in its server output
     const files = new Map([
-        ["bun/workload.js", new TextEncoder().encode(ECHO_RUNNER)],
+        ["bun/workload.js", new TextEncoder().encode(runner)],
         authored("@example/notes"),
     ]);
     const build = await MemoryBuild.write(
@@ -157,8 +184,6 @@ test("run an instance as a process", async () => {
     const boardSpace = schema
         .identifier("space")
         .parse("space-01996ab0-0000-7000-8000-0000000000eb");
-    const exits: InstanceExit[] = [];
-    const exit = Promise.withResolvers<void>();
     const image = await packages.putImage(BuildImage.of(await packages.put(build)));
     const spec: InstanceSpec = {
         code: "image",
@@ -175,7 +200,7 @@ test("run an instance as a process", async () => {
         image,
         output: "bun",
         workload: "notes",
-        kind: "call",
+        kind,
         sandbox: {},
         directories: [],
         served: [],
@@ -223,6 +248,28 @@ test("run an instance as a process", async () => {
             expiresAt: VERIFIED_AT + 60_000,
         },
     };
+
+    return {
+        simulation,
+        world,
+        directory,
+        runtime,
+        spec,
+        instanceId,
+        authentication,
+        scope,
+        board,
+        boardSpace,
+    };
+}
+
+test("run an instance as a process", async () => {
+    // spec the echo runner, and collect the exits
+    const opened = await openRunner(ECHO_RUNNER, "call");
+    const { world, directory, runtime, spec, instanceId, authentication } = opened;
+    const { scope, board, boardSpace } = opened;
+    const exits: InstanceExit[] = [];
+    const exit = Promise.withResolvers<void>();
     const echo = async (path: string) =>
         CallEcho.parse(
             await (
@@ -325,6 +372,36 @@ test("run an instance as a process", async () => {
         identified: [instanceId, undefined],
         isRunning: false,
         starts: "start\n",
+    });
+});
+
+test("sleep a handler after the last answer", async () => {
+    // open a handler whose answer ends on a later call
+    const opened = await openRunner(STREAM_RUNNER, "handler");
+    const { simulation, runtime, spec, instanceId, authentication } = opened;
+    const send = async (path: string) =>
+        await runtime.fetch(
+            instanceId,
+            `${MOUNT}${path}`,
+            new Request(`http://notes.test${path}`),
+            authentication,
+        );
+    await runtime.start(spec);
+
+    // pass the idle time during an answer, then end the answer
+    const streamed = await send("/stream");
+    await simulation.jump(simulation.clock.now() + IDLE_MILLISECONDS);
+    const first = await (await send("/end")).text();
+    const text = await streamed.text();
+
+    // pass the idle time without an answer, then wake the handler
+    await simulation.idle();
+    await simulation.jump(simulation.clock.now() + IDLE_MILLISECONDS);
+    await simulation.idle();
+    const second = await (await send("/end")).text();
+    expect({ text, isWoken: first !== second }).toEqual({
+        text: `${first} ${first}`,
+        isWoken: true,
     });
 });
 
