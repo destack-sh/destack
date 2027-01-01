@@ -728,6 +728,8 @@ const CORNER_MARKS: readonly (readonly [name: string, readonly [base: string, ma
     ["pen-check", ["pen", "check"]],
     ["pen-x", ["pen", "x"]],
     ["pen-tool-plus", ["pen-tool", "plus"]],
+    ["tooth-sparkles", ["tooth", "sparkles"]],
+    ["eye-sparkles", ["eye", "sparkles"]],
     ["type-plus", ["type", "plus"]],
     ["type-search", ["type", "search"]],
     ["track-changes-check", ["track-changes", "check"]],

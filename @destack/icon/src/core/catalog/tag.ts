@@ -6034,4 +6034,6 @@ export const TAGS: Readonly<Partial<Record<(typeof ICON_NAMES)[number], readonly
     "metering-matrix": ["evaluative", "exposure", "measure"],
     "timer-3": ["countdown", "delay", "seconds"],
     "timer-10": ["countdown", "delay", "seconds"],
+    "tooth-sparkles": ["clean", "whiten"],
+    "eye-sparkles": ["bright", "enhance", "retouch"],
 };
