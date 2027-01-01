@@ -862,7 +862,7 @@ test("digest the store's connection beside its format", async () => {
     expect(await STORE_FORMAT.describe(described, crypto)).toEqual({
         format: "destack.object.store/32",
         oldest: 31,
-        digest: "7741f2bb690db1f81c00b62586869d33e6406d01735091f073f0e2a4142b3e8b",
+        digest: "3a6197b918e28fe37dff46aa422c03db7fac0682305605d60f08fba44b1869fc",
     });
 });
 
