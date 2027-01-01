@@ -89,8 +89,11 @@ test("group a view", async () => {
             "",
         ].join("\n"),
         "Ideas\nPlans\n",
-        failure("BAD_REQUEST", "layout 'calendar' is invalid: 'cards' draw as 'table, list'"),
-        failure("BAD_REQUEST", "layout 'board' is invalid: 'cards' draw as 'table, list'"),
+        failure(
+            "BAD_REQUEST",
+            "layout 'calendar' is invalid: 'cards' draw as 'table, list, chart'",
+        ),
+        failure("BAD_REQUEST", "layout 'board' is invalid: 'cards' draw as 'table, list, chart'"),
     ]);
 });
 
