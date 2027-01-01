@@ -3,16 +3,17 @@ import {
     Action,
     ActionInput,
     definePlaceKey,
+    type ObjectAppearance,
     type ScreenGround,
     ScreenSize,
     type ScreenWidget,
 } from "@destack/object";
 import { DeclarationName, ModuleMetadata, type PackageVersion } from "@destack/package";
-import type { Declaration } from "@destack/package/declare";
+import { type Declaration, DeclarationReference } from "@destack/package/declare";
 import { type JsonObject, schema } from "@destack/schema";
-import type { Component } from "solid-js";
+import type { Accessor, Component } from "solid-js";
 import { type ComponentFields, type DeclaredProperties, defaultsOf } from "./component.ts";
-import { type LazyComponent, lazyModule } from "./lazy.ts";
+import { type LazyComponent, lazyModule, loadModule } from "./lazy.ts";
 
 /** The widgets of a screen that an action changes, by id. */
 export const screenWidgets = definePlaceKey({
@@ -29,6 +30,25 @@ export interface WidgetSizes {
     /** The largest size. */
     readonly largest: ScreenSize;
 }
+
+/** A widget with some of the properties set, as a person adds one. */
+export interface WidgetPreset {
+    /** The title, the widget's by default. */
+    readonly title?: Message | string;
+    /** The title of the presets that a gallery shows together, such as Tasks, none by default. */
+    readonly group?: string;
+    /** The app or the type whose objects show, which a gallery filters by, none by default. */
+    readonly source?: Pick<ObjectAppearance, "title" | "icon" | "color">;
+    /** The words that a search also finds, such as Chart, none by default. */
+    readonly keywords?: readonly (Message | string)[];
+    /** The size, the widget's by default. */
+    readonly size?: ScreenSize;
+    /** The properties to set, none by default. */
+    readonly properties?: ScreenWidget["properties"];
+}
+
+/** Follow the presets of a widget in a component. */
+export type WidgetPresetsHook = () => Accessor<readonly WidgetPreset[]>;
 
 /** The properties of a component that sets up a widget. */
 export interface WidgetSettingsProperties {
@@ -52,8 +72,8 @@ export interface WidgetDefinition<Fields extends ComponentFields = ComponentFiel
     readonly properties: Fields;
     /** Load the module whose default export sets up the hidden properties, none by default. */
     readonly settings?: () => Promise<{ readonly default: Component<WidgetSettingsProperties> }>;
-    /** Load the module whose default export lists what a person adds, by default the widget. */
-    readonly gallery?: () => Promise<{ readonly default: Component }>;
+    /** Load the module whose default export follows what a person adds, by default the widget. */
+    readonly presets?: () => Promise<{ readonly default: WidgetPresetsHook }>;
     /** Load the module whose default export draws the widget. */
     readonly component: () => Promise<{ readonly default: Component<DeclaredProperties<Fields>> }>;
 }
@@ -76,8 +96,8 @@ export class Widget implements Declaration {
     readonly actions: ReadonlyMap<string, Action>;
     /** The component that sets up the hidden properties, undefined for none. */
     readonly settings: LazyComponent<WidgetSettingsProperties> | undefined;
-    /** The component that lists what a person adds, undefined for the widget alone. */
-    readonly gallery: LazyComponent | undefined;
+    /** Load the hook that follows what a person adds, undefined for the widget alone. */
+    readonly presets: (() => Promise<WidgetPresetsHook>) | undefined;
     /** The component, loaded at the first draw. */
     readonly component: LazyComponent<DeclaredProperties<ComponentFields>>;
 
@@ -92,8 +112,9 @@ export class Widget implements Declaration {
         this.properties = definition.properties;
         this.settings =
             definition.settings === undefined ? undefined : lazyModule(definition.settings);
-        this.gallery =
-            definition.gallery === undefined ? undefined : lazyModule(definition.gallery);
+        const { presets } = definition;
+        this.presets =
+            presets === undefined ? undefined : async () => (await loadModule(presets)).default;
         this.component = lazyModule(definition.component);
 
         // turn a boolean property on or off, and pick the value of any other
@@ -114,6 +135,24 @@ export class Widget implements Declaration {
                 `widget '${this.name}' is invalid: its default size lies outside its smallest and largest`,
             );
         }
+    }
+
+    /** Create the entry of a screen that shows a preset, as near to a size as the widget fits. */
+    entry(
+        { size = this.sizes.default, properties = {} }: WidgetPreset,
+        near: ScreenSize = size,
+    ): Omit<ScreenWidget, "place"> {
+        const { smallest, largest } = this.sizes;
+
+        return {
+            widget: DeclarationReference.of(this),
+            size: {
+                columns: Math.min(largest.columns, Math.max(smallest.columns, near.columns)),
+                rows: Math.min(largest.rows, Math.max(smallest.rows, near.rows)),
+            },
+            ground: this.ground,
+            properties,
+        };
     }
 
     /** Fill in what a person set with the defaults, refusing a value a property does not take. */
