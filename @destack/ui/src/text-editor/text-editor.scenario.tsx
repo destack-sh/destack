@@ -281,6 +281,7 @@ function PlanEditor(properties: {
             <TextEditorContent
                 aria-label="Plan"
                 components={{ blocks: { embed: PlanPage }, nodes: { mention: PlanMention } }}
+                onFiles={() => undefined}
                 xstyle={styles.page}
             />
             <TextEditorMenu trigger="/" aria-label="Blocks">
