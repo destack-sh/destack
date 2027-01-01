@@ -366,6 +366,7 @@ export const source = bridges.source.implement({
             },
         },
         // stand in for the handler of a view
+        refresh: (call) => call.update({ dueAt: call.now }),
         unfollow: (call) => call.update({ endedAt: call.now }),
     },
 });

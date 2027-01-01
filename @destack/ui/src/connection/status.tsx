@@ -16,7 +16,6 @@ import {
     untrack,
     useClient,
     useEnvironment,
-    useQuery,
     useSync,
 } from "@destack/view";
 import { usePageVisibility } from "@destack/view/primitives/page-visibility";
@@ -29,6 +28,7 @@ import {
     SourceSolution,
     useSourceMessage,
     useSourceRequest,
+    useSources,
     waitOf,
 } from "./source.tsx";
 
@@ -58,16 +58,7 @@ export function ConnectionStatus(properties: {
 }): JSX.Element {
     // follow the sources that the app declares
     const client = useClient({ source }, { refusals: "caller" });
-    const { packageId, name } = untrack(() => properties.definition.reference);
-    const all = useQuery(() =>
-        client.source.findMany({
-            where: { endedAt: { isNull: true }, suspendedAt: { isNull: true } },
-        }),
-    );
-    const sources = () =>
-        all().filter(
-            ({ definition }) => definition.packageId === packageId && definition.name === name,
-        );
+    const sources = useSources(() => properties.definition, "read");
 
     // update them now and then while the person looks and the server answers
     const { clock } = useEnvironment();

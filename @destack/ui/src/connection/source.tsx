@@ -8,14 +8,17 @@ import {
 } from "@destack/bridge/object";
 import { argument, plural, t } from "@destack/locale";
 import type { Action, FindResult, ObjectAppearance } from "@destack/object";
+import { DeclarationReference } from "@destack/package/declare";
 import type { JsonObject } from "@destack/schema";
 import {
+    type Accessor,
     type JSX,
     Show,
     untrack,
     useClient,
     useLocale,
     useObjectAppearance,
+    useQuery,
     useView,
 } from "@destack/view";
 import { ActionButton } from "../action/index.ts";
@@ -45,6 +48,26 @@ const SOLUTIONS: Readonly<Partial<Record<SourceProblem, Action>>> = {
     Missing: source.action("unfollow"),
     Emptied: source.action("prune"),
 };
+
+/** Follow the active sources of an app's declaration that the person may read or write. */
+export function useSources(
+    definition: () => SourceType,
+    permission: "read" | "write",
+): Accessor<readonly SourceRow[]> {
+    // follow those of every declaration
+    const client = useClient({ source }, { refusals: "caller" });
+    const active = useQuery(() =>
+        client.source.findMany({
+            where: { endedAt: { isNull: true }, suspendedAt: { isNull: true } },
+            permission,
+        }),
+    );
+
+    // read those of this one
+    const key = () => DeclarationReference.key(definition().reference);
+
+    return () => active().filter((row) => DeclarationReference.key(row.definition) === key());
+}
 
 /** Read the problem of a source, absent for none. */
 export function problemOf({ conditions }: SourceRow): SourceProblem | undefined {
