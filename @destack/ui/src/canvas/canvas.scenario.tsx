@@ -11,7 +11,8 @@ import {
     CanvasViewport,
     CanvasZoom,
 } from "./canvas.tsx";
-import { CanvasChange, type CanvasShape, type CanvasStyle } from "./state.ts";
+import { CanvasChange } from "./state.ts";
+import { type CanvasShape, type CanvasStyle } from "./shape.ts";
 
 /** The look of the plan's steps. */
 const STEP: CanvasStyle = {

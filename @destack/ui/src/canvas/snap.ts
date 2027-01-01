@@ -1,4 +1,5 @@
-import type { CanvasBox, CanvasGuide, CanvasSnap } from "./state.ts";
+import type { CanvasGuide, CanvasSnap } from "./state.ts";
+import type { CanvasBox } from "./shape.ts";
 
 /** An axis of the canvas. */
 type Axis = "x" | "y";

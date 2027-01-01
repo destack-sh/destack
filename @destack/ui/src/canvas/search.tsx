@@ -21,7 +21,8 @@ import { Icon } from "../icon/index.ts";
 import { Input, type InputProperties } from "../input/index.ts";
 import { contentOr, type ElementProperties, renderElement } from "../render/index.ts";
 import { searchShapes } from "./action.ts";
-import { type CanvasShape, type CanvasState, useCanvas } from "./state.ts";
+import { type CanvasState, useCanvas } from "./state.ts";
+import { type CanvasShape } from "./shape.ts";
 
 /** The styles of the bar: at the top of the canvas, between its menu and the style panel. */
 const styles = style.create({

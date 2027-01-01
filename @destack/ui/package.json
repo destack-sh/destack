@@ -34,6 +34,7 @@
         "./button-group": "./src/button-group/index.ts",
         "./calendar": "./src/calendar/index.ts",
         "./canvas": "./src/canvas/index.ts",
+        "./canvas/shape": "./src/canvas/shape.ts",
         "./canvas/arrow": "./src/canvas/arrow.ts",
         "./card": "./src/card/index.ts",
         "./carousel": "./src/carousel/index.ts",

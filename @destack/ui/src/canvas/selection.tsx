@@ -63,15 +63,8 @@ import {
 } from "./action.ts";
 import { type CanvasImage, CanvasImagesContext } from "./image.ts";
 import { CanvasPalette, CanvasSwatch } from "./palette.tsx";
-import {
-    type CanvasBox,
-    type CanvasStyle,
-    CanvasState,
-    GROW_OFFSET,
-    GROW_OFFSET_BELOW,
-    isPictureForm,
-    useCanvas,
-} from "./state.ts";
+import { CanvasState, GROW_OFFSET, GROW_OFFSET_BELOW, isPictureForm, useCanvas } from "./state.ts";
+import { type CanvasBox, type CanvasStyle } from "./shape.ts";
 
 /** The screen pixels between a selection and its toolbar, clear of the handles around it. */
 const SELECTION_GAP = GROW_OFFSET + 12;

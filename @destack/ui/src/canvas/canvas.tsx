@@ -145,12 +145,10 @@ import { ToggleGroup, ToggleGroupItem } from "../toggle-group/index.ts";
 import { Tooltip, TooltipContent, TooltipTrigger } from "../tooltip/index.ts";
 import { KbdShortcut } from "../kbd/index.ts";
 import {
-    type CanvasBox,
     type CanvasDraft,
     type CanvasEmbed,
     CANVAS_TOOLS,
     isPictureForm,
-    type CanvasForm,
     CanvasContext,
     CanvasState,
     CLOSE_DISTANCE,
@@ -160,24 +158,28 @@ import {
     HIGHLIGHT_UNDER,
     SIDES,
     STROKES,
-    type CanvasEnd,
     type CanvasHandle,
-    type CanvasHead,
     type CanvasOptions,
-    CanvasOutline,
     TEXT_LINE,
     TEXT_SIZES,
-    type CanvasPen,
-    type CanvasPoint,
-    type CanvasShape,
     type CanvasSide,
     type CanvasSketch,
     type CanvasSnap,
-    type CanvasStyle,
     type CanvasTool,
     useCanvas,
     EMBED_CARD,
 } from "./state.ts";
+import {
+    type CanvasBox,
+    type CanvasForm,
+    type CanvasEnd,
+    type CanvasHead,
+    CanvasOutline,
+    type CanvasPen,
+    type CanvasPoint,
+    type CanvasShape,
+    type CanvasStyle,
+} from "./shape.ts";
 import { FILES_TYPE } from "../drag/item.ts";
 import { surface } from "@destack/theme/surface";
 import { surfaces } from "@destack/theme/surface.stylex";

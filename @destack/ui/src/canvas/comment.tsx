@@ -52,10 +52,12 @@ import {
     type ObjectReactionsProperties,
     type ReactionRow,
 } from "../reaction/index.ts";
-import { type CanvasPoint, commentShapes } from "./action.ts";
+import { commentShapes } from "./action.ts";
+import { type CanvasPoint } from "./shape.ts";
 import { CanvasCommentCard, dragFrom } from "./card.tsx";
 import { pixels } from "./pixels.ts";
-import { type CanvasBox, CanvasState, ROW_HEIGHT, ROW_OFFSET, useCanvas } from "./state.ts";
+import { CanvasState, ROW_HEIGHT, ROW_OFFSET, useCanvas } from "./state.ts";
+import { type CanvasBox } from "./shape.ts";
 
 /** The pixels between two marks in a row. */
 const MARK_GAP = 4;

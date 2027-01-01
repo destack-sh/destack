@@ -2,7 +2,8 @@ import { expect, test } from "@destack/test";
 import { present } from "@destack/schema";
 import { ObjectReference } from "@destack/sync";
 import { CanvasPicture, LEAST_SIDE } from "./picture.ts";
-import { CanvasForm, type CanvasHandle, CanvasStyle } from "./state.ts";
+import { type CanvasHandle } from "./state.ts";
+import { CanvasForm, CanvasStyle } from "./shape.ts";
 
 /** The file of a picture. */
 const object = ObjectReference.parse({

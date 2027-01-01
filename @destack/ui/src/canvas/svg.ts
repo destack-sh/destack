@@ -8,17 +8,15 @@ import { Outline } from "./outline.ts";
 import { CanvasPath } from "./path.ts";
 import { CanvasPicture } from "./picture.ts";
 import {
-    type CanvasBox,
-    type CanvasShape,
     CanvasState,
     isPictureForm,
-    type CanvasStyle,
     DASHES,
     HIGHLIGHT_UNDER,
     STROKES,
     TEXT_LINE,
     TEXT_SIZES,
 } from "./state.ts";
+import { type CanvasBox, type CanvasShape, type CanvasStyle } from "./shape.ts";
 
 /** The canvas pixels around the shapes of a picture. */
 const MARGIN = 24;

@@ -43,7 +43,8 @@ import {
     uncropPictures,
     useTool,
 } from "./action.ts";
-import { CANVAS_TOOLS, CanvasOutline } from "./state.ts";
+import { CANVAS_TOOLS } from "./state.ts";
+import { CanvasOutline } from "./shape.ts";
 
 /** Render the buttons lining up and spreading out several selected shapes. */
 export function CanvasAlignActions(): JSX.Element {

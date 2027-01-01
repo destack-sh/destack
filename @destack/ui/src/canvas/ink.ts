@@ -1,5 +1,5 @@
 import { present } from "@destack/schema";
-import type { CanvasPen, CanvasPoint } from "./state.ts";
+import type { CanvasPen, CanvasPoint } from "./shape.ts";
 
 /** The milliseconds of a frame at 60 Hz: a pen that moves its size in one presses lightest. */
 const FRAME_TIME = 1000 / 60;

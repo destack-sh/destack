@@ -31,12 +31,11 @@ import { Ink, InkStroke } from "./ink.ts";
 import {
     type CanvasChange,
     type CanvasEdit,
-    CanvasForm,
     type CanvasOptions,
-    type CanvasShape,
     CanvasState,
     useCanvas,
 } from "./state.ts";
+import { CanvasForm, type CanvasShape } from "./shape.ts";
 
 /** The turns an answer takes at most through the promises of a write. */
 const TURNS = 10;

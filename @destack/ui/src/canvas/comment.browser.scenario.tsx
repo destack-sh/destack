@@ -27,7 +27,7 @@ import {
     CanvasZoom,
 } from "./canvas.tsx";
 import { CanvasComments } from "./comment.tsx";
-import type { CanvasStyle } from "./state.ts";
+import type { CanvasStyle } from "./shape.ts";
 
 /** A sketch of boxes with comments. */
 const sketch = defineObject(

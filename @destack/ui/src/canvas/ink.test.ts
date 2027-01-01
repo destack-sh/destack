@@ -1,7 +1,7 @@
 import { expect, test } from "@destack/test";
 import { present } from "@destack/schema";
 import { Ink, InkStroke } from "./ink.ts";
-import type { CanvasPoint } from "./state.ts";
+import type { CanvasPoint } from "./shape.ts";
 
 /** A pen of lines two pixels wide. */
 const PEN = new Ink(2, "ink");

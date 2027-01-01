@@ -1,4 +1,15 @@
-import { Opacity, SwatchName } from "@destack/style";
+import {
+    type CanvasBox,
+    CanvasStyle,
+    CanvasEnd,
+    CanvasOutline,
+    CanvasForm,
+    CanvasShape,
+    CanvasClip,
+    FIRST_STYLE,
+    EMBED_RADIUS,
+} from "./shape.ts";
+import { SwatchName } from "@destack/style";
 import { Search } from "@destack/db";
 import { isSameList, JsonValue, present, schema } from "@destack/schema";
 import {
@@ -44,7 +55,6 @@ import {
     tidyShapes,
     alignShapes,
     arrangeShapes,
-    CanvasPoint,
     distributeShapes,
     editShape,
     flipShapes,
@@ -68,6 +78,7 @@ import {
     ungroupShapes,
     useTool,
 } from "./action.ts";
+import { CanvasPoint } from "./shape.ts";
 import {
     type Accessor,
     action,
@@ -86,9 +97,6 @@ import {
 
 /** The canvas pixels of an embedded object's card, as wide as a note and one chip high. */
 export const EMBED_CARD = { width: 240, height: 56 };
-
-/** The corner radius of a new embed in canvas pixels, as a card's. */
-const EMBED_RADIUS = 8;
 
 /** The least zoom, a tenth, where a wall of diagrams fits one screen. */
 const LEAST_ZOOM = 0.1;
@@ -241,58 +249,6 @@ const CLIP_ATTRIBUTE = "data-canvas";
 /** The middle of a shape's box, where arrows bind unless a person asks for a place. */
 const MIDDLE: CanvasPoint = { x: 0.5, y: 0.5 };
 
-/** The look of new shapes until a person picks another. */
-const FIRST_STYLE: CanvasStyle = {
-    color: "foreground",
-    background: "foreground",
-    fill: "none",
-    dash: "solid",
-    stroke: "medium",
-    text: "medium",
-    font: "sans",
-    align: "center",
-    verticalAlign: "middle",
-    opacity: 1,
-};
-
-export { CanvasPoint };
-
-/** A box in canvas or screen pixels. */
-export interface CanvasBox extends CanvasPoint {
-    /** The width. */
-    readonly width: number;
-    /** The height. */
-    readonly height: number;
-}
-
-/** How a shape is drawn, the same across its kinds. */
-export const CanvasStyle = schema
-    .object({
-        /** The swatch of its line and its text. */
-        color: SwatchName,
-        /** The swatch it is filled in. */
-        background: SwatchName,
-        /** How much of its background fills it. */
-        fill: schema.enum(["none", "semi", "solid"]),
-        /** How its edge is drawn. */
-        dash: schema.enum(["solid", "dashed", "dotted"]),
-        /** How thick its edge is. */
-        stroke: schema.enum(["small", "medium", "large"]),
-        /** How large its text is. */
-        text: schema.enum(["small", "medium", "large", "huge"]),
-        /** The face its text is set in. */
-        font: schema.enum(["sans", "serif", "mono"]),
-        /** The side its text lines up at. */
-        align: schema.enum(["start", "center", "end"]),
-        /** Where its text stands between top and bottom. */
-        verticalAlign: schema.enum(["top", "middle", "bottom"]),
-        /** How much of what is under it it covers. */
-        opacity: Opacity,
-    })
-    .readonly();
-/** How a shape is drawn. */
-export type CanvasStyle = schema.Infer<typeof CanvasStyle>;
-
 /** What lies behind the shapes of a canvas. */
 export const CanvasBackdrop = schema
     .object({
@@ -306,45 +262,6 @@ export const CanvasBackdrop = schema
     .readonly();
 /** What lies behind the shapes of a canvas. */
 export type CanvasBackdrop = schema.Infer<typeof CanvasBackdrop>;
-
-/** Where an arrow ends: at a point from the arrow's origin, or on a shape at a share of its box. */
-export const CanvasEnd = schema.discriminatedUnion("kind", [
-    schema.object({ kind: schema.literal("free"), point: CanvasPoint }).readonly(),
-    schema
-        .object({ kind: schema.literal("bound"), shape: schema.string(), anchor: CanvasPoint })
-        .readonly(),
-]);
-/** Where an arrow ends. */
-export type CanvasEnd = schema.Infer<typeof CanvasEnd>;
-
-/** The outlines a box draws. */
-export const CanvasOutline = schema.enum([
-    "rectangle",
-    "ellipse",
-    "diamond",
-    "triangle",
-    "hexagon",
-    "star",
-    "pentagon",
-    "cloud",
-]);
-/** The outline a box draws. */
-export type CanvasOutline = schema.Infer<typeof CanvasOutline>;
-
-/** How an arrow runs between its ends: one curve, or straight lines turning at right angles. */
-export const CanvasRoute = schema.enum(["arc", "elbow"]);
-/** How an arrow runs between its ends. */
-export type CanvasRoute = schema.Infer<typeof CanvasRoute>;
-
-/** What an arrow draws at one of its ends. */
-export const CanvasHead = schema.enum(["none", "arrow", "triangle", "dot", "bar"]);
-/** What an arrow draws at one of its ends. */
-export type CanvasHead = schema.Infer<typeof CanvasHead>;
-
-/** The pen a freehand stroke draws with: ink, or a wide translucent highlighter. */
-export const CanvasPen = schema.enum(["ink", "highlighter"]);
-/** The pen a freehand stroke draws with: ink, or a wide translucent highlighter. */
-export type CanvasPen = schema.Infer<typeof CanvasPen>;
 
 /** A line a snap shows: on an axis at a position, from one end to the other, in canvas pixels. */
 export interface CanvasGuide {
@@ -378,114 +295,11 @@ export interface CanvasLine {
     readonly corners: readonly CanvasPoint[];
 }
 
-/** A shape's kind, and what that kind draws. */
-export const CanvasForm = schema.discriminatedUnion("kind", [
-    schema
-        .object({
-            kind: schema.literal("box"),
-            width: schema.number(),
-            height: schema.number(),
-            outline: CanvasOutline,
-            radius: schema.number().min(0),
-        })
-        .readonly(),
-    schema
-        .object({ kind: schema.literal("note"), width: schema.number(), height: schema.number() })
-        .readonly(),
-    schema.object({ kind: schema.literal("text"), width: schema.number() }).readonly(),
-    schema
-        .object({
-            kind: schema.literal("arrow"),
-            start: CanvasEnd,
-            end: CanvasEnd,
-            bend: schema.number(),
-            route: CanvasRoute,
-            startHead: CanvasHead,
-            endHead: CanvasHead,
-        })
-        .readonly(),
-    schema
-        .object({
-            kind: schema.literal("stroke"),
-            points: schema.array(schema.number()).readonly(),
-            isClosed: schema.boolean(),
-            pen: CanvasPen,
-        })
-        .readonly(),
-    schema
-        .object({
-            kind: schema.literal("path"),
-            nodes: schema.array(schema.number()).readonly(),
-            isClosed: schema.boolean(),
-        })
-        .readonly(),
-    schema
-        .object({ kind: schema.literal("frame"), width: schema.number(), height: schema.number() })
-        .readonly(),
-    schema
-        .object({
-            kind: schema.literal("embed"),
-            width: schema.number(),
-            height: schema.number(),
-            object: ObjectReference,
-            radius: schema.number().min(0).default(EMBED_RADIUS),
-            crop: ImageCrop.default(ImageCrop.whole),
-            isMirrored: schema.boolean().default(false),
-            exposure: ImageAdjustment.unwrap().shape.exposure.default(
-                ImageAdjustment.none.exposure,
-            ),
-            contrast: ImageAdjustment.unwrap().shape.contrast.default(
-                ImageAdjustment.none.contrast,
-            ),
-            saturation: ImageAdjustment.unwrap().shape.saturation.default(
-                ImageAdjustment.none.saturation,
-            ),
-        })
-        .readonly(),
-    schema.object({ kind: schema.literal("group") }).readonly(),
-]);
-/** A shape's kind, and what that kind draws. */
-export type CanvasForm = schema.Infer<typeof CanvasForm>;
-
 /** An object to embed and the size it shows at, as an embed's form gives them. */
 export type CanvasEmbed = Pick<
     Extract<CanvasForm, { readonly kind: "embed" }>,
     "object" | "width" | "height"
 >;
-
-/** One thing drawn on a canvas, in its parent's coordinates or the canvas's. */
-export const CanvasShape = schema
-    .object({
-        /** The shape's identifier. */
-        id: schema.string(),
-        /** The frame or group it sits in, null at the top. */
-        parent: schema.string().nullable(),
-        /** Its left edge from its parent's. */
-        x: schema.number(),
-        /** Its top edge from its parent's. */
-        y: schema.number(),
-        /** Its turn around its center, in radians. */
-        rotation: schema.number(),
-        /** Whether edits leave it where it is. */
-        isLocked: schema.boolean(),
-        /** How it is drawn. */
-        style: CanvasStyle,
-        /** Its text as plain lines. */
-        label: schema.string(),
-        /** Its kind, and what that kind draws. */
-        form: CanvasForm,
-    })
-    .readonly();
-/** One thing drawn on a canvas. */
-export type CanvasShape = schema.Infer<typeof CanvasShape>;
-
-/** Shapes on the clipboard: the copied ones at the top, and the shapes inside them. */
-export const CanvasClip = schema.object({
-    /** The shapes, parents before the shapes inside them. */
-    shapes: schema.array(CanvasShape).readonly(),
-});
-/** Shapes on the clipboard, or in a canvas's exported file. */
-export type CanvasClip = schema.Infer<typeof CanvasClip>;
 
 /** A shape a person draws, before it has an identifier. */
 export type CanvasDraft = Omit<CanvasShape, "id">;
@@ -2929,26 +2743,12 @@ export class CanvasState {
 
     /** Draw the shapes of a canvas's JSON at their places. */
     import(json: string): readonly string[] {
-        const clip = CanvasState.clipOf(json);
+        const clip = CanvasClip.read(json);
         if (clip === undefined) {
             throw new TypeError("file is invalid: not the JSON of a canvas");
         }
 
         return this.#place(clip.shapes, false);
-    }
-
-    /** Read a canvas's JSON, absent for other text. */
-    static clipOf(text: string): CanvasClip | undefined {
-        // read it as JSON, else as other text
-        let json: unknown;
-        try {
-            json = JSON.parse(text);
-        } catch {
-            return undefined;
-        }
-        const read = CanvasClip.safeParse(json);
-
-        return read.success ? read.data : undefined;
     }
 
     /** Copy shapes with the shapes inside them. */
@@ -3154,7 +2954,7 @@ export class CanvasState {
         const text = transfer.getData("text/plain").trim();
         const html = new DOMParser().parseFromString(transfer.getData("text/html"), "text/html");
         const copied = html.querySelector(`[${CLIP_ATTRIBUTE}]`)?.getAttribute(CLIP_ATTRIBUTE);
-        const clip = CanvasState.clipOf(copied ?? text);
+        const clip = CanvasClip.read(copied ?? text);
         if (clip !== undefined) {
             this.#place(clip.shapes, true);
 
@@ -3247,7 +3047,7 @@ export class CanvasState {
     /** Create copies of shapes where they stand, select those at the top and answer them. */
     #create(shapes: readonly CanvasShape[], nameOf: (id: string) => string): readonly string[] {
         // write the copies as one change
-        const added = CanvasState.#copied(shapes, nameOf).map((copy) => CanvasState.#settled(copy));
+        const added = CanvasClip.copy(shapes, nameOf).map((copy) => CanvasState.#settled(copy));
         this.#write(CanvasChange.of({ added }));
 
         // select the roots' copies
@@ -3262,26 +3062,6 @@ export class CanvasState {
         const listed = new Set(shapes.map((shape) => shape.id));
 
         return shapes.filter((shape) => shape.parent === null || !listed.has(shape.parent));
-    }
-
-    /** Copy shapes under new names, parents before their shapes and arrows bound to the copies. */
-    static #copied(
-        shapes: readonly CanvasShape[],
-        nameOf: (id: string) => string,
-    ): readonly CanvasShape[] {
-        // copy arrows last, as they refer to the others
-        const copies = new Map(shapes.map((shape) => [shape.id, nameOf(shape.id)]));
-        const ordered = [
-            ...shapes.filter((shape) => shape.form.kind !== "arrow"),
-            ...shapes.filter((shape) => shape.form.kind === "arrow"),
-        ];
-
-        return ordered.map((shape) => ({
-            ...shape,
-            id: nameOf(shape.id),
-            parent: shape.parent === null ? null : (copies.get(shape.parent) ?? shape.parent),
-            form: CanvasState.#rebound(shape.form, copies),
-        }));
     }
 
     /** Embed another object in a picture's place, showing the whole of it. */
@@ -3815,7 +3595,7 @@ export class CanvasState {
         nameOf: (id: string) => string,
     ): void {
         const moved = from.map((shape) => this.#moved(shape, by, false, new Set()));
-        this.preview(CanvasState.#copied(this.#gather(moved), nameOf));
+        this.preview(CanvasClip.copy(this.#gather(moved), nameOf));
     }
 
     /** Create copies of shapes moved by a distance, settle each in its frame and select them. */
@@ -4220,18 +4000,6 @@ export class CanvasState {
         }
 
         return next;
-    }
-
-    /** Bind a copied arrow's ends to the copies of the shapes they bind to. */
-    static #rebound(form: CanvasForm, copies: ReadonlyMap<string, string>): CanvasForm {
-        // leave other kinds as they are
-        if (form.kind !== "arrow") {
-            return form;
-        }
-        const rebind = (end: CanvasEnd): CanvasEnd =>
-            end.kind === "bound" ? { ...end, shape: copies.get(end.shape) ?? end.shape } : end;
-
-        return { ...form, start: rebind(form.start), end: rebind(form.end) };
     }
 
     /** Read an angle in [−π, π): a half turn back the least, short of a half turn on. */

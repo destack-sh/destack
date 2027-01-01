@@ -1,4 +1,5 @@
-import type { CanvasForm, CanvasHead, CanvasLine, CanvasPoint } from "./state.ts";
+import type { CanvasLine } from "./state.ts";
+import type { CanvasForm, CanvasHead, CanvasPoint } from "./shape.ts";
 
 /** The canvas pixels of an arrow's head along its line. */
 const HEAD = 12;

@@ -1,4 +1,4 @@
-import type { CanvasPoint } from "./state.ts";
+import type { CanvasPoint } from "./shape.ts";
 
 /** The numbers a point of a path takes: its place, then its curve handles before and after it. */
 const NODE_SIZE = 6;

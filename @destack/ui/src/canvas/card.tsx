@@ -4,13 +4,8 @@ import { color, radius, shadow, stroke } from "@destack/theme/tokens.stylex";
 import { createSignal, For, type JSX, onSettled, Show } from "@destack/view";
 import { ArrowPath } from "./arrow.ts";
 import { pixels } from "./pixels.ts";
-import {
-    type CanvasBox,
-    type CanvasPoint,
-    type CanvasShape,
-    CanvasState,
-    useCanvas,
-} from "./state.ts";
+import { CanvasState, useCanvas } from "./state.ts";
+import { type CanvasBox, type CanvasPoint, type CanvasShape } from "./shape.ts";
 
 /** The width of a card in pixels, as wide as an open thread. */
 const CARD_WIDTH = 280;

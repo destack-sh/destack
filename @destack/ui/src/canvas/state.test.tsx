@@ -8,17 +8,14 @@ import { ObjectPath } from "@destack/view/declare";
 import { createRoot, createSignal, flush } from "@destack/view";
 import { Outline } from "./outline.ts";
 import {
-    type CanvasBox,
     CanvasChange,
     type CanvasDraft,
     type CanvasEdit,
-    type CanvasEnd,
-    CanvasForm,
     type CanvasHandle,
-    type CanvasShape,
     type CanvasOptions,
     CanvasState,
 } from "./state.ts";
+import { type CanvasBox, type CanvasEnd, CanvasForm, type CanvasShape } from "./shape.ts";
 
 /** The look every shape of these tests takes. */
 const LOOK = {

@@ -1,4 +1,4 @@
-import type { CanvasBox, CanvasOutline, CanvasPoint } from "./state.ts";
+import type { CanvasBox, CanvasOutline, CanvasPoint } from "./shape.ts";
 
 /** The bumps around a cloud's outline. */
 const CLOUD_BUMPS = 10;

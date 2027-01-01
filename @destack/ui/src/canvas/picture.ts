@@ -1,5 +1,6 @@
 import type { ImageCrop, ImageSize } from "@destack/object";
-import type { CanvasBox, CanvasForm, CanvasHandle, CanvasPoint, CanvasShape } from "./state.ts";
+import type { CanvasHandle } from "./state.ts";
+import type { CanvasBox, CanvasForm, CanvasPoint, CanvasShape } from "./shape.ts";
 
 /** The least side of a drawn, resized or cropped shape, in canvas pixels. */
 export const LEAST_SIDE = 8;

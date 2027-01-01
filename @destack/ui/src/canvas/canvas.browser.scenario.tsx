@@ -18,7 +18,8 @@ import {
 } from "./canvas.tsx";
 import { canvasMenu, EDITOR, PLAN, Plan, PLANE } from "./canvas.scenario.tsx";
 import { CanvasSearch } from "./search.tsx";
-import { CanvasForm, type CanvasShape, CanvasState, useCanvas } from "./state.ts";
+import { CanvasState, useCanvas } from "./state.ts";
+import { CanvasForm, type CanvasShape } from "./shape.ts";
 import { CanvasSvg } from "./svg.ts";
 
 /** A flag of four colors, 64 by 32 pixels. */
