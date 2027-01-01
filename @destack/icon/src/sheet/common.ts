@@ -195,6 +195,7 @@ export const COMMON: readonly string[] = [
     "paperclip",
     "pause",
     "pencil",
+    "pencil-squiggle",
     "people",
     "percent",
     "person-arms-spread",
