@@ -241,7 +241,7 @@ export const space = defineObject(
             input: schema.object({
                 /** The machine to place it on, by its identifier or its name. */
                 machine: StackTarget.on(
-                    schema.lazy(() => machine.addressSchema),
+                    schema.lazy(() => machine.address.schema),
                     () => machine,
                 ).exactOptional(),
             }),

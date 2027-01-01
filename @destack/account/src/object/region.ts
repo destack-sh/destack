@@ -118,7 +118,7 @@ export const Region = {
         // read the region and refuse an unknown one
         const row = await reader
             .read(region.table)
-            .findFirst({ where: { [region.identify(value)]: value } });
+            .findFirst({ where: { [region.address.identify(value)]: value } });
         if (row === undefined) {
             throw AccountError.of("REGION_NOT_FOUND", `region '${value}' not found`);
         }
