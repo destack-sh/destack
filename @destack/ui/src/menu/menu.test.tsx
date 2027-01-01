@@ -5,6 +5,7 @@ import { createSignal, flush, type JSX } from "@destack/view";
 import { focused, press, render, stubPopovers } from "@destack/view/test";
 import { Autocomplete, AutocompleteInput } from "../autocomplete/index.ts";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from "../dropdown-menu/index.ts";
+import { TOUCH } from "../interaction/index.ts";
 import { mergeProperties } from "../render/index.ts";
 import {
     Menu,
@@ -180,6 +181,29 @@ test("take the items off the page once the menu closed", async () => {
         closed: false,
         items: ["Copy", "Paste", "Delete"],
     });
+});
+
+test("leave a menu's search on touch screens", () => {
+    // open a menu with a search by a finger
+    stubPopovers();
+    vi.spyOn(window, "matchMedia").mockImplementation((media) =>
+        Object.assign(new EventTarget(), {
+            matches: media === TOUCH,
+            media,
+            onchange: null,
+            addListener: () => undefined,
+            removeListener: () => undefined,
+        }),
+    );
+    onTestFinished(() => void vi.restoreAllMocks());
+    const { container } = render(() => (
+        <MenuAutocomplete>
+            <SearchedMenu onSelect={() => undefined} />
+        </MenuAutocomplete>
+    ));
+    open(container);
+
+    expect(document.activeElement?.getAttribute("data-slot")).toBe("menu-content");
 });
 
 test("filter items by a search and run the highlighted one", () => {
