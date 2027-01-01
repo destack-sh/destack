@@ -46,7 +46,7 @@ import { writeClipboard } from "@destack/view/primitives/clipboard";
 import { Timeout } from "@destack/view/primitives/timer";
 import { useDemo } from "./demo";
 import type { Role, Sharing } from "./object";
-import { Face } from "./part";
+import { Face, part } from "./part";
 
 /** The milliseconds the button says that the link is copied. */
 const COPIED_MILLISECONDS = 1600;
@@ -69,10 +69,19 @@ export function ObjectShare(properties: { readonly id: string }) {
     return (
         <Popover>
             <PopoverTrigger
-                render={(attributes) => <Button {...attributes} size="sm" variant="ghost" />}
+                render={(attributes) => (
+                    <Button
+                        {...attributes}
+                        size="sm"
+                        variant="ghost"
+                        aria-label={locale().render(t.context("action")`Share`)}
+                    />
+                )}
             >
                 <Icon icon="user-plus" />
-                {locale().render(t.context("action")`Share`)}
+                <span {...style.attrs(part.wide)}>
+                    {locale().render(t.context("action")`Share`)}
+                </span>
             </PopoverTrigger>
             <PopoverContent align="end" width="wide">
                 <PopoverHeader>
