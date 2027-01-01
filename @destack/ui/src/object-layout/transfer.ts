@@ -14,6 +14,7 @@ import {
     createSignal,
     untrack,
     useActions,
+    useEnvironment,
     useLocale,
     useMount,
 } from "@destack/view";
@@ -134,6 +135,7 @@ export function useObjectLayoutTransfer<Row extends ObjectRow>(
     const shell = useShell();
     const actions = useActions();
     const locale = useLocale();
+    const { scheduler } = useEnvironment();
     const { object, rows, selected, reference } = options;
 
     // read the objects with their titles
@@ -229,7 +231,9 @@ export function useObjectLayoutTransfer<Row extends ObjectRow>(
         // attach the files at once, reporting each that fails
         const outcomes = await Promise.allSettled(
             files.map(async (file) => {
-                const transfer = await Transfer.ofFile(await Drawing.convert(file));
+                const transfer = await scheduler.task(async () =>
+                    Transfer.ofFile(await Drawing.convert(file)),
+                );
                 await actions.run(attachTo, null, { host, transfer });
             }),
         );

@@ -1,11 +1,12 @@
 import { none, principal, through } from "@destack/access";
 import { TestDatabase } from "@destack/db/test";
+import { yieldToEventLoop } from "@destack/environment";
 import { present } from "@destack/schema";
 import { Scope } from "@destack/sync";
 import { expect, onTestFinished, test, vi } from "@destack/test";
 import { ActionRegistry, ViewMountContext } from "@destack/view";
 import { attachTo, createFrom, ShellContext } from "@destack/view/frame";
-import { frameShell, render, testMount, testWorld } from "@destack/view/test";
+import { frameShell, render, testBrowser, testMount, testWorld } from "@destack/view/test";
 import { defineObject, field, file, link, orderable, presentable, Transfer } from "@destack/object";
 import { ObjectRemote } from "@destack/object/client";
 import { DeviceReplica } from "@destack/object/device";
@@ -81,6 +82,35 @@ test("attach files beside a refused one", async () => {
         names: ["a.txt", "c.txt"],
         failures: ["TypeError: 'b.txt' is refused"],
     });
+});
+
+test("count a file as work of the page until attached", async () => {
+    // note the order in which the file is attached and the page is done
+    const { simulation } = testWorld();
+    const order: string[] = [];
+    const actions = new ActionRegistry();
+    actions.handle(attachTo, { run: () => void order.push("attached") });
+    const { container } = render(() => <Reports />, { actions, environment: testBrowser() });
+
+    // drop a file whose text comes later
+    const { promise: text, resolve } = Promise.withResolvers<string>();
+    const dropped = Object.assign(new File([], "a.txt", { type: "text/plain" }), {
+        text: async () => text,
+    });
+    const event = new Event("drop", { bubbles: true, cancelable: true });
+    const dataTransfer = { files: [dropped], types: ["Files"], getData: () => "" };
+    Object.defineProperty(event, "dataTransfer", { value: dataTransfer });
+    present(container.querySelector("[data-item]"), "the row").dispatchEvent(event);
+
+    // give the page some turns to be done before the text comes
+    const done = simulation.idle().then(() => void order.push("done"));
+    for (let turn = 0; turn < 10; turn += 1) {
+        await yieldToEventLoop();
+    }
+    resolve("Candles");
+    await done;
+
+    expect(order).toEqual(["attached", "done"]);
 });
 
 /** A task a person orders. */
