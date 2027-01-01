@@ -14,6 +14,7 @@ import {
 } from "@destack/account/object";
 import {
     Issuer,
+    MachineKey,
     Session,
     type SessionConsent,
     type SessionHost,
@@ -100,6 +101,9 @@ type DeviceObjects = {
     readonly deviceSetting: typeof deviceSetting;
     readonly discovery: typeof discovery;
 };
+
+/** The keychain service of machine keys, by machine. */
+export const MACHINE_KEYS = "app.destack.machine";
 
 /** The file of the device's local objects, in the machine's directory. */
 const DATABASE_FILE = "device.db";
@@ -283,6 +287,7 @@ export class ComputerDevice<
                         logins: local,
                         environment,
                         machine: () => opened.#machine(),
+                        identity: () => opened.#identity(keychain(MACHINE_KEYS)),
                         client: ComputerDevice.#registration(environment),
                     }),
                 { ...file, local },
@@ -360,6 +365,21 @@ export class ComputerDevice<
             .where(eq(computer.table.scope, this.id));
 
         return schema.identifier("machine").parse(present(recorded, "the machine's record").id);
+    }
+
+    /** Read the key of this computer's enrolled machine, absent before the machine enrolled. */
+    async #identity(keys: Keychain): Promise<MachineKey | undefined> {
+        // read the machine's record
+        const [recorded] = await this.database
+            .select({ id: computer.table.machineId, enrollment: computer.table.enrollment })
+            .from(computer.table)
+            .where(eq(computer.table.scope, this.id));
+        const { id, enrollment } = present(recorded, "the machine's record");
+        if (enrollment?.status !== "enrolled") {
+            return undefined;
+        }
+
+        return new MachineKey(schema.identifier("machine").parse(id), keys, this.environment);
     }
 
     /** Describe the client a sign-in here registers, with its system when Client Hints list it. */
