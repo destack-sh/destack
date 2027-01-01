@@ -96,10 +96,11 @@ function BackupListItem(
 
     return (
         <ObjectListItem {...omit(properties, "packages")}>
-            <ObjectListItemControl />
-            <ObjectListItemIcon>
-                <Icon icon="database-backup" />
-            </ObjectListItemIcon>
+            <ObjectListItemControl>
+                <ObjectListItemIcon>
+                    <Icon icon="database-backup" />
+                </ObjectListItemIcon>
+            </ObjectListItemControl>
             <ObjectListItemContent>
                 <ObjectListItemTitle xstyle={[styles.title, isFailed() && styles.failed]}>
                     <BackupTitle row={properties.item} />

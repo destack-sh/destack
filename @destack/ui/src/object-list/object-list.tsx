@@ -79,7 +79,7 @@ import { ObjectListItemSubtitle } from "./end.tsx";
 import { ObjectGroupTitle } from "../object-group/index.ts";
 import { Value } from "../value-field/index.ts";
 import { type ElementProperties, mergeProperties, renderElement } from "../render/index.ts";
-import { bandMarker, contentMarker } from "./marker.stylex.ts";
+import { bandMarker, contentMarker, controlMarker } from "./marker.stylex.ts";
 import { cellMarker } from "../grid-list/marker.stylex.ts";
 import type { TreeRow } from "../tree/index.ts";
 
@@ -97,6 +97,13 @@ const BYLINE = ":has(> [data-slot=object-list-item-byline])";
 
 /** The list width at which values move below the title. */
 const STACKED = "@container object-list (width <= 28rem)";
+
+/** A list whose rows start with a column for a fold or a checkbox. */
+const LED =
+    ":has([data-slot=object-list-item-fold], :not([data-slot=object-list-item-control]) > [data-slot=object-list-item-check])";
+
+/** What leads a row with an avatar. */
+const AVATAR = ":has([data-slot=avatar])";
 
 /** The width a nested object indents by: an icon and the gap after it. */
 const LEVEL = `calc(${icon.base} + ${space.rowGap})`;
@@ -207,15 +214,18 @@ const styles = style.create({
         // scroll the room above the rows away with them, as a heading sticks below a padding
         "::before": { content: "''", display: "block", flexShrink: 0, height: space[2] },
     },
-    // sit in the page's flow, hanging the inset and checkbox so icons line up with the text
+    // sit in the page's flow, hanging the inset and a first column so icons line up with the text
     flow: {
         flexGrow: 0,
         paddingInline: 0,
         paddingBlockEnd: 0,
         "::before": { display: "none" },
         marginInlineStart: {
-            default: `calc(-1 * (${space.rowInset} + ${icon.base} + ${space.rowGap}))`,
-            [media.pointerCoarse]: `calc(-1 * ${space.rowInset})`,
+            default: `calc(-1 * ${space.rowInset})`,
+            [LED]: {
+                default: `calc(-1 * (${space.rowInset} + ${icon.base} + ${space.rowGap}))`,
+                [media.pointerCoarse]: `calc(-1 * ${space.rowInset})`,
+            },
         },
         marginInlineEnd: `calc(-1 * ${space.rowInset})`,
     },
@@ -252,13 +262,42 @@ const styles = style.create({
             [style.when.ancestor(":focus", cellMarker)]: 1,
         },
     },
-    // keep one place for a row's fold or checkbox
+    // stack the checkbox over what leads the row
     control: {
-        display: "inline-flex",
-        justifyContent: "center",
+        display: "inline-grid",
         flexShrink: 0,
-        width: icon.base,
+        // stand beside the first line of a row of several
+        alignSelf: { default: null, [AVATAR]: { default: null, [STACKED]: "flex-start" } },
+        marginBlockStart: { default: null, [AVATAR]: { default: null, [STACKED]: space[2] } },
     },
+    lead: {
+        gridArea: "1 / 1",
+        display: "inline-flex",
+        opacity: {
+            default: 1,
+            [style.when.ancestor(":hover", cellMarker)]: { default: null, [media.hover]: 0 },
+        },
+    },
+    covered: {
+        opacity: 0,
+    },
+    // draw a checkbox as round and as large as the avatar in the same place
+    box: {
+        width: { default: null, [style.when.ancestor(AVATAR, controlMarker)]: size[1] },
+        height: { default: null, [style.when.ancestor(AVATAR, controlMarker)]: size[1] },
+        borderRadius: { default: null, [style.when.ancestor(AVATAR, controlMarker)]: radius.full },
+    },
+    // center the checkbox on the icon, past the indent
+    covering: (depth: number) => ({
+        gridArea: "1 / 1",
+        alignItems: "center",
+        width: "auto",
+        marginInlineStart: indentAt(depth, LEVEL),
+        opacity: {
+            default: 0,
+            [style.when.ancestor(":hover", cellMarker)]: { default: null, [media.hover]: 1 },
+        },
+    }),
     // leave the rows the checkbox's room under a finger, which selects from the menu
     idle: {
         display: { default: "inline-flex", [media.pointerCoarse]: "none" },
@@ -1062,25 +1101,41 @@ export function ObjectListItemMeta(properties: ObjectListItemMetaProperties): JS
     );
 }
 
-/** Render a row's fold, with its checkbox in the same place once objects are selected. */
-export function ObjectListItemControl(): JSX.Element {
+/** Render a row's fold, then its icon or avatar with the checkbox in the same place. */
+export function ObjectListItemControl(properties: {
+    /** The icon or avatar. */
+    readonly children: JSX.Element;
+}): JSX.Element {
     const item = present(useContext(ItemContext), "a list's row around the control");
-    const isFolding = () => item.isParent && !item.isSelecting;
 
     return (
-        <span
-            data-slot="object-list-item-control"
-            {...style.attrs(styles.control, !item.isNested && !item.isSelecting && styles.idle)}
-        >
-            <Show when={isFolding()} fallback={<ObjectListItemCheck />}>
-                <ObjectListItemFold />
-            </Show>
-        </span>
+        <>
+            <ObjectListItemFold />
+            <span
+                data-slot="object-list-item-control"
+                {...style.attrs(controlMarker, styles.control)}
+            >
+                <span
+                    data-slot="object-list-item-lead"
+                    {...style.attrs(
+                        styles.lead,
+                        transition.reveal,
+                        item.isSelected && styles.covered,
+                    )}
+                >
+                    {properties.children}
+                </span>
+                <ObjectListItemCheck xstyle={styles.covering(item.depth)} />
+            </span>
+        </>
     );
 }
 
 /** Render the checkbox that selects the object of the row around it. */
-export function ObjectListItemCheck(): JSX.Element {
+export function ObjectListItemCheck(properties: {
+    /** The place, a column of its own by default. */
+    readonly xstyle?: style.Styles;
+}): JSX.Element {
     const item = useContext(ItemContext);
     if (item === null) {
         throw new TypeError("an item check needs a list's row around it");
@@ -1092,6 +1147,7 @@ export function ObjectListItemCheck(): JSX.Element {
             {...style.attrs(
                 styles.check,
                 transition.reveal,
+                properties.xstyle,
                 item.isSelected && styles.shown,
                 !item.isSelecting && styles.idle,
             )}
@@ -1101,6 +1157,7 @@ export function ObjectListItemCheck(): JSX.Element {
                 aria-label={item.label}
                 checked={item.isSelected}
                 onClick={(event) => item.onPick(event.shiftKey)}
+                xstyle={styles.box}
             />
         </span>
     );

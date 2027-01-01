@@ -169,3 +169,42 @@ export const objectLayoutListLettersPhone = defineScenario({
         },
     ],
 });
+
+/** The avatar of the first letter. */
+const LEAD = {
+    css: "[role=row]:has([data-slot=object-list-item-unread]) [data-slot=object-list-item-lead]",
+} as const;
+
+/** Select the first letter by the keyboard. */
+const SELECTION = [
+    { press: "j", then: [{ style: "opacity", of: LEAD, is: "1" }] },
+    {
+        press: "x",
+        then: [
+            { count: { text: "1 selected" }, is: 1 },
+            { style: "opacity", of: LEAD, is: "0" },
+            { count: { role: "img", name: "Unread" }, is: 1 },
+        ],
+    },
+] as const;
+
+/** Select an unread letter, whose checkbox stands in place of the avatar. */
+export const objectLayoutListSelect = defineScenario({
+    of: wiki,
+    interaction: viewInteraction,
+    name: "select",
+    from: objectLayoutListLetters,
+    parameters: {},
+    when: SELECTION,
+});
+
+/** Select an unread letter on a phone. */
+export const objectLayoutListSelectPhone = defineScenario({
+    of: wiki,
+    interaction: viewInteraction,
+    name: "selectPhone",
+    from: objectLayoutListLettersPhone,
+    globals: { device: "phone" },
+    parameters: {},
+    when: SELECTION,
+});

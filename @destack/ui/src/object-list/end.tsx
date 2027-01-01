@@ -1,6 +1,5 @@
 import * as style from "@destack/style";
 import { media } from "@destack/style/media.stylex";
-import { transition } from "@destack/theme/motion";
 import { text } from "@destack/theme/text";
 import { color, icon, size, space, swatch, weight } from "@destack/theme/tokens.stylex";
 import { t } from "@destack/locale";
@@ -17,7 +16,6 @@ import {
     type ObjectFieldValueProperties,
     useValueType,
 } from "../value-field/index.ts";
-import { cellMarker } from "../grid-list/marker.stylex.ts";
 import { contentMarker, endMarker } from "./marker.stylex.ts";
 
 /** The words of a value, which hide before the value does. */
@@ -85,25 +83,16 @@ const HIDDEN = "inset(50%)";
 
 /** The styles of a row's title and values. */
 const styles = style.create({
-    // stand in the checkbox's place, else in the row's inset under a finger
+    // stand in the row's inset
     unread: {
         position: "absolute",
-        insetInlineStart: {
-            default: `calc(${space.rowInset} + (${icon.base} - ${DOT}) / 2)`,
-            [media.pointerCoarse]: 0,
-        },
+        insetInlineStart: `calc((${space.rowInset} - ${DOT}) / 2)`,
         // stand beside the avatar
         insetBlockStart: {
             default: null,
             [STACKED]: `calc(${space[2]} + (${size[1]} - ${DOT}) / 2)`,
         },
         display: "inline-flex",
-        opacity: {
-            default: 1,
-            [style.when.ancestor(":hover", cellMarker)]: { default: null, [media.hover]: 0 },
-            [style.when.ancestor(":focus", cellMarker)]: { default: 0, [media.pointerCoarse]: 1 },
-            [style.when.ancestor("[aria-selected=true]", cellMarker)]: 0,
-        },
         pointerEvents: "none",
     },
     // wrap the values below the title
@@ -127,11 +116,6 @@ const styles = style.create({
         inlineSize: DOT,
         blockSize: DOT,
         backgroundColor: swatch.blueSolid,
-    },
-    // stand beside the first line of a row of several
-    avatar: {
-        alignSelf: { default: null, [STACKED]: "flex-start" },
-        marginBlockStart: { default: null, [STACKED]: space[2] },
     },
     // line up in a column, else open the line above the title
     byline: {
@@ -369,7 +353,7 @@ export function ObjectListItemAvatar(
             when={properties.text === undefined ? reference() : undefined}
             fallback={<NameAvatar name={name()} />}
         >
-            {(found) => <ObjectAvatar size="sm" reference={found()} xstyle={styles.avatar} />}
+            {(found) => <ObjectAvatar size="sm" reference={found()} />}
         </Show>
     );
 }
@@ -387,7 +371,6 @@ function NameAvatar(properties: {
             color={name() === "" ? undefined : Hue.of(name())}
             role="img"
             aria-hidden="true"
-            xstyle={styles.avatar}
         >
             <AvatarFallback>{Avatar.initials(name(), "sm")}</AvatarFallback>
         </Avatar>
@@ -403,7 +386,7 @@ export function ObjectListItemUnread(): JSX.Element {
             data-slot="object-list-item-unread"
             role="img"
             aria-label={locale().render(t.context("label")`Unread`)}
-            {...style.attrs(styles.unread, transition.reveal)}
+            {...style.attrs(styles.unread)}
         >
             <CounterBadge
                 aria-hidden="true"

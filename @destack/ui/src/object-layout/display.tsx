@@ -721,20 +721,19 @@ export function ObjectLayoutListItem(properties: ObjectLayoutListItemProperties)
 
     return (
         <ObjectListItem {...omit(properties, "item", "depth", "onPick", "children", "byline")}>
-            {/* Fold or check */}
-            <ObjectListItemControl />
-
-            {/* Icon, indented under the parent, in whose place a flat list shows the byline */}
-            <Show
-                when={isByline() && !properties.isNested ? undefined : display.object}
-                fallback={
-                    <ObjectListItemAvatar {...value(byline ?? "")} text={properties.byline} />
-                }
-            >
-                <ObjectListItemIcon>
-                    <ObjectRowIcon object={display.object} row={properties.item} />
-                </ObjectListItemIcon>
-            </Show>
+            {/* Fold, then the icon under the parent, in whose place a flat list shows the byline */}
+            <ObjectListItemControl>
+                <Show
+                    when={isByline() && !properties.isNested ? undefined : display.object}
+                    fallback={
+                        <ObjectListItemAvatar {...value(byline ?? "")} text={properties.byline} />
+                    }
+                >
+                    <ObjectListItemIcon>
+                        <ObjectRowIcon object={display.object} row={properties.item} />
+                    </ObjectListItemIcon>
+                </Show>
+            </ObjectListItemControl>
             <ObjectListItemContent>
                 {/* Unread mark, then who it is from */}
                 <Show when={display.object.isUnread(properties.item, context())}>

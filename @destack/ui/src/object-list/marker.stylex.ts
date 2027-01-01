@@ -8,3 +8,6 @@ export const contentMarker = defineMarker();
 
 /** A value at a row's end, whose words give way to the title before it does. */
 export const endMarker = defineMarker();
+
+/** What leads a row, whose checkbox takes the shape of an avatar there. */
+export const controlMarker = defineMarker();
