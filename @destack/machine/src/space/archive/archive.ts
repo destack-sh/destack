@@ -293,49 +293,51 @@ export class SpaceArchive {
 
     /** Push a tagged archive (`deleted` or `moved`) so regional purge cleans it after retention. */
     async tag(position: SpacePosition, tag: "deleted" | "moved"): Promise<void> {
-        // retry once on ARCHIVE_CONFLICT so a stale ETag never drops a retention tag
-        try {
-            const databases = await this.#collectDatabases();
-            if (databases === undefined) {
-                return;
-            }
-            for (let attempt = 0; attempt < 2; attempt += 1) {
-                const existing = await this.#store.read();
-                const current = existing?.index.current;
-                if (
-                    current?.tag === tag &&
-                    SpacePosition.compare(current.position, position) >= 0
-                ) {
+        // serialize against in-flight snapshot copies and retry once on ARCHIVE_CONFLICT
+        await this.#flushGate.run(async () => {
+            try {
+                const databases = await this.#collectDatabases();
+                if (databases === undefined) {
                     return;
                 }
-                if (
-                    current !== null &&
-                    current !== undefined &&
-                    current.position.epoch > position.epoch
-                ) {
-                    return;
-                }
-                try {
-                    const pushed = await this.#store.base({
-                        position,
-                        databases,
-                        mode: "current",
-                        expected: existing,
-                        tag,
-                    });
-                    this.#snapshot = pushed.snapshot;
-
-                    return;
-                } catch (error) {
-                    if (attempt === 0 && MachineError.is(error, "ARCHIVE_CONFLICT")) {
-                        continue;
+                for (let attempt = 0; attempt < 2; attempt += 1) {
+                    const existing = await this.#store.read();
+                    const current = existing?.index.current;
+                    if (
+                        current?.tag === tag &&
+                        SpacePosition.compare(current.position, position) >= 0
+                    ) {
+                        return;
                     }
-                    throw error;
+                    if (
+                        current !== null &&
+                        current !== undefined &&
+                        current.position.epoch > position.epoch
+                    ) {
+                        return;
+                    }
+                    try {
+                        const pushed = await this.#store.base({
+                            position,
+                            databases,
+                            mode: "current",
+                            expected: existing,
+                            tag,
+                        });
+                        this.#snapshot = pushed.snapshot;
+
+                        return;
+                    } catch (error) {
+                        if (attempt === 0 && MachineError.is(error, "ARCHIVE_CONFLICT")) {
+                            continue;
+                        }
+                        throw error;
+                    }
                 }
+            } finally {
+                this.#store.wal.closeAll();
             }
-        } finally {
-            this.#store.wal.closeAll();
-        }
+        });
     }
 
     /** Confirm the bucket's live index matches our last archived flush with zero pending writes. */

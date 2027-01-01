@@ -3399,6 +3399,83 @@ test("fence a space moved between read and start", async () => {
     });
 });
 
+test("serialize tag behind an in-flight snapshot copy", async () => {
+    // pause the first snapshot copyFile while the WAL read transaction is open
+    const host = testHost();
+    const copyStarted = Promise.withResolvers<void>();
+    const releaseCopy = Promise.withResolvers<void>();
+    let copyCount = 0;
+    const files: typeof host.files = {
+        ...host.files,
+        copyFile: async (source, destination) => {
+            copyCount += 1;
+            if (copyCount === 1) {
+                copyStarted.resolve();
+                await releaseCopy.promise;
+            }
+
+            return await host.files.copyFile(source, destination);
+        },
+    };
+
+    // create a space archive backed by the paused file system
+    await using simulation = new Simulation({
+        ...testSimulationOptions(),
+        seed: 73,
+        start: 1_700_000_000_000,
+    });
+    const world = { ...simulation.environment("archive-tag-gate"), files };
+    const bucket = new FaultBucket(world);
+    const spaceDirectory = await host.files.makeTemporaryDirectory("archive-tag-gate-");
+    onTestFinished(() => host.files.remove(spaceDirectory, { recursive: true }));
+    const mainPath = join(spaceDirectory, "main.sqlite");
+    const scope = TelemetryScope.of(import.meta.destack.package, world.telemetry);
+    const database = await connectBunSqlite(mainPath, testMainDb, { environment: world });
+    onTestFinished(() => database.close());
+    await database.migrate(testMainDb.tables, { scope: SPACE_ID });
+    const archive = new SpaceArchive({
+        bucket,
+        environment: world,
+        spaceId: SPACE_ID,
+        mainPath,
+        spaceDirectory,
+        databases: () => Promise.resolve([]),
+        extraDestination: (name) => join(spaceDirectory, name),
+        scope,
+        onFenced: () => undefined,
+    });
+
+    // start an archive snapshot and tag while its copyFile is in flight
+    await archive.start(database, { epoch: 1, sequence: 0 });
+    const syncing = archive.sync();
+    await copyStarted.promise;
+    let isTagged = false;
+    const tagging = archive.tag({ epoch: 1, sequence: 99 }, "deleted").then(() => {
+        isTagged = true;
+    });
+    await Promise.resolve();
+    const isTaggedDuringCopy = isTagged;
+    releaseCopy.resolve();
+    await Promise.all([syncing, tagging]);
+
+    // confirm the tagged archive landed without SQLITE_LOCKED
+    const store = new SpaceArchiveStore(bucket, world, SPACE_ID);
+    const index = await store.read();
+    await archive.close();
+
+    expect({
+        isTaggedDuringCopy,
+        isTagged,
+        tag: index?.index.current?.tag,
+        sequence: index?.index.current?.position.sequence,
+    }).toEqual({
+        isTaggedDuringCopy: false,
+        isTagged: true,
+        tag: "deleted",
+        sequence: 99,
+    });
+});
+
 /** Look up the scoped SQLite table name for `noteTable` on a raw connection. */
 function rawNoteTable(handle: Database): string {
     const row = handle
