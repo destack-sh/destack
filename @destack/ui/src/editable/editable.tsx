@@ -361,6 +361,7 @@ export const Editable = defineComponent({
         const editable = new EditableState(properties, useFieldState());
         const rest = omit(
             properties,
+            "aria-label",
             "value",
             "defaultValue",
             "onValueChange",
@@ -573,7 +574,9 @@ function EditableText(properties: EditableInputProperties): JSX.Element {
         ...editable.field?.attributes(),
         "data-slot": "editable-input",
         get "aria-label"() {
-            return editable.field === null ? locale().render(t.context("label")`Text`) : undefined;
+            return editable.field === null
+                ? (editable.properties["aria-label"] ?? locale().render(t.context("label")`Text`))
+                : undefined;
         },
         get placeholder() {
             return editable.properties.placeholder;
