@@ -1,5 +1,4 @@
 import type { JsonCondition } from "@destack/db";
-import type { IconName } from "@destack/icon";
 import { t } from "@destack/locale";
 import {
     Choice,
@@ -12,9 +11,7 @@ import {
 } from "@destack/object";
 import { canonicalize, present } from "@destack/schema";
 import * as style from "@destack/style";
-import { media } from "@destack/style/media.stylex";
 import { ObjectReference, ObjectTypeReference } from "@destack/sync";
-import { transition } from "@destack/theme/motion";
 import { color, icon, radius, size, space, weight } from "@destack/theme/tokens.stylex";
 import {
     type Accessor,
@@ -34,6 +31,13 @@ import {
 import { ObjectAvatar, ObjectTitle } from "../avatar/index.ts";
 import { Button, type ButtonProperties } from "../button/index.ts";
 import { ChoiceIcon } from "../choice-icon/index.ts";
+import {
+    ContextMenu,
+    ContextMenuContent,
+    ContextMenuItem,
+    ContextMenuMedia,
+    ContextMenuTrigger,
+} from "../context-menu/index.ts";
 import { Icon } from "../icon/index.ts";
 import { Item, ItemContent, ItemGroup, ItemMedia } from "../item/index.ts";
 import { useObjectFilter } from "../object-filter/index.ts";
@@ -45,8 +49,6 @@ import {
 } from "../object-properties/index.ts";
 import { ObjectTag, type ObjectTagRow } from "../object-tags/index.ts";
 import { contentOr } from "../render/index.ts";
-import { Hint } from "../tooltip/index.ts";
-import { row } from "./marker.stylex.ts";
 
 /** The most values a facet shows at first, as few as a person compares at a glance. */
 const FEW_VALUES = 6;
@@ -99,30 +101,6 @@ const styles = style.create({
         color: color.foreground,
         fontVariantNumeric: "tabular-nums",
     },
-    // leave the bar's place to the actions while a person points at the row
-    resting: {
-        opacity: {
-            default: 1,
-            [media.hover]: {
-                default: 1,
-                [style.when.ancestor(":hover", row)]: 0,
-                [style.when.ancestor(":has(:focus-visible)", row)]: 0,
-            },
-        },
-    },
-    // stand over the bar, before the count
-    actions: (length: number) => ({
-        position: "absolute",
-        insetBlock: 0,
-        insetInlineEnd: `calc(${space[4]} + max(${size[2]}, ${String(length)}ch) + ${space[1]})`,
-        display: { default: "none", [media.hover]: "flex" },
-        alignItems: "center",
-        opacity: {
-            default: 0,
-            [style.when.ancestor(":hover", row)]: 1,
-            [style.when.ancestor(":has(:focus-visible)", row)]: 1,
-        },
-    }),
 });
 
 /** A facet, which its parts read. */
@@ -304,7 +282,7 @@ export function FacetList(properties: {
     );
 }
 
-/** Render the row of a value: a click adds it to the filter, its actions take it alone or out. */
+/** Render the row of a value: a click adds the value to the filter, a menu leaves only or none. */
 export function FacetValue(properties: {
     /** The parts of the row's button. */
     readonly children?: JSX.Element;
@@ -329,41 +307,60 @@ export function FacetValue(properties: {
     };
 
     return (
-        <FacetItem count={value().count} most={most()} total={state.facet.total} choice={choice()}>
-            <FacetButton
-                onClick={() =>
-                    filter.toggleValue(state.facet.name, value().value, choice() === "excluded")
-                }
-            >
-                {contentOr(properties, () => (
-                    <>
-                        <FacetIcon />
-                        <FacetLabel />
-                        <FacetBar />
-                        <FacetCount />
-                    </>
-                ))}
-            </FacetButton>
-            <FacetActions>
-                <FacetAction
-                    icon="circle-dot"
-                    title={locale().render(t.context("action")`Only this`)}
-                    onClick={() =>
+        <ContextMenu>
+            <ContextMenuTrigger>
+                <FacetItem
+                    count={value().count}
+                    most={most()}
+                    total={state.facet.total}
+                    choice={choice()}
+                >
+                    <FacetButton
+                        onClick={() =>
+                            filter.toggleValue(
+                                state.facet.name,
+                                value().value,
+                                choice() === "excluded",
+                            )
+                        }
+                    >
+                        {contentOr(properties, () => (
+                            <>
+                                <FacetIcon />
+                                <FacetLabel />
+                                <FacetBar />
+                                <FacetCount />
+                            </>
+                        ))}
+                    </FacetButton>
+                </FacetItem>
+            </ContextMenuTrigger>
+            <ContextMenuContent>
+                <ContextMenuItem
+                    onSelect={() =>
                         filter.choose(state.facet.name, {
                             values: [value().value],
                             isExcluded: false,
                         })
                     }
-                />
+                >
+                    <ContextMenuMedia>
+                        <Icon icon="list-filter" />
+                    </ContextMenuMedia>
+                    {locale().render(t.context("action")`Show only`)}
+                </ContextMenuItem>
                 <Show when={filter.isExcludable(state.facet.name, value().value)}>
-                    <FacetAction
-                        icon="circle-slash"
-                        title={locale().render(t.context("action")`Leave out`)}
-                        onClick={() => filter.toggleValue(state.facet.name, value().value, true)}
-                    />
+                    <ContextMenuItem
+                        onSelect={() => filter.toggleValue(state.facet.name, value().value, true)}
+                    >
+                        <ContextMenuMedia>
+                            <Icon icon="eye-off" />
+                        </ContextMenuMedia>
+                        {locale().render(t.context("action")`Exclude`)}
+                    </ContextMenuItem>
                 </Show>
-            </FacetActions>
-        </FacetItem>
+            </ContextMenuContent>
+        </ContextMenu>
     );
 }
 
@@ -444,7 +441,7 @@ export function FacetItem(
             <div
                 data-slot="facet-item"
                 data-choice={properties.choice}
-                {...style.attrs(row, styles.item)}
+                {...style.attrs(styles.item)}
             >
                 {properties.children}
             </div>
@@ -599,7 +596,7 @@ export function FacetBar(): JSX.Element {
     const share = () => state.count / Math.max(state.most, 1);
 
     return (
-        <span aria-hidden="true" {...style.attrs(styles.track, styles.resting, transition.reveal)}>
+        <span aria-hidden="true" {...style.attrs(styles.track)}>
             <span {...style.attrs(styles.bar, styles.share(share()))} />
         </span>
     );
@@ -616,50 +613,6 @@ export function FacetCount(): JSX.Element {
         <span {...style.attrs(styles.count, styles.digits(digits()))}>
             {locale().number(state.count)}
         </span>
-    );
-}
-
-/** Render the actions of a row, shown while a person points at it or is in it. */
-export function FacetActions(properties: {
-    /** The actions. */
-    readonly children: JSX.Element;
-}): JSX.Element {
-    // stand before the count
-    const state = useFacetItem();
-    const locale = useLocale();
-    const digits = () => locale().number(state.total).length;
-
-    return (
-        <div {...style.attrs(styles.actions(digits()), transition.reveal)}>
-            {properties.children}
-        </div>
-    );
-}
-
-/** Render an action of a row as an icon with a hint. */
-export function FacetAction(properties: {
-    /** The icon. */
-    readonly icon: IconName;
-    /** What it does. */
-    readonly title: string;
-    /** Handle a click. */
-    readonly onClick: () => void;
-}): JSX.Element {
-    return (
-        <Hint text={properties.title}>
-            {(attributes) => (
-                <Button
-                    {...attributes}
-                    variant="ghost"
-                    size="sm"
-                    isIconOnly
-                    aria-label={properties.title}
-                    onClick={() => properties.onClick()}
-                >
-                    <Icon icon={properties.icon} />
-                </Button>
-            )}
-        </Hint>
     );
 }
 

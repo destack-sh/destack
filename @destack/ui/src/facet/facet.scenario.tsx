@@ -84,12 +84,14 @@ export const facetStages = defineScenario({
             click: { role: "button", name: "Idea 2" },
             then: [{ count: { text: '{"stage":{"in":["done","idea"]}}' }, is: 1 }],
         },
+        { click: { role: "button", name: "Done 3" }, button: "secondary" },
         {
-            click: { role: "button", name: "Only this", nth: 1 },
+            click: { role: "menuitem", name: "Show only" },
             then: [{ count: { css: "[data-choice=included]" }, is: 1 }],
         },
+        { click: { role: "button", name: "No stage 1" }, button: "secondary" },
         {
-            click: { role: "button", name: "Leave out", nth: 0 },
+            click: { role: "menuitem", name: "Exclude" },
             then: [{ count: { css: "[data-choice=excluded]" }, is: 1 }],
         },
         {
@@ -133,8 +135,9 @@ export const facetBoolean = defineScenario({
             click: { role: "button", name: "Private 2" },
             then: [{ count: { text: '{"isPublished":false}' }, is: 1 }],
         },
+        { click: { role: "button", name: "Private 2" }, button: "secondary" },
         {
-            click: { role: "button", name: "Leave out", nth: 0 },
+            click: { role: "menuitem", name: "Exclude" },
             then: [
                 { count: { text: '{"isPublished":{"OR":[{"ne":false},{"isNull":true}]}}' }, is: 1 },
             ],
