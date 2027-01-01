@@ -303,6 +303,12 @@
             "locations": ["src/setting/display.ts"],
             "translation": "Claro"
         },
+        "32dfwsrmvb21c": {
+            "source": "Send to…",
+            "context": "action",
+            "locations": ["src/frame/shell.tsx"],
+            "translation": "Enviar para…"
+        },
         "32tzkibm3lcgy": {
             "source": "app",
             "context": "label",

@@ -106,6 +106,7 @@ function showBoard(options: {
     const [revision, revise] = createSignal<string | undefined>(undefined);
     const frame = new Frame({
         isOwn: false,
+        send: () => undefined,
         add: async () => await Promise.resolve(false),
         page: null,
         navigate: () => {},
@@ -464,6 +465,7 @@ test("keep an app that shows while its update waits for a lost server", async ()
 function emptyFrame(): Frame {
     return new Frame({
         isOwn: false,
+        send: () => undefined,
         add: async () => await Promise.resolve(false),
         page: null,
         navigate: () => {},

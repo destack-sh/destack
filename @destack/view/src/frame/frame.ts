@@ -30,7 +30,13 @@ import { StatusRegistry, type StatusEntry } from "../status/status.ts";
 import type { SettingPreview } from "../setting/preview.ts";
 import type { PageAuthorization } from "../browser/authorization.ts";
 import type { PageWindow, WindowSize } from "../page/window.ts";
-import { type Choice, Keybinding, type ObjectAppearance, ObjectSync } from "@destack/object";
+import {
+    type Choice,
+    Keybinding,
+    type ObjectAppearance,
+    ObjectSync,
+    type Transfer,
+} from "@destack/object";
 import { MenuChoice } from "../page/menu.ts";
 import type { LocationChange, LocationState } from "../location/location.ts";
 import type { Log } from "@destack/telemetry";
@@ -96,6 +102,8 @@ export interface FrameShell {
     readonly principals: () => Promise<readonly Choice[]>;
     /** Add a package that the app needs to the space, false once the person declines. */
     readonly add: (id: PackageId) => Promise<boolean>;
+    /** Send objects and content of the app to another app, which the person chooses. */
+    readonly send: (transfer: Transfer, anchor: FrameRect | null) => void;
     /** Show a toast of the app where the person is, one with a button until the signal aborts. */
     readonly toast: (toast: FrameToast, signal: AbortSignal) => Promise<ToastOutcome>;
     /** Dismiss a toast of the app. */
@@ -439,6 +447,13 @@ export class Frame {
             "installation.add": async ({ package: id }) => ({
                 isAdded: await this.#shell.add(id),
             }),
+            "transfer.send": ({
+                transfer,
+                anchor,
+            }: {
+                readonly transfer: Transfer;
+                readonly anchor: FrameRect | null;
+            }) => this.#shell.send(transfer, anchor === null ? null : this.#toWindow(anchor)),
             "action.follow": ({ action }) => this.#running.follow(action),
             "action.unfollow": ({ action }) => this.#running.unfollow(action),
             "action.set": ({ action, status }) => this.#running.set(action, status),

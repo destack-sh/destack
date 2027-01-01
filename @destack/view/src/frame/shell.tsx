@@ -3,9 +3,11 @@ import { Keyboard, t } from "@destack/locale";
 import {
     type Choice,
     currentObject,
+    selectedObjects,
     defineAction,
     type ObjectAppearance,
     ObjectConnectionState,
+    type Transfer,
 } from "@destack/object";
 import type { PackageId } from "@destack/package";
 import { type DeclarationKey, DeclarationReference } from "@destack/package/declare";
@@ -104,6 +106,16 @@ export const copyLink = defineAction({
     input: { object: currentObject },
 });
 
+/** Send the objects the person selected, or the one they are on, to an app they choose. */
+export const sendTo = defineAction({
+    name: "object.sendTo",
+    title: t.context("action")`Send to…`,
+    category: t.context("title")`Edit`,
+    icon: "send",
+    keybinding: "mod+shift+e",
+    input: { objects: selectedObjects },
+});
+
 /** The shell around an app as the app sees it: what the app tells it and asks of it. */
 export class Shell {
     /** The shell's origin, which serves the space's Home at its root. */
@@ -148,6 +160,8 @@ export class Shell {
     readonly #confirmation = Promise.withResolvers<string | null>();
     /** The menu the shell shows for the app, null while none is open. */
     #menu: ShellMenu | null = null;
+    /** The end of the last menu, which the focus returns to the app with. */
+    #closing: Promise<void> = Promise.resolve();
     /** The number of open dialogs and sheets covering the app. */
     #covers = 0;
     /** The early keys waiting for a field. */
@@ -361,6 +375,11 @@ export class Shell {
         return address?.origin === this.origin ? ObjectPath.from(address.pathname) : undefined;
     }
 
+    /** Write the address at the shell's origin that shows an object. */
+    address(object: ObjectReference): string {
+        return `${this.origin}${ObjectPath.of(object)}`;
+    }
+
     /** Leave the shell's page for the app's requests to its person. */
     authorize(authorization: PageAuthorization): void {
         // request without an installation, which the shell knows by the frame
@@ -513,6 +532,18 @@ export class Shell {
         });
     }
 
+    /** Read the title of an object of any app once, null when missing. */
+    async title(object: ObjectReference): Promise<string | null> {
+        return await createRoot(async (dispose) => {
+            // follow how the object shows until the shell answers
+            const appearance = this.appearance(object);
+            const shown = await until(() => ({ title: appearance()?.title ?? null }));
+            dispose();
+
+            return shown.title;
+        });
+    }
+
     /** Follow an object through the shell, in one message with the others of this task. */
     #follow(object: ObjectReference): void {
         // send them once the task ends
@@ -565,7 +596,14 @@ export class Shell {
     }
 
     /** Show a menu over the shell at a box in the app, serving it until the person closes it. */
-    async menu(anchor: FrameRect, source: MenuSource): Promise<void> {
+    menu(anchor: FrameRect, source: MenuSource): Promise<void> {
+        this.#closing = this.#show(anchor, source);
+
+        return this.#closing;
+    }
+
+    /** Ask the shell to draw a menu, and serve the menu until it closes. */
+    async #show(anchor: FrameRect, source: MenuSource): Promise<void> {
         // close the menu before, as an app has one menu at a time
         this.#menu?.close();
 
@@ -637,6 +675,18 @@ export class Shell {
     /** Stop showing a status of the app. */
     hideStatus(status: DeclarationReference): void {
         this.#channel.notify("status.hide", { status });
+    }
+
+    /** Send objects and content to an app the person chooses, in a menu at an element. */
+    async send(transfer: Transfer, element: Element | null): Promise<void> {
+        // read the box of the element
+        const box = element?.getBoundingClientRect();
+        const anchor =
+            box === undefined ? null : { x: box.x, y: box.y, width: box.width, height: box.height };
+
+        // wait for the menu it was chosen in, which returns the focus to the app
+        await this.#closing;
+        this.#channel.notify("transfer.send", { transfer, anchor });
     }
 
     /** Show a toast of the app where the person is, answering how it left. */
@@ -1076,6 +1126,21 @@ function connect(shell: Shell, host: ViewHost, sync: SyncState, signal: AbortSig
         },
     });
     signal.addEventListener("abort", stop, { once: true });
+
+    // send what the person selected to another app
+    const stopSending = actions.handle(sendTo, {
+        run: async ({ element, values }) => {
+            // read the title of each object
+            const objects = await Promise.all(
+                [values.objects].flat().map(async (object) => ({
+                    object,
+                    title: (await shell.title(object)) ?? shell.address(object),
+                })),
+            );
+            await shell.send({ objects, content: {} }, element);
+        },
+    });
+    signal.addEventListener("abort", stopSending, { once: true });
 
     // tell a framing shell about focus and height
     if (host.kind === "frame") {

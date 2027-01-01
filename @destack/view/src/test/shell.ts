@@ -43,6 +43,7 @@ export async function frameShell(path: string) {
     const channel = new FrameChannel<"shell">(
         await connected.promise,
         {
+            "transfer.send": () => undefined,
             "installation.add": () => ({ isAdded: false }),
             "navigation.navigate": ignore,
             "navigation.traverse": ignore,

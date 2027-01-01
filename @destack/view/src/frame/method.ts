@@ -1,7 +1,7 @@
 import { Failure } from "@destack/error";
 import { IconName } from "@destack/icon";
 import { Message } from "@destack/locale";
-import { Glyph, Icon, Keybinding, ObjectAppearance, ObjectSync } from "@destack/object";
+import { Glyph, Icon, Keybinding, ObjectAppearance, ObjectSync, Transfer } from "@destack/object";
 import { ObjectReference, Refusal } from "@destack/sync";
 import { PackageId } from "@destack/package";
 import { DeclarationReference } from "@destack/package/declare";
@@ -19,7 +19,7 @@ import { FramePlacement } from "./placement.ts";
 export { FramePlacement };
 
 /** The format of the protocol both sides of a frame speak. */
-export const FRAME_FORMAT = new Format("@destack/view", "frame", { current: 76, oldest: 76 });
+export const FRAME_FORMAT = new Format("@destack/view", "frame", { current: 77, oldest: 76 });
 
 /** A side of a frame: the framed app, or the shell around it. */
 export type FrameSide = "frame" | "shell";
@@ -539,6 +539,16 @@ export const FRAME_METHODS = {
         from: "frame",
         parameters: schema.object({ package: PackageId }),
         result: schema.object({ isAdded: schema.boolean() }),
+    }),
+    /** Send objects and content to an app the person chooses. */
+    "transfer.send": FrameMethod.define({
+        from: "frame",
+        parameters: schema.object({
+            /** The objects and the content. */
+            transfer: Transfer,
+            /** The box of what is sent, in the sending frame's viewport, null for none. */
+            anchor: FrameRect.nullable(),
+        }),
     }),
     /** Follow how objects appear to the person, the shell setting each change. */
     "appearance.follow": FrameMethod.define({

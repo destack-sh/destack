@@ -141,6 +141,7 @@ async function connect(actions: ActionRegistry, panel: string | null = null) {
     const channel = new FrameChannel<"shell">(
         await connected.promise,
         {
+            "transfer.send": () => undefined,
             "installation.add": () => ({ isAdded: false }),
             "navigation.navigate": (move) => void navigated.push(move),
             "navigation.traverse": ({ delta }) => void traversed.push(delta),
@@ -652,6 +653,7 @@ test("show a mounted panel the entry its frame kept, and the objects kept in it 
     const { port1, port2 } = new MessageChannel();
     const frame = new Frame({
         isOwn: false,
+        send: () => undefined,
         add: async () => await Promise.resolve(false),
         page: null,
         navigate: ignore,
@@ -763,6 +765,7 @@ test("connect a mounted app to its frame over a port, focus staying in its eleme
     const actions = new ActionRegistry();
     const frame = new Frame({
         isOwn: false,
+        send: () => undefined,
         add: async () => await Promise.resolve(false),
         page: null,
         navigate: ignore,

@@ -140,6 +140,7 @@ function frameApp(page: ActionPage | null = null) {
     };
     const frame = new Frame({
         isOwn: false,
+        send: () => undefined,
         add: async (id) => {
             shell.added.push(id);
 

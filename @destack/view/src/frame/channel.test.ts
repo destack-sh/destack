@@ -34,6 +34,7 @@ function openPair(run: (action: DeclarationReference) => void) {
     const shell = new FrameChannel<"shell">(
         port1,
         {
+            "transfer.send": () => undefined,
             "installation.add": () => ({ isAdded: false }),
             "navigation.navigate": ignore,
             "navigation.traverse": ignore,
