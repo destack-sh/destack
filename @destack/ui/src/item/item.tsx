@@ -288,16 +288,36 @@ const styles = style.create({
     },
 });
 
-/** The colors of each variant. */
+/** The colors of each variant, a row with a link or button taking the accent under the pointer. */
 const variants = style.create({
     default: {
         borderColor: { default: "transparent", [media.forcedColors]: "Canvas" },
+        backgroundColor: {
+            default: null,
+            ":is(:has([data-slot=item-link], [data-slot=item-button]):hover)": {
+                default: null,
+                [media.hover]: color.hover,
+            },
+        },
     },
     outline: {
         borderColor: color.border,
+        backgroundColor: {
+            default: null,
+            ":is(:has([data-slot=item-link], [data-slot=item-button]):hover)": {
+                default: null,
+                [media.hover]: color.hover,
+            },
+        },
     },
     muted: {
-        backgroundColor: `color-mix(in oklab, ${color.muted} 50%, transparent)`,
+        backgroundColor: {
+            default: `color-mix(in oklab, ${color.muted} 50%, transparent)`,
+            ":is(:has([data-slot=item-link], [data-slot=item-button]):hover)": {
+                default: null,
+                [media.hover]: color.hover,
+            },
+        },
     },
 });
 
@@ -425,6 +445,7 @@ export const Item = Object.assign(
                     itemMarker,
                     styles.item,
                     variants[properties.variant],
+                    transition.hover,
                     sizes[properties.size],
                     group?.() === "inset" && !isRendered && styles.inset,
                 ],
