@@ -442,6 +442,19 @@ export class ObjectFilterState {
         return start === undefined || end === undefined ? undefined : [start, end];
     }
 
+    /** Select a range of a field, or clear the range once the filter selects the same one. */
+    toggleRange(name: string, range: readonly [start: JsonValue, end: JsonValue]): void {
+        const isChosen = canonicalize(this.range(name) ?? null) === canonicalize(range);
+        this.chooseRange(name, isChosen ? undefined : range);
+    }
+
+    /** Report whether a filter selects the values of a field, one by one or as a range. */
+    isSelectable(name: string, by: "value" | "range"): boolean {
+        const comparison = by === "value" ? IS : BETWEEN;
+
+        return this.comparisons(name).some((each) => each.name === comparison);
+    }
+
     /** Replace the range the filter selects of a field, none when absent. */
     chooseRange(
         name: string,

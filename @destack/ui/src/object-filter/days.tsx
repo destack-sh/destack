@@ -303,12 +303,10 @@ export function ObjectFilterDays(properties: ObjectFilterDaysProperties): JSX.El
     };
     const isChoosing = createMemo(() => days().some((day, index) => isWithin(index, day)));
     const choose = (from: number, to: number) => {
-        // clear the range that is the filter already
+        // select the days, or clear them once selected
         const first = dayAt(Math.min(from, to));
         const last = dayAt(Math.max(from, to));
-        const [start, end] = filter.range(properties.field) ?? [];
-        const isChosen = start === first.start && end === last.end;
-        filter.chooseRange(properties.field, isChosen ? undefined : [first.start, last.end]);
+        filter.toggleRange(properties.field, [first.start, last.end]);
     };
 
     // describe the day under the pointer or the focus, else the last chosen one, else today
