@@ -347,3 +347,49 @@ test("refuse an older format", async () => {
         "database is not supported: format 'destack.db.database/1' is not supported: this reads 'destack.db.database/3' to 'destack.db.database/4': create the database again",
     ]);
 });
+
+test("send unsent change without its type", async () => {
+    // serve Alice's space and open her device offline with notebooks and notes
+    const simulation = testSimulation();
+    const alice = Identifier.create("user", simulation.environment("test"));
+    const { connection, database: home, environment } = await serveNotes({ simulation });
+    const caller = principal.user.reference("universe", alice);
+    const storage = await TestDatabase.create([], { environment, dialect: "sqlite" });
+    onTestFinished(() => storage.close());
+    const writer = await DeviceReplica.open({
+        environment,
+        database: storage.database,
+        objects: { notebook, note },
+        scope: spaceId,
+        caller,
+        remote: ObjectRemote.unanswered(),
+    });
+    const created = await writer.notebook.create({ name: "Travel" }).predicted;
+    await writer.$close();
+
+    // reopen online with notes alone, as after an update whose own types became fewer
+    const stack = new AsyncDisposableStack();
+    onTestFinished(() => stack.disposeAsync());
+    const updated = await DeviceReplica.start(
+        {
+            environment,
+            database: storage.database,
+            objects: { note },
+            scope: spaceId,
+            caller,
+            remote: connection(alice).at(spaceId),
+        },
+        stack,
+    );
+
+    // declare notebook so its table and unsent change reach the home server
+    await updated.$declare([notebook.typeReference]);
+    await expect
+        .poll(
+            async () =>
+                await home
+                    .select({ id: notebook.table.id, name: notebook.table.name })
+                    .from(notebook.table),
+        )
+        .toEqual([{ id: created.id, name: "Travel" }]);
+});

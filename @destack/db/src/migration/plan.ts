@@ -101,6 +101,8 @@ export interface TablePlan extends Plan<TableStep> {
 export interface DatabasePlan extends TablePlan {
     /** The applied time of each table the plan read, by name. */
     readonly appliedAt: Readonly<Record<string, number>>;
+    /** The undeclared applied tables that stayed for pending changes, by name. */
+    readonly stays?: readonly string[];
 }
 
 /** A problem the declarations must fix. */
@@ -956,6 +958,34 @@ export function droppedTables(
     ordered.push(...pending.map((table) => table.name));
 
     return { ordered, cyclic: pending };
+}
+
+/** Select the undeclared applied tables that stay, with their foreign key targets. */
+export function stayTables(
+    left: readonly AppliedState[],
+    names: ReadonlySet<string>,
+): AppliedState[] {
+    // start with the named tables, then add any left table they reference by foreign key
+    if (names.size === 0) {
+        return [];
+    }
+    const leftByName = new Map(left.map((entry) => [entry.state.table.name, entry]));
+    const selected = new Set<string>();
+    for (const name of names) {
+        if (leftByName.has(name)) {
+            selected.add(name);
+        }
+    }
+    for (const name of selected) {
+        const table = leftByName.get(name)?.state.table;
+        for (const constraint of table?.constraints ?? []) {
+            if (constraint.kind === "foreignKey" && leftByName.has(constraint.table)) {
+                selected.add(constraint.table);
+            }
+        }
+    }
+
+    return left.filter((entry) => selected.has(entry.state.table.name));
 }
 
 /** Drop the foreign keys between tables dropped as a cycle, as PostgreSQL checks each drop. */

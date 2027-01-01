@@ -50,6 +50,7 @@ import { applyPlan } from "../migration/apply.ts";
 import {
     changedTables,
     droppedTables,
+    stayTables,
     type DatabasePlan,
     planTables,
     type TablePlan,
@@ -680,7 +681,12 @@ export class DatabaseConnection<
         const merged = mergeStates(await describe());
         const plan = await scope.span("destack.database.plan", {}, () =>
             this.plan(
-                { ...merged, purged, ...(reloaded === undefined ? {} : { reloaded }) },
+                {
+                    ...merged,
+                    purged,
+                    ...(reloaded === undefined ? {} : { reloaded }),
+                    ...(options.stay === undefined ? {} : { stay: options.stay }),
+                },
                 manager,
             ),
         );
@@ -694,9 +700,9 @@ export class DatabaseConnection<
             await options.beforeApply?.(plan);
         }
 
-        // apply the plan and stamp the declaration
+        // apply the plan, skipping the stamp while undeclared tables stay
         await scope.span("destack.database.apply", {}, () =>
-            this.apply(plan, manager, owner, stamp),
+            this.apply(plan, manager, owner, plan.stays === undefined ? stamp : undefined),
         );
         this.state.declare(tables);
         this.state.recordApplied(
@@ -782,6 +788,8 @@ export class DatabaseConnection<
                 readonly isRetaining?: boolean;
                 /** The replicated tables to empty when a change cannot convert their rows. */
                 readonly reloaded?: ReadonlySet<string>;
+                /** Read the SQL names of undeclared applied tables that must stay. */
+                readonly stay?: () => Promise<ReadonlySet<string>>;
             },
         manager: string,
     ): Promise<DatabasePlan> {
@@ -845,11 +853,27 @@ export class DatabaseConnection<
         // read the changed tables without rows
         const changed = changedTables(applied, declared);
 
-        // find the applied tables the plan drops
-        const left = applied.filter(
-            (entry) => !names.has(entry.local) && !declared.includes(entry.state),
+        // find the applied tables the plan drops, letting pending tables stay
+        let activeDeclared = declared;
+        let left = applied.filter(
+            (entry) => !names.has(entry.local) && !activeDeclared.includes(entry.state),
         );
-        const dropped = droppedTables(declared, left, purged).ordered;
+        let dropped = droppedTables(activeDeclared, left, purged).ordered;
+        let stays: readonly string[] | undefined;
+        if (dropped.length > 0 && state.stay !== undefined) {
+            const pending = await state.stay();
+            const matched = new Set(
+                dropped.filter((name) => pending.has(localName(name, namespace))),
+            );
+            const staying = stayTables(left, matched);
+            if (staying.length > 0) {
+                stays = staying.map((entry) => entry.state.table.name);
+                const stayed = new Set(stays);
+                activeDeclared = [...activeDeclared, ...staying.map((entry) => entry.state)];
+                left = left.filter((entry) => !stayed.has(entry.state.table.name));
+                dropped = droppedTables(activeDeclared, left, purged).ordered;
+            }
+        }
 
         // decode the other managers' tables only when they may reference a changed or dropped one
         const isAlone = changed.size === 0 && dropped.length === 0;
@@ -867,7 +891,7 @@ export class DatabaseConnection<
             applied,
             others,
             existing,
-            declared,
+            declared: activeDeclared,
             purged,
             changed,
             empty: await readEmpty(this, [...changed]),
@@ -884,6 +908,7 @@ export class DatabaseConnection<
 
         return {
             ...plan,
+            ...(stays === undefined ? {} : { stays }),
             appliedAt: Object.fromEntries(read.map((entry) => [entry.table, entry.appliedAt])),
         };
     }
@@ -1102,6 +1127,8 @@ export interface MigrateOptions extends DeclareOptions {
     readonly purged?: readonly string[];
     /** The replicated tables, by SQL name, to empty when a change cannot convert their rows. */
     readonly reloaded?: ReadonlySet<string>;
+    /** Read the SQL names of undeclared applied tables that must stay. */
+    readonly stay?: () => Promise<ReadonlySet<string>>;
     /** Optional hook invoked right before applying a non-empty migration plan. */
     readonly beforeApply?: (plan: TablePlan) => Promise<void>;
 }

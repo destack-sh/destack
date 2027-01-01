@@ -1245,6 +1245,7 @@ export class DeviceReplica<
             isReplica: true,
             replicated: new Set(replicated.map((table) => table[TABLE].sqlName)),
             reloaded: new Set(reloaded.map((table) => table[TABLE].sqlName)),
+            stay: () => dataflow.Prediction.pendingTables(database),
             local: [...localTables.values()],
         });
     }
