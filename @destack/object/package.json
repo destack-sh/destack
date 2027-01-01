@@ -18,6 +18,7 @@
         "./client/election": "./src/client/election.ts",
         "./device": "./src/device/index.ts",
         "./device/browser": "./src/device/browser.ts",
+        "./html": "./src/html/index.ts",
         "./markdown": "./src/markdown/index.ts",
         "./test": "./src/test/index.ts",
         "./workload": "./src/workload/index.ts",

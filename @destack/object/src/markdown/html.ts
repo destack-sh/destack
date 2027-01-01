@@ -24,7 +24,7 @@ const ENTITIES: ReadonlyMap<string, string> = new Map([
 const ENTITY = /&(?:\w+|#\d+|#x[\da-f]+);/giu;
 
 /** An attribute with its value in quotes, or alone. */
-const ATTRIBUTE = /([a-z_][\w-]*)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+)))?/giu;
+const ATTRIBUTE = /([^\s"'<>/=]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'<>]+)))?/gu;
 
 /** A tag from its opening to its closing bracket, with its attributes. */
 const TAG =
@@ -133,15 +133,7 @@ export const HtmlTag = {
         }
 
         // read the value of each attribute, empty for a name alone
-        const attributes = Object.fromEntries(
-            Array.from(
-                (groups["attributes"] ?? "").matchAll(ATTRIBUTE),
-                ([, name = "", double, single, bare]) => [
-                    name,
-                    unescaped(double ?? single ?? bare ?? ""),
-                ],
-            ),
-        );
+        const attributes = Object.fromEntries(attributesOf(groups["attributes"] ?? ""));
         const kind = groups["slash"] !== "" ? "close" : groups["end"] !== "" ? "empty" : "open";
 
         return { name: (groups["name"] ?? "").toLowerCase(), attributes, kind };
@@ -253,6 +245,13 @@ export const HtmlTag = {
         }
     },
 };
+
+/** Read the attributes of a tag in order, each with an empty value for a name alone. */
+export function* attributesOf(source: string): Generator<readonly [name: string, value: string]> {
+    for (const [, name = "", double, single, bare] of source.matchAll(ATTRIBUTE)) {
+        yield [name, unescaped(double ?? single ?? bare ?? "")];
+    }
+}
 
 /** Write text for HTML. */
 export function escapedHtml(text: string): string {

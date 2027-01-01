@@ -1,5 +1,9 @@
-import { type TextBlock, type TextSpan, TextValue } from "@destack/object";
 import { schema } from "@destack/schema";
+import { attributesOf, escapedHtml, unescaped } from "../markdown/html.ts";
+import { TextValue } from "../sequence/rich.ts";
+import type { TextBlock } from "../sequence/block.ts";
+import type { TextSpan } from "../sequence/mark.ts";
+import { piecesOf } from "./piece.ts";
 
 /** The tag of each text mark, outermost first. */
 const STYLES = { bold: "strong", italic: "em", underline: "u", strike: "s", code: "code" } as const;
@@ -12,19 +16,6 @@ const ListItem = schema.looseObject({
     style: schema.string(),
     start: schema.number().int().default(1),
 });
-
-/** The characters of HTML entities. */
-const ENTITIES: Readonly<Record<string, string>> = {
-    "&nbsp;": " ",
-    "&lt;": "<",
-    "&gt;": ">",
-    "&quot;": '"',
-    "&#39;": "'",
-    "&amp;": "&",
-};
-
-/** The last character of Unicode. */
-const LAST_CODE = 0x10ffff;
 
 /** What a tag becomes at its start and at its end. */
 type TagMarks = readonly [string, string];
@@ -80,28 +71,6 @@ const BREAKS: ReadonlyMap<string, TagMarks> = new Map([
     ["ul", [PARAGRAPH, PARAGRAPH]],
 ]);
 
-/** The address of a link's tag. */
-const HREF = /\bhref="([^"]*)"/iu;
-
-/** A piece of an HTML text: plain text, or a tag. */
-type HtmlPiece =
-    | { readonly kind: "text"; readonly source: string }
-    | {
-          readonly kind: "tag";
-          /** The name in lowercase. */
-          readonly name: string;
-          /** Whether the tag ends an element. */
-          readonly isEnd: boolean;
-          /** The tag as written. */
-          readonly source: string;
-      };
-
-/** The elements whose content nobody reads. */
-const SILENT: ReadonlySet<string> = new Set(["script", "style", "title"]);
-
-/** The start of a tag, after its bracket. */
-const TAG_START = /(\/?)([a-z][a-z\d-]{0,30})/iuy;
-
 /** A text of a stranger that can contain HTML. */
 export class Html {
     /** The text as written. */
@@ -135,16 +104,17 @@ export class Html {
         let link: { readonly at: number; readonly address: string } | undefined;
         for (const piece of piecesOf(this.source)) {
             const marks = piece.kind === "tag" ? MARKS.get(piece.name) : undefined;
-            const address = piece.kind === "tag" ? HREF.exec(piece.source)?.[1] : undefined;
+            const isLink = piece.kind === "tag" && piece.name === "a" && !piece.isEnd;
+            const address = isLink ? attributeOf(piece.source, "href") : undefined;
             if (piece.kind === "text" || marks === undefined) {
-                written.push(piece.source);
+                written.push(unescaped(piece.source));
             }
             // open a link once it ends
             else if (piece.name === "a" && piece.isEnd && link !== undefined) {
                 written[link.at] = "[";
                 written.push(`](${link.address})`);
                 link = undefined;
-            } else if (piece.name === "a" && address !== undefined) {
+            } else if (address !== undefined) {
                 link = { at: written.length, address };
                 written.push("");
             } else {
@@ -152,7 +122,8 @@ export class Html {
             }
         }
 
-        return Html.decode(written.join(""))
+        return written
+            .join("")
             .replaceAll(/\n{3,}/gu, "\n\n")
             .trim();
     }
@@ -169,7 +140,7 @@ export class Html {
             );
         }
 
-        return Html.decode(written.join(""))
+        return unescaped(written.join(""))
             .replaceAll(/[^\S\n\v]+/gu, " ")
             .replaceAll(/ ?\v[ \v]*/gu, "\n")
             .replaceAll(/ ?\n ?/gu, "\n")
@@ -178,7 +149,7 @@ export class Html {
     }
 
     /**
-     * Write formatted text as HTML for an email.
+     * Write formatted text as HTML.
      *
      * It supports paragraphs, headings, quotes, lists, code, dividers and text marks.
      */
@@ -186,84 +157,17 @@ export class Html {
         return new Html(blocksOf(blocks));
     }
 
-    /** Escape the special characters of HTML, ampersands first. */
-    static encode(text: string): string {
-        return ['"', "<", ">"].reduce(
-            (before, character) => before.replaceAll(character, entityOf(character)),
-            text.replaceAll("&", "&amp;"),
-        );
-    }
-
-    /** Decode the entities of a text, the ampersand last. */
+    /** Decode the entities of a text. */
     static decode(text: string): string {
-        // decode numbers, except one without a character
-        const numbered = text.replaceAll(/&#(?:x([\da-f]+)|(\d+));/giu, (entity, hex, decimal) => {
-            const code = Number.parseInt(String(hex ?? decimal), hex === undefined ? 10 : 16);
-
-            return code > 0 && code <= LAST_CODE ? String.fromCodePoint(code) : entity;
-        });
-
-        return Object.entries(ENTITIES).reduce(
-            (before, [entity, character]) => before.replaceAll(entity, character),
-            numbered,
-        );
+        return unescaped(text);
     }
 }
 
-/** Read the pieces of an HTML text in one pass, as strangers write it. */
-function* piecesOf(html: string): Generator<HtmlPiece> {
-    let at = 0;
-    while (at < html.length) {
-        // read the text up to the next bracket
-        const open = html.indexOf("<", at);
-        if (open !== at) {
-            yield { kind: "text", source: html.slice(at, open === -1 ? undefined : open) };
-        }
-        if (open === -1) {
-            return;
-        }
+/** Read an attribute of a tag by name in lowercase, undefined for none. */
+function attributeOf(source: string, name: string): string | undefined {
+    const attributes = [...attributesOf(source)];
 
-        // skip a comment, and everything after one without an end
-        TAG_START.lastIndex = open + 1;
-        const [, slash, written] = TAG_START.exec(html) ?? [];
-        if (html.startsWith("<!", open)) {
-            const mark = html.startsWith("<!--", open) ? "-->" : ">";
-            at = endOf(html, mark, open + 2);
-        }
-        // read a bracket alone as text
-        else if (written === undefined) {
-            yield { kind: "text", source: "<" };
-            at = open + 1;
-        }
-        // read a tag, and skip the content of a silent one
-        else {
-            const name = written.toLowerCase();
-            const isEnd = slash === "/";
-            const end = endOf(html, ">", open + 1);
-            yield { kind: "tag", name, isEnd, source: html.slice(open, end) };
-            at = !isEnd && SILENT.has(name) ? contentEndOf(html, name, end) : end;
-        }
-    }
-}
-
-/** Find the end of a mark, the end of the text without one. */
-function endOf(html: string, mark: string, from: number): number {
-    const found = html.indexOf(mark, from);
-
-    return found === -1 ? html.length : found + mark.length;
-}
-
-/** Find the end tag of an element, the end of the text without one. */
-function contentEndOf(html: string, name: string, from: number): number {
-    const end = new RegExp(`</${name}`, "giu");
-    end.lastIndex = from;
-
-    return end.exec(html)?.index ?? html.length;
-}
-
-/** Find the entity of a character, or return the character. */
-function entityOf(character: string): string {
-    return Object.entries(ENTITIES).find(([, each]) => each === character)?.[0] ?? character;
+    return attributes.find(([each]) => each.toLowerCase() === name)?.[1];
 }
 
 /** Write blocks, with consecutive items in one list. */
@@ -313,7 +217,7 @@ function blockOf({ type, value, spans, blocks }: TextBlock): string {
     }
 
     // refuse other blocks
-    throw new TypeError(`block ${type} is invalid: must be one that an email shows`);
+    throw new TypeError(`block ${type} is invalid: must be one with an element of HTML`);
 }
 
 /** Write spans with their marks. */
@@ -326,7 +230,7 @@ function spansOf(spans: readonly TextSpan[]): string {
 
         // apply the marks, innermost first
         const { marks = {} } = span;
-        const text = Html.encode(span.text).replaceAll("\n", "<br>");
+        const text = escapedHtml(span.text).replaceAll("\n", "<br>");
         const styled = Object.entries(STYLES)
             .toReversed()
             .filter(([name]) => marks[name] !== undefined)
@@ -335,7 +239,7 @@ function spansOf(spans: readonly TextSpan[]): string {
         // add a link to an outside address
         const link = TextValue.link.safeParse(marks["link"]);
 
-        return link.success ? `<a href="${Html.encode(link.data.href)}">${styled}</a>` : styled;
+        return link.success ? `<a href="${escapedHtml(link.data.href)}">${styled}</a>` : styled;
     });
 
     return written.join("");

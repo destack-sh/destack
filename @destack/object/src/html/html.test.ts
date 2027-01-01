@@ -1,4 +1,4 @@
-import { Markdown } from "@destack/object/markdown";
+import { Markdown } from "../markdown/index.ts";
 import { expect, test } from "@destack/test";
 import { testHost } from "@destack/test/host";
 import { Html } from "./html.ts";
@@ -80,9 +80,9 @@ test("link only addresses that lead outside the space", () => {
     ]);
 });
 
-test("refuse a block that no email shows", () => {
+test("refuse a block without an element", () => {
     const blocks = Markdown.parse("| a |\n| - |\n| b |");
-    const message = "block tableCell is invalid: must be one that an email shows";
+    const message = "block tableCell is invalid: must be one with an element of HTML";
     expect(() => Html.of(blocks)).toThrow(new TypeError(message));
 });
 
