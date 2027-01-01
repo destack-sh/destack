@@ -1,9 +1,16 @@
 import { ObjectStorePath } from "../declare/store.ts";
 import { FileResponse, VERSION_PARAMETER } from "@destack/package/file";
-import { canonicalize, Digest, JsonValue, present, schema } from "@destack/schema";
+import {
+    canonicalize,
+    Digest,
+    type DigestCrypto,
+    JsonValue,
+    present,
+    schema,
+} from "@destack/schema";
 import type { ObjectReference } from "@destack/sync";
 import { TABLE } from "@destack/db";
-import type { BlobStore, Transaction } from "@destack/db/database";
+import { type BlobStore, BlobUpload, type Transaction } from "@destack/db/database";
 import { Pipe } from "@destack/environment";
 import { ObjectError } from "../error/index.ts";
 import type { ObjectStore } from "../server/store.ts";
@@ -173,6 +180,27 @@ export const ObjectFile = Object.assign(objectFile, {
         }
 
         return ObjectFile.sign({ parts, size, name, type, image: null }, await store.fileKey());
+    },
+
+    /** Make a file of a text, with the blobs to put before a row refers to the file. */
+    async text(
+        text: string,
+        { name, type }: Pick<ObjectFile, "name" | "type">,
+        store: Pick<ObjectFileStore, "fileKey">,
+        crypto: DigestCrypto,
+    ): Promise<{ readonly file: ObjectFile; readonly uploads: readonly BlobUpload[] }> {
+        // cut the text into parts
+        const bytes = new TextEncoder().encode(text);
+        const uploads: BlobUpload[] = [];
+        for (let start = 0; start < bytes.byteLength; start += PART_BYTES) {
+            uploads.push(await BlobUpload.bytes(bytes.slice(start, start + PART_BYTES), crypto));
+        }
+
+        // sign the parts as one file
+        const parts = uploads.map(({ digest }) => digest);
+        const values = { parts, size: bytes.byteLength, name, type, image: null };
+
+        return { file: await ObjectFile.sign(values, await store.fileKey()), uploads };
     },
 
     /** Enlist a store's written files in their transaction's commit, which requires them. */
