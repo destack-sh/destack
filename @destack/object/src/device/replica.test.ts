@@ -7696,3 +7696,58 @@ test("end left queries past QUERY_TTL", async () => {
         activeQueriesAfterTtl: ["notebook"],
     });
 });
+
+test("skip known types", async () => {
+    // open a device serving only note so notebook is missing
+    const { environment, connection } = await serveNotes();
+    const database = await connectBunSqlite(":memory:", [], { environment });
+    onTestFinished(() => database.close());
+    await DeviceReplica.migrate(database, spaceId, { note });
+    const client = await DeviceReplica.open({
+        environment,
+        database,
+        objects: { note },
+        scope: spaceId,
+        caller: principal.user.reference("universe", users.alice),
+        remote: connection(users.alice).at(spaceId),
+    });
+    onTestFinished(() => client.$close());
+
+    // declare and upgrade a known type in the same edition
+    const apply = vi.spyOn(client.$store, "apply");
+    const relationsBefore = client.$relations;
+    const objectsBefore = client.$objects.value;
+    await client.$declare([note.typeReference]);
+    await client.$upgrade([ObjectDescription.of(note)]);
+
+    // keep the same graph and store without reapplying
+    expect({
+        applyCalls: apply.mock.calls.length,
+        sameRelations: client.$relations === relationsBefore,
+        sameObjects: client.$objects.value === objectsBefore,
+    }).toEqual({
+        applyCalls: 0,
+        sameRelations: true,
+        sameObjects: true,
+    });
+
+    // declare a missing type, then upgrade a known type to a later edition
+    await client.$declare([notebook.typeReference]);
+    const hasNotebook = client.$objects.value.some((each) => each.same(notebook));
+    const upgraded = {
+        ...ObjectDescription.of(note),
+        package: { ...note.package, version: "2099.1.0" },
+    };
+    await client.$upgrade([upgraded]);
+    const version = client.$objects.value.find((each) => each.same(note))?.package.version;
+
+    expect({
+        hasNotebook,
+        replacedRelations: client.$relations !== relationsBefore,
+        upgradedVersion: version,
+    }).toEqual({
+        hasNotebook: true,
+        replacedRelations: true,
+        upgradedVersion: "2099.1.0",
+    });
+});

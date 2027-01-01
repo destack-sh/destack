@@ -835,14 +835,18 @@ class ObjectChannelParty {
 
     /** Declare its types that a scope's replica lacks, without those its home lacks. */
     async declare(scope: string, replica: DeviceReplica): Promise<void> {
+        // declare the lacking types for the scope
         const entries = [...this.#types].filter(([, each]) => each.scope === scope);
-        try {
-            await replica.$declare(this.lacking(scope, replica));
-        } catch (error) {
-            // leave the types to the next read after another failure
-            if (!ObjectError.is(error, "TYPE_NOT_FOUND")) {
-                this.#watch();
-                throw error;
+        const lacking = this.lacking(scope, replica);
+        if (lacking.length > 0) {
+            try {
+                await replica.$declare(lacking);
+            } catch (error) {
+                // leave the types to the next read after another failure
+                if (!ObjectError.is(error, "TYPE_NOT_FOUND")) {
+                    this.#watch();
+                    throw error;
+                }
             }
         }
 

@@ -776,8 +776,13 @@ export class DeviceReplica<
 
     /** Replicate more object types in the client's scope, as the scope's home describes them. */
     $declare(types: readonly sync.ObjectTypeReference[]): Promise<void> {
-        // request the bare types at once, without those of earlier declarations
+        // return early once every requested type is known
         const bare = types.map((type) => sync.ObjectTypeReference.of(type));
+        if (this.#lacking(bare).length === 0) {
+            return Promise.resolve();
+        }
+
+        // request the bare types at once, without those of earlier declarations
         const earlier = [...this.#requests];
         const missing = this.#missing(bare)
             .map((reference) => sync.ObjectTypeReference.key(reference))
@@ -842,6 +847,13 @@ export class DeviceReplica<
         );
     }
 
+    /** List the given types the client lacks. */
+    #lacking(types: readonly sync.ObjectTypeReference[]): sync.ObjectTypeReference[] {
+        const known = this.#known();
+
+        return types.filter((reference) => !known.has(sync.ObjectTypeReference.key(reference)));
+    }
+
     /** List the given types the client and its pool lack. */
     #missing(types: readonly sync.ObjectTypeReference[]): sync.ObjectTypeReference[] {
         const known = this.#known();
@@ -881,9 +893,7 @@ export class DeviceReplica<
     ): ObjectType[] {
         // take the types the client lacks
         const known = this.#known();
-        const lacking = types.filter(
-            (reference) => !known.has(sync.ObjectTypeReference.key(reference)),
-        );
+        const lacking = this.#lacking(types);
         if (lacking.length === 0) {
             return [];
         }
@@ -1039,25 +1049,30 @@ export class DeviceReplica<
         }
     }
 
+    /** List described types the store lacks, and later editions of one package if given. */
+    #outdated(described: readonly ObjectDescription[], packageId?: PackageId): ObjectDescription[] {
+        return described.filter((each) => {
+            const known = this.#types.find((type) =>
+                type.isTypeOf(ObjectDescription.reference(each)),
+            );
+
+            return known === undefined
+                ? !this.#catalog.pool.objects.has(ObjectDescription.key(each))
+                : (packageId === undefined || packageId === each.package.id) &&
+                      known.compare([each.package]) === "earlier";
+        });
+    }
+
     /** Add described types the store lacks, and replace earlier ones, of one package if given. */
     async $upgrade(described: readonly ObjectDescription[], packageId?: PackageId): Promise<void> {
-        // skip an upgrade to nothing
-        if (described.length === 0) {
+        // skip an upgrade when every described type is known in the same or a later edition
+        const base = this.#base ?? this;
+        if (described.length === 0 || base.#outdated(described, packageId).length === 0) {
             return;
         }
-        const base = this.#base ?? this;
         await this.#migrateNext(async () => {
             // select the types the store lacks, and the later ones of the package
-            const later = described.filter((each) => {
-                const known = base.#types.find((type) =>
-                    type.isTypeOf(ObjectDescription.reference(each)),
-                );
-
-                return known === undefined
-                    ? !base.#catalog.pool.objects.has(ObjectDescription.key(each))
-                    : (packageId === undefined || packageId === each.package.id) &&
-                          known.compare([each.package]) === "earlier";
-            });
+            const later = base.#outdated(described, packageId);
             if (later.length === 0) {
                 return;
             }
