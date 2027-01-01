@@ -1,3 +1,4 @@
+import { isTouchSearch } from "@destack/view/primitives/focus";
 import { type Accessor, createUniqueId, flush, onCleanup, untrack } from "@destack/view";
 import { tabbablesIn } from "../focus/index.ts";
 import {
@@ -363,8 +364,9 @@ export class PopoverState<Payload = unknown> {
             const tabbables = tabbablesIn(content);
             const autofocused = tabbables.find((element) => element.autofocus);
             const first = isSheet(content) ? content : tabbables[0];
-            const target = this.#focused ?? autofocused ?? first ?? content;
-            target.focus({ preventScroll: true });
+            const control = autofocused ?? first ?? content;
+            const entry = isTouchSearch(control) ? content : control;
+            (this.#focused ?? entry).focus({ preventScroll: true });
         }
         this.#focused = undefined;
     }

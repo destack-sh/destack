@@ -1,5 +1,4 @@
-/** The media query of a device whose main pointer is a finger. */
-export const TOUCH = "(pointer: coarse)";
+export { TOUCH } from "@destack/view/primitives/focus";
 
 /** The elements that handle their own presses, which an element around them leaves to them. */
 export const INTERACTIVE = "a, button, input, select, textarea, [contenteditable], [role=slider]";

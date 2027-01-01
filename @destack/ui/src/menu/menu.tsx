@@ -1,3 +1,4 @@
+import { isTouchSearch } from "@destack/view/primitives/focus";
 import { state } from "@destack/theme/state";
 import { Icon } from "@destack/ui/icon";
 import * as style from "@destack/style";
@@ -1810,9 +1811,11 @@ function activate(event: RenderEvent<KeyboardEvent>): void {
 
 /** Focus what a dialog would in an element: the control marked autofocus, the first, or itself. */
 function focusControl(element: HTMLElement): void {
+    // focus the menu itself in place of a search on a touch screen
     const tabbables = tabbablesIn(element);
-    const marked = tabbables.find((each) => each.autofocus);
-    (marked ?? tabbables[0] ?? element).focus({ preventScroll: true });
+    const control = tabbables.find((each) => each.autofocus) ?? tabbables[0] ?? element;
+    const target = isTouchSearch(control) ? element : control;
+    target.focus({ preventScroll: true });
 }
 
 /** Focus an element, else what takes the focus in it first. */
