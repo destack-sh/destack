@@ -3457,6 +3457,44 @@ test("ask an action by its own prompt", async () => {
     ]);
 });
 
+test("mark a control while its action runs", async () => {
+    // handle bold by asking for a card's title, then by working until told
+    const { actions } = await openPage();
+    const question = Promise.withResolvers<{ values: { title: string }; again: null }>();
+    const work = Promise.withResolvers<void>();
+    actions.prompt(() => question.promise);
+    actions.handle(bold, {
+        run: async () => {
+            await actions.run(add, null);
+            await work.promise;
+        },
+    });
+    const control = document.createElement("button");
+    const other = document.createElement("button");
+    const read = async () => {
+        await wait(0);
+        flush();
+
+        return [actions.isRunning(control), actions.isRunning(other)];
+    };
+
+    // read the state before the run, during the question and the work, and after
+    const before = await read();
+    actions.start(bold, null, {}, control);
+    const asking = await read();
+    question.resolve({ values: { title: "Dates" }, again: null });
+    const working = await read();
+    work.resolve();
+    const after = await read();
+
+    expect({ before, asking, working, after }).toEqual({
+        before: [false, false],
+        asking: [false, false],
+        working: [true, false],
+        after: [false, false],
+    });
+});
+
 test("ask a run with given values only for missing required ones", async () => {
     // answer each question with a title
     const { actions, state } = await openPage();
