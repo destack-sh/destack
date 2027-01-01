@@ -162,3 +162,26 @@ export const objectLayoutListLettersPhone = defineScenario({
     globals: { device: "phone" },
     parameters: {},
 });
+
+/** Select an unread letter on a phone, whose checkbox shows without the dot. */
+export const objectLayoutListSelectPhone = defineScenario({
+    of: wiki,
+    interaction: viewInteraction,
+    name: "selectPhone",
+    from: objectLayoutListLettersPhone,
+    globals: { device: "phone" },
+    parameters: {},
+    when: [
+        {
+            press: "j",
+            then: [{ style: "opacity", of: { role: "img", name: "Unread" }, is: "1" }],
+        },
+        {
+            press: "x",
+            then: [
+                { count: { text: "1 selected" }, is: 1 },
+                { style: "opacity", of: { role: "img", name: "Unread" }, is: "0" },
+            ],
+        },
+    ],
+});

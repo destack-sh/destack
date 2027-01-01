@@ -101,7 +101,7 @@ const styles = style.create({
         opacity: {
             default: 1,
             [style.when.ancestor(":hover", cellMarker)]: { default: null, [media.hover]: 0 },
-            [style.when.ancestor(":focus", cellMarker)]: { default: 0, [media.pointerCoarse]: 1 },
+            [style.when.ancestor(":focus", cellMarker)]: { default: null, [media.hover]: 0 },
             [style.when.ancestor("[aria-selected=true]", cellMarker)]: 0,
         },
         pointerEvents: "none",
