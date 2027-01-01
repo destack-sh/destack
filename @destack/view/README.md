@@ -222,7 +222,7 @@ The device stores the files its pages load, and a service worker reads them for 
 | A page uploads a file            | store it by its version                                            |
 | A page loads an `immutable` file | read it, else request it once and store it                         |
 | A page loads a `revalidate` file | request it, else read it as stored while the server is unreachable |
-| The files pass 1 GiB             | remove the files unused for longest, except files of pages         |
+| The origin stores over 1 GiB     | remove unused files, except files of pages and of the last day     |
 | The person signs out             | remove every file                                                  |
 
 ### Offline

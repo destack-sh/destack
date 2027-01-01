@@ -1,12 +1,12 @@
 import type { Environment } from "@destack/environment";
 import type { BrowserCapability } from "@destack/environment/browser";
 import { Failure } from "@destack/error";
-import { schema } from "@destack/schema";
+import { present, schema } from "@destack/schema";
 import { ObjectTypeReference, type Subject } from "@destack/sync";
 import { ObjectDescription } from "../object/description.ts";
+import { CACHE_NAMES } from "../replica/cache.ts";
 import type { ObjectRemote } from "../replica/remote.ts";
 import { type ObjectTypeRequest, StoreDescription } from "../replica/replica.ts";
-import { DeviceCache } from "./cache.ts";
 
 /** The address below which a device stores the descriptions, which no server answers. */
 const ORIGIN = "https://destack.internal";
@@ -17,8 +17,8 @@ export class ObjectDescriptionCache {
     readonly #remote: Pick<ObjectRemote, "connection" | "describe" | "types">;
     /** The person the stores answer. */
     readonly #caller: Subject;
-    /** The files of the descriptions. */
-    readonly #cache: DeviceCache;
+    /** The browser's storage, which has the descriptions. */
+    readonly #storage: Environment<BrowserCapability>["storage"];
     /** The last failed read in an outage. */
     #outage: PromiseRejectedResult | undefined;
     /** The text of each description stored since the device opened, by address. */
@@ -28,11 +28,11 @@ export class ObjectDescriptionCache {
     constructor(
         remote: Pick<ObjectRemote, "connection" | "describe" | "types">,
         caller: Subject,
-        environment: Pick<Environment<BrowserCapability>, "clock" | "network" | "storage">,
+        environment: Pick<Environment<BrowserCapability>, "storage">,
     ) {
         this.#remote = remote;
         this.#caller = caller;
-        this.#cache = new DeviceCache(environment);
+        this.#storage = environment.storage;
     }
 
     /** Describe a store, as last described in an outage. */
@@ -83,7 +83,12 @@ export class ObjectDescriptionCache {
         // read every stored type in an outage, as one may refer to another
         const stored = new Map<string, ObjectDescription>();
         if (Failure.isOutage(Failure.of(answered.reason))) {
-            for (const file of await this.#cache.list(this.#address("types", scope).href)) {
+            const cache = await this.#storage.cache(CACHE_NAMES.description);
+            const { href } = this.#address("types", scope);
+            for (const { url } of (await cache.keys()).filter((each) =>
+                each.url.startsWith(href),
+            )) {
+                const file = present(await cache.match(url), `the description '${url}'`);
                 const description = ObjectDescription.parse(await file.json());
                 stored.set(ObjectDescription.key(description), description);
             }
@@ -120,11 +125,12 @@ export class ObjectDescriptionCache {
     /** Store the keys of every type of a store, and delete the types no longer there. */
     async #list(scope: string, keys: readonly string[]): Promise<void> {
         // delete the types of the last list that the store lacks now
+        const cache = await this.#storage.cache(CACHE_NAMES.description);
         const current = new Set(keys);
         for (const key of (await this.#keys(scope)) ?? []) {
             if (!current.has(key)) {
                 const address = this.#address("types", scope, key);
-                await this.#cache.delete(address);
+                await cache.delete(address.href);
                 this.#stored.delete(address.href);
             }
         }
@@ -142,7 +148,9 @@ export class ObjectDescriptionCache {
 
     /** Read a stored value. */
     async #read(address: URL): Promise<unknown> {
-        return (await this.#cache.match(address))?.json();
+        const cache = await this.#storage.cache(CACHE_NAMES.description);
+
+        return await (await cache.match(address.href))?.json();
     }
 
     /** Store a value unless the stored text is the same. */
@@ -156,11 +164,11 @@ export class ObjectDescriptionCache {
             return;
         }
 
-        // write the text with the size
-        const body = new Blob([text], { type: "application/json" });
-        const headers = { "content-type": body.type, "content-length": String(body.size) };
+        // write the text
+        const headers = { "content-type": "application/json" };
         try {
-            await this.#cache.put(address, new Response(body, { headers }));
+            const cache = await this.#storage.cache(CACHE_NAMES.description);
+            await cache.put(address.href, new Response(text, { headers }));
             this.#stored.set(address.href, text);
         } catch (error) {
             // report a full disk, as the server answered

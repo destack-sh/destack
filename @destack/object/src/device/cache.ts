@@ -3,30 +3,51 @@ import type { BrowserCapability } from "@destack/environment/browser";
 import { Failure } from "@destack/error";
 import { FileResponse, VERSION_PARAMETER } from "@destack/package/file";
 import { present } from "@destack/schema";
+import { CACHE_NAMES } from "../replica/cache.ts";
 
-/** The name of the browser's cache that has the files. */
-const CACHE_NAME = "destack.device";
+export * from "../replica/cache.ts";
+
+/** The start of the name of a cache with files. */
+const CACHE_PREFIX = `${CACHE_NAMES.file}.`;
+
+/** The name of an origin's first cache, the same for each page and worker that stores at once. */
+const FIRST_CACHE = `${CACHE_PREFIX}0`;
 
 /** The path below which an origin's files stand by their version. */
 const VERSION_PATH = "/.destack/version/";
 
-/** The most bytes a device stores: 1 GiB, about 500 photos of 2 MB. */
-const CACHE_BYTES = 1024 * 1024 * 1024;
+/** The most bytes an origin stores before unused files go: 1 GiB, about 500 photos of 2 MB. */
+const ORIGIN_BYTES = 1024 * 1024 * 1024;
 
 /** The largest file a device stores as it is read: 64 MiB, so one film leaves the photos. */
 const READ_BYTES = 64 * 1024 * 1024;
 
-/** How long a file counts as just used: a day, so its use is written once a day. */
-const USED_MILLISECONDS = 24 * 60 * 60_000;
+/** How long a cache takes new files at least: a day, so a large database leaves the day's files. */
+const CACHE_MILLISECONDS = 24 * 60 * 60_000;
 
-/** The files a device stores, as `DeviceReplica` has its objects: photos, code, fonts and texts. */
+/** A stored file with its place. */
+interface StoredFile {
+    /** The name of the cache that has the file. */
+    readonly name: string;
+    /** The key of the file in the cache. */
+    readonly key: string;
+    /** The file. */
+    readonly file: Response;
+}
+
+/**
+ * The files a device stores, as `DeviceReplica` has its objects: photos, code, fonts and texts.
+ *
+ * Two caches have the files, and a file moves to the newer one when it is used.
+ * Removing the older one removes the unused files without listing them.
+ */
 export class DeviceCache {
-    /** The browser's caches, the network, and the clock of when a file was used. */
+    /** The browser's caches, the network, and the clock of when a cache was created. */
     readonly #environment: Pick<Environment<BrowserCapability>, "clock" | "network" | "storage">;
     /** List the addresses of the files that stay past the limit. */
     readonly #required: () => Promise<readonly string[]>;
     /** The removal of files past the limit, once per run of the worker. */
-    #trimming: Promise<void> | undefined;
+    #evicting: Promise<void> | undefined;
 
     /** Read and store files in a browser. */
     constructor(
@@ -46,9 +67,9 @@ export class DeviceCache {
     async fetch(request: Request, waitUntil: (work: Promise<unknown>) => void): Promise<Response> {
         // answer an immutable file from the device
         const address = new URL(request.url);
-        const stored = await this.match(address);
-        if (stored !== undefined && FileResponse.caching(stored.headers) === "immutable") {
-            return await this.#respond(request, address, stored, waitUntil);
+        const stored = await this.#find(address);
+        if (stored !== undefined && FileResponse.caching(stored.file.headers) === "immutable") {
+            return await this.#respond(request, stored, waitUntil);
         }
 
         // read any other from its server, and as stored while the server fails
@@ -56,7 +77,7 @@ export class DeviceCache {
         const [requested] = await Promise.allSettled([network.fetch(request)]);
         const isFailed = requested.status === "rejected" || requested.value.status >= 500;
         if (isFailed && stored !== undefined && !request.signal.aborted) {
-            return await this.#respond(request, address, stored, waitUntil);
+            return await this.#respond(request, stored, waitUntil);
         }
         // report the failure without a stored one
         else if (requested.status === "rejected") {
@@ -67,9 +88,9 @@ export class DeviceCache {
         // store a whole file its server lets a device store, unless it has this version
         const isWhole = answered.status === 200 && request.method === "GET";
         const etag = answered.headers.get("etag");
-        const isStored = etag !== null && etag === stored?.headers.get("etag");
-        if (isWhole && !isStored && FileResponse.caching(answered.headers) !== undefined) {
-            waitUntil(this.#add(address, answered.clone()));
+        const isStored = etag !== null && etag === stored?.file.headers.get("etag");
+        if (isWhole && FileResponse.caching(answered.headers) !== undefined) {
+            waitUntil(isStored ? this.#move(stored) : this.#add(address, answered.clone()));
         }
 
         return answered;
@@ -94,93 +115,94 @@ export class DeviceCache {
 
     /** Store a file this device made at an address of its server. */
     async put(address: URL, response: Response): Promise<void> {
-        await this.#store(keyOf(address, response.headers), response.body, response.headers);
+        await this.#store(keyOf(address, response.headers), response);
     }
 
     /** Read the stored file of an address, by its version first. */
     async match(address: URL): Promise<Response | undefined> {
-        // read the file by the version
-        const cache = await this.#open();
-        const version = DeviceCache.version(address);
-        const versioned =
-            version === undefined ? undefined : await cache.match(versionKey(address, version));
-
-        return versioned ?? (await cache.match(address.href));
+        return (await this.#find(address))?.file;
     }
 
-    /** Delete the stored file of an address. */
-    async delete(address: URL): Promise<void> {
-        const cache = await this.#open();
-        await cache.delete(address.href);
-    }
+    /** Remove the older cache once the origin stores too much, and start a new one. */
+    async evict(): Promise<void> {
+        // leave a small store, and the files of the last day
+        const { clock, storage } = this.#environment;
+        const names = await this.#caches();
+        const [current, ...older] = names;
+        const age = clock.now() - createdAt(current);
+        if (age < CACHE_MILLISECONDS || (await storage.usage()) <= ORIGIN_BYTES) {
+            return;
+        }
 
-    /** Read the stored files below an address. */
-    async list(address: string): Promise<Response[]> {
-        // match the keys by their start
-        const cache = await this.#open();
-        const keys = await cache.keys();
-        const files = await Promise.all(
-            keys.filter(({ url }) => url.startsWith(address)).map(({ url }) => cache.match(url)),
-        );
-
-        return files.filter((each) => each !== undefined);
-    }
-
-    /** Remove the files unused the longest until the rest fits. */
-    async trim(): Promise<void> {
-        // read when each file was used, and its size
-        const cache = await this.#open();
-        const keys = await cache.keys();
-        const files = await Promise.all(
-            keys.map(async ({ url }) => {
-                const { headers } = present(await cache.match(url), `the stored file '${url}'`);
-                const used = Date.parse(headers.get("date") ?? "");
-
-                return { url, used, size: Number(headers.get("content-length")) };
-            }),
-        );
-
-        // remove each one past the limit, counted from the one used last
-        const required = new Set(
-            (await this.#required()).flatMap((each) => {
-                const address = new URL(each);
-                const version = DeviceCache.version(address);
-
-                return version === undefined ? [each] : [each, versionKey(address, version)];
-            }),
-        );
-        let total = 0;
-        for (const { url, size } of files.toSorted((left, right) => right.used - left.used)) {
-            total += size;
-            if (total > CACHE_BYTES && !required.has(url)) {
-                await cache.delete(url);
+        // move the files that stay out of the older cache
+        const required = older.length === 0 ? [] : await this.#required();
+        for (const address of required) {
+            const stored = await this.#find(new URL(address));
+            if (stored !== undefined) {
+                await this.#move(stored);
             }
         }
+
+        // remove it, and store new files in a new one
+        const created = `${CACHE_PREFIX}${clock.now()}`;
+        await storage.cache(created);
+        for (const name of older) {
+            await storage.deleteCache(name);
+        }
     }
 
-    /** Answer a request with a stored file, writing once a day that it was used. */
+    /** Find the stored file of an address, in the newest cache that has one. */
+    async #find(address: URL): Promise<StoredFile | undefined> {
+        // look for the version before the address in each cache
+        const version = DeviceCache.version(address);
+        const versioned = version === undefined ? [] : [versionKey(address, version)];
+        for (const name of await this.#caches()) {
+            const cache = await this.#environment.storage.cache(name);
+            for (const key of [...versioned, address.href]) {
+                const file = await cache.match(key);
+                if (file !== undefined) {
+                    return { name, key, file };
+                }
+            }
+        }
+
+        return undefined;
+    }
+
+    /** Move a stored file to the current cache. */
+    async #move({ name, key, file }: StoredFile): Promise<void> {
+        // leave a file of the current cache
+        const moved = file.clone();
+        const [current] = await this.#caches();
+        if (name === current) {
+            return;
+        }
+
+        // write it there, and delete it from the older cache
+        await this.#store(key, moved);
+        const older = await this.#environment.storage.cache(name);
+        await older.delete(key);
+    }
+
+    /** Answer a request with a stored file, as the one used last. */
     async #respond(
         request: Request,
-        address: URL,
-        stored: Response,
+        stored: StoredFile,
         waitUntil: (work: Promise<unknown>) => void,
     ): Promise<Response> {
-        // write that it was used
-        const { headers } = stored;
-        const used = Date.parse(headers.get("date") ?? "");
-        if (this.#environment.clock.now() - used > USED_MILLISECONDS) {
-            waitUntil(this.#store(keyOf(address, headers), stored.clone().body, headers));
-        }
+        // move the file out of the older cache
+        const { file } = stored;
+        waitUntil(this.#move(stored));
 
         // answer the whole file as it is stored
         if (!request.headers.has("range")) {
-            return stored;
+            return file;
         }
 
         // answer a range of it
-        const body = await stored.blob();
+        const body = await file.blob();
 
-        return FileResponse.of(request, headers, body.size, ({ offset, length }) =>
+        return FileResponse.of(request, file.headers, body.size, ({ offset, length }) =>
             body.slice(offset, offset + length),
         );
     }
@@ -211,28 +233,35 @@ export class DeviceCache {
         const headers = new Headers(answered.headers);
         headers.delete("content-encoding");
         headers.set("content-length", String(size));
-        await this.#store(keyOf(address, headers), new Blob(parts), headers);
+        await this.#store(keyOf(address, headers), new Response(new Blob(parts), { headers }));
 
         // make room once per run
-        this.#trimming ??= this.trim();
-        await this.#trimming;
+        this.#evicting ??= this.evict();
+        await this.#evicting;
     }
 
-    /** Store a file as the one used last. */
-    async #store(key: string, body: BodyInit | null, described: Headers): Promise<void> {
-        // write when it was used beside what describes it
-        const headers = new Headers(described);
-        headers.set("date", new Date(this.#environment.clock.now()).toUTCString());
-
-        // replace the one before
-        const cache = await this.#open();
-        await cache.put(key, new Response(body, { headers }));
+    /** Store a file in the current cache. */
+    async #store(key: string, file: Response): Promise<void> {
+        const [current] = await this.#caches();
+        const cache = await this.#environment.storage.cache(current);
+        await cache.put(key, file);
     }
 
-    /** Open the browser's cache. */
-    async #open(): ReturnType<Environment<BrowserCapability>["storage"]["cache"]> {
-        return await this.#environment.storage.cache(CACHE_NAME);
+    /** List the names of the caches, newest first, as another page or worker may change them. */
+    async #caches(): Promise<readonly [string, ...string[]]> {
+        // sort them by the time in the name
+        const { storage } = this.#environment;
+        const [current = FIRST_CACHE, ...older] = (await storage.cacheNames())
+            .filter((name) => name.startsWith(CACHE_PREFIX))
+            .toSorted((left, right) => createdAt(right) - createdAt(left));
+
+        return [current, ...older];
     }
+}
+
+/** Read when a cache was created from its name, 0 for an origin's first. */
+function createdAt(name: string): number {
+    return Number(name.slice(CACHE_PREFIX.length));
 }
 
 /** Write the key of a file: the version of an immutable one, else its address. */

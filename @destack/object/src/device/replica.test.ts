@@ -69,6 +69,7 @@ import {
 import { connectBunSqlite } from "@destack/db/sqlite/host";
 import { TEST_SCOPE, TestDatabase } from "@destack/db/test";
 import type { DatabaseConnection } from "@destack/db/database";
+import { MemoryResponseCache } from "@destack/environment/browser";
 import { BrowserSimulation } from "@destack/environment/browser/simulation";
 import {
     JsonValue,
@@ -86,7 +87,6 @@ import { ChannelReplica } from "../client/browser.ts";
 import type { ObjectReplica } from "../client/replica.ts";
 import { type BrowserTabWorker, DeviceElection } from "../client/election.ts";
 import { BrowserDevice } from "./browser.ts";
-import { DeviceCache } from "./cache.ts";
 import { ObjectDescriptionCache } from "./description.ts";
 import { deviceDatabase, deviceWorker, holdRemote } from "../../tests/fixture/browser.ts";
 import { WasmClient, connectWasmSqlite } from "@destack/db/browser";
@@ -2019,7 +2019,7 @@ test("describe a store with a full disk", async () => {
     const simulation = testSimulation();
     const environment = new BrowserSimulation(simulation).environment("browser");
     const full = new Error("quota exceeded");
-    vi.spyOn(DeviceCache.prototype, "put").mockRejectedValue(full);
+    vi.spyOn(MemoryResponseCache.prototype, "put").mockRejectedValue(full);
     const report = vi.spyOn(globalThis, "reportError").mockImplementation(() => {});
     onTestFinished(() => void vi.restoreAllMocks());
 

@@ -53,6 +53,7 @@ import {
 } from "./replica.ts";
 import { ObjectDescription } from "../object/description.ts";
 import { OtlpSignal } from "@destack/telemetry/otlp";
+import { CACHE_NAMES } from "./cache.ts";
 
 /** A query of the object type a read refers to. */
 const QUERY: schema.Schema<Omit<ObjectQueryInput, "object" | "package">> = schema.object({
@@ -1817,7 +1818,7 @@ async function openDeclarationCache(): Promise<DeclarationCache | undefined> {
     if (typeof open !== "function") {
         return undefined;
     }
-    const cache: unknown = await Reflect.apply(open, storage, ["destack:declarations"]);
+    const cache: unknown = await Reflect.apply(open, storage, [CACHE_NAMES.declaration]);
     if (typeof cache !== "object" || cache === null || !("match" in cache) || !("put" in cache)) {
         return undefined;
     }
