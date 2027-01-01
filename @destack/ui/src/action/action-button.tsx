@@ -2,7 +2,7 @@ import { type Action, type ActionInputs, type ValuesOf } from "@destack/object";
 import * as style from "@destack/style";
 import { Icon, IconFillContext } from "@destack/ui/icon";
 import type { IconName } from "@destack/icon";
-import { present } from "@destack/schema";
+import { JsonValue, present } from "@destack/schema";
 import {
     createDeferred,
     createSignal,
@@ -32,7 +32,7 @@ const styles = style.create({
 /** The properties of a button that runs an action. */
 export interface ActionButtonProperties<Inputs extends ActionInputs = ActionInputs> extends Omit<
     ButtonProperties,
-    "onClick" | "loading"
+    "onClick"
 > {
     /** The action. */
     readonly action: Action<Inputs>;
@@ -42,6 +42,8 @@ export interface ActionButtonProperties<Inputs extends ActionInputs = ActionInpu
     readonly element?: Element | null;
     /** The icon, beside the title, or alone where it shows only its icon. */
     readonly icon?: IconName | undefined;
+    /** Whether the started work goes on after the run, false by default. */
+    readonly loading?: boolean;
     /** Whether it shows only its icon, square, its title in its tooltip. */
     readonly isIconOnly?: boolean;
     /** The address a press follows as a link, doing what the action does. */
@@ -68,6 +70,7 @@ export function ActionButton<Inputs extends ActionInputs>(
         "variant",
         "children",
         "isIconOnly",
+        "loading",
     );
     const title = () => actions.title(properties.action, locale(), properties.given);
     const keys = () => actions.shortcut(properties.action, properties.given);
@@ -84,7 +87,7 @@ export function ActionButton<Inputs extends ActionInputs>(
 
         return properties.element !== undefined || own === undefined
             ? (properties.element ?? null)
-            : actions.placeOf(properties.action, own);
+            : actions.placeOf(properties.action, own, JsonValue.object(properties.given ?? {}));
     };
     const own = useAction(() => ({
         action: properties.action,
@@ -145,7 +148,7 @@ export function ActionButton<Inputs extends ActionInputs>(
                 keys() === undefined ? undefined : actions.keyboard().aria(keys() ?? "")
             }
             aria-disabled={isDisabled() ? "true" : undefined}
-            loading={own.isRunning()}
+            loading={own.isRunning() || properties.loading === true}
             hidden={isPermitted() === false}
             xstyle={[
                 isPermitted() === undefined && styles.unknown,

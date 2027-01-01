@@ -151,6 +151,30 @@ test("run an action from a button that renders late", async () => {
     expect({ pressed, ran }).toEqual({ pressed: "false", ran: ["archive"] });
 });
 
+test("run an action where its button gives the values", async () => {
+    // share by a handler of the button, the person last in the page's own
+    const ran: string[] = [];
+    const actions = new ActionRegistry();
+    const { container } = render(
+        () => {
+            onCleanup(actions.handle(share, { run: () => void ran.push("page") }));
+
+            return (
+                <ActionButton
+                    ref={handle(share, { run: () => void ran.push("button") })}
+                    action={share}
+                    given={{ person: "Grace" }}
+                />
+            );
+        },
+        { actions },
+    );
+    flush();
+    await pressButton(container, "Share");
+
+    expect(ran).toEqual(["button"]);
+});
+
 test("run an action from its button", async () => {
     // press the two buttons that need nothing more
     const { container, ran } = drawNote();
