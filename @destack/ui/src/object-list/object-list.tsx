@@ -16,6 +16,8 @@ import {
     TITLE_LINE,
 } from "@destack/object";
 import { present } from "@destack/schema";
+import { createMediaQuery } from "@destack/view/primitives/media";
+import { TOUCH } from "../interaction/index.ts";
 import * as style from "@destack/style";
 import { media } from "@destack/style/media.stylex";
 import { transition } from "@destack/theme/motion";
@@ -974,8 +976,15 @@ export function ObjectListItem(properties: ObjectListItemCellProperties): JSX.El
     const swipe = useActionSwipe();
     const rest = mergeProperties(omit(properties, "xstyle", "children"), swipe.attributes());
 
+    // let a mouse drag the row out, as a finger scrolls and swipes
+    const isTouch = createMediaQuery(TOUCH);
+
     return (
-        <GridListCell {...rest} xstyle={[styles.item, swipe.style(), properties.xstyle]}>
+        <GridListCell
+            {...rest}
+            draggable={isTouch() ? "false" : "true"}
+            xstyle={[styles.item, swipe.style(), properties.xstyle]}
+        >
             <ActionSwipeMark swipe={swipe} />
             {properties.children}
         </GridListCell>
