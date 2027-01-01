@@ -1,3 +1,4 @@
+import { Localization } from "@destack/locale";
 import { expect, test } from "@destack/test";
 import { EmailQuote, type QuotedEmail } from "./quote.ts";
 
@@ -13,6 +14,26 @@ const RECEIVED: QuotedEmail = {
     at: Date.UTC(2026, 0, 4, 23, 30),
 };
 
+/** Write the day and the time that the email came, in the words of the platform. */
+function instantOf(locale: string, timeZone: string) {
+    const localization = Localization.of(locale, [], { timeZone, bidiIsolation: "none" });
+    const { at } = RECEIVED;
+
+    return {
+        day: localization.date(at, {
+            weekday: "short",
+            day: "numeric",
+            month: "short",
+            year: "numeric",
+        }),
+        time: localization.date(at, {
+            hour: "2-digit",
+            minute: "2-digit",
+            timeZoneName: "short",
+        }),
+    };
+}
+
 /** The texts. */
 const TEXT = { text: "New ropes.\n\n> Which?", html: "<p>New ropes.</p>" };
 
@@ -22,7 +43,8 @@ const BOX = "margin: 0 0 0 0.8ex; border-left: 1px solid #ccc; padding-left: 1ex
 test("quote an email in a reply", () => {
     // write in the time zone and the language of the sender
     const by = { isReply: true, timeZone: "America/New_York", locale: "de-DE" };
-    const line = "Am So. 4. Jan. 2026 um 18:30 GMT-5 schrieb Mara";
+    const { day, time } = instantOf("de-DE", "America/New_York");
+    const line = `Am ${day} um ${time} schrieb Mara`;
 
     expect(
         new EmailQuote(by, RECEIVED).write({ text: "Thanks", html: "<p>Thanks</p>" }, TEXT),
@@ -65,67 +87,76 @@ test("quote in the language of the sender", () => {
         ...new EmailQuote({ isReply: true, locale }, RECEIVED).lines,
         ...new EmailQuote({ isReply: false, locale }, RECEIVED).lines,
     ]);
+    const [en, de, es, fr, it, nl, pt] = [
+        instantOf("en", "UTC"),
+        instantOf("de", "UTC"),
+        instantOf("es", "UTC"),
+        instantOf("fr", "UTC"),
+        instantOf("it", "UTC"),
+        instantOf("nl", "UTC"),
+        instantOf("pt", "UTC"),
+    ];
 
     expect(lines).toEqual([
         [
-            "On Sun, Jan 4, 2026 at 11:30 PM UTC, Mara <Müller> <mara@example.org> wrote:",
+            `On ${en.day} at ${en.time}, Mara <Müller> <mara@example.org> wrote:`,
             "---------- Forwarded message ---------",
             "From: Mara <Müller> <mara@example.org>",
-            "Date: Sun, Jan 4, 2026 at 11:30 PM UTC",
+            `Date: ${en.day} at ${en.time}`,
             "Subject: Ropes & tar",
             "To: Ada <ada@example.org>, emil@example.org",
             "Cc: Lena <lena@example.org>",
         ],
         [
-            "Am So. 4. Jan. 2026 um 23:30 UTC schrieb Mara <Müller> <mara@example.org>:",
+            `Am ${de.day} um ${de.time} schrieb Mara <Müller> <mara@example.org>:`,
             "---------- Weitergeleitete Nachricht ---------",
             "Von: Mara <Müller> <mara@example.org>",
-            "Datum: So. 4. Jan. 2026 um 23:30 UTC",
+            `Datum: ${de.day} um ${de.time}`,
             "Betreff: Ropes & tar",
             "An: Ada <ada@example.org>, emil@example.org",
             "Cc: Lena <lena@example.org>",
         ],
         [
-            "El dom, 4 ene 2026 a las 23:30 UTC, Mara <Müller> <mara@example.org> escribió:",
+            `El ${es.day} a las ${es.time}, Mara <Müller> <mara@example.org> escribió:`,
             "---------- Mensaje reenviado ---------",
             "De: Mara <Müller> <mara@example.org>",
-            "Fecha: dom, 4 ene 2026 a las 23:30 UTC",
+            `Fecha: ${es.day} a las ${es.time}`,
             "Asunto: Ropes & tar",
             "Para: Ada <ada@example.org>, emil@example.org",
             "Cc: Lena <lena@example.org>",
         ],
         [
-            "Le dim. 4 janv. 2026 à 23:30 UTC, Mara <Müller> <mara@example.org> a écrit :",
+            `Le ${fr.day} à ${fr.time}, Mara <Müller> <mara@example.org> a écrit :`,
             "---------- Message transféré ---------",
             "De : Mara <Müller> <mara@example.org>",
-            "Date : dim. 4 janv. 2026 à 23:30 UTC",
+            `Date : ${fr.day} à ${fr.time}`,
             "Objet : Ropes & tar",
             "À : Ada <ada@example.org>, emil@example.org",
             "Cc : Lena <lena@example.org>",
         ],
         [
-            "Il giorno dom 4 gen 2026 alle ore 23:30 UTC Mara <Müller> <mara@example.org> ha scritto:",
+            `Il giorno ${it.day} alle ore ${it.time} Mara <Müller> <mara@example.org> ha scritto:`,
             "---------- Messaggio inoltrato ---------",
             "Da: Mara <Müller> <mara@example.org>",
-            "Data: dom 4 gen 2026 alle ore 23:30 UTC",
+            `Data: ${it.day} alle ore ${it.time}`,
             "Oggetto: Ropes & tar",
             "A: Ada <ada@example.org>, emil@example.org",
             "Cc: Lena <lena@example.org>",
         ],
         [
-            "Op zo 4 jan 2026 om 23:30 UTC schreef Mara <Müller> <mara@example.org>:",
+            `Op ${nl.day} om ${nl.time} schreef Mara <Müller> <mara@example.org>:`,
             "---------- Doorgestuurd bericht ---------",
             "Van: Mara <Müller> <mara@example.org>",
-            "Datum: zo 4 jan 2026 om 23:30 UTC",
+            `Datum: ${nl.day} om ${nl.time}`,
             "Onderwerp: Ropes & tar",
             "Aan: Ada <ada@example.org>, emil@example.org",
             "Cc: Lena <lena@example.org>",
         ],
         [
-            "Em dom., 4 de jan. de 2026 às 23:30 UTC, Mara <Müller> <mara@example.org> escreveu:",
+            `Em ${pt.day} às ${pt.time}, Mara <Müller> <mara@example.org> escreveu:`,
             "---------- Mensagem encaminhada ---------",
             "De: Mara <Müller> <mara@example.org>",
-            "Data: dom., 4 de jan. de 2026 às 23:30 UTC",
+            `Data: ${pt.day} às ${pt.time}`,
             "Assunto: Ropes & tar",
             "Para: Ada <ada@example.org>, emil@example.org",
             "Cc: Lena <lena@example.org>",
