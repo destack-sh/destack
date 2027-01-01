@@ -21,6 +21,7 @@ import { formerKey } from "./object/former.ts";
 import { mergeChange } from "./trait/mergeable.ts";
 import { revision } from "./history/revision.ts";
 import { layout } from "./presentation/object/layout.ts";
+import { screen } from "./presentation/object/screen.ts";
 import { textChunk, textNode } from "./text/object.ts";
 import { link } from "./link/link.ts";
 import { tag } from "./tag/tag.ts";
@@ -60,6 +61,7 @@ export default definePackage({
         grantRequest,
         revision,
         layout,
+        screen,
         tag,
         tagging,
         template,

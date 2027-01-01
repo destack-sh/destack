@@ -62,6 +62,9 @@ export const ScreenWidget = schema.object({
 /** A widget on a screen. */
 export type ScreenWidget = schema.Infer<typeof ScreenWidget>;
 
+/** The widgets of a screen by id. */
+export const ScreenWidgets = schema.record(schema.string().min(1), ScreenWidget);
+
 /** A screen: the title, and the widgets by id. */
 const screenSchema = schema.object({
     /** The name, unique among the screens of its package. */
@@ -69,7 +72,7 @@ const screenSchema = schema.object({
     /** The title as people read it, such as Home, or a person's own. */
     title: Message.or(schema.string().min(1)),
     /** The widgets by id. */
-    widgets: schema.record(schema.string().min(1), ScreenWidget),
+    widgets: ScreenWidgets,
 });
 /** A screen of widgets. */
 export type Screen = schema.Infer<typeof screenSchema>;

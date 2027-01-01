@@ -1,6 +1,7 @@
 export * from "./layout.ts";
 export * from "./screen.ts";
 export * from "./object/layout.ts";
+export * from "./object/screen.ts";
 export * from "./appearance.ts";
 export * from "./heading.ts";
 export * from "./access.ts";
