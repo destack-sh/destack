@@ -2,12 +2,12 @@ import { principal } from "@destack/access";
 import { t } from "@destack/locale";
 import { Scope } from "@destack/sync";
 import { expect, refusal, test } from "@destack/test";
-import { definePackage } from "../index.ts";
-import objectPackage from "../package.ts";
-import { TestObjectStore, testIdentity } from "../test/index.ts";
-import { users } from "../../tests/fixture/user.ts";
+import { definePackage } from "../../index.ts";
+import objectPackage from "../../package.ts";
+import { TestObjectStore, testIdentity } from "../../test/index.ts";
+import { users } from "../../../tests/fixture/user.ts";
 
-/** Object's package, as this test module belongs to it. */
+/** The package of this test module. */
 const viewsPackage = definePackage({
     ...testIdentity,
     objects: Object.values(objectPackage.objects),

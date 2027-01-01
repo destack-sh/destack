@@ -1,9 +1,9 @@
 import { principal, through } from "@destack/access";
 import { argument, plural, t } from "@destack/locale";
-import { field } from "../field/field.ts";
-import { defineObject } from "../object/object.ts";
-import { authored, orderable } from "../trait/index.ts";
-import { Layout, LayoutName } from "./layout.ts";
+import { field } from "../../field/field.ts";
+import { defineObject } from "../../object/object.ts";
+import { authored, orderable } from "../../trait/index.ts";
+import { Layout, LayoutName } from "../layout.ts";
 
 /** A layout people saved in a space, replacing the declared layout of its name. */
 export const layout = defineObject(
@@ -20,7 +20,7 @@ export const layout = defineObject(
             /** The layout's title, as people read it. */
             title: field.message().labeled(t.context("label")`title`),
             /** What the layout shows and how, as a declared layout of the same name writes it. */
-            layout: field.json(Layout.stored),
+            layout: field.json(Layout.content),
         },
         constraints: {
             name: { kind: "index", on: ["scope", "of", "name"], unique: true },

@@ -20,7 +20,7 @@ import { counter } from "./trait/numbered.ts";
 import { formerKey } from "./object/former.ts";
 import { mergeChange } from "./trait/mergeable.ts";
 import { revision } from "./history/revision.ts";
-import { layout } from "./presentation/stored.ts";
+import { layout } from "./presentation/object/layout.ts";
 import { textChunk, textNode } from "./text/object.ts";
 import { link } from "./link/link.ts";
 import { tag } from "./tag/tag.ts";

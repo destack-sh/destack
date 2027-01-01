@@ -14,7 +14,7 @@ import { Procedure } from "../procedure/index.ts";
 import { defineMount, definePackage, type ObjectDeclaration } from "./package.ts";
 import { defineInstallationBinding } from "./binding.ts";
 import { Capability } from "./description.ts";
-import { layout } from "../presentation/stored.ts";
+import { layout } from "../presentation/object/layout.ts";
 import { property } from "../property/property.ts";
 import { favorite } from "../favorite/favorite.ts";
 import { t } from "@destack/locale";

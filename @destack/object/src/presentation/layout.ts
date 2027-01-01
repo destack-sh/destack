@@ -394,8 +394,8 @@ export const Layout = Object.assign(layoutSchema, {
         display: { kind: "list" },
     }),
 
-    /** The layout as a saved row stores it: everything but the name and title, its own columns. */
-    stored: layoutShape.omit({ name: true, title: true }),
+    /** The schema of what a layout shows and how, without its name and title. */
+    content: layoutShape.omit({ name: true, title: true }),
 
     /** List a type's layouts under those a space saved, each saved one in place of its name's. */
     under(declared: readonly Layout[], saved: readonly SavedLayout[]): Layout[] {

@@ -15,7 +15,7 @@ import type { ObjectServer } from "../object/object.ts";
 import objectPackage from "../package.ts";
 import availabilityHandler from "../presence/availability.handler.ts";
 import presenceHandler from "../presence/presence.handler.ts";
-import layoutHandler from "../presentation/stored.handler.ts";
+import layoutHandler from "../presentation/object/layout.handler.ts";
 import propertyHandler from "../property/property.handler.ts";
 import tagHandler from "../tag/tag.handler.ts";
 import taggingHandler from "../tag/tagging.handler.ts";

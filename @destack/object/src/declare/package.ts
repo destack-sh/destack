@@ -19,7 +19,7 @@ import { GrantDeclaration, OWN_OBJECT, type PermissionSet, type Policy } from "@
 import { ObjectTypeReference } from "@destack/sync";
 import { ResourceDeclaration } from "@destack/resource";
 import { type CamelCase, Casing } from "../object/name.ts";
-import { layout } from "../presentation/stored.ts";
+import { layout } from "../presentation/object/layout.ts";
 import { property } from "../property/property.ts";
 import { template } from "../template/template.ts";
 import { ObjectType } from "../object/object.ts";
