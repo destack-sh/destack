@@ -6899,6 +6899,11 @@
             "locations": ["src/cluster/cluster.tsx", "src/data-list/data-list.tsx"],
             "translation": "Linha de base"
         },
+        "3d7z6g5tp0ocl": {
+            "source": "Not saved in {$provider}. The object was deleted first.",
+            "locations": ["src/connection/details.tsx"],
+            "translation": "Não guardado em {$provider}. O objeto foi eliminado antes."
+        },
         "3d9wqfzcu66lw": {
             "source": "Empty groups",
             "context": "label",
@@ -10454,6 +10459,11 @@
             "source": "The swatch the initials show on, where there is no picture.",
             "locations": ["src/avatar/avatar.tsx"],
             "translation": "A amostra de cor atrás das iniciais, quando não há imagem."
+        },
+        "r5c1ji2xgq7l": {
+            "source": "Not saved in {$provider}. What it includes is too long.",
+            "locations": ["src/connection/details.tsx"],
+            "translation": "Não guardado em {$provider}. O conteúdo incluído é demasiado longo."
         },
         "reukmh9bzn0n": {
             "source": "This {$type} is in the trash.",
