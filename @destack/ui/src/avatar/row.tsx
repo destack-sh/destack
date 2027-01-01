@@ -124,7 +124,7 @@ export function ObjectRowTitle(properties: ObjectRowProperties): JSX.Element {
 }
 
 /** Render the icon of an object by its reference. */
-function ReferenceIcon(properties: {
+export function ReferenceIcon(properties: {
     /** The object. */
     readonly reference: ObjectReference;
 }): JSX.Element {
