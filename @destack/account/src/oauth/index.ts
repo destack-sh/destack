@@ -8,5 +8,6 @@ export * from "./refresh.ts";
 export * from "./resource.ts";
 export * from "./revocation.ts";
 export * from "./server.ts";
+export * from "./subject.ts";
 export * from "./token.ts";
 export * from "./userinfo.ts";
