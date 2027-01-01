@@ -463,8 +463,11 @@ export class DeviceReplica<
                 this.#queries.subscribe(QueryCache.key("rows", object, query), () => {
                     const followed = this.#followRows(object, query);
 
-                    return ObjectQuery.nest(followed, followed.compile, query, () =>
-                        this.$objects.value,
+                    return ObjectQuery.nest(
+                        followed,
+                        followed.compile,
+                        query,
+                        () => this.$objects.value,
                     );
                 }),
             results: (object, query) =>

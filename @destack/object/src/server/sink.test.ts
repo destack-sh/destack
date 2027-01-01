@@ -650,7 +650,10 @@ test("replace the active replica when a followed subscription reshapes", async (
     const { id: parentId } = await alice.notebook.create({ spaceId, name: "Travel" });
     const device = await openDevice(users.alice);
     device.online();
-    const first = await device.client.notebook.findFirst({ scope: spaceId, where: { id: parentId } });
+    const first = await device.client.notebook.findFirst({
+        scope: spaceId,
+        where: { id: parentId },
+    });
     expect(first?.name).toBe("Travel");
 
     // watch notes (reshapes the active followed replica) and create a note at home
