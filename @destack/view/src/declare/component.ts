@@ -151,7 +151,7 @@ export const Component = {
 };
 
 /** Read the value each field takes when none is given, by its name. */
-function defaultsOf(fields: ComponentFields): Record<string, unknown> {
+export function defaultsOf(fields: ComponentFields): Record<string, unknown> {
     // take the value each field starts with
     const defaults: Record<string, unknown> = {};
     for (const [name, field] of Object.entries(fields)) {

@@ -33,11 +33,13 @@ import {
 } from "@destack/object";
 import { ObjectReference, type ObjectTypeReference } from "@destack/sync";
 import type { ActionDeclaration } from "../palette/declaration.ts";
-import { type Component, lazy } from "solid-js";
+import type { Component } from "solid-js";
 import { Failure } from "@destack/error";
 import type { Environment } from "@destack/environment";
 import { ViewError } from "../error/error.ts";
 import type { ContextScope } from "./context.ts";
+import { type LazyComponent, lazyModule } from "./lazy.ts";
+import type { Widget } from "./widget.ts";
 import { argument, type Localization, Message, select, Shortcut, t } from "@destack/locale";
 import {
     canonicalize,
@@ -149,6 +151,8 @@ export interface ViewDefinition<State extends schema.Object = schema.Object> {
     readonly panels?: readonly PanelDefinition[];
     /** The covers the view draws for its objects, over the standard one of their type. */
     readonly covers?: readonly ViewCover[];
+    /** The widgets the view draws, which people place on screens. */
+    readonly widgets?: readonly Widget[];
     /** The view's own state, which its address's query writes. */
     readonly state?: State;
     /** The roles clients open the view in, such as a person's start view. */
@@ -178,13 +182,6 @@ export interface PanelDefinition {
     /** Load the module whose default export draws the panel. */
     readonly component: () => Promise<{ readonly default: Component }>;
 }
-
-/** A component whose module loads as it first draws. */
-export type LazyComponent<Properties extends object = Record<string, never>> =
-    Component<Properties> & {
-        /** Load the module ahead of the first draw. */
-        readonly preload: () => Promise<unknown>;
-    };
 
 /** A panel a shell draws beside the view's tabs. */
 export class Panel {
@@ -721,6 +718,8 @@ export class View<State extends schema.Object = schema.Object> {
     readonly panels: readonly Panel[];
     /** The covers the view draws for its objects. */
     readonly covers: readonly ViewCover[];
+    /** The widgets the view draws. */
+    readonly widgets: readonly Widget[];
     /** The schema of the view's own state. */
     readonly state: State;
     /** The roles clients open the view in. */
@@ -762,6 +761,7 @@ export class View<State extends schema.Object = schema.Object> {
         this.routes = definition.routes ?? [];
         this.panels = (definition.panels ?? []).map((panel) => new Panel(panel));
         this.covers = definition.covers ?? [];
+        this.widgets = definition.widgets ?? [];
         this.state = state;
         this.categories = definition.categories ?? [];
         this.actions = distinct([...this.#creations(), ...(definition.actions ?? [])]);
@@ -1029,20 +1029,6 @@ function keysOf(
 
             return [reference, Keybinding.of(action.reference, action.focus, bindings)];
         }),
-    );
-}
-
-/** Load a view's module lazily, failing as MODULE_UNREACHABLE. */
-function lazyModule<Properties extends object>(
-    load: () => Promise<{ readonly default: Component<Properties> }>,
-): LazyComponent<Properties> {
-    return lazy(
-        async () =>
-            await load().catch((cause: unknown) => {
-                throw ViewError.of("MODULE_UNREACHABLE", "could not load view module", {
-                    cause,
-                });
-            }),
     );
 }
 
