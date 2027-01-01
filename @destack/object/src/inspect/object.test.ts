@@ -3,9 +3,9 @@ import { Expression } from "@destack/db";
 import { argument, plural, t } from "@destack/locale";
 import { schema, toJsonSchema } from "@destack/schema";
 import { expect, test } from "@destack/test";
-import { defineObject, field } from "../index.ts";
+import { defineObject, field, file } from "../index.ts";
 import { space } from "../test/space.ts";
-import { compareObject, describeObject } from "./object.ts";
+import { compareObject, describeObjectAccept, describeObject } from "./object.ts";
 import { objectSymbols, objectVocabulary } from "./index.ts";
 import { task } from "../../tests/fixture/schema.ts";
 
@@ -269,4 +269,25 @@ test("refuse code in a declaration", () => {
     expect(() => describeObject(coded)).toThrow(
         "declaration of 'task' is invalid: has code for 'update', which belongs in its handler",
     );
+});
+
+test("describe the files a type accepts", () => {
+    // declare a type with files beside one without
+    const report = defineObject(
+        {
+            name: "report",
+            plural: "reports",
+            title: t`${plural(argument("count"), { one: "report", other: "reports" })}`,
+            scope: space,
+            fields: { title: field.string(schema.string().min(1)) },
+            attachments: [file.attach({ by: "write" })],
+            access: { permissions: { read: relation("owner"), write: relation("owner") } },
+        },
+        (method) => ({ create: method.create({ title: t`New report` }) }),
+    );
+
+    expect([describeObjectAccept(report), describeObjectAccept(card("title", {}))]).toEqual([
+        [{ packageId: report.package.id, name: "report", accept: ["*/*"] }],
+        [],
+    ]);
 });

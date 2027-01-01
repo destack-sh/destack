@@ -62,7 +62,8 @@
                     "function": "./inspect#describeObject",
                     "compare": "./inspect#compareObject",
                     "vocabulary": "./inspect#objectVocabulary",
-                    "symbols": "./inspect#objectSymbols"
+                    "symbols": "./inspect#objectSymbols",
+                    "provides": "./inspect#describeObjectAccept"
                 }
             ]
         },

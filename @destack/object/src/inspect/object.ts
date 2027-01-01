@@ -1,9 +1,11 @@
 import { TABLE } from "@destack/db";
-import { graph, PackageError } from "@destack/package";
+import { type DeclarationDescription, graph, PackageError } from "@destack/package";
 import { Address, Plan, type Comparator } from "@destack/resource";
 import { unreachablePlan } from "@destack/resource/error";
 import { Edition, present, schema, type JsonValue } from "@destack/schema";
 import { ObjectDescription } from "../object/description.ts";
+import { ANY_MEDIA_TYPE } from "../file/file.ts";
+import { file } from "../file/object.ts";
 import { ObjectType } from "../object/object.ts";
 import { Method } from "../method/method.ts";
 
@@ -22,6 +24,15 @@ export function describeObject(object: ObjectType): ObjectDescription {
     }
 
     return ObjectDescription.of(object);
+}
+
+/** Describe that a type a person creates accepts files, none for a type without files. */
+export function describeObjectAccept(
+    object: ObjectType,
+): NonNullable<DeclarationDescription["provides"]> {
+    return object.attaches(file) && object.creation() !== undefined
+        ? [{ packageId: object.package.id, name: object.name, accept: [ANY_MEDIA_TYPE] }]
+        : [];
 }
 
 /** List an object type's terms: its name, relations, permissions and methods. */
