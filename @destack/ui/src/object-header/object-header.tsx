@@ -122,9 +122,12 @@ const styles = style.create({
             },
         },
     },
-    // set the icon bare on the page, as a document's, its glyph in the title's column
+    // set the icon or image bare on the page, as a document's, in the title's column
     icon: {
-        marginInlineStart: `calc((${icon.xl} - ${size[3]}) / 2)`,
+        marginInlineStart: {
+            default: `calc((${icon.xl} - ${size[3]}) / 2)`,
+            ":has(img)": `calc((${size[2]} - ${size[3]}) / 2)`,
+        },
     },
     // show the button on hover
     add: {
