@@ -1915,6 +1915,28 @@ test("describe a store and every type in an outage", async () => {
     });
 });
 
+test("forget a removed type offline", async () => {
+    // describe two types, then only one
+    const simulation = testSimulation();
+    const environment = new BrowserSimulation(simulation).environment("browser");
+    const { connection } = await serveNotes({ simulation, node: "browser" });
+    const id = Identifier.create("user", simulation.environment("test"));
+    const remote = connection(id).at(spaceId);
+    const person = principal.user.reference("universe", id);
+    const [first, second] = await remote.types(spaceId);
+    const types = vi.spyOn(remote, "types");
+    onTestFinished(() => types.mockRestore());
+    const descriptions = new DeviceDescriptions(remote, person, environment);
+    types.mockResolvedValueOnce([present(first, "a type"), present(second, "another type")]);
+    await descriptions.types(spaceId);
+    types.mockResolvedValueOnce([present(first, "a type")]);
+    await descriptions.types(spaceId);
+
+    // expect the one type offline
+    types.mockRejectedValue(ObjectError.of("SERVER_UNAVAILABLE", "server is unavailable"));
+    expect(await descriptions.types(spaceId)).toEqual([first]);
+});
+
 test("describe a store with a full disk", async () => {
     // refuse every write of the browser cache
     const simulation = testSimulation();

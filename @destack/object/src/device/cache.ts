@@ -24,17 +24,17 @@ export class DeviceCache {
     /** The browser's caches, the network, and the clock of when a file was used. */
     readonly #environment: Pick<Environment<BrowserCapability>, "clock" | "network" | "storage">;
     /** List the addresses of the files that stay past the limit. */
-    readonly #kept: () => Promise<readonly string[]>;
+    readonly #required: () => Promise<readonly string[]>;
     /** The removal of files past the limit, once per run of the worker. */
     #trimming: Promise<void> | undefined;
 
     /** Read and store files in a browser. */
     constructor(
         environment: Pick<Environment<BrowserCapability>, "clock" | "network" | "storage">,
-        kept: () => Promise<readonly string[]> = async () => [],
+        required: () => Promise<readonly string[]> = async () => [],
     ) {
         this.#environment = environment;
-        this.#kept = kept;
+        this.#required = required;
     }
 
     /** Read the version of an address, undefined for one without. */
@@ -108,6 +108,12 @@ export class DeviceCache {
         return versioned ?? (await cache.match(address.href));
     }
 
+    /** Delete the stored file of an address. */
+    async delete(address: URL): Promise<void> {
+        const cache = await this.#open();
+        await cache.delete(address.href);
+    }
+
     /** Read the stored files below an address. */
     async list(address: string): Promise<Response[]> {
         // match the keys by their start
@@ -135,8 +141,8 @@ export class DeviceCache {
         );
 
         // remove each one past the limit, counted from the one used last
-        const kept = new Set(
-            (await this.#kept()).flatMap((each) => {
+        const required = new Set(
+            (await this.#required()).flatMap((each) => {
                 const address = new URL(each);
                 const version = DeviceCache.version(address);
 
@@ -146,7 +152,7 @@ export class DeviceCache {
         let total = 0;
         for (const { url, size } of files.toSorted((left, right) => right.used - left.used)) {
             total += size;
-            if (total > CACHE_BYTES && !kept.has(url)) {
+            if (total > CACHE_BYTES && !required.has(url)) {
                 await cache.delete(url);
             }
         }

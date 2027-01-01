@@ -214,10 +214,10 @@ export class ObjectSink {
     }
 
     /** Store the rows of closed queries in a store with a limit. */
-    #storing(): Pick<dataflow.ApplyOptions, "storing"> {
+    #storageClock(): Pick<dataflow.ApplyOptions, "storageClock"> {
         const { storage, clock } = this.store;
 
-        return storage === undefined ? {} : { storing: clock };
+        return storage === undefined ? {} : { storageClock: clock };
     }
 
     /** Delete the rows unused for longest past a budget. */
@@ -747,7 +747,7 @@ export class ObjectSink {
                         { ...request.subscription, tables: [] },
                         {
                             isHome: (table, row) => this.store.isHome(table, row),
-                            ...this.#storing(),
+                            ...this.#storageClock(),
                         },
                     );
                     following.synced();
@@ -964,7 +964,7 @@ export class ObjectSink {
                     direction: "pull",
                     synced,
                     isHome: (table, row) => this.store.isHome(table, row),
-                    ...this.#storing(),
+                    ...this.#storageClock(),
                     lag: this.store.authorizer.schema.lag,
                     network: this.store.environment.network,
                     received: (page) => this.store.receive(page),

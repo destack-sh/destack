@@ -71,8 +71,10 @@ export class DeviceDescriptions {
                 types.map(([key, each]) => this.#store(this.#address("types", scope, key), each)),
             );
             if (request.types === undefined && request.known === undefined) {
-                const keys = types.map(([key]) => key);
-                await this.#store(this.#address("keys", scope), keys);
+                await this.#list(
+                    scope,
+                    types.map(([key]) => key),
+                );
             }
 
             return answered.value;
@@ -88,10 +90,9 @@ export class DeviceDescriptions {
         }
 
         // refuse to leave out a requested type
-        const keys = await this.#read(this.#address("keys", scope));
         const requested =
             request.types?.map((each) => ObjectTypeReference.key(each)) ??
-            (keys === undefined ? undefined : schema.array(schema.string()).parse(keys));
+            (await this.#keys(scope));
         const known = new Set(request.known);
         if (requested?.every((key) => known.has(key) || stored.has(key)) !== true) {
             throw answered.reason;
@@ -114,6 +115,29 @@ export class DeviceDescriptions {
         this.#outage = isOutage ? answered : undefined;
 
         return answered;
+    }
+
+    /** Store the keys of every type of a store, and delete the types no longer there. */
+    async #list(scope: string, keys: readonly string[]): Promise<void> {
+        // delete the types of the last list that the store lacks now
+        const current = new Set(keys);
+        for (const key of (await this.#keys(scope)) ?? []) {
+            if (!current.has(key)) {
+                const address = this.#address("types", scope, key);
+                await this.#cache.delete(address);
+                this.#stored.delete(address.href);
+            }
+        }
+
+        // store the new list
+        await this.#store(this.#address("keys", scope), keys);
+    }
+
+    /** Read the keys of every type of a store, undefined before the first list. */
+    async #keys(scope: string): Promise<readonly string[] | undefined> {
+        const stored = await this.#read(this.#address("keys", scope));
+
+        return stored === undefined ? undefined : schema.array(schema.string()).parse(stored);
     }
 
     /** Read a stored value. */

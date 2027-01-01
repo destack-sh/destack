@@ -303,7 +303,7 @@ export class DeviceCatalog {
         );
         const queried = await DeviceCatalog.#queried(view);
 
-        // take the stored types with a change, query or row
+        // list the stored types with a change, query or row
         const live = await this.#live(view, new Set(called), queried);
 
         // take the ones not served

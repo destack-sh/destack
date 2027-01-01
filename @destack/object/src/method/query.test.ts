@@ -560,7 +560,7 @@ test("count rows beside stored rows", async () => {
     });
 });
 
-test("keep a row of two closed queries", async () => {
+test("store a row of two closed queries", async () => {
     // follow every notebook, and the home notebook alone
     const { connect, openDevice, simulation } = await serveNotes();
     const alice = connect(users.alice);

@@ -129,7 +129,7 @@ test("store whole files of a common size", async () => {
     ]);
 });
 
-test("keep a loaded file past the limit", async () => {
+test("store a loaded file past the limit", async () => {
     // load a module twice, then a missing one
     const { server, environment } = open();
     server.files.set("/module.js", file("code", "immutable"));
