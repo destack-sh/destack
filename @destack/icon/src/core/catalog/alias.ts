@@ -1537,7 +1537,6 @@ export const ALIASES = {
     "value-graph": "graph-editor",
     "vector-3": "axis-3d",
     "vector-database": "database",
-    vectorscope: "color-wheel",
     velocity: "gauge",
     "venetian-blinds": "wipe-blinds",
     verified: "badge-check",
