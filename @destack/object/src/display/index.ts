@@ -7,3 +7,4 @@ export * from "./calendar.ts";
 export * from "./timeline.ts";
 export * from "./gallery.ts";
 export * from "./feed.ts";
+export * from "./chart.ts";

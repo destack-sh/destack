@@ -116,12 +116,18 @@ test("offer displays", () => {
         { kind: "calendar", by: "dueOn" },
         { kind: "calendar", by: "startsAt" },
         { kind: "timeline" },
+        { kind: "chart", form: "bar" },
     ]);
 });
 
 test("offer a feed of events", () => {
     expect({ displays: line.displays, layouts: line.layouts, layout: line.layout }).toEqual({
-        displays: [{ kind: "table" }, { kind: "list" }, { kind: "feed" }],
+        displays: [
+            { kind: "table" },
+            { kind: "list" },
+            { kind: "feed" },
+            { kind: "chart", form: "bar" },
+        ],
         layouts: [
             {
                 name: "table",

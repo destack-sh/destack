@@ -2111,7 +2111,7 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         });
     }
 
-    /** The declared layouts and a tree, or one layout per display. */
+    /** The declared layouts and a tree, or one layout per display that lists the objects. */
     get layouts(): readonly Layout[] {
         // add a tree to the declared layouts
         const { layouts } = this.presentation;
@@ -2121,7 +2121,10 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
             return this.tree === undefined || isTree ? layouts : [...layouts, Layout.tree];
         }
 
-        return this.displays.map((display) => ({
+        // derive one for each display that lists the objects
+        const listed = this.displays.filter(({ kind }) => kind !== "chart");
+
+        return listed.map((display) => ({
             name:
                 display.kind === "calendar"
                     ? `${display.kind}-${Casing.kebab(display.by)}`

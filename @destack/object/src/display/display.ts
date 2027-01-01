@@ -6,6 +6,7 @@ import type { Timed } from "../trait/timed.ts";
 import { ObjectBoardDisplay } from "./board.ts";
 import { ObjectListDisplay } from "./list.ts";
 import { ObjectCalendarDisplay } from "./calendar.ts";
+import { ObjectChartDisplay } from "./chart.ts";
 import { ObjectFeedDisplay } from "./feed.ts";
 import { ObjectGalleryDisplay } from "./gallery.ts";
 import { ObjectTableDisplay } from "./table.ts";
@@ -25,7 +26,7 @@ export interface ObjectDisplaySource {
     readonly timed: Timed | undefined;
 }
 
-/** How a list of objects draws: a table, list, board, calendar, timeline, gallery or feed. */
+/** How a list of objects draws, such as a table, a board or a chart. */
 const kinds = schema.discriminatedUnion("kind", [
     ObjectTableDisplay,
     ObjectListDisplay,
@@ -34,6 +35,7 @@ const kinds = schema.discriminatedUnion("kind", [
     ObjectTimelineDisplay,
     ObjectGalleryDisplay,
     ObjectFeedDisplay,
+    ObjectChartDisplay,
 ]);
 /** How a list of objects draws. */
 export type ObjectDisplay = schema.Infer<typeof kinds>;
@@ -47,9 +49,10 @@ const TITLES: Readonly<Record<ObjectDisplay["kind"], Message>> = {
     timeline: t.context("option")`Timeline`,
     gallery: t.context("option")`Gallery`,
     feed: t.context("option")`Feed`,
+    chart: t.context("option")`Chart`,
 };
 
-/** How a list of objects draws: a table, list, board, calendar, timeline, gallery or feed. */
+/** How a list of objects draws, such as a table, a board or a chart. */
 export const ObjectDisplay = Object.assign(kinds, {
     /** How each display kind reads. */
     titles: TITLES,
@@ -76,6 +79,7 @@ export const ObjectDisplay = Object.assign(kinds, {
             ...(source.timed !== undefined ? [{ kind: "timeline" as const }] : []),
             ...(source.hasCard ? [{ kind: "gallery" as const }] : []),
             ...(source.isEvents ? [{ kind: "feed" as const }] : []),
+            { kind: "chart", form: "bar" },
         ];
     },
 

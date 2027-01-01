@@ -12,6 +12,7 @@ import {
     Week,
     WEEK_DAYS,
 } from "@destack/schema";
+import { ObjectChartForm } from "../display/chart.ts";
 import { ObjectDisplay } from "../display/display.ts";
 import type { ChoiceValue } from "../field/choice.ts";
 
@@ -61,8 +62,58 @@ const PERIOD_FORMATS: Readonly<Record<(typeof PERIODS)[number], Intl.DateTimeFor
     year: { year: "numeric" },
 };
 
+/** How many periods a chart shows: about a month, a quarter, a year and five years. */
+const CHARTED: Readonly<
+    Record<
+        (typeof PERIODS)[number],
+        { readonly count: number; readonly unit: "days" | "weeks" | "months" | "years" }
+    >
+> = {
+    relative: { count: 30, unit: "days" },
+    day: { count: 30, unit: "days" },
+    week: { count: 13, unit: "weeks" },
+    month: { count: 12, unit: "months" },
+    year: { count: 5, unit: "years" },
+};
+
 /** A period a time or date groups by. */
 export const Period = Object.assign(schema.enum(PERIODS), {
+    /** List the first days of the periods a chart shows, up to today or around today. */
+    around(
+        by: (typeof PERIODS)[number],
+        today: PlainDate,
+        week: Week,
+        sides: "past" | "both",
+    ): readonly PlainDate[] {
+        // step from the start of the current period
+        const { count, unit } = CHARTED[by];
+        const current = groupOf(by === "relative" ? "day" : by, today, today, week);
+        const before = sides === "past" ? count - 1 : Math.floor(count / 2);
+
+        return Array.from({ length: count }, (_each, index) =>
+            PlainDate.add(current, { [unit]: index - before }),
+        );
+    },
+
+    /** Read the first day of the period after one that starts on a day. */
+    next(by: (typeof PERIODS)[number], day: PlainDate): PlainDate {
+        return PlainDate.add(day, { [CHARTED[by].unit]: 1 });
+    },
+
+    /** Write the title of a period in few letters, such as beside the axis of a chart. */
+    short(by: (typeof PERIODS)[number], day: PlainDate, localization: Localization): string {
+        if (by === "year") {
+            return localization.plainDate(day, { year: "numeric" });
+        }
+
+        return localization.plainDate(
+            day,
+            by === "month"
+                ? { month: "short", year: "numeric" }
+                : { day: "numeric", month: "short" },
+        );
+    },
+
     /** Write the title of a period's group of times. */
     title(
         by: (typeof PERIODS)[number],
@@ -159,7 +210,12 @@ const layoutShape = schema.object({
 /** One way of looking at a type's objects, a board grouping them by a field. */
 const layoutSchema = layoutShape
     .refine(isBoardGrouped, { message: "a board layout groups its objects by a field" })
-    .refine(isPeriodAlone, { message: "a layout groups its objects by a time alone" })
+    .refine(isPeriodAlone, {
+        message: "a layout groups its objects by a time alone, a chart by a time first",
+    })
+    .refine(isChartGrouped, {
+        message: "a line and an area group their objects by a time first, a donut by a value",
+    })
     .refine(isPeriodSorted, {
         message: "a layout sorts its objects first by the time it groups by",
     });
@@ -520,9 +576,34 @@ function isBoardGrouped(layout: {
     return layout.display.kind !== "board" || valuesOf(layout).length > 0;
 }
 
-/** Report whether a period groups alone. */
-function isPeriodAlone(layout: { readonly groupBy?: readonly Grouping[] | undefined }): boolean {
-    return periodOf(layout) === undefined || layout.groupBy?.length === 1;
+/** Report whether a period groups alone, or first on a chart. */
+function isPeriodAlone(layout: {
+    readonly display: ObjectDisplay;
+    readonly groupBy?: readonly Grouping[] | undefined;
+}): boolean {
+    // find the period
+    const groupings = layout.groupBy ?? [];
+    const index = groupings.findIndex(isPeriod);
+
+    return (
+        index === -1 || (index === 0 && (groupings.length === 1 || layout.display.kind === "chart"))
+    );
+}
+
+/** Report whether a chart groups first by what the form draws. */
+function isChartGrouped(layout: {
+    readonly display: ObjectDisplay;
+    readonly groupBy?: readonly Grouping[] | undefined;
+}): boolean {
+    // find what the form groups by
+    const { display, groupBy } = layout;
+    const grouping = display.kind === "chart" ? ObjectChartForm.groupings[display.form] : undefined;
+    const first = groupBy?.[0];
+
+    return (
+        grouping === undefined ||
+        (first !== undefined && isPeriod(first) === (grouping === "period"))
+    );
 }
 
 /** Report whether a layout sorts by the time it groups by. */

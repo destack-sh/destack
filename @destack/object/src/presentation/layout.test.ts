@@ -1,5 +1,6 @@
 import { now } from "@destack/db";
 import { me } from "../declare/variable.ts";
+import { ObjectChartForm } from "../display/chart.ts";
 import { Random } from "@destack/environment";
 import { SimulatedRandom } from "@destack/environment/simulation";
 import { t } from "@destack/locale";
@@ -267,6 +268,31 @@ test("leave the groups in place as a list reads on from the middle of a day", ()
     ]);
 });
 
+test("split a chart's periods", () => {
+    const groupBy = [
+        { field: "due", by: "week" },
+        { field: "status", by: "value" },
+    ];
+    const layout = { ...layoutBy("due", "week"), groupBy, display: { kind: "chart", form: "bar" } };
+
+    expect(Layout.parse(layout).groupBy).toEqual([
+        { field: "due", by: "week" },
+        { field: "status", by: "value" },
+    ]);
+});
+
+test("group a chart by what the form draws", () => {
+    const time = layoutBy("due", "week");
+    const value = { ...time, groupBy: [{ field: "status", by: "value" }] };
+    const isValid = (layout: object, form: string) =>
+        Layout.safeParse({ ...layout, display: { kind: "chart", form } }).success;
+    const drawn = (layout: object) =>
+        ObjectChartForm.options.filter((form) => isValid(layout, form));
+
+    expect(drawn(time)).toEqual(["number", "bar", "line", "area"]);
+    expect(drawn(value)).toEqual(["number", "bar", "donut"]);
+});
+
 test("refuse a time that shares its groups, a sort by another field, and a board", () => {
     const layout = layoutBy("due", "week");
     const refused = [
@@ -283,7 +309,7 @@ test("refuse a time that shares its groups, a sort by another field, and a board
     ].map((each) => Layout.safeParse(each).error?.issues.map(({ message }) => message));
 
     expect(refused).toEqual([
-        ["a layout groups its objects by a time alone"],
+        ["a layout groups its objects by a time alone, a chart by a time first"],
         ["a layout sorts its objects first by the time it groups by"],
         ["a layout sorts its objects first by the time it groups by"],
         ["a board layout groups its objects by a field"],

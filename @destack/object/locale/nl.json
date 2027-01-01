@@ -113,6 +113,12 @@
             "locations": ["src/package.ts"],
             "translation": "Objecten"
         },
+        "14uz1i2tr5ybr": {
+            "source": "New screen",
+            "context": "action",
+            "locations": ["src/presentation/object/screen.ts"],
+            "translation": "Nieuw scherm"
+        },
         "14xzgohre84h7": {
             "source": "Change the state of {$objects}?",
             "locations": ["src/method/message.ts"],
@@ -1216,6 +1222,16 @@
             "locations": ["src/review/review.ts"],
             "translation": ".input {$count :number} .match $count one {{beoordeling}} * {{beoordelingen}}"
         },
+        "2cced7cgppdoi": {
+            "source": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{screen}}",
+                "* {{screens}}"
+            ],
+            "locations": ["src/presentation/object/screen.ts"],
+            "translation": ".input {$count :number} .match $count one {{scherm}} * {{schermen}}"
+        },
         "2cjw4o8l609o9": {
             "source": "Review",
             "context": "action",
@@ -1324,7 +1340,8 @@
             "source": "title",
             "context": "label",
             "locations": [
-                "src/presentation/stored.ts",
+                "src/presentation/object/layout.ts",
+                "src/presentation/object/screen.ts",
                 "src/template/template.ts",
                 "src/trait/templated.ts"
             ],
@@ -1989,6 +2006,12 @@
             "locations": ["src/filter/comparison.ts"],
             "translation": "is voor"
         },
+        "3999d4uw2j1pg": {
+            "source": "Chart",
+            "context": "option",
+            "locations": ["src/display/display.ts"],
+            "translation": "Diagram"
+        },
         "39tytd6828k93": {
             "source": "Tree",
             "context": "title",
@@ -2623,7 +2646,7 @@
                 "one {{layout}}",
                 "* {{layouts}}"
             ],
-            "locations": ["src/presentation/stored.ts"],
+            "locations": ["src/presentation/object/layout.ts"],
             "translation": ".input {$count :number} .match $count one {{indeling}} * {{indelingen}}"
         },
         "71y6sw2pecro": {
