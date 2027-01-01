@@ -324,9 +324,9 @@ test("load a revoked session's page as a visitor", async () => {
         200,
         200,
         null,
-        "0",
+        "5",
         `${opened.computer.world.universe.origin}/oauth/oauth2/authorize`,
-        '"cache", "storage"',
+        '"storage"',
         [
             `destack-sign-in-<state>-${page.port}`,
             `destack-sign-in-<state>-${page.port}.1`,

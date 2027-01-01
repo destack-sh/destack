@@ -108,8 +108,24 @@ const IMMUTABLE = FileResponse.cacheControl("immutable", "public");
 /** The caching of a file whose name is the same across releases. */
 const REVALIDATE = FileResponse.cacheControl("revalidate");
 
-/** The browser data a revoked session clears (W3C Clear-Site-Data). */
-const CLEAR_SITE_DATA = '"cache", "storage"';
+/** The browser data a revoked session clears before the page opens (W3C Clear-Site-Data). */
+const CLEAR_STORAGE = '"storage"';
+
+/** The browser data cleared beside the page, as Chromium reads every stored file of every site. */
+const CLEAR_CACHE = '"cache"';
+
+/** Clear the cache, and remove the service workers with their pushes, which WebKit leaves. */
+const CLEAR_SCRIPT = `fetch("${OriginPath.end}", { method: "POST", keepalive: true }).catch(reportError);
+const clear = async () => {
+    const registrations = (await navigator.serviceWorker?.getRegistrations()) ?? [];
+    await Promise.all(registrations.map((each) => each.unregister()));
+};
+clear()
+    .catch(reportError)
+    .finally(() => location.replace(document.querySelector("a").href));`;
+
+/** The seconds after which a browser goes on from a script that is stuck. */
+const CLEAR_SECONDS = 5;
 
 /** The cookie prefix remembering each sign-in an origin started at the issuer, by its state. */
 const SIGN_IN_COOKIE = "destack-sign-in";
@@ -1214,7 +1230,7 @@ export class Origin {
 
         // clear a revoked session's browser data
         if (page.visitor.kind === "revoked") {
-            return Origin.#clear(new URL(origin), authorization.url, headers);
+            return await this.#clear(new URL(origin), authorization.url, headers);
         }
 
         return new Response(null, {
@@ -1239,24 +1255,49 @@ export class Origin {
     }
 
     /** Answer a page that clears what the browser stored at an origin, then opens an address. */
-    static #clear(
+    async #clear(
         origin: URL,
         next: string,
         headers: readonly (readonly [string, string])[],
-    ): Response {
-        return new Response("<!doctype html>", {
+    ): Promise<Response> {
+        // allow the page's own script alone
+        const { crypto } = this.#space.machine.environment;
+        const digest = await crypto.digest("SHA-256", new TextEncoder().encode(CLEAR_SCRIPT));
+        const source = `'sha256-${new Uint8Array(digest).toBase64()}'`;
+
+        // go on at once in a browser without scripts
+        const address = PageHead.escape(next);
+        const document = `<!doctype html>
+<noscript><meta http-equiv="refresh" content="0; url=${address}"></noscript>
+<a href="${address}"></a>
+<script>${CLEAR_SCRIPT}</script>
+`;
+
+        return new Response(document, {
             headers: [
                 ["content-type", "text/html; charset=utf-8"],
-                ["refresh", `0; url=${next}`],
+                [
+                    "content-security-policy",
+                    `default-src 'none'; connect-src 'self'; script-src ${source}`,
+                ],
+                ["refresh", `${CLEAR_SECONDS}; url=${next}`],
                 ...headers.map(([name, value]): [string, string] => [name, value]),
                 ...new OriginCookie(SESSION_COOKIE, origin).clear(),
-                ["clear-site-data", CLEAR_SITE_DATA],
+                ["clear-site-data", CLEAR_STORAGE],
             ],
         });
     }
 
     /** Clear the browser of a person who signed out, sending it back to the universe's sign-out. */
     async #end(request: Request, url: URL, page: Page): Promise<Response> {
+        // clear the cache as the page that clears the rest requests
+        const isOwn = request.headers.get("sec-fetch-site") === "same-origin";
+        if (request.method === "POST" && isOwn) {
+            const cleared = { "cache-control": "no-store", "clear-site-data": CLEAR_CACHE };
+
+            return new Response(null, { status: 204, headers: cleared });
+        }
+
         // answer a request of the universe's page that asks whether the space is there
         if (ViewState.navigation(request) !== "document") {
             return new Response(null, { status: 204, headers: { "cache-control": "no-store" } });
@@ -1284,7 +1325,7 @@ export class Origin {
             }
         }
 
-        return Origin.#clear(new URL(url.origin), next, headers);
+        return await this.#clear(new URL(url.origin), next, headers);
     }
 
     /** Complete a sign-in at the origin's callback. */

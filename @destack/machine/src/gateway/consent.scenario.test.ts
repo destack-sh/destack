@@ -245,6 +245,14 @@ test("clear a space's data in a browser once its person signed out", async () =>
 
     // ask whether the space is there as the universe's page does, and sign out again
     const asked = await listener.fetch(new Request(`${origin}${OriginPath.end}`));
+    const post = async (site: string) => {
+        const headers = { cookie, "sec-fetch-site": site };
+        const request = new Request(`${origin}${OriginPath.end}`, { method: "POST", headers });
+        const answer = await listener.fetch(request);
+
+        return [answer.status, answer.headers.get("clear-site-data")];
+    };
+    const posted = [await post("same-origin"), await post("cross-site")];
     const again = await browser.issuer.signOut();
 
     const signOutPage = TEST_UNIVERSE.page("signOut").href;
@@ -254,16 +262,21 @@ test("clear a space's data in a browser once its person signed out", async () =>
         signedIn,
         signedOut,
         asked: [asked.status, asked.headers.get("clear-site-data")],
+        posted,
         again,
     }).toEqual({
         origins: [origin],
         signedIn: { status: 302, next: signOutPage, cleared: null },
         signedOut: {
             status: 200,
-            next: `0; url=${signOutPage}`,
-            cleared: '"cache", "storage"',
+            next: `5; url=${signOutPage}`,
+            cleared: '"storage"',
         },
         asked: [204, null],
+        posted: [
+            [204, '"cache"'],
+            [204, null],
+        ],
         again: [],
     });
 });
