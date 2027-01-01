@@ -558,16 +558,7 @@ export const articlesPackage = definePackage(
                 name: "main",
                 reason: t`Run the package`,
                 on: "install",
-                grants: {
-                    user: {
-                        space: [
-                            article.permission("read"),
-                            article.permission("comment"),
-                            article.permission("write"),
-                            article.permission("manage"),
-                        ],
-                    },
-                },
+                grants: { user: { space: [{ packageId: articles.id }] } },
             },
         ],
     },

@@ -14,13 +14,7 @@ import {
 import { Plan } from "@destack/resource";
 import { ObjectTypeReference, Scope, Subject } from "@destack/sync";
 import { canonicalize, nth, present, schema } from "@destack/schema";
-import {
-    WILDCARD,
-    type PermissionEntry,
-    PermissionReference,
-    principal,
-    PRESENT,
-} from "@destack/access";
+import { type PermissionEntry, PermissionReference, principal } from "@destack/access";
 import {
     InstallationSource,
     type MethodCall,
@@ -360,7 +354,7 @@ function describe(
     // describe each as its type does
     const permissions = Installation.describe(asked, [...context.objects, ...options.known]);
 
-    // refuse a permission in a scope its type never reads through, except the wildcard and PRESENT
+    // refuse a permission in a scope its type never reads through, except one on many types
     const kinds = new Map<string, ObjectTypeReference>([
         [target.scope, principal.space.typeReference],
         [home, principal.space.typeReference],
@@ -370,7 +364,7 @@ function describe(
     const scoped = permissions.flatMap(({ entry, within }) => {
         const { permission, scope } = entry;
 
-        return permission === WILDCARD || permission === PRESENT || scope === undefined
+        return typeof permission === "string" || !("type" in permission) || scope === undefined
             ? []
             : [{ permission, scope, within }];
     });
