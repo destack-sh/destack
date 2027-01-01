@@ -65,6 +65,7 @@ import { Run } from "../dataflow/run.ts";
 import { Trace, type Group, type Upstream } from "../dataflow/upstream.ts";
 import { scopeTable } from "../scope/table.ts";
 import {
+    type Clock,
     OUTAGE_RETRY,
     exceptionAttributes,
     Backoff,
@@ -81,6 +82,7 @@ import {
     replicaResult,
     replicaGap,
     replicaKey,
+    replicaOrphan,
     type ReplicaDirection,
 } from "./table.ts";
 import { ReplicaRecord, ReplicaSet, type Layouts, type ReplicaPosition } from "./set.ts";
@@ -952,11 +954,11 @@ export class Replica {
         });
     }
 
-    /** Drop a replica: delete the unshared rows of its tables and every recorded one, forget it. */
+    /** Drop a replica, and delete the rows no other replica has or record them as orphans. */
     static async drop(
         database: DatabaseConnection,
         { name, scope, tables }: Pick<Replica, "name" | "scope" | "tables">,
-        { isHome }: Pick<ApplyOptions, "isHome">,
+        { isHome, orphanClock }: Pick<ApplyOptions, "isHome" | "orphanClock">,
     ): Promise<void> {
         // drop it in one serialized transaction, in its span
         const dropped = new Replica({ name, scope, tables });
@@ -967,13 +969,15 @@ export class Replica {
                     async (transaction) => {
                         await transaction.log.asReplica(async () => {
                             // exclude every included row, first those of tables it stopped replicating
+                            const orphanAt = orphanClock?.now();
                             const record = await dropped.#record(transaction);
                             await dropped.#excludeAll(
                                 transaction,
                                 dropped.#retired(transaction, record),
                                 isHome,
+                                orphanAt,
                             );
-                            await dropped.#excludeAll(transaction, tables, isHome);
+                            await dropped.#excludeAll(transaction, tables, isHome, orphanAt);
 
                             // forget the groups, staged pages and record
                             await transaction
@@ -1706,28 +1710,30 @@ export class Replica {
             await transaction.delete(replicaResult).where(this.#match(replicaResult));
         }
         const retired = this.#retired(transaction, record);
-        await this.#excludeAll(transaction, retired, options.isHome);
+        const orphanAt = options.orphanClock?.now();
+        const writing = Replica.#isReduced(record, options) ? { ...options, orphanAt } : options;
+        await this.#excludeAll(transaction, retired, options.isHome, orphanAt);
 
         // write spilled, buffered and completing pages, past retired tables, and prune what a snapshot left out
         const delivered = run.isSnapshot ? this.#deliveries() : undefined;
         const left = new Set(retired.map((table) => table[TABLE].sqlName));
         let relayed =
             run.spilled > 0
-                ? await this.#writeStage(transaction, run.spilled, delivered, left, options)
+                ? await this.#writeStage(transaction, run.spilled, delivered, left, writing)
                 : undefined;
         const tail = [...run.pages, page];
         if (delivered !== undefined) {
             relayed =
-                (await this.#writeBatch(transaction, tail, delivered, left, options)) ?? relayed;
+                (await this.#writeBatch(transaction, tail, delivered, left, writing)) ?? relayed;
         } else {
             for (const item of tail) {
                 relayed =
-                    (await this.#write(transaction, item, delivered, left, options)) ?? relayed;
+                    (await this.#write(transaction, item, delivered, left, writing)) ?? relayed;
             }
         }
         relayed = page.origin ?? relayed;
         if (delivered !== undefined) {
-            await this.#pruneUndelivered(transaction, delivered, isFirst, options.isHome);
+            await this.#pruneUndelivered(transaction, delivered, isFirst, writing);
         }
 
         // register what the run follows and publish the position its rows reflect
@@ -1735,6 +1741,42 @@ export class Replica {
         await this.#publish(transaction, page, run, record, relayed);
 
         return relayed;
+    }
+
+    /** Report whether a query of the replica closed. */
+    static #isReduced(
+        record: ReplicaRecord | undefined,
+        { subscription }: Pick<ApplyOptions, "subscription">,
+    ): boolean {
+        const reflected = record?.subscription;
+
+        return (
+            subscription !== undefined &&
+            reflected !== undefined &&
+            Replica.#lacks(reflected.parameters, subscription.parameters)
+        );
+    }
+
+    /** Report whether a later JSON value lacks a member of an earlier value. */
+    static #lacks(before: JsonValue, after: JsonValue | undefined): boolean {
+        // compare objects by member, and lists by element
+        if (JsonValue.isObject(before)) {
+            return (
+                after === undefined ||
+                !JsonValue.isObject(after) ||
+                Object.entries(before).some(
+                    ([name, value]) => value !== undefined && Replica.#lacks(value, after[name]),
+                )
+            );
+        } else if (Array.isArray(before)) {
+            return (
+                !Array.isArray(after) ||
+                before.some((value) => !after.some((other) => JsonValue.equals(value, other)))
+            );
+        }
+
+        // compare any other value whole
+        return after === undefined || !JsonValue.equals(before, after);
     }
 
     /** Record what a run follows, unless the record has it. */
@@ -1944,13 +1986,32 @@ export class Replica {
         database: DatabaseConnection,
         tables: readonly Table[],
         isHome: ApplyOptions["isHome"],
+        orphanAt?: number,
     ): Promise<void> {
         for (const table of tables.toReversed()) {
             let keys = await this.#keys(database, table);
             while (keys.length > 0) {
-                await this.#exclude(database, table, keys, isHome);
+                await this.#exclude(database, table, keys, isHome, orphanAt);
                 keys = await this.#keys(database, table);
             }
+        }
+    }
+
+    /** Record that a replica includes some rows again. */
+    static async #adopt(
+        database: DatabaseConnection,
+        table: Table,
+        keys: readonly string[],
+    ): Promise<void> {
+        for (let start = 0; start < keys.length; start += PRUNE_BATCH) {
+            await database
+                .delete(replicaOrphan)
+                .where(
+                    and(
+                        eq(replicaOrphan.table, table[TABLE].sqlName),
+                        inArray(replicaOrphan.key, keys.slice(start, start + PRUNE_BATCH)),
+                    ),
+                );
         }
     }
 
@@ -2009,7 +2070,7 @@ export class Replica {
         transaction: DatabaseConnection,
         delivered: ReadonlyMap<string, Set<string>>,
         isFirst: boolean,
-        isHome: ApplyOptions["isHome"],
+        { isHome, orphanAt }: WriteOptions,
     ): Promise<void> {
         // read the rows the replica includes that the snapshot left out, absent on a first snapshot
         const stale = isFirst
@@ -2018,7 +2079,7 @@ export class Replica {
         for (const table of this.tables.toReversed()) {
             // take them out, then the rows of the replica's scope and condition it did not write
             const name = table[TABLE].sqlName;
-            await this.#exclude(transaction, table, stale.get(name) ?? [], isHome);
+            await this.#exclude(transaction, table, stale.get(name) ?? [], isHome, orphanAt);
             if (!this.#isKeyed(table)) {
                 await this.#pruneSelected(transaction, table, found(delivered, name), isHome);
             }
@@ -2045,7 +2106,7 @@ export class Replica {
         options: WriteOptions,
     ): Promise<LogPosition | undefined> {
         // batch each table's writes across the pages
-        const { isHome, isChanged } = options;
+        const { isHome, isChanged, orphanClock, orphanAt } = options;
         const batches = new Map<Table, Batch>();
         let origin: LogPosition | undefined;
         const results: NonNullable<Page["results"]>[number][] = [];
@@ -2072,12 +2133,16 @@ export class Replica {
                 await this.#writeGaps(transaction, table, batch, delivered, isChanged);
             }
             if (batch.removed.size > 0) {
-                await this.#exclude(transaction, table, [...batch.removed.keys()], isHome);
+                const removed = [...batch.removed.keys()];
+                await this.#exclude(transaction, table, removed, isHome, orphanAt);
             }
         }
         for (const [table, batch] of ordered) {
             if (batch.shown.size > 0) {
                 await this.#writeRows(transaction, table, batch, isHome);
+            }
+            if (batch.shown.size > 0 && orphanClock !== undefined) {
+                await Replica.#adopt(transaction, table, [...batch.shown.keys()]);
             }
         }
 
@@ -2389,6 +2454,7 @@ export class Replica {
                         inArray(replicaKey.key, [...stale.keys()]),
                     ),
                 );
+            await Replica.#adopt(transaction, table, [...stale.keys()]);
             await transaction.remove(table, [...stale.values()]);
         }
 
@@ -2526,11 +2592,13 @@ export class Replica {
                 .limit(PRUNE_BATCH);
             last = rows.at(-1);
 
-            // take out the rows the snapshot left out
+            // take out the rows the snapshot left out, except orphans
             const stale = rows
                 .map((row) => Key.name(table, row))
                 .filter((name) => !delivered.has(name));
-            await this.#exclude(database, table, stale, isHome);
+            const orphans = await new ReplicaSet(database).orphans(table, stale);
+            const removed = stale.filter((name) => !orphans.has(name));
+            await this.#exclude(database, table, removed, isHome);
         } while (last !== undefined);
     }
 
@@ -2628,12 +2696,13 @@ export class Replica {
         );
     }
 
-    /** Take some rows out of the replica, deleting the copies no replica includes any longer. */
+    /** Take some rows out of the replica, and delete the copies no replica has or orphan them. */
     async #exclude(
         database: DatabaseConnection,
         table: Table,
         keys: readonly string[],
         isHome: ApplyOptions["isHome"],
+        orphanAt?: number,
     ): Promise<void> {
         // leave the predefined rows to the database, which stores them identical everywhere
         const declared = keys.filter((key) => !Key.isPredefined(table, Key.parse(table, key)));
@@ -2663,13 +2732,19 @@ export class Replica {
                 stored.filter((row) => isHome(table, row)).map((row) => Key.name(table, row)),
             );
             const copies = batch.filter((key) => !homes.has(key));
+            const others = await this.#others(database, table, copies);
+            const alone = copies.filter((key) => !others.has(key));
 
             // delete the copies no other replica includes
-            const others = await this.#others(database, table, copies);
-            const deleted = copies
-                .filter((key) => !others.has(key))
-                .map((key) => Key.parse(table, key));
-            await database.remove(table, deleted);
+            if (orphanAt === undefined) {
+                const deleted = alone.map((key) => Key.parse(table, key));
+                await database.remove(table, deleted);
+            }
+            // otherwise record the copies as orphans
+            else if (alone.length > 0) {
+                const marks = alone.map((key) => ({ table: name, key, at: orphanAt }));
+                await database.upsert(replicaOrphan, marks);
+            }
 
             // clear the columns only this replica showed on the copies the others retain
             await Replica.#clearShown(
@@ -3021,6 +3096,8 @@ type GroupPrediction = Group & { rows: number };
 type WriteOptions = ApplyOptions & {
     /** Whether a row has changes that its home has not executed, none when absent. */
     readonly isChanged?: ChangeCheck;
+    /** The time at which the removed rows become orphans, absent to delete the rows. */
+    readonly orphanAt?: number | undefined;
 };
 
 /** A table's netted writes across a batch of pages. */
@@ -3073,6 +3150,8 @@ export type ApplyOptions<Followed extends SubscriptionRecord = SubscriptionRecor
         readonly open?: (table: Table, row: Row) => Promise<Row>;
         /** Rebuild the replica when a reshaped page moves its subscription's parameters. */
         readonly reshape?: (subscription: SubscriptionRecord) => Replica;
+        /** The clock that dates the orphans of closed queries, absent to delete the rows. */
+        readonly orphanClock?: Pick<Clock, "now">;
     };
 
 /** The inspection of a replica. */

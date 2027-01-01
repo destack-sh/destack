@@ -282,11 +282,11 @@ export class Replica {
         position: LogPosition,
         signal: AbortSignal,
     ): Promise<void>;
-    /** Drop a replica: delete the unshared rows of its tables and every recorded one, forget it. */
+    /** Drop a replica, and delete the rows no other replica has or record them as orphans. */
     static async drop(
         database: DatabaseConnection,
         { name, scope, tables }: Pick<Replica, "name" | "scope" | "tables">,
-        { isHome }: Pick<ApplyOptions, "isHome">,
+        { isHome, orphanClock }: Pick<ApplyOptions, "isHome" | "orphanClock">,
     ): Promise<void>;
 }
 ```
@@ -301,6 +301,20 @@ import { ReplicaSet } from "@destack/sync";
 /** Report whether a space's copy is a complete snapshot. */
 export async function isReady(database: DatabaseConnection, space: string) {
     return await new ReplicaSet(database).isSynced("space", space);
+}
+```
+
+A device records the rows of a closed query as orphans, so a page opens again offline.
+A `ReplicaSet` hides orphans from complete lists, and deletes the oldest when the storage is full.
+
+```ts excerpt src/replica/set.ts
+export class ReplicaSet {
+    /** Hide the orphans from an audience. */
+    hideOrphans(audience: Audience): Audience;
+    /** Delete the orphans among some keys of a table, and leave every row a replica includes. */
+    async deleteOrphans(table: Table, keys: readonly string[]): Promise<void>;
+    /** Delete the earliest orphans, and report whether there was one. */
+    async evictOrphans(): Promise<boolean>;
 }
 ```
 

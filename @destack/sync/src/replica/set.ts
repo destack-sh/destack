@@ -1,5 +1,6 @@
 import {
     and,
+    asc,
     eq,
     isNotNull,
     isNull,
@@ -20,6 +21,7 @@ import {
     Scalar,
     Table,
     Change,
+    type Condition,
     LogPosition,
     type Watermark,
 } from "@destack/db";
@@ -29,6 +31,7 @@ import { Failure } from "@destack/error";
 import { canonicalize, schema, found, JsonValue } from "@destack/schema";
 import { PublicationAudience, type SubscriptionRecord } from "./publication.ts";
 import { Subject } from "../call/subject.ts";
+import { type Audience, Watch } from "../feed/audience.ts";
 import type { ReplicaTables } from "../query/page.ts";
 import { scopeTable } from "../scope/table.ts";
 import { abortable, abortTrace, Deadline } from "@destack/environment";
@@ -40,8 +43,15 @@ import {
     replicaSubscription,
     replicaResult,
     replicaKey,
+    replicaOrphan,
     type ReplicaDirection,
 } from "./table.ts";
+
+/** The table and key of an orphan, among the other columns. */
+const ORPHAN_KEY = schema.looseObject({ table: schema.string(), key: schema.string() });
+
+/** The keys of one read, below the 32,766 parameters of an SQLite statement. */
+const KEY_BATCH = 1000;
 
 /** The scopes each of a replica's tables' rows live in, by the table's SQL name. */
 type ReplicaLiving = Record<string, string[]>;
@@ -543,6 +553,213 @@ export class ReplicaSet {
     /** Read the replicas of a database. */
     constructor(database: DatabaseConnection) {
         this.database = database;
+    }
+
+    /** Hide the orphans from an audience. */
+    hideOrphans(audience: Audience): Audience {
+        const orphans = Watch.of(replicaOrphan, "every");
+
+        return {
+            ...audience,
+            get key() {
+                return `${audience.key}:current`;
+            },
+            watches: (tables) => [...audience.watches(tables), orphans],
+            candidates: async (table, extent, permission, scopes) => {
+                // hide the orphans
+                const candidates = await audience.candidates(table, extent, permission, scopes);
+                if (extent === "all") {
+                    return candidates;
+                }
+                const current = ReplicaSet.#isCurrent(table);
+
+                return candidates === "all" ? current : sql`(${candidates} AND ${current})`;
+            },
+            readable: async (table, permission, where) => {
+                const readable = await audience.readable(table, permission, where);
+
+                return sql`(${readable} AND ${ReplicaSet.#isCurrent(table)})`;
+            },
+            visible: async (table, rows, position, permission) => {
+                const [visible, keys] = await Promise.all([
+                    audience.visible(table, rows, position, permission),
+                    this.orphans(
+                        table,
+                        rows.map((row) => Key.name(table, row)),
+                    ),
+                ]);
+
+                return new Set(
+                    [...visible].filter((index) => {
+                        const row = rows[index];
+
+                        return row !== undefined && !keys.has(Key.name(table, row));
+                    }),
+                );
+            },
+            invalidates: async (changes) => {
+                // decide the changed rows again
+                const invalidation = await audience.invalidates(changes);
+                const conditions = this.#orphanChanges(
+                    changes.filter((change) => Watch.matches([orphans], change)),
+                );
+                if (conditions.size === 0) {
+                    return invalidation;
+                }
+
+                return {
+                    ...invalidation,
+                    rows: async (snapshots) => {
+                        const rows = new Map(await invalidation.rows?.(snapshots));
+                        for (const [table, condition] of conditions) {
+                            const other = rows.get(table);
+                            rows.set(
+                                table,
+                                other === undefined ? condition : { OR: [other, condition] },
+                            );
+                        }
+
+                        return rows;
+                    },
+                };
+            },
+        };
+    }
+
+    /** Delete the orphans among some keys of a table, and leave every row a replica includes. */
+    async deleteOrphans(table: Table, keys: readonly string[]): Promise<void> {
+        const orphans = await this.orphans(table, keys);
+        if (orphans.size > 0) {
+            await this.#write(async (transaction) => {
+                await ReplicaSet.#deleteRows(transaction, table, [...orphans]);
+            });
+        }
+    }
+
+    /** Delete the earliest orphans, and report whether there was one. */
+    async evictOrphans(): Promise<boolean> {
+        // find the earliest time
+        const [earliest] = await this.database
+            .select({ at: replicaOrphan.at })
+            .from(replicaOrphan)
+            .orderBy(asc(replicaOrphan.at))
+            .limit(1);
+        if (earliest === undefined) {
+            return false;
+        }
+
+        // delete the rows of that time, children first
+        await this.#write(async (transaction) => {
+            // read the orphans of that time
+            const rows = await transaction
+                .select({ table: replicaOrphan.table, key: replicaOrphan.key })
+                .from(replicaOrphan)
+                .where(eq(replicaOrphan.at, earliest.at));
+            const keys = Map.groupBy(rows, (row) => row.table);
+
+            // delete the rows of each table
+            for (const table of this.database.tables.toReversed()) {
+                const orphans = (keys.get(table[TABLE].sqlName) ?? []).map((row) => row.key);
+                await ReplicaSet.#deleteRows(transaction, table, orphans);
+            }
+
+            // delete the records of tables that a later release removed
+            await transaction.delete(replicaOrphan).where(eq(replicaOrphan.at, earliest.at));
+        });
+
+        return true;
+    }
+
+    /** Report whether the database has an orphan. */
+    async hasOrphans(): Promise<boolean> {
+        const [row] = await this.database
+            .select({ at: replicaOrphan.at })
+            .from(replicaOrphan)
+            .limit(1);
+
+        return row !== undefined;
+    }
+
+    /** Write rows of replicas in one serialized transaction. */
+    async #write(run: (transaction: DatabaseConnection) => Promise<void>): Promise<void> {
+        await this.database.state.serialize(() =>
+            this.database.transaction((transaction) =>
+                transaction.log.asReplica(() => run(transaction)),
+            ),
+        );
+    }
+
+    /** Delete some rows of a table with their records as orphans. */
+    static async #deleteRows(
+        transaction: DatabaseConnection,
+        table: Table,
+        keys: readonly string[],
+    ): Promise<void> {
+        for (let start = 0; start < keys.length; start += KEY_BATCH) {
+            const batch = keys.slice(start, start + KEY_BATCH);
+            await transaction.remove(
+                table,
+                batch.map((key) => Key.parse(table, key)),
+            );
+            await transaction
+                .delete(replicaOrphan)
+                .where(
+                    and(
+                        eq(replicaOrphan.table, table[TABLE].sqlName),
+                        inArray(replicaOrphan.key, batch),
+                    ),
+                );
+        }
+    }
+
+    /** Find the orphans among some keys of a table. */
+    async orphans(table: Table, keys: readonly string[]): Promise<ReadonlySet<string>> {
+        const orphans = new Set<string>();
+        for (let start = 0; start < keys.length; start += KEY_BATCH) {
+            const batch = keys.slice(start, start + KEY_BATCH);
+            const rows = await this.database
+                .select({ key: replicaOrphan.key })
+                .from(replicaOrphan)
+                .where(
+                    and(
+                        eq(replicaOrphan.table, table[TABLE].sqlName),
+                        inArray(replicaOrphan.key, batch),
+                    ),
+                );
+            for (const row of rows) {
+                orphans.add(row.key);
+            }
+        }
+
+        return orphans;
+    }
+
+    /** Match the rows that became orphans or were adopted, by table. */
+    #orphanChanges(changes: readonly Change[]): ReadonlyMap<Table, Condition> {
+        // collect the keys by table
+        const tables = new Map(
+            this.database.tables.map((table) => [table[TABLE].sqlName, table] as const),
+        );
+        const keys = new Map<Table, Key[]>();
+        for (const change of changes) {
+            const image = Change.after(change) ?? Change.before(change);
+            const { table: name, key } = ORPHAN_KEY.parse(image);
+            const table = tables.get(name);
+            if (table !== undefined) {
+                const parsed = Key.parse(table, key);
+                keys.set(table, [...(keys.get(table) ?? []), parsed]);
+            }
+        }
+
+        return new Map([...keys].map(([table, changed]) => [table, Key.any(table, changed)]));
+    }
+
+    /** Match the rows of a table except orphans, as SQL. */
+    static #isCurrent(table: Table): SQL {
+        const { sqlName } = table[TABLE];
+        const key = sql`'["' || ${sqlName} || '","' || ${table[TABLE].column("id")} || '"]'`;
+
+        return sql`NOT EXISTS (SELECT 1 FROM ${replicaOrphan} WHERE ${replicaOrphan.table} = ${sqlName} AND ${replicaOrphan.key} = ${key})`;
     }
 
     /** Match the rows of a table keyed by a text `id` in the replicas a reader sees, as SQL. */
@@ -1389,7 +1606,7 @@ export class ReplicaSet {
         return living;
     }
 
-    /** Sort each table's living scopes and leave out a table without any, as stored rows read. */
+    /** Sort each table's living scopes and leave out a table without any, as stale rows read. */
     static sortedLiving(living: ReplicaLiving): ReplicaLiving {
         return Object.fromEntries(
             Object.entries(living)

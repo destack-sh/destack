@@ -849,7 +849,7 @@ test("rebase a prediction after a conversion", async () => {
         return { kind: "add", calls: [noteCall("a")], result: undefined };
     });
 
-    // convert the weights, and take the parcel as its home converted it
+    // convert the weights, and read the parcel from the home
     const later = parcelOf("2026.9.1", true);
     await client.migrate([later], {
         scope: TEST_SCOPE,

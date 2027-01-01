@@ -32,7 +32,13 @@ import { Failure } from "@destack/error";
 import { Replica } from "./replica.ts";
 import { Prediction } from "../prediction/prediction.ts";
 import { predictionTables } from "../prediction/table.ts";
-import { replicaKey, replicaPosition, replicaSubscription, replicaTables } from "./table.ts";
+import {
+    replicaKey,
+    replicaPosition,
+    replicaSubscription,
+    replicaTables,
+    replicaOrphan,
+} from "./table.ts";
 import type { Resumption } from "./publication.ts";
 import { Subject } from "../call/subject.ts";
 import { SyncError } from "../error/error.ts";
@@ -742,6 +748,142 @@ test("reshape past deletes", async () => {
         projects: [{ id: "p1" }],
         tasks: [],
         position: await source.log.position(),
+    });
+});
+
+test("store the rows of closed queries", async () => {
+    // serve a project with an open and a closed task
+    const simulation = testSimulation({ seed: 1, start: START });
+    const source = await open({ simulation });
+    const local = await openReplica({ simulation });
+    const feed = new Feed(source, [project, task, replicaPosition]);
+    const clock = simulation.environment("replica").clock;
+    await source.transaction(async (transaction) => {
+        await transaction.insert(project).values({ id: "p1", scope: "inbox", name: "Plan" });
+        await transaction.insert(task).values(taskOf("p1", "open", 1));
+        await transaction.insert(task).values(taskOf("p1", "done", 2));
+    });
+
+    // follow some tables until complete
+    const follow = async (tables: Table[], isMoved: boolean) => {
+        const replica = new Replica({ name: "work", scope: "inbox", tables });
+        const controller = new AbortController();
+        const synced = Promise.withResolvers<void>();
+        const parameters = { tables: tables.map((each) => each[TABLE].sqlName) };
+        const following = replica.follow(
+            local,
+            (from, signal) => feed.subscribe(replica.queries, from.after, signal, { isMoved }),
+            controller.signal,
+            {
+                subscription: {
+                    name: "work",
+                    publication: "work",
+                    scope: "inbox",
+                    target: "device",
+                    revision: FOLLOWER_REVISION,
+                    parameters,
+                },
+                audience: "reader",
+                direction: "pull",
+                isHome: () => false,
+                network: simulation.network.of("replica"),
+                synced: () => synced.resolve(),
+                orphanClock: clock,
+            },
+        );
+        await simulation.wait(synced.promise);
+        controller.abort();
+        await simulation.wait(following);
+    };
+    const tasks = async () =>
+        (await local.select({ id: task.id }).from(task))
+            .map(({ id }) => id)
+            .toSorted()
+            .toReversed();
+    const orphans = async () =>
+        (await local.select({ key: replicaOrphan.key }).from(replicaOrphan)).length;
+    const [kept, deleted] = ["p1-open-1", "p1-done-2"];
+
+    // close the query of the tasks, delete a task, then open and close the query again
+    await follow([project, task], false);
+    await follow([project], true);
+    const closed = { tasks: await tasks(), orphans: await orphans() };
+    await source.transaction(async (transaction) => {
+        await transaction.delete(task).where(eq(task.id, deleted));
+    });
+    await follow([project, task], true);
+    const reopened = { tasks: await tasks(), orphans: await orphans() };
+    await simulation.sleep(1000);
+    await follow([project], true);
+    const again = { tasks: await tasks(), orphans: await orphans() };
+
+    // delete the oldest rows, then the next
+    const dropped: string[][] = [];
+    while (await new ReplicaSet(local).evictOrphans()) {
+        dropped.push(await tasks());
+    }
+    const projects = (await local.select({ id: project.id }).from(project)).map(({ id }) => id);
+    expect({ closed, reopened, again, dropped, projects }).toEqual({
+        closed: { tasks: [kept, deleted], orphans: 2 },
+        reopened: { tasks: [kept, deleted], orphans: 1 },
+        again: { tasks: [kept, deleted], orphans: 2 },
+        dropped: [[kept], []],
+        projects: ["p1"],
+    });
+});
+
+test("leave orphans through an interrupted listing", async () => {
+    // store the project of a closed query
+    const simulation = testSimulation({ seed: 1, start: START });
+    const local = await openReplica({ simulation });
+    const { clock } = simulation.environment("replica");
+    const replica = new Replica({ name: "work", scope: "inbox", tables: [project] });
+    const epoch = "01996ab0-0000-7000-8000-000000000001";
+    const page = (rows: string[], sequence: number, complete: boolean): Page => ({
+        reset: sequence === 1,
+        complete,
+        changes: rows.map((id) => ({
+            table: project[TABLE].sqlName,
+            operation: "insert",
+            row: { id, scope: "inbox", name: "Plan" },
+        })),
+        position: { log: LOG, epoch, sequence },
+    });
+    const apply = async (names: string[], pages: Page[]) => {
+        const subscription = {
+            name: "work",
+            publication: "work",
+            scope: "inbox",
+            target: "device",
+            revision: FOLLOWER_REVISION,
+            parameters: { names },
+        };
+        await Array.fromAsync(
+            replica.apply(local, pages, {
+                subscription,
+                audience: "reader",
+                direction: "pull",
+                isHome: () => false,
+                orphanClock: clock,
+            }),
+        );
+    };
+    const state = async () => ({
+        projects: (await local.select({ id: project.id }).from(project)).map(({ id }) => id),
+        orphans: (await local.select({ key: replicaOrphan.key }).from(replicaOrphan)).length,
+    });
+    await apply(["open"], [page(["p1"], 1, true)]);
+    await apply([], [page([], 1, true)]);
+    const closed = await state();
+
+    // interrupt a new listing, then complete a listing without the project
+    await apply(["open"], [page(["p2"], 1, false)]);
+    const interrupted = await state();
+    await apply(["open"], [page(["p2"], 1, true)]);
+    expect({ closed, interrupted, complete: await state() }).toEqual({
+        closed: { projects: ["p1"], orphans: 1 },
+        interrupted: { projects: ["p1"], orphans: 1 },
+        complete: { projects: ["p1", "p2"], orphans: 1 },
     });
 });
 

@@ -227,6 +227,24 @@ export const replicaGap = defineTable(
     { restore: "none" },
 );
 
+/** The rows that no replica includes any longer, which a device shows offline. */
+export const replicaOrphan = defineTable(
+    "replica_orphan",
+    {
+        /** The row's table, by SQL name. */
+        table: text("table").primaryKey(),
+        /** The row's key. */
+        key: text("key").primaryKey(),
+        /** The time the last replica let the row go, in epoch milliseconds. */
+        at: integer("at").notNull(),
+    },
+    {
+        restore: "none",
+        log: {},
+        constraints: (row) => [index("replica_orphan_at").on(row.at)],
+    },
+);
+
 /** The tables of a replica's record, whose commits decide whether it is current. */
 export const replicaRecordTables: readonly Table[] = [
     replica,
@@ -246,4 +264,5 @@ export const replicaTables: readonly Table[] = [
     replicaResult,
     replicaKey,
     replicaGap,
+    replicaOrphan,
 ];
