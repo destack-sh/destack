@@ -2465,7 +2465,7 @@
         "3t99dpup2y5do": {
             "source": "Move",
             "context": "action",
-            "locations": ["src/trait/move.ts"],
+            "locations": ["src/comment/comment.ts", "src/trait/move.ts"],
             "translation": "Verplaatsen"
         },
         "3tdfyzuod3bft": {
@@ -2891,6 +2891,11 @@
             "context": "label",
             "locations": ["src/presentation/step.ts"],
             "translation": "lettertypen op je apparaat"
+        },
+        "gpkr91t4wd4k": {
+            "source": "Could not move the comment",
+            "locations": ["src/comment/comment.ts"],
+            "translation": "Kon de opmerking niet verplaatsen"
         },
         "gpyfrher8if8": {
             "source": "Select",

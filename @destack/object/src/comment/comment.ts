@@ -9,6 +9,7 @@ import { ObjectError } from "../error/error.ts";
 import { field, type IdentifierOf } from "../field/field.ts";
 import { BATCH_LIMIT } from "../method/builder.ts";
 import { MethodCall } from "../method/call.ts";
+import { Step } from "../method/step.ts";
 import { defineObject, type ObjectOf, type ObjectType } from "../object/object.ts";
 import { TextSelection } from "../sequence/anchor.ts";
 import { TextSpan } from "../sequence/mark.ts";
@@ -42,6 +43,16 @@ export const PointSelection = schema
     .readonly();
 /** A point between the objects on a host, such as an empty spot of a canvas. */
 export type PointSelection = schema.Infer<typeof PointSelection>;
+
+/** Where the card of a thread stands, from the top left of what the thread comments on. */
+export const CommentPlace = schema.object({
+    /** The distance to the right, in the host's own pixels. */
+    x: schema.number(),
+    /** The distance down, in the host's own pixels. */
+    y: schema.number(),
+});
+/** Where the card of a thread stands, from the top left of what the thread comments on. */
+export type CommentPlace = schema.Infer<typeof CommentPlace>;
 
 /** Some objects on a host, such as shapes of a canvas. */
 export const ObjectSelection = schema
@@ -87,6 +98,8 @@ export const comment = defineObject(
                 .reference((): ObjectOf<{ identity: "comment" }> => comment, { delete: "cascade" })
                 .optional()
                 .hidden(),
+            /** Where the thread's card stands on its host, absent while folded into a bubble. */
+            place: field.json(CommentPlace).optional().hidden(),
             /** When the thread was resolved, absent while open. */
             resolvedAt: field.time().optional().hidden(),
             /** Who resolved the thread, absent while open. */
@@ -159,6 +172,19 @@ export const comment = defineObject(
         }),
         // edit the body through the text's edit method, which the update's permission allows
         update: method.update({ fields: [] }),
+        move: method.mutation({
+            title: t.context("action")`Move`,
+            failure: t`Could not move the comment`,
+            icon: "move",
+            permission: "comment",
+            input: schema.object({
+                /** Where the thread's card stands now, null to fold it. */
+                place: CommentPlace.nullable(),
+            }),
+            inverse: (step) => [
+                Step.record(step, "move", { ...step.input, place: step.before?.["place"] ?? null }),
+            ],
+        }),
         delete: method.delete(),
     }),
 );

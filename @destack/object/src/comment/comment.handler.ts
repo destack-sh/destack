@@ -47,6 +47,13 @@ export default defineHandler(comment, {
             return call.update({ resolvedAt: null, resolvedBy: null });
         },
     },
+    move: {
+        handle: async (call) => {
+            new Comment(call.target).requireFirst();
+
+            return call.update({ place: call.input.place });
+        },
+    },
     reply: {
         handle: async (call) => {
             // reply in the comment's thread

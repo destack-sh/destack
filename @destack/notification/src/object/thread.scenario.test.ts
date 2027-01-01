@@ -97,6 +97,13 @@ test("notify mentions and replies", async () => {
         first.id,
     ]);
 
+    // move the thread's card, which notifies nobody
+    await fixture.call(
+        "bob",
+        comment.call("move", { scope: scope.spaceId, id: first.id, place: { x: 120, y: 40 } }),
+    );
+    await fixture.simulation.idle();
+
     // notify the thread of replies, each person for their own reason
     await fixture.call(
         "carol",

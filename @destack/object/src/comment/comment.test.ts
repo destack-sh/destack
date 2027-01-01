@@ -43,3 +43,19 @@ test("undo resolving and reopening a thread", () => {
     // expect each to call the other
     expect(inverses).toEqual([[comment.call("reopen", input)], [comment.call("resolve", input)]]);
 });
+
+test("undo moving a thread's card", () => {
+    // pull the card out of a bubble, then move the card
+    const input = { id: "comment-01996ab0-0000-7000-8000-000000000001", place: { x: 90, y: 40 } };
+    const inverses = [null, { x: 10, y: 20 }].map((place) =>
+        comment
+            .method("move")
+            .inverse?.({ object: comment, name: "move", input, before: { ...input, place } }, 0),
+    );
+
+    // expect the place before, none for the bubble
+    expect(inverses).toEqual([
+        [comment.call("move", { ...input, place: null })],
+        [comment.call("move", { ...input, place: { x: 10, y: 20 } })],
+    ]);
+});
