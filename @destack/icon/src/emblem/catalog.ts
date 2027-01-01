@@ -148,6 +148,7 @@ import { tractorEmblem } from "./drawing/tractor.ts";
 import { trainFrontEmblem } from "./drawing/train-front.ts";
 import { trashEmblem } from "./drawing/trash.ts";
 import { treeDeciduousEmblem } from "./drawing/tree-deciduous.ts";
+import { treePalmEmblem } from "./drawing/tree-palm.ts";
 import { trophyEmblem } from "./drawing/trophy.ts";
 import { truckEmblem } from "./drawing/truck.ts";
 import { tvEmblem } from "./drawing/tv.ts";
@@ -318,6 +319,7 @@ export const EMBLEMS: ReadonlyMap<string, EmblemDrawing> = new Map(
         "train-front": trainFrontEmblem,
         trash: trashEmblem,
         "tree-deciduous": treeDeciduousEmblem,
+        "tree-palm": treePalmEmblem,
         trophy: trophyEmblem,
         truck: truckEmblem,
         tv: tvEmblem,
