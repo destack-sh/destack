@@ -243,9 +243,9 @@ export const Transitions = {
             ...(transition.title === undefined ? {} : { title: transition.title }),
             ...(transition.icon === undefined ? {} : { icon: transition.icon }),
             transition: { field, from: transition.from, to: transition.to },
-            isUndoable: transition.from.some((left) =>
-                StateMachine.allows(machine, transition.to, left),
-            ),
+            isUndoable:
+                transition.isUndoable !== false &&
+                transition.from.some((left) => StateMachine.allows(machine, transition.to, left)),
             inverse: (step) => {
                 // find the transition leading back
                 const left = step.before?.[field];

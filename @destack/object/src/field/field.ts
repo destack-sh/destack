@@ -224,6 +224,8 @@ export interface StateMachine {
                 readonly visibility?: MethodVisibility;
                 /** Whether clients predict the transition, true by default. */
                 readonly isPredicted?: boolean;
+                /** Whether undo takes the transition back, by default where another leads back. */
+                readonly isUndoable?: boolean;
                 /** What the transition's action reads as, such as Start, absent for no action. */
                 readonly title?: Message;
                 /** The icon of the transition's action. */
