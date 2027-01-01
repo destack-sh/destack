@@ -29,6 +29,7 @@ import {
 } from "../setting/display.ts";
 import { DisplayContext, ThemeContext } from "./theme.ts";
 import { useSettingPreview } from "../setting/preview.ts";
+import { StyleStore, StyleValues } from "./style.ts";
 import { usePageWindow } from "./window.ts";
 import { principal } from "@destack/access";
 import type { IconSprite } from "@destack/icon";
@@ -205,14 +206,39 @@ function usePersonStyle(telemetry: TelemetryScope): PersonStyle {
         };
     });
     const replica = useReplica(setting, { scope: () => selection().scope });
-    const chain = createMemo<SettingChain>(() => {
+    const environment = useEnvironment();
+    const values = createMemo<StyleValues>(() => {
         // follow the person's style and palette settings until the scope changes or unmounts
         const stopping = new AbortController();
         onCleanup(() => stopping.abort());
         const place = selection();
+        const store = new StyleStore(place.scope, environment.storage.local);
+        const resolve = ({ chain, values: rows, device }: SettingChain): StyleValues => {
+            const read = <Value extends schema.Schema>(declared: Setting<Value>) =>
+                declared.resolve(place, rows, chain, device).value;
+
+            return {
+                theme: read(theme),
+                appearance: read(appearance),
+                accent: read(accent),
+                contrast: read(contrast),
+                density: read(density),
+                motion: read(motion),
+                textSize: read(textSize),
+                typeface: read(typeface),
+                keybindings: read(keybindings),
+            };
+        };
 
         return (async function* () {
+            // start with the style the person last saw
             const opening = replica().replica;
+            const last = attempt(() => store.read(), telemetry);
+            if (last !== undefined) {
+                yield last;
+            }
+
+            // follow the settings, and store each style for the next page
             try {
                 const live = SettingValue.values(
                     await opening,
@@ -220,7 +246,11 @@ function usePersonStyle(telemetry: TelemetryScope): PersonStyle {
                     place,
                 ).subscribe();
                 try {
-                    yield* Subscription.values(live, stopping.signal);
+                    for await (const chain of Subscription.values(live, stopping.signal)) {
+                        const next = resolve(chain);
+                        attempt(() => store.write(next), telemetry);
+                        yield next;
+                    }
                 } finally {
                     await live.close();
                 }
@@ -230,27 +260,22 @@ function usePersonStyle(telemetry: TelemetryScope): PersonStyle {
                     return;
                 }
 
-                // take every default once the settings cannot be read
+                // show every default on a first visit once the settings cannot be read
                 ViewState.record(error, telemetry);
-                yield { chain: [], values: [], device: [] };
+                if (last === undefined) {
+                    yield resolve({ chain: [], values: [], device: [] });
+                }
             }
         })();
     });
-    const read = <Value extends schema.Schema>(
-        declared: Setting<Value>,
-    ): Accessor<schema.Infer<Value>> =>
-        createMemo(
-            () => {
-                const { chain: scopes, values, device } = chain();
-
-                return declared.resolve(selection(), values, scopes, device).value;
-            },
-            { equals: (one, other) => canonicalize(one) === canonicalize(other) },
-        );
+    const read = <Name extends keyof StyleValues>(name: Name): Accessor<StyleValues[Name]> =>
+        createMemo(() => values()[name], {
+            equals: (one, other) => canonicalize(one) === canonicalize(other),
+        });
 
     // show the person their own theme, else Destack's, each value as the page previews it
     const preview = useSettingPreview();
-    const ownTheme = preview.of(theme, read(theme));
+    const ownTheme = preview.of(theme, read("theme"));
     const current = createMemo(() => {
         const own = ownTheme();
 
@@ -259,13 +284,13 @@ function usePersonStyle(telemetry: TelemetryScope): PersonStyle {
 
     // read each display setting with live previews
     const previewed = {
-        appearance: preview.of(appearance, read(appearance)),
-        accent: preview.of(accent, read(accent)),
-        contrast: preview.of(contrast, read(contrast)),
-        density: preview.of(density, read(density)),
-        motion: preview.of(motion, read(motion)),
-        textSize: preview.of(textSize, read(textSize)),
-        typeface: preview.of(typeface, read(typeface)),
+        appearance: preview.of(appearance, read("appearance")),
+        accent: preview.of(accent, read("accent")),
+        contrast: preview.of(contrast, read("contrast")),
+        density: preview.of(density, read("density")),
+        motion: preview.of(motion, read("motion")),
+        textSize: preview.of(textSize, read("textSize")),
+        typeface: preview.of(typeface, read("typeface")),
     };
     const display = createMemo(() => ({
         appearance: previewed.appearance(),
@@ -279,10 +304,24 @@ function usePersonStyle(telemetry: TelemetryScope): PersonStyle {
 
     // run the person's key combinations
     const actions = useActions();
-    const shortcuts = read(keybindings);
+    const shortcuts = read("keybindings");
     actions.setShortcuts(shortcuts);
 
     return { theme: current, display, keybindings: shortcuts };
+}
+
+/** Use the browser's storage, recording a storage that the browser blocks or fills up. */
+function attempt<Value>(use: () => Value, telemetry: TelemetryScope): Value | undefined {
+    try {
+        return use();
+    } catch (error) {
+        if (!(error instanceof DOMException)) {
+            throw error;
+        }
+        telemetry.captureException(error, { level: "warn" });
+
+        return undefined;
+    }
 }
 
 /** Draw a view's root inside its boundary. */
