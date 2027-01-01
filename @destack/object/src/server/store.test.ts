@@ -2807,7 +2807,10 @@ test("run the jobs of each served build's declarations", async () => {
 
     // hear the words of the builds that work, reporting the broken one
     const both = await hear("Packing");
-    const failures = fixture.telemetry.take().map((each) => each.message);
+    const failures = fixture.telemetry
+        .take()
+        .map((each) => each.message)
+        .toSorted();
 
     // hear a changed word after a reload, and no word of a package that left
     fixture.apply([await serve(implementation, "changed"), broken]);
@@ -2820,8 +2823,8 @@ test("run the jobs of each served build's declarations", async () => {
     expect([both, failures, changed, named.length]).toEqual([
         ["notes", "pages"],
         [
-            "word 'broken' is invalid",
             `job 'example.note.hear.misnamed' reads fields 'owner' that table '${page.table[TABLE].sqlName}' does not log`,
+            "word 'broken' is invalid",
         ],
         ["changed"],
         1,
