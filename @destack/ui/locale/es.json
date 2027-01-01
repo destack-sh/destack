@@ -1309,7 +1309,7 @@
         "1g1cbazt0uvh4": {
             "source": "Add widget",
             "context": "action",
-            "locations": ["src/screen/grid.tsx"],
+            "locations": ["src/screen/action.ts", "src/screen/grid.tsx"],
             "translation": "Añadir widget"
         },
         "1g51n8uwfvxw7": {
@@ -3368,7 +3368,7 @@
         "2640o5g0oe6me": {
             "source": "By {$field}",
             "context": "title",
-            "locations": ["src/screen/listing/gallery.tsx"],
+            "locations": ["src/screen/listing/preset.ts"],
             "translation": "Por {$field}"
         },
         "265qg7ogn74mz": {
@@ -4810,6 +4810,7 @@
                 "src/object-filter/object-filter.tsx",
                 "src/object-picker/object-picker.tsx",
                 "src/palette/palette.tsx",
+                "src/screen/gallery.tsx",
                 "src/sort/sort.tsx",
                 "src/value-field/found.tsx",
                 "src/value-field/keybindings.tsx",
@@ -5560,11 +5561,6 @@
             "context": "title",
             "locations": ["src/action/action-palette.tsx"],
             "translation": "Abrir"
-        },
-        "2v35qhi8beuww": {
-            "source": "No more events until {$p0}",
-            "locations": ["src/event-calendar/month.tsx"],
-            "translation": "No hay más eventos hasta el {$p0}"
         },
         "2v366v96gpoqg": {
             "source": "{$apps} in {$space}",
@@ -6631,12 +6627,6 @@
             "locations": ["src/cover/cover.tsx"],
             "translation": "sin relleno"
         },
-        "3819ed1g7xolo": {
-            "source": "New per week",
-            "context": "title",
-            "locations": ["src/screen/listing/gallery.tsx"],
-            "translation": "Nuevos por semana"
-        },
         "381vbvu7dit11": {
             "source": "Browse apps",
             "context": "action",
@@ -7208,6 +7198,12 @@
             ],
             "translation": "activo"
         },
+        "3ef8nxm1s9riz": {
+            "source": "Total",
+            "context": "title",
+            "locations": ["src/screen/listing/preset.ts"],
+            "translation": "Total"
+        },
         "3efeq8upt7sp3": {
             "source": "Canvas",
             "context": "title",
@@ -7452,6 +7448,11 @@
             "context": "title",
             "locations": ["src/object-layout/phase.tsx"],
             "translation": "Papelera"
+        },
+        "3hxgqbmjvkabz": {
+            "source": "No more events in these weeks",
+            "locations": ["src/event-calendar/month.tsx"],
+            "translation": "No hay más eventos en estas semanas"
         },
         "3hxz3gqd509f3": {
             "source": "Change “{$p0}”?",
@@ -8384,12 +8385,6 @@
                 "left {{Mover un poco a la izquierda}}",
                 "* {{Mover un poco a la derecha}}"
             ]
-        },
-        "3sqxukch75wne": {
-            "source": "Number",
-            "context": "title",
-            "locations": ["src/screen/listing/gallery.tsx"],
-            "translation": "Número"
         },
         "3ssnk9lw8it9j": {
             "source": "New",

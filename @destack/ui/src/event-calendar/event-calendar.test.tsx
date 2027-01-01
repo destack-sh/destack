@@ -680,7 +680,7 @@ test("list the days after the date below a phone's month", () => {
         "16:00 – 17:00Retro",
         "Sunday 3 January",
         "All dayFair",
-        "No more events until 3 January",
+        "No more events in these weeks",
     ]);
 });
 
@@ -739,7 +739,7 @@ test("tell of no events once they are whole", () => {
             ["", 1],
         ],
         complete: [
-            ["Wednesday 18 NovemberNo eventsNo more events until 3 January", 0],
+            ["Wednesday 18 NovemberNo eventsNo more events in these weeks", 0],
             ["No events this week", 0],
         ],
         offline: [
