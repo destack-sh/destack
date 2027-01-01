@@ -606,7 +606,7 @@ export class PlatformBuild implements AsyncDisposable {
         }
 
         // map every image below the pool into one map
-        const base = `${this.store.pooled}/`;
+        const base = `${this.store.builds}/`;
         const read = (digest: Digest) => this.store.contents(digest);
         const maps = await Promise.all(
             [...images.values()].map((image) => BuildImage.scope(image, runtime, base, read)),

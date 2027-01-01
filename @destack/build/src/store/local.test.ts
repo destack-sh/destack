@@ -197,7 +197,7 @@ test("evict a build with its pooled copy and its tree", async () => {
     await store.cache.evict(size);
     expect({
         stored: [await store.contains(older), await store.contains(newer)],
-        pooled: (await environment.files.readDirectory(store.pooled)).map(({ name }) => name),
+        pooled: (await environment.files.readDirectory(store.builds)).map(({ name }) => name),
         isTreeKept: await environment.files.exists(tree),
         size: await store.size(),
     }).toEqual({ stored: [false, true], pooled: [newer], isTreeKept: false, size });
@@ -234,7 +234,7 @@ test("delete the directories of dropped builds", async () => {
         (await files.readDirectory(path)).map(({ name }) => name).toSorted();
     expect({
         isDropped: !(await store.contains(unused)),
-        pooled: await names(store.pooled),
+        pooled: await names(store.builds),
         trees: await names(store.trees),
         isWriting: await files.exists(writing),
     }).toEqual({ isDropped: true, pooled: [used], trees: [used], isWriting: true });
@@ -1629,7 +1629,7 @@ test("pool a moved build once", async () => {
     expect({
         again,
         written: [await files.exists(first), await files.exists(second)],
-        pooled: (await files.readDirectory(store.pooled)).map((entry) => entry.name),
+        pooled: (await files.readDirectory(store.builds)).map((entry) => entry.name),
         rows: rows.map((row) => `${row.build}/${row.path}`).toSorted(),
         placed: await files.readTextFile(destination),
     }).toEqual({
@@ -1659,13 +1659,13 @@ test("drop a pooled build's files with its tree", async () => {
     expect({
         before,
         after: await store.has([module.digest]),
-        isPooled: await files.exists(join(store.pooled, digest)),
+        hasBuild: await files.exists(join(store.builds, digest)),
         rows: await store.database.select().from(buildLocation),
         refused,
     }).toEqual({
         before: [true],
         after: [false],
-        isPooled: false,
+        hasBuild: false,
         rows: [],
         refused: [
             "NOT_FOUND",

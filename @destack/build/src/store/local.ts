@@ -445,10 +445,10 @@ export class LocalBuildStore
     ): Promise<void> {
         // move the directory in, leaving the tree another writer moved in first
         const { files } = this.environment;
-        const pooled = join(this.pooled, build);
-        await files.mkdir(this.pooled, { recursive: true });
-        await files.rename(directory, pooled).catch(async (error: unknown) => {
-            if (!(await files.exists(join(pooled, MANIFEST_PATH)))) {
+        const target = join(this.builds, build);
+        await files.mkdir(this.builds, { recursive: true });
+        await files.rename(directory, target).catch(async (error: unknown) => {
+            if (!(await files.exists(join(target, MANIFEST_PATH)))) {
                 throw error;
             }
         });
@@ -488,7 +488,7 @@ export class LocalBuildStore
                 if (!located.has(digest)) {
                     located.set(digest, {
                         kind: "pooled",
-                        path: join(this.pooled, build, path),
+                        path: join(this.builds, build, path),
                         size,
                     });
                 }
@@ -522,7 +522,7 @@ export class LocalBuildStore
     }
 
     /** The directory of the store's whole builds on disk by digest, shared beside shared trees. */
-    get pooled(): string {
+    get builds(): string {
         return join(dirname(this.trees), POOL_DIRECTORY);
     }
 
@@ -937,7 +937,7 @@ export class LocalBuildStore
     }
 
     /** Write a build into the store's layered builds once, unless another writer did first. */
-    async #writePooled(reader: BuildReader, build: string): Promise<void> {
+    async #writeBuild(reader: BuildReader, build: string): Promise<void> {
         // leave a build the pool has
         const { files } = this.environment;
         if (await files.exists(join(build, MANIFEST_PATH))) {
@@ -1149,10 +1149,10 @@ export class LocalBuildStore
 
     /** Pool a whole build once among the store's layered builds, returning its directory. */
     async pool(reader: BuildReader): Promise<string> {
-        const pooled = join(this.pooled, await reader.digest());
-        await this.#writePooled(reader, pooled);
+        const directory = join(this.builds, await reader.digest());
+        await this.#writeBuild(reader, directory);
 
-        return pooled;
+        return directory;
     }
 
     /** Fit the store into a size, then delete what nothing retains. */
@@ -1304,17 +1304,17 @@ export class LocalBuildStore
         }
 
         // delete the pooled builds the store no longer has, leaving a shared pool to its owner
-        const pooled =
+        const builds =
             this.#pruning === "owned"
-                ? (await LocalBuildStore.#entries(this.pooled, files)).map((name) => ({
+                ? (await LocalBuildStore.#entries(this.builds, files)).map((name) => ({
                       name,
                       digest: Digest.safeParse(name).data,
                   }))
                 : [];
-        const kept = await this.#stored(pooled.map((entry) => entry.digest));
-        for (const entry of pooled) {
+        const kept = await this.#stored(builds.map((entry) => entry.digest));
+        for (const entry of builds) {
             if (entry.digest === undefined || !kept.has(entry.digest)) {
-                const path = join(this.pooled, entry.name);
+                const path = join(this.builds, entry.name);
                 this.scope.log.info("destack.build.store.removed", {
                     "destack.build.path": path,
                     "destack.build.reason": "unretained_pooled_build",
