@@ -21,6 +21,8 @@ const transferSchema = schema.object({
     objects: schema.array(schema.object({ object: ObjectReference, title: schema.string() })),
     /** The content by media type, the richest first: text as written, other bytes in base64. */
     content: schema.record(schema.string().min(1), schema.string()),
+    /** The name of the content, such as a file's, null for none. */
+    name: schema.string().nullable().default(null),
 });
 /** Objects and content on their way between apps, such as by copy and paste. */
 export type Transfer = schema.Infer<typeof transferSchema>;
@@ -36,13 +38,13 @@ export const Transfer = Object.assign(transferSchema, {
     async ofFile(file: File): Promise<Transfer> {
         // read text
         if (file.type.startsWith("text/")) {
-            return { objects: [], content: { [file.type]: await file.text() } };
+            return { objects: [], content: { [file.type]: await file.text() }, name: file.name };
         }
 
         // read bytes
         const bytes = new Uint8Array(await file.arrayBuffer());
 
-        return { objects: [], content: { [file.type]: bytes.toBase64() } };
+        return { objects: [], content: { [file.type]: bytes.toBase64() }, name: file.name };
     },
 
     /** Create a file of the content with a media type. */
@@ -71,7 +73,7 @@ export const Transfer = Object.assign(transferSchema, {
             return object === undefined ? [] : [{ object, title }];
         });
 
-        return { objects: objects.length === found.length ? objects : [], content: {} };
+        return { objects: objects.length === found.length ? objects : [], content: {}, name: null };
     },
 
     /** Write the objects as links: formatted with their titles, and as plain addresses. */

@@ -41,7 +41,7 @@ function read(formats: Readonly<Record<string, string>>) {
 function write(...objects: readonly { object: ObjectReference; title: string }[]) {
     const formats: Record<string, string> = {};
     const to = { setData: (type: string, text: string) => void (formats[type] = text) };
-    Transfer.write({ objects: [...objects], content: {} }, to, addressOf);
+    Transfer.write({ objects: [...objects], content: {}, name: null }, to, addressOf);
 
     return formats;
 }
@@ -102,7 +102,7 @@ test("read a file by its media type", async () => {
 
     // write the picture back as the same file
     const written = Transfer.file(
-        { objects: [], content: { "image/png": "AQID" } },
+        { objects: [], content: { "image/png": "AQID" }, name: null },
         "image/png",
         "screen.png",
     );
@@ -117,9 +117,9 @@ test("list the types of a transfer", () => {
     const content = { "image/png": "AQID" };
 
     expect([
-        Transfer.types({ objects: [VENUE], content }),
-        Transfer.types({ objects: [], content }),
-        Transfer.types({ objects: [VENUE], content: {} }),
+        Transfer.types({ objects: [VENUE], content, name: null }),
+        Transfer.types({ objects: [], content, name: null }),
+        Transfer.types({ objects: [VENUE], content: {}, name: null }),
     ]).toEqual([["object", "image/png"], ["image/png"], ["object"]]);
 });
 
@@ -132,7 +132,7 @@ test("accept a transfer", () => {
         input: { transfer: accept("object", "image/png") },
     });
     const [input] = create.inputs.map((each) => ActionInput.from(each.describe()));
-    const transfer = { objects: [VENUE], content: {} };
+    const transfer = { objects: [VENUE], content: {}, name: null };
 
     // publish what it accepts, and offer it only with a transfer
     expect({
