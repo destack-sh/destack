@@ -24,6 +24,10 @@ const PAGE_WIDTHS = {
         title: t.context("option")`Page`,
         description: t`As wide as body text reads well.`,
     },
+    wide: {
+        title: t.context("option")`Wide`,
+        description: t`As wide as the window.`,
+    },
     form: {
         title: t.context("option")`Form`,
         description: t`As wide as a row of a description beside its control.`,
@@ -115,6 +119,11 @@ const styles = style.create({
         borderInlineStartStyle: "solid",
         borderInlineStartColor: color.border,
     },
+    // widen the column to the window
+    wide: {
+        maxWidth: "none",
+        [bleed.gutter]: bleed.margin,
+    },
     // narrow the column to a form's rows
     form: {
         maxWidth: width.form,
@@ -204,7 +213,11 @@ export const PageMain = defineComponent({
                                 "div",
                                 "page-column",
                                 rest,
-                                () => [styles.column, properties.width === "form" && styles.form],
+                                () => [
+                                    styles.column,
+                                    properties.width === "form" && styles.form,
+                                    properties.width === "wide" && styles.wide,
+                                ],
                                 {
                                     get "data-width"() {
                                         return properties.width;
