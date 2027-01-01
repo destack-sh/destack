@@ -48,6 +48,7 @@ test("write name URLs", () => {
 
     expect({
         issuer: [UNIVERSE.issuer, local.issuer],
+        mobileRedirect: [UNIVERSE.mobileRedirect, local.mobileRedirect],
         page: [UNIVERSE.page("signIn").href, local.page("signIn").href],
         machine: [UNIVERSE.machine(MACHINE), local.machine(MACHINE)],
         installation: [
@@ -73,6 +74,7 @@ test("write name URLs", () => {
             "https://universe.destack.app/oauth",
             "http://universe.destack.localhost:4100/oauth",
         ],
+        mobileRedirect: ["https://destack.app/mobile/callback", "app.destack.mobile:/callback"],
         page: ["https://destack.app/sign-in", "http://destack.localhost:4100/sign-in"],
         machine: [
             "https://machine-01a0f4c2-c400-7425-abe7-d5f2cb80c824.destack.computer",
