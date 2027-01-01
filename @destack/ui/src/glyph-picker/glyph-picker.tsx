@@ -79,6 +79,11 @@ const styles = style.create({
             },
         },
     },
+    // clip a portrait to a circle
+    round: {
+        borderRadius: radius.full,
+        overflow: "hidden",
+    },
     // fit the grids, which set their own width
     content: {
         width: "max-content",
@@ -200,6 +205,13 @@ class GlyphPickerState {
         return glyph !== undefined && "emoji" in glyph;
     }
 
+    /** Whether the button draws an image round. */
+    get isRound(): boolean {
+        const { glyph } = this;
+
+        return this.#properties.isPortrait === true && glyph !== undefined && "source" in glyph;
+    }
+
     /** Tint an icon by its color, the text's color without one. */
     tint(): style.Styles {
         return this.color === undefined ? undefined : styles.tint(swatches[this.color].mark);
@@ -226,6 +238,8 @@ export interface GlyphPickerProperties {
     readonly onColorChange?: ((color: Hue) => void) | undefined;
     /** Send the image a person drops, which offers the upload. */
     readonly onImage?: ((file: File) => Upload) | undefined;
+    /** Whether the glyph is a portrait, whose image the button draws round. */
+    readonly isPortrait?: boolean | undefined;
     /** Whether its button only shows the glyph. */
     readonly disabled?: boolean | undefined;
     /** The parts, such as a popover with the trigger and the content. */
@@ -263,7 +277,11 @@ export function GlyphPickerTrigger(
         >
             <Show when={picker.glyph} fallback={<Icon icon="shapes" />}>
                 {(glyph) => (
-                    <Glyph glyph={glyph()} size={TRIGGER_GLYPHS[drawn()]} xstyle={picker.tint()} />
+                    <Glyph
+                        glyph={glyph()}
+                        size={TRIGGER_GLYPHS[drawn()]}
+                        xstyle={[picker.tint(), picker.isRound && styles.round]}
+                    />
                 )}
             </Show>
         </PopoverTrigger>
