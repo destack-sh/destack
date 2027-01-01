@@ -267,6 +267,14 @@ export const Event = schema.discriminatedUnion("action", [
         id: schema.string().min(1),
     }),
 
+    // computer
+    schema.object({
+        /** The person came to the computer or left it, in any application. */
+        action: schema.literal("computer.presence"),
+        /** Whether they are there. */
+        status: schema.enum(["viewing", "idle"]),
+    }),
+
     // application
     schema.object({
         /** The person launched the desktop again, or clicked its icon without a window showing. */

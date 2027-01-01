@@ -1,8 +1,14 @@
+import { Inbox } from "@destack/notification/client";
 import { principal } from "@destack/access";
+import { HOME_INSTALLATION, devicePlace } from "@destack/account/object";
+import { installation } from "@destack/installation/object";
+import installationPackage from "@destack/installation/package";
 import messagePackage from "@destack/message/package";
 import { notice, notification } from "@destack/notification/object";
 import notificationPackage from "@destack/notification/package";
-import { type Address, role } from "@destack/object";
+import { type Address, Package, role } from "@destack/object";
+import { PackageVersion } from "@destack/package";
+import { PRESENCE_INTERVAL } from "@destack/object/client";
 import objectPackage from "@destack/object/package";
 import { TestObjectStore, testSimulation } from "@destack/object/test";
 import { schema } from "@destack/schema";
@@ -25,6 +31,9 @@ function name(address: Address): string {
 
 /** The space the launched views run in. */
 const SPACE = schema.identifier("space").parse("space-01996ab0-0000-7000-8000-000000000001");
+
+/** A minute in milliseconds, past the time a home keeps the rows of a client that left. */
+const MINUTE = 60_000;
 
 test("restore and clear windows", async () => {
     // show two views as a person launching each on its origin
@@ -283,5 +292,66 @@ test("open the object of a banner", async () => {
     }).toEqual({
         links: [`destack:@florian/home${ObjectPath.of(helper)}`],
         read: [helper],
+    });
+});
+
+test("show the presence at a computer", async () => {
+    // replicate a person's home
+    const simulation = testSimulation();
+    const subject = principal.user.reference(
+        Scope.universe.id,
+        schema.identifier("user").parse("user-019f5530-8000-7000-8000-000000000001"),
+    );
+    const served = Package.of(PackageVersion.of(installationPackage), { objects: [installation] });
+    const home = await TestObjectStore.open({
+        packages: [objectPackage, served, notificationPackage, messagePackage],
+        simulation,
+        node: "home",
+        owners: [subject],
+    });
+    onTestFinished(() => home[Symbol.asyncDispose]());
+    const scope = schema.identifier("space").parse(home.scope);
+    const inbox = await home.replicate(INBOX, { scope, caller: subject });
+    const { id } = await home.as(subject).client(served).installation.create({
+        scope,
+        packageId: notificationPackage.id,
+        name: HOME_INSTALLATION,
+    });
+    const { person, desktop } = await openWorkbench(simulation, {
+        url: refuse,
+        person: { subject, inbox, home: installation.reference(scope, id) },
+    });
+
+    // read the presence once the computer changes
+    const reader = home.as(subject).client(objectPackage);
+    const read = async () => {
+        const rows = await reader.presence.findMany({ scope });
+
+        return rows.map(({ status, place }) => ({ status, place }));
+    };
+    const change = async (status: "viewing" | "idle") => {
+        desktop.presence = status;
+        person.attend();
+        await simulation.sleep(PRESENCE_INTERVAL);
+
+        return await read();
+    };
+
+    // expect nothing before banners are on, then what the person does at the computer
+    const place = { [devicePlace.key]: person.login.row.client.id };
+    const silent = await change("viewing");
+    await person.showBanners([], new Inbox([], [], simulation.clock.now()), []);
+    expect({
+        silent,
+        active: await change("viewing"),
+        later: await simulation.sleep(MINUTE).then(read),
+        idle: await change("idle"),
+        again: await change("viewing"),
+    }).toEqual({
+        silent: [],
+        active: [{ status: "viewing", place }],
+        later: [{ status: "viewing", place }],
+        idle: [{ status: "idle", place }],
+        again: [{ status: "viewing", place }],
     });
 });

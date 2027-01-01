@@ -4,6 +4,7 @@ use crate::badge::Badge;
 use crate::host::Host;
 use crate::host::{Command, Event, Input, lock_error};
 use crate::menu::{EDIT_ACTIONS, GlobalShortcut, Menu, QUIT_MENU_ID, START_MENU_ID, Tray};
+use crate::presence::Presence;
 use std::error::Error;
 use std::io;
 use std::sync::mpsc::Receiver;
@@ -58,6 +59,7 @@ pub fn main() -> Result<(), Box<dyn Error>> {
 
             app.manage(Tray::open(app.handle())?);
             start(app.handle(), &started, &host)?;
+            Presence::follow(app.handle(), &started);
 
             Ok(())
         })

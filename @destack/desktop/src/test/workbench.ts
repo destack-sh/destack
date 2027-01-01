@@ -2,9 +2,10 @@ import { machine, placement, space } from "@destack/account/object";
 import { Login, login } from "@destack/account/native";
 import { principal } from "@destack/access";
 import { TokenCache } from "@destack/access/token";
-import { Scope, type Subject } from "@destack/sync";
+import { type ObjectReference, Scope, type Subject } from "@destack/sync";
 import { Localization, SOURCE_LOCALE } from "@destack/locale";
 import { computer } from "@destack/machine/device";
+import { installation } from "@destack/installation/object";
 import { message } from "@destack/message/object";
 import { notice, notification } from "@destack/notification/object";
 import { Bookmark } from "@destack/object/client";
@@ -14,12 +15,12 @@ import { Identifier, present, schema } from "@destack/schema";
 import { deviceSetting, setting } from "@destack/setting/object";
 import { startSilentTelemetry } from "@destack/telemetry/test";
 import { TelemetryMeterProvider } from "@destack/telemetry/sdk";
-import { type Address, receipt } from "@destack/object";
+import { type Address, presence, receipt } from "@destack/object";
 import { SpaceAddress } from "@destack/account/address";
 import { Session, type UserIdentity } from "@destack/account/client";
 import { Link } from "../link/index.ts";
 import { BannerCapabilities, Menu } from "../server/index.ts";
-import { Workbench } from "../workload/workbench.ts";
+import { Workbench, type WorkbenchDesktop } from "../workload/workbench.ts";
 import { desktopObjects, localObjects } from "./objects.ts";
 import { recordShell } from "./shell.ts";
 
@@ -27,7 +28,7 @@ import { recordShell } from "./shell.ts";
 const links = new Link("destack");
 
 /** The objects of a person's inbox. */
-export const INBOX = { notification, notice, message, receipt };
+export const INBOX = { presence, notification, notice, message, receipt };
 
 /** Refuse a call the person makes to a space, which these tests never make. */
 export function refuse(): Promise<never> {
@@ -60,6 +61,8 @@ export async function openWorkbench(
         readonly person?: {
             readonly subject: Subject;
             readonly inbox: DeviceClient<typeof INBOX>;
+            /** The installation the person is at. */
+            readonly home?: ObjectReference;
         };
     },
 ) {
@@ -108,70 +111,75 @@ export async function openWorkbench(
 
     // show the person on a separate desktop
     const local = await localObjects({ deviceSetting }, environment);
-    const person = new Workbench(
-        {
-            objects,
-            computers,
-            shell,
-            menu: new Menu(shell, localization),
-            links,
-            localization,
-            report: (_, error) => {
-                throw error;
-            },
-            device: {
-                id: Identifier.create("device", environment),
-                local: async () => local,
-                url: async (_session, address) => options.url(address),
-                page: async (_session, address) => (await options.url(address)).url,
-                locate: refuse,
-                view: refuse,
-                open: refuse,
-                issuer: { url: "https://destack.test/oauth" },
-            },
-            openLink: async (url) => {
-                await objects.window.open({ link: present(url, "the link") });
-            },
-            reopen: async () => undefined,
-            openPalette: async () => undefined,
-            openSettings: async () => undefined,
-            notify: (key, title, body) =>
-                shell.send({
-                    action: "banner.show",
-                    id: `notice.${key}`,
-                    title,
-                    body,
-                    interruption: "active",
-                    actions: [],
-                }),
+    const desktop: WorkbenchDesktop & { presence: "viewing" | "idle" } = {
+        presence: "idle",
+        objects,
+        computers,
+        shell,
+        menu: new Menu(shell, localization),
+        links,
+        localization,
+        report: (_, error) => {
+            throw error;
         },
-        {
-            session: new HomeSession(userLogin.session.credential, {
-                universe: userLogin.session.universe,
-                bookmark: userLogin.session.bookmark,
-                environment,
-                send: refuse,
+        device: {
+            id: Identifier.create("device", environment),
+            local: async () => local,
+            url: async (_session, address) => options.url(address),
+            page: async (_session, address) => (await options.url(address)).url,
+            locate: refuse,
+            view: refuse,
+            open: refuse,
+            issuer: { url: "https://destack.test/oauth" },
+        },
+        openLink: async (url) => {
+            await objects.window.open({ link: present(url, "the link") });
+        },
+        reopen: async () => undefined,
+        openPalette: async () => undefined,
+        openSettings: async () => undefined,
+        notify: (key, title, body) =>
+            shell.send({
+                action: "banner.show",
+                id: `notice.${key}`,
+                title,
+                body,
+                interruption: "active",
+                actions: [],
             }),
-            login: userLogin,
-            inbox: options.person?.inbox ?? (await localObjects(INBOX, environment)),
-            account: await localObjects({ machine, placement, space }, environment),
-            settings: await localObjects({ setting }, environment),
-            telemetry: await startSilentTelemetry(
-                {
-                    name: "desktop",
-                    version: "0.0.0",
-                    meters: () => TelemetryMeterProvider.none(),
-                    signals: () => ({ traces: {}, logs: {} }),
-                    report: (error) => {
-                        throw error;
-                    },
+    };
+    const person = new Workbench(desktop, {
+        session: new HomeSession(userLogin.session.credential, {
+            universe: userLogin.session.universe,
+            bookmark: userLogin.session.bookmark,
+            environment,
+            send: refuse,
+        }),
+        login: userLogin,
+        inbox: options.person?.inbox ?? (await localObjects(INBOX, environment)),
+        account: await localObjects({ machine, placement, space }, environment),
+        settings: await localObjects({ setting }, environment),
+        telemetry: await startSilentTelemetry(
+            {
+                name: "desktop",
+                version: "0.0.0",
+                meters: () => TelemetryMeterProvider.none(),
+                signals: () => ({ traces: {}, logs: {} }),
+                report: (error) => {
+                    throw error;
                 },
-                environment,
+            },
+            environment,
+        ),
+        machineId,
+        home:
+            options.person?.home ??
+            installation.reference(
+                "space-01996ab0-0000-7000-8000-000000000001",
+                "installation-01996ab0-0000-7000-8000-000000000001",
             ),
-            machineId,
-            capabilities: BannerCapabilities.of("darwin"),
-        },
-    );
+        capabilities: BannerCapabilities.of("darwin"),
+    });
 
-    return { person, objects, sent };
+    return { person, desktop, objects, sent };
 }

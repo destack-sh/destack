@@ -4,6 +4,7 @@ use crate::banner::Banner;
 use crate::menu::GlobalShortcut;
 use crate::menu::Tray;
 use crate::menu::{Menu, MenuItem, MenuName};
+use crate::presence::Presence;
 use serde::{Deserialize, Serialize};
 use std::error::Error;
 use std::io::{self, Write};
@@ -300,6 +301,14 @@ pub enum Event {
         id: String,
     },
 
+    // computer
+    /// The person came to the computer or left it, in any application.
+    #[serde(rename = "computer.presence")]
+    ComputerPresence {
+        /// Whether they are there.
+        status: Presence,
+    },
+
     // application
     /// The person launched the desktop again, or clicked its icon without a window showing.
     #[serde(rename = "application.reopened")]
@@ -494,6 +503,12 @@ mod tests {
             Event::ShortcutPressed {
                 id: "palette".into(),
             },
+            Event::ComputerPresence {
+                status: Presence::Viewing,
+            },
+            Event::ComputerPresence {
+                status: Presence::Idle,
+            },
             Event::ApplicationReopened {},
         ]
         .iter()
@@ -514,6 +529,8 @@ mod tests {
                 r#"{"action":"link.opened","url":null}"#,
                 r#"{"action":"menu.chosen","item":"update.0"}"#,
                 r#"{"action":"shortcut.pressed","id":"palette"}"#,
+                r#"{"action":"computer.presence","status":"viewing"}"#,
+                r#"{"action":"computer.presence","status":"idle"}"#,
                 r#"{"action":"application.reopened"}"#,
             ]
         );

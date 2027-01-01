@@ -74,6 +74,8 @@ export class Desktop implements AsyncDisposable {
     readonly #stack: AsyncDisposableStack;
     /** The workbench of the person signed in, absent while nobody is. */
     #workbench: Workbench | undefined;
+    /** Whether the person is at this computer, in any application. */
+    presence: "viewing" | "idle";
     /** The sign-in in the browser with its controller, absent without one. */
     #signIn: { readonly promise: Promise<void>; readonly controller: AbortController } | undefined;
 
@@ -94,6 +96,7 @@ export class Desktop implements AsyncDisposable {
         this.#controller = new AbortController();
         this.#stack = new AsyncDisposableStack();
         this.#events = [];
+        this.presence = "idle";
 
         // set the device, the shell, the windows and the links
         this.device = device;
@@ -339,6 +342,11 @@ export class Desktop implements AsyncDisposable {
         // bring back the window the person returns to, signing in while nobody is
         else if (event.action === "application.reopened") {
             await (this.#workbench === undefined ? this.signIn() : this.reopen());
+        }
+        // show the person's home whether they are at this computer
+        else if (event.action === "computer.presence") {
+            this.presence = event.status;
+            this.#workbench?.attend();
         }
         // store a banner event until a person signs in
         else if (this.#workbench === undefined && event.action.startsWith("banner.")) {

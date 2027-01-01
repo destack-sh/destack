@@ -1,19 +1,29 @@
+import { InstallationId } from "@destack/access";
+import type { ObjectReference } from "@destack/sync";
 import type { Login } from "@destack/account/native";
 import { t } from "@destack/locale";
-import { Account, HOME_INSTALLATION, machine, placement, space } from "@destack/account/object";
+import {
+    Account,
+    devicePlace,
+    HOME_INSTALLATION,
+    machine,
+    placement,
+    space,
+} from "@destack/account/object";
 import type { ComputerDevice } from "@destack/machine/device";
 import type { Session, UserIdentity } from "@destack/account/client";
 import type { SpaceAddress } from "@destack/account/address";
 import { type ViewCategory, ViewPath } from "@destack/package/manifest";
 import { ObjectPath, ViewAddress, WINDOW_PARAMETER } from "@destack/view/declare";
 import { installation } from "@destack/installation/object";
+import { Presence } from "@destack/object/client";
 import type { DeviceClient } from "@destack/object/device";
 import { deviceSetting, setting } from "@destack/setting/object";
 import { banners } from "@destack/notification/setting";
 import type { SelectRecord } from "@destack/db";
 import { message } from "@destack/message/client";
-import { notice, type Notice, Inbox, notification } from "@destack/notification/client";
-import { type Address, receipt } from "@destack/object";
+import { Inbox, notice, type Notice, notification } from "@destack/notification/client";
+import { type Address, presence, receipt } from "@destack/object";
 import { OBSERVABILITY_PACKAGE } from "@destack/observability/client";
 import { type Identifier, present, schema } from "@destack/schema";
 import { TelemetryScope } from "@destack/telemetry";
@@ -48,13 +58,19 @@ export const PALETTE_SHORTCUT = "palette";
 export type WorkbenchEvent = Exclude<
     Event,
     {
-        readonly action: "menu.chosen" | "shell.failed" | "link.opened" | "application.reopened";
+        readonly action:
+            | "menu.chosen"
+            | "shell.failed"
+            | "link.opened"
+            | "application.reopened"
+            | "computer.presence";
     }
 >;
 
 /** What a person uses of the desktop: its objects, shell, menus and language. */
 export type WorkbenchDesktop = Pick<
     Desktop,
+    | "presence"
     | "objects"
     | "computers"
     | "shell"
@@ -95,6 +111,7 @@ export class Workbench {
     readonly shortcut: GlobalShortcut;
     /** The person's inbox replicated from their home, which the banners and the badge follow. */
     readonly inbox: DeviceClient<{
+        readonly presence: typeof presence;
         readonly notification: typeof notification;
         readonly notice: typeof notice;
         readonly message: typeof message;
@@ -122,6 +139,10 @@ export class Workbench {
     readonly #client: Identifier<"client">;
     /** What the system's banners offer here. */
     readonly #capabilities: BannerCapabilities;
+    /** The presence of the person at this computer, shown to their home. */
+    readonly #presence: Presence;
+    /** Whether the person has banners on here. */
+    #isAlerting: boolean;
     /** The controller of the workbench, which aborts at its stop. */
     readonly #controller: AbortController;
     /** The window last in focus, absent before any. */
@@ -139,6 +160,8 @@ export class Workbench {
             "session" | "login" | "inbox" | "account" | "settings" | "telemetry"
         > & {
             readonly machineId: Identifier<"machine">;
+            /** The installation of Home, which the person is at. */
+            readonly home: ObjectReference;
             readonly capabilities: BannerCapabilities;
         },
     ) {
@@ -176,6 +199,10 @@ export class Workbench {
         };
         this.#client = schema.identifier("client").parse(fields.login.row.client.id);
         this.#capabilities = fields.capabilities;
+        this.#presence = new Presence(fields.inbox, fields.home, (error) =>
+            desktop.report("presence.failed", error),
+        );
+        this.#isAlerting = false;
         this.#controller = new AbortController();
         this.#stack = new AsyncDisposableStack();
         this.#follows = Promise.resolve();
@@ -252,7 +279,7 @@ export class Workbench {
         const inbox = await desktop.device.open(
             session,
             home,
-            { notification, notice, message, receipt },
+            { presence, notification, notice, message, receipt },
             stack,
         );
         const account = await desktop.device.open(
@@ -277,6 +304,14 @@ export class Workbench {
             settings,
             telemetry,
             machineId,
+            home: installation.reference(
+                home.space,
+                await InstallationId.of(
+                    { id: home.space },
+                    HOME_INSTALLATION,
+                    desktop.environment.crypto,
+                ),
+            ),
             capabilities: BannerCapabilities.of(desktop.environment.host.os),
         });
         await person.closePalettes();
@@ -452,9 +487,23 @@ export class Workbench {
         }
         this.banners = latest;
 
+        // alert here first while the person is at the computer and banners are on
+        this.#isAlerting = isOn;
+        this.attend();
+
         // record every new message received, so turning banners on shows only later ones
         const arrivals = unread.filter((each) => !each.isDelivered);
         await Promise.all(arrivals.map(({ id }) => this.inbox.message.receive({ id })));
+    }
+
+    /** Show the home the person at this computer, where banners alert them. */
+    attend(): void {
+        if (this.#isAlerting) {
+            const { presence: status } = this.#desktop;
+            this.#presence.show({ status, place: { [devicePlace.key]: this.#client } });
+        } else {
+            this.#presence.leave();
+        }
     }
 
     /** Read the notice of a banner, absent for the desktop's own banners. */
@@ -531,7 +580,8 @@ export class Workbench {
 
     /** Stop the follows and the windows' places, then close the clients and flush. */
     async stop(): Promise<void> {
-        // stop the follows and every place waiting out a drag
+        // leave the computer, then stop the follows and every place waiting out a drag
+        this.#presence.leave();
         this.#controller.abort();
         for (const state of this.#windows.values()) {
             if (state.kind === "shown") {
