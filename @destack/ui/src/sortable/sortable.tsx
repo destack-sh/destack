@@ -1208,7 +1208,7 @@ export function SortableItem(properties: SortableItemProperties): JSX.Element {
 
                         return [
                             styles.item,
-                            isLiftedWhole && styles.lifted,
+                            isLiftedWhole && properties.disabled !== true && styles.lifted,
                             isDragging() && (isGap ? styles.gone : styles.dragging),
                             isGap &&
                                 sortable.manager.item() !== undefined && [

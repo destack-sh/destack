@@ -382,6 +382,8 @@ export class ObjectListState<Row extends ObjectRow> {
     readonly object: ObjectType;
     /** The grid the rows and headings are laid out in. */
     readonly grid: GridListState<Row>;
+    /** Move objects into a group after one of them, undefined where the type moves none. */
+    readonly move: ((move: GridListMove) => void) | undefined;
     /** What it lists. */
     readonly #options: ObjectListOptions<Row>;
     /** How deep each object nests under others of its group, by identifier. */
@@ -483,7 +485,7 @@ export class ObjectListState<Row extends ObjectRow> {
             options.object.methods["move"] === undefined
                 ? undefined
                 : options.object.action("move");
-        const move =
+        this.move =
             action === undefined
                 ? undefined
                 : ({ ids, section, previous, parent }: GridListMove) => {
@@ -571,7 +573,7 @@ export class ObjectListState<Row extends ObjectRow> {
                 ? {}
                 : { onAction: (row: Row) => navigation.open(options.object.page(row), "here") }),
             onActiveChange: (row) => options.onActiveChange?.(row),
-            onMove: move,
+            onMove: this.move,
             // require a group that accepts the object
             isAllowed: (id, section) => {
                 const group = this.group(section);

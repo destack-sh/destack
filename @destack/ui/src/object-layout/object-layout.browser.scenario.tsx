@@ -11,6 +11,7 @@ import {
 import { ShellRoot } from "@destack/view/frame";
 import { viewInteraction } from "@destack/view/scenario";
 import { Plan, PLANE } from "../canvas/canvas.scenario.tsx";
+import { errands } from "../test/errand.ts";
 import { letterRoutes, WIKI_CALLS, wiki } from "../test/wiki.ts";
 
 /** A space's terms with their layouts in a picker, all terms shown. */
@@ -280,3 +281,62 @@ function LettersBelowCanvas(): JSX.Element {
         </ShellRoot>
     );
 }
+
+/** The titles of a table's rows. */
+const TITLES = { css: "tbody tr > :first-child" } as const;
+
+/** A space's errands as a table, in the order a person gives them. */
+export const objectLayoutTableErrands = defineScenario({
+    of: errands,
+    interaction: viewInteraction,
+    name: "tableErrands",
+    parameters: {},
+    when: [
+        { set: { path: "/", query: { layout: "table" } } },
+        ...["Order the cake", "Buy candles", "Book the room", "Call Mira"].map(
+            (title) => ({ call: "errand.create", as: "owner", input: { title } }) as const,
+        ),
+    ],
+    then: [{ texts: TITLES, is: ["Order the cake", "Buy candles", "Book the room", "Call Mira"] }],
+});
+
+/** Order the errands of a table by drags. */
+export const objectLayoutTableOrder = defineScenario({
+    of: errands,
+    interaction: viewInteraction,
+    name: "tableOrder",
+    from: objectLayoutTableErrands,
+    parameters: {},
+    when: [
+        // move the last row over the second
+        { pointerMove: { css: "tbody tr", nth: 3 }, position: { x: 400, y: 20 } },
+        { pointerDown: {} },
+        {
+            pointerMove: { css: "tbody tr", nth: 1 },
+            position: { x: 400, y: 4 },
+            then: [{ count: { css: "tbody tr[data-drop=before]" }, is: 1 }],
+        },
+        {
+            pointerUp: {},
+            then: [
+                {
+                    texts: TITLES,
+                    is: ["Order the cake", "Call Mira", "Buy candles", "Book the room"],
+                },
+            ],
+        },
+        // move the first row to the end
+        { pointerMove: { css: "tbody tr", nth: 0 }, position: { x: 400, y: 20 } },
+        { pointerDown: {} },
+        { pointerMove: { css: "tbody tr", nth: 3 }, position: { x: 400, y: 36 } },
+        {
+            pointerUp: {},
+            then: [
+                {
+                    texts: TITLES,
+                    is: ["Call Mira", "Buy candles", "Book the room", "Order the cake"],
+                },
+            ],
+        },
+    ],
+});

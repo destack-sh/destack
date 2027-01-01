@@ -153,6 +153,7 @@ import {
     ObjectTableTitle,
     ObjectTableValue,
 } from "../object-table/index.ts";
+import type { SortableMove } from "../sortable/index.ts";
 import { TableCell, TableHead, TableHeader, TableRow } from "../table/index.ts";
 import {
     Timeline,
@@ -907,8 +908,42 @@ function ObjectLayoutColumns(properties: {
         return hasMore ? -1 : display.rows().length + 1;
     };
 
+    // move dragged rows with the selection, into the group of the row before
+    const { list } = display;
+    const isManual = () => Object.keys(display.query.layout().orderBy ?? {}).length === 0;
+    const isTree = () => display.query.layout().children === "tree";
+    const move = ({ id, previous, next }: SortableMove) => {
+        // find the group they land in, none once the rows around are gone
+        const groups = display.query.groups().flatMap((group) => group.leaves());
+        const groupOf = (key: string | undefined) =>
+            groups.find((group) => group.rows.some((row) => row.id === key));
+        const group = groupOf(previous) ?? groupOf(next);
+
+        // leave rows the group refuses in place
+        const ids = display.selected().includes(id) ? display.selected() : [id];
+        if (group === undefined || !list.grid.isAllowed(ids, group.key)) {
+            return;
+        }
+
+        // place them after the nearest row before that stays
+        const keys = group.rows.map((row) => row.id);
+        const before = keys.slice(0, keys.indexOf(previous ?? "") + 1);
+        list.move?.({
+            ids,
+            section: group.key,
+            previous: before.findLast((key) => !ids.includes(key)),
+            next,
+            parent: undefined,
+        });
+    };
+
     return (
-        <ObjectTable object={display.object} scroll={display.scroll} aria-rowcount={count()}>
+        <ObjectTable
+            object={display.object}
+            scroll={display.scroll}
+            aria-rowcount={count()}
+            onMove={list.move !== undefined && isManual() && !isTree() ? move : undefined}
+        >
             {/* Columns */}
             <TableHeader>
                 <TableRow>

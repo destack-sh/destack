@@ -14,6 +14,7 @@ import {
     createEffect,
     createMemo,
     createSignal,
+    createUniqueId,
     For,
     type JSX,
     omit,
@@ -48,7 +49,10 @@ import {
     tableControl,
 } from "../table/index.ts";
 import { outset } from "../table/outset.stylex.ts";
+import { Sortable, SortableContainer, SortableItem, type SortableMove } from "../sortable/index.ts";
+import { VirtualHostContext } from "../virtual-list/index.ts";
 import { LineText } from "../line-text/index.ts";
+import { mergeProperties, type RenderAttributes } from "../render/index.ts";
 import { Virtualizer } from "../virtualizer/index.ts";
 
 /** The height of a row before it is measured, in pixels: a cell of 40 and the line under it. */
@@ -115,7 +119,17 @@ export type ObjectTableProperties = TableElementProperties<JSX.HTMLAttributes<HT
     readonly object: ObjectType;
     /** What scrolls the rows: the table's own viewport by default, or the page around it. */
     readonly scroll?: Scroll;
+    /** Handle a person dragging a row between others, undefined where the rows stay in place. */
+    readonly onMove?: ((move: SortableMove) => void) | undefined;
 };
+
+/** The sortable rows of the table around, null for a row drawn on its own. */
+const ObjectTableSortableContext = createContext<{
+    /** The id of the sortable container. */
+    readonly id: string;
+    /** Report whether a drag moves the rows. */
+    readonly isMovable: () => boolean;
+} | null>(null);
 
 /** What scrolls the rows of the table around, null outside one. */
 const ObjectTableScrollerContext = createContext<{
@@ -158,7 +172,7 @@ export function ObjectTable(properties: ObjectTableProperties): JSX.Element {
     const content = () => (
         <ObjectTableScrollerContext value={rows === null ? null : { element: rows, top }}>
             <Table
-                {...omit(properties, "object", "scroll", "children")}
+                {...omit(properties, "object", "scroll", "onMove", "children")}
                 ref={[place(starting), setTable]}
                 data-slot="object-table"
                 xstyle={[widths() !== undefined && styles.fixed, properties.xstyle]}
@@ -177,9 +191,20 @@ export function ObjectTable(properties: ObjectTableProperties): JSX.Element {
         </ObjectTableScrollerContext>
     );
 
+    // let a drag move the rows while the table orders them
+    const sortable = {
+        id: createUniqueId(),
+        isMovable: () => properties.onMove !== undefined,
+    };
+    const sorted = () => (
+        <ObjectTableSortableContext value={sortable}>
+            <Sortable onMove={(move) => properties.onMove?.(move)}>{content()}</Sortable>
+        </ObjectTableSortableContext>
+    );
+
     // leave the scrolling and its anchors to the page
     if (isPaged) {
-        return <div {...style.attrs(styles.flow)}>{content()}</div>;
+        return <div {...style.attrs(styles.flow)}>{sorted()}</div>;
     }
 
     return (
@@ -190,7 +215,7 @@ export function ObjectTable(properties: ObjectTableProperties): JSX.Element {
                 ref={setScroller}
                 {...style.attrs(styles.viewport)}
             >
-                {content()}
+                {sorted()}
             </div>
         </AnchorContext>
     );
@@ -264,6 +289,25 @@ export interface ObjectTableRowsProperties<Row extends ObjectRow> {
 export function ObjectTableRows<Row extends ObjectRow>(
     properties: ObjectTableRowsProperties<Row>,
 ): JSX.Element {
+    // land drags between the rows
+    const { id } = present(useContext(ObjectTableSortableContext), "the table around its rows");
+
+    return (
+        <SortableContainer
+            id={id}
+            accepts={[id]}
+            render={(attributes) => <ObjectTableBody {...properties} attributes={attributes} />}
+        />
+    );
+}
+
+/** Render a table's body with the rows in view. */
+function ObjectTableBody<Row extends ObjectRow>(
+    properties: ObjectTableRowsProperties<Row> & {
+        /** The attributes of the sortable container the body is. */
+        readonly attributes: RenderAttributes;
+    },
+): JSX.Element {
     // follow where the rows start in what scrolls them
     const { element: scroller, top } = present(
         useContext(ObjectTableScrollerContext),
@@ -279,7 +323,8 @@ export function ObjectTableRows<Row extends ObjectRow>(
                 : followOffset(next.body, next.scroller, setOffset),
     );
 
-    // draw the rows in view, and the one with the focus
+    // draw the rows in view, the one with the focus, and those the sortable container needs
+    const host = present(useContext(VirtualHostContext), "the sortable container around");
     const [focused, setFocused] = createSignal<string>();
     const keys = createMemo(() => properties.each.map((row) => row.id));
     const virtualizer = new Virtualizer({
@@ -294,9 +339,13 @@ export function ObjectTableRows<Row extends ObjectRow>(
         initialOffset: top,
         scrollMargin: () => offset() ?? 0,
         persisted: () => {
-            const index = keys().indexOf(focused() ?? "");
+            const known = keys();
 
-            return index === -1 ? [] : [index];
+            return [focused() ?? "", ...host.persisted()].flatMap((key) => {
+                const index = known.indexOf(key);
+
+                return index === -1 ? [] : [index];
+            });
         },
     });
     const rows = createMemo(() => {
@@ -306,22 +355,32 @@ export function ObjectTableRows<Row extends ObjectRow>(
     });
 
     // show a row out of view that the page scrolls to
-    useAnchorReveal((key) => {
+    const reveal = (key: string) => {
         const index = keys().indexOf(key);
         if (index !== -1) {
             virtualizer.scrollToIndex(index, { align: "start" });
         }
-    });
+    };
+    useAnchorReveal(reveal);
+
+    // tell the sortable container of the rows out of view
+    const positions = createMemo(() => new Map(keys().map((key, index) => [key, index])));
+    host.add({ keys, positions, reveal, scroller });
 
     return (
         <TableBody
-            ref={setBody}
+            {...mergeProperties(properties.attributes, {
+                ref: setBody,
+                onFocusIn: (event: FocusEvent) => {
+                    const row =
+                        event.target instanceof Element
+                            ? event.target.closest("[data-anchor]")
+                            : null;
+                    setFocused(row?.getAttribute("data-anchor") ?? undefined);
+                },
+                onFocusOut: () => setFocused(undefined),
+            })}
             xstyle={styles.rows}
-            onFocusIn={(event) => {
-                const row = event.target.closest("[data-anchor]");
-                setFocused(row?.getAttribute("data-anchor") ?? undefined);
-            }}
-            onFocusOut={() => setFocused(undefined)}
         >
             <For each={rows()} keyed={(row) => row.key}>
                 {(item) => {
@@ -392,16 +451,35 @@ export function ObjectTableRow(properties: ObjectTableRowProperties): JSX.Elemen
     );
 
     // number the row after the heading's for assistive technology
+    const attributes = mergeProperties(useObjectDraggable(), {
+        ref: [setElement, starting],
+        get "data-index"() {
+            return drawn?.index();
+        },
+        get "aria-rowindex"() {
+            return drawn === null ? undefined : drawn.index() + 2;
+        },
+        get "data-anchor"() {
+            return properties.row.id;
+        },
+    });
+
+    // leave a row drawn on its own in place
+    const sortable = useContext(ObjectTableSortableContext);
+    if (drawn === null || sortable === null) {
+        return <TableRow {...attributes}>{properties.children}</TableRow>;
+    }
+
     return (
-        <TableRow
-            ref={[setElement, starting]}
-            {...useObjectDraggable()}
-            data-index={drawn?.index()}
-            aria-rowindex={drawn === null ? undefined : drawn.index() + 2}
-            data-anchor={properties.row.id}
-        >
-            {properties.children}
-        </TableRow>
+        <SortableItem
+            id={untrack(() => properties.row.id)}
+            type={sortable.id}
+            disabled={!sortable.isMovable()}
+            activator="item"
+            sensors={["pointer"]}
+            {...attributes}
+            render={(each) => <TableRow {...each}>{properties.children}</TableRow>}
+        />
     );
 }
 

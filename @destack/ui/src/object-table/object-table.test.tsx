@@ -5,7 +5,7 @@ import { defineObject, field } from "@destack/object";
 import { Repeat, schema } from "@destack/schema";
 import { Scope } from "@destack/sync";
 import { expect, onTestFinished, test, vi } from "@destack/test";
-import { ActionRegistry, flush, For, LocationState } from "@destack/view";
+import { ActionRegistry, createSignal, flush, For, LocationState } from "@destack/view";
 import { render, stubPopovers, testBrowser, wait } from "@destack/view/test";
 import { TableHead, TableHeader, TableRow } from "../table/index.ts";
 import { ObjectTable, ObjectTableRow, ObjectTableRows, ObjectTableValue } from "./object-table.tsx";
@@ -110,6 +110,46 @@ test("render the rows in view and some after them", () => {
         Number(row.getAttribute("data-anchor")),
     );
     expect(shown).toEqual(Array.from({ length: 18 }, (_, index) => index));
+});
+
+test("leave the focus in a table that stops ordering rows", () => {
+    // focus a row of a table whose rows a drag moves
+    layOutElements({ client: 410, scroll: 410 });
+    layOutItems(() => 41);
+    const [isManual, setManual] = createSignal(true);
+    const { container } = render(
+        () => (
+            <ObjectTable object={lesson} onMove={isManual() ? () => undefined : undefined}>
+                <ObjectTableRows each={[ROW]}>
+                    {(row) => (
+                        <ObjectTableRow object={lesson} row={row()}>
+                            <td>
+                                <button type="button">{row().level}</button>
+                            </td>
+                        </ObjectTableRow>
+                    )}
+                </ObjectTableRows>
+            </ObjectTable>
+        ),
+        { actions: new ActionRegistry() },
+    );
+    flush();
+    const button = container.querySelector("button");
+    button?.focus();
+
+    // read whether the row stays in place, and where the focus is
+    const read = () => ({
+        isDisabled: container.querySelector("tr[data-anchor]")?.hasAttribute("data-disabled"),
+        isFocused: button !== null && document.activeElement === button,
+    });
+    const before = read();
+    setManual(false);
+    flush();
+
+    expect([before, read()]).toEqual([
+        { isDisabled: false, isFocused: true },
+        { isDisabled: true, isFocused: true },
+    ]);
 });
 
 test("draw the rows of the entry's place first", () => {

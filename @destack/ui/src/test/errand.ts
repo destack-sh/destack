@@ -43,6 +43,12 @@ export const errand = defineObject(
                         display: { kind: "board" },
                         fields: [],
                     }),
+                    Layout.of({
+                        name: "table",
+                        title: t.context("title")`Table`,
+                        display: { kind: "table" },
+                        fields: ["status"],
+                    }),
                 ],
             }),
         ],
@@ -65,5 +71,5 @@ export const errands = defineView({
     title: t.context("title")`Errands`,
     objects: [errand, link],
     routes: [errandRoute],
-    component: () => import("./root.tsx"),
+    component: () => import("./errand-root.tsx"),
 });
