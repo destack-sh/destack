@@ -1,12 +1,15 @@
 import * as style from "@destack/style";
 import { weight } from "@destack/theme/tokens.stylex";
 import { Icon } from "@destack/ui/icon";
-import { useLocale } from "@destack/view";
+import { Show, useLocale } from "@destack/view";
 import { palette } from "../palette.stylex";
 import { useDemo } from "./demo";
+import type { DeviceName } from "./device";
 
-/** Draw the status bar of a phone: its clock, its camera and its signals. */
-export function PhoneStatus(properties: {
+/** Draw the status bar of a device: its clock, its camera and its signals. */
+export function StatusBar(properties: {
+    /** The device, a phone with its camera in the bar. */
+    readonly device: DeviceName;
     /** The styles of the place it stands in. */
     readonly xstyle?: style.Styles;
 }) {
@@ -22,9 +25,17 @@ export function PhoneStatus(properties: {
         });
 
     return (
-        <div {...style.attrs(styles.status, properties.xstyle)}>
+        <div
+            {...style.attrs(
+                styles.status,
+                properties.device === "tablet" && styles.tablet,
+                properties.xstyle,
+            )}
+        >
             <span>{time()}</span>
-            <span {...style.attrs(styles.camera)} />
+            <Show when={properties.device === "phone"}>
+                <span {...style.attrs(styles.camera)} />
+            </Show>
             <span data-note="signal" {...style.attrs(styles.signal)}>
                 <Icon icon="signal" size={18} />
                 <Icon icon="wifi" size={18} />
@@ -43,6 +54,13 @@ const styles = style.create({
         gridTemplateColumns: "1fr auto 1fr",
         paddingBlockStart: "10px",
         textAlign: "center",
+    },
+    // spread the clock and the signals to the corners
+    tablet: {
+        display: "flex",
+        justifyContent: "space-between",
+        paddingBlockStart: "4px",
+        paddingInline: "24px",
     },
     camera: {
         backgroundColor: palette.bezel,

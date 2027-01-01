@@ -44,7 +44,7 @@ import { Workouts } from "./workouts";
 import { Pages } from "./pages";
 import { Search } from "./search";
 import { Settings } from "./settings";
-import { PhoneStatus } from "./status";
+import { StatusBar } from "./status";
 import { Tasks } from "./tasks";
 
 /** The radius of a phone's screen: its corners less the bezel of 7px. */
@@ -92,7 +92,7 @@ export function SpaceWindow() {
 
                 {/* Status bar on a phone, over the address of an app on its own domain */}
                 <div {...style.attrs(text.sm, browserStyles.status)}>
-                    <PhoneStatus xstyle={browserStyles.clock} />
+                    <StatusBar device="phone" xstyle={browserStyles.clock} />
                     <Show when={demo().isStandalone()}>
                         <span {...style.attrs(browserStyles.site)}>
                             <Icon icon="lock" size={12} />

@@ -8,27 +8,51 @@ import {
     createSignal,
     PageWindow,
     PageWindowContext,
+    Show,
     untrack,
+    type WindowSize,
 } from "@destack/view";
 import { palette } from "../palette.stylex";
 import { Space } from "./browser";
 import { Create } from "./create";
 import { Demo, DemoContext, useDemo } from "./demo";
 import { Search } from "./search";
-import { PhoneStatus } from "./status";
+import { StatusBar } from "./status";
 
-/** The points of an iPhone's screen with its bezel of 12 points around. */
-const DEVICE = { width: 417, height: 876 } as const;
+/** The frame of a device: its size with the bezel around in points, its corners, and its window. */
+type Frame = {
+    /** The width. */
+    readonly width: number;
+    /** The height. */
+    readonly height: number;
+    /** The bezel around the screen. */
+    readonly bezel: number;
+    /** The radius of the frame. */
+    readonly radius: number;
+    /** The height of the status bar. */
+    readonly status: number;
+    /** The size class of the window. */
+    readonly size: WindowSize;
+};
 
-/** The radius of the screen: its corners less the bezel. */
-const SCREEN_RADIUS = "54px";
+/** An iPhone of 393 by 852 points, and an iPad of 744 by 1133 points. */
+const DEVICES = {
+    phone: { width: 417, height: 876, bezel: 12, radius: 66, status: 54, size: "compact" },
+    tablet: { width: 784, height: 1173, bezel: 20, radius: 44, status: 30, size: "medium" },
+} as const satisfies Readonly<Record<string, Frame>>;
+
+/** The name of a device. */
+export type DeviceName = keyof typeof DEVICES;
 
 /** The room of the home indicator, in pixels. */
 const INDICATOR = 26;
 
-/** Draw a phone with the same space, which opens what the window beside opens. */
-export function Phone() {
-    // open the space a second time, on the phone's own screen
+/** Draw a device with the same space, which opens what the window beside opens. */
+export function Device(properties: { readonly name: DeviceName }) {
+    // read the frame
+    const frame = () => DEVICES[properties.name];
+
+    // open the space a second time, on the device's own screen
     const demo = useDemo();
     const pocket = createMemo(() => {
         const { space, story, backups } = demo();
@@ -44,13 +68,14 @@ export function Phone() {
             }),
     );
     const anchor = `--window-${createUniqueId().replaceAll(/[^\w-]/gu, "")}`;
+    const corner = () => `${String(frame().radius - frame().bezel)}px`;
     const pageWindow = new PageWindow(
-        () => "compact",
+        () => frame().size,
         () => INDICATOR,
-        { anchor, radius: SCREEN_RADIUS },
+        { anchor, radius: untrack(corner) },
     );
 
-    // shrink the phone to the room around
+    // shrink the device to the room around
     const [room, setRoom] = createSignal<HTMLElement>();
     const [scale, setScale] = createSignal(0.75, { ownedWrite: true });
     createEffect(room, (element) => {
@@ -61,8 +86,8 @@ export function Phone() {
             setScale(
                 Math.min(
                     1,
-                    element.clientHeight / DEVICE.height,
-                    element.clientWidth / DEVICE.width,
+                    element.clientHeight / frame().height,
+                    element.clientWidth / frame().width,
                 ),
             ),
         );
@@ -74,17 +99,25 @@ export function Phone() {
     return (
         <div ref={setRoom} {...style.attrs(styles.room)}>
             <div
-                data-component="Phone"
-                {...style.attributes([styles.phone], { zoom: String(scale()) })}
+                data-component={properties.name === "phone" ? "Phone" : "Tablet"}
+                {...style.attributes([styles.device, styles.frame(frame())], {
+                    zoom: String(scale()),
+                })}
             >
                 {/* Buttons on the sides */}
-                <span {...style.attrs(styles.button, styles.volume)} />
-                <span {...style.attrs(styles.button, styles.power)} />
+                <Show when={properties.name === "phone"}>
+                    <span {...style.attrs(styles.button, styles.volume)} />
+                    <span {...style.attrs(styles.button, styles.power)} />
+                </Show>
 
                 {/* Screen */}
-                <div {...style.attributes([styles.screen], { "anchor-name": anchor })}>
+                <div
+                    {...style.attributes([styles.screen, styles.glass(corner(), frame().status)], {
+                        "anchor-name": anchor,
+                    })}
+                >
                     {/* Clock, camera and signal */}
-                    <PhoneStatus xstyle={text.base} />
+                    <StatusBar device={properties.name} xstyle={text.base} />
 
                     {/* App */}
                     <div data-component="SitePage" {...style.attrs(styles.app)}>
@@ -105,7 +138,7 @@ export function Phone() {
     );
 }
 
-/** The styles of the phone. */
+/** The styles of a device. */
 const styles = style.create({
     room: {
         display: "grid",
@@ -116,17 +149,19 @@ const styles = style.create({
         placeItems: "center",
     },
     // draw the frame as a band of metal around a black bezel
-    phone: {
+    device: {
         backgroundColor: palette.bezel,
-        blockSize: `${String(DEVICE.height)}px`,
-        borderRadius: "66px",
         boxShadow: `0 0 0 3px ${palette.metal}, 0 0 0 4px ${palette.bezel}, ${shadow.overlay}`,
         boxSizing: "border-box",
         flexShrink: 0,
-        inlineSize: `${String(DEVICE.width)}px`,
-        padding: "12px",
         position: "relative",
     },
+    frame: (device: Frame) => ({
+        blockSize: `${String(device.height)}px`,
+        borderRadius: `${String(device.radius)}px`,
+        inlineSize: `${String(device.width)}px`,
+        padding: `${String(device.bezel)}px`,
+    }),
     button: {
         backgroundColor: palette.metal,
         borderRadius: "2px",
@@ -143,13 +178,15 @@ const styles = style.create({
     screen: {
         backgroundColor: color.background,
         blockSize: "100%",
-        borderRadius: SCREEN_RADIUS,
         color: color.foreground,
         display: "grid",
         gridTemplateColumns: "minmax(0, 1fr)",
-        gridTemplateRows: `54px minmax(0, 1fr) ${String(INDICATOR)}px`,
         overflow: "clip",
     },
+    glass: (corner: string, status: number) => ({
+        borderRadius: corner,
+        gridTemplateRows: `${String(status)}px minmax(0, 1fr) ${String(INDICATOR)}px`,
+    }),
     app: {
         containerType: "size",
         minBlockSize: 0,

@@ -12,7 +12,7 @@ import { SpaceWindow } from "../../demo/browser";
 import { backupsOf, contentsOf } from "../../demo/content";
 import { Demo, DemoContext } from "../../demo/demo";
 import { NoteLines, NoteList, Notes, NoteState } from "../../demo/note";
-import { Phone } from "../../demo/phone";
+import { Device } from "../../demo/device";
 import { FIRST_SCENE, isSameShot } from "../../demo/scene";
 import { Space } from "../../demo/space";
 import { type Story, useStory } from "../../demo/story";
@@ -219,7 +219,7 @@ export function Stack() {
                                 styles.slim,
                             )}
                         >
-                            <Phone />
+                            <Device name="phone" />
                         </div>
                     </Show>
 
