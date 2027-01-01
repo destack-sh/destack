@@ -24,16 +24,15 @@ import {
     type LayoutQuery,
     Show,
     useActionContext,
-    useContext,
     useEnvironment,
     useLocale,
     useNow,
     useQuery,
 } from "@destack/view";
 import { CHART_PALETTE } from "../chart/index.ts";
-import { ObjectFilterContext } from "../object-filter/state.ts";
 import { ObjectChartLegend, useGroupFills } from "./legend.tsx";
 import { ObjectChartPlot, type ObjectChartPoint, type ObjectChartPlotForm } from "./plot.tsx";
+import { useChartSelection } from "./selection.ts";
 import type { ObjectChartProperties } from "./value.tsx";
 
 /** A day before every period. */
@@ -54,7 +53,10 @@ function useChartPeriods<Row extends ObjectRow>(
     /** The totals of the objects before the first period. */
     readonly before: readonly ObjectTotals[];
     /** The periods, without totals for a period without objects. */
-    readonly periods: readonly (Pick<ObjectChartPoint, "period" | "isCurrent" | "range"> & {
+    readonly periods: readonly (Pick<
+        ObjectChartPoint,
+        "period" | "isCurrent" | "isEmpty" | "range"
+    > & {
         readonly totals: ObjectTotals | undefined;
     })[];
 }> {
@@ -116,6 +118,7 @@ function useChartPeriods<Row extends ObjectRow>(
             periods: periods.map((day, index) => ({
                 period: Period.short(grouping().by, day, locale()),
                 isCurrent: day <= today() && today() < (periods[index + 1] ?? NEVER),
+                isEmpty: totalsOf(day) === undefined,
                 range: rangeOf(day),
                 totals: totalsOf(day),
             })),
@@ -218,12 +221,20 @@ export function ObjectChartTime<Row extends ObjectRow>(
         return total === undefined ? undefined : properties.query.totals().type(total);
     };
 
-    // show the objects of a pressed period alone, or all again
-    const filter = useContext(ObjectFilterContext);
-    const select = (point: ObjectChartPoint) => {
-        if (filter?.isSelectable(properties.field, "range") === true) {
-            filter.toggleRange(properties.field, point.range);
+    // list the objects of a pressed period alone, and all again beside one
+    const selection = useChartSelection(properties.query);
+    const select = (point: ObjectChartPoint | undefined) => {
+        const own = point === undefined ? undefined : selection.ofPeriod(properties.field, point);
+        if (own === undefined) {
+            properties.query.select(undefined);
+        } else {
+            selection.toggle(own);
         }
+    };
+    const selected = () => {
+        const current = properties.query.selection();
+
+        return current?.field === properties.field ? current.title : undefined;
     };
 
     return (
@@ -236,6 +247,7 @@ export function ObjectChartTime<Row extends ObjectRow>(
                         label={locale().render(properties.query.layout().title)}
                         form={form()}
                         type={type()}
+                        selected={selected()}
                         onSelect={select}
                     />
                 )}

@@ -448,11 +448,31 @@ export class ObjectFilterState {
         this.chooseRange(name, isChosen ? undefined : range);
     }
 
-    /** Report whether a filter selects the values of a field, one by one or as a range. */
-    isSelectable(name: string, by: "value" | "range"): boolean {
-        const comparison = by === "value" ? IS : BETWEEN;
+    /** Write the condition that a field has a value, absent where no filter compares it. */
+    whereValue(name: string, value: JsonValue): JsonCondition | undefined {
+        const comparison = comparisonOf(value === null, false);
 
-        return this.comparisons(name).some((each) => each.name === comparison);
+        return this.#whereRule(name, comparison, value === null ? [] : [value]);
+    }
+
+    /** Write the condition that a field is in a range, absent where no filter compares it. */
+    whereRange(
+        name: string,
+        range: readonly [start: JsonValue, end: JsonValue],
+    ): JsonCondition | undefined {
+        return this.#whereRule(name, BETWEEN, range);
+    }
+
+    /** Write the condition of a comparison, absent for a field without the comparison. */
+    #whereRule(
+        name: string,
+        comparison: string,
+        values: readonly JsonValue[],
+    ): JsonCondition | undefined {
+        const rule = this.comparisons(name).find((each) => each.name === comparison);
+        const condition = rule?.write(values);
+
+        return condition === undefined ? undefined : { [name]: condition };
     }
 
     /** Replace the range the filter selects of a field, none when absent. */

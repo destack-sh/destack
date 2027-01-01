@@ -5759,6 +5759,12 @@
             ],
             "translation": "Valor"
         },
+        "2xvw210f51olz": {
+            "source": "Show all",
+            "context": "action",
+            "locations": ["src/object-chart/caption.tsx"],
+            "translation": "Mostrar todo"
+        },
         "2xx1a3rmyl5u4": {
             "source": "Go to the next month",
             "locations": ["src/calendar/calendar.tsx"],

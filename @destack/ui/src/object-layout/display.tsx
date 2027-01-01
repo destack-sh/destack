@@ -113,7 +113,7 @@ import {
 import { useFrame } from "../frame/context.ts";
 import { useObjectNavigation } from "../object-chip/index.ts";
 import { ObjectCover } from "../object-cover/index.ts";
-import { ObjectChart } from "../object-chart/index.ts";
+import { ObjectChart, ObjectChartSelection } from "../object-chart/index.ts";
 import { ObjectGroupIcon, ObjectGroupTitle } from "../object-group/index.ts";
 import {
     ObjectList,
@@ -2384,6 +2384,13 @@ export function ObjectLayoutChart(): JSX.Element {
             {(shown) => (
                 <>
                     <div
+                        // list all objects again
+                        onKeyDown={(event) => {
+                            if (event.key === "Escape" && display.query.selection() !== undefined) {
+                                event.preventDefault();
+                                display.query.select(undefined);
+                            }
+                        }}
                         {...style.attrs(
                             styles.chart,
                             shown().form === "donut" && styles.chartRing,
@@ -2392,6 +2399,9 @@ export function ObjectLayoutChart(): JSX.Element {
                     >
                         <ObjectChart query={display.query} display={shown()} />
                     </div>
+
+                    {/* What the chart selects in the list, with a way back */}
+                    <ObjectChartSelection query={display.query} />
 
                     {/* The objects, in the groups that the chart measures */}
                     <ObjectLayoutRows />

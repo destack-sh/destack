@@ -2,15 +2,18 @@ import { t } from "@destack/locale";
 import type { ValueType } from "@destack/object";
 import { Duration, type JsonValue } from "@destack/schema";
 import * as style from "@destack/style";
+import { color } from "@destack/theme/tokens.stylex";
 import { createSignal, type JSX, useLocale } from "@destack/view";
 import { createResizeObserver } from "@destack/view/primitives/resize-observer";
 import { areaY, barY, Chart, chartAxis, chartMark, defineChart, lineY } from "../chart/index.ts";
 import { stack } from "../chart/module/stack.ts";
+import { ruleX } from "../chart/module/rule.ts";
 import { scaleBand } from "../chart/module/scales/band.ts";
 import { scaleLinear } from "../chart/module/scales/linear.ts";
 import { scalePoint } from "../chart/module/scales/point.ts";
 import { tooltip } from "../chart/module/tooltip.ts";
 import { writeValue } from "../value-field/index.ts";
+import { fade } from "./selection.ts";
 
 /** The least height of a chart over time in pixels: a line with two labels. */
 const LEAST_HEIGHT = 64;
@@ -36,6 +39,8 @@ export interface ObjectChartPoint {
     readonly period: string;
     /** Whether today is in the period. */
     readonly isCurrent: boolean;
+    /** Whether no object is in the period, whatever a running total is. */
+    readonly isEmpty: boolean;
     /** The title of the group, empty without one. */
     readonly group: string;
     /** The color of the group, else of the first series. */
@@ -59,8 +64,10 @@ export function ObjectChartPlot(properties: {
     readonly form: ObjectChartPlotForm;
     /** The type of the values, absent for counts. */
     readonly type?: ValueType | undefined;
-    /** Handle a point a person presses. */
-    readonly onSelect?: (point: ObjectChartPoint) => void;
+    /** The period a person selected. */
+    readonly selected?: string | undefined;
+    /** Handle a period a person presses, absent for one without objects. */
+    readonly onSelect?: (point: ObjectChartPoint | undefined) => void;
 }): JSX.Element {
     // fill the height around the chart
     const [element, setElement] = createSignal<HTMLElement>();
@@ -78,24 +85,34 @@ export function ObjectChartPlot(properties: {
     const isSplit = () => groups().size > 1;
     const isStacked = () => isBars() || (properties.form === "area" && isSplit());
     const marks = () => {
-        const { points } = properties;
+        // read the points and mark a selected period
+        const { points, selected } = properties;
         const channels = { x: "period", y: "value", color: "group" } as const;
+        const rules =
+            selected === undefined
+                ? []
+                : [ruleX([selected], { ...chartMark.rule, stroke: color.foreground })];
 
-        // stack bars
+        // stack bars, faint beside a selected period
         if (isBars()) {
-            return [barY(points, { ...channels, ...chartMark.stackedBar })];
+            const fill = (point: ObjectChartPoint) =>
+                selected === undefined || selected === point.period ? point.fill : fade(point.fill);
+
+            return [barY(points, { ...channels, ...chartMark.stackedBar, fill })];
         }
         // stack the areas of groups
         else if (isStacked()) {
-            return [areaY(points, { ...channels, ...chartMark.stackedArea, layout: stack() })];
+            const layout = stack();
+
+            return [areaY(points, { ...channels, ...chartMark.stackedArea, layout }), ...rules];
         }
         // draw lines, one of them over an area
         else {
             const line = lineY(points, { ...channels, z: "group" });
 
             return properties.form === "line"
-                ? [line]
-                : [areaY(points, { ...channels, ...chartMark.area }), line];
+                ? [line, ...rules]
+                : [areaY(points, { ...channels, ...chartMark.area }), line, ...rules];
         }
     };
 
@@ -124,6 +141,7 @@ export function ObjectChartPlot(properties: {
         // read the points once
         const write = written();
         const { points, type } = properties;
+        const isGrouped = isSplit();
 
         // space the lines in whole objects or hours
         const lines = chartAxis.lines(
@@ -146,12 +164,32 @@ export function ObjectChartPlot(properties: {
                 },
             },
             ...(isTrend() ? { margin: { top: 4, right: 0, bottom: 2, left: 0 } } : {}),
+            // write the whole period, each group with objects on a line
+            focus: "group-x",
             tooltip: {
                 use: tooltip,
-                format: ({ datum }) =>
-                    [datum.period, datum.group, write(datum.value)]
-                        .filter((word) => word !== "")
-                        .join(" · "),
+                ...(isGrouped
+                    ? {
+                          content: (focused: readonly { readonly datum: ObjectChartPoint }[]) => ({
+                              title: focused.some(({ datum }) => datum.value !== 0)
+                                  ? (focused[0]?.datum.period ?? "")
+                                  : `${focused[0]?.datum.period ?? ""} · ${write(0)}`,
+                              rows: focused
+                                  .filter(({ datum }) => datum.value !== 0)
+                                  .map(({ datum }) => ({
+                                      label: datum.group,
+                                      value: write(datum.value),
+                                      color: datum.fill,
+                                  })),
+                          }),
+                      }
+                    : {
+                          formatGroup: (focused: readonly { readonly datum: ObjectChartPoint }[]) =>
+                              focused
+                                  .slice(0, 1)
+                                  .map(({ datum }) => `${datum.period} · ${write(datum.value)}`)
+                                  .join(""),
+                      }),
             },
         });
     };
@@ -163,9 +201,11 @@ export function ObjectChartPlot(properties: {
                 height={height()}
                 definition={definition()}
                 onSelect={(point) => {
-                    if (point !== null) {
-                        properties.onSelect?.(point.datum);
-                    }
+                    const period = point?.datum.period;
+                    const filled = properties.points.find(
+                        (each) => each.period === period && !each.isEmpty,
+                    );
+                    properties.onSelect?.(filled);
                 }}
                 table={{
                     rows: properties.points,

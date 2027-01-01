@@ -1,4 +1,5 @@
 import { Layout, ObjectGroup, type ObjectRow } from "@destack/object";
+import type { JsonObject } from "@destack/schema";
 import * as style from "@destack/style";
 import { text } from "@destack/theme/text";
 import { color, radius, size, space, weight } from "@destack/theme/tokens.stylex";
@@ -113,8 +114,8 @@ function ObjectChartGroups<Row extends ObjectRow>(
     properties: ObjectChartProperties<Row>,
 ): JSX.Element {
     // measure the bars against the longest
-    const groups = () => properties.query.groups();
-    const valueOf = (group: ObjectGroup<Row>) =>
+    const groups = () => properties.query.totals().groups;
+    const valueOf = (group: ObjectGroup<JsonObject>) =>
         properties.query.totals().measure(properties.display.total, group);
     const most = createMemo(() => Math.max(1, ...groups().map(valueOf)));
     const object = () => properties.query.catalog.type;
@@ -124,7 +125,7 @@ function ObjectChartGroups<Row extends ObjectRow>(
     const lanes = () => ObjectGroup.lanes(groups());
     const fills = useGroupFills(properties.query, groups, "one");
     const laneFills = useGroupFills(properties.query, lanes, "each");
-    const lengths = (group: ObjectGroup<Row>) =>
+    const lengths = (group: ObjectGroup<JsonObject>) =>
         group.groups.length === 0
             ? [{ key: group.key, share: valueOf(group) / most(), fill: fills(group) }]
             : group.groups.map((inner) => ({

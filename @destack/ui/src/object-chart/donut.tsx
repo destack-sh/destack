@@ -8,7 +8,8 @@ import { Chart, chartMark, defineChart } from "../chart/index.ts";
 import { pie, polar, radialArc } from "../chart/module/polar.ts";
 import { tooltip } from "../chart/module/tooltip.ts";
 import { ObjectGroupTitle } from "../object-group/index.ts";
-import { ObjectChartKey, ObjectChartPress, useGroupChoice, useGroupFills } from "./legend.tsx";
+import { ObjectChartKey, ObjectChartPress, useGroupFills } from "./legend.tsx";
+import { useChartSelection } from "./selection.ts";
 import { type ObjectChartProperties, ObjectChartValue } from "./value.tsx";
 
 /** The least width of a donut in pixels, with room for a number in the middle. */
@@ -93,7 +94,7 @@ export function ObjectChartDonut<Row extends ObjectRow>(
 
     // measure the groups with objects
     const locale = useLocale();
-    const groups = () => properties.query.groups();
+    const groups = () => properties.query.totals().groups;
     const fills = useGroupFills(properties.query, groups, "each");
     const slices = createMemo(() =>
         groups()
@@ -108,7 +109,7 @@ export function ObjectChartDonut<Row extends ObjectRow>(
     const sum = () => slices().reduce((total, { value }) => total + value, 0);
 
     // draw a slice for each group
-    const choice = useGroupChoice();
+    const selection = useChartSelection(properties.query);
     const definition = () => {
         // write a slice's share
         const localization = locale();
@@ -151,8 +152,13 @@ export function ObjectChartDonut<Row extends ObjectRow>(
                     height={size()}
                     definition={definition()}
                     onSelect={(point) => {
-                        if (point !== null) {
-                            choice.toggle(point.datum.group);
+                        // select the slice, and nothing beside the ring
+                        const own =
+                            point === null ? undefined : selection.ofGroup(point.datum.group);
+                        if (own === undefined) {
+                            properties.query.select(undefined);
+                        } else {
+                            selection.toggle(own);
                         }
                     }}
                 />

@@ -1,5 +1,5 @@
 import { Choice, type ObjectGroup, type ObjectRow } from "@destack/object";
-import { canonicalize, type JsonObject } from "@destack/schema";
+import type { JsonObject } from "@destack/schema";
 import * as style from "@destack/style";
 import { state } from "@destack/theme/state";
 import { swatches } from "@destack/theme/swatch";
@@ -13,12 +13,11 @@ import {
     type LayoutQuery,
     Show,
     useActionContext,
-    useContext,
     useLocale,
 } from "@destack/view";
 import { CHART_PALETTE } from "../chart/index.ts";
-import { ObjectFilterContext } from "../object-filter/state.ts";
 import { ObjectGroupTitle } from "../object-group/index.ts";
+import { fade, useChartSelection } from "./selection.ts";
 
 /** The styles of the groups that split a chart. */
 const styles = style.create({
@@ -64,59 +63,28 @@ const styles = style.create({
     },
 });
 
-/** Read and change whether the filter around shows the objects of a group alone. */
-export function useGroupChoice() {
-    // find the value in the filter
-    const filter = useContext(ObjectFilterContext);
-    const isSelectable = ({ field }: ObjectGroup<JsonObject>) =>
-        field !== null && filter?.isSelectable(field, "value") === true;
-
-    return {
-        /** Report whether the filter can choose the group. */
-        isSelectable,
-        /** Report whether the filter has the group. */
-        isSelected: ({ field, value }: ObjectGroup<JsonObject>) =>
-            filter
-                ?.choice(field ?? "")
-                ?.values.some((each) => canonicalize(each) === canonicalize(value ?? null)) ===
-            true,
-        /** Add the group to the filter, or remove it. */
-        toggle: (group: ObjectGroup<JsonObject>) => {
-            if (group.field !== null && isSelectable(group)) {
-                filter?.toggleValue(group.field, group.value ?? null);
-            }
-        },
-    };
-}
-
-/** Render the press that shows the objects of a group alone, nothing without a filter. */
+/** Render the press that lists the objects of a group alone, nothing without a list. */
 export function ObjectChartPress<Row extends ObjectRow>(properties: {
     /** The objects. */
     readonly query: LayoutQuery<Row>;
     /** The group. */
     readonly group: ObjectGroup<JsonObject>;
 }): JSX.Element {
-    // filter by the group's value
-    const choice = useGroupChoice();
-
-    // say the group's title
-    const locale = useLocale();
-    const context = useActionContext();
-    const title = () => {
-        const { query, group } = properties;
-
-        return Choice.group(query.catalog.type, query.layout(), group, context(), locale()).title;
-    };
+    // select the group's objects
+    const selection = useChartSelection(properties.query);
+    const selected = () => selection.ofGroup(properties.group);
 
     return (
-        <Show when={choice.isSelectable(properties.group)}>
-            <button
-                type="button"
-                aria-label={title()}
-                aria-pressed={choice.isSelected(properties.group) ? "true" : "false"}
-                onClick={() => choice.toggle(properties.group)}
-                {...style.attrs(styles.press, state.hover, state.focus)}
-            />
+        <Show when={selected()}>
+            {(own) => (
+                <button
+                    type="button"
+                    aria-label={own().title}
+                    aria-pressed={selection.isSelected(own()) ? "true" : "false"}
+                    onClick={() => selection.toggle(own())}
+                    {...style.attrs(styles.press, state.hover, state.focus)}
+                />
+            )}
         </Show>
     );
 }
@@ -159,7 +127,7 @@ export function ObjectChartLegend<Row extends ObjectRow>(properties: {
     );
 }
 
-/** Follow the color of each group: the value's color, else one series for all or for each. */
+/** Follow the color of each group, faint beside a selected one: the value's, else a series. */
 export function useGroupFills<Row extends ObjectRow, Item extends JsonObject>(
     query: LayoutQuery<Row>,
     groups: Accessor<readonly ObjectGroup<Item>[]>,
@@ -192,7 +160,14 @@ export function useGroupFills<Row extends ObjectRow, Item extends JsonObject>(
         );
     });
 
-    return (group) => fills().get(JSON.stringify(group.value)) ?? CHART_PALETTE[0];
+    // fade the groups beside a selected one
+    const selection = useChartSelection(query);
+
+    return (group) => {
+        const fill = fills().get(JSON.stringify(group.value)) ?? CHART_PALETTE[0];
+
+        return selection.isBeside(selection.ofGroup(group)) ? fade(fill) : fill;
+    };
 }
 
 /** Report whether the field of a group has a choice with a color, shown or not. */

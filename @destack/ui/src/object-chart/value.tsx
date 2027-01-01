@@ -1,4 +1,5 @@
 import type { ObjectChartDisplay, ObjectGroup, ObjectRow } from "@destack/object";
+import type { JsonObject } from "@destack/schema";
 import { type JSX, type LayoutQuery, Show, useLocale } from "@destack/view";
 import { Value } from "../value-field/index.ts";
 
@@ -13,7 +14,7 @@ export interface ObjectChartProperties<Row extends ObjectRow> {
 /** The properties of what a chart measures. */
 export interface ObjectChartMeasure<Row extends ObjectRow> extends ObjectChartProperties<Row> {
     /** The group, absent for all objects. */
-    readonly group?: ObjectGroup<Row> | undefined;
+    readonly group?: ObjectGroup<JsonObject> | undefined;
 }
 
 /** Render what a chart measures of a group, or of all objects. */
